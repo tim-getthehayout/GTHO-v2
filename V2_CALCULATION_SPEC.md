@@ -508,6 +508,32 @@ Field-level (most specific)  →  Type-level  →  Global (least specific)
   - `not_started`: the period hasn't begun, so it's hidden.
 - Compute-on-read; no stored columns.
 
+**FED-12: Stored Forage Last Winter by Month** (`src/calcs/stored-forage-scorecard.js`, #377 slice 2b; spec: `session_briefs/STORED_FORAGE_REST_377_2026-11-28.md`, LOCKED t1752s6901, Bu3 + Pf1)
+- Window: each plan month maps to the same calendar month one year earlier. Feb 29 becomes Feb 28. Attribution is by feeding date (C).
+- **Fed** = Σ 045 `historical_feedings` qty × kg/unit snapshot × DM% snapshot, plus FED-10 app fed in that window. Unknown weight or DM makes fed unknown.
+- **$** = FED-9 at $45/bale for round bales. App rows use the batch's recorded cost first. $ is null when nothing is priced, and unpriced DM is shown beside it.
+- **Eaten** = Σ Al1 `storedDmiKg` on measured days. With none it is null, shown as "no feed checks", never 0.
+- **Need** (Pf1 only) = winter-history basis need (event windows win, #451) + event-window DMI need.
+- History rows are matched to the active farm. As of 2026-11-28 prod history runs Oct 1, 2025 – Feb 27, 2026 and app feedings start Mar 4, 2026, so the two sources don't overlap.
+
+**FED-13: Stored Forage Scorecard** (`src/calcs/stored-forage-scorecard.js`, #377 slice 2b; N–S, D8)
+- **Months under plan:** closed months with ≥ 1 measured day where eaten ≤ planned (ties count as under). The open month is never judged. Closed months with no measured days are counted separately as "no feed checks", never under or over.
+- **$ saved** = FED-9 season-to-date savings $ (eaten basis). It's green when ≥ 0 and amber "$ over plan" when negative. Last winter has no $ saved.
+- **Waste %** = FED-6 residual at close (events closed, period start to today) ÷ FED-10 fed over the same dates × 100. Lower is better, with no colour. It's unknown, not 0%, when no event has closed or fed is unknown or ≤ 0.
+- **Prior year:** season-to-date fed and eaten against FED-12 over the same dates a year earlier, plus the fed difference (no colour). There's no eaten-vs-fed comparison.
+- Run-rate panel (D8):
+  - With a plan, it sits inside the scorecard and the Feed Day Goal banner leaves it out. With no plan it stays in the banner.
+  - It is one component, not forked.
+  - Pace (FED-11) follows the panel's pills, titled "Pace · last N days".
+- No streaks; the Home tile is unchanged.
+
+**FED-14: Fill From Last Season (Pf1)** (`src/calcs/stored-forage-scorecard.js`, #377 slice 2b; Pf1)
+- For each month of the draft's current period: pct = clamp(round(max(0, last-winter fed) ÷ last-winter need × 100), 0, 100).
+- There's no line when need ≤ 0 or fed is unknown, and those months are listed. Where there's need but nothing was fed, the line is 0%. Capped months are listed too.
+- It replaces the draft's lines and says so. Cancel discards it, and nothing saves until Save. With no history and no herd it says there's nothing to fill.
+
+Report: one shared "Stored feed by month" renderer: Month | Planned | Eaten | Fed | Savings | Last winter eaten | Last winter fed, with $ under the cells and a season-to-date total row. It's desktop-only on the Feed card with "Open in Reports", plus a Reports "Stored feed" tab. All are compute-on-read with no stored columns. CP-55/CP-56 impact: none.
+
 #### `getLiveRemainingForMove(eventId)` — canonical helper for live remaining feed per (batchId, locationId)
 
 **Lives in:** `src/calcs/feed-state.js`. **Consumed by:** the feed-check sheet (`src/features/feed/check.js`), move-wizard Step 3 (`src/features/events/move-wizard.js`), and the sub-move close hint (`src/features/events/submove.js`).
@@ -737,6 +763,7 @@ These three contracts also live in CLAUDE.md "Architecture Audit — Before Ever
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-11-28 | #377 slice 2b: FED-12 last winter by month, FED-13 scorecard, FED-14 Pf1 | New FED-12/13/14 in §4.6, from the slice 2b PR (`feat/377-scorecard` 074de39; Design review; locked spec `session_briefs/STORED_FORAGE_REST_377_2026-11-28.md`, t1752s6901 Bu3 + Pf1 + D8 + N–S). Same-month-a-year-back history plus app fed at $45; months under plan on eaten for closed months only; $ saved from FED-9; waste % = FED-6 residual ÷ FED-10 fed; Pf1 whole % capped 0–100. Compute-on-read; CP-55/CP-56 impact: none; schema change: none. Formulas +3; the header total was not re-audited here. Owner: GTHO Design. |
 | 2026-11-28 | #377 slice 2a: FED-9 cost, FED-10 fed, FED-11 pace | New FED-9/10/11 in §4.6, from PR #502 (Design review; locked spec `session_briefs/STORED_FORAGE_REST_377_2026-11-28.md`, t1752s6901 D5 + Bu3 + O). Round-bale-only $56/$45 fallback; DM-weighted on-hand price, null if any stocked batch is unpriced; one season price for eaten and savings; fed by feeding date, all days, unknown if any row is unknown; pace on measured days, rounded-% tone, shared run-rate window. Compute-on-read; CP-55/CP-56 impact: none; schema change: none. Formulas +3; the header total was not re-audited here. Owner: GTHO Design. |
 | 2026-11-28 | #377 slice 1: FED-8 stored-forage season forecast | New FED-8 in §4.6, from PR #500 (Design review; locked spec `session_briefs/STORED_FORAGE_REST_377_2026-11-28.md`, t1752s6901 Fh1 + Hc1 + J1). On-hand DM keeps an unknown weight or DM unknown; remaining planned runs from tomorrow to the period end with today's herd held flat; surplus is green and deficit red; covers-through walk and carry-over divisor; J1 gating (30/60 days, unknown weight or DM, location mismatch; empty live batches ignored; no balance rows is not a mismatch); `no_plan` / `period_over` states. Compute-on-read; CP-55/CP-56 impact: none; schema change: none. Formulas +1 (FED-8); the header total was not re-audited here. Owner: GTHO Design. |
 | 2026-11-20 | OI-0238 — Partial-day estimated demand | DMI-8 Step 0b: hour-prorate estimated demand on first/last days; first-day clock = earliest delivery on dateIn (else presence open — Tim confirmed); today still through end of today (OI-0209, no live clock). FOR-4 projection inherits fractions; acceptance ~3.61 on E event. NPK-1/3 callers → TIM-3 presence (not delivery clock, not TIM-1×24). Pasture capacity line gets end-of-today / after-today label (option A). DMI-5 unchanged. No migration. |

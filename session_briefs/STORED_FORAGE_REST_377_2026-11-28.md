@@ -92,3 +92,18 @@
   - whole dollars, with the unit price to 3 decimals under $1;
   - last winter's "no feed checks" display lands in 2b.
 - Registered as **FED-9** (cost), **FED-10** (fed) and **FED-11** (pace) in `V2_CALCULATION_SPEC.md` §4.6.
+
+## Slice 2b build rulings (Design, 2026-11-28)
+- All 10 of Build's interpretations are accepted:
+  1. with a plan, the run-rate panel sits inside the Scorecard, and pace follows its pills;
+  2. months under plan is on eaten, closed months only, with no-check months shown separately;
+  3. $ saved is FED-9 season-to-date savings, amber "over plan" when negative;
+  4. waste % is the FED-6 residual at close ÷ FED-10 fed, unknown when no event has closed;
+  5. prior year is the same calendar month a year earlier, history plus app fed at $45, eaten only where checks exist;
+  6. Pf1 replaces the draft's lines, saves nothing until Save, and lists capped and no-need months;
+  7. one shared report renderer on the Feed card (desktop) plus a Reports "Stored feed" tab;
+  8. the card order as proposed, with no streaks;
+  9. shared unit helpers;
+  10. history matched to the active farm.
+- Prod check (SELECT-only, 2026-11-28): history covers 2025-10-01 – 2026-02-27 (178 rows, none without a farm), and app feedings start 2026-03-04, so history plus app fed doesn't double count.
+- Registered as **FED-12**, **FED-13** and **FED-14** in `V2_CALCULATION_SPEC.md` §4.6. That finishes slice 2. Slice 3 (lock, opening on-hand, migration **055**) needs a backup plus Tim's separate yes.

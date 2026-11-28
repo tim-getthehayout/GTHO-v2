@@ -534,6 +534,25 @@ Field-level (most specific)  →  Type-level  →  Global (least specific)
 
 Report: one shared "Stored feed by month" renderer: Month | Planned | Eaten | Fed | Savings | Last winter eaten | Last winter fed, with $ under the cells and a season-to-date total row. It's desktop-only on the Feed card with "Open in Reports", plus a Reports "Stored feed" tab. All are compute-on-read with no stored columns. CP-55/CP-56 impact: none.
 
+
+**FED-15: Fill From Full Feed (FF1)** (`src/calcs/stored-forage-fill.js`, #506; FF1)
+- For each month of the draft's current period (clipped to the period): one line { start, end, planned_pct = 100 }. The line is a % of herd need, so the amount follows the herd.
+- An invalid or backwards period gives no lines. It replaces the draft's lines and says so. Cancel discards it, and nothing saves until Save (same as FED-14).
+
+**FED-16: Plan Line Preview and Grazing Gap (GT1)** (`src/calcs/stored-forage-fill.js`, #506; GT1)
+- Over the line's own span: planned/day = Σ plannedStoredDmKg(d) ÷ days; need/day = Σ needOnDate(d) ÷ days (#436 need, today's herd held flat for future days, as FED-8).
+- share = clamp(1 − Σ planned ÷ Σ need, 0, 1), day-weighted. Grazing time = share × 24 h shown as decimal days: day/day = round(share, 2). Grazing days = round(share × days in the span, 1). Pasture DM/day = need/day − planned/day.
+- No gap line when planned ≥ need, need is 0 or unknown, the amount is blank, or round(share × 100) < 1.
+- Display under the row: "Grazing 30% · 0.30 day/day · 9.0 grazing days · 1,240 lb DM/day from pasture". Checks: 70% in January gives 9.3 grazing days; 800 of 1,000 lb DM/day gives 20% · 0.20 · 200 lb.
+
+**FED-17: Main Included Batch and Units** (`src/calcs/stored-forage-fill.js`, #506; FF1, Bf1 hook)
+- Main batch = the stocked live batch (remaining > 0, included in budgeting) with the most known DM on hand. A batch with unknown weight or DM% is never main. No main batch means no units line.
+- Counted units: units = DM kg ÷ (kg per unit × DM%). Weighed feed (kg, lb): as-fed = DM kg ÷ DM%, shown in the batch's own unit ("as fed").
+- Row text: "lb DM/day · ≈ X <units>/day · ≈ N <units> this month" for a calendar month, "… over these dates" for any other span; 1 decimal per day, whole totals, "<1" for tiny totals. A hint names the batch.
+- Until the slice 3 batch flag (055) is applied, "included" means every live batch.
+
+The sheet uses one farm: the caller's farm, else the plan's farm, else `resolvePlanFarmId()` (#511 Sf1). Previews are compute-on-read with no writes. CP-55/CP-56 impact: none.
+
 #### `getLiveRemainingForMove(eventId)` — canonical helper for live remaining feed per (batchId, locationId)
 
 **Lives in:** `src/calcs/feed-state.js`. **Consumed by:** the feed-check sheet (`src/features/feed/check.js`), move-wizard Step 3 (`src/features/events/move-wizard.js`), and the sub-move close hint (`src/features/events/submove.js`).
@@ -763,6 +782,7 @@ These three contracts also live in CLAUDE.md "Architecture Audit — Before Ever
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-11-28 | #506: FED-15 full-feed fill, FED-16 grazing gap, FED-17 main batch units | New FED-15/16/17 in §4.6, from the #506 PR (`feat/506-full-feed-fill` 262c24e; Design review; locked spec `session_briefs/FULL_FEED_FILL_GRAZING_GAP_506_2026-11-28.md`, t1767s6975 FF1 + GT1). 100% % lines per month; day-weighted grazing share in decimal days with grazing days and pasture DM, hidden under 1%; units of the main included batch (counted or as-fed). Compute-on-read; CP-55/CP-56 impact: none; schema change: none. Formulas +3; the header total was not re-audited here. Owner: GTHO Design. |
 | 2026-11-28 | #377 slice 2b: FED-12 last winter by month, FED-13 scorecard, FED-14 Pf1 | New FED-12/13/14 in §4.6, from the slice 2b PR (`feat/377-scorecard` 074de39; Design review; locked spec `session_briefs/STORED_FORAGE_REST_377_2026-11-28.md`, t1752s6901 Bu3 + Pf1 + D8 + N–S). Same-month-a-year-back history plus app fed at $45; months under plan on eaten for closed months only; $ saved from FED-9; waste % = FED-6 residual ÷ FED-10 fed; Pf1 whole % capped 0–100. Compute-on-read; CP-55/CP-56 impact: none; schema change: none. Formulas +3; the header total was not re-audited here. Owner: GTHO Design. |
 | 2026-11-28 | #377 slice 2a: FED-9 cost, FED-10 fed, FED-11 pace | New FED-9/10/11 in §4.6, from PR #502 (Design review; locked spec `session_briefs/STORED_FORAGE_REST_377_2026-11-28.md`, t1752s6901 D5 + Bu3 + O). Round-bale-only $56/$45 fallback; DM-weighted on-hand price, null if any stocked batch is unpriced; one season price for eaten and savings; fed by feeding date, all days, unknown if any row is unknown; pace on measured days, rounded-% tone, shared run-rate window. Compute-on-read; CP-55/CP-56 impact: none; schema change: none. Formulas +3; the header total was not re-audited here. Owner: GTHO Design. |
 | 2026-11-28 | #377 slice 1: FED-8 stored-forage season forecast | New FED-8 in §4.6, from PR #500 (Design review; locked spec `session_briefs/STORED_FORAGE_REST_377_2026-11-28.md`, t1752s6901 Fh1 + Hc1 + J1). On-hand DM keeps an unknown weight or DM unknown; remaining planned runs from tomorrow to the period end with today's herd held flat; surplus is green and deficit red; covers-through walk and carry-over divisor; J1 gating (30/60 days, unknown weight or DM, location mismatch; empty live batches ignored; no balance rows is not a mismatch); `no_plan` / `period_over` states. Compute-on-read; CP-55/CP-56 impact: none; schema change: none. Formulas +1 (FED-8); the header total was not re-audited here. Owner: GTHO Design. |

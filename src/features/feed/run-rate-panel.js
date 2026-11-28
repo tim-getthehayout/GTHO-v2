@@ -25,7 +25,8 @@ export function getRunRateDays() {
     return RUN_RATE_WINDOWS.includes(saved) ? saved : DEFAULT_RUN_RATE_DAYS;
   } catch { return DEFAULT_RUN_RATE_DAYS; }
 }
-function setRunRateDays(days) {
+/** Remember the window choice on this device (shared by the run-rate panel and the #377 pace badge). */
+export function setRunRateDays(days) {
   try { globalThis.localStorage?.setItem(RUN_RATE_DAYS_KEY, String(days)); } catch { /* device storage unavailable */ }
 }
 

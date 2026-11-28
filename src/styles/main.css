@@ -4570,6 +4570,35 @@ body:has(.auth-overlay) .pwa-update-banner {
   font-weight: 600;
   margin-top: 2px;
 }
+/* #377 slice 2a: $ under month cells, pace badge (O) */
+.feed-plan-cell-cost {
+  font-size: 11px;
+  color: var(--text2);
+}
+.feed-pace {
+  margin-top: var(--space-3);
+  font-size: 13px;
+}
+.feed-pace-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.feed-pace-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.feed-pace-badge {
+  font-size: 15px;
+  font-weight: 700;
+}
+.feed-pace-fed {
+  color: var(--text2);
+}
 .feed-plan-months {
   width: 100%;
   border-collapse: collapse;

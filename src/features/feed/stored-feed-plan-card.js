@@ -1,6 +1,8 @@
 /**
  * @file #436 / OI-0281 — Feed screen stored-feed plan card and the Edit plan
  * sheet, plus the Home "savings to date" tile. Hidden while schema 052 is held.
+ * #377 slice 2a: $ beside DM (D5), fed beside eaten (Bu3) and the pace badge
+ * (O). Savings stays on eaten; the Home tile is unchanged.
  */
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
@@ -17,6 +19,8 @@ import { isStoredFeedPlanReleased } from '../../data/schema-release.js';
 import * as Plan from '../../entities/stored-feed-plan.js';
 import * as PlanRow from '../../entities/stored-feed-plan-row.js';
 import { computeFarmForecast, renderForecastBlock } from './stored-forage-forecast-block.js';
+import { renderPaceBlock, renderPriceNote, fedText, dollarsSuffix, formatDollars } from './stored-forage-cost-block.js';
+import { storedFedByDate, onHandDmPrice, computeStoredForageCost } from '../../calcs/stored-forage-cost.js';
 import {
   planForFarm, farmStoredDmiByDate, summarizeStoredFeedPlan, validatePlanLines, lineKind, eachDateInclusive,
 } from '../../calcs/stored-feed-plan.js';
@@ -107,7 +111,15 @@ export function computeFarmPlanSummary(farmId, today = getLocalTodayStr()) {
   });
   // #377 slice 1: season forecast (FED-8) from the same plan, rows and need(d) inputs.
   const forecast = computeFarmForecast({ plan, rows, today, demandOpts });
-  return { plan, rows, summary, forecast };
+  // #377 slice 2a: fed (FED-10) by feeding date and $ (FED-9) beside the same summary.
+  const fedByDate = storedFedByDate({
+    entries: ctx.feedEntries, batches: ctx.batches, from: plan.periodStart, to: plan.periodEnd, today,
+  });
+  const cost = computeStoredForageCost({
+    summary, fedByDate, today, forecast,
+    onHandPrice: onHandDmPrice({ batches: ctx.batches, feedTypes: ctx.feedTypes }),
+  });
+  return { plan, rows, summary, forecast, cost, pace: { plan, rows, eatenByDate, fedByDate, today } };
 }
 
 function toneColor(tone) {
@@ -120,7 +132,7 @@ function kgText(kg, unitSys, compact = false) {
   return formatMeasure(kg, 'weight', { unitSystem: unitSys, compact });
 }
 
-function bucketLine(label, bucket, unitSys, { wasteKg, testid } = {}) {
+function bucketLine(label, bucket, unitSys, { wasteKg, testid, cost = null } = {}) {
   const waste = wasteKg != null
     ? el('span', { className: 'form-hint', 'data-testid': `${testid}-waste` }, [
       ` · ${t('feed.planWaste')}: ${kgText(wasteKg, unitSys)}`,
@@ -131,7 +143,11 @@ function bucketLine(label, bucket, unitSys, { wasteKg, testid } = {}) {
     el('div', { className: 'feed-plan-stat-values' }, [
       el('span', { 'data-testid': `${testid}-planned` }, [`${t('feed.planPlanned')}: ${kgText(bucket.plannedKg, unitSys)}`]),
       el('span', {}, [' · ']),
-      el('span', { 'data-testid': `${testid}-eaten` }, [`${t('feed.planEaten')}: ${kgText(bucket.eatenKg, unitSys)}`]),
+      el('span', { 'data-testid': `${testid}-eaten` }, [
+        `${t('feed.planEaten')}: ${kgText(bucket.eatenKg, unitSys)}${bucket.countedDays ? dollarsSuffix(cost?.eatenCost) : ''}`,
+      ]),
+      cost ? el('span', {}, [' · ']) : null,
+      cost ? el('span', { 'data-testid': `${testid}-fed` }, [fedText(cost, unitSys)]) : null,
       waste,
     ]),
     el('div', {
@@ -140,10 +156,24 @@ function bucketLine(label, bucket, unitSys, { wasteKg, testid } = {}) {
       style: { color: toneColor(bucket.tone) },
     }, [
       bucket.countedDays
-        ? `${t('feed.planSavings')}: ${kgText(bucket.savingsKg, unitSys)}`
+        ? `${t('feed.planSavings')}: ${kgText(bucket.savingsKg, unitSys)}${dollarsSuffix(cost?.savingsCost)}`
         : t('feed.planNoCountedDays'),
     ]),
   ]);
+}
+
+/** Month-table cell: DM, with the $ under it when known. */
+function moneyCell(text, dollars, style = null) {
+  const money = formatDollars(dollars);
+  return el('td', style ? { style } : {}, [
+    text,
+    money ? el('div', { className: 'feed-plan-cell-cost' }, [money]) : null,
+  ]);
+}
+
+function fedCell(mc, unitSys) {
+  if (mc.fedKg == null) return el('td', { className: 'form-hint' }, [t('feed.planFedUnknownShort')]);
+  return moneyCell(kgText(mc.fedKg, unitSys), mc.fedCost);
 }
 
 /** Feed screen card. Null while schema 052 is held or no farm is active. */
@@ -176,26 +206,38 @@ export function renderStoredFeedPlanCard() {
   card.appendChild(el('div', { className: 'form-hint', 'data-testid': 'feed-plan-period' }, [
     `${s.period.start} – ${s.period.end}`,
   ]));
-  const forecastBlock = renderForecastBlock(data.forecast, unitSys, operationId);
+  const cost = data.cost;
+  const forecastBlock = renderForecastBlock(data.forecast, unitSys, operationId, cost);
   if (forecastBlock) card.appendChild(forecastBlock);
-  card.appendChild(bucketLine(t('feed.planSeasonToDate'), s.seasonToDate, unitSys, { wasteKg: s.wasteKg, testid: 'feed-plan-season' }));
-  card.appendChild(bucketLine(t('feed.planThisMonth'), s.thisMonth, unitSys, { testid: 'feed-plan-month' }));
+  card.appendChild(bucketLine(t('feed.planSeasonToDate'), s.seasonToDate, unitSys, {
+    wasteKg: s.wasteKg, testid: 'feed-plan-season', cost: cost?.seasonToDate,
+  }));
+  card.appendChild(bucketLine(t('feed.planThisMonth'), s.thisMonth, unitSys, { testid: 'feed-plan-month', cost: cost?.thisMonth }));
+  const priceNote = renderPriceNote(cost, unitSys);
+  if (priceNote) card.appendChild(priceNote);
+  const paceBlock = renderPaceBlock(data.pace, unitSys);
+  if (paceBlock) card.appendChild(paceBlock);
   const table = el('table', { className: 'feed-plan-months', 'data-testid': 'feed-plan-month-table' }, [
     el('thead', {}, [el('tr', {}, [
       el('th', {}, [t('feed.planMonthCol')]),
       el('th', {}, [t('feed.planPlanned')]),
       el('th', {}, [t('feed.planEaten')]),
+      el('th', {}, [t('feed.planFed')]),
       el('th', {}, [t('feed.planSavings')]),
     ])]),
-    el('tbody', {}, s.months.map(m => el('tr', {
-      'data-testid': 'feed-plan-month-row',
-      'data-month': m.month,
-    }, [
-      el('td', {}, [m.month]),
-      el('td', {}, [kgText(m.plannedKg, unitSys)]),
-      el('td', {}, [kgText(m.eatenKg, unitSys)]),
-      el('td', { style: { color: toneColor(m.tone) } }, [kgText(m.savingsKg, unitSys)]),
-    ]))),
+    el('tbody', {}, s.months.map((m, i) => {
+      const mc = cost?.months?.[i] || null;
+      return el('tr', {
+        'data-testid': 'feed-plan-month-row',
+        'data-month': m.month,
+      }, [
+        el('td', {}, [m.month]),
+        el('td', {}, [kgText(m.plannedKg, unitSys)]),
+        moneyCell(kgText(m.eatenKg, unitSys), mc?.eatenCost),
+        mc ? fedCell(mc, unitSys) : el('td', {}, ['\u2014']),
+        moneyCell(kgText(m.savingsKg, unitSys), mc?.savingsCost, { color: toneColor(m.tone) }),
+      ]);
+    })),
   ]);
   card.appendChild(table);
   return card;

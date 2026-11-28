@@ -4,6 +4,7 @@
  * batch, "Hay covers through", the amber staleness note, and the hidden state
  * with a "Count your hay" button that opens the batch Adjust sheet (its default
  * reason is Reconcile / physical count). The days-on-hand banner is untouched.
+ * #377 slice 2a adds the forecast's $ (D5, FED-9) under the bales line.
  */
 import { el } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
@@ -12,6 +13,7 @@ import { formatMeasure } from '../../utils/units.js';
 import { normalizeFeedUnit, FEED_UNIT_LABEL_KEYS } from '../../utils/feed-units.js';
 import { computeStoredForageForecast } from '../../calcs/stored-forage-forecast.js';
 import { openBatchAdjustSheet } from './batch-sheets.js';
+import { formatDollars } from './stored-forage-cost-block.js';
 
 /** Forecast for one plan from the live store. `demandOpts` are the #436 need(d) inputs. */
 export function computeFarmForecast({ plan, rows, today, demandOpts }) {
@@ -73,8 +75,9 @@ function blockerText(forecast, blocker) {
 /**
  * The forecast block, or null when there is nothing to show (no plan, which the
  * card handles with its own prompt, or a plan whose period is already over).
+ * `cost` is the FED-9 result (optional); its `forecastCost` adds the $ line.
  */
-export function renderForecastBlock(forecast, unitSys, operationId) {
+export function renderForecastBlock(forecast, unitSys, operationId, cost = null) {
   if (!forecast || forecast.status === 'no_plan' || forecast.status === 'period_over') return null;
   const box = el('div', { className: 'feed-forecast', 'data-testid': 'feed-forecast' });
 
@@ -108,6 +111,13 @@ export function renderForecastBlock(forecast, unitSys, operationId) {
   }, [t(surplus ? 'feed.forecastSurplus' : 'feed.forecastDeficit', { amount })]));
   const bales = balesLine(forecast);
   if (bales) box.appendChild(el('div', { className: 'form-hint', 'data-testid': 'feed-forecast-bales' }, [bales]));
+  const dollars = formatDollars(cost?.forecastCost);
+  if (dollars) {
+    const text = t(surplus ? 'feed.forecastCostSurplus' : 'feed.forecastCostDeficit', { amount: dollars });
+    box.appendChild(el('div', { className: 'form-hint', 'data-testid': 'feed-forecast-cost' }, [
+      cost.forecastUsesFallback ? `${text} · ${t('feed.costFallbackNote')}` : text,
+    ]));
+  }
   box.appendChild(el('div', { className: 'feed-forecast-covers', 'data-testid': 'feed-forecast-covers' }, [coversLine(forecast)]));
   if (forecast.stale) {
     box.appendChild(el('div', {

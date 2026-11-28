@@ -40,14 +40,14 @@ const TODAY = '2027-01-10';
 const PERIOD = { periodStart: '2026-10-01', periodEnd: '2027-09-30' };
 const BALE_KG = 500;
 
-function seedFarm({ withPlan = true } = {}) {
+function seedFarm({ withPlan = true, withPref = true } = {}) {
   mergeRemote('operations', [{ id: OP, name: 'Op', unitSystem: 'metric' }]);
   setUnitSystem('metric');
   mergeRemote('farms', [{ id: FARM, operationId: OP, name: 'Home' }]);
   mergeRemote('farmSettings', [{
     id: 'fs1', farmId: FARM, operationId: OP, seasonStartMonth: 10, seasonStartDay: 1, seasonEndMonth: 9, seasonEndDay: 30,
   }]);
-  mergeRemote('userPreferences', [{ id: 'p1', userId: 'user', activeFarmId: FARM }]);
+  if (withPref) mergeRemote('userPreferences', [{ id: 'p1', userId: 'user', activeFarmId: FARM }]);
   mergeRemote('locations', [{ id: LOC, operationId: OP, farmId: FARM, name: 'Paddock', type: 'land', areaHectares: 4 }]);
   mergeRemote('groups', [{ id: GRP, operationId: OP, name: 'Herd', color: '#000' }]);
   mergeRemote('feedTypes', [{ id: FT, operationId: OP, name: 'Hay', category: 'forage', unit: 'bale', dmPct: 80 }]);
@@ -411,5 +411,47 @@ describe('#506 Edit plan sheet', () => {
     setValue(q('feed-plan-line-pct-3'), 50);
     expect(q('feed-plan-line-preview-3-planned')).not.toBeNull();
     expect(q('feed-plan-line-preview-3-grazing')).toBeNull();
+  });
+});
+
+describe('#506 sheet farm scope via resolvePlanFarmId (#511 Sf1)', () => {
+  const OTHER = '00000000-0000-4000-8000-0000000506a9';
+
+  it('single farm, no active-farm pref: the preview computes the herd need and main batch for that farm', () => {
+    seedFarm({ withPref: false });
+    expect(getAll('userPreferences')).toEqual([]);
+    openStoredFeedPlanSheet(getAll('storedFeedPlans')[0], OP, undefined);
+    expect(q('feed-plan-units-batch')).not.toBeNull();
+    expect(q('feed-plan-line-preview-0-planned').textContent).toMatch(/^125 kg DM\/day · ≈ 0\.3 round bales\/day · ≈ 114 round bales over these dates$/);
+    expect(q('feed-plan-line-preview-0-grazing')).toBeNull();
+    setValue(q('feed-plan-line-pct-0'), 70);
+    expect(q('feed-plan-line-preview-0-grazing').textContent).toMatch(/^Grazing 30% · 0\.30 day\/day/);
+    expect(getAll('userPreferences')).toEqual([]); // reads only; never writes prefs
+  });
+
+  it('single farm, no pref, a new plan: Fill from full feed previews and Save stores the sole farm', () => {
+    seedFarm({ withPlan: false, withPref: false });
+    openStoredFeedPlanSheet(null, OP, undefined);
+    q('feed-plan-fill-full-feed').click();
+    expect(q('feed-plan-line-preview-3-planned').textContent).toMatch(/^125 kg DM\/day · ≈ 0\.3 round bales\/day · ≈ 10 round bales this month$/);
+    q('feed-plan-save').click();
+    const plans = getAll('storedFeedPlans');
+    expect(plans.length).toBe(1);
+    expect(plans[0].farmId).toBe(FARM);
+    expect(getAll('userPreferences')).toEqual([]);
+  });
+
+  it('several farms and no active farm: nothing to plan for, so the sheet does not open', () => {
+    seedFarm({ withPlan: false, withPref: false });
+    mergeRemote('farms', [{ id: OTHER, operationId: OP, name: 'Second' }]);
+    openStoredFeedPlanSheet(null, OP, undefined);
+    expect(document.getElementById('stored-feed-plan-sheet-panel')).toBeNull();
+  });
+
+  it('an explicit farm still wins over the resolved one', () => {
+    seedFarm({ withPref: false });
+    mergeRemote('farms', [{ id: OTHER, operationId: OP, name: 'Second' }]);
+    openStoredFeedPlanSheet(getAll('storedFeedPlans')[0], OP, FARM);
+    expect(q('feed-plan-line-preview-0-planned').textContent).toMatch(/^125 kg DM\/day/);
   });
 });

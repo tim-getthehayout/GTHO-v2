@@ -345,8 +345,13 @@ function draftFrom(plan, rows) {
   };
 }
 
-export function openStoredFeedPlanSheet(existing, operationId, farmId) {
+export function openStoredFeedPlanSheet(existing, operationId, farmIdArg) {
   if (!isStoredFeedPlanReleased()) return;
+  // #511 Sf1/Af1: the farm the sheet plans for. The caller's farm wins; otherwise the shared
+  // resolver (active farm, else the sole non-archived farm; read-only, never writes prefs) so the
+  // herd need, the main batch, Fill buttons and Save all use one farm.
+  const farmId = farmIdArg || existing?.farmId || resolvePlanFarmId();
+  if (!farmId) return;
   if (!document.getElementById('stored-feed-plan-sheet-panel')) {
     document.body.appendChild(el('div', {
       className: 'sheet-wrap', id: 'stored-feed-plan-sheet-wrap', style: { zIndex: '230' },

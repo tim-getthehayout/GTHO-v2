@@ -16,6 +16,7 @@ import { pullAllRemote, getLastPulledAt } from '../data/pull-remote.js';
 import { buildStampLabel } from './build-stamp.js';
 import { MAP_VIEW_HASH, isMapViewHash } from '../features/events/calendar-state.js';
 import { isDairyVisibleNow } from '../features/milk/visibility.js';
+import { rerenderApp } from '../utils/farm-scope.js';
 
 const STALE_THRESHOLD_MS = 15 * 60 * 1000;
 
@@ -36,8 +37,11 @@ export function renderHeader(container) {
   const farms = getAll('farms');
   const activeFarmId = getActiveFarmId();
   const activeFarm = activeFarmId ? farms.find(f => f.id === activeFarmId) : null;
-  const farmLabel = activeFarm ? activeFarm.name : t('header.allFarms');
-  const isMultiFarm = farms.length > 1;
+  // #511 Sf1: a single-farm operation has no "All farms" choice; the label is the farm name.
+  const liveFarms = farms.filter(f => !f.archived);
+  const isMultiFarm = liveFarms.length > 1;
+  const farmLabel = activeFarm ? activeFarm.name
+    : (liveFarms.length === 1 ? liveFarms[0].name : t('header.allFarms'));
 
   const todoCount = getOpenTodoCount();
 
@@ -163,6 +167,16 @@ export function renderHeader(container) {
   // updateDevChip mutates only the chip in place; the rest of the header,
   // including the live <main> sibling under app, stays untouched.
   unsubs.push(subscribe('operationMembers', () => updateDevChip(container)));
+  // #511 Sf1: keep a single-farm label on the farm name when farms / prefs sync in after mount.
+  const updateFarmLabel = () => {
+    const node = header.querySelector('[data-testid="header-farm-label"]');
+    if (!node) return;
+    const live = getAll('farms').filter(f => !f.archived);
+    const id = getActiveFarmId();
+    const farm = (id && getAll('farms').find(f => f.id === id)) || (live.length === 1 ? live[0] : null);
+    node.textContent = farm ? farm.name : t('header.allFarms');
+  };
+  for (const type of ['farms', 'userPreferences']) unsubs.push(subscribe(type, updateFarmLabel));
   // #449: the Milk item follows dairy visibility (settings, animals, active farm).
   for (const type of ['farmSettings', 'animals', 'animalClasses', 'userPreferences', 'farms']) {
     unsubs.push(subscribe(type, () => updateMilkNavItem(sidebar)));
@@ -240,12 +254,6 @@ function closeFarmPicker() {
   document.querySelector('.farm-picker-menu')?.remove();
 }
 
-function rerenderApp() {
-  // Trigger a hash change to force re-render of the current route
-  const hash = window.location.hash || '#/';
-  window.location.hash = '';
-  setTimeout(() => { window.location.hash = hash; }, 0);
-}
 
 // ---------------------------------------------------------------------------
 // User menu popover

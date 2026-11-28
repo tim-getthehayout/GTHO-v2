@@ -7,14 +7,15 @@
 import { el } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { navigate } from '../../ui/router.js';
-import { getActiveFarmId, subscribe } from '../../data/store.js';
+import { subscribe } from '../../data/store.js';
+import { resolvePlanFarmId } from '../../utils/farm-scope.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { formatMeasure } from '../../utils/units.js';
 import { isDesktopLayout } from '../../utils/layout.js';
 import { isStoredFeedPlanReleased } from '../../data/schema-release.js';
 import {
   computeFarmPlanSummary, renderStoredFeedPlanCard, refreshStoredFeedPlanCard,
-  closeStoredFeedPlanSheet,
+  closeStoredFeedPlanSheet, storedFeedPlanNoFarmText,
 } from './stored-feed-plan-card.js';
 
 /** Unsubscribe functions for the Feed Budget screen. */
@@ -38,8 +39,11 @@ export function renderFeedPlanSummary() {
 }
 
 function summaryText() {
-  if (!isStoredFeedPlanReleased() || !getActiveFarmId()) return t('feed.budgetNoPlan');
-  const data = computeFarmPlanSummary(getActiveFarmId());
+  if (!isStoredFeedPlanReleased()) return t('feed.budgetNoPlan');
+  const farmId = resolvePlanFarmId();
+  // #511 Gap 1: multi-farm All farms says what the card says, never "No plan yet".
+  if (!farmId) return storedFeedPlanNoFarmText();
+  const data = computeFarmPlanSummary(farmId);
   const f = data?.forecast;
   if (!data?.plan || !f || f.status === 'no_plan') return t('feed.budgetNoPlan');
   if (f.status === 'period_over') return t('feed.budgetPeriodOver');
@@ -91,6 +95,8 @@ export function renderFeedBudgetScreen(container) {
     'animalGroupMemberships', 'eventFeedEntries', 'eventPaddockWindows', 'batches', 'feedTypes', 'locations',
     'batchAdjustments', 'batchLocationBalances',
     'historicalFeedings', 'historicalAnimalBasis',
+    // #511: the active farm lives in userPreferences (a pick on another device syncs in); farms: a farm added, archived or synced in.
+    'userPreferences', 'farms',
   ]) {
     unsubs.push(subscribe(key, refresh));
   }

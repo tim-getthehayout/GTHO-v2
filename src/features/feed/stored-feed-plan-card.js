@@ -189,14 +189,22 @@ function bucketLine(label, bucket, unitSys, { wasteKg, testid, cost = null } = {
   ]);
 }
 
-/** Feed screen card. Null while schema 052 is held or no farm is active. */
+/**
+ * #511: the one no-farm state for the stored-feed plan (All farms). The card
+ * and the desktop Feed summary both read this, so the text lives in one place.
+ */
+export function storedFeedPlanNoFarmText() {
+  return t('feed.planPickFarm');
+}
+
+/** Feed screen card. Null while schema 052 is held; "pick a farm" under All farms. */
 export function renderStoredFeedPlanCard() {
   if (!isStoredFeedPlanReleased()) return null;
   const farmId = getActiveFarmId();
   const unitSys = getUnitSystem();
   const card = el('div', { className: 'card feed-plan-card', 'data-testid': 'feed-stored-plan-card' });
   if (!farmId) {
-    card.appendChild(el('p', { className: 'form-hint' }, [t('feed.planPickFarm')]));
+    card.appendChild(el('p', { className: 'form-hint' }, [storedFeedPlanNoFarmText()]));
     return card;
   }
   const data = computeFarmPlanSummary(farmId);

@@ -14,7 +14,7 @@ import { isDesktopLayout } from '../../utils/layout.js';
 import { isStoredFeedPlanReleased } from '../../data/schema-release.js';
 import {
   computeFarmPlanSummary, renderStoredFeedPlanCard, refreshStoredFeedPlanCard,
-  closeStoredFeedPlanSheet,
+  closeStoredFeedPlanSheet, storedFeedPlanNoFarmText,
 } from './stored-feed-plan-card.js';
 
 /** Unsubscribe functions for the Feed Budget screen. */
@@ -38,8 +38,11 @@ export function renderFeedPlanSummary() {
 }
 
 function summaryText() {
-  if (!isStoredFeedPlanReleased() || !getActiveFarmId()) return t('feed.budgetNoPlan');
-  const data = computeFarmPlanSummary(getActiveFarmId());
+  if (!isStoredFeedPlanReleased()) return t('feed.budgetNoPlan');
+  const farmId = getActiveFarmId();
+  // #511: All farms shows the card's own no-farm text, not "No plan yet".
+  if (!farmId) return storedFeedPlanNoFarmText();
+  const data = computeFarmPlanSummary(farmId);
   const f = data?.forecast;
   if (!data?.plan || !f || f.status === 'no_plan') return t('feed.budgetNoPlan');
   if (f.status === 'period_over') return t('feed.budgetPeriodOver');
@@ -91,6 +94,8 @@ export function renderFeedBudgetScreen(container) {
     'animalGroupMemberships', 'eventFeedEntries', 'eventPaddockWindows', 'batches', 'feedTypes', 'locations',
     'batchAdjustments', 'batchLocationBalances',
     'historicalFeedings', 'historicalAnimalBasis',
+    // #511: the active farm lives in userPreferences (a pick on another device syncs in).
+    'userPreferences',
   ]) {
     unsubs.push(subscribe(key, refresh));
   }

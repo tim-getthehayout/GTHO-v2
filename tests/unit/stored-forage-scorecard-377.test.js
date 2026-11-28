@@ -273,6 +273,7 @@ describe('#377 FED-14 Pf1 proposal', () => {
 
 describe('#377 scorecard on the Feed card', () => {
   it('puts the shared run-rate panel inside the scorecard and drops it from the banner (one per screen)', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 500 });
     seedFarm();
     expect(scorecardHostsRunRate()).toBe(true);
     const card = renderCard();

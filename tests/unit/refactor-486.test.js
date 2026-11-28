@@ -36,7 +36,7 @@ const SPLIT = ['index.js', 'feed-day-goal.js', 'feed-types-sheet.js', 'batch-det
 describe('#486 feed/index.js split', () => {
   it('keeps exactly the pre-split public exports (same functions, re-exported)', () => {
     // Pre-split export list of feed/index.js at 2bc4b02.
-    expect(Object.keys(FeedIndex).sort()).toEqual(['buildFeedTypeRow', 'farmWideActiveDmiKg', 'openFeedTypeSheet', 'renderFeedScreen']);
+    expect(Object.keys(FeedIndex).sort()).toEqual(['buildFeedTypeRow', 'farmWideActiveDmiKg', 'openFeedTypeSheet', 'renderFeedBudgetScreen', 'renderFeedScreen']);
     expect(FeedIndex.buildFeedTypeRow).toBe(FeedTypesSheet.buildFeedTypeRow);
     expect(FeedIndex.openFeedTypeSheet).toBe(FeedTypesSheet.openFeedTypeSheet);
     expect(FeedIndex.farmWideActiveDmiKg).toBe(FeedDayGoal.farmWideActiveDmiKg);

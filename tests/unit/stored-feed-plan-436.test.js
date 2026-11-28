@@ -430,6 +430,7 @@ describe('#436 Feed card and Home tile (released)', () => {
   });
 
   it('mounts the card on the Feed screen and the hay-savings tile on Home', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 500 });
     const feed = document.createElement('div');
     document.body.appendChild(feed);
     renderFeedScreen(feed);

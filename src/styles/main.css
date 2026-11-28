@@ -4618,6 +4618,19 @@ body:has(.auth-overlay) .pwa-update-banner {
   align-items: center;
   margin-bottom: 8px;
 }
+/* #507: desktop Feed summary and the Open Feed Budget link on the phone card */
+.feed-plan-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 var(--space-4);
+}
+.feed-plan-open-row {
+  margin: 0 0 var(--space-2);
+}
+
 /* #377 slice 2b: scorecard and the "Stored feed by month" report */
 .feed-scorecard {
   margin-top: var(--space-4);

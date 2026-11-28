@@ -61,6 +61,7 @@ export function renderHeader(container) {
       sidebarNavItem('#/events', 'Locations & Rotation', currentHash, 'nav-events'),
       sidebarNavItem(MAP_VIEW_HASH, 'Map', currentHash, 'nav-map'), // OI-0263
       sidebarNavItem('#/feed', 'Feed', currentHash, 'nav-feed'),
+      sidebarNavItem('#/feed-budget', 'Feed Budget', currentHash, 'nav-feed-budget'),
       milkNavItem(currentHash), // #449: shown only when dairy is visible
       sidebarNavItemBadge('#/todos', 'Tasks', todoCount, currentHash, 'nav-todos'),
       sidebarNavItem('#/reports', 'Reports', currentHash, 'nav-reports'),
@@ -78,6 +79,7 @@ export function renderHeader(container) {
     navLink(MAP_VIEW_HASH, 'Map', 'nav-map'), // OI-0263
     navLink('#/animals', t('nav.animals'), 'nav-animals'),
     navLink('#/feed', t('nav.feed'), 'nav-feed'),
+    navLink('#/feed-budget', t('nav.feedBudget'), 'nav-feed-budget'),
     navLinkWithBadge('#/todos', t('nav.todos'), todoCount, 'nav-todos'),
     navLink('#/reports', t('nav.reports'), 'nav-reports'),
     navLink('#/settings', t('nav.settings'), 'nav-settings'),
@@ -714,7 +716,7 @@ function ensureFeedbackSheetDOM() {
 
 function getScreenFromHash() {
   const hash = window.location.hash || '#/';
-  const map = { '#/': 'dashboard', '#/animals': 'animals', '#/events': 'rotation-calendar', '#/locations': 'locations', '#/feed': 'feed', '#/todos': 'todos', '#/reports': 'reports', '#/settings': 'settings', '#/field': 'field-mode' };
+  const map = { '#/': 'dashboard', '#/animals': 'animals', '#/events': 'rotation-calendar', '#/locations': 'locations', '#/feed': 'feed', '#/feed-budget': 'feed-budget', '#/todos': 'todos', '#/reports': 'reports', '#/settings': 'settings', '#/field': 'field-mode' };
   return map[hash.split('?')[0]] || 'other';
 }
 
@@ -769,7 +771,7 @@ export function openFeedbackSheet(type, operationId, options = {}) {
   // Area dropdown
   const areaSelect = el('select', {}, [
     el('option', { value: '' }, ['\u2014 pick area \u2014']),
-    ...['dashboard', 'animals', 'rotation-calendar', 'locations', 'feed', 'harvest', 'field-mode', 'reports', 'todos', 'settings', 'sync', 'other'].map(a =>
+    ...['dashboard', 'animals', 'rotation-calendar', 'locations', 'feed', 'feed-budget', 'harvest', 'field-mode', 'reports', 'todos', 'settings', 'sync', 'other'].map(a =>
       el('option', { value: a, selected: a === screen }, [a.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase())])),
   ]);
   panel.appendChild(el('div', { className: 'field', style: { marginTop: '10px' } }, [el('label', {}, ['Area']), areaSelect]));

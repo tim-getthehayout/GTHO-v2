@@ -311,12 +311,13 @@ describe('OI-0154 — sidebar + bottom-nav active-class follows hashchange', () 
     document.body.appendChild(app);
     renderHeader(app);
 
-    // Sidebar — covers all 9 main routes the desktop sidebar exposes.
+    // Sidebar — covers the main routes the desktop sidebar exposes.
     const expected = {
       'nav-dashboard': '#/',
       'nav-animals': '#/animals',
       'nav-events': '#/events',
       'nav-feed': '#/feed',
+      'nav-feed-budget': '#/feed-budget',
       'nav-todos': '#/todos',
       'nav-reports': '#/reports',
       'nav-settings': '#/settings',

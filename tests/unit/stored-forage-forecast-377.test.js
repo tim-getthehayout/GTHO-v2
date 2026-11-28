@@ -133,6 +133,10 @@ function renderCard() {
 }
 const q = (root, id) => root.querySelector(`[data-testid="${id}"]`);
 
+function setViewport(width) {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+}
+
 beforeEach(() => {
   setLocale('en', en);
   _reset();
@@ -396,6 +400,8 @@ describe('#377 J1 staleness', () => {
   });
 
   it('saving a recount refreshes the card on the Feed screen', async () => {
+    setViewport(500);
+
     seedBatches([batch('b1', { quantity: 120, remaining: 120 })], [adjustment('a', 'b1', countedDaysAgo(75))]);
     const feed = document.createElement('div');
     document.body.appendChild(feed);
@@ -408,6 +414,8 @@ describe('#377 J1 staleness', () => {
   });
 
   it('Count your hay opens the Adjust sheet on Reconcile', () => {
+    setViewport(500);
+
     seedBatches([batch('b1', { quantity: 120, remaining: 120 })], [adjustment('a', 'b1', countedDaysAgo(75))]);
     const feed = document.createElement('div');
     document.body.appendChild(feed);
@@ -550,6 +558,8 @@ describe('#377 main batch and screen integration', () => {
   });
 
   it('mounts on the Feed screen and leaves the days-on-hand banner unchanged', () => {
+    setViewport(500);
+
     seedBase(); seedHerd(HERD_100K_LB);
     seedPlan([pct('r-winter', '2026-10-01', '2027-03-31', 100)]);
     seedBatches([batch('b1', { quantity: 120, remaining: 120 })]);

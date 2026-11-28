@@ -10,7 +10,8 @@ import '../../calcs/feed-forage.js';
 import * as BatchEntity from '../../entities/batch.js';
 import { locationSummaryText, deleteBatchWithLocations } from './batch-balances.js';
 import { renderFeedDayGoalBanner, refreshFeedDayGoalBanner } from './feed-day-goal.js';
-import { renderStoredFeedPlanCard, refreshStoredFeedPlanCard, closeStoredFeedPlanSheet } from './stored-feed-plan-card.js';
+import { closeStoredFeedPlanSheet } from './stored-feed-plan-card.js';
+import { renderFeedPlanSection, refreshFeedPlanSection, renderFeedBudgetScreen } from './feed-budget.js';
 import { renderFeedTypeList, openFeedTypeSheet, closeFeedTypeSheet, FEED_TYPE_SHEET_ONDEMAND_ATTR } from './feed-types-sheet.js';
 import {
   openBatchDetails,
@@ -29,6 +30,7 @@ import {
 
 export { farmWideActiveDmiKg } from './feed-day-goal.js';
 export { buildFeedTypeRow, openFeedTypeSheet } from './feed-types-sheet.js';
+export { renderFeedBudgetScreen };
 
 /** Unsubscribe functions */
 let unsubs = [];
@@ -59,8 +61,8 @@ export function renderFeedScreen(container) {
   const screenEl = el('div', { 'data-testid': 'feed-screen' }, [
     el('h1', { className: 'screen-heading' }, [t('feed.title')]),
 
-    // #436 / OI-0281 stored-feed plan card (hidden while schema 052 is held)
-    renderStoredFeedPlanCard(),
+    // #507: desktop summary + link; phone keeps the plan card with an Open Feed Budget link.
+    renderFeedPlanSection(),
 
     // Feed day goal banner (CP-26)
     renderFeedDayGoalBanner(),
@@ -164,7 +166,7 @@ export function renderFeedScreen(container) {
   for (const key of ['events', 'eventFeedChecks', 'eventFeedCheckItems', 'eventGroupWindows', 'animalGroupMemberships']) {
     unsubs.push(subscribe(key, () => refreshFeedDayGoalBanner(container)));
   }
-  const refreshPlan = () => refreshStoredFeedPlanCard(container);
+  const refreshPlan = () => refreshFeedPlanSection(container);
   for (const key of [
     'storedFeedPlans', 'storedFeedPlanRows', 'farmSettings', 'animals', 'animalWeightRecords',
     'animalClasses', 'events', 'eventFeedChecks', 'eventFeedCheckItems', 'eventGroupWindows',
@@ -178,6 +180,13 @@ export function renderFeedScreen(container) {
   }
   // #377 D8: adding or removing a plan moves the run-rate panel between the banner and the scorecard.
   unsubs.push(subscribe('storedFeedPlans', () => refreshFeedDayGoalBanner(container)));
+  // #507: a desktop/phone crossover swaps the summary and the card, and may move the run-rate panel.
+  const onResize = () => {
+    refreshFeedPlanSection(container);
+    refreshFeedDayGoalBanner(container);
+  };
+  globalThis.addEventListener('resize', onResize);
+  unsubs.push(() => globalThis.removeEventListener('resize', onResize));
 }
 
 // Batch list (CP-25)

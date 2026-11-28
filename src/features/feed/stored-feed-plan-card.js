@@ -11,6 +11,7 @@ import { t } from '../../i18n/i18n.js';
 import { Sheet } from '../../ui/sheet.js';
 import { getAll, getActiveFarmId, add, update, remove } from '../../data/store.js';
 import { getUnitSystem } from '../../utils/preferences.js';
+import { isDesktopLayout } from '../../utils/layout.js';
 import { formatMeasure } from '../../utils/units.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { toDisplayValue, toStoredValue } from '../settings/unit-descriptor.js';
@@ -131,12 +132,19 @@ export function computeFarmPlanSummary(farmId, today = getLocalTodayStr()) {
 }
 
 /**
- * True when the plan card shows the scorecard (a plan exists for the active
- * farm), so the shared run-rate panel lives there and the Feed Day Goal
- * banner leaves it out (one panel per screen).
+ * True when the plan card's scorecard (with the run-rate panel) is on the
+ * current screen, so the Feed Day Goal banner leaves its copy out (one panel
+ * per screen).
+ *
+ * #507: the banner lives only on the Feed screen. On desktop the card is
+ * replaced by a summary, so the banner keeps the panel (the no-plan behaviour,
+ * even when a plan exists). On the phone the card stays on Feed, so a plan
+ * still hosts the panel in the scorecard. The Feed Budget page has the card
+ * and no banner.
  */
 export function scorecardHostsRunRate(today = getLocalTodayStr()) {
   if (!isStoredFeedPlanReleased()) return false;
+  if (isDesktopLayout()) return false;
   const farmId = getActiveFarmId();
   return !!(farmId && planForFarm(getAll('storedFeedPlans'), farmId, today));
 }
@@ -246,8 +254,10 @@ export function refreshStoredFeedPlanCard(container) {
   if (!old && !next) return;
   if (!old && next) {
     const banner = container.querySelector('[data-testid="feed-day-goal-banner"]');
-    if (banner) banner.before(next);
-    else container.querySelector('[data-testid="feed-screen"]')?.prepend(next);
+    if (banner) { banner.before(next); return; }
+    const budget = container.querySelector('[data-testid="feed-budget-screen"]');
+    if (budget) { budget.appendChild(next); return; }
+    container.querySelector('[data-testid="feed-screen"]')?.prepend(next);
     return;
   }
   if (old && !next) { old.remove(); return; }

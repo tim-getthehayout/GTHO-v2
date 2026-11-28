@@ -23,6 +23,16 @@ export function demandOptsFromCtx(ctx) {
 }
 
 const WEIGHT = 'weight';
+/** True when the line runs from the 1st to the last day of one calendar month. */
+export function isCalendarMonthLine(line) {
+  const a = line?.startDate;
+  const b = line?.endDate;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(a ?? '') || !/^\d{4}-\d{2}-\d{2}$/.test(b ?? '')) return false;
+  if (a.slice(0, 7) !== b.slice(0, 7) || a.slice(8) !== '01') return false;
+  const [y, m] = a.split('-').map(Number);
+  return Number(b.slice(8)) === new Date(y, m, 0).getDate();
+}
+
 const num = (v, dp) => v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 
 function unitLabel(unit) {
@@ -45,7 +55,8 @@ export function createPlanLinePreviewer({ ctx, today = getLocalTodayStr() }) {
   const main = mainIncludedBatch({ batches: getAll('batches'), feedTypes: getAll('feedTypes') });
   const unitSys = getUnitSystem();
 
-  function unitsText(preview) {
+  function unitsText(preview, line) {
+    const month = isCalendarMonthLine(line);
     if (!main) return null;
     const perDay = unitsForDm(main, preview.plannedKgPerDay);
     const total = unitsForDm(main, preview.plannedKgTotal);
@@ -53,11 +64,11 @@ export function createPlanLinePreviewer({ ctx, today = getLocalTodayStr() }) {
     if (perDay.kind === 'mass') {
       const system = perDay.massUnit === 'lb' ? 'imperial' : 'metric';
       const fmt = kg => formatMeasure(kg, WEIGHT, { unitSystem: system });
-      return `${t('feed.planPreviewMassPerDay', { amount: fmt(perDay.asFedKg) })} · ${t('feed.planPreviewMassTotal', { amount: fmt(total.asFedKg) })}`;
+      return `${t('feed.planPreviewMassPerDay', { amount: fmt(perDay.asFedKg) })} · ${t(month ? 'feed.planPreviewMassTotalMonth' : 'feed.planPreviewMassTotalSpan', { amount: fmt(total.asFedKg) })}`;
     }
     const label = unitLabel(perDay.unit);
     const totalCount = Math.round(total.units);
-    return `${t('feed.planPreviewUnitsPerDay', { count: num(perDay.units, 1), unit: `${label}s` })} · ${t('feed.planPreviewUnitsTotal', {
+    return `${t('feed.planPreviewUnitsPerDay', { count: num(perDay.units, 1), unit: `${label}s` })} · ${t(month ? 'feed.planPreviewUnitsTotalMonth' : 'feed.planPreviewUnitsTotalSpan', {
       count: totalCount === 0 && total.units > 0 ? '<1' : totalCount.toLocaleString('en-US'),
       unit: totalCount === 1 ? label : `${label}s`,
     })}`;
@@ -76,7 +87,7 @@ export function createPlanLinePreviewer({ ctx, today = getLocalTodayStr() }) {
       const amount = kg => formatMeasure(kg, WEIGHT, { unitSystem: unitSys });
       const wrap = el('div', { className: 'form-hint feed-plan-line-preview', 'data-testid': testid });
       const planned = [t('feed.planPreviewDm', { amount: amount(preview.plannedKgPerDay) })];
-      const units = unitsText(preview);
+      const units = unitsText(preview, line);
       if (units) planned.push(units);
       wrap.appendChild(el('div', { 'data-testid': `${testid}-planned` }, [planned.join(' · ')]));
       if (preview.gap) {

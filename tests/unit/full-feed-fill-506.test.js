@@ -16,6 +16,10 @@ import { RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS } from '../../src/data/sc
 import * as Plan from '../../src/entities/stored-feed-plan.js';
 import * as PlanRow from '../../src/entities/stored-feed-plan-row.js';
 import { openStoredFeedPlanSheet } from '../../src/features/feed/stored-feed-plan-card.js';
+import { computeFarmPlanSummary } from '../../src/features/feed/stored-feed-plan-card.js';
+import { demandOptsFromCtx, isCalendarMonthLine } from '../../src/features/feed/stored-feed-fill-preview.js';
+import { farmCtx } from '../../src/features/feed/stored-feed-plan-card.js';
+import { summarizeStoredFeedPlan } from '../../src/calcs/stored-feed-plan.js';
 import {
   proposeFullFeedPlan, previewPlanLine, mainIncludedBatch, unitsForDm,
 } from '../../src/calcs/stored-forage-fill.js';
@@ -155,6 +159,16 @@ describe('FED-16 line preview and grazing gap (GT1)', () => {
     const amt = previewPlanLine({ line: { ...jan, kind: 'amount', plannedKgDmPerDay: 1000 }, needForDate: grow });
     expect(amt.gap.sharePct).toBe(34); // 31,000 planned of 47,000 need (15 × 1,000 + 16 × 2,000)
   });
+  it('shows no gap when the rounded share is under 1%', () => {
+    const at = pct => previewPlanLine({ line: { ...jan, kind: 'pct', plannedPct: pct }, needForDate: need(1000) });
+    expect(at(99.7).gap).toBeNull(); // share 0.3% rounds to 0%
+    expect(at(99.6).gap).toBeNull(); // 0.4% rounds to 0%
+  });
+  it('shows the gap from a rounded 1% up', () => {
+    const g = previewPlanLine({ line: { ...jan, kind: 'pct', plannedPct: 99 }, needForDate: need(1000) }).gap;
+    expect(g.sharePct).toBe(1);
+    expect(g.dayPerDay).toBe(0.01);
+  });
   it('registers FED-15, FED-16 and FED-17', () => {
     for (const name of ['FED-15', 'FED-16', 'FED-17']) expect(getCalcByName(name)).toBeTruthy();
   });
@@ -185,6 +199,101 @@ describe('FED-17 main included batch and units', () => {
     expect(mass.kind).toBe('mass');
     expect(mass.massUnit).toBe('lb');
     expect(mass.asFedKg).toBeCloseTo(100, 6);
+  });
+});
+
+describe('#506 per-line total wording', () => {
+  it('a calendar-month line ends "this month"; any other span ends "over these dates"', () => {
+    expect(isCalendarMonthLine({ startDate: '2027-02-01', endDate: '2027-02-28' })).toBe(true);
+    expect(isCalendarMonthLine({ startDate: '2027-01-01', endDate: '2027-01-31' })).toBe(true);
+    expect(isCalendarMonthLine({ startDate: '2027-01-01', endDate: '2027-01-30' })).toBe(false);
+    expect(isCalendarMonthLine({ startDate: '2027-01-02', endDate: '2027-01-31' })).toBe(false);
+    expect(isCalendarMonthLine({ startDate: '2027-01-01', endDate: '2027-02-28' })).toBe(false);
+    expect(isCalendarMonthLine({ startDate: '', endDate: '2027-02-28' })).toBe(false);
+  });
+
+  it('a partial edge month and a multi-month line say "over these dates"', () => {
+    seedFarm();
+    openSheet();
+    const end = q('feed-plan-period-end');
+    q('feed-plan-period-start').value = '2026-10-15';
+    end.value = '2026-11-10';
+    q('feed-plan-fill-full-feed').click();
+    expect(q('feed-plan-line-preview-0-planned').textContent).toMatch(/≈ 5 round bales over these dates$/); // Oct 15–31: 17 days × 125 ÷ 400 = 5.3
+    expect(q('feed-plan-line-preview-1-planned').textContent).toMatch(/over these dates$/);
+    expect(q('feed-plan-line-preview-0-planned').textContent).not.toContain('this month');
+  });
+
+  it('a whole calendar-month line says "this month"', () => {
+    seedFarm();
+    openSheet();
+    q('feed-plan-fill-full-feed').click();
+    for (const i of [0, 1, 5, 11]) expect(q(`feed-plan-line-preview-${i}-planned`).textContent).toMatch(/round bales this month$/);
+  });
+
+  it('keeps "<1" for a tiny total', () => {
+    seedFarm();
+    openSheet();
+    q('feed-plan-fill-full-feed').click();
+    setValue(q('feed-plan-line-pct-3'), 1); // 1% of 125 kg DM × 31 days = 38.75 kg DM, a tenth of a bale
+    expect(q('feed-plan-line-preview-3-planned').textContent).toMatch(/≈ <1 round bales this month$/);
+  });
+
+  it('weighed feed gets the same month / dates wording', () => {
+    seedFarm();
+    mergeRemote('batches', [{ id: 'b1', operationId: OP, feedTypeId: FT, name: 'Hay b1', quantity: 5000, remaining: 5000, unit: 'kg', weightPerUnitKg: 1, dmPct: 80, costPerUnit: 1, purchaseDate: null, archived: false }]);
+    openSheet();
+    q('feed-plan-fill-full-feed').click();
+    expect(q('feed-plan-line-preview-3-planned').textContent).toMatch(/as fed this month$/);
+    const from = q('feed-plan-line-from-3');
+    from.value = '2027-01-05';
+    from.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(q('feed-plan-line-preview-3-planned').textContent).toMatch(/as fed over these dates$/);
+  });
+
+  it('a share that rounds to 0% shows no grazing line in the sheet', () => {
+    seedFarm();
+    openSheet();
+    q('feed-plan-fill-full-feed').click();
+    setValue(q('feed-plan-line-pct-3'), 99.6);
+    expect(q('feed-plan-line-preview-3-grazing')).toBeNull();
+    expect(q('feed-plan-line-preview-3-planned')).not.toBeNull();
+    setValue(q('feed-plan-line-pct-3'), 99);
+    expect(q('feed-plan-line-preview-3-grazing').textContent).toMatch(/^Grazing 1% · 0\.01 day\/day/);
+  });
+});
+
+describe('FED-8 regression: demandOptsFromCtx leaves computeFarmPlanSummary unchanged', () => {
+  it('builds the same need inputs the plan summary used inline', () => {
+    seedFarm();
+    const ctx = farmCtx(FARM);
+    expect(demandOptsFromCtx(ctx)).toEqual({
+      groupWindows: ctx.groupWindows, memberships: ctx.memberships, animals: ctx.animals,
+      animalClasses: ctx.animalClasses, animalWeightRecords: ctx.animalWeightRecords,
+      events: ctx.events, groups: ctx.groups,
+    });
+  });
+
+  it('the summary equals one rebuilt with the old inline demandOpts, and the forecast is pinned', () => {
+    seedFarm();
+    const out = computeFarmPlanSummary(FARM, TODAY);
+    const ctx = out.ctx;
+    const inline = {
+      groupWindows: ctx.groupWindows, memberships: ctx.memberships, animals: ctx.animals,
+      animalClasses: ctx.animalClasses, animalWeightRecords: ctx.animalWeightRecords,
+      events: ctx.events, groups: ctx.groups,
+    };
+    const rebuilt = summarizeStoredFeedPlan({
+      plan: out.plan, rows: out.rows, eatenByDate: out.pace.eatenByDate, today: TODAY,
+      needForDate: { today: TODAY, demandOpts: inline }, wasteKg: out.waste ? out.waste.dmKg : null,
+    });
+    expect(out.summary).toEqual(rebuilt);
+    // FED-8: 100 bales × 500 kg × 80% on hand; 10 cows × 500 kg × 2.5% = 125 kg/day for 263 days to Sep 30.
+    expect(out.forecast.status).toBe('ok');
+    expect(out.forecast.needTodayKg).toBeCloseTo(125, 9);
+    expect(out.forecast.onHandDmKg).toBeCloseTo(40000, 6);
+    expect(out.forecast.remainingPlannedKg).toBeCloseTo(32875, 6);
+    expect(out.forecast.forecastKg).toBeCloseTo(7125, 6);
   });
 });
 
@@ -235,7 +344,7 @@ describe('#506 Edit plan sheet', () => {
     // 10 cows × 500 kg × 2.5% = 125 kg DM/day; a bale is 500 kg × 80% = 400 kg DM.
     expect(q('feed-plan-units-batch').textContent).toBe('Units are for Hay b1, the main batch in budgeting.');
     const jan = q('feed-plan-line-preview-3-planned').textContent;
-    expect(jan).toBe('125 kg DM/day · ≈ 0.3 round bales/day · ≈ 10 round bales');
+    expect(jan).toBe('125 kg DM/day · ≈ 0.3 round bales/day · ≈ 10 round bales this month');
     expect(q('feed-plan-line-preview-3-grazing')).toBeNull();
   });
 
@@ -251,7 +360,7 @@ describe('#506 Edit plan sheet', () => {
     seedFarm();
     openSheet();
     // The plan's one 100% line already has a preview without any fill.
-    expect(q('feed-plan-line-preview-0-planned').textContent).toMatch(/^125 kg DM\/day · ≈ 0\.3 round bales\/day · ≈ 114 round bales$/);
+    expect(q('feed-plan-line-preview-0-planned').textContent).toMatch(/^125 kg DM\/day · ≈ 0\.3 round bales\/day · ≈ 114 round bales over these dates$/);
     q('feed-plan-line-kind-0').value = 'amount';
     q('feed-plan-line-kind-0').dispatchEvent(new Event('change', { bubbles: true }));
     setValue(q('feed-plan-line-amount-0'), 100);

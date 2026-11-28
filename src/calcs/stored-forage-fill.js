@@ -45,8 +45,8 @@ export function proposeFullFeedPlan({ periodStart, periodEnd } = {}) {
  *   dayPerDay        = round(share × 24 h ÷ 24, 2)       (decimal days)
  *   grazingDays      = round(share × days in the span, 1)
  *   pastureKgPerDay  = need/day − planned/day
- * At or above need (share 0), with need 0, or with an unknown amount there is
- * no gap.
+ * At or above need (share 0), with need 0, with an unknown amount, or when the
+ * rounded share is under 1%, there is no gap.
  */
 export function previewPlanLine({ line, needForDate } = {}) {
   if (!line || !DATE_RE.test(line.startDate ?? '') || !DATE_RE.test(line.endDate ?? '') || line.endDate < line.startDate) return null;
@@ -73,11 +73,13 @@ export function previewPlanLine({ line, needForDate } = {}) {
   let gap = null;
   if (needKgPerDay > EPS) {
     const share = Math.min(1, Math.max(0, 1 - plannedKg / needKg));
-    if (share > EPS) {
+    const sharePct = Math.round(share * 100);
+    // A share that rounds to 0% would read "Grazing 0% · 0.00 day/day": shown as no gap.
+    if (share > EPS && sharePct >= 1) {
       const hoursPerDay = share * 24;
       gap = {
         share,
-        sharePct: Math.round(share * 100),
+        sharePct,
         dayPerDay: round(hoursPerDay / 24, 2),
         grazingDays: round(share * days, 1),
         pastureKgPerDay: needKgPerDay - plannedKgPerDay,
@@ -147,7 +149,7 @@ registerCalc({
   description: 'Plan line preview and grazing gap (GT1): planned stored DM per day, need per day, grazing share, decimal days per day, grazing days and pasture DM',
   formula: 'planned/day = Σ plannedStoredDmKg(d) ÷ days; need/day = Σ needOnDate(d) ÷ days over the line span; share = clamp(1 − Σ planned ÷ Σ need, 0, 1); day/day = round(share × 24 ÷ 24, 2); grazing days = round(share × days in span, 1); pasture DM/day = need/day − planned/day',
   source: 'session_briefs/FULL_FEED_FILL_GRAZING_GAP_506_2026-11-28.md (GT1; LOCK t1767s6975)',
-  notes: 'Pure. No gap (null) when planned ≥ need, need is 0 or unknown, or the line amount is blank/invalid. Need uses #436 needOnDate: actual herd on past days, today\'s herd held flat for future days. A line spanning several months uses its own span as "days".',
+  notes: 'Pure. No gap (null) when planned ≥ need, need is 0 or unknown, the line amount is blank/invalid, or round(share × 100) < 1. Need uses #436 needOnDate: actual herd on past days, today\'s herd held flat for future days. A line spanning several months uses its own span as "days".',
   inputs: [
     { name: 'line', type: 'object', unit: '{ startDate, endDate, kind: pct | amount, plannedPct | plannedKgDmPerDay (kg) }' },
     { name: 'needForDate', type: 'function', unit: 'date → herd need kg DM/day (#436 needOnDate)' },

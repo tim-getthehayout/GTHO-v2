@@ -1,0 +1,93 @@
+/**
+ * @file #506 — per-line preview under each Edit plan row: planned stored DM
+ * per day, the main included batch's units (FED-17), and the grazing gap
+ * (FED-16 / GT1). Read-only; the calcs are in `calcs/stored-forage-fill.js`.
+ */
+import { el } from '../../ui/dom.js';
+import { t } from '../../i18n/i18n.js';
+import { getAll } from '../../data/store.js';
+import { getUnitSystem } from '../../utils/preferences.js';
+import { formatMeasure } from '../../utils/units.js';
+import { getLocalTodayStr } from '../../utils/date-utils.js';
+import { FEED_UNIT_LABEL_KEYS } from '../../utils/feed-units.js';
+import { needOnDate } from '../../calcs/stored-feed-plan.js';
+import { previewPlanLine, mainIncludedBatch, unitsForDm } from '../../calcs/stored-forage-fill.js';
+
+/** #436 need(d) inputs from a farm context (same shape the plan summary uses). */
+export function demandOptsFromCtx(ctx) {
+  return {
+    groupWindows: ctx.groupWindows, memberships: ctx.memberships, animals: ctx.animals,
+    animalClasses: ctx.animalClasses, animalWeightRecords: ctx.animalWeightRecords,
+    events: ctx.events, groups: ctx.groups,
+  };
+}
+
+const WEIGHT = 'weight';
+const num = (v, dp) => v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+
+function unitLabel(unit) {
+  const key = FEED_UNIT_LABEL_KEYS[unit];
+  return (key ? t(key) : String(unit)).toLowerCase();
+}
+
+/**
+ * Previewer for one open Edit plan sheet. Need per date is cached, so editing
+ * a line only re-sums its own span. The main batch is read once per open.
+ */
+export function createPlanLinePreviewer({ ctx, today = getLocalTodayStr() }) {
+  const demandOpts = demandOptsFromCtx(ctx);
+  const needCache = new Map();
+  const needForDate = (date) => {
+    if (!needCache.has(date)) needCache.set(date, needOnDate(date, { today, demandOpts }));
+    return needCache.get(date);
+  };
+  // Slice 3 will pass the batch "included in budgeting" flag as `isIncluded`.
+  const main = mainIncludedBatch({ batches: getAll('batches'), feedTypes: getAll('feedTypes') });
+  const unitSys = getUnitSystem();
+
+  function unitsText(preview) {
+    if (!main) return null;
+    const perDay = unitsForDm(main, preview.plannedKgPerDay);
+    const total = unitsForDm(main, preview.plannedKgTotal);
+    if (!perDay || !total) return null;
+    if (perDay.kind === 'mass') {
+      const system = perDay.massUnit === 'lb' ? 'imperial' : 'metric';
+      const fmt = kg => formatMeasure(kg, WEIGHT, { unitSystem: system });
+      return `${t('feed.planPreviewMassPerDay', { amount: fmt(perDay.asFedKg) })} · ${t('feed.planPreviewMassTotal', { amount: fmt(total.asFedKg) })}`;
+    }
+    const label = unitLabel(perDay.unit);
+    const totalCount = Math.round(total.units);
+    return `${t('feed.planPreviewUnitsPerDay', { count: num(perDay.units, 1), unit: `${label}s` })} · ${t('feed.planPreviewUnitsTotal', {
+      count: totalCount === 0 && total.units > 0 ? '<1' : totalCount.toLocaleString('en-US'),
+      unit: totalCount === 1 ? label : `${label}s`,
+    })}`;
+  }
+
+  return {
+    main,
+    /** Hint naming the batch the units come from; null with no main batch. */
+    batchHint() {
+      return main ? t('feed.planPreviewBatch', { batch: main.name || unitLabel(main.unit) }) : null;
+    },
+    /** Preview block for one draft line; null while the line is incomplete. */
+    render(line, testid) {
+      const preview = previewPlanLine({ line, needForDate });
+      if (!preview) return null;
+      const amount = kg => formatMeasure(kg, WEIGHT, { unitSystem: unitSys });
+      const wrap = el('div', { className: 'form-hint feed-plan-line-preview', 'data-testid': testid });
+      const planned = [t('feed.planPreviewDm', { amount: amount(preview.plannedKgPerDay) })];
+      const units = unitsText(preview);
+      if (units) planned.push(units);
+      wrap.appendChild(el('div', { 'data-testid': `${testid}-planned` }, [planned.join(' · ')]));
+      if (preview.gap) {
+        const g = preview.gap;
+        wrap.appendChild(el('div', { className: 'feed-plan-grazing', 'data-testid': `${testid}-grazing` }, [
+          t('feed.planGrazing', {
+            pct: g.sharePct, dayPerDay: num(g.dayPerDay, 2), days: num(g.grazingDays, 1), amount: amount(g.pastureKgPerDay),
+          }),
+        ]));
+      }
+      return wrap;
+    },
+  };
+}

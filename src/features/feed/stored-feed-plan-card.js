@@ -27,6 +27,8 @@ import { renderScorecard, computeLastWinter } from './stored-forage-scorecard.js
 import { renderStoredFeedByMonth } from './stored-feed-by-month.js';
 import { proposePlanFromLastSeason } from '../../calcs/stored-forage-scorecard.js';
 import { setReportsTab } from '../reports/report-tab-state.js';
+import { createPlanLinePreviewer, demandOptsFromCtx } from './stored-feed-fill-preview.js';
+import { proposeFullFeedPlan } from '../../calcs/stored-forage-fill.js';
 import { storedFedByDate, onHandDmPrice, computeStoredForageCost } from '../../calcs/stored-forage-cost.js';
 import {
   planForFarm, farmStoredDmiByDate, summarizeStoredFeedPlan, validatePlanLines, lineKind, eachDateInclusive,
@@ -108,11 +110,7 @@ export function computeFarmPlanSummary(farmId, today = getLocalTodayStr()) {
   const eatenByDate = farmStoredDmiByDate({
     ...ctx, from: plan.periodStart, to: plan.periodEnd, today,
   });
-  const demandOpts = {
-    groupWindows: ctx.groupWindows, memberships: ctx.memberships, animals: ctx.animals,
-    animalClasses: ctx.animalClasses, animalWeightRecords: ctx.animalWeightRecords,
-    events: ctx.events, groups: ctx.groups,
-  };
+  const demandOpts = demandOptsFromCtx(ctx);
   const summary = summarizeStoredFeedPlan({
     plan, rows, eatenByDate, today,
     needForDate: { today, demandOpts },
@@ -345,6 +343,12 @@ export function openStoredFeedPlanSheet(existing, operationId, farmId) {
   const notesIn = el('textarea', { 'data-testid': 'feed-plan-notes', rows: '2' }, [draft.notes]);
   const linesEl = el('div', { 'data-testid': 'feed-plan-lines' });
   const statusEl = el('div', { className: 'form-hint', 'data-testid': 'feed-plan-status' });
+  // #506: per-line preview (planned DM/day, main-batch units, grazing gap), read-only until Save.
+  const previewer = createPlanLinePreviewer({ ctx: farmCtx(farmId) });
+  const unitsHintText = previewer.batchHint();
+  const unitsHint = unitsHintText
+    ? el('div', { className: 'form-hint', 'data-testid': 'feed-plan-units-batch' }, [unitsHintText])
+    : null;
 
   function amountDisplay(kg) {
     const v = toDisplayValue(kg, WEIGHT, unitSys);
@@ -363,24 +367,35 @@ export function openStoredFeedPlanSheet(existing, operationId, farmId) {
       ]);
       const from = el('input', { type: 'date', value: line.startDate || '', 'data-testid': `feed-plan-line-from-${i}` });
       const to = el('input', { type: 'date', value: line.endDate || '', 'data-testid': `feed-plan-line-to-${i}` });
-      from.addEventListener('change', e => { line.startDate = e.target.value; });
-      to.addEventListener('change', e => { line.endDate = e.target.value; });
+      const previewSlot = el('div', { 'data-testid': `feed-plan-line-preview-slot-${i}` });
+      const refreshPreview = () => {
+        clear(previewSlot);
+        const block = previewer.render(line, `feed-plan-line-preview-${i}`);
+        if (block) previewSlot.appendChild(block);
+      };
+      from.addEventListener('change', e => { line.startDate = e.target.value; refreshPreview(); });
+      to.addEventListener('change', e => { line.endDate = e.target.value; refreshPreview(); });
       const pct = el('input', {
         type: 'number', min: '0', max: '100', step: '1',
         value: line.plannedPct ?? '',
         'data-testid': `feed-plan-line-pct-${i}`,
         hidden: line.kind === 'amount' || undefined,
       });
-      pct.addEventListener('change', e => { line.plannedPct = e.target.value === '' ? null : Number(e.target.value); });
+      const onPct = e => { line.plannedPct = e.target.value === '' ? null : Number(e.target.value); refreshPreview(); };
+      pct.addEventListener('change', onPct);
+      pct.addEventListener('input', onPct);
       const amt = el('input', {
         type: 'number', min: '0', step: 'any',
         value: amountDisplay(line.plannedKgDmPerDay),
         'data-testid': `feed-plan-line-amount-${i}`,
         hidden: line.kind === 'pct' || undefined,
       });
-      amt.addEventListener('change', e => {
+      const onAmt = e => {
         line.plannedKgDmPerDay = e.target.value === '' ? null : toStoredValue(Number(e.target.value), WEIGHT, unitSys);
-      });
+        refreshPreview();
+      };
+      amt.addEventListener('change', onAmt);
+      amt.addEventListener('input', onAmt);
       const del = el('button', {
         type: 'button', className: 'btn btn-outline btn-xs',
         'data-testid': `feed-plan-line-delete-${i}`,
@@ -389,6 +404,8 @@ export function openStoredFeedPlanSheet(existing, operationId, farmId) {
       linesEl.appendChild(el('div', { className: 'feed-plan-line', 'data-testid': 'feed-plan-line' }, [
         from, to, kindSel, pct, amt, del,
       ]));
+      refreshPreview();
+      linesEl.appendChild(previewSlot);
     });
   }
   redrawLines();
@@ -410,6 +427,7 @@ export function openStoredFeedPlanSheet(existing, operationId, farmId) {
   panel.appendChild(el('label', {}, [t('feed.planPeriodEnd'), endIn]));
   panel.appendChild(el('label', {}, [t('feed.planNotes'), notesIn]));
   panel.appendChild(el('div', { className: 'form-hint' }, [t('feed.planLinesHint')]));
+  if (unitsHint) panel.appendChild(unitsHint);
   panel.appendChild(linesEl);
   panel.appendChild(el('button', {
     type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'feed-plan-add-line',
@@ -441,6 +459,26 @@ export function openStoredFeedPlanSheet(existing, operationId, farmId) {
       statusEl.appendChild(el('span', { 'data-testid': 'feed-plan-fill-done' }, [parts.join(' · ')]));
     },
   }, [t('feed.planFillLastSeason')]));
+  // #506 FF1: one 100%-of-herd-need % line per month of the draft period. Draft only; replaces the lines.
+  panel.appendChild(el('button', {
+    type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'feed-plan-fill-full-feed',
+    style: { marginLeft: 'var(--space-2)' },
+    onClick: () => {
+      clear(statusEl);
+      const proposal = proposeFullFeedPlan({ periodStart: startIn.value, periodEnd: endIn.value });
+      if (!proposal.lines.length) {
+        statusEl.appendChild(el('span', { 'data-testid': 'feed-plan-fill-invalid' }, [t('feed.planFullFeedInvalid')]));
+        return;
+      }
+      draft.lines = proposal.lines.map(l => ({
+        startDate: l.startDate, endDate: l.endDate, kind: 'pct', plannedPct: l.plannedPct, plannedKgDmPerDay: null,
+      }));
+      redrawLines();
+      statusEl.appendChild(el('span', { 'data-testid': 'feed-plan-full-feed-done' }, [
+        t('feed.planFullFeedDone', { count: proposal.lines.length }),
+      ]));
+    },
+  }, [t('feed.planFillFullFeed')]));
   panel.appendChild(statusEl);
   panel.appendChild(el('div', { className: 'btn-row sheet-actions-sticky' }, [
     el('button', {

@@ -16,7 +16,7 @@ import en from '../../src/i18n/locales/en.json';
 import { setUnitSystem } from '../../src/utils/preferences.js';
 import * as dates from '../../src/utils/date-utils.js';
 import { DESKTOP_MIN_WIDTH } from '../../src/utils/layout.js';
-import { storedFeedPlanNoFarmText } from '../../src/features/feed/stored-feed-plan-card.js';
+import { storedFeedPlanNoFarmText, homeStoredFeedPlanTile } from '../../src/features/feed/stored-feed-plan-card.js';
 import { resolvePlanFarmId, listActiveFarms } from '../../src/utils/farm-scope.js';
 import * as Plan from '../../src/entities/stored-feed-plan.js';
 import * as PlanRow from '../../src/entities/stored-feed-plan-row.js';
@@ -332,5 +332,79 @@ describe('#511 Gap 2 — userPreferences and farms refresh the plan screens', ()
     await tick();
     expect(q(screen, 'feed-plan-choose-farm')).toBeTruthy();
     expect(q(screen, 'feed-forecast')).toBeNull();
+  });
+});
+
+describe('#511 Sf1 — the Home plan-savings tile is a plan surface', () => {
+  const haySnap = { feedTypeId: FT, unitSnapshot: 'bale', weightPerUnitKgSnapshot: BALE_KG, dmPctSnapshot: 80 };
+  /** One measured day (2 bales fed, closed next morning) so the season has counted days. */
+  function seedMeasuredDay(date, tag) {
+    const ev = `ev-${tag}`;
+    const next = dates.addDays(date, 1);
+    mergeRemote('events', [...getAll('events'), { id: ev, operationId: OP, farmId: FARM, dateIn: date, dateOut: next }]);
+    mergeRemote('eventPaddockWindows', [...getAll('eventPaddockWindows'), {
+      id: `pw-${tag}`, operationId: OP, eventId: ev, locationId: LOC, dateOpened: date, dateClosed: next, areaPct: 100,
+    }]);
+    mergeRemote('eventFeedEntries', [...getAll('eventFeedEntries'), {
+      id: `fe-${tag}`, operationId: OP, eventId: ev, locationId: LOC, date, quantity: 2, kind: 'inventory_feeding', ...haySnap,
+    }]);
+    mergeRemote('eventFeedChecks', [...getAll('eventFeedChecks'), {
+      id: `fc-${tag}`, operationId: OP, eventId: ev, date: next, time: '00:00', isCloseReading: true,
+    }]);
+    mergeRemote('eventFeedCheckItems', [...getAll('eventFeedCheckItems'), {
+      id: `fci-${tag}`, feedCheckId: `fc-${tag}`, locationId: LOC, batchId: null, remainingQuantity: 0, ...haySnap,
+    }]);
+  }
+
+  it('computes for the active farm (baseline)', () => {
+    seedFarm();
+    seedMeasuredDay('2026-10-15', 'oct');
+    const tile = homeStoredFeedPlanTile('metric');
+    expect(tile.value).not.toBe('\u2014');
+    expect(tile.title).toMatch(/^Planned: /);
+  });
+
+  it('single-farm operation with a null pref computes for the sole farm, same as the active-farm tile', () => {
+    seedFarm();
+    seedMeasuredDay('2026-10-15', 'oct');
+    const active = homeStoredFeedPlanTile('metric');
+    setPref(null);
+    expect(getActiveFarmId()).toBeNull();
+    const sole = homeStoredFeedPlanTile('metric');
+    expect(sole.value).not.toBe('\u2014');
+    expect(sole.value).toBe(active.value);
+    expect(sole.title).toBe(active.title);
+    // Compute-on-read: nothing was written to the preference.
+    expect(getActiveFarmId()).toBeNull();
+  });
+
+  it('an archived second farm does not stop the sole-farm resolution', () => {
+    seedFarm();
+    seedMeasuredDay('2026-10-15', 'oct');
+    addFarm(FARM2, 'Old place', true);
+    setPref(null);
+    expect(homeStoredFeedPlanTile('metric').value).not.toBe('\u2014');
+  });
+
+  it('multi-farm operation under All farms still shows the dash', () => {
+    seedFarm();
+    seedMeasuredDay('2026-10-15', 'oct');
+    addFarm(FARM2, 'Back forty');
+    setPref(null);
+    const tile = homeStoredFeedPlanTile('metric');
+    expect(tile.value).toBe('\u2014');
+    expect(tile.title).toBe('No measured hay days yet');
+  });
+
+  it('the Home screen tile follows the same resolution', async () => {
+    setViewport(1200);
+    seedFarm();
+    seedMeasuredDay('2026-10-15', 'oct');
+    setPref(null);
+    const { renderDashboard } = await import('../../src/features/dashboard/index.js');
+    const home = document.createElement('div');
+    document.body.appendChild(home);
+    renderDashboard(home);
+    expect(q(home, 'dashboard-plan-savings').textContent).not.toContain('\u2014');
   });
 });

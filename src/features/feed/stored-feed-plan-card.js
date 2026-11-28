@@ -9,7 +9,7 @@
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { Sheet } from '../../ui/sheet.js';
-import { getAll, getActiveFarmId, add, update, remove } from '../../data/store.js';
+import { getAll, add, update, remove } from '../../data/store.js';
 import { resolvePlanFarmId, listActiveFarms, chooseFarm } from '../../utils/farm-scope.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { isDesktopLayout } from '../../utils/layout.js';
@@ -292,7 +292,7 @@ export function refreshStoredFeedPlanCard(container) {
 /** Home tile model, or null while 052 is held. */
 export function homeStoredFeedPlanTile(unitSys) {
   if (!isStoredFeedPlanReleased()) return null;
-  const farmId = getActiveFarmId();
+  const farmId = resolvePlanFarmId();
   const data = farmId ? computeFarmPlanSummary(farmId) : null;
   const bucket = data?.summary?.seasonToDate;
   const has = bucket && bucket.countedDays > 0;

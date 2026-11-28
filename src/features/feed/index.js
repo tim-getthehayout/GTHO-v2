@@ -176,7 +176,7 @@ export function renderFeedScreen(container) {
     // #377 slice 2b: last winter (prior-year comparison, by-month report).
     'historicalFeedings', 'historicalAnimalBasis',
     // #511: a farm change (including one pulled from another device) refreshes the plan slot.
-    'userPreferences',
+    'userPreferences', 'farms',
   ]) {
     unsubs.push(subscribe(key, refreshPlan));
   }

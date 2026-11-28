@@ -7,7 +7,8 @@
 import { el } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { navigate } from '../../ui/router.js';
-import { getActiveFarmId, subscribe } from '../../data/store.js';
+import { subscribe } from '../../data/store.js';
+import { resolvePlanFarmId } from '../../utils/farm-scope.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { formatMeasure } from '../../utils/units.js';
 import { isDesktopLayout } from '../../utils/layout.js';
@@ -39,8 +40,8 @@ export function renderFeedPlanSummary() {
 
 function summaryText() {
   if (!isStoredFeedPlanReleased()) return t('feed.budgetNoPlan');
-  const farmId = getActiveFarmId();
-  // #511: All farms shows the card's own no-farm text, not "No plan yet".
+  const farmId = resolvePlanFarmId();
+  // #511 Gap 1: multi-farm All farms says what the card says, never "No plan yet".
   if (!farmId) return storedFeedPlanNoFarmText();
   const data = computeFarmPlanSummary(farmId);
   const f = data?.forecast;
@@ -94,8 +95,8 @@ export function renderFeedBudgetScreen(container) {
     'animalGroupMemberships', 'eventFeedEntries', 'eventPaddockWindows', 'batches', 'feedTypes', 'locations',
     'batchAdjustments', 'batchLocationBalances',
     'historicalFeedings', 'historicalAnimalBasis',
-    // #511: the active farm lives in userPreferences (a pick on another device syncs in).
-    'userPreferences',
+    // #511: the active farm lives in userPreferences (a pick on another device syncs in); farms: a farm added, archived or synced in.
+    'userPreferences', 'farms',
   ]) {
     unsubs.push(subscribe(key, refresh));
   }

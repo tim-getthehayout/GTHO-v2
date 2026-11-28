@@ -10,6 +10,7 @@ import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { Sheet } from '../../ui/sheet.js';
 import { getAll, getActiveFarmId, add, update, remove } from '../../data/store.js';
+import { resolvePlanFarmId, listActiveFarms, chooseFarm } from '../../utils/farm-scope.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { isDesktopLayout } from '../../utils/layout.js';
 import { formatMeasure } from '../../utils/units.js';
@@ -145,7 +146,7 @@ export function computeFarmPlanSummary(farmId, today = getLocalTodayStr()) {
 export function scorecardHostsRunRate(today = getLocalTodayStr()) {
   if (!isStoredFeedPlanReleased()) return false;
   if (isDesktopLayout()) return false;
-  const farmId = getActiveFarmId();
+  const farmId = resolvePlanFarmId();
   return !!(farmId && planForFarm(getAll('storedFeedPlans'), farmId, today));
 }
 
@@ -190,23 +191,39 @@ function bucketLine(label, bucket, unitSys, { wasteKg, testid, cost = null } = {
 }
 
 /**
- * #511: the one no-farm state for the stored-feed plan (All farms). The card
- * and the desktop Feed summary both read this, so the text lives in one place.
+ * #511 Af1: the one multi-farm "All farms" state for the stored-feed plan.
+ * The card and the desktop Feed summary both read this text.
  */
 export function storedFeedPlanNoFarmText() {
-  return t('feed.planPickFarm');
+  return t('feed.planChooseFarm');
 }
 
-/** Feed screen card. Null while schema 052 is held; "pick a farm" under All farms. */
+function renderChooseFarmState(card) {
+  card.appendChild(el('p', { className: 'form-hint', 'data-testid': 'feed-plan-choose-farm' }, [storedFeedPlanNoFarmText()]));
+  const row = el('div', { className: 'feed-plan-open-row', 'data-testid': 'feed-plan-farm-buttons' });
+  for (const farm of listActiveFarms()) {
+    row.appendChild(el('button', {
+      className: 'btn btn-outline btn-sm',
+      'data-testid': `feed-open-plan-${farm.id}`,
+      // Same path as the header picker: set the active farm, then re-render.
+      onClick: () => chooseFarm(farm.id),
+    }, [t('feed.openPlanFor', { farm: farm.name })]));
+  }
+  card.appendChild(row);
+  return card;
+}
+
+/**
+ * Feed screen card. Null while schema 052 is held. The farm is the active one,
+ * or the sole active farm of a single-farm operation (Sf1); multi-farm All
+ * farms shows one "Open plan for <farm>" button per farm (Af1).
+ */
 export function renderStoredFeedPlanCard() {
   if (!isStoredFeedPlanReleased()) return null;
-  const farmId = getActiveFarmId();
+  const farmId = resolvePlanFarmId();
   const unitSys = getUnitSystem();
   const card = el('div', { className: 'card feed-plan-card', 'data-testid': 'feed-stored-plan-card' });
-  if (!farmId) {
-    card.appendChild(el('p', { className: 'form-hint' }, [storedFeedPlanNoFarmText()]));
-    return card;
-  }
+  if (!farmId) return renderChooseFarmState(card);
   const data = computeFarmPlanSummary(farmId);
   const ops = getAll('operations');
   const operationId = ops[0]?.id;
@@ -312,7 +329,7 @@ function defaultPeriod(farmId) {
 
 function draftFrom(plan, rows) {
   if (!plan) {
-    const p = defaultPeriod(getActiveFarmId());
+    const p = defaultPeriod(resolvePlanFarmId());
     return { periodStart: p.start, periodEnd: p.end, notes: '', lines: [] };
   }
   return {

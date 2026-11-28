@@ -476,6 +476,38 @@ Field-level (most specific)  →  Type-level  →  Global (least specific)
 - Callers: the stored-feed plan card on the Feed screen (`stored-forage-forecast-block.js`), which refreshes on batch adjustments and location balances as well as the #436 keys. The days-on-hand banner and goal are unchanged (Hc1). There is no $ in slice 1; cost comes in slice 2.
 - Compute-on-read; no stored columns. CP-55/CP-56 impact: none.
 
+**FED-9: Stored-Forage Cost** (`src/calcs/stored-forage-cost.js`, #377 slice 2a, PR #502; spec: `session_briefs/STORED_FORAGE_REST_377_2026-11-28.md`, LOCKED t1752s6901, D5)
+- Computes: $ beside stored-forage DM for the forecast, eaten, fed and savings. Pure.
+- Cost per unit: the batch's recorded `costPerUnit` first (0 counts as recorded). With no cost, a round-bale batch uses the fallback: $56/bale this season, $45/bale last season (the same scope as FED-6 `poolDmPrices`). Square bales, tons, bags and other units with no cost are **unpriced**.
+- $/kg DM = cost per unit ÷ (kg per unit × DM% ÷ 100). Weight and DM come from the batch, else the feed-type default, as in FED-8. Unknown or ≤ 0 weight or DM gives null (no $, never a stand-in).
+- **On-hand price** = DM-weighted $/kg DM over live batches with `remaining` > 0. It is null if any stocked batch is unpriced or unknown, and then the forecast shows no $.
+- **Eaten and savings $** = kg × the season price. Eaten rows carry no batch, so one price serves every month: the season fed price (fed $ ÷ fed DM, period start to today), else the on-hand price, else no $. A price note names the source and flags the $56 fallback.
+- **Forecast $** = |forecast kg| × on-hand price, shown under the bales line as "≈ $X of hay to spare" or "short".
+- Fed $ is per row from its own batch. Partly unpriced fed shows the priced $ plus "N DM has no cost", as in the run-rate panel.
+- Display: whole dollars with a true minus sign. The unit price uses 3 decimals under $1, in $/lb DM (imperial) or $/kg DM (metric). Planned carries no $.
+- Compute-on-read; no stored columns. CP-55/CP-56 impact: none.
+
+**FED-10: Stored Forage Fed** (`src/calcs/stored-forage-cost.js`, #377 slice 2a, PR #502; Bu3)
+- Computes: hay that left the stack over a date range, by feeding date. It is shown beside eaten (Al1 `storedDmiKg`) wherever this season's "used" appears. The #436 savings number stays on eaten.
+- Fed = deliveries − returns.
+  - Deliveries are `inventory_feeding` rows, plus legacy rows with no kind that have a `batchId` and no `sourceEventId`.
+  - Returns are `pool_removal` rows with a `returnBatchId` or a batch destination, plus legacy removals to a batch.
+  - Ignored: `pool_carry`, legacy deliveries with a `sourceEventId`, and removals to another event.
+- Covers every calendar day through today, not only measured days.
+- Any row in a range with unknown weight or DM makes that range's fed read "unknown (N feedings missing weight or DM%)". It is never a partial sum.
+- Last winter (helper `lastWinterFed`, not a registered calc): 045 `historical_feedings`, round bales at $45/bale, eaten always unknown and shown as "no feed checks", never 0. It lands with the slice 2b scorecard.
+
+**FED-11: Stored-Forage Pace** (`src/calcs/stored-forage-cost.js`, #377 slice 2a, PR #502; O, Bu3 Design default)
+- Window: the last N days (pills 7/14/30/60) clipped to the plan period. It shares the run-rate panel's device-remembered window (same key, default 30), and a pill re-renders only the pace block.
+- pct = (eaten on measured days ÷ measured days) ÷ (planned `plannedStoredDmKg` on those same days ÷ measured days) × 100.
+- Tone goes by the rounded whole % so the colour matches the number shown: ≤ 95 green, 96–105 neutral, > 105 amber.
+- Fed/day = window fed DM ÷ calendar days in the window, shown beside the badge with no colour.
+- States:
+  - `no_checks`: "No feed checks in the last N days", no colour.
+  - `nothing_planned`: "Nothing planned on the measured days".
+  - `not_started`: the period hasn't begun, so it's hidden.
+- Compute-on-read; no stored columns.
+
 #### `getLiveRemainingForMove(eventId)` — canonical helper for live remaining feed per (batchId, locationId)
 
 **Lives in:** `src/calcs/feed-state.js`. **Consumed by:** the feed-check sheet (`src/features/feed/check.js`), move-wizard Step 3 (`src/features/events/move-wizard.js`), and the sub-move close hint (`src/features/events/submove.js`).
@@ -705,6 +737,7 @@ These three contracts also live in CLAUDE.md "Architecture Audit — Before Ever
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-11-28 | #377 slice 2a: FED-9 cost, FED-10 fed, FED-11 pace | New FED-9/10/11 in §4.6, from PR #502 (Design review; locked spec `session_briefs/STORED_FORAGE_REST_377_2026-11-28.md`, t1752s6901 D5 + Bu3 + O). Round-bale-only $56/$45 fallback; DM-weighted on-hand price, null if any stocked batch is unpriced; one season price for eaten and savings; fed by feeding date, all days, unknown if any row is unknown; pace on measured days, rounded-% tone, shared run-rate window. Compute-on-read; CP-55/CP-56 impact: none; schema change: none. Formulas +3; the header total was not re-audited here. Owner: GTHO Design. |
 | 2026-11-28 | #377 slice 1: FED-8 stored-forage season forecast | New FED-8 in §4.6, from PR #500 (Design review; locked spec `session_briefs/STORED_FORAGE_REST_377_2026-11-28.md`, t1752s6901 Fh1 + Hc1 + J1). On-hand DM keeps an unknown weight or DM unknown; remaining planned runs from tomorrow to the period end with today's herd held flat; surplus is green and deficit red; covers-through walk and carry-over divisor; J1 gating (30/60 days, unknown weight or DM, location mismatch; empty live batches ignored; no balance rows is not a mismatch); `no_plan` / `period_over` states. Compute-on-read; CP-55/CP-56 impact: none; schema change: none. Formulas +1 (FED-8); the header total was not re-audited here. Owner: GTHO Design. |
 | 2026-11-20 | OI-0238 — Partial-day estimated demand | DMI-8 Step 0b: hour-prorate estimated demand on first/last days; first-day clock = earliest delivery on dateIn (else presence open — Tim confirmed); today still through end of today (OI-0209, no live clock). FOR-4 projection inherits fractions; acceptance ~3.61 on E event. NPK-1/3 callers → TIM-3 presence (not delivery clock, not TIM-1×24). Pasture capacity line gets end-of-today / after-today label (option A). DMI-5 unchanged. No migration. |
 | 2026-11-18 | OI-0227 — FED-7 and the DMI-5 elapsed-hours split, as built | Documented from the code on main `718ad0dc` (PR #77 at `321fab28`, PR #79 at `718ad0dc`; both passed Design review). New FED-7 feed-check plausibility in §4.6 (implied DM/day per neighbouring interval vs hour-weighted `groupWindowsDailyDmiKg`; warn < 50% or > 400% on a pure-confinement single-pool event, > 400% only with pasture or another active pool; skip first reading, < 12 h, unknown or zero demand; defensive `negative`). §4.2 DMI-5 rewritten from "linear interpolation" to the hours-based split (local days, real 23 h / 25 h DST hours, untimed = local midnight, first-check-date hours at the first positive-length interval's rate, last check's date not measured, same-day pairs count); DMI-8 step 2 and the composites line follow; FED-6 notes that it inherits the split (consumed 11 → 11.4 bales on the test fixture). Compute-on-read; CP-55/CP-56 impact: none; schema change: none. Total formulas: 42 → 43. Owner: GTHO Design. |

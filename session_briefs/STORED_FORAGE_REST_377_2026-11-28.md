@@ -76,3 +76,19 @@
 - "Count your hay" opens the batch Adjust sheet with reason Reconcile, targeting the mismatched batch, then the unknown batch, then the main batch. A batch with no location-balance rows is not a mismatch.
 - **Carry-over days** = floor(leftover ÷ planned DM on the period's last day when a line covers it and it's > 0, else today's need). A divisor of 0 shows nothing.
 - The calc is registered as **FED-8** (`V2_CALCULATION_SPEC.md` §4.6).
+
+## Slice 2a build rulings (Design, 2026-11-28, PR #502)
+- Split accepted: 2a is $ beside DM, eaten and fed side by side, and the pace badge. 2b is the scorecard (run-rate panel inside), Pf1 and the "Stored feed by month" report, after 2a lands.
+- All 11 of Build's interpretations are accepted:
+  - the $56 and $45 fallbacks apply to round bales only;
+  - the mixed-batch on-hand price is DM-weighted, and unknown if any stocked batch is unpriced;
+  - one season price serves eaten and savings, with a source note;
+  - forecast $ is priced at the stack on hand;
+  - one unknown feeding makes that fed bucket unknown;
+  - fed covers all days through today;
+  - the pace pills share the run-rate window;
+  - tone goes by the rounded %;
+  - the layout is Month | Planned | Eaten | Fed | Savings with $ under each cell, then the price note, then Pace, and no $ on Planned;
+  - whole dollars, with the unit price to 3 decimals under $1;
+  - last winter's "no feed checks" display lands in 2b.
+- Registered as **FED-9** (cost), **FED-10** (fed) and **FED-11** (pace) in `V2_CALCULATION_SPEC.md` §4.6.

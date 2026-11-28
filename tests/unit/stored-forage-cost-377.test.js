@@ -382,7 +382,8 @@ describe('#377 plan card: $, fed beside eaten, pace badge', () => {
     expect(q(card, 'feed-plan-price').textContent).toContain('$0.140/kg DM');
     expect(q(card, 'feed-plan-price').textContent).toContain('$56/bale');
     const head = [...card.querySelectorAll('[data-testid="feed-plan-month-table"] th')].map(th => th.textContent);
-    expect(head).toEqual(['Month', 'Planned', 'Eaten', 'Fed', 'Savings']);
+    // #377 slice 2b adds the last-winter columns to the by-month report.
+    expect(head).toEqual(['Month', 'Planned', 'Eaten', 'Fed', 'Savings', 'Last winter eaten', 'Last winter fed']);
   });
 
   it('pace badge is green under plan, with the fed rate beside it uncoloured', () => {
@@ -394,7 +395,9 @@ describe('#377 plan card: $, fed beside eaten, pace badge', () => {
     expect(badge.textContent).toMatch(/Eaten \d+% of plan/);
     expect(q(card, 'feed-pace-fed').textContent).toMatch(/Fed .*\/day/);
     expect(q(card, 'feed-pace-fed').getAttribute('style') ?? '').not.toContain('color');
-    expect(q(card, 'feed-pace-pill-30').getAttribute('aria-pressed')).toBe('true');
+    // #377 slice 2b: inside the scorecard the run-rate panel's pills drive the pace window.
+    expect(q(card, 'feed-pace-pill-30')).toBeNull();
+    expect(q(q(card, 'feed-scorecard'), 'feed-run-rate-pill-30').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('pace badge is amber over plan, and the pills change the window', () => {
@@ -403,10 +406,10 @@ describe('#377 plan card: $, fed beside eaten, pace badge', () => {
     seedMeasuredDay('2027-01-08', 0.25, 'a');
     const card = renderCard();
     expect(q(card, 'feed-pace-badge').dataset.tone).toBe('amber');
-    q(card, 'feed-pace-pill-7').click();
+    q(card, 'feed-run-rate-pill-7').click();
     const after = document.querySelector('[data-testid="feed-pace"]');
     expect(after.querySelector('[data-testid="feed-pace-badge"]').dataset.tone).toBe('green');
-    expect(after.querySelector('[data-testid="feed-pace-pill-7"]').getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('[data-testid="feed-run-rate-pill-7"]').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('no feed checks in the window shows a plain note, not 0%', () => {

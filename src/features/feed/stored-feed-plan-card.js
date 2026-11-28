@@ -3,6 +3,8 @@
  * sheet, plus the Home "savings to date" tile. Hidden while schema 052 is held.
  * #377 slice 2a: $ beside DM (D5), fed beside eaten (Bu3) and the pace badge
  * (O). Savings stays on eaten; the Home tile is unchanged.
+ * #377 slice 2b: the scorecard (with the shared run-rate panel inside), the
+ * "Stored feed by month" report and Pf1 "Fill from last season" in Edit plan.
  */
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
@@ -19,7 +21,11 @@ import { isStoredFeedPlanReleased } from '../../data/schema-release.js';
 import * as Plan from '../../entities/stored-feed-plan.js';
 import * as PlanRow from '../../entities/stored-feed-plan-row.js';
 import { computeFarmForecast, renderForecastBlock } from './stored-forage-forecast-block.js';
-import { renderPaceBlock, renderPriceNote, fedText, dollarsSuffix, formatDollars } from './stored-forage-cost-block.js';
+import { renderPriceNote, fedText, dollarsSuffix } from './stored-forage-cost-block.js';
+import { renderScorecard, computeLastWinter } from './stored-forage-scorecard.js';
+import { renderStoredFeedByMonth } from './stored-feed-by-month.js';
+import { proposePlanFromLastSeason } from '../../calcs/stored-forage-scorecard.js';
+import { setReportsTab } from '../reports/report-tab-state.js';
 import { storedFedByDate, onHandDmPrice, computeStoredForageCost } from '../../calcs/stored-forage-cost.js';
 import {
   planForFarm, farmStoredDmiByDate, summarizeStoredFeedPlan, validatePlanLines, lineKind, eachDateInclusive,
@@ -27,7 +33,7 @@ import {
 
 const WEIGHT = { measureType: 'weight' };
 
-function farmCtx(farmId) {
+export function farmCtx(farmId) {
   const today = getLocalTodayStr();
   const events = getAll('events').filter(e => e.farmId === farmId);
   const eventIds = new Set(events.map(e => e.id));
@@ -51,7 +57,8 @@ function farmCtx(farmId) {
   };
 }
 
-function wasteKgFor(ctx, periodStart, periodEnd) {
+/** OI-0224 residual at close over the period to date: `{ dmKg, eventsClosed }`, or null on error. */
+function wasteFor(ctx, periodStart, periodEnd) {
   const today = ctx.today && ctx.today < periodEnd ? ctx.today : periodEnd;
   const days = Math.max(eachDateInclusive(periodStart, today).length, 1);
   const events = ctx.events.map(event => ({
@@ -84,7 +91,7 @@ function wasteKgFor(ctx, periodStart, periodEnd) {
       locations: Object.fromEntries(ctx.locations.map(l => [l.id, l])),
     });
     const kg = result?.residual?.dmKg;
-    return kg == null || !Number.isFinite(kg) ? null : kg;
+    return { dmKg: kg == null || !Number.isFinite(kg) ? null : kg, eventsClosed: result?.residual?.eventsClosed ?? 0 };
   } catch {
     return null;
   }
@@ -96,6 +103,7 @@ export function computeFarmPlanSummary(farmId, today = getLocalTodayStr()) {
   if (!plan) return { plan: null, rows: [], summary: summarizeStoredFeedPlan({ plan: null }) };
   const rows = getAll('storedFeedPlanRows').filter(r => r.planId === plan.id);
   const ctx = farmCtx(farmId);
+  const waste = wasteFor(ctx, plan.periodStart, plan.periodEnd);
   const eatenByDate = farmStoredDmiByDate({
     ...ctx, from: plan.periodStart, to: plan.periodEnd, today,
   });
@@ -107,7 +115,7 @@ export function computeFarmPlanSummary(farmId, today = getLocalTodayStr()) {
   const summary = summarizeStoredFeedPlan({
     plan, rows, eatenByDate, today,
     needForDate: { today, demandOpts },
-    wasteKg: wasteKgFor(ctx, plan.periodStart, plan.periodEnd),
+    wasteKg: waste ? waste.dmKg : null,
   });
   // #377 slice 1: season forecast (FED-8) from the same plan, rows and need(d) inputs.
   const forecast = computeFarmForecast({ plan, rows, today, demandOpts });
@@ -119,7 +127,18 @@ export function computeFarmPlanSummary(farmId, today = getLocalTodayStr()) {
     summary, fedByDate, today, forecast,
     onHandPrice: onHandDmPrice({ batches: ctx.batches, feedTypes: ctx.feedTypes }),
   });
-  return { plan, rows, summary, forecast, cost, pace: { plan, rows, eatenByDate, fedByDate, today } };
+  return { plan, rows, summary, forecast, cost, ctx, waste, pace: { plan, rows, eatenByDate, fedByDate, today } };
+}
+
+/**
+ * True when the plan card shows the scorecard (a plan exists for the active
+ * farm), so the shared run-rate panel lives there and the Feed Day Goal
+ * banner leaves it out (one panel per screen).
+ */
+export function scorecardHostsRunRate(today = getLocalTodayStr()) {
+  if (!isStoredFeedPlanReleased()) return false;
+  const farmId = getActiveFarmId();
+  return !!(farmId && planForFarm(getAll('storedFeedPlans'), farmId, today));
 }
 
 function toneColor(tone) {
@@ -162,20 +181,6 @@ function bucketLine(label, bucket, unitSys, { wasteKg, testid, cost = null } = {
   ]);
 }
 
-/** Month-table cell: DM, with the $ under it when known. */
-function moneyCell(text, dollars, style = null) {
-  const money = formatDollars(dollars);
-  return el('td', style ? { style } : {}, [
-    text,
-    money ? el('div', { className: 'feed-plan-cell-cost' }, [money]) : null,
-  ]);
-}
-
-function fedCell(mc, unitSys) {
-  if (mc.fedKg == null) return el('td', { className: 'form-hint' }, [t('feed.planFedUnknownShort')]);
-  return moneyCell(kgText(mc.fedKg, unitSys), mc.fedCost);
-}
-
 /** Feed screen card. Null while schema 052 is held or no farm is active. */
 export function renderStoredFeedPlanCard() {
   if (!isStoredFeedPlanReleased()) return null;
@@ -215,31 +220,23 @@ export function renderStoredFeedPlanCard() {
   card.appendChild(bucketLine(t('feed.planThisMonth'), s.thisMonth, unitSys, { testid: 'feed-plan-month', cost: cost?.thisMonth }));
   const priceNote = renderPriceNote(cost, unitSys);
   if (priceNote) card.appendChild(priceNote);
-  const paceBlock = renderPaceBlock(data.pace, unitSys);
-  if (paceBlock) card.appendChild(paceBlock);
-  const table = el('table', { className: 'feed-plan-months', 'data-testid': 'feed-plan-month-table' }, [
-    el('thead', {}, [el('tr', {}, [
-      el('th', {}, [t('feed.planMonthCol')]),
-      el('th', {}, [t('feed.planPlanned')]),
-      el('th', {}, [t('feed.planEaten')]),
-      el('th', {}, [t('feed.planFed')]),
-      el('th', {}, [t('feed.planSavings')]),
-    ])]),
-    el('tbody', {}, s.months.map((m, i) => {
-      const mc = cost?.months?.[i] || null;
-      return el('tr', {
-        'data-testid': 'feed-plan-month-row',
-        'data-month': m.month,
-      }, [
-        el('td', {}, [m.month]),
-        el('td', {}, [kgText(m.plannedKg, unitSys)]),
-        moneyCell(kgText(m.eatenKg, unitSys), mc?.eatenCost),
-        mc ? fedCell(mc, unitSys) : el('td', {}, ['\u2014']),
-        moneyCell(kgText(m.savingsKg, unitSys), mc?.savingsCost, { color: toneColor(m.tone) }),
-      ]);
-    })),
-  ]);
-  card.appendChild(table);
+  // #377 slice 2b: scorecard (pace, months under plan, $ saved, waste %, last
+  // winter, run-rate panel) and the "Stored feed by month" report.
+  const lastWinter = computeLastWinter({
+    ctx: data.ctx, periodStart: s.period.start, periodEnd: s.period.end, today: data.pace.today, months: s.months,
+  });
+  const scorecard = renderScorecard(data, lastWinter, unitSys);
+  if (scorecard) card.appendChild(scorecard);
+  card.appendChild(el('div', { className: 'feed-plan-report', 'data-testid': 'feed-plan-report' }, [
+    el('div', { className: 'feed-plan-report-head' }, [
+      el('div', { className: 'feed-plan-stat-label' }, [t('feed.reportTitle')]),
+      el('button', {
+        type: 'button', className: 'btn btn-outline btn-xs', 'data-testid': 'feed-plan-report-open',
+        onClick: () => { setReportsTab('storedFeed'); globalThis.location.hash = '#/reports'; },
+      }, [t('feed.reportOpen')]),
+    ]),
+    renderStoredFeedByMonth({ summary: s, cost, lastWinter }, unitSys),
+  ]));
   return card;
 }
 
@@ -273,6 +270,14 @@ export function homeStoredFeedPlanTile(unitSys) {
       : t('feed.planNoCountedDays'),
     testId: 'dashboard-plan-savings',
   };
+}
+
+/** Pf1 proposal for a draft period (FED-12 need + fed, FED-14 lines); null when the period is invalid. */
+export function proposeFromLastSeason(farmId, periodStart, periodEnd, today = getLocalTodayStr()) {
+  if (!farmId || !periodStart || !periodEnd || periodEnd < periodStart) return null;
+  const lastWinter = computeLastWinter({ ctx: farmCtx(farmId), periodStart, periodEnd, today, withNeed: true });
+  if (!lastWinter) return null;
+  return proposePlanFromLastSeason({ periodStart, periodEnd, lastWinter: lastWinter.months });
 }
 
 let planSheet = null;
@@ -405,6 +410,27 @@ export function openStoredFeedPlanSheet(existing, operationId, farmId) {
       redrawLines();
     },
   }, [t('feed.planAddLine')]));
+  // #377 Pf1: propose one % line per month from last winter's fed ÷ need. Draft only — nothing saves until Save.
+  panel.appendChild(el('button', {
+    type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'feed-plan-fill-last-season',
+    style: { marginLeft: 'var(--space-2)' },
+    onClick: () => {
+      clear(statusEl);
+      const proposal = proposeFromLastSeason(farmId, startIn.value, endIn.value);
+      if (!proposal || !proposal.lines.length) {
+        statusEl.appendChild(el('span', { 'data-testid': 'feed-plan-fill-none' }, [t('feed.planFillNone')]));
+        return;
+      }
+      draft.lines = proposal.lines.map(l => ({
+        startDate: l.startDate, endDate: l.endDate, kind: 'pct', plannedPct: l.plannedPct, plannedKgDmPerDay: null,
+      }));
+      redrawLines();
+      const parts = [t('feed.planFillDone', { count: proposal.lines.length })];
+      if (proposal.capped.length) parts.push(t('feed.planFillCapped', { months: proposal.capped.join(', ') }));
+      if (proposal.skipped.length) parts.push(t('feed.planFillSkipped', { months: proposal.skipped.map(x => x.month).join(', ') }));
+      statusEl.appendChild(el('span', { 'data-testid': 'feed-plan-fill-done' }, [parts.join(' · ')]));
+    },
+  }, [t('feed.planFillLastSeason')]));
   panel.appendChild(statusEl);
   panel.appendChild(el('div', { className: 'btn-row sheet-actions-sticky' }, [
     el('button', {

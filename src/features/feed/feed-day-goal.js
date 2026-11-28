@@ -11,6 +11,7 @@ import { getCalcByName } from '../../utils/calc-registry.js';
 import '../../calcs/feed-forage.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { renderRunRatePanel } from './run-rate-panel.js';
+import { scorecardHostsRunRate } from './stored-feed-plan-card.js';
 
 export function refreshFeedDayGoalBanner(container) {
   const old = container.querySelector('[data-testid="feed-day-goal-banner"]');
@@ -154,6 +155,7 @@ export function renderFeedDayGoalBanner() {
         style: { width: `${pct}%` },
       }),
     ]),
-    renderRunRatePanel({ unitSys }),
+    // #377 D8: one run-rate panel per screen — it sits in the plan card's scorecard while a plan shows.
+    scorecardHostsRunRate() ? null : renderRunRatePanel({ unitSys }),
   ]);
 }

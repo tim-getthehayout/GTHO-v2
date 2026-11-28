@@ -4618,7 +4618,38 @@ body:has(.auth-overlay) .pwa-update-banner {
   align-items: center;
   margin-bottom: 8px;
 }
+/* #377 slice 2b: scorecard and the "Stored feed by month" report */
+.feed-scorecard {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.feed-scorecard-line {
+  font-size: 13px;
+  margin-top: 2px;
+}
+.feed-scorecard-prior {
+  margin-top: var(--space-3);
+}
+.feed-plan-report {
+  margin-top: var(--space-4);
+}
+.feed-plan-report-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.feed-plan-report .feed-plan-months {
+  margin-top: var(--space-2);
+}
+.feed-plan-month-total td {
+  font-weight: 600;
+}
+.reports-table-scroll {
+  overflow-x: auto;
+}
 @media (max-width: 767px) {
-  /* Month table is a desktop surface. */
-  .feed-plan-months { display: none; }
+  /* The Feed card's by-month report is a desktop surface (Reports has it too). */
+  .feed-plan-report { display: none; }
 }

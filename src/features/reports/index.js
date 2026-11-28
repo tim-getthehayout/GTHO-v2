@@ -13,12 +13,14 @@ import { renderReferenceConsole } from './reference-console.js';
 import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi, groupDayExcretionRates } from '../../calcs/window-helpers.js';
 import { getEventStartDate } from '../events/event-start.js';
 import { DEFAULT_EXCRETION_RATES } from '../../calcs/excretion-defaults.js';
+import { getReportsTab, setReportsTab } from './report-tab-state.js';
+import { renderStoredFeedReportTab } from './stored-feed-report.js';
 
-/** Active tab state */
-let activeTab = 'feed';
+/** Active tab state lives in report-tab-state.js (#377: the Feed card can pre-select a tab). */
 
 const TABS = [
   { key: 'feed',      labelKey: 'reports.tabFeed' },
+  { key: 'storedFeed', labelKey: 'reports.tabStoredFeed' },
   { key: 'npk',       labelKey: 'reports.tabNpk' },
   { key: 'animals',   labelKey: 'reports.tabAnimals' },
   { key: 'season',    labelKey: 'reports.tabSeason' },
@@ -46,7 +48,7 @@ export function renderReportsScreen(container) {
   });
 
   const renderTab = (key) => {
-    activeTab = key;
+    setReportsTab(key);
     // Update button active states
     tabStrip.querySelectorAll('.tab-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.tab === key);
@@ -54,6 +56,7 @@ export function renderReportsScreen(container) {
     clear(contentEl);
     switch (key) {
       case 'feed':      contentEl.appendChild(renderFeedDmiTab()); break;
+      case 'storedFeed': contentEl.appendChild(renderStoredFeedReportTab()); break;
       case 'npk':       contentEl.appendChild(renderNpkTab()); break;
       case 'animals':   contentEl.appendChild(renderAnimalsTab()); break;
       case 'season':    contentEl.appendChild(renderSeasonTab()); break;
@@ -65,7 +68,7 @@ export function renderReportsScreen(container) {
 
   for (const { key, labelKey } of TABS) {
     tabStrip.appendChild(el('button', {
-      className: `tab-btn${activeTab === key ? ' active' : ''}`,
+      className: `tab-btn${getReportsTab() === key ? ' active' : ''}`,
       'data-testid': `reports-tab-${key}`,
       'data-tab': key,
       onClick: () => renderTab(key),
@@ -76,7 +79,7 @@ export function renderReportsScreen(container) {
   container.appendChild(contentEl);
 
   // Render initial tab
-  renderTab(activeTab);
+  renderTab(TABS.some(tab => tab.key === getReportsTab()) ? getReportsTab() : 'feed');
 }
 
 // ---------------------------------------------------------------------------

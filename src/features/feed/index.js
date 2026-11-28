@@ -171,9 +171,13 @@ export function renderFeedScreen(container) {
     'animalGroupMemberships', 'eventFeedEntries', 'eventPaddockWindows', 'batches', 'feedTypes', 'locations',
     // #377 forecast: a recount (adjustment) or relocated stock changes staleness / the location check.
     'batchAdjustments', 'batchLocationBalances',
+    // #377 slice 2b: last winter (prior-year comparison, by-month report).
+    'historicalFeedings', 'historicalAnimalBasis',
   ]) {
     unsubs.push(subscribe(key, refreshPlan));
   }
+  // #377 D8: adding or removing a plan moves the run-rate panel between the banner and the scorecard.
+  unsubs.push(subscribe('storedFeedPlans', () => refreshFeedDayGoalBanner(container)));
 }
 
 // Batch list (CP-25)

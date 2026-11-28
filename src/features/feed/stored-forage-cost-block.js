@@ -68,9 +68,10 @@ function perDay(kg, unitSys) {
 /**
  * Pace badge: eaten/day vs planned/day (coloured), fed/day beside it (no
  * colour), and the 7/14/30/60 pills. `input` is
- * `{ plan, rows, eatenByDate, fedByDate, today }`.
+ * `{ plan, rows, eatenByDate, fedByDate, today }`. `pills: false` (#377
+ * scorecard) leaves the window to the run-rate panel's pills beside it.
  */
-export function renderPaceBlock(input, unitSys) {
+export function renderPaceBlock(input, unitSys, { pills: showPills = true } = {}) {
   if (!input?.plan) return null;
   const days = getRunRateDays();
   const pace = computeStoredForagePace({ ...input, days });
@@ -84,8 +85,10 @@ export function renderPaceBlock(input, unitSys) {
     onClick: () => { setRunRateDays(n); box.replaceWith(renderPaceBlock(input, unitSys)); },
   }, [t('feed.runRatePill', { days: n })])));
   box.appendChild(el('div', { className: 'feed-pace-head' }, [
-    el('div', { className: 'feed-plan-stat-label' }, [t('feed.paceTitle')]),
-    pills,
+    el('div', { className: 'feed-plan-stat-label' }, [
+      showPills ? t('feed.paceTitle') : t('feed.paceTitleDays', { days: pace.windowDays }),
+    ]),
+    showPills ? pills : null,
   ]));
 
   let badgeText;

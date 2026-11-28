@@ -114,9 +114,11 @@ function impliedPastureBlock(p, unitSys) {
 /**
  * The run-rate panel: pills, rate line, consumed / residual columns and DMI.
  * One shared component for the Feed Day Goal card and the stored-forage
- * scorecard. `today` defaults to the device-local date.
+ * scorecard. `today` defaults to the device-local date. `onDaysChange`
+ * (optional, #377 scorecard) is called with the new window after a pill
+ * re-renders the panel, so a host can follow the same window.
  */
-export function renderRunRatePanel({ unitSys, today } = {}) {
+export function renderRunRatePanel({ unitSys, today, onDaysChange } = {}) {
   const days = getRunRateDays();
   const result = computeFeedRunRate(feedRunRateInput(days, today));
   const section = el('div', { 'data-testid': 'feed-run-rate-section', style: { marginTop: 'var(--space-4)' } });
@@ -126,7 +128,11 @@ export function renderRunRatePanel({ unitSys, today } = {}) {
       className: `btn btn-xs ${n === days ? 'btn-green' : 'btn-outline'}`,
       'data-testid': `feed-run-rate-pill-${n}`,
       'aria-pressed': n === days ? 'true' : 'false',
-      onClick: () => { setRunRateDays(n); section.replaceWith(renderRunRatePanel({ unitSys, today })); },
+      onClick: () => {
+        setRunRateDays(n);
+        section.replaceWith(renderRunRatePanel({ unitSys, today, onDaysChange }));
+        if (typeof onDaysChange === 'function') onDaysChange(n);
+      },
     }, [t('feed.runRatePill', { days: n })])));
   const body = [...impliedPastureBlock(result.impliedPasture, unitSys)];
   if (!result.measuredDays) {

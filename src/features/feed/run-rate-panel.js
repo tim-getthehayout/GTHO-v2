@@ -7,7 +7,7 @@
 import { el } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { getAll } from '../../data/store.js';
-import { display } from '../../utils/units.js';
+import { display, formatMeasure, shortUnit } from '../../utils/units.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { formatShortDate } from '../../utils/date-format.js';
 import { computeFeedRunRate, RUN_RATE_WINDOWS, DEFAULT_RUN_RATE_DAYS } from '../../calcs/feed-run-rate.js';
@@ -75,6 +75,32 @@ const PASTURE_SPECIES = [['cattle', 'feed.pastureSpeciesCattle'], ['sheep', 'fee
 const fmtPct = value => Math.round(value);
 const perDay = (kg, unitSys) => `${dmText(kg, unitSys)}${t('feed.runRatePerDay')}`;
 
+/** One-decimal per-head number in the app's weight unit (shared formatter, number only). */
+const perHeadNumber = (kg, unitSys) => formatMeasure(kg, 'weight', { unitSystem: unitSys, decimals: 1, unitInHeader: true });
+
+/**
+ * #515 Sp1 species row: `<Species> · T DM/head/day · H hay + P pasture · N% from pasture`
+ * (+ " · hay over need" when stored is above demand). H and P are rounded first and T is their
+ * sum, so the line always adds up on screen.
+ */
+function speciesRowText(species, sp, unitSys) {
+  if (sp.hayPerHeadKg == null || sp.pasturePerHeadKg == null) return t('feed.pastureSpeciesRowUnknown', { species, pct: fmtPct(sp.pasturePct) });
+  const hay = perHeadNumber(sp.hayPerHeadKg, unitSys);
+  const pasture = perHeadNumber(sp.pasturePerHeadKg, unitSys);
+  const total = (Number(hay.replace(/,/g, '')) + Number(pasture.replace(/,/g, ''))).toFixed(1);
+  const row = t('feed.pastureSpeciesRow', { species, total, unit: shortUnit('weight', unitSys), hay, pasture, pct: fmtPct(sp.pasturePct) });
+  return sp.hayOverNeed ? `${row} · ${t('feed.pastureSpeciesHayOverNeed')}` : row;
+}
+
+/** #515 Dd1: how the counted days split, zero clauses dropped. Null with no counted day. */
+function countedDaysText(p) {
+  const parts = [];
+  if (p.measuredDays) parts.push(t('feed.pastureDaysMeasured', { count: p.measuredDays }));
+  if (p.noHayDays) parts.push(t('feed.pastureDaysNoHay', { count: p.noHayDays }));
+  if (!parts.length) return null;
+  return t(p.countedDays === 1 ? 'feed.pastureDaysDetailOne' : 'feed.pastureDaysDetail', { counted: p.countedDays, parts: parts.join(', ') });
+}
+
 /** DMI-9 headline: green when above 0, muted at 0; Unknown or No animals, never a made-up 0. */
 function impliedPastureBlock(p, unitSys) {
   const headline = (text, color) => el('div', { 'data-testid': 'feed-implied-pasture', style: { fontSize: '18px', fontWeight: '700', color, marginTop: 'var(--space-2)' } }, [text]);
@@ -96,6 +122,8 @@ function impliedPastureBlock(p, unitSys) {
     headline(t('feed.pastureHeadline', { amount: perDay(p.pastureDmKgPerDay, unitSys), pct: fmtPct(p.pasturePct) }), positive ? 'var(--green)' : 'var(--text3)'),
     hint('feed-implied-pasture-detail', t('feed.pastureDetail', { demand: perDay(p.demandDmKgPerDay, unitSys), stored: perDay(p.storedDmKgPerDay, unitSys), counted: p.countedDays, days: p.windowDays })),
   ];
+  const daysText = countedDaysText(p);
+  if (daysText) out.push(hint('feed-implied-pasture-days', daysText));
   if (p.signedDmKg < 0) {
     out.push(el('div', { 'data-testid': 'feed-implied-pasture-over', style: { fontSize: '13px' } }, [t('feed.pastureOverDemand', { amount: perDay(p.overDemandDmKgPerDay, unitSys), pct: fmtPct(p.overDemandPct) })]));
     out.push(hint('feed-implied-pasture-over-hint', t('feed.pastureOverDemandHint')));
@@ -103,9 +131,8 @@ function impliedPastureBlock(p, unitSys) {
   const dropped = droppedText(); if (dropped) out.push(dropped);
   const rows = PASTURE_SPECIES.filter(([key]) => p.bySpecies[key]).map(([key, label]) => {
     const sp = p.bySpecies[key];
-    const perHead = sp.pasturePerHeadKg == null ? t('feed.pastureUnknownShort') : `${t('feed.runRateDm', { amount: display(sp.pasturePerHeadKg, 'weight', unitSys, 1) })}${t('feed.pasturePerHead')}`;
-    return el('div', { 'data-testid': `feed-implied-pasture-${key}`, style: { fontSize: '13px', color: sp.pastureDmKgPerDay > 1e-9 ? 'var(--green)' : 'var(--text3)' } },
-      [t('feed.pastureSpeciesRow', { species: t(label), perHead, pct: fmtPct(sp.pasturePct) })]);
+    const color = sp.pastureDmKgPerDay > 1e-9 ? 'var(--green)' : 'var(--text3)';
+    return el('div', { 'data-testid': `feed-implied-pasture-${key}`, style: { fontSize: '13px', color } }, [speciesRowText(t(label), sp, unitSys)]);
   });
   if (rows.length) out.push(el('details', { 'data-testid': 'feed-implied-pasture-species' }, [el('summary', { style: { fontSize: '12px', color: 'var(--text2)' } }, [t('feed.pastureBySpecies')]), ...rows]));
   return out;
@@ -140,6 +167,7 @@ export function renderRunRatePanel({ unitSys, today, onDaysChange } = {}) {
   } else {
     const parts = [...unitParts(result.rate.unitsPerDay, t('feed.runRatePerDay')), `${dmText(result.rate.dmKgPerDay, unitSys)}${t('feed.runRatePerDay')}`];
     body.push(el('div', { 'data-testid': 'feed-run-rate-line', style: { fontSize: '14px', fontWeight: '600' } }, [t('feed.runRateLine', { parts: parts.join(' · ') })]));
+    body.push(el('div', { className: 'form-hint', 'data-testid': 'feed-run-rate-over-days' }, [t(result.measuredDays === 1 ? 'feed.runRateOverDaysOne' : 'feed.runRateOverDays', { count: result.measuredDays })]));
     body.push(el('div', { className: 'form-hint', 'data-testid': 'feed-run-rate-measured' }, [t('feed.runRateMeasured', { measured: result.measuredDays, days: result.windowDays, date: formatShortDate(result.lastMeasuredDate) })]));
   }
   const residual = result.residual;

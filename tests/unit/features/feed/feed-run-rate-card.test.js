@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { _reset, add, update, setSyncAdapter } from '../../../../src/data/store.js';
 import { renderFeedScreen } from '../../../../src/features/feed/index.js';
+import { computeFeedRunRate } from '../../../../src/calcs/feed-run-rate.js';
 import { renderRunRatePanel, feedRunRateInput } from '../../../../src/features/feed/run-rate-panel.js';
 import { setLocale } from '../../../../src/i18n/i18n.js';
 import en from '../../../../src/i18n/locales/en.json';
@@ -145,7 +146,8 @@ describe('feed run rate on the Feed Day Goal card', () => {
     expect(text('feed-implied-pasture-detail')).toBe('Demand 125 kg DM/day · stored eaten 400 kg DM/day · counted 10 of 30 days');
     expect(text('feed-implied-pasture-over')).toBe('Stored feed over demand: 275 kg DM/day (220% of demand)');
     expect(text('feed-implied-pasture-over-hint')).toContain('feeding waste');
-    expect(text('feed-implied-pasture-cattle')).toBe('Cattle: 0.0 kg DM/head/day · 0% of demand');
+    // #515 Sp1: stored above demand, so pasture is 0, total = hay, and the row says so.
+    expect(text('feed-implied-pasture-cattle')).toBe('Cattle · 40.0 kg DM/head/day · 40.0 hay + 0.0 pasture · 0% from pasture · hay over need');
   });
 
   it('implied pasture above 0 is green with per-head cattle figures; no counted day is Unknown, not 0', () => {
@@ -156,7 +158,8 @@ describe('feed run rate on the Feed Day Goal card', () => {
     expect(head.textContent).toBe('Pasture (implied): 850 kg DM/day · 68% of demand');
     expect(head.style.color).toBe('var(--green)');
     expect(text('feed-implied-pasture-over')).toBeNull();
-    expect(text('feed-implied-pasture-cattle')).toBe('Cattle: 8.5 kg DM/head/day · 68% of demand');
+    expect(text('feed-implied-pasture-cattle')).toBe('Cattle · 12.5 kg DM/head/day · 4.0 hay + 8.5 pasture · 68% from pasture');
+    expect(text('feed-implied-pasture-cattle')).not.toContain('hay over need');
     expect(text('feed-implied-pasture-sheep')).toBeNull();
     document.querySelector('[data-testid="feed-run-rate-pill-7"]').click();
     expect(text('feed-implied-pasture')).toBe('Pasture (implied): Unknown');
@@ -205,5 +208,69 @@ describe('feed run rate on the Feed Day Goal card', () => {
     update('feedTypes', FT, { name: 'Grass Hay 2' }, FeedTypeEntity.validate, FeedTypeEntity.toSupabaseShape, 'feed_types');
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(document.querySelector('[data-testid="feed-run-rate-section"]')).not.toBe(before);
+  });
+  it('#515 Dd1: the days line splits counted days, and the run-rate line says how many measured hay days it covers', () => {
+    seed();
+    mount();
+    expect(text('feed-implied-pasture-detail')).toBe('Demand 125 kg DM/day · stored eaten 400 kg DM/day · counted 10 of 30 days');
+    expect(text('feed-implied-pasture-days')).toBe('Averaged over 10 counted days: 10 with hay measured');
+    expect(text('feed-run-rate-over-days')).toBe('over 10 measured hay days');
+    // The line sits right under the stored-eaten detail; the caption right under the run-rate line.
+    const detail = document.querySelector('[data-testid="feed-implied-pasture-detail"]');
+    expect(detail.nextElementSibling.getAttribute('data-testid')).toBe('feed-implied-pasture-days');
+    const line = document.querySelector('[data-testid="feed-run-rate-line"]');
+    expect(line.nextElementSibling.getAttribute('data-testid')).toBe('feed-run-rate-over-days');
+  });
+
+  it('#515 Dd1: measured plus no-hay days equal the counted days (hay only on the last 3 days of the window)', () => {
+    add('operations', OperationEntity.create({ id: OP, name: 'Op', unitSystem: 'metric' }), OperationEntity.validate, OperationEntity.toSupabaseShape, 'operations');
+    put('farms', FarmEntity, { id: FARM, name: 'Farm' }, 'farms');
+    put('locations', LocationEntity, { id: LOC, farmId: FARM, name: 'North', type: 'land' }, 'locations');
+    put('events', EventEntity, { id: EVT, farmId: FARM }, 'events');
+    put('eventPaddockWindows', PaddockWindowEntity, { eventId: EVT, locationId: LOC, dateOpened: localDay(-29) }, 'event_paddock_windows');
+    put('feedTypes', FeedTypeEntity, { id: FT, name: 'Grass Hay', category: 'forage', unit: 'bale', dmPct: 80 }, 'feed_types');
+    put('batches', BatchEntity, { id: BATCH, feedTypeId: FT, name: 'Hay', unit: 'bale', quantity: 50, remaining: 35, weightPerUnitKg: 500, dmPct: 80, costPerUnit: 60 }, 'batches');
+    put('eventFeedEntries', FeedEntryEntity, { eventId: EVT, batchId: BATCH, locationId: LOC, date: localDay(-3), time: '09:00', quantity: 10, kind: 'inventory_feeding', ...snap }, 'event_feed_entries');
+    for (const [id, day, q] of [['00000000-0000-0000-0000-00000000c011', -2, 6], ['00000000-0000-0000-0000-00000000c012', -1, 5]]) {
+      put('eventFeedChecks', CheckEntity, { id, eventId: EVT, date: localDay(day), time: '12:00' }, 'event_feed_checks');
+      put('eventFeedCheckItems', CheckItemEntity, { feedCheckId: id, locationId: LOC, remainingQuantity: q, ...snap }, 'event_feed_check_items');
+    }
+    put('animalClasses', AnimalClassEntity, { id: CLS, name: 'Cow', species: 'beef_cattle', role: 'cow', dmiPct: 2.5, defaultWeightKg: 500 }, 'animal_classes');
+    put('animals', AnimalEntity, { id: HERD, sex: 'female', active: true, classId: CLS, isBulk: true, bulkHeadCount: 10 }, 'animals');
+    put('groups', GroupEntity, { id: GROUP, name: 'Herd' }, 'groups');
+    put('animalGroupMemberships', MembershipEntity, { animalId: HERD, groupId: GROUP, dateJoined: localDay(-29) }, 'animal_group_memberships');
+    put('eventGroupWindows', GroupWindowEntity, { eventId: EVT, groupId: GROUP, dateJoined: localDay(-29), headCount: 10, avgWeightKg: 500, animalClassId: CLS }, 'event_group_windows');
+    mount();
+    const p = computeFeedRunRate(feedRunRateInput(30)).impliedPasture;
+    expect(p.measuredDays).toBeGreaterThan(0);
+    expect(p.noHayDays).toBeGreaterThan(0);
+    expect(p.measuredDays + p.noHayDays).toBe(p.countedDays);
+    expect(text('feed-implied-pasture-days')).toBe(`Averaged over ${p.countedDays} counted days: ${p.measuredDays} with hay measured, ${p.noHayDays} with no hay`);
+    expect(text('feed-run-rate-over-days')).toBe('over 1 measured hay day');
+  });
+  it('#515 Dd1: with no hay out at all the days line drops the measured clause and the run-rate caption is absent', () => {
+    add('operations', OperationEntity.create({ id: OP, name: 'Op', unitSystem: 'metric' }), OperationEntity.validate, OperationEntity.toSupabaseShape, 'operations');
+    put('farms', FarmEntity, { id: FARM, name: 'Farm' }, 'farms');
+    put('locations', LocationEntity, { id: LOC, farmId: FARM, name: 'North', type: 'land' }, 'locations');
+    put('events', EventEntity, { id: EVT, farmId: FARM }, 'events');
+    put('eventPaddockWindows', PaddockWindowEntity, { eventId: EVT, locationId: LOC, dateOpened: localDay(-29) }, 'event_paddock_windows');
+    put('animalClasses', AnimalClassEntity, { id: CLS, name: 'Cow', species: 'beef_cattle', role: 'cow', dmiPct: 2.5, defaultWeightKg: 500 }, 'animal_classes');
+    put('animals', AnimalEntity, { id: HERD, sex: 'female', active: true, classId: CLS, isBulk: true, bulkHeadCount: 10 }, 'animals');
+    put('groups', GroupEntity, { id: GROUP, name: 'Herd' }, 'groups');
+    put('animalGroupMemberships', MembershipEntity, { animalId: HERD, groupId: GROUP, dateJoined: localDay(-29) }, 'animal_group_memberships');
+    put('eventGroupWindows', GroupWindowEntity, { eventId: EVT, groupId: GROUP, dateJoined: localDay(-29), headCount: 10, avgWeightKg: 500, animalClassId: CLS }, 'event_group_windows');
+    mount();
+    const p = computeFeedRunRate(feedRunRateInput(30)).impliedPasture;
+    expect(p.measuredDays).toBe(0);
+    expect(text('feed-implied-pasture-days')).toBe(`Averaged over ${p.countedDays} counted days: ${p.noHayDays} with no hay`);
+    expect(text('feed-implied-pasture-days')).not.toContain('measured');
+    expect(text('feed-run-rate-over-days')).toBeNull();
+    expect(text('feed-implied-pasture-cattle')).toBe('Cattle · 12.5 kg DM/head/day · 0.0 hay + 12.5 pasture · 100% from pasture');
+  });
+  it('#515 Sp1: the species row follows the app weight unit (lb) with one decimal', () => {
+    seed();
+    document.body.appendChild(renderRunRatePanel({ unitSys: 'imperial' }));
+    // 40 kg hay/head/day = 88.2 lb; pasture 0; total is the shown sum.
+    expect(text('feed-implied-pasture-cattle')).toBe('Cattle · 88.2 lb DM/head/day · 88.2 hay + 0.0 pasture · 0% from pasture · hay over need');
   });
 });

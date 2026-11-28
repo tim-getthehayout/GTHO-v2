@@ -216,6 +216,12 @@ function pastureFigures({ demandDmKg, storedDmKg, headDays }, countedDays) {
   if (headDays != null) {
     out.avgHead = headDays / countedDays;
     out.pasturePerHeadKg = out.avgHead > 0 ? out.pastureDmKgPerDay / out.avgHead : null;
+    // #515 Sp1 display split (derived; the DMI-9 math above is unchanged): hay = stored DM/day ÷ avgHead,
+    // total = hay + pasture. At or under demand total = demand per head; over demand pasture is 0 and
+    // total = hay (hay over need is reported, not netted).
+    out.hayPerHeadKg = out.avgHead > 0 ? out.storedDmKgPerDay / out.avgHead : null;
+    out.totalPerHeadKg = out.hayPerHeadKg == null || out.pasturePerHeadKg == null ? null : out.hayPerHeadKg + out.pasturePerHeadKg;
+    out.hayOverNeed = signed < 0;
   }
   return out;
 }
@@ -292,7 +298,7 @@ registerCalc({
   source: 'session_briefs/IMPLIED_PASTURE_DMI_2026-11-17.md §1',
   notes: 'Window lane; computed in the same day loop as FED-6 (field impliedPasture). Unknown, never 0. The period lane (fed basis, 045 history) waits for the budget view.',
   inputs: [{ name: 'FED-6 inputs', type: 'object', unit: 'plus paddockWindows / locations for the confinement rule' }],
-  output: { type: 'object', shape: '{ status, reason, countedDays, windowDays, measuredDays, noHayDays, dropped, demandDmKg, storedDmKg, signedDmKgPerDay, signedPct, pastureDmKgPerDay, pasturePct, overDemandDmKgPerDay, overDemandPct, bySpecies }', unit: 'kg DM' },
+  output: { type: 'object', shape: '{ status, reason, countedDays, windowDays, measuredDays, noHayDays, dropped, demandDmKg, storedDmKg, signedDmKgPerDay, signedPct, pastureDmKgPerDay, pasturePct, overDemandDmKgPerDay, overDemandPct, bySpecies (each species adds avgHead, pasturePerHeadKg, hayPerHeadKg, totalPerHeadKg, hayOverNeed) }', unit: 'kg DM' },
   fn: input => computeFeedRunRate(input).impliedPasture,
 });
 

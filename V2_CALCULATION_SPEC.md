@@ -538,6 +538,7 @@ Report: one shared "Stored feed by month" renderer: Month | Planned | Eaten | Fe
 
 **FED-15: Fill From Full Feed (FF1)** (`src/calcs/stored-forage-fill.js`, #506; FF1)
 - For each month of the draft's current period (clipped to the period): one line { start, end, planned_pct = 100 }. The line is a % of herd need, so the amount follows the herd.
+- After #516 (Rc1), the fill writes amount lines instead: { start, end, planned_kg_dm_per_day = FED-18 herd need for the span, amount_source = 'herd' }, and the line follows the herd through Recast (FED-18), not live.
 - An invalid or backwards period gives no lines. It replaces the draft's lines and says so. Cancel discards it, and nothing saves until Save (same as FED-14).
 
 **FED-16: Plan Line Preview and Grazing Gap (GT1)** (`src/calcs/stored-forage-fill.js`, #506; GT1)
@@ -551,6 +552,15 @@ Report: one shared "Stored feed by month" renderer: Month | Planned | Eaten | Fe
 - Counted units: units = DM kg ÷ (kg per unit × DM%). Weighed feed (kg, lb): as-fed = DM kg ÷ DM%, shown in the batch's own unit ("as fed").
 - Row text: "lb DM/day · ≈ X <units>/day · ≈ N <units> this month" for a calendar month, "… over these dates" for any other span; 1 decimal per day, whole totals, "<1" for tiny totals. A hint names the batch.
 - Until the slice 3 batch flag (055) is applied, "included" means every live batch.
+
+**FED-18: Plan Line Herd Need and Recast (Rc1)** (`src/calcs/stored-forage-fill.js`, #516; Tim t1786s7064 Rc1; ruling https://git.sarnford.com/Homelab/GTHO-v2/issues/516#issuecomment-2082)
+- One amount per line: lb DM/day in the UI, stored as `planned_kg_dm_per_day`. The % / "Fixed amount / day" toggle is removed.
+- Herd need for a line = Σ needOnDate(d) ÷ days over the line's own span (same need as FED-16: #436 need, today's herd and weights held flat for future days). New lines, including the FED-15 fill, are prefilled with it and saved with `amount_source = 'herd'`. A user edit to the amount saves `amount_source = 'edited'`.
+- Recast from current herd: for every unlocked line, compute the herd need again. By default only `'herd'` lines take the new value, and `'edited'` lines are kept. With "Replace my edits too" ticked, `'edited'` lines also take it and reset to `'herd'`. Lines in months locked under slice 3 (Le1 + Os1) are never changed and show as locked.
+- Preview before save: per line, old lb DM/day, new lb DM/day, herd or edited, and kept, replaced or locked. Nothing writes until confirm, and Cancel writes nothing.
+- Legacy `planned_pct` lines still read as pct × live need until they're edited or recast, then convert to an amount line. They count as `'herd'` for Recast. No backfill write.
+- Unknown need (no weights) leaves the line's amount blank with an unknown hint. Recast does not overwrite a line with unknown.
+- Schema: `stored_feed_plan_rows.amount_source text not null default 'herd' check (amount_source in ('herd','edited'))`. It goes in 055 with slice 3, as a file only. Applying it needs a verified backup plus Tim's separate yes. CP-55/CP-56: the column round-trips with plan rows (default 'herd' on restore of older backups).
 
 The sheet uses one farm: the caller's farm, else the plan's farm, else `resolvePlanFarmId()` (#511 Sf1). Previews are compute-on-read with no writes. CP-55/CP-56 impact: none.
 
@@ -783,6 +793,7 @@ These three contracts also live in CLAUDE.md "Architecture Audit — Before Ever
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-11-28 | #516: FED-18 plan line herd need and Recast | New FED-18 in §4.6 and a FED-15 note (Tim t1786s7064 Rc1; ruling https://git.sarnford.com/Homelab/GTHO-v2/issues/516#issuecomment-2082). One editable lb DM/day per line prefilled from herd need on the FED-16 basis; Recast keeps edited lines unless "Replace my edits too" is ticked; locked months never recast; preview, then confirm. Schema: `amount_source` on `stored_feed_plan_rows` in 055 (file only; apply needs backup + Tim yes). CP-55/CP-56 impact: the column round-trips, default 'herd'. Formulas +1. Owner: GTHO Design. |
 | 2026-11-28 | #515: DMI-9 species rows and day basis | DMI-9 Display: species rows show total DM/head/day split into hay + pasture plus % from pasture (own demand), a "hay over need" flag, and a counted-day line (measured vs no-hay) with a run-rate "over M measured hay days" caption (Tim t1783s7050 Sp1 + Dd1; ruling https://git.sarnford.com/Homelab/GTHO-v2/issues/515#issuecomment-2072; PR #517 02ed01b). Presentation and output shape only; formula unchanged; CP-55/CP-56 impact: none; schema change: none. Owner: GTHO Design. |
 | 2026-11-28 | #506: FED-15 full-feed fill, FED-16 grazing gap, FED-17 main batch units | New FED-15/16/17 in §4.6, from the #506 PR (`feat/506-full-feed-fill` 262c24e; Design review; locked spec `session_briefs/FULL_FEED_FILL_GRAZING_GAP_506_2026-11-28.md`, t1767s6975 FF1 + GT1). 100% % lines per month; day-weighted grazing share in decimal days with grazing days and pasture DM, hidden under 1%; units of the main included batch (counted or as-fed). Compute-on-read; CP-55/CP-56 impact: none; schema change: none. Formulas +3; the header total was not re-audited here. Owner: GTHO Design. |
 | 2026-11-28 | #377 slice 2b: FED-12 last winter by month, FED-13 scorecard, FED-14 Pf1 | New FED-12/13/14 in §4.6, from the slice 2b PR (`feat/377-scorecard` 074de39; Design review; locked spec `session_briefs/STORED_FORAGE_REST_377_2026-11-28.md`, t1752s6901 Bu3 + Pf1 + D8 + N–S). Same-month-a-year-back history plus app fed at $45; months under plan on eaten for closed months only; $ saved from FED-9; waste % = FED-6 residual ÷ FED-10 fed; Pf1 whole % capped 0–100. Compute-on-read; CP-55/CP-56 impact: none; schema change: none. Formulas +3; the header total was not re-audited here. Owner: GTHO Design. |

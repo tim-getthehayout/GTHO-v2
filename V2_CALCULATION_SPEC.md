@@ -563,6 +563,34 @@ Report: one shared "Stored feed by month" renderer: Month | Planned | Eaten | Fe
 - Unknown need (no weights) leaves the line's amount blank with an unknown hint. Recast does not overwrite a line with unknown.
 - Schema: `stored_feed_plan_rows.amount_source text not null default 'herd' check (amount_source in ('herd','edited'))`. It goes in 055 with slice 3, as a file only. Applying it needs a verified backup plus Tim's separate yes. CP-55/CP-56: the column round-trips with plan rows (default 'herd' on restore of older backups).
 
+**FED-19: Plan Lock, Snapshot, and Edit Guard (Le1)** (`src/calcs/stored-forage-lock.js`, #377 slice 3; Tim t1766s6967 Le1; `session_briefs/STORED_FORAGE_LOCK_377_SLICE3_2026-11-28.md`)
+- Current lock = newest `stored_feed_plan_locks` row for the plan (`lockedAt`, then `createdAt`, then `id`) with `superseded_at IS NULL`.
+- `buildPlanSnapshot` stores `{ period_start, period_end, notes, excluded_batch_ids, rows[{ id, start_date, end_date, planned_kg_dm_per_day, amount_source }] }` (no `planned_pct`). Locking is blocked while any row lacks a finite `plannedKgDmPerDay` (`unconvertedPlanLines`; legacy `%` lines must be converted first).
+- Locked plans read from `snapshotRows(lock)`; unlocked plans read live rows. Re-locking supersedes the old lock (never deletes it) and inserts a new row.
+- Edit / Recast guard (`isLineLocked`): with a current lock, all lines are locked outside Change plan; inside Change plan, lines with `endDate < today` stay locked.
+
+**FED-20: Starting On-Hand at Lock (Os1) and Budget Price (M)** (`src/calcs/stored-forage-lock.js`, `src/calcs/stored-forage-forecast.js`, #377 slice 3; Tim t1766s6967 Os1)
+- Computed starting on-hand = FED-8 on-hand DM over budgeted live batches (`onHandGate`), or `null` when FED-8 is hidden (blockers: `no_batches`, `never_counted`, stale `> 60` days, `unknown_weight_dm`, `location_mismatch`).
+- Opening on-hand = typed override when provided (`≥ 0`), else computed (required when computed is `null`). Both `computed_on_hand_kg_dm` and `opening_on_hand_kg_dm` are stored on the lock.
+- Budget price at lock = FED-9 `onHandDmPrice` over budgeted stocked batches (DM-weighted recorded $/kg DM, $56/bale round-bale fallback, `null` if any stocked batch is unpriced; editable at lock and stored as `budget_price_per_kg_dm`).
+
+**FED-21: Post-Lock Receipts** (`src/calcs/stored-forage-lock.js`, #377 slice 3)
+- `receipt(d) = Σ quantity × kg/unit × DM%` over budgeted live batches with `purchaseDate = d` (`lockDate ≤ d ≤ through`), `createdAt ≥ lock.lockedAt`, and `source ≠ 'returned-feed'` (FA-26). Batches with unknown weight or DM% are listed, not guessed.
+
+**FED-22: Budgeted On-Hand Series** (`src/calcs/stored-forage-lock.js`, #377 slice 3)
+- Runs from `lockDate` through `min(today, period_end)`: `budgeted(lockDate) = opening + received(lockDate)`; for `d > lockDate`, `budgeted(d) = budgeted(d − 1) + received(d) − plannedStoredDmKg(d)` using the current lock's snapshot rows and #436 `needOnDate(d)`.
+
+**FED-23: Budgeted vs. Actual On-Hand Variance** (`src/calcs/stored-forage-lock.js`, #377 slice 3)
+- `variance = actual (FED-8 on-hand DM today) − budgeted(today)`; hidden when FED-8 is hidden; `period_over` / `not_started` outside the active window.
+- Split over `(lockDate, today]`: `feeding = Σ planned − fed (FED-10)`; `shrink = Σ batch_adjustments.delta × kg DM/unit` on budgeted live batches; `other = variance − feeding − shrink` (feeding and other are `null` when fed is unknown).
+- Dollar variance = `variance × budget_price_per_kg_dm` (hidden when price is `null`). Receipts raise budgeted and actual alike, so they never create variance.
+
+**FED-24: Batch Budget Flag (Bf1)** (`src/calcs/budget-batch-flag.js`, `src/calcs/budget-pool-flag.js`, #377 slice 3; Tim t1767s6975 Bf1)
+- `batches.include_in_budget boolean NOT NULL DEFAULT true` (in held migration 055). While 055 is held (`RELEASED_SCHEMA_VERSION < 55`), every batch counts as budgeted.
+- Excluded batches (`include_in_budget = false`) leave FED-8 on-hand/units/gating, FED-9 price, FED-10 fed, FED-12 last-winter app fed, FED-17 main batch, FED-20 starting hay, FED-21 receipts, and FED-23 shrink. Herd need is unchanged.
+- Eaten (Al1) pool rule (`classifyEventPools` / `dropExcludedPools`): an event × location × feed type pool drops out only when every batch delivery into it came from excluded batches. A mixed pool counts in full with a "includes some not-budgeted feed" note.
+- Schema (055, file only; held at ceiling 52 until verified backup + Tim's separate yes): appends `stored_feed_plan_locks` (RLS, parent-op & write-once trigger, partial unique current-lock index) and `batches.include_in_budget` to `supabase/migrations/055_stored_feed_plan_amount_source.sql`. CP-55/CP-56: `stored_feed_plan_locks` is staged in `STAGED_TABLES[55]`; `BACKUP_MIGRATIONS[54]` defaults `stored_feed_plan_locks: []` and `batches.include_in_budget: true`.
+
 The sheet uses one farm: the caller's farm, else the plan's farm, else `resolvePlanFarmId()` (#511 Sf1). Previews are compute-on-read with no writes. CP-55/CP-56 impact: none.
 
 #### `getLiveRemainingForMove(eventId)` — canonical helper for live remaining feed per (batchId, locationId)
@@ -794,6 +822,7 @@ These three contracts also live in CLAUDE.md "Architecture Audit — Before Ever
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-11-29 | #377 slice 3: FED-19..24 plan lock, starting on-hand, variance, batch budget flag | New FED-19 through FED-24 in §4.6 from PR #524 (`85f8d4f`; locked spec `session_briefs/STORED_FORAGE_LOCK_377_SLICE3_2026-11-28.md`, Tim t1766s6967 Le1 + Os1, t1767s6975 Bf1). Plan lock with full amount-only snapshot (blocks unconverted `%` lines), starting on-hand at lock (confirm/override, no reconstruction), post-lock receipts, budgeted on-hand series, actual-vs-budgeted variance split (feeding, shrink, other, $), and `batches.include_in_budget` with pool-level eaten rule. Schema: appends `stored_feed_plan_locks` + `batches.include_in_budget` to held migration 055 (file only, ceiling stays 52; apply needs verified backup + Tim yes). CP-55/CP-56: staged table/columns at 55, `BACKUP_MIGRATIONS[54]` defaults. Formulas +6. Owner: GTHO Design. |
 | 2026-11-28 | #518: DMI-9 drops zero-demand no-hay days | DMI-9 Display: a species day (and herd day) with zero demand and no hay leaves the counted-day set. Zero-demand days with hay still count as hay over need, and the Dd1 counts follow (Tim t1789s7081 Zd1; ruling https://git.sarnford.com/Homelab/GTHO-v2/issues/518#issuecomment-2109). Calc and display only. CP-55/CP-56 impact: none; schema change: none. Owner: GTHO Design. |
 | 2026-11-28 | #516: FED-18 plan line herd need and Recast | New FED-18 in §4.6 and a FED-15 note (Tim t1786s7064 Rc1; ruling https://git.sarnford.com/Homelab/GTHO-v2/issues/516#issuecomment-2082). One editable lb DM/day per line prefilled from herd need on the FED-16 basis; Recast keeps edited lines unless "Replace my edits too" is ticked; locked months never recast; preview, then confirm. Schema: `amount_source` on `stored_feed_plan_rows` in 055 (file only; apply needs backup + Tim yes). CP-55/CP-56 impact: the column round-trips, default 'herd'. Formulas +1. Owner: GTHO Design. |
 | 2026-11-28 | #515: DMI-9 species rows and day basis | DMI-9 Display: species rows show total DM/head/day split into hay + pasture plus % from pasture (own demand), a "hay over need" flag, and a counted-day line (measured vs no-hay) with a run-rate "over M measured hay days" caption (Tim t1783s7050 Sp1 + Dd1; ruling https://git.sarnford.com/Homelab/GTHO-v2/issues/515#issuecomment-2072; PR #517 02ed01b). Presentation and output shape only; formula unchanged; CP-55/CP-56 impact: none; schema change: none. Owner: GTHO Design. |

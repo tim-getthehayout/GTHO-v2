@@ -96,27 +96,36 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('#506 release gate', () => {
-  it('stays at 52 with no held versions', () => {
+  it('stays at 52 with only 055 held', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(52);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([55]);
   });
 });
 
 describe('FED-15 full-feed proposal', () => {
   it('proposes one 100% line per month of the period, clipped at the edges', () => {
-    const { lines } = proposeFullFeedPlan({ periodStart: '2026-10-01', periodEnd: '2027-03-31' });
+    const needForDate = () => 125;
+    const { lines } = proposeFullFeedPlan({ periodStart: '2026-10-01', periodEnd: '2027-03-31', needForDate });
     expect(lines.map(l => l.startDate)).toEqual(['2026-10-01', '2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01']);
     expect(lines.map(l => l.endDate)).toEqual(['2026-10-31', '2026-11-30', '2026-12-31', '2027-01-31', '2027-02-28', '2027-03-31']);
-    expect(new Set(lines.map(l => l.plannedPct))).toEqual(new Set([100]));
-    const partial = proposeFullFeedPlan({ periodStart: '2026-10-15', periodEnd: '2026-11-10' }).lines;
+    // #516 Rc1: amount lines (the herd's need over each line), source 'herd'; no % lines.
+    expect(new Set(lines.map(l => l.plannedKgDmPerDay))).toEqual(new Set([125]));
+    expect(lines.every(l => l.amountSource === 'herd' && !('plannedPct' in l))).toBe(true);
+    const partial = proposeFullFeedPlan({ periodStart: '2026-10-15', periodEnd: '2026-11-10', needForDate }).lines;
     expect(partial).toEqual([
-      { startDate: '2026-10-15', endDate: '2026-10-31', plannedPct: 100 },
-      { startDate: '2026-11-01', endDate: '2026-11-10', plannedPct: 100 },
+      { startDate: '2026-10-15', endDate: '2026-10-31', plannedKgDmPerDay: 125, amountSource: 'herd' },
+      { startDate: '2026-11-01', endDate: '2026-11-10', plannedKgDmPerDay: 125, amountSource: 'herd' },
     ]);
+  });
+  it('leaves the amount blank (null, never 0) when the herd need is unknown', () => {
+    const { lines } = proposeFullFeedPlan({ periodStart: '2026-10-01', periodEnd: '2026-11-30', needForDate: () => 0 });
+    expect(lines.map(l => l.plannedKgDmPerDay)).toEqual([null, null]);
+    expect(proposeFullFeedPlan({ periodStart: '2026-10-01', periodEnd: '2026-10-31' }).lines[0].plannedKgDmPerDay).toBeNull();
   });
   it('gives no lines for a missing or backwards period', () => {
     expect(proposeFullFeedPlan({ periodStart: '', periodEnd: '2027-03-31' }).lines).toEqual([]);
     expect(proposeFullFeedPlan({ periodStart: '2027-04-01', periodEnd: '2027-03-31' }).lines).toEqual([]);
+    expect(proposeFullFeedPlan({ needForDate: () => 125 }).lines).toEqual([]);
     expect(proposeFullFeedPlan().lines).toEqual([]);
   });
 });
@@ -235,7 +244,7 @@ describe('#506 per-line total wording', () => {
     seedFarm();
     openSheet();
     q('feed-plan-fill-full-feed').click();
-    setValue(q('feed-plan-line-pct-3'), 1); // 1% of 125 kg DM × 31 days = 38.75 kg DM, a tenth of a bale
+    setValue(q('feed-plan-line-amount-3'), 1.25); // 1.25 kg DM/day × 31 days = 38.75 kg DM, a tenth of a bale
     expect(q('feed-plan-line-preview-3-planned').textContent).toMatch(/≈ <1 round bales this month$/);
   });
 
@@ -255,10 +264,10 @@ describe('#506 per-line total wording', () => {
     seedFarm();
     openSheet();
     q('feed-plan-fill-full-feed').click();
-    setValue(q('feed-plan-line-pct-3'), 99.6);
+    setValue(q('feed-plan-line-amount-3'), 124.5); // 99.6% of the 125 kg need
     expect(q('feed-plan-line-preview-3-grazing')).toBeNull();
     expect(q('feed-plan-line-preview-3-planned')).not.toBeNull();
-    setValue(q('feed-plan-line-pct-3'), 99);
+    setValue(q('feed-plan-line-amount-3'), 123.75); // 99%
     expect(q('feed-plan-line-preview-3-grazing').textContent).toMatch(/^Grazing 1% · 0\.01 day\/day/);
   });
 });
@@ -298,21 +307,22 @@ describe('FED-8 regression: demandOptsFromCtx leaves computeFarmPlanSummary unch
 });
 
 describe('#506 Edit plan sheet', () => {
-  it('Fill from full feed replaces the draft lines with a 100% line per month and saves nothing until Save', () => {
+  it('Fill from full feed replaces the draft lines with a herd-need amount line per month and saves nothing until Save', () => {
     seedFarm();
     const before = getAll('storedFeedPlanRows').map(r => ({ ...r }));
     openSheet();
     expect(qa('feed-plan-line').length).toBe(1);
     q('feed-plan-fill-full-feed').click();
-    expect(q('feed-plan-full-feed-done').textContent).toContain('Replaced the lines above with 12 monthly lines at 100% of herd need');
+    expect(q('feed-plan-full-feed-done').textContent).toContain('Replaced the lines above with 12 monthly lines filled from the herd’s need');
     expect(q('feed-plan-full-feed-done').textContent).toContain('Nothing is saved until you press Save');
     expect(qa('feed-plan-line').length).toBe(12);
-    expect(qa('feed-plan-line-pct-0').concat(qa('feed-plan-line-pct-11')).every(i => i.value === '100')).toBe(true);
+    expect(qa('feed-plan-line-amount-0').concat(qa('feed-plan-line-amount-11')).every(i => i.value === '125')).toBe(true);
+    expect(q('feed-plan-line-unit-0').textContent).toBe('kg DM/day');
     expect(getAll('storedFeedPlanRows')).toEqual(before);
     q('feed-plan-save').click();
     const saved = getAll('storedFeedPlanRows');
     expect(saved.length).toBe(12);
-    expect(saved.every(r => r.plannedPct === 100 && r.plannedKgDmPerDay == null)).toBe(true);
+    expect(saved.every(r => r.plannedPct == null && Math.abs(r.plannedKgDmPerDay - 125) < 1e-9 && r.amountSource === 'herd')).toBe(true);
     expect(saved.find(r => r.startDate === '2027-01-01').endDate).toBe('2027-01-31');
   });
 
@@ -359,26 +369,25 @@ describe('#506 Edit plan sheet', () => {
   it('also shows on a manually entered line, and an amount line is in the display unit', () => {
     seedFarm();
     openSheet();
-    // The plan's one 100% line already has a preview without any fill.
+    // The plan's one legacy 100% line already reads as 100% × need, and has a preview without any fill.
+    expect(q('feed-plan-line-amount-0').value).toBe('125');
     expect(q('feed-plan-line-preview-0-planned').textContent).toMatch(/^125 kg DM\/day · ≈ 0\.3 round bales\/day · ≈ 114 round bales over these dates$/);
-    q('feed-plan-line-kind-0').value = 'amount';
-    q('feed-plan-line-kind-0').dispatchEvent(new Event('change', { bubbles: true }));
     setValue(q('feed-plan-line-amount-0'), 100);
     expect(q('feed-plan-line-preview-0-planned').textContent).toMatch(/^100 kg DM\/day/);
     expect(q('feed-plan-line-preview-0-grazing').textContent).toMatch(/^Grazing 20% · 0\.20 day\/day · 73\.0 grazing days · 25 kg DM\/day from pasture$/);
   });
 
-  it('lowering January to 70% shows the grazing gap in decimal days', () => {
+  it('lowering January to 70% of need (87.5 kg) shows the grazing gap in decimal days', () => {
     seedFarm();
     openSheet();
     q('feed-plan-fill-full-feed').click();
-    setValue(q('feed-plan-line-pct-3'), 70);
+    setValue(q('feed-plan-line-amount-3'), 87.5);
     const g = q('feed-plan-line-preview-3-grazing').textContent;
     expect(g).toMatch(/^Grazing 30% · 0\.30 day\/day · 9\.3 grazing days · [\d.,]+ kg DM\/day from pasture$/);
     // Nothing else grazes, and nothing saved.
     expect(qa('feed-plan-line-preview-4-grazing').length).toBe(0);
     expect(getAll('storedFeedPlanRows').length).toBe(1);
-    setValue(q('feed-plan-line-pct-3'), 100);
+    setValue(q('feed-plan-line-amount-3'), 125);
     expect(q('feed-plan-line-preview-3-grazing')).toBeNull();
   });
 
@@ -387,7 +396,7 @@ describe('#506 Edit plan sheet', () => {
     setUnitSystem('imperial');
     openSheet();
     q('feed-plan-fill-full-feed').click();
-    setValue(q('feed-plan-line-pct-3'), 70);
+    setValue(q('feed-plan-line-amount-3'), 87.5);
     expect(q('feed-plan-line-preview-3-grazing').textContent).toMatch(/lb DM\/day from pasture$/);
   });
 
@@ -397,7 +406,7 @@ describe('#506 Edit plan sheet', () => {
     openSheet();
     q('feed-plan-fill-full-feed').click();
     expect(q('feed-plan-units-batch')).toBeNull();
-    setValue(q('feed-plan-line-pct-3'), 70);
+    setValue(q('feed-plan-line-amount-3'), 87.5);
     expect(q('feed-plan-line-preview-3-planned').textContent).toMatch(/^[\d.,]+ kg DM\/day$/);
     expect(q('feed-plan-line-preview-3-grazing')).not.toBeNull();
   });
@@ -408,7 +417,7 @@ describe('#506 Edit plan sheet', () => {
     mergeRemote('animalGroupMemberships', Array.from({ length: 10 }, (_, i) => ({ id: `m-cow-${i}`, operationId: OP, groupId: GRP, animalId: `cow-${i}`, dateJoined: '2026-09-01', dateLeft: '2026-09-02' })));
     openSheet();
     q('feed-plan-fill-full-feed').click();
-    setValue(q('feed-plan-line-pct-3'), 50);
+    setValue(q('feed-plan-line-amount-3'), 62.5);
     expect(q('feed-plan-line-preview-3-planned')).not.toBeNull();
     expect(q('feed-plan-line-preview-3-grazing')).toBeNull();
   });
@@ -424,7 +433,7 @@ describe('#506 sheet farm scope via resolvePlanFarmId (#511 Sf1)', () => {
     expect(q('feed-plan-units-batch')).not.toBeNull();
     expect(q('feed-plan-line-preview-0-planned').textContent).toMatch(/^125 kg DM\/day · ≈ 0\.3 round bales\/day · ≈ 114 round bales over these dates$/);
     expect(q('feed-plan-line-preview-0-grazing')).toBeNull();
-    setValue(q('feed-plan-line-pct-0'), 70);
+    setValue(q('feed-plan-line-amount-0'), 87.5);
     expect(q('feed-plan-line-preview-0-grazing').textContent).toMatch(/^Grazing 30% · 0\.30 day\/day/);
     expect(getAll('userPreferences')).toEqual([]); // reads only; never writes prefs
   });

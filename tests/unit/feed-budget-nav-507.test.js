@@ -123,9 +123,9 @@ afterEach(() => {
 });
 
 describe('#507 release gate', () => {
-  it('stays at 52 with no held versions', () => {
+  it('stays at 52 with only 055 held', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(52);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([55]);
   });
 });
 

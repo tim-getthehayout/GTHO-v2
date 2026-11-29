@@ -146,7 +146,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 describe('#377 slice 2b release gate', () => {
   it('stays at 52 and registers FED-12 / FED-13 / FED-14', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(52);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([55]);
     for (const name of ['FED-12', 'FED-13', 'FED-14']) expect(getCalcByName(name)?.category).toBe('feed');
   });
 });
@@ -389,7 +389,11 @@ describe('#377 Pf1 Fill from last season', () => {
     document.querySelector('[data-testid="feed-plan-save"]').click();
     const saved = getAll('storedFeedPlanRows');
     expect(saved.length).toBe(p.lines.length);
-    expect(saved.find(r => r.startDate === '2026-12-01').plannedPct).toBe(21);
+    // #516: a Pf1 % saves as an amount (21% × the 125 kg DM/day herd need); edited once 055 is released.
+    const dec = saved.find(r => r.startDate === '2026-12-01');
+    expect(dec.plannedPct).toBeNull();
+    expect(dec.plannedKgDmPerDay).toBeCloseTo(0.21 * 125, 6);
+    expect(dec.amountSource).toBe('herd'); // 055 is held at ceiling 52: every line reads as herd
   });
 
   it('says there is nothing to fill with no history and no herd last season', () => {

@@ -20,11 +20,18 @@ export const STORED_FEED_PLAN_SCHEMA_VERSION = 52;
 // #436 / OI-0281 stored-feed plan (052): stored_feed_plans + stored_feed_plan_rows.
 // Released after verified apply of 052. This release PR raises the ceiling;
 // open it only after that apply. STAGED_COLUMNS[52] / STAGED_TABLES[52] stay as proofs.
-export const HELD_SCHEMA_VERSIONS = [];
+// #516 Rc1 (055): stored_feed_plan_rows.amount_source. File only; held until Tim's
+// verified apply, then a release PR raises the ceiling to 55 and clears this set.
+// Slice 3 (plan locks, batches.include_in_budgeting) appends to the same 055.
+export const STORED_FEED_AMOUNT_SOURCE_SCHEMA_VERSION = 55;
+export const HELD_SCHEMA_VERSIONS = [55];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  55: {
+    stored_feed_plan_rows: ['amount_source'],
+  },
   52: {
     stored_feed_plans: ['operation_id', 'farm_id', 'period_start', 'period_end'],
     stored_feed_plan_rows: ['operation_id', 'plan_id', 'start_date', 'end_date'],
@@ -91,6 +98,11 @@ export function isDairySchemaReleased(ceiling = RELEASED_SCHEMA_VERSION) {
 /** #436: true once the stored-feed plan schema (052) is released in this build. */
 export function isStoredFeedPlanReleased(ceiling = RELEASED_SCHEMA_VERSION) {
   return ceiling >= STORED_FEED_PLAN_SCHEMA_VERSION;
+}
+
+/** #516: true once the amount_source column (055) is released in this build. */
+export function isAmountSourceReleased(ceiling = RELEASED_SCHEMA_VERSION) {
+  return ceiling >= STORED_FEED_AMOUNT_SOURCE_SCHEMA_VERSION;
 }
 
 /** True when `table` is not created by a schema above the compiled ceiling. */

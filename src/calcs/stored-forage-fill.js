@@ -3,11 +3,13 @@
  * t1767s6975). Pure compute-on-read; no store, no DOM. Builds on #436
  * (`plannedStoredDmKg`), FED-8 batch facts and FED-14's month rows.
  *
- *  FED-15  full-feed proposal: one 100%-of-herd-need % line per plan month.
+ *  FED-15  full-feed proposal: one herd-need amount line per plan month.
  *  FED-16  plan line preview: planned stored DM per day, need per day and
  *          the grazing gap (share, decimal days per day, grazing days,
  *          pasture DM).
  *  FED-17  main included batch and the units a DM amount equals.
+ *  FED-18  (#516 Rc1) herd need for a line span, one amount per line, and
+ *          Recast from current herd.
  *
  * Need is the #436 `needOnDate` herd need (DMI basis), today's herd held flat
  * for future days; the caller supplies it as `needForDate(date)`.
@@ -25,14 +27,81 @@ const finite = v => v != null && v !== '' && Number.isFinite(Number(v));
 const round = (v, dp) => Math.round(v * 10 ** dp) / 10 ** dp;
 
 /**
- * FED-15. One line per plan month at 100% of herd need (stored as
- * `plannedPct`). A mid-month edge keeps its clipped dates. Invalid periods
- * give no lines.
+ * FED-18 (need). The herd's DM need for a line over its own span: the mean of
+ * `needForDate(d)` (#436 needOnDate: actual herd on past days, today's herd
+ * and weights held flat for future days), the same basis as FED-16. Null when
+ * the span is invalid or the need is 0/unknown (no weights), never 0.
  */
-export function proposeFullFeedPlan({ periodStart, periodEnd } = {}) {
+export function herdNeedForSpan({ startDate, endDate, needForDate } = {}) {
+  if (!DATE_RE.test(startDate ?? '') || !DATE_RE.test(endDate ?? '') || endDate < startDate) return null;
+  const dates = eachDateInclusive(startDate, endDate).slice(0, MAX_LINE_DAYS);
+  if (!dates.length || typeof needForDate !== 'function') return null;
+  let total = 0;
+  for (const date of dates) total += Number(needForDate(date)) || 0;
+  const perDay = total / dates.length;
+  return perDay > EPS ? { days: dates.length, needKgPerDay: perDay, needKgTotal: total } : null;
+}
+
+/**
+ * FED-15 (after #516 Rc1). One amount line per plan month: the herd's need over
+ * that line's span, saved as amount_source = 'herd'. A mid-month edge keeps its
+ * clipped dates. With unknown need the amount is null (blank), never 0. Invalid
+ * periods give no lines.
+ */
+export function proposeFullFeedPlan({ periodStart, periodEnd, needForDate } = {}) {
   if (!DATE_RE.test(periodStart ?? '') || !DATE_RE.test(periodEnd ?? '') || periodEnd < periodStart) return { lines: [] };
   const months = periodMonthRows({ start: periodStart, end: periodEnd });
-  return { lines: months.map(m => ({ startDate: m.start, endDate: m.end, plannedPct: 100 })) };
+  return {
+    lines: months.map(m => ({
+      startDate: m.start,
+      endDate: m.end,
+      plannedKgDmPerDay: herdNeedForSpan({ startDate: m.start, endDate: m.end, needForDate })?.needKgPerDay ?? null,
+      amountSource: 'herd',
+    })),
+  };
+}
+
+/**
+ * FED-18 (effective amount). kg DM/day a line plans over its span: the typed
+ * amount, or for a legacy planned_pct line pct × need averaged over the span
+ * (what the read side already plans). Null when blank or unknown.
+ */
+export function lineAmountKgPerDay(line, needForDate) {
+  if (!line) return null;
+  if (finite(line.plannedKgDmPerDay) && !finite(line.plannedPct)) return Number(line.plannedKgDmPerDay);
+  if (finite(line.plannedPct) && !finite(line.plannedKgDmPerDay)) {
+    const p = previewPlanLine({ line: { startDate: line.startDate, endDate: line.endDate, kind: 'pct', plannedPct: line.plannedPct }, needForDate });
+    return p ? p.plannedKgPerDay : null;
+  }
+  return null;
+}
+
+/**
+ * FED-18 (Recast from current herd). Pure plan; nothing is written. Per line:
+ *   locked  (slice 3 hook)        -> kept as is, outcome 'locked', never touched
+ *   need unknown                  -> kept as is, outcome 'kept' + unknown (never overwritten)
+ *   source 'edited', not replaceEdited -> kept
+ *   otherwise                     -> replaced with the herd need (a legacy planned_pct
+ *                                    line becomes pct × need, the amount it already read
+ *                                    as); the source resets to 'herd'
+ * Legacy planned_pct lines count as 'herd'. With `sourceKnown` false (the
+ * amount_source column is not released) every line counts as 'herd'.
+ * Returns [{ index, outcome, source, newSource, oldKg, newKg, unknown }].
+ */
+export function recastPlanLines({ lines = [], needForDate, replaceEdited = false, isLocked = () => false, sourceKnown = true } = {}) {
+  return lines.map((line, index) => {
+    const isAmount = finite(line.plannedKgDmPerDay) && !finite(line.plannedPct);
+    const source = sourceKnown && isAmount && line.amountSource === 'edited' ? 'edited' : 'herd';
+    const oldKg = lineAmountKgPerDay(line, needForDate);
+    const base = { index, source, newSource: source, oldKg, newKg: oldKg, unknown: false };
+    if (isLocked(line)) return { ...base, outcome: 'locked' };
+    const need = herdNeedForSpan({ startDate: line.startDate, endDate: line.endDate, needForDate });
+    if (!need) return { ...base, outcome: 'kept', unknown: true };
+    if (source === 'edited' && !replaceEdited) return { ...base, outcome: 'kept' };
+    const legacyPct = finite(line.plannedPct) && !finite(line.plannedKgDmPerDay);
+    const newKg = legacyPct ? (Number(line.plannedPct) / 100) * need.needKgPerDay : need.needKgPerDay;
+    return { ...base, outcome: 'replaced', newSource: 'herd', newKg };
+  });
 }
 
 /**
@@ -134,12 +203,15 @@ export function unitsForDm(main, dmKg) {
 registerCalc({
   name: 'FED-15',
   category: 'feed',
-  description: '"Fill from full feed": one 100%-of-herd-need % line per plan month (FF1)',
-  formula: 'for each plan month row (clipped to the period): line { start, end, planned_pct = 100 }',
-  source: 'session_briefs/FULL_FEED_FILL_GRAZING_GAP_506_2026-11-28.md (FF1; LOCK t1767s6975)',
-  notes: 'Pure proposal that replaces the draft lines; nothing saves until Save. The line is a % of need, so it follows the herd (#436 needOnDate, today\'s herd flat for future days). Invalid period gives no lines.',
-  inputs: [{ name: 'periodStart / periodEnd', type: 'string', unit: 'YYYY-MM-DD (the draft period)' }],
-  output: { type: 'object', shape: '{ lines: [{ startDate, endDate, plannedPct }] }', unit: '%' },
+  description: '"Fill from full feed": one amount line per plan month at the herd\'s need over that line (FF1, amount lines after #516 Rc1)',
+  formula: 'for each plan month row (clipped to the period): line { start, end, planned_kg_dm_per_day = FED-18 herd need over the span, amount_source = herd }',
+  source: 'session_briefs/FULL_FEED_FILL_GRAZING_GAP_506_2026-11-28.md (FF1; LOCK t1767s6975); #516 Rc1 (t1786s7064)',
+  notes: 'Pure proposal that replaces the draft lines; nothing saves until Save. The amount follows the herd only through Recast (FED-18), not live. Unknown need leaves the amount null (blank). Invalid period gives no lines.',
+  inputs: [
+    { name: 'periodStart / periodEnd', type: 'string', unit: 'YYYY-MM-DD (the draft period)' },
+    { name: 'needForDate', type: 'function', unit: 'date → herd need kg DM/day (#436 needOnDate)' },
+  ],
+  output: { type: 'object', shape: '{ lines: [{ startDate, endDate, plannedKgDmPerDay | null, amountSource }] }', unit: 'kg DM/day' },
   fn: proposeFullFeedPlan,
 });
 
@@ -171,4 +243,20 @@ registerCalc({
   ],
   output: { type: 'object', shape: '{ kind: count | mass, units | asFedKg, unit | massUnit }', unit: 'batch unit' },
   fn: unitsForDm,
+});
+
+registerCalc({
+  name: 'FED-18',
+  category: 'feed',
+  description: 'Plan line herd need and Recast from current herd (Rc1): one DM amount per line, prefilled from the herd need over the line span; Recast replaces herd lines (edited lines only when asked), never locked lines',
+  formula: 'herd need = Σ needOnDate(d) ÷ days over the line span (#436 need, today\'s herd and weights flat for future days, as FED-16); Recast: unlocked lines take the herd need (legacy pct line = pct × need), edited lines only with "Replace my edits too"; unknown need or a locked month leaves the line as is',
+  source: 'session_briefs/ #516 Rc1 (Tim t1786s7064; ruling issue #516 comment 2082)',
+  notes: 'Pure; nothing writes until the sheet saves. Lines count as herd when amount_source is herd or the line is a legacy planned_pct line; until 055 is released every line counts as herd. The locked-month rule is a hook (slice 3 Le1 + Os1); nothing is locked yet.',
+  inputs: [
+    { name: 'lines', type: 'array', unit: '{ startDate, endDate, plannedPct | plannedKgDmPerDay (kg), amountSource }' },
+    { name: 'needForDate', type: 'function', unit: 'date → herd need kg DM/day' },
+    { name: 'replaceEdited / isLocked / sourceKnown', type: 'options', unit: 'boolean / line → boolean / boolean' },
+  ],
+  output: { type: 'array', shape: '[{ index, outcome: replaced | kept | locked, source, newSource, oldKg, newKg, unknown }]', unit: 'kg DM/day' },
+  fn: recastPlanLines,
 });

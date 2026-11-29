@@ -11,7 +11,7 @@ import { formatMeasure } from '../../utils/units.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { FEED_UNIT_LABEL_KEYS } from '../../utils/feed-units.js';
 import { needOnDate } from '../../calcs/stored-feed-plan.js';
-import { previewPlanLine, mainIncludedBatch, unitsForDm } from '../../calcs/stored-forage-fill.js';
+import { previewPlanLine, mainIncludedBatch, unitsForDm, herdNeedForSpan, lineAmountKgPerDay } from '../../calcs/stored-forage-fill.js';
 
 /** #436 need(d) inputs from a farm context (same shape the plan summary uses). */
 export function demandOptsFromCtx(ctx) {
@@ -76,6 +76,16 @@ export function createPlanLinePreviewer({ ctx, today = getLocalTodayStr() }) {
 
   return {
     main,
+    /** #436 need(d), cached; today's herd held flat for future days (FED-16 / FED-18 basis). */
+    needForDate,
+    /** FED-18: the herd's need over a span, kg DM/day, or null when unknown (never 0). */
+    herdNeedKgPerDay(startDate, endDate) {
+      return herdNeedForSpan({ startDate, endDate, needForDate })?.needKgPerDay ?? null;
+    },
+    /** kg DM/day a draft line plans (a legacy % line reads as pct × need), or null. */
+    lineKgPerDay(line) {
+      return lineAmountKgPerDay(line, needForDate);
+    },
     /** Hint naming the batch the units come from; null with no main batch. */
     batchHint() {
       return main ? t('feed.planPreviewBatch', { batch: main.name || unitLabel(main.unit) }) : null;

@@ -361,4 +361,26 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 52;
     return b;
   },
+  // 052 → 053 and 053 → 054: no schema change here (055 is the next written
+  // migration; Design left those two slots empty). Stamp only.
+  52: (b) => {
+    b.schema_version = 53;
+    for (const op of b.tables.operations || []) op.schema_version = 53;
+    return b;
+  },
+  53: (b) => {
+    b.schema_version = 54;
+    for (const op of b.tables.operations || []) op.schema_version = 54;
+    return b;
+  },
+  // 054 → 055 (#516 Rc1): stored_feed_plan_rows.amount_source defaults to
+  // 'herd' for older backups (absent-only; a supplied value is kept).
+  54: (b) => {
+    for (const row of b.tables.stored_feed_plan_rows || []) {
+      if (!Object.hasOwn(row, 'amount_source')) row.amount_source = 'herd';
+    }
+    b.schema_version = 55;
+    for (const op of b.tables.operations || []) op.schema_version = 55;
+    return b;
+  },
 };

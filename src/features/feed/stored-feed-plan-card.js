@@ -13,13 +13,13 @@ import { getAll, add, update, remove } from '../../data/store.js';
 import { resolvePlanFarmId, listActiveFarms, chooseFarm } from '../../utils/farm-scope.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { isDesktopLayout } from '../../utils/layout.js';
-import { formatMeasure } from '../../utils/units.js';
+import { formatMeasure, shortUnit } from '../../utils/units.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { toDisplayValue, toStoredValue } from '../settings/unit-descriptor.js';
 import { farmSeasonWindow } from '../../calcs/farm-season.js';
 import { computeFeedRunRate } from '../../calcs/feed-run-rate.js';
 import { deriveEventStartDate } from '../events/rotation-calendar/location-metrics.js';
-import { isStoredFeedPlanReleased } from '../../data/schema-release.js';
+import { isStoredFeedPlanReleased, isAmountSourceReleased, RELEASED_SCHEMA_VERSION } from '../../data/schema-release.js';
 import * as Plan from '../../entities/stored-feed-plan.js';
 import * as PlanRow from '../../entities/stored-feed-plan-row.js';
 import { computeFarmForecast, renderForecastBlock } from './stored-forage-forecast-block.js';
@@ -29,7 +29,8 @@ import { renderStoredFeedByMonth } from './stored-feed-by-month.js';
 import { proposePlanFromLastSeason } from '../../calcs/stored-forage-scorecard.js';
 import { setReportsTab } from '../reports/report-tab-state.js';
 import { createPlanLinePreviewer, demandOptsFromCtx } from './stored-feed-fill-preview.js';
-import { proposeFullFeedPlan } from '../../calcs/stored-forage-fill.js';
+import { proposeFullFeedPlan, recastPlanLines } from '../../calcs/stored-forage-fill.js';
+import { isPlanLineLocked } from './plan-line-lock.js';
 import { storedFedByDate, onHandDmPrice, computeStoredForageCost } from '../../calcs/stored-forage-cost.js';
 import {
   planForFarm, farmStoredDmiByDate, summarizeStoredFeedPlan, validatePlanLines, lineKind, eachDateInclusive,
@@ -341,6 +342,7 @@ function draftFrom(plan, rows) {
       kind: lineKind(r) === 'amount' ? 'amount' : 'pct',
       plannedPct: r.plannedPct,
       plannedKgDmPerDay: r.plannedKgDmPerDay,
+      amountSource: r.amountSource === 'edited' ? 'edited' : 'herd',
     })),
   };
 }
@@ -385,16 +387,19 @@ export function openStoredFeedPlanSheet(existing, operationId, farmIdArg) {
     return v == null ? '' : String(v);
   }
 
+  // #516 Rc1: until 055 is released every line counts as 'herd' and the edited/kept distinction is hidden.
+  const sourceKnown = isAmountSourceReleased(RELEASED_SCHEMA_VERSION);
+  const lineSource = line => (sourceKnown && line.kind === 'amount' && line.amountSource === 'edited' ? 'edited' : 'herd');
+  const sourceLabel = line => t(lineSource(line) === 'edited' ? 'feed.planSourceEdited' : 'feed.planSourceHerd');
+  const unitText = t('feed.planAmountUnit', { unit: shortUnit('weight', unitSys) });
+  const newAmountLine = (startDate, endDate) => ({
+    startDate, endDate, kind: 'amount', plannedPct: null, amountSource: 'herd',
+    plannedKgDmPerDay: previewer.herdNeedKgPerDay(startDate, endDate),
+  });
+
   function redrawLines() {
     clear(linesEl);
     draft.lines.forEach((line, i) => {
-      const kindSel = el('select', {
-        'data-testid': `feed-plan-line-kind-${i}`,
-        onChange: (e) => { line.kind = e.target.value; redrawLines(); },
-      }, [
-        el('option', { value: 'pct', selected: line.kind === 'pct' }, [t('feed.planKindPct')]),
-        el('option', { value: 'amount', selected: line.kind === 'amount' }, [t('feed.planKindAmount')]),
-      ]);
       const from = el('input', { type: 'date', value: line.startDate || '', 'data-testid': `feed-plan-line-from-${i}` });
       const to = el('input', { type: 'date', value: line.endDate || '', 'data-testid': `feed-plan-line-to-${i}` });
       const previewSlot = el('div', { 'data-testid': `feed-plan-line-preview-slot-${i}` });
@@ -403,38 +408,57 @@ export function openStoredFeedPlanSheet(existing, operationId, farmIdArg) {
         const block = previewer.render(line, `feed-plan-line-preview-${i}`);
         if (block) previewSlot.appendChild(block);
       };
-      from.addEventListener('change', e => { line.startDate = e.target.value; refreshPreview(); });
-      to.addEventListener('change', e => { line.endDate = e.target.value; refreshPreview(); });
-      const pct = el('input', {
-        type: 'number', min: '0', max: '100', step: '1',
-        value: line.plannedPct ?? '',
-        'data-testid': `feed-plan-line-pct-${i}`,
-        hidden: line.kind === 'amount' || undefined,
-      });
-      const onPct = e => { line.plannedPct = e.target.value === '' ? null : Number(e.target.value); refreshPreview(); };
-      pct.addEventListener('change', onPct);
-      pct.addEventListener('input', onPct);
+      // One editable DM/day amount per line, shown in the app's weight unit. A legacy % line
+      // reads as pct × need until it is edited or recast.
       const amt = el('input', {
         type: 'number', min: '0', step: 'any',
-        value: amountDisplay(line.plannedKgDmPerDay),
+        value: amountDisplay(line.kind === 'amount' ? line.plannedKgDmPerDay : previewer.lineKgPerDay(line)),
+        'aria-label': t('feed.planAmountAria', { unit: unitText }),
         'data-testid': `feed-plan-line-amount-${i}`,
-        hidden: line.kind === 'pct' || undefined,
       });
+      const sourceBadge = sourceKnown
+        ? el('span', { className: 'form-hint', 'data-testid': `feed-plan-line-source-${i}` }, [sourceLabel(line)])
+        : null;
+      const needHint = el('div', { className: 'form-hint', 'data-testid': `feed-plan-line-need-unknown-${i}`, hidden: true }, [t('feed.planNeedUnknown')]);
+      const syncNeedHint = () => {
+        needHint.hidden = !(amt.value === '' && previewer.herdNeedKgPerDay(line.startDate, line.endDate) == null);
+      };
       const onAmt = e => {
-        line.plannedKgDmPerDay = e.target.value === '' ? null : toStoredValue(Number(e.target.value), WEIGHT, unitSys);
+        const v = e.target.value === '' ? null : toStoredValue(Number(e.target.value), WEIGHT, unitSys);
+        line.kind = 'amount';
+        line.plannedPct = null;
+        line.plannedKgDmPerDay = v;
+        // A typed amount is 'edited'; a cleared one is blank again and Recast may refill it.
+        line.amountSource = sourceKnown && v != null ? 'edited' : 'herd';
+        if (sourceBadge) sourceBadge.textContent = sourceLabel(line);
+        syncNeedHint();
         refreshPreview();
       };
       amt.addEventListener('change', onAmt);
       amt.addEventListener('input', onAmt);
+      // Moving a herd-sourced line re-prefills it from the herd need over the new span. Edited and
+      // legacy % lines keep their amount; an unknown need never overwrites an existing amount.
+      const onDates = () => {
+        if (line.kind === 'amount' && lineSource(line) === 'herd') {
+          const need = previewer.herdNeedKgPerDay(line.startDate, line.endDate);
+          if (need != null) { line.plannedKgDmPerDay = need; amt.value = amountDisplay(need); }
+        }
+        syncNeedHint();
+        refreshPreview();
+      };
+      from.addEventListener('change', e => { line.startDate = e.target.value; onDates(); });
+      to.addEventListener('change', e => { line.endDate = e.target.value; onDates(); });
       const del = el('button', {
         type: 'button', className: 'btn btn-outline btn-xs',
         'data-testid': `feed-plan-line-delete-${i}`,
         onClick: () => { draft.lines.splice(i, 1); redrawLines(); },
       }, [t('action.delete')]);
       linesEl.appendChild(el('div', { className: 'feed-plan-line', 'data-testid': 'feed-plan-line' }, [
-        from, to, kindSel, pct, amt, del,
+        from, to, amt, el('span', { className: 'form-hint', 'data-testid': `feed-plan-line-unit-${i}` }, [unitText]), sourceBadge, del,
       ]));
+      syncNeedHint();
       refreshPreview();
+      linesEl.appendChild(needHint);
       linesEl.appendChild(previewSlot);
     });
   }
@@ -449,6 +473,7 @@ export function openStoredFeedPlanSheet(existing, operationId, farmIdArg) {
       endDate: line.endDate,
       plannedPct: line.kind === 'pct' ? (line.plannedPct == null ? null : Number(line.plannedPct)) : null,
       plannedKgDmPerDay: line.kind === 'amount' ? line.plannedKgDmPerDay : null,
+      amountSource: lineSource(line),
     }));
   }
 
@@ -462,9 +487,7 @@ export function openStoredFeedPlanSheet(existing, operationId, farmIdArg) {
   panel.appendChild(el('button', {
     type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'feed-plan-add-line',
     onClick: () => {
-      draft.lines.push({
-        startDate: startIn.value, endDate: startIn.value, kind: 'pct', plannedPct: 100, plannedKgDmPerDay: null,
-      });
+      draft.lines.push(newAmountLine(startIn.value, startIn.value));
       redrawLines();
     },
   }, [t('feed.planAddLine')]));
@@ -479,9 +502,17 @@ export function openStoredFeedPlanSheet(existing, operationId, farmIdArg) {
         statusEl.appendChild(el('span', { 'data-testid': 'feed-plan-fill-none' }, [t('feed.planFillNone')]));
         return;
       }
-      draft.lines = proposal.lines.map(l => ({
-        startDate: l.startDate, endDate: l.endDate, kind: 'pct', plannedPct: l.plannedPct, plannedKgDmPerDay: null,
-      }));
+      // #516: a Pf1 % becomes an amount (pct × herd need over the line) and counts as edited, since it
+      // is last season's pace and not the herd need. With an unknown need it stays a % line.
+      draft.lines = proposal.lines.map(l => {
+        const need = previewer.herdNeedKgPerDay(l.startDate, l.endDate);
+        return need == null
+          ? { startDate: l.startDate, endDate: l.endDate, kind: 'pct', plannedPct: l.plannedPct, plannedKgDmPerDay: null, amountSource: 'herd' }
+          : {
+            startDate: l.startDate, endDate: l.endDate, kind: 'amount', plannedPct: null,
+            plannedKgDmPerDay: (Number(l.plannedPct) / 100) * need, amountSource: 'edited',
+          };
+      });
       redrawLines();
       const parts = [t('feed.planFillDone', { count: proposal.lines.length })];
       if (proposal.capped.length) parts.push(t('feed.planFillCapped', { months: proposal.capped.join(', ') }));
@@ -489,19 +520,20 @@ export function openStoredFeedPlanSheet(existing, operationId, farmIdArg) {
       statusEl.appendChild(el('span', { 'data-testid': 'feed-plan-fill-done' }, [parts.join(' · ')]));
     },
   }, [t('feed.planFillLastSeason')]));
-  // #506 FF1: one 100%-of-herd-need % line per month of the draft period. Draft only; replaces the lines.
+  // #506 FF1 / #516: one herd-need amount line per month of the draft period (source 'herd'). Draft only; replaces the lines.
   panel.appendChild(el('button', {
     type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'feed-plan-fill-full-feed',
     style: { marginLeft: 'var(--space-2)' },
     onClick: () => {
       clear(statusEl);
-      const proposal = proposeFullFeedPlan({ periodStart: startIn.value, periodEnd: endIn.value });
+      const proposal = proposeFullFeedPlan({ periodStart: startIn.value, periodEnd: endIn.value, needForDate: previewer.needForDate });
       if (!proposal.lines.length) {
         statusEl.appendChild(el('span', { 'data-testid': 'feed-plan-fill-invalid' }, [t('feed.planFullFeedInvalid')]));
         return;
       }
       draft.lines = proposal.lines.map(l => ({
-        startDate: l.startDate, endDate: l.endDate, kind: 'pct', plannedPct: l.plannedPct, plannedKgDmPerDay: null,
+        startDate: l.startDate, endDate: l.endDate, kind: 'amount', plannedPct: null,
+        plannedKgDmPerDay: l.plannedKgDmPerDay, amountSource: 'herd',
       }));
       redrawLines();
       statusEl.appendChild(el('span', { 'data-testid': 'feed-plan-full-feed-done' }, [
@@ -509,64 +541,147 @@ export function openStoredFeedPlanSheet(existing, operationId, farmIdArg) {
       ]));
     },
   }, [t('feed.planFillFullFeed')]));
+  // #516 Rc1: Recast from current herd. Preview first; nothing is written until Confirm, and Cancel
+  // writes nothing. Locked lines (slice 3 hook) are never touched.
+  const recastEl = el('div', { className: 'feed-plan-recast', 'data-testid': 'feed-plan-recast', hidden: true });
+  const recastBtn = el('button', {
+    type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'feed-plan-recast-open',
+    style: { marginLeft: 'var(--space-2)' },
+    onClick: () => {
+      clear(statusEl);
+      if (!draft.lines.length) {
+        recastEl.hidden = true;
+        statusEl.appendChild(el('span', { 'data-testid': 'feed-plan-recast-empty' }, [t('feed.planRecastEmpty')]));
+        return;
+      }
+      openRecast();
+    },
+  }, [t('feed.planRecast')]);
+  panel.appendChild(recastBtn);
+  panel.appendChild(recastEl);
+
+  const kgText2 = kg => (kg == null ? t('feed.planRecastBlank') : t('feed.planPreviewDm', { amount: formatMeasure(kg, 'weight', { unitSystem: unitSys }) }));
+
+  function computeRecast(replaceEdited) {
+    return recastPlanLines({
+      lines: draft.lines, needForDate: previewer.needForDate, replaceEdited, isLocked: isPlanLineLocked, sourceKnown,
+    });
+  }
+
+  function openRecast() {
+    clear(recastEl);
+    recastEl.hidden = false;
+    const listEl = el('div', { 'data-testid': 'feed-plan-recast-list' });
+    const replaceBox = sourceKnown
+      ? el('input', { type: 'checkbox', 'data-testid': 'feed-plan-recast-replace-edits' })
+      : null;
+    const drawList = () => {
+      clear(listEl);
+      const plan = computeRecast(!!replaceBox?.checked);
+      plan.forEach((r, i) => {
+        const line = draft.lines[r.index];
+        const outcome = t(`feed.planRecastOutcome.${r.outcome === 'kept' && r.unknown ? 'keptUnknown' : r.outcome}`);
+        const text = t(sourceKnown ? 'feed.planRecastRow' : 'feed.planRecastRowNoSource', {
+          from: line.startDate, to: line.endDate, old: kgText2(r.oldKg), next: kgText2(r.newKg),
+          source: t(r.source === 'edited' ? 'feed.planSourceEdited' : 'feed.planSourceHerd'), outcome,
+        });
+        listEl.appendChild(el('div', {
+          className: 'form-hint', 'data-testid': `feed-plan-recast-row-${i}`, 'data-outcome': r.outcome,
+        }, [text]));
+      });
+    };
+    if (replaceBox) replaceBox.addEventListener('change', drawList);
+    drawList();
+    recastEl.appendChild(el('div', { className: 'form-hint' }, [t('feed.planRecastHint')]));
+    if (replaceBox) recastEl.appendChild(el('label', { className: 'form-hint' }, [replaceBox, ` ${t('feed.planRecastReplaceEdits')}`]));
+    recastEl.appendChild(listEl);
+    recastEl.appendChild(el('div', { className: 'btn-row' }, [
+      el('button', {
+        type: 'button', className: 'btn btn-green btn-sm', 'data-testid': 'feed-plan-recast-confirm',
+        onClick: () => {
+          const plan = computeRecast(!!replaceBox?.checked);
+          for (const r of plan) {
+            if (r.outcome !== 'replaced') continue;
+            const line = draft.lines[r.index];
+            line.kind = 'amount';
+            line.plannedPct = null;
+            line.plannedKgDmPerDay = r.newKg;
+            line.amountSource = 'herd';
+          }
+          redrawLines();
+          recastEl.hidden = true;
+          clear(recastEl);
+          savePlan();
+        },
+      }, [t('feed.planRecastConfirm')]),
+      el('button', {
+        type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'feed-plan-recast-cancel',
+        onClick: () => { recastEl.hidden = true; clear(recastEl); },
+      }, [t('action.cancel')]),
+    ]));
+  }
+
+  function savePlan() {
+    clear(statusEl);
+    draft.periodStart = startIn.value;
+    draft.periodEnd = endIn.value;
+    draft.notes = notesIn.value;
+    const header = Plan.create({
+      ...(existing || {}),
+      operationId, farmId,
+      periodStart: draft.periodStart,
+      periodEnd: draft.periodEnd,
+      notes: draft.notes,
+      updatedAt: new Date().toISOString(),
+    });
+    const rows = rowsFromDraft(header.id);
+    const unique = [...new Set([
+      ...Plan.validate(header).errors,
+      ...rows.flatMap(r => PlanRow.validate(r).errors),
+      ...validatePlanLines(header, rows),
+    ])];
+    if (unique.length) {
+      statusEl.appendChild(el('span', { 'data-testid': 'feed-plan-error' }, [
+        unique.map(c => t(`feed.planError.${c}`)).join(' · '),
+      ]));
+      return;
+    }
+    try {
+      if (existing) {
+        update('storedFeedPlans', existing.id, {
+          periodStart: header.periodStart, periodEnd: header.periodEnd, notes: header.notes, updatedAt: header.updatedAt,
+        }, Plan.validate, Plan.toSupabaseShape, 'stored_feed_plans');
+        const keep = new Set(rows.map(r => r.id));
+        for (const old of existingRows) {
+          if (!keep.has(old.id)) remove('storedFeedPlanRows', old.id, 'stored_feed_plan_rows');
+        }
+        for (const row of rows) {
+          const was = existingRows.find(r => r.id === row.id);
+          if (was) {
+            update('storedFeedPlanRows', row.id, {
+              startDate: row.startDate, endDate: row.endDate,
+              plannedPct: row.plannedPct, plannedKgDmPerDay: row.plannedKgDmPerDay,
+              amountSource: row.amountSource, updatedAt: row.updatedAt,
+            }, PlanRow.validate, PlanRow.toSupabaseShape, 'stored_feed_plan_rows');
+          } else {
+            add('storedFeedPlanRows', row, PlanRow.validate, PlanRow.toSupabaseShape, 'stored_feed_plan_rows');
+          }
+        }
+      } else {
+        add('storedFeedPlans', header, Plan.validate, Plan.toSupabaseShape, 'stored_feed_plans');
+        for (const row of rows) add('storedFeedPlanRows', row, PlanRow.validate, PlanRow.toSupabaseShape, 'stored_feed_plan_rows');
+      }
+      planSheet.close();
+    } catch (err) {
+      statusEl.appendChild(el('span', { 'data-testid': 'feed-plan-error' }, [err.message]));
+    }
+  }
+
   panel.appendChild(statusEl);
   panel.appendChild(el('div', { className: 'btn-row sheet-actions-sticky' }, [
     el('button', {
       className: 'btn btn-green', 'data-testid': 'feed-plan-save',
-      onClick: () => {
-        clear(statusEl);
-        draft.periodStart = startIn.value;
-        draft.periodEnd = endIn.value;
-        draft.notes = notesIn.value;
-        const header = Plan.create({
-          ...(existing || {}),
-          operationId, farmId,
-          periodStart: draft.periodStart,
-          periodEnd: draft.periodEnd,
-          notes: draft.notes,
-          updatedAt: new Date().toISOString(),
-        });
-        const rows = rowsFromDraft(header.id);
-        const unique = [...new Set([
-          ...Plan.validate(header).errors,
-          ...rows.flatMap(r => PlanRow.validate(r).errors),
-          ...validatePlanLines(header, rows),
-        ])];
-        if (unique.length) {
-          statusEl.appendChild(el('span', { 'data-testid': 'feed-plan-error' }, [
-            unique.map(c => t(`feed.planError.${c}`)).join(' · '),
-          ]));
-          return;
-        }
-        try {
-          if (existing) {
-            update('storedFeedPlans', existing.id, {
-              periodStart: header.periodStart, periodEnd: header.periodEnd, notes: header.notes, updatedAt: header.updatedAt,
-            }, Plan.validate, Plan.toSupabaseShape, 'stored_feed_plans');
-            const keep = new Set(rows.map(r => r.id));
-            for (const old of existingRows) {
-              if (!keep.has(old.id)) remove('storedFeedPlanRows', old.id, 'stored_feed_plan_rows');
-            }
-            for (const row of rows) {
-              const was = existingRows.find(r => r.id === row.id);
-              if (was) {
-                update('storedFeedPlanRows', row.id, {
-                  startDate: row.startDate, endDate: row.endDate,
-                  plannedPct: row.plannedPct, plannedKgDmPerDay: row.plannedKgDmPerDay, updatedAt: row.updatedAt,
-                }, PlanRow.validate, PlanRow.toSupabaseShape, 'stored_feed_plan_rows');
-              } else {
-                add('storedFeedPlanRows', row, PlanRow.validate, PlanRow.toSupabaseShape, 'stored_feed_plan_rows');
-              }
-            }
-          } else {
-            add('storedFeedPlans', header, Plan.validate, Plan.toSupabaseShape, 'stored_feed_plans');
-            for (const row of rows) add('storedFeedPlanRows', row, PlanRow.validate, PlanRow.toSupabaseShape, 'stored_feed_plan_rows');
-          }
-          planSheet.close();
-        } catch (err) {
-          statusEl.appendChild(el('span', { 'data-testid': 'feed-plan-error' }, [err.message]));
-        }
-      },
+      onClick: savePlan,
     }, [t('action.save')]),
     el('button', {
       className: 'btn btn-outline', 'data-testid': 'feed-plan-cancel',

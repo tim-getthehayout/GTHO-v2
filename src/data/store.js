@@ -47,6 +47,8 @@ export const ENTITY_TYPES = [
   'milkPickups', 'calfMilkFeedings',
   // #436: 052 stored-feed plan (held until the ceiling reaches 52).
   'storedFeedPlans', 'storedFeedPlanRows',
+  // #377 slice 3: 055 plan locks (held until the ceiling reaches 55).
+  'storedFeedPlanLocks',
   // D9: Livestock Health
   'aiBulls', 'treatmentCategories', 'treatmentTypes', 'doseUnits',
   'animalBcsScores', 'animalTreatments', 'animalBreedingRecords',

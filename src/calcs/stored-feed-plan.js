@@ -13,6 +13,7 @@ import { addDays } from '../utils/date-utils.js';
 import { validatePeriod, periodMonthRows, periodsOverlap } from './budget-period.js';
 import { groupWindowsDailyDmiKg } from './window-helpers.js';
 import { al1EventDayAllocation } from './f1-close-allocation.js';
+import { dropExcludedPools } from './budget-pool-flag.js';
 import { deriveEventStartDate, deriveEventStartTime } from '../features/events/rotation-calendar/location-metrics.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -130,10 +131,14 @@ export function farmStoredDmiByDate({
     const same = row => !row?.eventId || row.eventId === eventId;
     const evWindows = paddockWindows.filter(same);
     const evGroups = groupWindows.filter(same);
-    const evEntries = feedEntries.filter(same);
+    const rawEntries = feedEntries.filter(same);
     const evChecks = feedChecks.filter(same);
     const checkIds = new Set(evChecks.map(c => c.id));
-    const evItems = feedCheckItems.filter(i => checkIds.has(i.feedCheckId));
+    const rawItems = feedCheckItems.filter(i => checkIds.has(i.feedCheckId));
+    // #377 Bf1 (Al1): drop a pool whose every delivery came from a not-budgeted batch; a mixed pool stays in full.
+    const pools = dropExcludedPools({ eventId, entries: rawEntries, checks: evChecks, items: rawItems, batches: batchesMap });
+    const evEntries = pools.entries;
+    const evItems = pools.items;
     if (!evEntries.length || !evChecks.length) continue;
     const openDate = deriveEventStartDate(eventId, { paddockWindows: evWindows, groupWindows: evGroups, event }) || event.dateIn;
     if (!openDate) continue;
@@ -161,6 +166,7 @@ export function farmStoredDmiByDate({
       const cur = byDate.get(date) || { eatenKg: 0, needKg: demandByDate.get(date) || 0, counted: false };
       cur.eatenKg += alloc.storedDmiKg;
       cur.counted = true;
+      if (pools.mixed) cur.mixed = true;
       byDate.set(date, cur);
     }
   }

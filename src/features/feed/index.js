@@ -11,6 +11,7 @@ import * as BatchEntity from '../../entities/batch.js';
 import { locationSummaryText, deleteBatchWithLocations } from './batch-balances.js';
 import { renderFeedDayGoalBanner, refreshFeedDayGoalBanner } from './feed-day-goal.js';
 import { closeStoredFeedPlanSheet } from './stored-feed-plan-card.js';
+import { isBatchBudgeted } from '../../calcs/budget-batch-flag.js';
 import { renderFeedPlanSection, refreshFeedPlanSection, renderFeedBudgetScreen } from './feed-budget.js';
 import { renderFeedTypeList, openFeedTypeSheet, closeFeedTypeSheet, FEED_TYPE_SHEET_ONDEMAND_ATTR } from './feed-types-sheet.js';
 import {
@@ -244,7 +245,11 @@ function renderBatchList(rootContainer, operationId) {
     }, [
       el('div', { className: 'batch-card-head' }, [
         el('div', {}, [
-          el('div', { className: 'batch-card-name' }, [batch.name]),
+          el('div', { className: 'batch-card-name' }, [
+            batch.name,
+            // #377 Bf1: a batch left out of the stored-feed budget (only once 055 is released).
+            !isBatchBudgeted(batch) ? el('span', { className: 'form-hint', 'data-testid': `feed-batch-not-budgeted-${batch.id}` }, [` · ${t('feed.batchNotBudgeted')}`]) : null,
+          ]),
           el('div', { className: 'batch-card-detail' }, [
             [ftName, `${batch.remaining}/${batch.quantity} ${batch.unit}`].filter(Boolean).join(' · '),
           ]),

@@ -18,8 +18,8 @@ describe('store', () => {
   });
 
   describe('ENTITY_TYPES', () => {
-    it('has 73 entity types (13 client-safe assistant artifacts; #451 adds 2 read-only history types; #449 adds 2 dairy types; #436 adds 2 held plan types)', () => {
-      expect(ENTITY_TYPES).toHaveLength(73);
+    it('has 73 entity types (13 client-safe assistant artifacts; #451 adds 2 read-only history types; #449 adds 2 dairy types; #436 adds 2 held plan types; #377 adds 1 held lock type)', () => {
+      expect(ENTITY_TYPES).toHaveLength(74);
     });
   });
 

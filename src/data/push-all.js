@@ -57,6 +57,7 @@ import { toSupabaseShape as milkPickupToSb } from '../entities/milk-pickup.js';
 import { toSupabaseShape as calfMilkToSb } from '../entities/calf-milk-feeding.js';
 import { toSupabaseShape as storedFeedPlanToSb } from '../entities/stored-feed-plan.js';
 import { toSupabaseShape as storedFeedPlanRowToSb } from '../entities/stored-feed-plan-row.js';
+import { toSupabaseShape as storedFeedPlanLockToSb } from '../entities/stored-feed-plan-lock.js';
 import { toSupabaseShape as aiBullToSb } from '../entities/ai-bull.js';
 import { toSupabaseShape as treatCatToSb } from '../entities/treatment-category.js';
 import { toSupabaseShape as treatTypeToSb } from '../entities/treatment-type.js';
@@ -92,6 +93,7 @@ const TO_SB_MAP = {
   npkPriceHistory: npkPriceToSb, aiBulls: aiBullToSb,
   milkPickups: milkPickupToSb, calfMilkFeedings: calfMilkToSb,
   storedFeedPlans: storedFeedPlanToSb, storedFeedPlanRows: storedFeedPlanRowToSb,
+  storedFeedPlanLocks: storedFeedPlanLockToSb,
   treatmentCategories: treatCatToSb, treatmentTypes: treatTypeToSb,
   doseUnits: doseUnitToSb, animalBcsScores: bcsToSb,
   animalTreatments: treatmentToSb, animalBreedingRecords: breedingToSb,

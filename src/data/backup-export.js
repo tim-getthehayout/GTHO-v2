@@ -46,6 +46,8 @@ export const BACKUP_TABLES = {
   // #436 (052, held): skipped by export until the ceiling reaches 52.
   stored_feed_plans:         { paginate: false },
   stored_feed_plan_rows:     { paginate: false },
+  // #377 slice 3 (055): skipped by isTableReleased until the ceiling reaches 55.
+  stored_feed_plan_locks:    { paginate: false },
   // D5
   events:                    { paginate: true },
   event_paddock_windows:     { paginate: true },

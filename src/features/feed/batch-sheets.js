@@ -10,6 +10,7 @@ import { getAll, getById, add, update } from '../../data/store.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { convert, unitLabel } from '../../utils/units.js';
 import * as BatchEntity from '../../entities/batch.js';
+import { isBatchBudgetFlagReleased, RELEASED_SCHEMA_VERSION } from '../../data/schema-release.js';
 import * as BatchAdjustmentEntity from '../../entities/batch-adjustment.js';
 import * as LocationEntity from '../../entities/location.js';
 import { openLocationMapPicker } from '../map/picker.js';
@@ -407,6 +408,16 @@ export function openBatchSheet(existingBatch, operationId) {
   });
   panel.appendChild(inputs.purchaseDate);
 
+  // #377 Bf1: leave this batch out of the stored-feed budget and forecast. Shown once 055 is released.
+  if (isBatchBudgetFlagReleased(RELEASED_SCHEMA_VERSION)) {
+    inputs.includeInBudget = el('input', {
+      type: 'checkbox', checked: existingBatch ? existingBatch.includeInBudget !== false : true,
+      'data-testid': 'batch-sheet-include-in-budget',
+    });
+    panel.appendChild(el('label', { className: 'form-label' }, [inputs.includeInBudget, ` ${t('feed.batchIncludeInBudget')}`]));
+    panel.appendChild(el('div', { className: 'form-hint', 'data-testid': 'batch-sheet-include-in-budget-hint' }, [t('feed.batchIncludeInBudgetHint')]));
+  }
+
   // Notes
   panel.appendChild(el('label', { className: 'form-label' }, [t('feed.batchNotes')]));
   inputs.notes = el('textarea', {
@@ -484,6 +495,8 @@ function saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locati
     purchaseDate: inputs.purchaseDate.value || null,
     notes: inputs.notes.value.trim() || null,
   };
+  // #377 Bf1: only written once 055 is released (the form hides the box until then).
+  if (inputs.includeInBudget) data.includeInBudget = inputs.includeInBudget.checked;
 
   try {
     if (existingBatch) {

@@ -375,7 +375,13 @@ export const BACKUP_MIGRATIONS = {
   },
   // 054 → 055 (#516 Rc1): stored_feed_plan_rows.amount_source defaults to
   // 'herd' for older backups (absent-only; a supplied value is kept).
+  // #377 slice 3 (same 055): batches.include_in_budget defaults to true
+  // (absent-only); stored_feed_plan_locks is a new table, empty for an older backup.
   54: (b) => {
+    b.tables.stored_feed_plan_locks ??= [];
+    for (const row of b.tables.batches || []) {
+      if (!Object.hasOwn(row, 'include_in_budget')) row.include_in_budget = true;
+    }
     for (const row of b.tables.stored_feed_plan_rows || []) {
       if (!Object.hasOwn(row, 'amount_source')) row.amount_source = 'herd';
     }

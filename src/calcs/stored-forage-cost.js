@@ -31,6 +31,7 @@ import { addDays } from '../utils/date-utils.js';
 import { FALLBACK_COST_PER_BALE } from './feed-run-rate.js';
 import { eachDateInclusive, plannedStoredDmKg } from './stored-feed-plan.js';
 import { liveBatches, batchDmFacts } from './stored-forage-forecast.js';
+import { isBatchBudgeted } from './budget-batch-flag.js';
 import { historyFeedingDmKg } from './winter-history.js';
 
 /** D5 fallback, this season (round bale with no recorded cost). */
@@ -155,6 +156,8 @@ export function storedFedByDate({ entries = [], batches = [], from, to, today, f
     const qty = Number(row.quantity);
     if (!finite(qty) || qty <= 0) continue;
     const priceBatch = batchMap.get(kind === 'return' ? (row.returnBatchId || row.batchId) : row.batchId) || null;
+    // #377 Bf1: a delivery from (or return to) a batch left out of budgeting is not budget fed.
+    if (priceBatch && !isBatchBudgeted(priceBatch)) continue;
     const snap = rowSnapshot(row, batchMap.get(row.batchId) || priceBatch);
     const day = out.get(row.date) || { dmKg: 0, cost: 0, unpricedDmKg: 0, unknownRows: 0, fallbackDmKg: 0 };
     out.set(row.date, day);

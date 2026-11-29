@@ -22,8 +22,10 @@ export const STORED_FEED_PLAN_SCHEMA_VERSION = 52;
 // open it only after that apply. STAGED_COLUMNS[52] / STAGED_TABLES[52] stay as proofs.
 // #516 Rc1 (055): stored_feed_plan_rows.amount_source. File only; held until Tim's
 // verified apply, then a release PR raises the ceiling to 55 and clears this set.
-// Slice 3 (plan locks, batches.include_in_budgeting) appends to the same 055.
+// #377 slice 3 (plan locks stored_feed_plan_locks, batches.include_in_budget) is
+// appended to the same 055 file, so it is released and held by the same apply.
 export const STORED_FEED_AMOUNT_SOURCE_SCHEMA_VERSION = 55;
+export const STORED_FEED_LOCK_SCHEMA_VERSION = 55;
 export const HELD_SCHEMA_VERSIONS = [55];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
@@ -31,6 +33,9 @@ export const HELD_SCHEMA_VERSIONS = [55];
 export const STAGED_COLUMNS = {
   55: {
     stored_feed_plan_rows: ['amount_source'],
+    // #377 slice 3: the lock table (also in STAGED_TABLES) and the batch budget flag.
+    stored_feed_plan_locks: ['operation_id', 'plan_id', 'locked_at', 'note', 'opening_on_hand_kg_dm', 'plan_snapshot', 'superseded_at'],
+    batches: ['include_in_budget'],
   },
   52: {
     stored_feed_plans: ['operation_id', 'farm_id', 'period_start', 'period_end'],
@@ -88,6 +93,7 @@ export const STAGED_TABLES = {
   45: ['historical_feedings', 'historical_animal_basis'],
   51: ['milk_pickups', 'calf_milk_feedings'],
   52: ['stored_feed_plans', 'stored_feed_plan_rows'],
+  55: ['stored_feed_plan_locks'],
 };
 
 /** #449: true once the dairy schema (051) is released in this build. */
@@ -103,6 +109,16 @@ export function isStoredFeedPlanReleased(ceiling = RELEASED_SCHEMA_VERSION) {
 /** #516: true once the amount_source column (055) is released in this build. */
 export function isAmountSourceReleased(ceiling = RELEASED_SCHEMA_VERSION) {
   return ceiling >= STORED_FEED_AMOUNT_SOURCE_SCHEMA_VERSION;
+}
+
+/** #377 slice 3: true once the plan-lock table (055) is released in this build. */
+export function isPlanLockReleased(ceiling = RELEASED_SCHEMA_VERSION) {
+  return ceiling >= STORED_FEED_LOCK_SCHEMA_VERSION;
+}
+
+/** #377 slice 3 (Bf1): true once batches.include_in_budget (055) is released. Until then every batch is budgeted. */
+export function isBatchBudgetFlagReleased(ceiling = RELEASED_SCHEMA_VERSION) {
+  return ceiling >= STORED_FEED_LOCK_SCHEMA_VERSION;
 }
 
 /** True when `table` is not created by a schema above the compiled ceiling. */

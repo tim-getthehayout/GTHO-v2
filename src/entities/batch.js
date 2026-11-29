@@ -1,4 +1,7 @@
-/** @file Entity: batches — V2_SCHEMA_DESIGN.md §4.2 */
+/** @file Entity: batches — V2_SCHEMA_DESIGN.md §4.2
+ * #377 slice 3 Bf1 (055): includeInBudget, default true. Held: the column is not sent until
+ * schema 55 is released, and a missing or null column reads as true (old rows, old backups). */
+import { RELEASED_SCHEMA_VERSION, isBatchBudgetFlagReleased } from '../data/schema-release.js';
 
 export const FIELDS = {
   id:               { type: 'uuid',        required: false, sbColumn: 'id' },
@@ -16,6 +19,7 @@ export const FIELDS = {
   purchaseDate:     { type: 'date',        required: false, sbColumn: 'purchase_date' },
   notes:            { type: 'text',        required: false, sbColumn: 'notes' },
   archived:         { type: 'boolean',     required: false, sbColumn: 'archived' },
+  includeInBudget:  { type: 'boolean',     required: false, sbColumn: 'include_in_budget' },
   createdAt:        { type: 'timestamptz', required: false, sbColumn: 'created_at' },
   updatedAt:        { type: 'timestamptz', required: false, sbColumn: 'updated_at' },
 };
@@ -37,6 +41,7 @@ export function create(data = {}) {
     purchaseDate: data.purchaseDate ?? null,
     notes: data.notes ?? null,
     archived: data.archived ?? false,
+    includeInBudget: data.includeInBudget !== false,
     createdAt: data.createdAt ?? new Date().toISOString(),
     updatedAt: data.updatedAt ?? new Date().toISOString(),
   };
@@ -74,6 +79,8 @@ export function toSupabaseShape(record) {
     purchase_date: record.purchaseDate,
     notes: record.notes,
     archived: record.archived,
+    // 055 is held: the flag is only sent once schema 55 is released.
+    ...(isBatchBudgetFlagReleased(RELEASED_SCHEMA_VERSION) ? { include_in_budget: record.includeInBudget !== false } : {}),
     created_at: record.createdAt,
     updated_at: record.updatedAt,
   };
@@ -99,6 +106,7 @@ export function fromSupabaseShape(row) {
     purchaseDate: row.purchase_date,
     notes: row.notes,
     archived: row.archived,
+    includeInBudget: row.include_in_budget !== false,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

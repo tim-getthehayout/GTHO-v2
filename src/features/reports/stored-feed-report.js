@@ -12,6 +12,7 @@ import { computeFarmPlanSummary } from '../feed/stored-feed-plan-card.js';
 import { computeLastWinter } from '../feed/stored-forage-scorecard.js';
 import { renderStoredFeedByMonth } from '../feed/stored-feed-by-month.js';
 import { renderPriceNote } from '../feed/stored-forage-cost-block.js';
+import { renderVarianceBlock } from '../feed/stored-feed-variance-block.js';
 
 export function renderStoredFeedReportTab(today = getLocalTodayStr()) {
   const wrap = el('div', { 'data-testid': 'reports-stored-feed' });
@@ -35,5 +36,16 @@ export function renderStoredFeedReportTab(today = getLocalTodayStr()) {
   wrap.appendChild(el('div', { className: 'reports-table-scroll' }, [
     renderStoredFeedByMonth({ summary: s, cost: data.cost, lastWinter }, unitSys, { testid: 'reports-stored-feed-table' }),
   ]));
+  // #377 slice 3: budgeted vs actual on-hand against the current lock (only once 055 is released and the plan is locked).
+  const variance = renderVarianceBlock(data.variance, unitSys, { testid: 'reports-stored-feed-variance' });
+  if (variance) wrap.appendChild(variance);
+  if (data.lock) {
+    wrap.appendChild(el('div', { className: 'form-hint', 'data-testid': 'reports-stored-feed-locked' }, [
+      t('feed.lockedLine', { date: data.lock.lockDate, note: data.lock.note }),
+    ]));
+  }
+  if (data.eatenMixed) {
+    wrap.appendChild(el('div', { className: 'form-hint', 'data-testid': 'reports-stored-feed-eaten-mixed' }, [t('feed.eatenMixedNote')]));
+  }
   return wrap;
 }

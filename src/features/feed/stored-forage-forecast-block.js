@@ -61,7 +61,7 @@ function coversLine(forecast) {
   return `${base} (${t(days === 1 ? 'feed.forecastCarryOverOne' : 'feed.forecastCarryOver', { days })})`;
 }
 
-function blockerText(forecast, blocker) {
+export function blockerText(forecast, blocker) {
   switch (blocker) {
     case 'no_batches': return t('feed.forecastNoBatches');
     case 'never_counted': return t('feed.forecastNeverCounted');

@@ -46,7 +46,7 @@ describe('#516 migration 055 is written and held (ceiling stays 52)', () => {
   it('keeps the compiled ceiling at 52 and holds 055 with its staged column', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(52);
     expect(HELD_SCHEMA_VERSIONS).toEqual([55]);
-    expect(STAGED_COLUMNS[55]).toEqual({ stored_feed_plan_rows: ['amount_source'] });
+    expect(STAGED_COLUMNS[55].stored_feed_plan_rows).toEqual(['amount_source']); // slice 3 adds the lock table and batches column
     expect(isAmountSourceReleased()).toBe(false);
     expect(isAmountSourceReleased(55)).toBe(true);
   });

@@ -106,8 +106,8 @@ describe('backup-import (CP-56)', () => {
   });
 
   describe('FK_ORDER — §5.3a ordering', () => {
-    it('has exactly 78 tables (#449 dairy + #436 stored-feed plan, held)', () => {
-      expect(FK_ORDER.length).toBe(78);
+    it('has exactly 79 tables (#449 dairy + #436 stored-feed plan, held; + #377 plan locks, held)', () => {
+      expect(FK_ORDER.length).toBe(79);
     });
 
     it('matches the export table list', () => {

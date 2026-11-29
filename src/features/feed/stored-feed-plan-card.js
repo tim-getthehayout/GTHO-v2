@@ -30,7 +30,13 @@ import { proposePlanFromLastSeason } from '../../calcs/stored-forage-scorecard.j
 import { setReportsTab } from '../reports/report-tab-state.js';
 import { createPlanLinePreviewer, demandOptsFromCtx } from './stored-feed-fill-preview.js';
 import { proposeFullFeedPlan, recastPlanLines } from '../../calcs/stored-forage-fill.js';
-import { isPlanLineLocked } from './plan-line-lock.js';
+import { isPlanLineLocked, setPlanLineLockCheck } from './plan-line-lock.js';
+import {
+  lockHistory, effectivePlanRows, snapshotRows, computeLockVariance, isLineLocked,
+} from '../../calcs/stored-forage-lock.js';
+import { currentLockFor, openPlanLockSheet, closePlanLockSheet, buildLockForm, createPlanLock, lockErrorText } from './stored-feed-lock.js';
+import { renderVarianceBlock } from './stored-feed-variance-block.js';
+import { isPlanLockReleased } from '../../data/schema-release.js';
 import { storedFedByDate, onHandDmPrice, computeStoredForageCost } from '../../calcs/stored-forage-cost.js';
 import {
   planForFarm, farmStoredDmiByDate, summarizeStoredFeedPlan, validatePlanLines, lineKind, eachDateInclusive,
@@ -106,7 +112,10 @@ export function computeFarmPlanSummary(farmId, today = getLocalTodayStr()) {
   if (!isStoredFeedPlanReleased() || !farmId) return null;
   const plan = planForFarm(getAll('storedFeedPlans'), farmId, today);
   if (!plan) return { plan: null, rows: [], summary: summarizeStoredFeedPlan({ plan: null }) };
-  const rows = getAll('storedFeedPlanRows').filter(r => r.planId === plan.id);
+  const liveRows = getAll('storedFeedPlanRows').filter(r => r.planId === plan.id);
+  // #377 slice 3 (Le1): a locked plan plans from its current lock's snapshot lines.
+  const lock = currentLockFor(plan.id);
+  const rows = effectivePlanRows({ lock, rows: liveRows });
   const ctx = farmCtx(farmId);
   const waste = wasteFor(ctx, plan.periodStart, plan.periodEnd);
   const eatenByDate = farmStoredDmiByDate({
@@ -128,7 +137,15 @@ export function computeFarmPlanSummary(farmId, today = getLocalTodayStr()) {
     summary, fedByDate, today, forecast,
     onHandPrice: onHandDmPrice({ batches: ctx.batches, feedTypes: ctx.feedTypes }),
   });
-  return { plan, rows, summary, forecast, cost, ctx, waste, pace: { plan, rows, eatenByDate, fedByDate, today } };
+  // #377 slice 3: budgeted vs actual on-hand against the current lock (Os1), and the Bf1 "mixed pool" note.
+  const variance = lock ? computeLockVariance({
+    lock, rows, today, batches: ctx.batches, feedTypes: ctx.feedTypes,
+    adjustments: getAll('batchAdjustments'), balances: getAll('batchLocationBalances'),
+    entries: ctx.feedEntries, needForDate: { today, demandOpts },
+  }) : null;
+  const eatenMixed = [...eatenByDate.values()].some(v => v.mixed);
+  const locks = isPlanLockReleased() ? lockHistory(getAll('storedFeedPlanLocks'), plan.id) : [];
+  return { plan, rows, liveRows, lock, locks, variance, eatenMixed, summary, forecast, cost, ctx, waste, pace: { plan, rows, eatenByDate, fedByDate, today } };
 }
 
 /**
@@ -226,13 +243,34 @@ export function renderStoredFeedPlanCard() {
   const data = computeFarmPlanSummary(farmId);
   const ops = getAll('operations');
   const operationId = ops[0]?.id;
-  card.appendChild(el('div', { className: 'screen-action-bar' }, [
-    el('h2', { className: 'settings-section-title', style: { marginBottom: '0' } }, [t('feed.planTitle')]),
-    el('button', {
+  const today = getLocalTodayStr();
+  const lock = data.lock ?? null;
+  const open = !!data.plan && data.plan.periodEnd >= today;
+  const headerButtons = [];
+  if (lock) {
+    // #377 Le1: a locked plan is read-only; "Change plan" asks for a note and makes a new lock.
+    if (open) {
+      headerButtons.push(el('button', {
+        className: 'btn btn-outline btn-sm', 'data-testid': 'feed-plan-change',
+        onClick: () => openStoredFeedPlanSheet(data.plan, operationId, farmId, { change: true }),
+      }, [t('feed.lockChange')]));
+    }
+  } else {
+    if (open && isPlanLockReleased() && data.rows.length) {
+      headerButtons.push(el('button', {
+        className: 'btn btn-outline btn-sm', 'data-testid': 'feed-plan-lock',
+        onClick: () => openPlanLockSheet({ plan: data.plan, rows: data.liveRows, operationId }),
+      }, [t('feed.lockPlan')]));
+    }
+    headerButtons.push(el('button', {
       className: 'btn btn-outline btn-sm',
       'data-testid': 'feed-plan-edit',
       onClick: () => openStoredFeedPlanSheet(data.plan, operationId, farmId),
-    }, [data.plan ? t('feed.planEdit') : t('feed.planAdd')]),
+    }, [data.plan ? t('feed.planEdit') : t('feed.planAdd')]));
+  }
+  card.appendChild(el('div', { className: 'screen-action-bar' }, [
+    el('h2', { className: 'settings-section-title', style: { marginBottom: '0' } }, [t('feed.planTitle')]),
+    headerButtons.length === 1 ? headerButtons[0] : el('div', { className: 'btn-row' }, headerButtons),
   ]));
   if (!data.plan) {
     card.appendChild(el('p', { className: 'form-hint', 'data-testid': 'feed-plan-empty' }, [t('feed.planEmpty')]));
@@ -243,6 +281,19 @@ export function renderStoredFeedPlanCard() {
   card.appendChild(el('div', { className: 'form-hint', 'data-testid': 'feed-plan-period' }, [
     `${s.period.start} – ${s.period.end}`,
   ]));
+  if (lock) {
+    card.appendChild(el('div', { className: 'form-hint', 'data-testid': 'feed-plan-locked' }, [
+      t('feed.lockedLine', { date: lock.lockDate, note: lock.note }),
+    ]));
+    card.appendChild(el('div', { className: 'form-hint', 'data-testid': 'feed-plan-lock-start' }, [
+      t('feed.lockStartLine', { amount: kgText(lock.openingOnHandKgDm, unitSys) }),
+    ]));
+    if (data.locks.length > 1) {
+      card.appendChild(el('div', { className: 'form-hint', 'data-testid': 'feed-plan-lock-history' }, [
+        t('feed.lockHistory', { count: data.locks.length - 1 }),
+      ]));
+    }
+  }
   const cost = data.cost;
   const forecastBlock = renderForecastBlock(data.forecast, unitSys, operationId, cost);
   if (forecastBlock) card.appendChild(forecastBlock);
@@ -250,6 +301,9 @@ export function renderStoredFeedPlanCard() {
     wasteKg: s.wasteKg, testid: 'feed-plan-season', cost: cost?.seasonToDate,
   }));
   card.appendChild(bucketLine(t('feed.planThisMonth'), s.thisMonth, unitSys, { testid: 'feed-plan-month', cost: cost?.thisMonth }));
+  if (data.eatenMixed) {
+    card.appendChild(el('div', { className: 'form-hint', 'data-testid': 'feed-plan-eaten-mixed' }, [t('feed.eatenMixedNote')]));
+  }
   const priceNote = renderPriceNote(cost, unitSys);
   if (priceNote) card.appendChild(priceNote);
   // #377 slice 2b: scorecard (pace, months under plan, $ saved, waste %, last
@@ -259,6 +313,8 @@ export function renderStoredFeedPlanCard() {
   });
   const scorecard = renderScorecard(data, lastWinter, unitSys);
   if (scorecard) card.appendChild(scorecard);
+  const varianceBlock = renderVarianceBlock(data.variance, unitSys);
+  if (varianceBlock) card.appendChild(varianceBlock);
   card.appendChild(el('div', { className: 'feed-plan-report', 'data-testid': 'feed-plan-report' }, [
     el('div', { className: 'feed-plan-report-head' }, [
       el('div', { className: 'feed-plan-stat-label' }, [t('feed.reportTitle')]),
@@ -318,6 +374,7 @@ let planSheet = null;
 
 export function closeStoredFeedPlanSheet() {
   if (planSheet) planSheet.close();
+  closePlanLockSheet();
 }
 
 function defaultPeriod(farmId) {
@@ -347,8 +404,21 @@ function draftFrom(plan, rows) {
   };
 }
 
-export function openStoredFeedPlanSheet(existing, operationId, farmIdArg) {
+// #377 slice 3 (Le1): what the Recast lock hook reads. Set while the Change plan sheet is open on a
+// locked plan; null otherwise (nothing is locked, so Recast works as before).
+let sheetLock = null;
+setPlanLineLockCheck(line => isLineLocked({ lock: sheetLock?.lock ?? null, line, today: sheetLock?.today, changeMode: true }));
+
+/**
+ * The plan editor. A locked plan is read-only: it opens only as `{ change: true }` ("Change plan"),
+ * which also asks for a note, the starting on-hand and the budget price, and saves a new lock.
+ */
+export function openStoredFeedPlanSheet(existing, operationId, farmIdArg, { change = false } = {}) {
   if (!isStoredFeedPlanReleased()) return;
+  const activeLock = existing ? currentLockFor(existing.id) : null;
+  if (activeLock && (!change || existing.periodEnd < getLocalTodayStr())) return;
+  const lockToday = getLocalTodayStr();
+  sheetLock = activeLock ? { lock: activeLock, today: lockToday } : null;
   // #511 Sf1/Af1: the farm the sheet plans for. The caller's farm wins; otherwise the shared
   // resolver (active farm, else the sole non-archived farm; read-only, never writes prefs) so the
   // herd need, the main batch, Fill buttons and Save all use one farm.
@@ -363,12 +433,14 @@ export function openStoredFeedPlanSheet(existing, operationId, farmIdArg) {
     ]));
   }
   if (!planSheet) planSheet = new Sheet('stored-feed-plan-sheet-wrap');
+  planSheet.onClose = () => { sheetLock = null; };
   const panel = document.getElementById('stored-feed-plan-sheet-panel');
   if (!panel) return;
   clear(panel);
   const unitSys = getUnitSystem();
   const existingRows = existing ? getAll('storedFeedPlanRows').filter(r => r.planId === existing.id) : [];
-  const draft = draftFrom(existing, existingRows);
+  const draft = draftFrom(existing, activeLock ? snapshotRows(activeLock) : existingRows);
+  const lockForm = activeLock ? buildLockForm({ today: lockToday, noteLabelKey: 'feed.lockChangeNote' }) : null;
 
   const startIn = el('input', { type: 'date', value: draft.periodStart, 'data-testid': 'feed-plan-period-start' });
   const endIn = el('input', { type: 'date', value: draft.periodEnd, 'data-testid': 'feed-plan-period-end' });
@@ -477,7 +549,7 @@ export function openStoredFeedPlanSheet(existing, operationId, farmIdArg) {
     }));
   }
 
-  panel.appendChild(el('h2', { className: 'wizard-step-title' }, [existing ? t('feed.planEdit') : t('feed.planAdd')]));
+  panel.appendChild(el('h2', { className: 'wizard-step-title' }, [activeLock ? t('feed.lockChange') : existing ? t('feed.planEdit') : t('feed.planAdd')]));
   panel.appendChild(el('label', {}, [t('feed.planPeriodStart'), startIn]));
   panel.appendChild(el('label', {}, [t('feed.planPeriodEnd'), endIn]));
   panel.appendChild(el('label', {}, [t('feed.planNotes'), notesIn]));
@@ -646,6 +718,18 @@ export function openStoredFeedPlanSheet(existing, operationId, farmIdArg) {
       ]));
       return;
     }
+    // #377 Le1: Change plan makes a new lock, so it needs a note, a starting figure and an open period.
+    let lockValues = null;
+    if (lockForm) {
+      const read = lockForm.read();
+      const problems = [...read.errors];
+      if (header.periodEnd < lockToday) problems.push('period_over');
+      if (problems.length) {
+        statusEl.appendChild(el('span', { 'data-testid': 'feed-lock-error' }, [lockErrorText(problems)]));
+        return;
+      }
+      lockValues = read.values;
+    }
     try {
       if (existing) {
         update('storedFeedPlans', existing.id, {
@@ -671,12 +755,17 @@ export function openStoredFeedPlanSheet(existing, operationId, farmIdArg) {
         add('storedFeedPlans', header, Plan.validate, Plan.toSupabaseShape, 'stored_feed_plans');
         for (const row of rows) add('storedFeedPlanRows', row, PlanRow.validate, PlanRow.toSupabaseShape, 'stored_feed_plan_rows');
       }
+      if (lockValues) createPlanLock({ operationId, plan: header, rows, values: lockValues, today: lockToday });
       planSheet.close();
     } catch (err) {
       statusEl.appendChild(el('span', { 'data-testid': 'feed-plan-error' }, [err.message]));
     }
   }
 
+  if (lockForm) {
+    panel.appendChild(el('div', { className: 'form-hint' }, [t('feed.lockChangeHint')]));
+    panel.appendChild(lockForm.node);
+  }
   panel.appendChild(statusEl);
   panel.appendChild(el('div', { className: 'btn-row sheet-actions-sticky' }, [
     el('button', {

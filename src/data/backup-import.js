@@ -52,6 +52,8 @@ const FK_ORDER = [
   // #436 (052): after operations and farms; rows after the plan header.
   'stored_feed_plans',
   'stored_feed_plan_rows',
+  // #377 slice 3 (055): after the plan header it points at.
+  'stored_feed_plan_locks',
   'batch_nutritional_profiles',
   'soil_tests',
   'surveys',

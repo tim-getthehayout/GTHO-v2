@@ -39,6 +39,7 @@
 import { registerCalc } from '../utils/calc-registry.js';
 import { addDays } from '../utils/date-utils.js';
 import { eachDateInclusive, lineOnDate, needOnDate, plannedStoredDmKg } from './stored-feed-plan.js';
+import { isBatchBudgeted } from './budget-batch-flag.js';
 
 export const STALE_AMBER_DAYS = 30;
 export const STALE_HIDE_DAYS = 60;
@@ -58,9 +59,9 @@ function dayDiff(from, to) {
   return Math.round((b - a) / 86_400_000);
 }
 
-/** Live batches: not archived. */
+/** Live batches: not archived and (#377 Bf1, once 055 is released) not left out of budgeting. */
 export function liveBatches(batches) {
-  return asList(batches).filter(b => b && !b.archived);
+  return asList(batches).filter(b => b && !b.archived && isBatchBudgeted(b));
 }
 
 /** Remaining quantity, treating a missing or non-numeric value as 0. */
@@ -167,6 +168,30 @@ function walkOnHand({ onHandKg, rows, fromDate, toDate, needKg }) {
 }
 
 /**
+ * The FED-8 gate for "what is on hand today": on-hand DM, last count, location mismatches and the
+ * blockers (no_batches | never_counted | stale | unknown_weight_dm | location_mismatch). Shared by
+ * the forecast and by the #377 slice 3 lock's starting on-hand (Os1), so they hide together.
+ */
+export function onHandGate({ batches = [], feedTypes = [], adjustments = [], balances = [], today } = {}) {
+  const onHand = computeOnHandDm({ batches, feedTypes });
+  const count = lastCountInfo({ batches, adjustments, today });
+  const mismatched = locationMismatches({ batches, balances });
+  const stocked = onHand.facts.filter(f => f.remaining > 0);
+
+  const blockers = [];
+  // No live stock (none, or only empty) hides the forecast with no Count button.
+  if (!stocked.length) {
+    blockers.push('no_batches');
+  } else {
+    if (count.level === 'never') blockers.push('never_counted');
+    if (count.level === 'hide') blockers.push('stale');
+    if (onHand.unknown.length) blockers.push('unknown_weight_dm');
+    if (mismatched.length) blockers.push('location_mismatch');
+  }
+  return { onHand, count, mismatched, stocked, blockers };
+}
+
+/**
  * Season forecast for one plan.
  *
  * @param {object} input
@@ -187,21 +212,7 @@ export function computeStoredForageForecast({
   const period = { start: plan.periodStart, end: plan.periodEnd };
   if (today >= plan.periodEnd) return { status: 'period_over', period };
 
-  const onHand = computeOnHandDm({ batches, feedTypes });
-  const count = lastCountInfo({ batches, adjustments, today });
-  const mismatched = locationMismatches({ batches, balances });
-  const stocked = onHand.facts.filter(f => f.remaining > 0);
-
-  const blockers = [];
-  // No live stock (none, or only empty) hides the forecast with no Count button.
-  if (!stocked.length) {
-    blockers.push('no_batches');
-  } else {
-    if (count.level === 'never') blockers.push('never_counted');
-    if (count.level === 'hide') blockers.push('stale');
-    if (onHand.unknown.length) blockers.push('unknown_weight_dm');
-    if (mismatched.length) blockers.push('location_mismatch');
-  }
+  const { onHand, count, mismatched, stocked, blockers } = onHandGate({ batches, feedTypes, adjustments, balances, today });
 
   if (blockers.length) {
     // The batch "Count your hay" opens: a location mismatch first, then an

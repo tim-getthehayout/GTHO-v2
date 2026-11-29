@@ -10,6 +10,7 @@ import {
   shrinkDm, computeLockVariance,
 } from '../../src/calcs/stored-forage-lock.js';
 import { getCalcByName as getCalc } from '../../src/utils/calc-registry.js';
+import { plannedStoredDmKg } from '../../src/calcs/stored-feed-plan.js';
 
 const OP = 'op'; const PLAN = 'plan-1';
 const NEED = { today: '2027-01-15', demandOpts: { groupWindows: [], memberships: [], animals: [], animalClasses: [], animalWeightRecords: [], events: [], groups: [] } };
@@ -23,7 +24,7 @@ const lock = (extra = {}) => ({
   computedOnHandKgDm: 40000, openingOnHandKgDm: 40000, budgetPricePerKgDm: 0.1, supersededAt: null, createdAt: '2027-01-10T12:00:00.000Z',
   planSnapshot: {
     period_start: '2026-10-01', period_end: '2027-03-31', notes: null, excluded_batch_ids: [],
-    rows: [{ id: 'r0', start_date: '2027-01-01', end_date: '2027-01-31', planned_pct: null, planned_kg_dm_per_day: 125, amount_source: 'herd' }],
+    rows: [{ id: 'r0', start_date: '2027-01-01', end_date: '2027-01-31', planned_kg_dm_per_day: 125, amount_source: 'herd' }],
   },
   ...extra,
 });
@@ -50,7 +51,7 @@ describe('FED-19 lock selection and snapshot', () => {
     const snap = buildPlanSnapshot({
       plan: { periodStart: '2026-10-01', periodEnd: '2027-03-31', notes: 'Cold year' },
       rows: [
-        { id: 'r2', startDate: '2027-02-01', endDate: '2027-02-28', plannedPct: 60, plannedKgDmPerDay: null, amountSource: 'herd' },
+        { id: 'r2', startDate: '2027-02-01', endDate: '2027-02-28', plannedPct: null, plannedKgDmPerDay: 60, amountSource: 'herd' },
         { id: 'r1', startDate: '2027-01-01', endDate: '2027-01-31', plannedPct: null, plannedKgDmPerDay: 90, amountSource: 'edited' },
       ],
       excludedIds: ['z', 'a'],
@@ -58,15 +59,21 @@ describe('FED-19 lock selection and snapshot', () => {
     expect(snap).toEqual({
       period_start: '2026-10-01', period_end: '2027-03-31', notes: 'Cold year', excluded_batch_ids: ['a', 'z'],
       rows: [
-        { id: 'r1', start_date: '2027-01-01', end_date: '2027-01-31', planned_pct: null, planned_kg_dm_per_day: 90, amount_source: 'edited' },
-        { id: 'r2', start_date: '2027-02-01', end_date: '2027-02-28', planned_pct: 60, planned_kg_dm_per_day: null, amount_source: 'herd' },
+        { id: 'r1', start_date: '2027-01-01', end_date: '2027-01-31', planned_kg_dm_per_day: 90, amount_source: 'edited' },
+        { id: 'r2', start_date: '2027-02-01', end_date: '2027-02-28', planned_kg_dm_per_day: 60, amount_source: 'herd' },
       ],
     });
+    // #516: the snapshot carries the amount fields only, never a `%` field.
+    expect('planned_pct' in snap.rows[0]).toBe(false);
+    expect(Object.keys(snap.rows[0]).sort()).toEqual(['amount_source', 'end_date', 'id', 'planned_kg_dm_per_day', 'start_date']);
   });
 
   it('a locked plan plans from the snapshot lines (camelCase), an unlocked one from the live rows', () => {
     const rows = snapshotRows(lock());
-    expect(rows).toEqual([{ id: 'r0', planId: PLAN, startDate: '2027-01-01', endDate: '2027-01-31', plannedPct: null, plannedKgDmPerDay: 125, amountSource: 'herd' }]);
+    expect(rows).toEqual([{ id: 'r0', planId: PLAN, startDate: '2027-01-01', endDate: '2027-01-31', plannedKgDmPerDay: 125, amountSource: 'herd' }]);
+    expect('plannedPct' in rows[0]).toBe(false);
+    // plannedStoredDmKg plans cleanly from an amount-only snapshot line
+    expect(plannedStoredDmKg('2027-01-15', rows, 999)).toBe(125);
     expect(effectivePlanRows({ lock: lock(), rows: [{ id: 'live', plannedKgDmPerDay: 1 }] })).toEqual(rows);
     expect(effectivePlanRows({ lock: null, rows: [{ id: 'live' }] })).toEqual([{ id: 'live' }]);
     expect(snapshotRows(null)).toEqual([]);

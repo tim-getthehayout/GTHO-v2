@@ -159,7 +159,7 @@ describe('Le1 + Os1: lock, read-only, change with a note', () => {
     expect(lock.budgetPricePerKgDm).toBeCloseTo(0.1, 9);
     expect(lock.planSnapshot).toEqual({
       period_start: '2026-10-01', period_end: '2027-03-31', notes: null, excluded_batch_ids: [],
-      rows: [{ id: 'r0', start_date: '2027-01-01', end_date: '2027-01-31', planned_pct: null, planned_kg_dm_per_day: 125, amount_source: 'herd' }],
+      rows: [{ id: 'r0', start_date: '2027-01-01', end_date: '2027-01-31', planned_kg_dm_per_day: 125, amount_source: 'herd' }],
     });
   });
 
@@ -575,7 +575,7 @@ describe('CP-55 export → CP-56 restore round trip at 55', () => {
   const PLAN_ID = '00000000-0000-4000-8000-00000377a001';
   const L1 = '00000000-0000-4000-8000-00000377a101';
   const L2 = '00000000-0000-4000-8000-00000377a102';
-  const snapshot = { period_start: '2026-10-01', period_end: '2027-03-31', notes: null, excluded_batch_ids: ['x'], rows: [{ id: 'r0', start_date: '2027-01-01', end_date: '2027-01-31', planned_pct: null, planned_kg_dm_per_day: 125, amount_source: 'herd' }] };
+  const snapshot = { period_start: '2026-10-01', period_end: '2027-03-31', notes: null, excluded_batch_ids: ['x'], rows: [{ id: 'r0', start_date: '2027-01-01', end_date: '2027-01-31', planned_kg_dm_per_day: 125, amount_source: 'herd' }] };
   const lockWire = (id, extra = {}) => Lock.toSupabaseShape(Lock.create({
     id, operationId: OP, planId: PLAN_ID, lockedAt: '2027-01-10T12:00:00.000Z', lockDate: '2027-01-10', note: 'n',
     computedOnHandKgDm: null, openingOnHandKgDm: 35000, budgetPricePerKgDm: 0.1, planSnapshot: snapshot,

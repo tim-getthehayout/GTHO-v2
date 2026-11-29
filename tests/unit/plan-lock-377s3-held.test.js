@@ -39,7 +39,7 @@ const LOCK = '00000000-0000-4000-8000-0000000377b1';
 const lockRow = (extra = {}) => Lock.create({
   id: LOCK, operationId: OP, planId: PLAN, lockedAt: '2027-01-09T12:00:00.000Z', lockDate: '2027-01-09', note: 'Held lock',
   computedOnHandKgDm: 40000, openingOnHandKgDm: 40000, budgetPricePerKgDm: 0.1,
-  planSnapshot: { period_start: '2026-10-01', period_end: '2027-03-31', notes: null, excluded_batch_ids: [], rows: [{ id: 'r0', start_date: '2027-01-01', end_date: '2027-01-31', planned_pct: null, planned_kg_dm_per_day: 1, amount_source: 'herd' }] },
+  planSnapshot: { period_start: '2026-10-01', period_end: '2027-03-31', notes: null, excluded_batch_ids: [], rows: [{ id: 'r0', start_date: '2027-01-01', end_date: '2027-01-31', planned_kg_dm_per_day: 1, amount_source: 'herd' }] },
   ...extra,
 });
 const JAN = { startDate: '2027-01-01', endDate: '2027-01-31', plannedKgDmPerDay: 125, amountSource: 'herd' };

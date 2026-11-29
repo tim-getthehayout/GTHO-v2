@@ -51,8 +51,8 @@ export function currentLock(locks, planId) {
 
 /**
  * The full plan at lock (Le1) as the stored jsonb: `{ period_start, period_end, notes,
- * excluded_batch_ids, rows: [{ id, start_date, end_date, planned_pct, planned_kg_dm_per_day,
- * amount_source }] }`. Rows are sorted by start date; blank fields are null.
+ * excluded_batch_ids, rows: [{ id, start_date, end_date, planned_kg_dm_per_day, amount_source }] }`
+ * (#516 fields only; there is no `%` field). Rows are sorted by start date; blank fields are null.
  */
 export function buildPlanSnapshot({ plan, rows = [], excludedIds = [] } = {}) {
   const sorted = asList(rows).slice().sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)) || String(a.id).localeCompare(String(b.id)));
@@ -65,7 +65,6 @@ export function buildPlanSnapshot({ plan, rows = [], excludedIds = [] } = {}) {
       id: r.id ?? null,
       start_date: r.startDate ?? null,
       end_date: r.endDate ?? null,
-      planned_pct: num(r.plannedPct),
       planned_kg_dm_per_day: num(r.plannedKgDmPerDay),
       amount_source: r.amountSource === 'edited' ? 'edited' : 'herd',
     })),
@@ -81,7 +80,6 @@ export function snapshotRows(lock) {
     planId: lock.planId,
     startDate: r.start_date,
     endDate: r.end_date,
-    plannedPct: num(r.planned_pct),
     plannedKgDmPerDay: num(r.planned_kg_dm_per_day),
     amountSource: r.amount_source === 'edited' ? 'edited' : 'herd',
   }));
@@ -264,7 +262,7 @@ registerCalc({
   name: 'FED-19',
   category: 'feed',
   description: 'Plan lock (Le1): the current lock of a plan, its full snapshot, and the lines a locked plan plans from',
-  formula: 'line locked = a current lock exists and (not in Change plan, or the line end date < today); current lock = newest lock of the plan (lockedAt, then createdAt) with superseded_at null; snapshot = { period_start, period_end, notes, excluded_batch_ids, rows[{ id, start_date, end_date, planned_pct, planned_kg_dm_per_day, amount_source }] }; locked plan lines = the current lock\'s snapshot rows, else the live rows',
+  formula: 'line locked = a current lock exists and (not in Change plan, or the line end date < today); current lock = newest lock of the plan (lockedAt, then createdAt) with superseded_at null; snapshot = { period_start, period_end, notes, excluded_batch_ids, rows[{ id, start_date, end_date, planned_kg_dm_per_day, amount_source }] }; locked plan lines = the current lock\'s snapshot rows, else the live rows',
   source: 'session_briefs/STORED_FORAGE_LOCK_377_SLICE3_2026-11-28.md (Le1; LOCK t1766s6967)',
   notes: 'Pure. A re-lock supersedes the old lock and adds a new one; no lock is ever deleted by the app. Savings, forecast and variance measure against the current lock. Recast guard: with a lock every line is locked outside Change plan; inside Change plan a line whose end date is before today stays locked.',
   inputs: [

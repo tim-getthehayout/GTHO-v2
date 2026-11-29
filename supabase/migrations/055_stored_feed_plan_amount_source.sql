@@ -35,7 +35,7 @@ COMMENT ON COLUMN public.stored_feed_plan_rows.amount_source IS
 --   budget_price_per_kg_dm     DM-weighted $/kg DM of stocked batches at lock; NULL = unpriced
 --   plan_snapshot              full plan at lock (Le1): period_start, period_end, notes,
 --                              excluded_batch_ids and every plan row (id, start_date, end_date,
---                              planned_pct, planned_kg_dm_per_day, amount_source)
+--                              planned_kg_dm_per_day, amount_source)
 --   superseded_at              NULL = the current lock
 -- A re-lock sets superseded_at on the old row and inserts a new one. The app never deletes a
 -- lock; they leave only with their plan (ON DELETE CASCADE) or an operation restore (CP-56).

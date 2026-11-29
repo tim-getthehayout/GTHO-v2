@@ -5,7 +5,7 @@
  * schema 55 is released (STAGED_TABLES[55]), and toSupabaseShape refuses before that.
  * `planSnapshot` is the stored jsonb verbatim: `{ period_start, period_end, notes,
  * excluded_batch_ids, rows: [{ id, start_date, end_date, planned_kg_dm_per_day,
- * amount_source, legacy_planned_pct? }] }` (snake_case keys, kg DM). */
+ * amount_source }] }` (snake_case keys, kg DM). */
 import { RELEASED_SCHEMA_VERSION, STORED_FEED_LOCK_SCHEMA_VERSION } from '../data/schema-release.js';
 import { t } from '../i18n/i18n.js';
 

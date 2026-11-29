@@ -17,7 +17,7 @@ import { isPlanLockReleased } from '../../data/schema-release.js';
 import * as Lock from '../../entities/stored-feed-plan-lock.js';
 import { excludedBatchIds } from '../../calcs/budget-batch-flag.js';
 import {
-  currentLock, buildPlanSnapshot, lockStartingOnHand, resolveOpeningOnHand, lockBudgetPrice,
+  currentLock, buildPlanSnapshot, unconvertedPlanLines, lockStartingOnHand, resolveOpeningOnHand, lockBudgetPrice,
 } from '../../calcs/stored-forage-lock.js';
 import { blockerText } from './stored-forage-forecast-block.js';
 
@@ -111,6 +111,12 @@ export function buildLockForm({ today = getLocalTodayStr(), noteLabelKey = 'feed
 export function createPlanLock({ operationId, plan, rows, values, today = getLocalTodayStr() }) {
   if (!isPlanLockReleased()) throw new Error(t('feed.lockNotReleased'));
   if (plan.periodEnd < today) throw new Error(t('feed.lockPeriodOver'));
+  // Rule (a): a snapshot holds amounts only, so a % (or blank) line must be converted first. Nothing is written.
+  if (unconvertedPlanLines(rows).length) {
+    const err = new Error(t('feed.lockError.percent_lines'));
+    err.code = 'percent_lines';
+    throw err;
+  }
   const nowIso = new Date().toISOString();
   const previous = currentLock(getAll('storedFeedPlanLocks'), plan.id);
   const record = Lock.create({
@@ -162,10 +168,14 @@ export function openPlanLockSheet({ plan, rows, operationId }) {
   panel.appendChild(el('h2', { className: 'wizard-step-title' }, [t('feed.lockPlan')]));
   panel.appendChild(el('div', { className: 'form-hint' }, [t('feed.lockHint')]));
   panel.appendChild(form.node);
+  const blocked = unconvertedPlanLines(rows).length > 0;
+  if (blocked) {
+    panel.appendChild(el('div', { className: 'form-hint', role: 'alert', 'data-testid': 'feed-lock-percent-lines' }, [t('feed.lockError.percent_lines')]));
+  }
   panel.appendChild(statusEl);
   panel.appendChild(el('div', { className: 'btn-row sheet-actions-sticky' }, [
     el('button', {
-      className: 'btn btn-green', 'data-testid': 'feed-lock-save',
+      className: 'btn btn-green', 'data-testid': 'feed-lock-save', disabled: blocked,
       onClick: () => {
         clear(statusEl);
         const { errors, values } = form.read();

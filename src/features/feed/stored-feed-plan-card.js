@@ -32,7 +32,7 @@ import { createPlanLinePreviewer, demandOptsFromCtx } from './stored-feed-fill-p
 import { proposeFullFeedPlan, recastPlanLines } from '../../calcs/stored-forage-fill.js';
 import { isPlanLineLocked, setPlanLineLockCheck } from './plan-line-lock.js';
 import {
-  lockHistory, effectivePlanRows, snapshotRows, computeLockVariance, isLineLocked,
+  lockHistory, effectivePlanRows, snapshotRows, computeLockVariance, isLineLocked, unconvertedPlanLines,
 } from '../../calcs/stored-forage-lock.js';
 import { currentLockFor, openPlanLockSheet, closePlanLockSheet, buildLockForm, createPlanLock, lockErrorText } from './stored-feed-lock.js';
 import { renderVarianceBlock } from './stored-feed-variance-block.js';
@@ -724,6 +724,8 @@ export function openStoredFeedPlanSheet(existing, operationId, farmIdArg, { chan
       const read = lockForm.read();
       const problems = [...read.errors];
       if (header.periodEnd < lockToday) problems.push('period_over');
+      // Rule (a): checked before any write, so a blocked Change plan leaves the plan and lock untouched.
+      if (unconvertedPlanLines(rows).length) problems.push('percent_lines');
       if (problems.length) {
         statusEl.appendChild(el('span', { 'data-testid': 'feed-lock-error' }, [lockErrorText(problems)]));
         return;

@@ -1065,6 +1065,7 @@
       "opening_required": "Starting on-hand needs a number, 0 or more.",
       "price_invalid": "Budget price must be 0 or more.",
       "period_over": "This plan's period has ended, so it can't be locked.",
+      "percent_lines": "Some lines are still percentages. Convert them to amounts first (use Recast or edit the line), then lock the plan.",
       "computed_invalid": "The counted on-hand is not a valid number.",
       "snapshot_required": "The plan snapshot is missing.",
       "invalid_date": "The lock date is not valid."

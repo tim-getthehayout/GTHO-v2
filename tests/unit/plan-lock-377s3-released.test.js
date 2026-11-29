@@ -37,6 +37,7 @@ import { localSupabaseRow } from '../../src/data/push-all.js';
 import * as Lock from '../../src/entities/stored-feed-plan-lock.js';
 import * as Batch from '../../src/entities/batch.js';
 import * as Plan from '../../src/entities/stored-feed-plan.js';
+import * as PlanRow from '../../src/entities/stored-feed-plan-row.js';
 import { isBatchBudgeted, excludedBatchIds } from '../../src/calcs/budget-batch-flag.js';
 import { classifyEventPools } from '../../src/calcs/budget-pool-flag.js';
 import { computeOnHandDm, computeStoredForageForecast } from '../../src/calcs/stored-forage-forecast.js';
@@ -318,6 +319,71 @@ describe('Le1 + Os1: lock, read-only, change with a note', () => {
     mountCard();
     expect(q('feed-plan-lock')).toBeNull();
     expect(q('feed-plan-edit')).toBeTruthy();
+  });
+});
+
+describe('Le1 rule (a): a legacy % line blocks locking until it is converted', () => {
+  const FEB_PCT = { startDate: '2027-02-01', endDate: '2027-02-28', plannedPct: 60, plannedKgDmPerDay: null, amountSource: 'herd' };
+  const VALUES = { note: 'n', computedKgDm: 40000, openingKgDm: 40000, priceKgDm: 0.1 };
+  const planNow = () => getAll('storedFeedPlans')[0];
+
+  it('createPlanLock refuses a plan with a % line (or a blank or non-finite amount) and writes nothing', () => {
+    seedRecast({ lines: [JAN, FEB_PCT] });
+    const rows = getAll('storedFeedPlanRows');
+    let err = null;
+    try { createPlanLock({ operationId: OP, plan: planNow(), rows, values: VALUES }); } catch (e) { err = e; }
+    expect(err?.code).toBe('percent_lines');
+    expect(err.message).toBe(en.feed.lockError.percent_lines);
+    expect(err.message).toMatch(/convert them to amounts first/i);
+    expect(locks().length).toBe(0);
+    for (const bad of [null, undefined, '', Number.NaN, Infinity]) {
+      expect(() => createPlanLock({
+        operationId: OP, plan: planNow(), rows: [{ ...JAN, id: 'x', plannedKgDmPerDay: bad }], values: VALUES,
+      }), String(bad)).toThrow(/percentages/);
+    }
+    expect(locks().length).toBe(0);
+  });
+
+  it('a refused re-lock leaves the current lock current (nothing superseded, nothing added)', () => {
+    seedLocked({ onHand: 35000 });
+    const first = current();
+    expect(() => createPlanLock({
+      operationId: OP, plan: planNow(), rows: [JAN, FEB_PCT].map((l, i) => ({ id: `n${i}`, ...l })), values: VALUES,
+    })).toThrow(/percentages/);
+    expect(locks().length).toBe(1);
+    expect(getById('storedFeedPlanLocks', first.id).supersededAt).toBeNull();
+    expect(current().id).toBe(first.id);
+  });
+
+  it('amount-only plans still lock (the guard is not over-eager)', () => {
+    seedRecast({ lines: [JAN] });
+    const lock = createPlanLock({ operationId: OP, plan: planNow(), rows: getAll('storedFeedPlanRows'), values: VALUES });
+    expect(lock.planSnapshot.rows[0].planned_kg_dm_per_day).toBe(125);
+    expect(locks().length).toBe(1);
+  });
+
+  it('the Lock plan sheet shows the message and disables Lock while a % line exists', () => {
+    seedRecast({ lines: [JAN, FEB_PCT] });
+    mountCard();
+    q('feed-plan-lock').click();
+    expect(q('feed-lock-percent-lines').textContent).toBe(en.feed.lockError.percent_lines);
+    expect(q('feed-lock-save').hasAttribute('disabled')).toBe(true);
+    setValue(q('feed-lock-note'), 'Winter plan');
+    q('feed-lock-save').click();
+    expect(locks().length).toBe(0);
+  });
+
+  it('converting the % line to an amount unblocks the Lock plan sheet', () => {
+    seedRecast({ lines: [JAN, FEB_PCT] });
+    update('storedFeedPlanRows', 'r1', { plannedPct: null, plannedKgDmPerDay: 90 }, PlanRow.validate, PlanRow.toSupabaseShape, 'stored_feed_plan_rows');
+    mountCard();
+    q('feed-plan-lock').click();
+    expect(q('feed-lock-percent-lines')).toBeNull();
+    expect(q('feed-lock-save').hasAttribute('disabled')).toBe(false);
+    setValue(q('feed-lock-note'), 'Winter plan');
+    q('feed-lock-save').click();
+    expect(locks().length).toBe(1);
+    expect(current().planSnapshot.rows.map(r => r.planned_kg_dm_per_day)).toEqual([125, 90]);
   });
 });
 

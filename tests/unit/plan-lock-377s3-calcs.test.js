@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
   lockHistory, currentLock, buildPlanSnapshot, snapshotRows, effectivePlanRows, isLineLocked,
   lockStartingOnHand, resolveOpeningOnHand, lockBudgetPrice, receiptsByDate, budgetedOnHandSeries,
-  shrinkDm, computeLockVariance,
+  shrinkDm, computeLockVariance, unconvertedPlanLines,
 } from '../../src/calcs/stored-forage-lock.js';
 import { getCalcByName as getCalc } from '../../src/utils/calc-registry.js';
 import { plannedStoredDmKg } from '../../src/calcs/stored-feed-plan.js';
@@ -66,6 +66,16 @@ describe('FED-19 lock selection and snapshot', () => {
     // #516: the snapshot carries the amount fields only, never a `%` field.
     expect('planned_pct' in snap.rows[0]).toBe(false);
     expect(Object.keys(snap.rows[0]).sort()).toEqual(['amount_source', 'end_date', 'id', 'planned_kg_dm_per_day', 'start_date']);
+  });
+
+  it('unconvertedPlanLines lists every line without a finite amount (a legacy % line, blank or NaN)', () => {
+    const rows = [
+      { id: 'a', plannedKgDmPerDay: 90 }, { id: 'zero', plannedKgDmPerDay: 0 }, { id: 'pct', plannedPct: 60, plannedKgDmPerDay: null },
+      { id: 'blank', plannedKgDmPerDay: '' }, { id: 'nan', plannedKgDmPerDay: Number.NaN }, { id: 'none' },
+    ];
+    expect(unconvertedPlanLines(rows).map(r => r.id)).toEqual(['pct', 'blank', 'nan', 'none']);
+    expect(unconvertedPlanLines([])).toEqual([]);
+    expect(unconvertedPlanLines(null)).toEqual([]);
   });
 
   it('a locked plan plans from the snapshot lines (camelCase), an unlocked one from the live rows', () => {

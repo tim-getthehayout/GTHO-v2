@@ -113,14 +113,14 @@ describe('DMI-9 implied pasture, window lane', () => {
     const p = computeFeedRunRate(hay({ avg: 0 })).impliedPasture;
     expect(p).toMatchObject({ status: 'unknown', reason: 'no_usable_days', dropped: { noWeight: 10 } });
   });
-  it('drops a day when feed was eaten on an event with no animals (no demand source)', () => {
+  it('#518: feed eaten on an event with no animals still counts its hay days (hay over need); no demand reads No animals', () => {
     const input = hay(); input.groupWindows = [];
     const p = computeFeedRunRate(input).impliedPasture;
-    expect(p).toMatchObject({ status: 'unknown', dropped: { storedWithoutDemand: 10 } });
+    expect(p).toMatchObject({ status: 'no_animals', countedDays: 10, measuredDays: 10, noHayDays: 0, dropped: { storedWithoutDemand: 0 } });
   });
-  it('zero demand on every counted day reads No animals', () => {
+  it('#518: zero demand and no hay on every day leaves no counted days and reads No animals', () => {
     const input = { ...hay(), entries: [], checks: [], items: [], groupWindows: [], days: 7 };
-    expect(computeFeedRunRate(input).impliedPasture).toMatchObject({ status: 'no_animals', countedDays: 7 });
+    expect(computeFeedRunRate(input).impliedPasture).toMatchObject({ status: 'no_animals', countedDays: 0, noHayDays: 0 });
   });
   it('splits an event\'s eaten feed across species by demand share and omits species with no demand', () => {
     const input = hay({ head: 100, cls: 'cow' });

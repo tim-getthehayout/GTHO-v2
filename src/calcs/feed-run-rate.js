@@ -232,12 +232,19 @@ function pastureFigures({ demandDmKg, storedDmKg, headDays }, countedDays) {
  * (no pool active on any open event). Netted over the window, then floored at 0;
  * the signed value is kept. Unknown, never 0. History basis rows (045) are not
  * part of the window lane on the client.
+ *
+ * #518 Zd1: a day with no demand and no hay is not counted. Herd level: total
+ * demand 0 and no hay (no active pool) drops the day from the counted, no-hay
+ * and measured counts the caption shows. Species level: a species whose demand
+ * that day is 0 and that ate no stored feed that day is left out of THAT species'
+ * counted days (its avgHead, H, P, T and % average over its own days). A day with
+ * hay but no demand still counts (hay over need) at the herd level.
  */
 function impliedPastureWindow({ dates, perDate, events, demandOpts, paddockWindows, locations }) {
   const dropped = { noWeight: 0, confinement: 0, storedWithoutDemand: 0 };
   const total = { demandDmKg: 0, storedDmKg: 0 };
   const species = new Map();
-  let countedDays = 0, noHayDays = 0, measuredCounted = 0, anyCandidate = false;
+  let countedDays = 0, noHayDays = 0, measuredCounted = 0, anyCandidate = false, zeroDemandDays = 0;
   for (const date of dates) {
     const day = perDate.get(date);
     const measured = day.active > 0 && day.measured === day.active && !day.unknown;
@@ -246,6 +253,8 @@ function impliedPastureWindow({ dates, perDate, events, demandOpts, paddockWindo
     anyCandidate = true;
     if (noHay && events.some(event => openOn(event, date) && isPureConfinementOnDate({ paddockWindows, locations, eventId: event.id, date }))) { dropped.confinement += 1; continue; }
     const rows = groupWindowsDailyDemand(date, demandOpts);
+    // Zd1: no demand and no hay (no active pool = noHay) leaves the day out entirely.
+    if (noHay && !rows.some(row => row.kg > 0)) { zeroDemandDays += 1; continue; }
     if (rows.some(row => row.head > 0 && !(finite(row.avgWeightKg) && row.avgWeightKg > 0))) { dropped.noWeight += 1; continue; }
     // Stored by species: each event's eaten DM split by its windows' demand share on d.
     const stored = new Map();
@@ -256,29 +265,40 @@ function impliedPastureWindow({ dates, perDate, events, demandOpts, paddockWindo
       if (!(ownKg > 0)) { if (dm > 1e-9) orphan = true; continue; }
       for (const row of own) for (const { key, dmShare } of speciesParts(row)) stored.set(key, (stored.get(key) ?? 0) + dm * row.kg * dmShare / ownKg);
     }
-    if (orphan) { dropped.storedWithoutDemand += 1; continue; }
+    // Hay with no demand at all that day still counts (hay over need); hay on an event without demand
+    // while other events have demand cannot be placed on a species and keeps being dropped.
+    if (orphan && rows.some(row => row.kg > 0)) { dropped.storedWithoutDemand += 1; continue; }
     countedDays += 1;
     if (noHay) noHayDays += 1; else measuredCounted += 1;
+    const demandToday = new Map();
     for (const row of rows) {
       for (const { key, dmShare, headShare } of speciesParts(row)) {
-        const sp = species.get(key) ?? { demandDmKg: 0, storedDmKg: 0, headDays: 0 };
+        const sp = species.get(key) ?? { demandDmKg: 0, storedDmKg: 0, headDays: 0, days: 0 };
         sp.demandDmKg += row.kg * dmShare; sp.headDays += row.head * headShare; species.set(key, sp);
+        demandToday.set(key, (demandToday.get(key) ?? 0) + row.kg * dmShare);
       }
       total.demandDmKg += row.kg;
     }
     for (const [key, dm] of stored) {
-      const sp = species.get(key) ?? { demandDmKg: 0, storedDmKg: 0, headDays: 0 };
+      const sp = species.get(key) ?? { demandDmKg: 0, storedDmKg: 0, headDays: 0, days: 0 };
       sp.storedDmKg += dm; species.set(key, sp);
       total.storedDmKg += dm;
     }
+    // Hay with no demand at all (orphan on a zero-demand day) is part of the herd total only.
+    if (orphan) for (const [, dm] of day.byEvent) total.storedDmKg += dm;
+    // Zd1: a species counts this day only when it had demand or ate stored feed.
+    for (const [key, sp] of species) if ((demandToday.get(key) ?? 0) > 0 || (stored.get(key) ?? 0) > 1e-9) sp.days += 1;
   }
   const base = { windowDays: dates.length, countedDays, measuredDays: measuredCounted, noHayDays, dropped };
+  if (!countedDays && zeroDemandDays > 0 && !dropped.noWeight && !dropped.confinement && !dropped.storedWithoutDemand) {
+    return { ...base, status: 'no_animals', reason: null, bySpecies: {} };
+  }
   if (!countedDays) return { ...base, status: 'unknown', reason: anyCandidate ? 'no_usable_days' : 'no_counted_days', bySpecies: {} };
   if (!(total.demandDmKg > 0)) return { ...base, status: 'no_animals', reason: null, bySpecies: {} };
   const bySpecies = {};
   for (const [key, sp] of species) {
-    if (key == null || !(sp.demandDmKg > 0)) continue;
-    bySpecies[key] = pastureFigures(sp, countedDays);
+    if (key == null || !(sp.demandDmKg > 0) || !(sp.days > 0)) continue;
+    bySpecies[key] = pastureFigures(sp, sp.days);
   }
   return { ...base, status: 'ok', reason: null, ...pastureFigures(total, countedDays), bySpecies };
 }
@@ -293,10 +313,10 @@ function finishResidual(total, anyUnknown) {
 registerCalc({
   name: 'DMI-9',
   category: 'dmi',
-  description: 'Implied pasture DMI over a run-rate window: predicted herd DMI minus stored feed eaten (FED-6 consumed), herd lb DM/day, per-head per species, % of demand',
-  formula: 'signed = Σ demand − Σ stored over counted days D (farm-measured + no-hay days); pasture/day = max(0, signed) ÷ |D|; % = max(0, signed) ÷ Σ demand × 100; over-demand when signed < 0',
+  description: 'Implied pasture DMI over a run-rate window: predicted herd DMI minus stored feed eaten (FED-6 consumed), herd lb DM/day, per-head per species, % of demand. A day with no demand and no hay is not counted (herd level), and a species is left out of its own counted days on a day it had no demand and ate no stored feed (Zd1, #518)',
+  formula: 'signed = Σ demand − Σ stored over counted days D (farm-measured + no-hay days, minus days with total demand 0 and no hay); pasture/day = max(0, signed) ÷ |D|; % = max(0, signed) ÷ Σ demand × 100; over-demand when signed < 0; per species the same over D_s = days that species had demand or stored feed (avgHead = head-days ÷ |D_s|)',
   source: 'session_briefs/IMPLIED_PASTURE_DMI_2026-11-17.md §1',
-  notes: 'Window lane; computed in the same day loop as FED-6 (field impliedPasture). Unknown, never 0. The period lane (fed basis, 045 history) waits for the budget view.',
+  notes: 'Window lane; computed in the same day loop as FED-6 (field impliedPasture). Unknown, never 0. The period lane (fed basis, 045 history) waits for the budget view. #518 Zd1: a zero-demand day with hay still counts (hay over need); countedDays, measuredDays and noHayDays are the herd-level set the Dd1 caption shows, so noHayDays counts only no-hay days that had demand. All counted days dropped for zero demand gives status no_animals.',
   inputs: [{ name: 'FED-6 inputs', type: 'object', unit: 'plus paddockWindows / locations for the confinement rule' }],
   output: { type: 'object', shape: '{ status, reason, countedDays, windowDays, measuredDays, noHayDays, dropped, demandDmKg, storedDmKg, signedDmKgPerDay, signedPct, pastureDmKgPerDay, pasturePct, overDemandDmKgPerDay, overDemandPct, bySpecies (each species adds avgHead, pasturePerHeadKg, hayPerHeadKg, totalPerHeadKg, hayOverNeed) }', unit: 'kg DM' },
   fn: input => computeFeedRunRate(input).impliedPasture,

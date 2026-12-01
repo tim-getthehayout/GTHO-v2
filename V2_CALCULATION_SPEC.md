@@ -92,9 +92,9 @@ Field-level (most specific)  →  Type-level  →  Global (least specific)
 
 | Parameter | Default (metric) | Config Path | Tier 1 (field) | Tier 2 (type) | Tier 3 (global) |
 |-----------|-----------------|-------------|-----------------|----------------|------------------|
-| N excretion rate | 0.145 kg/1000kg BW/day | npk.nExcRate | — | animal_classes.excretion_n_rate | NRCS code constant (seeded at onboarding, editable per class) |
-| P excretion rate | 0.041 kg/1000kg BW/day | npk.pExcRate | — | animal_classes.excretion_p_rate | NRCS code constant (seeded at onboarding, editable per class) |
-| K excretion rate | 0.136 kg/1000kg BW/day | npk.kExcRate | — | animal_classes.excretion_k_rate | NRCS code constant (seeded at onboarding, editable per class) |
+| N excretion rate | 0.35 kg/1000kg BW/day | npk.nExcRate | — | animal_classes.excretion_n_rate | `DEFAULT_EXCRETION_RATES` in `src/calcs/excretion-defaults.js` (#459) |
+| P excretion rate | 0.08 kg/1000kg BW/day | npk.pExcRate | — | animal_classes.excretion_p_rate | Same constant; P and K are elemental |
+| K excretion rate | 0.25 kg/1000kg BW/day | npk.kExcRate | — | animal_classes.excretion_k_rate | Same constant; P and K are elemental |
 | N price | $/kg (user-set) | npk.nPrice | — | — | farm_settings.n_price_per_kg |
 | P price | $/kg (user-set) | npk.pPrice | — | — | farm_settings.p_price_per_kg |
 | K price | $/kg (user-set) | npk.kPrice | — | — | farm_settings.k_price_per_kg |
@@ -107,6 +107,8 @@ Field-level (most specific)  →  Type-level  →  Global (least specific)
 | DMI % of body weight | 2.5% | animal.dmiPct | — | animal_classes.dmi_pct | NRCS code constant (seeded at onboarding, editable per class) |
 | DMI % lactating | 3.0% | animal.dmiPctLactating | — | animal_classes.dmi_pct_lactating | NRCS code constant (seeded at onboarding, editable per class) |
 | Weaning age | 180 days | animal.weaningAge | — | animal_classes.weaning_age_days | — |
+
+Unknown-class and missing-rate fallback (#459): `DEFAULT_EXCRETION_RATES = { n: 0.35, p: 0.08, k: 0.25 }` from NRCS AWMFH ch. 4 Table 4-8(b), beef cow in confinement, kg per 1000 kg body weight per day (numerically identical to lb / 1000 lb AU / day); P and K are elemental. Seeded class rates at onboarding are editable per class; goat classes seed at 0.45 / 0.11 / 0.31 (ASAE D384.1 Table 1). The pre-#459 fallback figures 0.145 / 0.041 / 0.136 are retired.
 
 ---
 
@@ -121,6 +123,7 @@ Field-level (most specific)  →  Type-level  →  Global (least specific)
 - v1 bug: Global rates only. **v2 fix:** Per-class rates from animal_classes table.
 - Source: USDA NRCS Nutrient Management Standard
 - **Duration input (OI-0238):** callers must derive `days` from **TIM-3 presence** (open/close times → hours ÷ 24), not from TIM-1 inclusive whole calendar days and not from the days-remaining delivery clock. Presence and delivery clocks are intentionally different.
+- **Display (#462):** deposited N, P and K are labelled elemental (`N · P · K (elemental)`). Hover (and equivalent copy) shows fertilizer-bag oxides from `src/calcs/fertilizer-equivalents.js`: elemental P × 2.291 = P₂O₅, elemental K × 1.205 = K₂O. Storage and the NPK-1 numbers stay elemental; this is a label only.
 
 **NPK-2: Fertilizer Value**
 - Computes: Dollar value of deposited NPK
@@ -822,6 +825,7 @@ These three contracts also live in CLAUDE.md "Architecture Audit — Before Ever
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-01 | GTHO Design — OI-0231 follow-up (#459 / #462) | §3.1 excretion defaults updated to `DEFAULT_EXCRETION_RATES` 0.35 / 0.08 / 0.25 (NRCS AWMFH ch. 4 Table 4-8(b) beef cow; elemental P and K). Goat seed 0.45 / 0.11 / 0.31 noted. NPK-1 display: elemental labels with P₂O₅ / K₂O hover (#462). |
 | 2026-11-29 | #377 slice 3: FED-19..24 plan lock, starting on-hand, variance, batch budget flag | New FED-19 through FED-24 in §4.6 from PR #524 (`85f8d4f`; locked spec `session_briefs/STORED_FORAGE_LOCK_377_SLICE3_2026-11-28.md`, Tim t1766s6967 Le1 + Os1, t1767s6975 Bf1). Plan lock with full amount-only snapshot (blocks unconverted `%` lines), starting on-hand at lock (confirm/override, no reconstruction), post-lock receipts, budgeted on-hand series, actual-vs-budgeted variance split (feeding, shrink, other, $), and `batches.include_in_budget` with pool-level eaten rule. Schema: appends `stored_feed_plan_locks` + `batches.include_in_budget` to held migration 055 (file only, ceiling stays 52; apply needs verified backup + Tim yes). CP-55/CP-56: staged table/columns at 55, `BACKUP_MIGRATIONS[54]` defaults. Formulas +6. Owner: GTHO Design. |
 | 2026-11-28 | #518: DMI-9 drops zero-demand no-hay days | DMI-9 Display: a species day (and herd day) with zero demand and no hay leaves the counted-day set. Zero-demand days with hay still count as hay over need, and the Dd1 counts follow (Tim t1789s7081 Zd1; ruling https://git.sarnford.com/Homelab/GTHO-v2/issues/518#issuecomment-2109). Calc and display only. CP-55/CP-56 impact: none; schema change: none. Owner: GTHO Design. |
 | 2026-11-28 | #516: FED-18 plan line herd need and Recast | New FED-18 in §4.6 and a FED-15 note (Tim t1786s7064 Rc1; ruling https://git.sarnford.com/Homelab/GTHO-v2/issues/516#issuecomment-2082). One editable lb DM/day per line prefilled from herd need on the FED-16 basis; Recast keeps edited lines unless "Replace my edits too" is ticked; locked months never recast; preview, then confirm. Schema: `amount_source` on `stored_feed_plan_rows` in 055 (file only; apply needs backup + Tim yes). CP-55/CP-56 impact: the column round-trips, default 'herd'. Formulas +1. Owner: GTHO Design. |

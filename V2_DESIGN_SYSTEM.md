@@ -195,12 +195,16 @@ Desktop-specific behaviors:
 
 ### 2.4 Safe Area Handling
 
-PWA-critical for iOS notch/home indicator:
+PWA-critical for iOS notch/home indicator. The document uses `viewport-fit=cover` so the inset environment variables are non-zero on notched devices.
 
 | Token | Usage |
 |-------|-------|
 | `--safe-top` | `env(safe-area-inset-top, 0px)` — header top padding |
 | `--safe-bottom` | `env(safe-area-inset-bottom, 0px)` — bottom nav padding, content scroll padding, FAB position |
+| `--safe-left` | `env(safe-area-inset-left, 0px)` — landscape / notched left inset (#456) |
+| `--safe-right` | `env(safe-area-inset-right, 0px)` — landscape / notched right inset (#456) |
+
+On an iPhone in landscape, Map chrome (and other full-bleed screens) must inset with `--safe-left` and `--safe-right` as well as top and bottom, so controls stay clear of the notch and home indicator.
 
 ### 2.5 Grid Patterns
 
@@ -689,6 +693,7 @@ Used by BCS Recording Sheet (§14.3). Row of numbered chips.
 | Date | Session | Changes |
 |------|---------|---------|
 | 2026-12-01 | GTHO Design — monthly docs drift pass (milk / auth / CI) | New §4.9 Milk Screen (page, rows, paddock chips, sheets, off-state). §4.1 bottom-nav list corrected to as-built (Home, Animals, Todos, Locations & Rotation, Feed, Settings) and desktop sidebar list added, including the Milk item. |
+| 2026-12-01 | GTHO Design — OI-0231 follow-up (#456) | §2.4: `--safe-left` / `--safe-right`, `viewport-fit=cover`, and landscape Map chrome inset. |
 | 2026-11-18 | GTHO Design — OI-0230 PR 1 as-built; OI-0232/0233/PR C locks (docs only) | §3.14 signed-out state and §4.7 Resync sheet flipped to as-built PR #82 `d22e004`. |
 | 2026-11-18 | GTHO Design — OI-0230 / OI-0231 | §4.7 v1 diagnostic controls replaced by the v2 Sync & Data card as built, with the OI-0230 Resync confirm marked intended. |
 | 2026-04-12 | Session 11 — Component gap fill | Added §7: quick-action bar, field mode home screen, field mode nav header, health recording sheet layout, group session progress bar, BCS chip selector. Patterns support V2_UX_FLOWS.md §14–§16. |

@@ -1,6 +1,6 @@
 /** @file Close-sheet and move-wizard flows for the backdated-close clamp,
  * joined-after review, arrival default, and overlap warning. */
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { _reset, add, update, getAll, getById, setSyncAdapter } from '../../src/data/store.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
@@ -20,6 +20,7 @@ import { openMoveWizard } from '../../src/features/events/move-wizard.js';
 import { openPlaceWizard } from '../../src/features/events/place-wizard.js';
 import { openEditGroupWindowDialog } from '../../src/features/events/edit-group-window.js';
 import { formatShortDate } from '../../src/utils/date-format.js';
+import * as dates from '../../src/utils/date-utils.js';
 import { formatWindowInstant } from '../../src/features/events/window-integrity.js';
 import * as FeedTypeEntity from '../../src/entities/feed-type.js';
 import * as BatchEntity from '../../src/entities/batch.js';
@@ -44,6 +45,7 @@ const GW_OTHER = '00000000-0000-0000-0000-0000000227d5';
 const ANIMAL = '00000000-0000-0000-0000-0000000227e1';
 
 beforeAll(() => setLocale('en', enLocale));
+afterEach(() => { vi.restoreAllMocks(); });
 
 function seedScene({ includeB2 = false, includeB1 = true, includeEarly = true } = {}) {
   _reset();
@@ -322,6 +324,8 @@ describe('edit-group-window and place-wizard overlap warning', () => {
   });
 
   it('place-wizard warns when the new window would overlap; Save still succeeds', () => {
+    // The seeded history runs to 2026-12-01; pin "today" inside it so the default date overlaps whatever the real date is.
+    vi.spyOn(dates, 'getLocalTodayStr').mockReturnValue('2026-11-20');
     seedScene({ includeB1: false, includeEarly: false, includeB2: false });
     // Place a second group? Place wizard places an unplaced group. Make a new unplaced group
     // that already has a historical window overlapping the default date.

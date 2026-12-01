@@ -604,7 +604,7 @@ function openCreateEventSheet(operationId, farmId) { // eslint-disable-line no-u
   renderLocationPicker(locPickerEl, locations, selection, { multi: true });
   panel.appendChild(locPickerEl);
 
-  // OI-0256 Lv1: 100% Stored Feed on create
+  // OI-0256 Lv1: 100% stored feed (bale grazing) on create
   const storedFeedOnly = renderStoredFeedOnlyCheckbox({
     checked: false,
     testId: 'create-event-no-pasture',

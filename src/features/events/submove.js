@@ -70,7 +70,7 @@ export function openSubmoveOpenSheet(evt, operationId) {
   // confinement location stays visible but inactive and gets no observation.
   const farmSettings = getAll('farmSettings')[0] || null;
   const preGraze = renderPreGrazeCard({ farmSettings, paddockAcres: null, initialValues: {} });
-  // OI-0256 Lv1: 100% Stored Feed for paddocks opened in this Save.
+  // OI-0256 Lv1: 100% stored feed (bale grazing) for paddocks opened in this Save.
   let noPastureFlag = false;
   const storedFeedOnly = renderStoredFeedOnlyCheckbox({
     checked: false,

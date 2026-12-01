@@ -1,4 +1,4 @@
-/** @file OI-0256 — 100% Stored Feed / event_paddock_windows.no_pasture helpers. */
+/** @file OI-0256 — 100% stored feed (bale grazing) / event_paddock_windows.no_pasture helpers. */
 
 import { el } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
@@ -17,7 +17,7 @@ export function skipsPastureResidual(pw) {
 }
 
 /**
- * Lv1 checkbox wired to no_pasture. Reuses i18n observations.storedFeedOnly.
+ * Lv1 checkbox wired to no_pasture. Reuses i18n event.storedFeedOnly.
  * @returns {{ container: HTMLElement, input: HTMLInputElement, isChecked: () => boolean }}
  */
 export function renderStoredFeedOnlyCheckbox({ checked = false, testId = 'no-pasture-checkbox', onChange } = {}) {
@@ -37,7 +37,7 @@ export function renderStoredFeedOnlyCheckbox({ checked = false, testId = 'no-pas
   }, [
     el('label', {
       style: { display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' },
-    }, [input, (() => { const label = t('observations.storedFeedOnly'); return label === 'observations.storedFeedOnly' ? '100% Stored Feed' : label; })()]),
+    }, [input, (() => { const label = t('event.storedFeedOnly'); return label === 'event.storedFeedOnly' ? '100% stored feed (bale grazing)' : label; })()]),
   ]);
   return {
     container,

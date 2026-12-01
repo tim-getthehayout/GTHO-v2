@@ -11,7 +11,7 @@
  *   pastureByDate = max(0, need − hay). Days are counted as the elapsed time of
  *   the measured spans, so per-day values divide totals by the same days.
  * Day kind (gap-context rule, t1384u): stored-only when every open window that
- * day is a confinement location or flagged 100% Stored Feed (no_pasture);
+ * day is a confinement location or flagged 100% stored feed / bale grazing (no_pasture);
  * otherwise grazing. Land use does not decide.
  * Hidden (Nc2, remaining cases): no feed check yet, no stored feed on the
  * event, or no measured day in the window (e.g. a check missing its unit).

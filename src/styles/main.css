@@ -3482,7 +3482,7 @@ body:has(.auth-overlay) .pwa-update-banner {
   opacity: 0.8;
 }
 
-/* OI-0256 Pn1: 100% Stored Feed / no_pasture -> tan (matches legend hay swatch) */
+/* OI-0256 Pn1: 100% stored feed (bale grazing) / no_pasture -> tan (matches legend hay swatch) */
 .past-block--stored-feed {
   background: #D4A76A;
   color: var(--text);

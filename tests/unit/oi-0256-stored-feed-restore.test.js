@@ -43,10 +43,10 @@ describe('OI-0256 helpers', () => {
     expect(pool.map(p => p.id)).toEqual(['2']);
   });
 
-  it('Lv1 checkbox uses observations.storedFeedOnly label', () => {
+  it('Lv1 checkbox uses the event.storedFeedOnly label', () => {
     setLocale('en', enLocale.default || enLocale);
     const { container, input, isChecked } = renderStoredFeedOnlyCheckbox({ testId: 't-np' });
-    expect(container.textContent).toMatch(/100% Stored Feed|storedFeedOnly/);
+    expect(container.textContent).toMatch(/100% stored feed \(bale grazing\)/);
     expect(input.getAttribute('data-testid')).toBe('t-np');
     expect(isChecked()).toBe(false);
     input.checked = true;

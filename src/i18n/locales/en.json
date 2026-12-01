@@ -488,7 +488,7 @@
     "baleRingResidueCount": "Bale-ring residue count",
     "baleRingHelperActive": "Auto-computes forage cover % from count × ring diameter × paddock area.",
     "baleRingHelperInactive": "Set the bale-ring diameter in Settings to auto-compute cover.",
-    "storedFeedOnly": "100% Stored Feed",
+    "storedFeedOnly": "100% stored feed (bale grazing)",
     "yes": "Yes",
     "no": "No",
     "postGraze": "Post-Graze Observations",

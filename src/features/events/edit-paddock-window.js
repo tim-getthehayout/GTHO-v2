@@ -127,7 +127,7 @@ export function openEditPaddockWindowDialog(pw, event, operationId) {
     ]),
   ]));
 
-  // OI-0256 Lv1: per-PW 100% Stored Feed -> event_paddock_windows.no_pasture
+  // OI-0256 Lv1: per-PW 100% stored feed (bale grazing) -> event_paddock_windows.no_pasture
   const showStoredFeedCheckbox = !isConfinementLocation(loc);
   let storedFeedCheck = null;
   if (showStoredFeedCheckbox) {

@@ -3,7 +3,7 @@
 **Status:** **LOCKED / READY FOR BUILD** 2026-11-22 ~10:45 AM ET (Tim, via Orchestrator, card **t1118s4384** answered **t1121u**) — **Lv1+Sk1+Pn1+Mt1+Mx1**. Opened ~10:10 AM ET from Tim feedback batch item 3 (**t1052u**; pile lock **t1060s4208**; batch ended **t1096u**). Docs tip only until Tim lands docs.  
 **Owner:** GTHO Design → GTHO Build (LOCKED / READY FOR BUILD; Build may start ahead of docs land, after OI-0254 / OI-0255).  
 **Parent:** Forgejo `origin/main` `da22c6d5978fa9864142d5bb99b7e5f3f817ae5a` (OI-0254 code LIVE via PR #135; OI-0253 docs live; OI-0252 PR #131 live; RELEASED **48**). OI-0253 **B1** paint is complementary, not a substitute for this flag.  
-**Also related:** Design brief 2026-04-12 (bale-grazing anchor = this flag); mig **029** / OI-0113 dropped `stored_feed_only` on `event_observations`; v1 `ev.noPasture` → `event_paddock_windows.no_pasture`; i18n `observations.storedFeedOnly` = “100% Stored Feed” (orphan); DMI-8 confinement uses `location.type` only (metrics ignore `no_pasture` today).  
+**Also related:** Design brief 2026-04-12 (bale-grazing anchor = this flag); mig **029** / OI-0113 dropped `stored_feed_only` on `event_observations`; v1 `ev.noPasture` → `event_paddock_windows.no_pasture`; i18n `event.storedFeedOnly` = “100% Stored Feed” (the OI-0256 code looked up the dead key `observations.storedFeedOnly`, so the code fallback showed; fixed in #533 Part A); DMI-8 confinement uses `location.type` only (metrics ignore `no_pasture` today).  
 **Schema / migration:** Column **already exists** (`event_paddock_windows.no_pasture` boolean; prod **7** rows true: Corral×4, G-2×2, G-3×1). **D0** standing — wire UI + paint + metrics to the existing column; no new column. Confirm at implement time; do not invent a second flag.
 
 ## 1. Problem
@@ -91,7 +91,7 @@ No second flag / no new SQL. Do not invent a strip-specific rule beyond per-loca
 
 ## 4. Acceptance (when built)
 
-1. Creating/editing a pasture paddock-window shows a **100% Stored Feed** checkbox wired to `no_pasture` (**Lv1**).
+1. Creating/editing a pasture paddock-window shows a **100% Stored Feed** checkbox wired to `no_pasture` (**Lv1**). **Label renamed 2026-12-01 (#533 Lb1, Tim t1824s7244): "100% stored feed (bale grazing)"** (i18n `event.storedFeedOnly`); see `ANIMALS_FILTER_BALE_GRAZING_532_533_2026-12-01.md` §3.
 2. When flagged, open/close residual prompts are both skipped (**Sk1**).
 3. Timeline paints tan / stored-feed color (**Pn1**).
 4. Metrics treat the flagged window’s pasture as known 0 / 100% stored (**Mt1**); not “—” from missing residual alone.

@@ -196,7 +196,7 @@ describe('MAP-2 wiring', () => {
   });
 
   it('computeLocationMetrics gains baleDays and every pre-existing field is unchanged', () => {
-    // Pinned from the unmodified location-metrics.js (origin/main 70a5298) on the same fixture.
+    // Pinned from the unmodified location-metrics.js (origin/main 0da73cb, with #526's countedDays) on the same fixture.
     const L2 = loc('L2');
     const a = closedBaleEvent();
     const spec = {
@@ -220,7 +220,7 @@ describe('MAP-2 wiring', () => {
       nKg: 12.952200000000001, pKg: 2.7097600000000006, kKg: 10.418959999999998, npkKnown: true, npkPartial: false,
       residualNpkSkippedNoPct: 0, residualNpkSkippedNoWeightDm: 0, avgScore: null, scoreKnown: false,
       storedFeedDmiKg: 0, eventStoredFeedDmiKg: 0, eventHayOverNeedKg: 0, stripPastureDmiKg: 0, stripDmiPartial: false,
-      dmiBasisNote: null, eventCount: 1, dmiPerHa: 0, audsPerHa: 25, nPerHa: 3.2380500000000003, pPerHa: 0.6774400000000002,
+      dmiBasisNote: null, eventCount: 1, countedDays: 0, dmiPerHa: 0, audsPerHa: 25, nPerHa: 3.2380500000000003, pPerHa: 0.6774400000000002,
       kPerHa: 2.6047399999999996,
     });
     expect(m2).toEqual({
@@ -229,7 +229,7 @@ describe('MAP-2 wiring', () => {
       nKg: 3.2885999999999997, pKg: 0.9298800000000002, kKg: 3.08448, npkKnown: true, npkPartial: false,
       residualNpkSkippedNoPct: 0, residualNpkSkippedNoWeightDm: 0, avgScore: null, scoreKnown: false,
       storedFeedDmiKg: 0, eventStoredFeedDmiKg: 0, eventHayOverNeedKg: 0, stripPastureDmiKg: 567, stripDmiPartial: false,
-      dmiBasisNote: null, eventCount: 1, dmiPerHa: 141.75, audsPerHa: 12.5, nPerHa: 0.8221499999999999, pPerHa: 0.23247000000000004,
+      dmiBasisNote: null, eventCount: 1, countedDays: 5, dmiPerHa: 141.75, audsPerHa: 12.5, nPerHa: 0.8221499999999999, pPerHa: 0.23247000000000004,
       kPerHa: 0.77112,
     });
   });

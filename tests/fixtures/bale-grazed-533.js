@@ -49,7 +49,7 @@ export function ctxOf({
     paddockWindows,
     groupWindows,
     memberships: animals.map(a => ({ id: `m${a.id}`, animalId: a.id, groupId: 'g1', dateJoined: '2026-01-01', dateLeft: null })),
-    animals,
+    animals: [...animals],
     animalClasses: [cls],
     animalWeightRecords: animals.map(a => ({ animalId: a.id, weightKg: 453.6, recordedAt: '2026-09-01' })),
     locations,
@@ -72,4 +72,27 @@ export function closedBaleEvent({ locationId = 'L1', eventId = 'ev1', left = 1 }
     feedEntries: [bales(eventId, locationId, '2026-10-01')],
     checks: [check(eventId, locationId, '2026-10-11', left, { close: true })],
   };
+}
+
+/**
+ * Two flagged events overlapping on L1: ev1 (group g1) Oct 1–10, ev2 (group g2) Oct 6–15, so Oct 6–10 has two
+ * contributors. ev1 always has 2 bales out and 1 left (425 kg DM); `ev2Feed` is ev2's feed entries and ev2 closes
+ * with 1 bale left. Known: ev2 also fed 2 bales (425 kg DM). Unknown: ev2's bale weight / DM are missing.
+ */
+export function overlapCtx({ unknown = false, locations = [loc('L1')] } = {}) {
+  const ev2Feed = [bales('ev2', 'L1', '2026-10-06', 2, unknown ? { weightPerUnitKgSnapshot: null, dmPctSnapshot: null } : {})];
+  const c = ctxOf({
+    locations,
+    events: [event('ev1', '2026-10-11'), event('ev2', '2026-10-16')],
+    paddockWindows: [pw('p1', 'ev1', 'L1', '2026-10-01', '2026-10-11'), pw('p2', 'ev2', 'L1', '2026-10-06', '2026-10-16')],
+    groupWindows: [gw('w1', 'ev1', '2026-10-01', '2026-10-11'), { ...gw('w2', 'ev2', '2026-10-06', '2026-10-16'), groupId: 'g2' }],
+    feedEntries: [bales('ev1', 'L1', '2026-10-01'), ...ev2Feed],
+    checks: [check('ev1', 'L1', '2026-10-11', 1, { close: true }), check('ev2', 'L1', '2026-10-16', 1, { close: true })],
+  });
+  for (let i = 0; i < 10; i++) {
+    c.animals.push({ id: `b${i}`, classId: 'ac1', archived: false, status: 'active' });
+    c.memberships.push({ id: `mb${i}`, animalId: `b${i}`, groupId: 'g2', dateJoined: '2026-01-01', dateLeft: null });
+    c.animalWeightRecords.push({ animalId: `b${i}`, weightKg: 453.6, recordedAt: '2026-09-01' });
+  }
+  return c;
 }

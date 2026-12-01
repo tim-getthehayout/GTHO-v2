@@ -15,6 +15,7 @@ import { resetCalendarState, readStateFromUrl, getCalendarState } from '../../sr
 import {
   renderCalendarGrid, metricCols, collapsedSortNote, _resetListBaleFilter,
 } from '../../src/features/events/rotation-calendar/calendar-grid.js';
+import { formatMetricValue, computeLocationMetrics } from '../../src/features/events/rotation-calendar/location-metrics.js';
 import { sortMetricRows, nextSortState, FIRST_TAP_ASC, SORT_KEYS } from '../../src/features/events/rotation-calendar/sort-rows.js';
 
 const OP = '00000000-0000-4000-8000-0000000000aa';
@@ -25,7 +26,11 @@ const L = {
   idle: '00000000-0000-4000-8000-0000000000c3',
   crop: '00000000-0000-4000-8000-0000000000c4',
 };
-const EV = { bale: '00000000-0000-4000-8000-0000000000e1', graze: '00000000-0000-4000-8000-0000000000e2' };
+const EV = {
+  bale: '00000000-0000-4000-8000-0000000000e1',
+  graze: '00000000-0000-4000-8000-0000000000e2',
+  crop: '00000000-0000-4000-8000-0000000000e3',
+};
 const tid = (root, id) => root.querySelector(`[data-testid="${id}"]`);
 const rowNames = c => [...c.querySelectorAll('[data-testid="loc-mgmt-row"]')]
   .map(r => r.textContent.match(/(Bale pad|Grazed|Idle)/)?.[1]);
@@ -59,12 +64,14 @@ function seed() {
   addLoc(L.graze, 'Grazed', { type: 'land', landUse: 'mixed_use' });
   addLoc(L.idle, 'Idle', { type: 'land', landUse: 'pasture' });
   addLoc(L.crop, 'Corn', { type: 'land', landUse: 'crop' });
-  for (const key of ['bale', 'graze']) {
+  for (const key of ['bale', 'graze', 'crop']) {
     add('events', EventEntity.create({ id: EV[key], operationId: OP, farmId: FARM, dateIn: '2026-10-01', dateOut: '2026-10-11' }),
       EventEntity.validate, EventEntity.toSupabaseShape, 'events');
   }
   addWindow('00000000-0000-4000-8000-0000000000f1', EV.bale, L.bale, '2026-10-01', '2026-10-11', true);
   addWindow('00000000-0000-4000-8000-0000000000f2', EV.graze, L.graze, '2026-10-01', '2026-10-11', false);
+  // A crop field with a flagged window: ineligible, so it never counts as bale-grazed.
+  addWindow('00000000-0000-4000-8000-0000000000f3', EV.crop, L.crop, '2026-10-01', '2026-10-11', true);
 }
 
 function renderList(extra = '', win = 'metricStart=2026-10-01&metricEnd=2027-09-30') {
@@ -176,3 +183,51 @@ describe('#533 List Bale-grazed pill', () => {
     expect(tid(c, 'loc-mgmt-list-empty').textContent).toBe('No bale-grazed locations in this window.');
   });
 });
+
+describe('#533 ineligible locations (crop, confinement, storage, archived) in the List', () => {
+  it('have baleDays null, shown as an em dash (never 0)', () => {
+    expect(formatMetricValue(null, { digits: 0 })).toBe('—');
+    expect(formatMetricValue(0, { digits: 0 })).toBe('0');
+    const ctx = { windowStart: '2026-10-01', windowEnd: '2027-09-30', today: '2026-11-24', paddockWindows: [], events: [], groupWindows: [] };
+    for (const over of [{ landUse: 'crop' }, { landUse: 'confinement' }, { type: 'storage' }, { archived: true }]) {
+      const m = computeLocationMetrics({ id: 'x', name: 'x', type: 'land', landUse: 'pasture', ...over }, ctx);
+      expect(m.baleDays).toBeNull();
+      expect(formatMetricValue(m.baleDays, { digits: 0 })).toBe('—');
+    }
+    const eligible = computeLocationMetrics({ id: 'x', name: 'x', type: 'land', landUse: 'pasture' }, ctx);
+    expect(eligible.baleDays).toBe(0);
+  });
+
+  it('sort after every eligible row in BOTH directions (unknown last)', () => {
+    const rows = [
+      { locationName: 'Corn', baleDays: null }, { locationName: 'A', baleDays: 0 },
+      { locationName: 'B', baleDays: 7 }, { locationName: 'Barn', baleDays: null },
+    ];
+    for (const dir of ['asc', 'desc']) {
+      const names = sortMetricRows(rows, { key: 'baleDays', dir }).map(r => r.locationName);
+      expect(names.slice(0, 2).sort()).toEqual(['A', 'B']);
+      expect(names.slice(2).sort()).toEqual(['Barn', 'Corn']);
+    }
+  });
+
+  it('in the List the crop field is a card after all rows whichever way Bale days is sorted', () => {
+    for (const dir of ['desc', 'asc']) {
+      seed();
+      const c = renderList(`&sortKey=baleDays&sortDir=${dir}`);
+      expect(rowNames(c)[dir === 'desc' ? 0 : 2]).toBe('Bale pad');
+      const lastRow = [...c.querySelectorAll('[data-testid="loc-mgmt-row"]')].pop();
+      const cards = tid(c, 'loc-mgmt-legacy-cards');
+      expect(cards.textContent).toContain('Corn');
+      expect(lastRow.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('the Bale-grazed pill excludes a crop field even with a flagged window on it', () => {
+    seed();
+    const c = renderList();
+    tid(c, 'loc-mgmt-list-filter-bale').click();
+    expect(rowNames(c)).toEqual(['Bale pad']);
+    expect(c.textContent).not.toContain('Corn');
+  });
+});
+

@@ -120,9 +120,12 @@ export function computeBaleGrazed(location, ctx = {}, { includeArchived = false 
     }
   }
 
-  const hayDaysSet = new Set();
-  const leftOutDaysSet = new Set();
-  let hayDmKg = 0;
+  // Each counted paddock-day lands in exactly one set (Design, Dec 1). Every flagged event on the day is a
+  // contributor: a known contribution adds its hay to `dayHay`; any unknown contributor (or a mixed day, or no
+  // usable demand) puts the day in `unknownDays`. Unknown wins: such a day adds none of its hay, even the
+  // known part, so DM/ha is never silently low.
+  const dayHay = new Map();
+  const unknownDays = new Set();
   let feedCheckNeeded = false;
 
   for (const eventId of eventIds) {
@@ -155,26 +158,35 @@ export function computeBaleGrazed(location, ctx = {}, { includeArchived = false 
       const open = openPaddockWindowsOnDate(paddockWindows, { eventId, date: d });
       if (!open.some(pw => isFlagged(pw) && pw.locationId === location.id)) continue;
       // A mixed day (a flagged window open beside a grazing window of the same event) is left out.
-      if (!open.every(isFlagged)) { leftOutDaysSet.add(d); continue; }
+      if (!open.every(isFlagged)) { unknownDays.add(d); continue; }
       const hay = f1MeasuredHayOnEventDay({ ...hayArgs, date: d });
-      if (hay.kind === 'none') { hayDaysSet.add(d); continue; } // known none = 0
+      if (hay.kind === 'none') { dayHay.set(d, dayHay.get(d) || 0); continue; } // known none = 0
       if (hay.kind === 'unknown') {
-        leftOutDaysSet.add(d);
+        unknownDays.add(d);
         // OI-0285 B: feed is out on an open event and no check has been taken since.
         if (hay.pendingCheck && event && !event.dateOut) feedCheckNeeded = true;
         continue;
       }
-      if (!hayByDate.has(d)) { leftOutDaysSet.add(d); continue; } // no usable demand that day
-      hayDmKg += hayByDate.get(d) * acreShareAmong(open, location.id, locationsById);
-      hayDaysSet.add(d);
+      if (!hayByDate.has(d)) { unknownDays.add(d); continue; } // no usable demand that day
+      dayHay.set(d, (dayHay.get(d) || 0) + hayByDate.get(d) * acreShareAmong(open, location.id, locationsById));
     }
   }
 
+  let hayDays = 0;
+  let hayLeftOutDays = 0;
+  let hayDmKg = 0;
+  for (const d of flaggedDays) {
+    if (unknownDays.has(d) || !dayHay.has(d)) { hayLeftOutDays += 1; continue; }
+    hayDays += 1;
+    hayDmKg += dayHay.get(d);
+  }
+
   const area = Number(location.areaHectares);
-  result.hayDays = hayDaysSet.size;
-  result.hayLeftOutDays = leftOutDaysSet.size;
-  result.hayDmKg = hayDmKg;
-  result.hayDmPerHa = hayDaysSet.size > 0 && Number.isFinite(area) && area > 0 ? hayDmKg / area : null;
+  result.hayDays = hayDays;
+  result.hayLeftOutDays = hayLeftOutDays;
+  // baleDays > 0 with no known day: hay is unknown (null, "—"), not 0. baleDays 0 stays 0 (emptyResult).
+  result.hayDmKg = hayDays > 0 ? hayDmKg : null;
+  result.hayDmPerHa = hayDays > 0 && Number.isFinite(area) && area > 0 ? hayDmKg / area : null;
   result.feedCheckNeeded = feedCheckNeeded;
   return result;
 }
@@ -199,7 +211,7 @@ registerCalc({
   name: 'MAP-2',
   category: 'map',
   description: 'Bale-grazed days and hay per acre by paddock for a date window: days with an open 100% stored feed window, and the stored-feed hay fed on those days',
-  formula: 'baleDays = distinct farm-local days in [start, min(end, today)] with an open no_pasture window on the paddock (open inclusive, close exclusive); hayDmKg = Σ over flagged-only measured days of the event\'s per-day hay (F1 / Al1 / Sp-f) × the paddock\'s effective-area share among that event\'s open flagged windows; hayDmPerHa = hayDmKg ÷ area_hectares (Unknown when no day contributed or no area)',
+  formula: 'baleDays = distinct farm-local days in [start, min(end, today)] with an open no_pasture window on the paddock (open inclusive, close exclusive); each counted day is in exactly one of hayDays / hayLeftOutDays (baleDays = hayDays + hayLeftOutDays), and unknown wins: a day is a hayDay only when every flagged event on it is known (flagged-only and measured, or a known none = 0), else the whole day is left out and adds none of its hay; hayDmKg = Σ over hayDays of each contributing event\'s per-day hay (F1 / Al1 / Sp-f) × the paddock\'s effective-area share among that event\'s open flagged windows; baleDays 0 → hayDmKg 0; baleDays > 0 with no hayDay → hayDmKg and hayDmPerHa Unknown (null); hayDmPerHa = hayDmKg ÷ area_hectares (Unknown when no hayDay or no area)',
   source: 'session_briefs/ANIMALS_FILTER_BALE_GRAZING_532_533_2026-12-01.md (Tim t1824s7244: Tr3 + Lb1); V2_CALCULATION_SPEC.md §4.14',
   notes: 'Wraps the existing hay helpers; no hay allocation of its own. Unknown hay, no-demand and mixed days are left out and counted in hayLeftOutDays, never 0. baleDays is always known (0 when none). Eligible = isManagementLocation. MAP-1 and computeLocationMetrics are unchanged.',
   inputs: [

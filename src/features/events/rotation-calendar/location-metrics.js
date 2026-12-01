@@ -500,8 +500,9 @@ export function computeLocationMetrics(location, ctx) {
     stripDmiPartial: false,
     dmiBasisNote: null,
     eventCount: 0,
-    // #533 (additive): days with a 100% stored feed window in the window; 0 when none (Z1), never unknown.
-    baleDays: 0,
+    // #533 (additive): days with a 100% stored feed window in the window. 0 when none, for an eligible
+    // (pasture / mixed-use, not archived) location only; null (shows "—") for an ineligible one.
+    baleDays: isManagementLocation(location) ? 0 : null,
     // OI-0278: per-area metrics are canonical per hectare; display converts.
     dmiPerHa: null,
     audsPerHa: null,
@@ -915,7 +916,7 @@ export function computeLocationMetrics(location, ctx) {
     stripDmiPartial,
     dmiBasisNote: dmiBasisNote(demandRowsUsed),
     eventCount: eventIds.size,
-    baleDays: baleGrazedDays(locPws, location.id, { windowStart, windowEnd, today }).size,
+    baleDays: isManagementLocation(location) ? baleGrazedDays(locPws, location.id, { windowStart, windowEnd, today }).size : null,
     dmiPerHa: ha != null && finalDmi != null ? finalDmi / ha : null,
     audsPerHa: ha != null ? auds / ha : null,
     nPerHa: ha != null && npkKnown ? nKg / ha : null,

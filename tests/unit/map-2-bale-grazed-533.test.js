@@ -6,7 +6,7 @@ import { computeBaleGrazed, computeBaleGrazedAll } from '../../src/calcs/bale-gr
 import { getCalcByName } from '../../src/utils/calc-registry.js';
 import { computeLocationMetrics } from '../../src/features/events/rotation-calendar/location-metrics.js';
 import {
-  TODAY, DAY_KG, loc, event, pw, gw, bales, check, ctxOf, closedBaleEvent,
+  TODAY, DAY_KG, loc, event, pw, gw, bales, check, ctxOf, closedBaleEvent, overlapCtx,
 } from '../fixtures/bale-grazed-533.js';
 
 const L1 = loc('L1');
@@ -46,7 +46,8 @@ describe('MAP-2 baleDays', () => {
     const spec = { events: [event('ev1', '2026-10-05')], paddockWindows: [pw('p1', 'ev1', 'L1', '2026-10-05', '2026-10-05')], groupWindows: [] };
     const r = run(L1, spec);
     expect(r.baleDays).toBe(0);
-    expect(r.hayDmPerHa).toBeNull();
+    expect(r.hayDmKg).toBe(0); // eligible with no bale days: a known 0 ...
+    expect(r.hayDmPerHa).toBeNull(); // ... and no per-area figure
   });
 
   it('a paddock never flagged is 0 (not unknown); unflagged windows do not count', () => {
@@ -55,18 +56,22 @@ describe('MAP-2 baleDays', () => {
     expect(run(L1, spec).baleDays).toBe(0);
   });
 
+  it('"0 when none" is for eligible locations only: ineligible with no windows is null, not 0', () => {
+    expect(run(L1, {}).baleDays).toBe(0);
+    for (const over of [{ landUse: 'crop' }, { landUse: 'confinement' }, { type: 'storage' }, { archived: true }]) {
+      expect(run(loc('L1', over), {}).baleDays).toBeNull();
+    }
+  });
+
   it('only pasture / mixed-use / unset land use are eligible; archived is skipped unless asked', () => {
     const spec = { events: [event('ev1', '2026-10-11')], paddockWindows: [pw('p1', 'ev1', 'LX', '2026-10-01', '2026-10-11')], groupWindows: [] };
     const days = (over, opts) => run(loc('LX', over), spec, opts);
     expect(days({ landUse: 'mixed_use' }).baleDays).toBe(10);
     expect(days({ landUse: undefined }).baleDays).toBe(10);
-    for (const landUse of ['crop', 'confinement']) {
-      const r = days({ landUse });
-      expect(r.eligible).toBe(false);
-      expect(r.baleDays).toBeNull();
+    for (const over of [{ landUse: 'crop' }, { landUse: 'confinement' }, { type: 'confinement' }, { type: 'storage' }, { archived: true }]) {
+      const r = days(over);
+      expect(r).toMatchObject({ eligible: false, baleDays: null, hayDays: 0, hayLeftOutDays: 0, hayDmKg: null, hayDmPerHa: null });
     }
-    expect(days({ type: 'storage' }).eligible).toBe(false);
-    expect(days({ archived: true }).eligible).toBe(false);
     expect(days({ archived: true }, { includeArchived: true }).baleDays).toBe(10);
   });
 });
@@ -113,6 +118,7 @@ describe('MAP-2 hay DM', () => {
     expect(r.baleDays).toBe(10);
     expect(r.hayDays).toBe(0);
     expect(r.hayLeftOutDays).toBe(10);
+    expect(r.hayDmKg).toBeNull(); // baleDays > 0, hayDays 0: unknown ("—"), not 0
     expect(r.hayDmPerHa).toBeNull();
   });
 
@@ -124,6 +130,7 @@ describe('MAP-2 hay DM', () => {
     expect(r.baleDays).toBe(10);
     expect(r.hayDays).toBe(0);
     expect(r.hayLeftOutDays).toBe(10);
+    expect(r.hayDmKg).toBeNull();
     expect(r.hayDmPerHa).toBeNull();
   });
 
@@ -147,11 +154,45 @@ describe('MAP-2 hay DM', () => {
   });
 });
 
+describe('MAP-2 overlapping flagged events (Design, Dec 1: each day in one set, unknown wins)', () => {
+  const L1o = loc('L1');
+  const runOverlap = (opts) => computeBaleGrazed(L1o, overlapCtx(opts));
+
+  it('all known: both events\' hay is added; a shared day counts once and in hayDays only', () => {
+    const r = runOverlap();
+    expect(r.baleDays).toBe(15); // Oct 1 … Oct 15, distinct days
+    expect(r.hayDays).toBe(15);
+    expect(r.hayLeftOutDays).toBe(0);
+    expect(r.baleDays).toBe(r.hayDays + r.hayLeftOutDays);
+    expect(r.hayDmKg).toBeCloseTo(850, 6); // 425 + 425
+    expect(r.hayDmPerHa).toBeCloseTo(212.5, 6);
+  });
+
+  it('mixed known / unknown: unknown wins on the shared days and none of that day\'s hay (even the known part) is added', () => {
+    const r = runOverlap({ unknown: true });
+    expect(r.baleDays).toBe(15);
+    // Oct 1–5: ev1 alone (known). Oct 6–10: ev1 known + ev2 unknown → left out. Oct 11–15: ev2 unknown → left out.
+    expect(r.hayDays).toBe(5);
+    expect(r.hayLeftOutDays).toBe(10);
+    expect(r.baleDays).toBe(r.hayDays + r.hayLeftOutDays);
+    expect(r.hayDmKg).toBeCloseTo(212.5, 6); // ev1's Oct 1–5 only; its Oct 6–10 share (212.5) is NOT added
+    expect(r.hayDmPerHa).toBeCloseTo(53.125, 6);
+  });
+});
+
 describe('MAP-2 wiring', () => {
   it('registers as MAP-2 in the map category', () => {
     const f = getCalcByName('MAP-2');
     expect(f).toBeTruthy();
     expect(f.category).toBe('map');
+  });
+
+  it('computeLocationMetrics.baleDays is null for ineligible locations and 0 (not null) for an eligible one with none', () => {
+    const ctx = ctxOf({ locations: [L1] });
+    expect(computeLocationMetrics(L1, ctx).baleDays).toBe(0);
+    for (const over of [{ landUse: 'crop' }, { landUse: 'confinement' }, { type: 'storage' }, { archived: true }]) {
+      expect(computeLocationMetrics(loc('L1', over), ctx).baleDays).toBeNull();
+    }
   });
 
   it('computeLocationMetrics gains baleDays and every pre-existing field is unchanged', () => {

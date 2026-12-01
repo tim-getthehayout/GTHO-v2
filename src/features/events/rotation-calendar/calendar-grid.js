@@ -134,7 +134,7 @@ export function metricCols(unitSystem = getUnitSystem()) {
     { key: 'pKg', label: 'P', head: `P ${w}`, title: `Phosphorus deposited, elemental ${w}`, family: 'npk' },
     { key: 'kKg', label: 'K', head: `K ${w}`, title: `Potassium deposited, elemental ${w}`, family: 'npk' },
     { key: 'avgScore', label: 'Score', head: 'Score', title: 'Average pasture score', family: null },
-    // #533 Tr3: whole days with 100% stored feed in the window; 0 when none (Z1), never "—".
+    // #533 Tr3: whole days with 100% stored feed in the window; 0 when none for an eligible location, "—" for an ineligible one.
     { key: 'baleDays', label: 'Bale days', head: 'Bale days', title: 'Days with 100% stored feed (bale grazing) in this window', family: null },
   ];
 }

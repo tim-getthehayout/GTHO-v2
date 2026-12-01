@@ -39,7 +39,7 @@ Four sections, each showing location cards:
 
 Each card shows enough info to make a grazing decision without opening another screen.
 
-**Map pick (2026-10-04):** The pasture list has Pick on map. The overlay draws imported or drawn perimeters, labels each paddock at its centroid, and a click shows acreage plus the last closed paddock-window date. The same map is at `#/map` from Locations. FieldMargin import is GeoJSON, KML, or KMZ. A numbered strip with no parent is proposed as `{parent}-{n}` when its center falls inside a named outline. Shapefile import is not in this version.
+**Map pick (2026-10-04):** The pasture list has Pick on map. The overlay draws imported or drawn perimeters, labels each paddock at its centroid, and a click shows acreage plus the last closed paddock-window date. The same map is at `#/map` from Locations (the Map screen itself, including the #526 heat-map layers, is §22). FieldMargin import is GeoJSON, KML, or KMZ. A numbered strip with no parent is proposed as `{parent}-{n}` when its center falls inside a named outline. Shapefile import is not in this version.
 
 **Multi-paddock open (OI-0102, accepted 2026-10-04, not built):** Step 2a accepts more than one land paddock. Tap toggles. Tap again unselects. Map pick toggles too. One forage card on Step 3 is copied onto each new window. In-use paddocks stay visible and are not selectable. Confinement stays single-select. Strip graze (§1.4) turns off if a second paddock is selected, and selecting strip graze collapses the picker to one paddock. Spec: `github/issues/OI-0102_multi-paddock-open.md`.
 
@@ -2501,10 +2501,45 @@ The sheet uses the same unit-aware descriptor pattern as the Farm Settings card 
 
 ---
 
+## 22. Map Screen (`#/map`)
+
+**Route:** `#/map`, also opened as the "Pick on map" overlay from Locations, harvest, amendments, the move wizard, and to-dos (§1.2). The screen already draws non-archived locations that have a perimeter, on satellite tiles, with a hard-coded green style (`#2f9e44` / `#69db7c`), a name label at the centroid, and a popup of name, acres, and last closed graze. Import, draw, and "Where I am" stay as they are. This section adds the #526 heat-map layers. No schema change.
+
+### 22.1 Layer picker (L1, Tim t1806s7168)
+
+One picker with three mutually exclusive views: **Normal**, **Pasture heat**, and **Bale-grazing top 10**. Not separate on/off toggles. Normal is the default and keeps today's green style and popup. Switching to a heat layer paints paddocks from MAP-1 (`V2_CALCULATION_SPEC.md` §4.13) for the current date range and shows the legend. The last chosen layer and a custom date range persist per device.
+
+### 22.2 Date range (W1 + pick, Tim t1806s7168)
+
+The heat layers default to the last 12 months ending farm-local today (inclusive start 12 calendar months earlier; example: 2026-12-01 → 2025-12-01 through 2026-12-01). Start and end are pickable. Days after today are not counted. "Last 12 months" (or Reset) returns to the default. A start after the end shows a short empty-range message and paints nothing new; it does not crash. The Normal layer does not depend on the date range; the control can hide on Normal and show on the two heat layers.
+
+### 22.3 Pasture heat
+
+Eligible paddocks (X1: land pasture or mixed-use, including unset land_use which defaults to pasture; not crop, confinement, or storage) with a known MAP-1 value fill in five green quintile bins, light = least pasture DM/acre, dark = most. Colours and binning are in MAP-1. A compact legend lists the bin ranges in the user's per-area unit (lb DM/acre or kg DM/ha). Eligible paddocks with no counted days or no acres fill grey (`#EEEDE9`) and read "No data" or "No acreage". Ineligible paddocks that have a boundary are outline only.
+
+### 22.4 Bale-grazing top 10
+
+Eligible known paddocks are ranked by MAP-1 ascending (lowest pasture DM/acre = #1). The top 10 fill with the tan gradient in MAP-1 (#1 darkest `#8C7444` → #10 lightest `#F2E8D2`) and show a numbered label **1–10** at the centroid, replacing the name label on those ten. Ties break by larger acres first, then name. Fewer than 10 known eligible paddocks: show 1..n. Every other paddock is outline only, with no number. Grey "no data" paddocks stay out of the top 10 (N1). The legend is a short tan ramp with "1 · top candidate" at the dark end and "10" at the light end.
+
+### 22.5 Popup
+
+Normal keeps name, acres, and last grazed. On both heat layers the popup adds the MAP-1 value (or "No data" / "No acreage") and counted days. The bale-grazing layer also shows the rank (1–10, or "—" if the paddock is not in the top 10). Acres stay in the user's area unit.
+
+### 22.6 Phone (P1, Tim t1806s7168)
+
+The same three views ship on phone and desktop. On the phone the picker is a compact segmented control or select, the date range is two compact inputs or a chip that opens a short sheet, and the legend is a single horizontal bar that does not cover the map. Number badges stay readable and tappable so the popup still opens.
+
+### 22.7 Out of scope
+
+A new database column, a migration, or an RLS change. Restyling the Normal layer. Archived paddocks (the map already hides them). Background geofencing (unchanged from the farm-map brief).
+
+---
+
 ## Change Log
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-01 | GTHO Design — #526 map heat layers (docs only) | New §22 Map Screen: L1 layer picker (Normal / Pasture heat / Bale-grazing top 10), W1 + pick default last-12-months date range, pasture-heat quintile legend, tan top-10 labels 1–10, N1 grey no-data, X1 pasture + mixed-use eligibility, popup (value, acres, counted days, rank), P1 compact phone chrome. Pairs with MAP-1 in V2_CALCULATION_SPEC.md §4.13. No schema change. |
 | 2026-11-23 | GTHO Design — OI-0274 Dm1 sort + deep-link (docs only) | §19.9: deep-link adds `sortKey` / `sortDir` (written by `calendarHashFor`; valid URL sort wins); omitted sort → per-device stored sort → Name A→Z; first-load default `name`/`asc`; third per-device pref **Dm1** `gtho_v2_locations_sort` (`{ key, dir }`, URL-addressable unlike collapse); “Paddock sort order” replaced: user-sortable rows (Name, DMI, DMI/ac, other metric keys), DMI/ac low first on first tap, no-acreage/unknown last both ways, persisted per device with URL override, shared with List (OI-0275 Lc0); drag-to-reorder out of scope. |
 | 2026-11-22 | GTHO Design — OI-0267 Metrics collapse persists per device (docs only) | §19.9 state persistence: most calendar state stays session/URL; per-device localStorage prefs are OI-0246 **Pb** (`gtho_v2_locations_metric_window`) and OI-0267 **Pd1** (`gtho_v2_locations_metrics_collapsed`). Unset collapse defaults expanded (Cm1a). No `user_preferences` column. |
 | 2026-11-20 | GTHO Design — OI-0240 scoped-remaining hide Feed Transfer (docs only) | §1.5 / §1.6 / §6: Feed Transfer **must** be hidden in `scoped-remaining`; stay-copy that feed stays with remaining groups; Step 8 skipped; notes the pre-OI-0240 code gap (`move-wizard.js` still rendered Move / Residual). Full-event and `scoped-last` unchanged. |

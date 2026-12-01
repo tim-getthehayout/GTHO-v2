@@ -131,10 +131,10 @@ afterEach(() => {
 });
 
 describe('#526 map layer picker', () => {
-  it('has exactly the three L1 views; Normal is the default and keeps today\'s style and popup', async () => {
+  it('has the L1 views (three at #526; #533 adds Bale-grazed as a fourth); Normal is the default and keeps today\'s style and popup', async () => {
     const c = await mount();
     const buttons = [...c.querySelectorAll('button[data-testid^="map-layer-"]')].map(b => b.dataset.testid);
-    expect(buttons).toEqual(['map-layer-normal', 'map-layer-heat', 'map-layer-bale']);
+    expect(buttons).toEqual(['map-layer-normal', 'map-layer-heat', 'map-layer-bale', 'map-layer-bale_fed']); // #533 UX §23.8
     expect(c.querySelector('[data-testid="map-layer-normal"]').getAttribute('aria-pressed')).toBe('true');
     expect(drawn).toHaveLength(GRAZED + 2);
     for (const l of drawn) expect(l.style).toEqual(NORMAL_STYLE);

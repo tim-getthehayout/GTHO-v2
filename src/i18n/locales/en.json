@@ -638,7 +638,17 @@
       "popupRank": "Rank: {rank}",
       "popupNoRank": "Rank: —",
       "popupNotEligible": "Not a pasture or mixed-use paddock",
-      "rankBadge": "Bale-grazing rank {n}: {name}"
+      "rankBadge": "Bale-grazing rank {n}: {name}",
+      "baleFed": "Bale-grazed"
+    },
+    "baleFed": {
+      "popupDays": "Bale-grazed: {n} days",
+      "popupHay": "Hay fed: {value}",
+      "popupCounted": "(counted on {h} of {n} days)",
+      "feedCheckNeeded": "Feed check needed",
+      "legendFed": "Bale-grazed in this window",
+      "legendNone": "None in this window",
+      "caption": "Where bales were fed (100% stored feed windows)"
     }
   },
   "onboarding": {

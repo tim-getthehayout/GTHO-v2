@@ -4370,6 +4370,9 @@ body:has(.auth-overlay) .pwa-update-banner {
 .farm-map-heat-swatch { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; }
 .farm-map-heat-chip { display: inline-block; width: 18px; height: 12px; border-radius: 2px; border: 1px solid rgba(0, 0, 0, 0.25); }
 .farm-map-heat-chip-nodata { background: #EEEDE9; border-color: #9C9A94; }
+/* #533 Part C: "None in this window" = outline only, no fill. */
+.farm-map-heat-chip-outline { background: transparent; border: 2px solid #9C9A94; }
+.farm-map-heat-caption { flex: 0 0 auto; color: var(--text2, inherit); }
 .leaflet-marker-icon.paddock-rank { background: transparent; border: none; }
 .paddock-rank-badge { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55); color: #1f1a10; font-weight: 700; font-size: 13px; line-height: 1; cursor: pointer; }
 /* The canvas height is a fixed calc; the heat chrome takes a little more room on desktop. */

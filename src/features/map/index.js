@@ -19,6 +19,7 @@ import { addPaddockLabel, addRankBadge } from './labels.js';
 import { getMapLayer, setMapLayer, currentMapRange, setCustomMapRange, resetMapRange } from './heat-state.js';
 import { computeHeatForMap, layerStyle, heatPopupLines } from './heat-layer.js';
 import { createHeatControls } from './heat-controls.js';
+import { computeBaleFedForMap, baleFedStyle, baleFedPopupLines } from './bale-fed-layer.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { leaveMapView } from './map-view.js';
 import * as TodoEntity from '../../entities/todo.js';
@@ -100,13 +101,16 @@ export async function renderFarmMapScreen(container) {
     for (const m of nameMarkers) m.remove();
     nameMarkers = [];
     const range = currentMapRange();
-    const heat = activeLayer === 'normal' ? null : computeHeatForMap(locations, range);
+    // #533 Part C: the Bale-grazed layer reads MAP-2; the other heat layers read MAP-1 (unchanged).
+    const baleFed = activeLayer === 'bale_fed';
+    const heat = activeLayer === 'normal' ? null : (baleFed ? computeBaleFedForMap(locations, range) : computeHeatForMap(locations, range));
     const unitSystem = getUnitSystem();
     for (const loc of drawn) {
       const row = heat ? heat.byLocation.get(loc.id) || null : null;
-      const layer = L.geoJSON(loc.geojson, { style: layerStyle(activeLayer, row, heat || {}) });
-      const popup = heat
-        ? paddockHeatPopup(loc, heatPopupLines(activeLayer, row, unitSystem))
+      const layer = L.geoJSON(loc.geojson, { style: baleFed ? baleFedStyle(row, heat) : layerStyle(activeLayer, row, heat || {}) });
+      // An ineligible location on the Bale-grazed layer keeps the Normal popup (UX §23.8).
+      const popup = heat && !(baleFed && !row?.eligible)
+        ? paddockHeatPopup(loc, baleFed ? baleFedPopupLines(row, unitSystem) : heatPopupLines(activeLayer, row, unitSystem))
         : paddockPopup(loc);
       layer.bindPopup(popup);
       layer.addTo(locLayers);

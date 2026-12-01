@@ -1,12 +1,13 @@
 /**
- * @file #526 L1 + W1 + P1: the one layer picker (Normal / Pasture heat / Bale-grazing top 10),
+ * @file #526 L1 + W1 + P1: the one layer picker (Normal / Pasture heat / Bale-grazing top 10 / Bale-grazed #533),
  * the date range (heat layers only) and the legend. Compact on the phone (CSS); no innerHTML.
  */
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { legendModel } from './heat-layer.js';
+import { baleFedLegendModel } from './bale-fed-layer.js';
 
-const LAYER_LABEL = { normal: 'map.heat.normal', heat: 'map.heat.pasture', bale: 'map.heat.bale' };
+const LAYER_LABEL = { normal: 'map.heat.normal', heat: 'map.heat.pasture', bale: 'map.heat.bale', bale_fed: 'map.heat.baleFed' };
 
 /**
  * @param {{ layer: string, onLayer: (layer: string) => void, onRange: (start: string, end: string) => void,
@@ -19,7 +20,7 @@ export function createHeatControls({ layer, onLayer, onRange, onReset }) {
     className: 'farm-map-heat-picker', role: 'group', 'aria-label': t('map.heat.layerLabel'), 'data-testid': 'map-layer-picker',
   });
   const buttons = {};
-  for (const key of ['normal', 'heat', 'bale']) {
+  for (const key of ['normal', 'heat', 'bale', 'bale_fed']) {
     buttons[key] = el('button', {
       type: 'button',
       className: 'btn btn-outline btn-sm farm-map-heat-btn',
@@ -69,15 +70,18 @@ export function createHeatControls({ layer, onLayer, onRange, onReset }) {
     clear(legend);
     if (!isHeat || !heat) return;
     if (heat.emptyRange) { message.textContent = t('map.heat.emptyRange'); return; }
-    if (!heat.knownCount) message.textContent = t('map.heat.noneKnown');
-    const model = legendModel(current, heat, unitSystem);
+    if (current !== 'bale_fed' && !heat.knownCount) message.textContent = t('map.heat.noneKnown');
+    const model = current === 'bale_fed' ? baleFedLegendModel(heat) : legendModel(current, heat, unitSystem);
     if (model.unit) legend.appendChild(el('span', { className: 'farm-map-heat-unit' }, [t('map.heat.legendUnit', { unit: model.unit })]));
     for (const item of model.items) {
       legend.appendChild(el('span', { className: 'farm-map-heat-swatch', 'data-testid': 'map-legend-item' }, [
-        el('i', { className: 'farm-map-heat-chip', style: { background: item.color } }),
+        item.outline
+          ? el('i', { className: 'farm-map-heat-chip farm-map-heat-chip-outline' })
+          : el('i', { className: 'farm-map-heat-chip', style: { background: item.color } }),
         item.label ? el('span', { className: 'farm-map-heat-swatch-label' }, [item.label]) : '',
       ].filter(Boolean)));
     }
+    if (model.caption) legend.appendChild(el('span', { className: 'farm-map-heat-caption', 'data-testid': 'map-legend-caption' }, [model.caption]));
     if (current === 'heat' || current === 'bale') {
       legend.appendChild(el('span', { className: 'farm-map-heat-swatch', 'data-testid': 'map-legend-nodata' }, [
         el('i', { className: 'farm-map-heat-chip farm-map-heat-chip-nodata' }),

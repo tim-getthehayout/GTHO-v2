@@ -60,6 +60,7 @@ import './calcs/capacity.js';
 import './calcs/survey-bale-ring.js';
 import './calcs/feed-run-rate.js';
 import './calcs/feed-check-plausibility.js';
+import './calcs/map-heat.js';
 
 let showAppGen = 0;
 let lastRenderedUserId = null;

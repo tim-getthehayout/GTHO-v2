@@ -500,6 +500,8 @@ export function computeLocationMetrics(location, ctx) {
     stripDmiPartial: false,
     dmiBasisNote: null,
     eventCount: 0,
+    // #526 MAP-1: distinct farm-local days that count in dmiKg (popup + N1 no-data rule).
+    countedDays: 0,
     // OI-0278: per-area metrics are canonical per hectare; display converts.
     dmiPerHa: null,
     audsPerHa: null,
@@ -545,6 +547,7 @@ export function computeLocationMetrics(location, ctx) {
   // weights). Their known-weight slices stop counting as known for that day.
   let dmiHayUnknownDays = 0;
   let dmiHayVoidedKnownSlices = 0;
+  const hayUnknownEventDates = new Set(); // #526: `${eventId}|${date}` voided days (not counted)
   // OI-0285 B (Tim t1475u): open event, hay held with no feed check since →
   // hay eaten 0, pasture = full need; KNOWN days, flagged "Feed check needed".
   let dmiFeedCheckNeededDays = 0;
@@ -784,6 +787,7 @@ export function computeLocationMetrics(location, ctx) {
         const grazingHere = grazingPaddockWindowsOnDate(paddockWindows, { eventId, date })
           .some(isMine);
         if (grazingHere) {
+          hayUnknownEventDates.add(`${eventId}|${date}`);
           dmiHayUnknownDays += 1;
           dmiHayVoidedKnownSlices += knownSlicesByEventDate.get(eventId)?.get(date) || 0;
         }
@@ -855,6 +859,17 @@ export function computeLocationMetrics(location, ctx) {
     ? scorePool.reduce((s, v) => s + v, 0) / scorePool.length
     : null;
 
+  // #526 MAP-1: a day counts when an event had demand that day, this location was grazing
+  // it (open land window, no_pasture excluded), and the day was not voided as hay-unknown.
+  const countedDates = new Set();
+  for (const [eventId, byDate] of eventDemandByDate) {
+    for (const date of byDate.keys()) {
+      if (countedDates.has(date) || hayUnknownEventDates.has(`${eventId}|${date}`)) continue;
+      if (grazingPaddockWindowsOnDate(paddockWindows, { eventId, date }).some(isMine)) countedDates.add(date);
+    }
+  }
+  const countedDays = countedDates.size;
+
   const ha = areaHaOf(location);
   // Zp (weights): sum known slices; dash only when nothing known remains; never-present = 0.
   // OI-0285: F1 hay-unknown days follow the same Zp rule (no longer season-sticky):
@@ -913,6 +928,7 @@ export function computeLocationMetrics(location, ctx) {
     stripDmiPartial,
     dmiBasisNote: dmiBasisNote(demandRowsUsed),
     eventCount: eventIds.size,
+    countedDays,
     dmiPerHa: ha != null && finalDmi != null ? finalDmi / ha : null,
     audsPerHa: ha != null ? auds / ha : null,
     nPerHa: ha != null && npkKnown ? nKg / ha : null,

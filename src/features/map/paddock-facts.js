@@ -28,3 +28,27 @@ export function paddockPopup(loc) {
   const title = loc.fieldCode ? `${loc.name} (${loc.fieldCode})` : loc.name;
   return `<div class="paddock-popup"><strong>${escapeHtml(title)}</strong><div>${escapeHtml(area)}</div><div>${escapeHtml(grazed)}</div></div>`;
 }
+
+/**
+ * #526: the same popup plus the heat lines (value, counted days, rank) as a DOM node.
+ * Text only, no innerHTML. `lines` come from `heatPopupLines`.
+ * @param {object} loc
+ * @param {string[]} lines
+ * @returns {HTMLElement}
+ */
+export function paddockHeatPopup(loc, lines) {
+  const { area, grazed } = paddockFacts(loc);
+  const title = loc.fieldCode ? `${loc.name} (${loc.fieldCode})` : loc.name;
+  const root = document.createElement('div');
+  root.className = 'paddock-popup';
+  root.setAttribute('data-testid', 'paddock-heat-popup');
+  const strong = document.createElement('strong');
+  strong.textContent = title;
+  root.appendChild(strong);
+  for (const text of [area, grazed, ...lines]) {
+    const row = document.createElement('div');
+    row.textContent = text;
+    root.appendChild(row);
+  }
+  return root;
+}

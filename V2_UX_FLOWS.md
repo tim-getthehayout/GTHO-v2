@@ -895,6 +895,17 @@ The animals route (`#/animals`, rendered by `src/features/animals/index.js`) is 
 5. **Groups section.** Header row (`Groups` title, `Show archived (N)` toggle when archived groups exist, `+ Add group` button), followed by the **active groups grid** (see below). Below the active grid, a single-column **archived groups section** renders only when the Show-archived toggle is on.
 6. **Animals list.** Sortable table (Tag/ID, Class, Group, Weight columns) of the filtered animal set, with per-row quick-action bar (§14.10).
 
+**Group filter cue (#532, Ck1 + Sl1; Tim t1824s7244, 2026-12-01 2:11 PM ET).** Today a group tile's only on/off cue is the `groups-grid-tile--selected` class, which is easy to miss. Two additions, UI only (no schema, no calc change):
+- **Checkbox on every group tile (Ck1).** Each live group tile, the **Culls** tile, and the **All** tile shows a real `<input type="checkbox">` at the start of the tile (before the name), ticked when that tile is part of the filter. The tile keeps its 3px colour stripe, name, badge and stat lines.
+  - Group and Culls tiles: ticked = in the filter, the same as `selectedGroupIds` / `cullsSelected` today. **All** ticks when nothing is filtered (no group and no Culls).
+  - Tapping the checkbox or the tile body toggles that tile exactly as a tile tap does today (one toggle per tap, never two): a group toggles in or out of the multi-select (OR), turning Culls off; Culls turns every live group off; tapping All clears groups and Culls. Tapping All while it is already ticked leaves it ticked (it cannot be unticked directly). The Edit, Split, Weights and Cull buttons inside a tile still do not toggle (stopPropagation).
+  - Accessible: the checkbox has an accessible name from the tile ("Filter by {group name}", "Filter by Culls", "Show all animals"), is keyboard-operable (Space), and the visual state and the real `checked` state always agree. The list re-renders after each toggle, so focus is put back on the same checkbox (match by test id) for keyboard users. Use the app green accent for the check; no new colour.
+- **"Showing" line with Clear (Sl1).** A single line directly above the animals list (below the groups section), test id `animals-showing-line`, `role="status"`.
+  - It shows only when a group or Culls filter is on, and is absent on All. Text: `Showing: {Group A}, {Group B}` with the groups in tile order, or `Showing: Culls`. A **Clear** button (`animals-showing-clear`) sits on the same line.
+  - **Clear does exactly what tapping the All tile does:** it empties the group and Culls selection and runs the existing `pruneChildFilters()`. It does not clear search, and it does not reset species, class, status or Missing weight except where `pruneChildFilters()` already drops a child filter that no longer fits. **Reset** (the filter-actions row) is unchanged and still resets every row.
+  - The line names group and Culls filters only. The species, class, status and Missing weight chips already show their own active state and are not repeated in this line. A selected group id with no live group (archived or deleted since) is dropped when the screen renders, so the checkbox state, the Showing line and the list always agree.
+- Brief: `session_briefs/ANIMALS_FILTER_BALE_GRAZING_532_533_2026-12-01.md` §2.
+
 **Active groups grid (the primary surface this section governs).**
 
 The active groups list renders as a **2-column CSS grid** at all viewports (≥ 320px), not just desktop. `grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch;`. Tim's design intent is to recover the wasted horizontal space the legacy single-column row layout left on phone.
@@ -1645,7 +1656,7 @@ Full-screen view for a single active or closed event. Opens when the user taps *
 │ ┌─ PRE-GRAZE OBSERVATIONS ──────────────────┐│
 │ │ Forage height: 4 in                        ││
 │ │ Forage cover: 85%                          ││
-│ │ 100% stored feed: ☐                        ││
+│ │ 100% stored feed (bale grazing): ☐         ││
 │ └────────────────────────────────────────────┘│
 │                                               │
 │ ┌─ GROUPS ───────────────────────────────────┐│
@@ -1715,7 +1726,7 @@ Full-screen view for a single active or closed event. Opens when the user taps *
 
 **Pre-graze observations section:**
 - Displays values captured at event open: `forageHeightCm`, `forageCoverPct` (from `paddock_observations` with `source = 'event'`, `type = 'open'`, `source_id` matching the event's paddock window)
-- "100% stored feed" checkbox state
+- "100% stored feed (bale grazing)" checkbox state (label renamed by #533 Lb1; flag `no_pasture`)
 - Read-only display for closed events; editable for active (inline save via store update)
 
 **Groups section:**
@@ -2276,7 +2287,7 @@ Parent row displays: location (multi-paddock chip summary), date range (or "ongo
         &period={days | blank}
         &showConfinement={0|1}
         &view={calendar|list}
-        &sortKey={name|dmiKg|dmiPerAcre|auds|nKg|pKg|kKg|avgScore|…per-acre keys}
+        &sortKey={name|dmiKg|dmiPerAcre|auds|nKg|pKg|kKg|avgScore|baleDays|…per-acre keys}
         &sortDir={asc|desc}
 ```
 
@@ -2299,6 +2310,16 @@ A `user_preferences.events_calendar_state jsonb` column (the original §19.9 fol
 - All interactive elements (past/future blocks, lightbox pills, legend items, sidebar rows, view toggle, mode indicator, confinement pill) must have visible focus outlines meeting WCAG 2.1 AA contrast (3px outline, `--green-dark`, 3:1 min against adjacent content).
 - Block labels that rely on tooltips (multi-group `Multiple Groups (N)` dotted underline) must also expose the group list via `aria-label` for screen readers.
 - Strip bands' color-alternation is decorative; label text on top must have `text-shadow` strong enough to pass 4.5:1 contrast against the darkest band color.
+
+### 19.10 Bale-grazed column and List filter (#533, Tr3; Tim t1824s7244, 2026-12-01 2:11 PM ET)
+
+Tim uses the 100% stored feed flag (`event_paddock_windows.no_pasture`) to mark bale-grazing events and wants them tracked. The Locations surface (Calendar and List) gets a **Bale days** metric column and the List gets a **Bale-grazed** filter. The map gets a layer (§23). Formula: MAP-2 (`V2_CALCULATION_SPEC.md` §4.14). No schema change.
+
+- **Column "Bale days".** One more metric in the Metrics block, shared by Calendar and List like the other metrics. It sits at the end of line 2 (after Score; line 1 stays DMI, DMI/ac, AUDs). Header and sort label `Bale days`; hover title "Days with 100% stored feed (bale grazing) in this window". The value is the whole number of farm-local days from MAP-2 `baleDays` for the **Locations metric window** (the same W1 / Pb season window as every other metric column; farm default season, remembered per device). A paddock with none shows **0**, not "—" (Z1). Rows are the existing X1 rows (pasture and mixed-use). Build keeps the Metrics block width uniform (OI-0252 Wu / #464) and the phone layout (metrics under the name) without overflow.
+- **Sort.** `baleDays` joins `SORT_KEYS` (`sort-rows.js`) as a numeric metric: first tap sorts **high first** (not in `FIRST_TAP_ASC`), ties by name. The same rules apply as for the other columns: persists per device (`gtho_v2_locations_sort`), URL `sortKey=baleDays` is valid and wins over the stored sort, the collapsed Metrics tab shows "Sorted by Bale days, high first" (Dc1).
+- **Filter "Bale-grazed" (List only).** A toggle pill in the List filters row, after the type pills (All, Pasture, Mixed-Use, Crop, Confinement, Storage) and before search, test id `loc-mgmt-list-filter-bale`, `aria-pressed`. On = show only rows with `baleDays > 0` in the current metric window. It combines with the type pills, farm pills and search as an AND, and is session memory like them (not persisted, not in the URL). The Calendar toolbar is unchanged (Cb / La: filters are List-only). The Period totals strip ignores it, as it ignores the other List pills (#465 Ls1). With a Crop, Confinement or Storage type pill active the List has no metric rows, so with this filter on it shows the existing empty state. When the filter leaves no rows in the pasture and mixed-use list, show "No bale-grazed locations in this window."
+- **Label (Lb1, Tim t1824s7244).** The flag's checkbox label is renamed everywhere to **"100% stored feed (bale grazing)"** (lowercase "stored feed", exactly as Tim wrote it). It applies on Create event, Place wizard, Move wizard, Sub-move and Edit paddock window. The calendar tan paint and the past-event detail sheet carry no label text for this flag and are unchanged. The legend swatch "Hay / stored feed" is a different thing and stays.
+- Brief: `session_briefs/ANIMALS_FILTER_BALE_GRAZING_532_533_2026-12-01.md` §3.
 
 ---
 
@@ -2580,10 +2601,27 @@ Modules `milkpickup` ("Record Milk Pickup") and `feedcalves` ("Feed Calves") are
 
 Per-cow production, milk price or revenue, processor statement import, reports and exports, assistant actions, any DMI or lactation tie-in, and saved milking-parlor schedule templates (§1.7).
 
+## 23. Map Screen: Bale-grazed layer (#533, depends on #526)
+
+**Depends on #526.** The layer picker, the shared date range and the heat legend are specified for #526 (MAP-1; Map Screen section on the #526 docs tip, brief `session_briefs/MAP_HEAT_526_2026-12-01.md`) and are not on `main` yet. Build implements this layer **after #526 lands**, as one more option in that picker. When the #526 docs land, Design folds this section into the Map Screen section as its bale-grazed layer subsection and renumbers. Until then this section stands alone. No schema change.
+
+**What it shows (Tim t1824s7244, Tr3).** Where bales were actually fed: paddocks that had a 100% stored feed (`no_pasture`) window open on at least one day in the window. It is a record of what happened. The MAP-1 **Bale-grazing top 10** (tan, numbered) is untouched (Mg0) and answers a different question, where bales could go next.
+
+- **Picker.** The L1 picker gains a fourth option, **Bale-grazed**, after Bale-grazing top 10 (Normal, Pasture heat, Bale-grazing top 10, Bale-grazed). #526's acceptance of "exactly three views" holds at #526; #533 extends it. Stored layer value (per device, `gtho_v2_map_layer`): `bale_fed`. The existing value `bale` means the top 10 and is not renamed.
+- **Window.** The shared map date range (W1 + pick: default last 12 months ending today, pickable, Reset). One range for every heat layer, so switching layers keeps the dates. The date control shows on this layer as on the other heat layers. A start after the end shows the same short empty-range message.
+- **Style.** Eligible paddocks (X1: pasture or mixed-use, unset land_use counts as pasture) with `baleDays > 0` fill **purple** (`--color-purple-base` `#534AB7`) with a `--color-purple-dark` (`#3C3489`) outline at the same 0.75 heat fill opacity as the other heat layers. Purple is used because tan already means the stored-feed palette and the MAP-1 top 10, and green is the pasture heat. It is one flat fill, no bins and no numbers: the layer answers "was it bale-grazed", and the popup gives the figures. Every other paddock is **outline only** (stroke `#9C9A94`, no fill), including eligible paddocks with 0 bale-grazed days and ineligible locations (crop, confinement, storage). There is no grey "no data" state because `baleDays` is always known. Paddock name labels stay as on Normal.
+- **Legend.** Two items: a purple swatch "Bale-grazed in this window" and an outline swatch "None in this window", plus a short caption "Where bales were fed (100% stored feed windows)". On the phone it is the same single horizontal bar as the other layers (P1).
+- **Popup.** Eligible paddocks: name, acres (user's area unit), **"Bale-grazed: N days"** (N from MAP-2 `baleDays`, "0 days" when none), and **"Hay fed: {value} {lb DM/ac | kg DM/ha}"** (MAP-2 `hayDmPerHa`; "—" when Unknown; when `hayLeftOutDays > 0` and `hayDays > 0` add "(counted on {hayDays} of {baleDays} days)"; add "Feed check needed" when `feedCheckNeeded`). The hay line is omitted when `baleDays` is 0. Ineligible locations with a boundary keep the Normal popup (name, acres, last grazed).
+- **Phone and desktop.** Same layer on both (P1); compact picker and legend as #526.
+- **Out of scope.** Changing MAP-1, the heat bins or the top 10 (Mg0). A color ramp by days or hay. Hay per acre as its own Locations column (the column is days only). A date-range control separate from the map's. Any schema, migration or RLS change.
+
+---
+
 ## Change Log
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-01 | GTHO Design — #532 Animals group filter cue and #533 bale-grazing tracking (docs only) | §15.0: #532 Ck1 + Sl1 checkbox on every group tile, Culls tile and All tile, plus a "Showing" line with Clear above the animals list (Clear = the All tile; group and Culls only). §19.10 new: #533 Tr3 "Bale days" metric column (Calendar and List, sortable `baleDays`, Locations metric window) and a List-only "Bale-grazed" filter pill; Lb1 label rename to "100% stored feed (bale grazing)" (mockup text updated). §23 new: Map "Bale-grazed" layer (fourth picker option, MAP-1 range, purple fill, popup days + hay per acre), implemented after #526. §19.9 `sortKey` gains `baleDays`. Pairs with MAP-2 in V2_CALCULATION_SPEC.md §4.14. Tim t1824s7244. No schema change. |
 | 2026-12-01 | GTHO Design — monthly docs drift pass (milk / auth / CI) | New §22 Milk Screen as-built from #449 (`DAIRY_MILK_2026-11-24.md`, schema 51 released). §1.7 dairy milking-routine bullet clarified as still a later enhancement, distinct from the Milk screen. §15.2 Active milking switch. §16.4 / §16.11 dairy field-mode tiles and default-list rule. §20.1 Dairy settings card. |
 | 2026-12-01 | GTHO Design — OI-0231 follow-up | §18.1 stored-feed plan farm scope (#511 Sf1+Af1). §19.8 Period totals strip on List (#465) and the Winter history row / strip note (#451 / #472). §20.3 Import backup: download safety backup, then Yes, Replace (#489). |
 | 2026-11-23 | GTHO Design — OI-0274 Dm1 sort + deep-link (docs only) | §19.9: deep-link adds `sortKey` / `sortDir` (written by `calendarHashFor`; valid URL sort wins); omitted sort → per-device stored sort → Name A→Z; first-load default `name`/`asc`; third per-device pref **Dm1** `gtho_v2_locations_sort` (`{ key, dir }`, URL-addressable unlike collapse); “Paddock sort order” replaced: user-sortable rows (Name, DMI, DMI/ac, other metric keys), DMI/ac low first on first tap, no-acreage/unknown last both ways, persisted per device with URL override, shared with List (OI-0275 Lc0); drag-to-reorder out of scope. |

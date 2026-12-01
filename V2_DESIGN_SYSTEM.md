@@ -18,7 +18,7 @@ Six semantic color families. Each has a base, dark (-d), and light (-l) variant.
 | Amber | `#BA7517` | `#854F0B` | `#FAEEDA` | Warnings, pending states, sub-moves |
 | Tan | `#C9A875` | `#8C7444` | `#F2E8D2` | Stored feed (DMI bar stored segment, legend swatch); never-grazed forecast block |
 | Teal | `#1D9E75` | `#0F6E56` | `#E1F5EE` | Secondary actions, health, dev responses |
-| Purple | `#534AB7` | `#3C3489` | `#EEEDFE` | Feature category, tertiary badges |
+| Purple | `#534AB7` | `#3C3489` | `#EEEDFE` | Feature category, tertiary badges; map **Bale-grazed** layer fill and outline (#533: where bales were fed; distinct from the tan MAP-1 top 10 and the green pasture heat) |
 | Red | `#E24B4A` | `#A32D2D` | `#FCEBEB` | Errors, destructive actions, bugs |
 | Blue | `#185FA5` | `#0C447C` | `#E6F1FB` | Info, in-progress states |
 

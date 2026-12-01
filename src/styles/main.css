@@ -4353,6 +4353,11 @@ body:has(.auth-overlay) .pwa-update-banner {
 .farm-map-heat-btn:last-child { border-radius: 0 6px 6px 0; }
 .farm-map-heat-btn + .farm-map-heat-btn { margin-left: -1px; }
 .farm-map-heat-btn[aria-pressed="true"] { background: var(--color-green-base); border-color: var(--color-green-base); color: #fff; }
+.farm-map-heat-btn-short { display: none; }
+@media (max-width: 419px) {
+  .farm-map-heat-btn-long { display: none; }
+  .farm-map-heat-btn-short { display: inline; }
+}
 .farm-map-heat-range { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
 .farm-map-heat-range .btn { padding: 3px 8px; font-size: 12px; white-space: nowrap; }
 .farm-map-heat-range[hidden], .farm-map-heat-legend[hidden] { display: none; }

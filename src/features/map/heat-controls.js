@@ -26,7 +26,11 @@ export function createHeatControls({ layer, onLayer, onRange, onReset }) {
       'data-testid': `map-layer-${key}`,
       'aria-pressed': key === layer ? 'true' : 'false',
       onClick: () => onLayer(key),
-    }, [t(LAYER_LABEL[key])]);
+    }, key === 'bale'
+      // Rule 9: under 420 px wide the short label shows (CSS); the full name stays the accessible name.
+      ? [el('span', { className: 'farm-map-heat-btn-long' }, [t('map.heat.bale')]), el('span', { className: 'farm-map-heat-btn-short' }, [t('map.heat.baleShort')])]
+      : [t(LAYER_LABEL[key])]);
+    if (key === 'bale') buttons[key].setAttribute('aria-label', t('map.heat.bale'));
     picker.appendChild(buttons[key]);
   }
   const startInput = el('input', {

@@ -65,22 +65,46 @@ function byRank(a, b) {
     || String(a.locationId).localeCompare(String(b.locationId));
 }
 
+const valueOf = (v) => (typeof v === 'number' ? v : v.pastureDmPerHa);
+
 /**
- * Five contiguous equal-count quintile bins over known values; remainder on the high end.
- * Fewer than five known: one bin per paddock (bin i = i-th lightest colour).
- * @param {Array<{ pastureDmPerHa: number }>} known sorted ascending
- * @returns {number[]} bin index (0–4) per input row
+ * Quintile cut values from the sorted known list: the last value of each of the first four
+ * equal-count groups (remainder on the high end). `cuts[k]` is the highest value in bin k.
+ * Needs five or more values; fewer than five use one bin per paddock instead.
+ * @param {Array<number|{ pastureDmPerHa: number }>} sorted ascending
+ * @returns {number[]} four cut values
  */
-export function quintileBins(known) {
-  const n = known.length;
-  if (n === 0) return [];
-  if (n < 5) return known.map((_, i) => i);
+export function quintileCuts(sorted) {
+  const n = sorted.length;
   const base = Math.floor(n / 5);
   const rem = n % 5;
-  const sizes = [0, 1, 2, 3, 4].map(i => base + (i >= 5 - rem ? 1 : 0));
-  const out = [];
-  sizes.forEach((size, bin) => { for (let i = 0; i < size; i += 1) out.push(bin); });
-  return out;
+  const cuts = [];
+  let end = 0;
+  for (let bin = 0; bin < 4; bin += 1) {
+    end += base + (bin >= 5 - rem ? 1 : 0);
+    cuts.push(valueOf(sorted[end - 1]));
+  }
+  return cuts;
+}
+
+/**
+ * Five green bins over known values, assigned by VALUE against the quintile cuts, so equal
+ * values always share a shade (a tie across a boundary lands in the lower bin; bins may end up
+ * uneven or empty, e.g. many known zeros). Fewer than five known: the i-th lightest colour for the
+ * i-th paddock, equal values sharing the lower one.
+ * @param {Array<number|{ pastureDmPerHa: number }>} sorted ascending
+ * @returns {number[]} bin index (0–4) per input, in input order
+ */
+export function quintileBins(sorted) {
+  const n = sorted.length;
+  if (n === 0) return [];
+  const values = sorted.map(valueOf);
+  if (n < 5) return values.map(v => values.indexOf(v));
+  const cuts = quintileCuts(values);
+  return values.map(v => {
+    const k = cuts.findIndex(cut => v <= cut);
+    return k === -1 ? 4 : k;
+  });
 }
 
 /**

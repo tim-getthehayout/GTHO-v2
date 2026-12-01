@@ -12,7 +12,7 @@ import '../../src/calcs/feed-forage.js';
 import '../../src/calcs/window-helpers.js';
 import { getCalcByName } from '../../src/utils/calc-registry.js';
 import {
-  computeMapHeat, defaultMapWindow, quintileBins, topRankColor, mapPastureForLocation,
+  computeMapHeat, defaultMapWindow, quintileBins, quintileCuts, topRankColor, mapPastureForLocation,
   HEAT_BIN_COLORS, TOP10_COLORS,
 } from '../../src/calcs/map-heat.js';
 import { computeLocationMetrics } from '../../src/features/events/rotation-calendar/location-metrics.js';
@@ -219,14 +219,16 @@ describe('MAP-1 eligibility (X1)', () => {
 });
 
 describe('MAP-1 quintile bins', () => {
-  it('splits into five contiguous equal-count groups, remainder on the high end', () => {
-    expect(quintileBins(Array(10).fill({}))).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
-    expect(quintileBins(Array(7).fill({}))).toEqual([0, 1, 2, 3, 3, 4, 4]);
+  const ramp = (n) => Array.from({ length: n }, (_, i) => (i + 1) * 10); // distinct, ascending
+
+  it('distinct values: five equal-count groups, remainder on the high end', () => {
+    expect(quintileBins(ramp(10))).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
+    expect(quintileBins(ramp(7))).toEqual([0, 1, 2, 3, 3, 4, 4]);
   });
 
   it('sizes: n = 5k + r gives r groups of k + 1 at the top', () => {
     for (const n of [5, 6, 7, 8, 9, 11, 13, 66]) {
-      const bins = quintileBins(Array(n).fill({}));
+      const bins = quintileBins(ramp(n));
       const sizes = [0, 1, 2, 3, 4].map(b => bins.filter(x => x === b).length);
       const base = Math.floor(n / 5);
       const rem = n % 5;
@@ -235,8 +237,30 @@ describe('MAP-1 quintile bins', () => {
     }
   });
 
-  it('fewer than five known: one bin per paddock, light to dark by value', () => {
-    expect(quintileBins(Array(3).fill({}))).toEqual([0, 1, 2]);
+  it('cut values come from the sorted known list (the last value of each of the first four groups)', () => {
+    expect(quintileCuts(ramp(10))).toEqual([20, 40, 60, 80]);
+    expect(quintileCuts(ramp(7))).toEqual([10, 20, 30, 50]);
+  });
+
+  it('equal values share a shade: several known zeros across a boundary all land in the lowest bin', () => {
+    // 10 paddocks: five known zeros (they straddle the first and second groups), then 5 distinct values.
+    const sorted = [0, 0, 0, 0, 0, 10, 20, 30, 40, 50];
+    expect(quintileCuts(sorted)).toEqual([0, 0, 10, 30]);
+    expect(quintileBins(sorted)).toEqual([0, 0, 0, 0, 0, 2, 3, 3, 4, 4]);
+    // Equal values never split, whatever the boundary: same value, same bin.
+    const ties = [1, 5, 5, 5, 5, 5, 5, 9, 9, 9, 12, 12];
+    const tb = quintileBins(ties);
+    for (const v of new Set(ties)) expect(new Set(tb.filter((_, i) => ties[i] === v)).size).toBe(1);
+    expect(tb).toEqual([...tb].sort((a, b) => a - b)); // still light to dark by value
+  });
+
+  it('all known values equal: one shade (bin 0); the legend gets one swatch', () => {
+    expect(quintileBins([4, 4, 4, 4, 4, 4, 4])).toEqual([0, 0, 0, 0, 0, 0, 0]);
+  });
+
+  it('fewer than five known: the i-th lightest colour per paddock, equal values sharing the lower one', () => {
+    expect(quintileBins([1, 2, 3])).toEqual([0, 1, 2]);
+    expect(quintileBins([0, 0, 5])).toEqual([0, 0, 2]);
     expect(quintileBins([])).toEqual([]);
     const heat = run([grazed({ id: 'A', head: 5 }), grazed({ id: 'B', head: 20 })]);
     expect(heat.byLocation.get('A').bin).toBe(0);
@@ -244,15 +268,47 @@ describe('MAP-1 quintile bins', () => {
     expect(heat.bins.map(b => b.color)).toEqual(HEAT_BIN_COLORS.slice(0, 2));
   });
 
-  it('assigns bins and a legend range per bin from the known values', () => {
-    const parts = Array.from({ length: 10 }, (_, i) => grazed({ id: `P${i}`, head: 5 + i * 3 }));
+  it('computeMapHeat: paddocks with identical values share a bin and the legend ranges follow the bins', () => {
+    // Four pairs of identical paddocks (same head, same area) → eight known values in four value groups.
+    const parts = [];
+    [5, 10, 15, 25].forEach((head, k) => {
+      parts.push(grazed({ id: `X${k}a`, head }), grazed({ id: `X${k}b`, head }));
+    });
     const heat = run(parts);
-    expect(heat.bins).toHaveLength(5);
-    expect(heat.bins.map(b => b.count)).toEqual([2, 2, 2, 2, 2]);
-    expect(heat.bins.map(b => b.color)).toEqual(HEAT_BIN_COLORS);
-    for (let i = 1; i < 5; i += 1) expect(heat.bins[i].min).toBeGreaterThan(heat.bins[i - 1].max);
-    expect(heat.byLocation.get('P0').bin).toBe(0);
-    expect(heat.byLocation.get('P9').bin).toBe(4);
+    for (let k = 0; k < 4; k += 1) {
+      expect(heat.byLocation.get(`X${k}a`).bin).toBe(heat.byLocation.get(`X${k}b`).bin);
+    }
+    // Ranges never overlap, and each bin's range is exactly the values assigned to it.
+    for (let i = 1; i < heat.bins.length; i += 1) expect(heat.bins[i].min).toBeGreaterThan(heat.bins[i - 1].max);
+    for (const b of heat.bins) {
+      const vals = [...heat.byLocation.values()].filter(r => r.bin === b.index).map(r => r.pastureDmPerHa);
+      expect(b.count).toBe(vals.length);
+      expect(b.min).toBe(Math.min(...vals));
+      expect(b.max).toBe(Math.max(...vals));
+    }
+  });
+
+  it('computeMapHeat: many known zeros share the lightest green and the rest still get darker shades', () => {
+    const hayFeed = (p) => ({
+      feedEntries: [{ id: `fe-${p.loc.id}`, eventId: p.ev.id, locationId: p.loc.id, date: '2026-06-01', time: '08:00', quantity: 1, weightPerUnitKgSnapshot: 500, dmPctSnapshot: 85, kind: 'inventory_feeding', feedTypeId: 'hay' }],
+      feedChecks: [{ id: `fc-${p.loc.id}`, eventId: p.ev.id, date: '2026-06-03', time: '20:00', isCloseReading: true }],
+      feedCheckItems: [{ id: `i-${p.loc.id}`, feedCheckId: `fc-${p.loc.id}`, locationId: p.loc.id, feedTypeId: 'hay', remainingQuantity: 0, weightPerUnitKgSnapshot: 500, dmPctSnapshot: 85 }],
+    });
+    const zeros = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6'].map(id => grazed({ id, start: '2026-06-01', end: '2026-06-03' }));
+    const nonzero = [8, 16, 24, 32].map((head, i) => grazed({ id: `N${i}`, head }));
+    const extra = { feedEntries: [], feedChecks: [], feedCheckItems: [], feedTypes: [{ id: 'hay', unit: 'bale', nPct: 1.5, pPct: 0.2, kPct: 1.0, dmPct: 85 }] };
+    for (const z of zeros) {
+      const f = hayFeed(z);
+      extra.feedEntries.push(...f.feedEntries); extra.feedChecks.push(...f.feedChecks); extra.feedCheckItems.push(...f.feedCheckItems);
+    }
+    const heat = run([...zeros, ...nonzero], WIN, extra);
+    const zeroRows = zeros.map(z => heat.byLocation.get(z.loc.id));
+    expect(zeroRows.every(r => r.status === 'known' && r.pastureDmPerHa === 0)).toBe(true);
+    expect(new Set(zeroRows.map(r => r.bin))).toEqual(new Set([0])); // all the zeros: one (lightest) shade
+    const maxBin = Math.max(...nonzero.map(p => heat.byLocation.get(p.loc.id).bin));
+    expect(maxBin).toBeGreaterThan(0);
+    expect(heat.bins[0].min).toBe(0);
+    expect(heat.bins[0].color).toBe(HEAT_BIN_COLORS[0]);
   });
 });
 

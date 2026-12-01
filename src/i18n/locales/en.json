@@ -618,6 +618,7 @@
       "normal": "Normal",
       "pasture": "Pasture heat",
       "bale": "Bale-grazing top 10",
+      "baleShort": "Top 10 bale",
       "rangeStart": "From",
       "rangeEnd": "To",
       "resetRange": "Last 12 months",

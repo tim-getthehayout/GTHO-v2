@@ -29,6 +29,7 @@ import {
 } from '../../src/features/map/heat-state.js';
 import { defaultMapWindow, HEAT_BIN_COLORS, TOP10_COLORS, NO_DATA_FILL } from '../../src/calcs/map-heat.js';
 import { NORMAL_STYLE } from '../../src/features/map/heat-layer.js';
+import { readFileSync } from 'node:fs';
 
 beforeAll(() => setLocale('en', enLocale));
 
@@ -149,6 +150,25 @@ describe('#526 map layer picker', () => {
     const c = await mount();
     expect(c.querySelector('[data-testid="map-heat-controls"]')).toBeNull();
     for (const l of drawn) expect(l.style).toEqual(NORMAL_STYLE);
+  });
+});
+
+describe('#526 phone label (Design ruling 9)', () => {
+  it('the bale-grazing option carries both labels and a full accessible name', async () => {
+    const c = await mount();
+    const b = c.querySelector('[data-testid="map-layer-bale"]');
+    expect(b.querySelector('.farm-map-heat-btn-long').textContent).toBe('Bale-grazing top 10');
+    expect(b.querySelector('.farm-map-heat-btn-short').textContent).toBe('Top 10 bale');
+    expect(b.getAttribute('aria-label')).toBe('Bale-grazing top 10');
+  });
+
+  it('CSS shows only the short label under 420 px wide', () => {
+    const css = readFileSync('src/styles/main.css', 'utf8');
+    expect(css).toMatch(/\.farm-map-heat-btn-short\s*\{\s*display:\s*none;\s*\}/);
+    const m = css.match(/@media \(max-width: 419px\)\s*\{([^}]*\{[^}]*\}[^}]*\{[^}]*\}[^}]*)\}/);
+    expect(m, 'missing 419px media block').toBeTruthy();
+    expect(m[1]).toMatch(/\.farm-map-heat-btn-long\s*\{\s*display:\s*none;/);
+    expect(m[1]).toMatch(/\.farm-map-heat-btn-short\s*\{\s*display:\s*inline;/);
   });
 });
 

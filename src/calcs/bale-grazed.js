@@ -1,5 +1,5 @@
 /**
- * @file MAP-2 (#533) — bale-grazed days and hay per acre by paddock (V2_CALCULATION_SPEC.md §4.14).
+ * @file MAP-2 (#533) — bale-grazed days and hay per acre by paddock (V2_CALCULATION_SPEC.md §4.13).
  * A record of where and how long bales were fed, from the 100% stored feed flag
  * (`event_paddock_windows.no_pasture`). Wraps the existing helpers only: `baleGrazedDays` (the
  * `openPaddockWindowsOnDate` open rule), `f1HaySpans` / `f1MeasuredHayOnEventDay` (F1 / Al1 hay),
@@ -212,7 +212,7 @@ registerCalc({
   category: 'map',
   description: 'Bale-grazed days and hay per acre by paddock for a date window: days with an open 100% stored feed window, and the stored-feed hay fed on those days',
   formula: 'baleDays = distinct farm-local days in [start, min(end, today)] with an open no_pasture window on the paddock (open inclusive, close exclusive); each counted day is in exactly one of hayDays / hayLeftOutDays (baleDays = hayDays + hayLeftOutDays), and unknown wins: a day is a hayDay only when every flagged event on it is known (flagged-only and measured, or a known none = 0), else the whole day is left out and adds none of its hay; hayDmKg = Σ over hayDays of each contributing event\'s per-day hay (F1 / Al1 / Sp-f) × the paddock\'s effective-area share among that event\'s open flagged windows; baleDays 0 → hayDmKg 0; baleDays > 0 with no hayDay → hayDmKg and hayDmPerHa Unknown (null); hayDmPerHa = hayDmKg ÷ area_hectares (Unknown when no hayDay or no area)',
-  source: 'session_briefs/ANIMALS_FILTER_BALE_GRAZING_532_533_2026-12-01.md (Tim t1824s7244: Tr3 + Lb1); V2_CALCULATION_SPEC.md §4.14',
+  source: 'session_briefs/ANIMALS_FILTER_BALE_GRAZING_532_533_2026-12-01.md (Tim t1824s7244: Tr3 + Lb1); V2_CALCULATION_SPEC.md §4.13',
   notes: 'Wraps the existing hay helpers; no hay allocation of its own. Unknown hay, no-demand and mixed days are left out and counted in hayLeftOutDays, never 0. baleDays is always known (0 when none). Eligible = isManagementLocation. MAP-1 and computeLocationMetrics are unchanged.',
   inputs: [
     { name: 'locations', type: 'object[]', unit: 'locations' },

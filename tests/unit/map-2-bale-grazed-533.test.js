@@ -1,4 +1,4 @@
-/** @file #533 Part B — MAP-2 (CALC §4.14): bale days + hay DM/ha per location, wrapping the hay helpers. */
+/** @file #533 Part B — MAP-2 (CALC §4.13): bale days + hay DM/ha per location, wrapping the hay helpers. */
 import { describe, it, expect } from 'vitest';
 import '../../src/calcs/core.js';
 import '../../src/calcs/window-helpers.js';

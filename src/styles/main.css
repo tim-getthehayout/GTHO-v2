@@ -4358,6 +4358,12 @@ body:has(.auth-overlay) .pwa-update-banner {
   .farm-map-heat-btn-long { display: none; }
   .farm-map-heat-btn-short { display: inline; }
 }
+/* #533 Part C: four layer buttons. Never truncate or scroll sideways: a button keeps its full label width and the
+   picker wraps to a second row when they do not all fit. */
+@media (max-width: 419px) {
+  .farm-map-heat-picker { flex-wrap: wrap; row-gap: 4px; }
+  .farm-map-heat-btn { flex: 1 1 auto; min-width: max-content; }
+}
 .farm-map-heat-range { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
 .farm-map-heat-range .btn { padding: 3px 8px; font-size: 12px; white-space: nowrap; }
 .farm-map-heat-range[hidden], .farm-map-heat-legend[hidden] { display: none; }

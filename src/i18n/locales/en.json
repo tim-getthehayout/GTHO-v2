@@ -639,10 +639,12 @@
       "popupNoRank": "Rank: —",
       "popupNotEligible": "Not a pasture or mixed-use paddock",
       "rankBadge": "Bale-grazing rank {n}: {name}",
-      "baleFed": "Bale-grazed"
+      "baleFed": "Bale-grazed",
+      "baleFedShort": "Bale days"
     },
     "baleFed": {
       "popupDays": "Bale-grazed: {n} days",
+      "popupDaysOne": "Bale-grazed: 1 day",
       "popupHay": "Hay fed: {value}",
       "popupCounted": "(counted on {h} of {n} days)",
       "feedCheckNeeded": "Feed check needed",

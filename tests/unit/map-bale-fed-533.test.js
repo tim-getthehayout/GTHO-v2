@@ -12,7 +12,7 @@ import '../../src/calcs/feed-forage.js';
 import '../../src/calcs/window-helpers.js';
 import '../../src/calcs/map-heat.js';
 import '../../src/calcs/bale-grazed.js';
-import { _reset, add } from '../../src/data/store.js';
+import { _reset, add, update } from '../../src/data/store.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
 import * as OperationEntity from '../../src/entities/operation.js';
@@ -31,6 +31,7 @@ import { NORMAL_STYLE } from '../../src/features/map/heat-layer.js';
 import {
   baleFedStyle, baleFedPopupLines, baleFedLegendModel, hayFedValueText, BALE_FED_FILL, BALE_FED_STROKE,
 } from '../../src/features/map/bale-fed-layer.js';
+import { formatPerArea } from '../../src/utils/units.js';
 import { computeBaleGrazed } from '../../src/calcs/bale-grazed.js';
 import { loc, event, pw, gw, bales, check, ctxOf, closedBaleEvent, overlapCtx } from '../fixtures/bale-grazed-533.js';
 
@@ -128,7 +129,7 @@ describe('#533 C picker', () => {
     const c = await mount();
     const buttons = [...c.querySelectorAll('button[data-testid^="map-layer-"]')].map(b => b.dataset.testid);
     expect(buttons).toEqual(['map-layer-normal', 'map-layer-heat', 'map-layer-bale', 'map-layer-bale_fed']);
-    expect(c.querySelector('[data-testid="map-layer-bale_fed"]').textContent).toBe('Bale-grazed');
+    expect(c.querySelector('[data-testid="map-layer-bale_fed"] .farm-map-heat-btn-long').textContent).toBe('Bale-grazed');
     expect(c.querySelector('[data-testid="map-layer-bale"]').getAttribute('aria-label')).toBe('Bale-grazing top 10');
     expect(MAP_LAYERS).toEqual(['normal', 'heat', 'bale', 'bale_fed']);
     click(c, 'map-layer-bale_fed');
@@ -191,6 +192,37 @@ describe('#533 C style', () => {
   });
 });
 
+describe('#533 C phone label (Design 1: "Bale days", same mechanism as "Top 10 bale")', () => {
+  it('Bale-grazed carries a long and a short label and keeps its full accessible name', async () => {
+    const c = await mount();
+    const b = c.querySelector('[data-testid="map-layer-bale_fed"]');
+    expect(b.querySelector('.farm-map-heat-btn-long').textContent).toBe('Bale-grazed');
+    expect(b.querySelector('.farm-map-heat-btn-short').textContent).toBe('Bale days');
+    expect(b.getAttribute('aria-label')).toBe('Bale-grazed');
+    const top = c.querySelector('[data-testid="map-layer-bale"]');
+    expect(top.querySelector('.farm-map-heat-btn-short').textContent).toBe('Top 10 bale'); // #526 unchanged
+  });
+
+  it('CSS: the short label shows under 420 px (the same rule as Top 10 bale)', () => {
+    const css = readFileSync('src/styles/main.css', 'utf8');
+    expect(css).toMatch(/\.farm-map-heat-btn-short\s*\{\s*display:\s*none;\s*\}/);
+    const media = css.match(/@media \(max-width: 419px\)\s*\{[^}]*\.farm-map-heat-btn-long\s*\{\s*display:\s*none;\s*\}\s*\.farm-map-heat-btn-short\s*\{\s*display:\s*inline;\s*\}\s*\}/);
+    expect(media, 'the 419px block that swaps long for short').toBeTruthy();
+  });
+
+  it('CSS: at narrow width the four buttons wrap to a second row; never truncate or scroll sideways', () => {
+    const css = readFileSync('src/styles/main.css', 'utf8');
+    const blocks = [...css.matchAll(/@media \(max-width: 419px\)\s*\{([^}]*\{[^}]*\}[^}]*)\}/g)].map(m => m[1]);
+    const wrap = blocks.find(b => /\.farm-map-heat-picker\s*\{[^}]*flex-wrap:\s*wrap/.test(b));
+    expect(wrap, 'a 419px block that wraps the picker').toBeTruthy();
+    expect(wrap).toMatch(/\.farm-map-heat-btn\s*\{[^}]*min-width:\s*max-content/); // the full label always fits its button
+    const picker = css.match(/\.farm-map-heat-picker\s*\{[^}]*\}/)[0];
+    expect(picker).not.toMatch(/overflow/);
+    const btn = css.match(/\.farm-map-heat-btn\s*\{[^}]*\}/)[0];
+    expect(btn).not.toMatch(/text-overflow|overflow:\s*hidden/);
+  });
+});
+
 describe('#533 C legend', () => {
   it('two items (purple, outline) and the caption; no grey "no data" swatch', async () => {
     const c = await mount();
@@ -228,9 +260,47 @@ describe('#533 C popup', () => {
     expect(crop.popup).not.toContain('Bale-grazed');
   });
 
-  it('metric users get kg DM/ha', () => {
+  it('units follow the farm setting and show one unit only: lb DM/ac (imperial) or kg DM/ha (metric)', () => {
     expect(hayFedValueText(106.25, 'metric')).toBe('106 kg DM/ha');
-    expect(hayFedValueText(106.25, 'imperial')).toMatch(/^\d+ lb DM\/ac$/);
+    const imperial = hayFedValueText(106.25, 'imperial');
+    expect(imperial).toMatch(/^\d+ lb DM\/ac$/);
+    expect(imperial).toBe(`${formatPerArea(106.25, 'weight', { unitSystem: 'imperial', decimals: 0, unitInHeader: true })} lb DM/ac`);
+    expect(imperial).not.toMatch(/kg|ha/);
+    expect(hayFedValueText(106.25, 'metric')).not.toMatch(/lb|ac/);
+    expect(hayFedValueText(null, 'metric')).toBe('—');
+  });
+
+  it('the popup follows the operation\'s unit setting (a farm set to metric reads kg DM/ha)', async () => {
+    const c = await mount();
+    click(c, 'map-layer-bale_fed');
+    expect(text(byName('Bale pad').popup)).toMatch(/Hay fed: 0 lb DM\/ac/);
+    unmountFarmMap();
+    document.body.innerHTML = '';
+    installLeaflet();
+    update('operations', OP, { unitSystem: 'metric' }, OperationEntity.validate, OperationEntity.toSupabaseShape, 'operations');
+    const m = await mount();
+    expect(m.querySelector('[data-testid="map-layer-bale_fed"]').getAttribute('aria-pressed')).toBe('true');
+    const popup = text(byName('Bale pad').popup);
+    expect(popup).toMatch(/Hay fed: 0 kg DM\/ha/);
+    expect(popup).not.toMatch(/lb|\/ac/);
+  });
+
+  it('plural through i18n: "1 day", "N days", "0 days"', () => {
+    const row = (n) => ({ eligible: true, baleDays: n, hayDays: 0, hayLeftOutDays: 0, hayDmPerHa: null, feedCheckNeeded: false });
+    expect(baleFedPopupLines(row(1), 'metric')[0]).toBe('Bale-grazed: 1 day');
+    expect(baleFedPopupLines(row(2), 'metric')[0]).toBe('Bale-grazed: 2 days');
+    expect(baleFedPopupLines(row(10), 'metric')[0]).toBe('Bale-grazed: 10 days');
+    expect(baleFedPopupLines(row(0), 'metric')).toEqual(['Bale-grazed: 0 days']);
+    expect(enLocale.map.baleFed.popupDaysOne).toBe('Bale-grazed: 1 day');
+    expect(enLocale.map.baleFed.popupDays).toBe('Bale-grazed: {n} days');
+    expect(readFileSync('src/features/map/bale-fed-layer.js', 'utf8')).not.toMatch(/days?['"`]\s*\+|\+\s*['"`]\s*days?/); // no concatenation
+  });
+
+  it('empty range keeps the #526 message', async () => {
+    setCustomMapRange(iso(-1), iso(-10));
+    const c = await mount();
+    click(c, 'map-layer-bale_fed');
+    expect(c.querySelector('[data-testid="map-heat-message"]').textContent).toBe(enLocale.map.heat.emptyRange);
   });
 
   it('measured hay: "Hay fed: X"; no "(counted on …)" and no feed-check line', () => {

@@ -8,6 +8,8 @@ import { legendModel } from './heat-layer.js';
 import { baleFedLegendModel } from './bale-fed-layer.js';
 
 const LAYER_LABEL = { normal: 'map.heat.normal', heat: 'map.heat.pasture', bale: 'map.heat.bale', bale_fed: 'map.heat.baleFed' };
+/** Layers with a narrow-width label (CSS shows it under 420 px). */
+const SHORT_LABEL = { bale: 'map.heat.baleShort', bale_fed: 'map.heat.baleFedShort' };
 
 /**
  * @param {{ layer: string, onLayer: (layer: string) => void, onRange: (start: string, end: string) => void,
@@ -27,11 +29,12 @@ export function createHeatControls({ layer, onLayer, onRange, onReset }) {
       'data-testid': `map-layer-${key}`,
       'aria-pressed': key === layer ? 'true' : 'false',
       onClick: () => onLayer(key),
-    }, key === 'bale'
+    }, SHORT_LABEL[key]
       // Rule 9: under 420 px wide the short label shows (CSS); the full name stays the accessible name.
-      ? [el('span', { className: 'farm-map-heat-btn-long' }, [t('map.heat.bale')]), el('span', { className: 'farm-map-heat-btn-short' }, [t('map.heat.baleShort')])]
+      // #533: Bale-grazed uses the same mechanism ("Bale days" on a phone).
+      ? [el('span', { className: 'farm-map-heat-btn-long' }, [t(LAYER_LABEL[key])]), el('span', { className: 'farm-map-heat-btn-short' }, [t(SHORT_LABEL[key])])]
       : [t(LAYER_LABEL[key])]);
-    if (key === 'bale') buttons[key].setAttribute('aria-label', t('map.heat.bale'));
+    if (SHORT_LABEL[key]) buttons[key].setAttribute('aria-label', t(LAYER_LABEL[key]));
     picker.appendChild(buttons[key]);
   }
   const startInput = el('input', {

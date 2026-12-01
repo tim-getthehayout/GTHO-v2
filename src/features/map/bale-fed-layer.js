@@ -67,7 +67,8 @@ export function hayFedValueText(hayDmPerHa, unitSystem = getUnitSystem()) {
  */
 export function baleFedPopupLines(row, unitSystem = getUnitSystem()) {
   if (!row?.eligible) return [];
-  const lines = [t('map.baleFed.popupDays', { n: row.baleDays })];
+  // Repo i18n convention: `key` is the plural, `${key}One` the singular ("1 day" / "N days").
+  const lines = [t(row.baleDays === 1 ? 'map.baleFed.popupDaysOne' : 'map.baleFed.popupDays', { n: row.baleDays })];
   if (!(row.baleDays > 0)) return lines;
   let hay = t('map.baleFed.popupHay', { value: hayFedValueText(row.hayDmPerHa, unitSystem) });
   if (row.hayLeftOutDays > 0 && row.hayDays > 0) {

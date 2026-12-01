@@ -4,6 +4,7 @@ import { getAll } from '../../data/store.js';
 import { lastClosedGraze as lastClosedGrazeFrom } from './grazing-evidence.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { display } from '../../utils/units.js';
+import { escapeHtml } from '../../utils/escape-html.js';
 
 export function lastClosedGraze(locationId, sourceWindows = getAll('eventPaddockWindows')) {
   return lastClosedGrazeFrom(locationId, sourceWindows);
@@ -17,10 +18,6 @@ export function paddockFacts(loc) {
     ? `Last grazed ${closed.dateClosed}${closed.timeClosed ? ' ' + closed.timeClosed : ''}`
     : 'No closed grazing';
   return { area, grazed };
-}
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>]/g, (c) => ({ '&': '&', '<': '<', '>': '>' }[c]));
 }
 
 export function paddockPopup(loc) {

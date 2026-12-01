@@ -153,6 +153,33 @@ describe('#526 map layer picker', () => {
   });
 });
 
+describe('#529 paddock names render as text (Normal popup and name label)', () => {
+  const EVIL = '<img src=x onerror=alert(1)>';
+  const asHtml = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
+
+  it('a hostile paddock name and field code never become elements in the popup or the label', async () => {
+    add('locations', LocationEntity.create({
+      id: id('c', 40), operationId: OP, farmId: FARM, name: EVIL, fieldCode: '"><svg onload=alert(2)>', type: 'land',
+      landUse: 'pasture', areaHectares: 4, geojson: square(40),
+    }), LocationEntity.validate, LocationEntity.toSupabaseShape, 'locations');
+    const c = await mount();
+    expect(c.querySelector('[data-testid="map-layer-normal"]').getAttribute('aria-pressed')).toBe('true');
+    const layer = drawn.find(l => typeof l.popup === 'string' && l.popup.includes('&lt;img'));
+    expect(layer, 'popup for the hostile paddock').toBeTruthy();
+    expect(layer.popup).not.toContain('<img');
+    expect(layer.popup).not.toContain('<svg');
+    const popup = asHtml(layer.popup);
+    expect(popup.querySelector('img, svg')).toBeNull();
+    expect(popup.querySelector('strong').textContent).toBe(`${EVIL} ("><svg onload=alert(2)>)`);
+    const label = markers.map(m => m.opts?.icon).find(i => i?.className === 'paddock-label' && i.html.includes('&lt;img'));
+    expect(label, 'name label for the hostile paddock').toBeTruthy();
+    expect(label.html).toBe('&lt;img src=x onerror=alert(1)&gt;');
+    const labelNode = asHtml(label.html);
+    expect(labelNode.querySelector('img')).toBeNull();
+    expect(labelNode.textContent).toBe(EVIL);
+  });
+});
+
 describe('#526 phone label (Design ruling 9)', () => {
   it('the bale-grazing option carries both labels and a full accessible name', async () => {
     const c = await mount();

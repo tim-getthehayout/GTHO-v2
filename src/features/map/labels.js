@@ -1,10 +1,7 @@
 /** @file Centered paddock name on a polygon. */
 
 import { polygonCentroid } from '../../utils/geo.js';
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>]/g, (c) => ({ '&': '&', '<': '<', '>': '>' }[c]));
-}
+import { escapeHtml } from '../../utils/escape-html.js';
 
 export function addPaddockLabel(L, map, loc) {
   let lat = loc.centroidLat;

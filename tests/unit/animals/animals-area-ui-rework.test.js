@@ -100,7 +100,8 @@ describe('Sub-item A: group cards in Groups filter row', () => {
 
     // One tile per active (non-archived) group. The archived group must NOT
     // appear in the filter row.
-    const tiles = filterRow.querySelectorAll('[data-testid^="group-tile-"]');
+    // (#532: the tile checkboxes are `group-tile-check-{id}`, so leave them out of the tile count.)
+    const tiles = filterRow.querySelectorAll('[data-testid^="group-tile-"]:not([data-testid^="group-tile-check-"])');
     expect(tiles.length).toBe(2);
     expect(container.querySelector(`[data-testid="group-tile-${GA}"]`)).toBeTruthy();
     expect(container.querySelector(`[data-testid="group-tile-${GB}"]`)).toBeTruthy();
@@ -217,9 +218,9 @@ describe('Sub-item C: Culls filter pill', () => {
   it('Show-culled checkbox no longer renders', () => {
     const container = seedAnimalsScreen();
     expect(container.textContent).not.toMatch(/Show culled/);
-    // No checkbox at all in the filter wrap.
+    // No Show-culled checkbox in the filter wrap. (#532: the only checkboxes are the tile filter checkboxes.)
     const filterWrap = container.querySelector('.agc-wrap');
-    expect(filterWrap.querySelector('input[type="checkbox"]')).toBeFalsy();
+    expect(filterWrap.querySelector('input[type="checkbox"]:not(.animals-tile-check)')).toBeFalsy();
   });
 
   it('renders Culls (N) chip with the cull count when N > 0', () => {

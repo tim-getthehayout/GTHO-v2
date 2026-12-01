@@ -573,7 +573,9 @@
       "mixedUse": "Mixed Use",
       "crop": "Crop",
       "confinement": "Confinement",
-      "storage": "Storage"
+      "storage": "Storage",
+      "baleGrazed": "Bale-grazed",
+      "baleGrazedEmpty": "No bale-grazed locations in this window."
     },
     "empty": "No locations yet. Add your first location to get started.",
     "emptyFiltered": "No locations match this filter.",

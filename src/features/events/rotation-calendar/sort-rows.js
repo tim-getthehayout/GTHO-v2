@@ -19,6 +19,7 @@ export const SORT_KEYS = Object.freeze([
   'nPerAcre',
   'pPerAcre',
   'kPerAcre',
+  'baleDays', // #533: numeric, high first on the first tap, ties by name
 ]);
 
 /**

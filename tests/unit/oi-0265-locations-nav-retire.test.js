@@ -146,7 +146,7 @@ describe('OI-0265 Lg1 — List pills, legacy cards, farm pills', () => {
   it('six legacy pills; All = pasture/mixed rows then crop/confinement/storage cards by name', () => {
     const c = renderList();
     const pills = [...tid(c, 'loc-mgmt-list-filters').querySelectorAll('button')].map(b => b.textContent);
-    expect(pills).toEqual(['All', 'Pasture', 'Mixed-Use', 'Crop', 'Confinement', 'Storage']);
+    expect(pills).toEqual(['All', 'Pasture', 'Mixed-Use', 'Crop', 'Confinement', 'Storage', 'Bale-grazed']); // #533: pill after the type pills
     expect(rowIds(c).sort()).toEqual([L.past, L.mixed].sort());
     expect(cardNames(c)).toEqual(['Barn lot', 'Corn', 'Hay shed']);
     const body = tid(c, 'loc-mgmt-body');

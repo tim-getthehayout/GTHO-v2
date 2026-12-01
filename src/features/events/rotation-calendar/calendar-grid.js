@@ -96,6 +96,8 @@ let listSearchQuery = '';
 // OI-0265 Lg1: legacy six — all | pasture | mixed-use | crop | confinement | storage
 let listLandUseFilter = 'all';
 let listFarmFilter = 'all'; // OI-0265 Lg1: multi-farm only (legacy farm pills)
+/** #533 Tr3: List-only "Bale-grazed" pill (baleDays > 0 in the metric window). Session memory; not persisted. */
+let listBaleFilter = false;
 /** #402: "Farm default…" inline editor open (session memory) + one-shot saved note. */
 let farmSeasonEditorOpen = false;
 let farmSeasonSavedNote = false;
@@ -132,6 +134,8 @@ export function metricCols(unitSystem = getUnitSystem()) {
     { key: 'pKg', label: 'P', head: `P ${w}`, title: `Phosphorus deposited, elemental ${w}`, family: 'npk' },
     { key: 'kKg', label: 'K', head: `K ${w}`, title: `Potassium deposited, elemental ${w}`, family: 'npk' },
     { key: 'avgScore', label: 'Score', head: 'Score', title: 'Average pasture score', family: null },
+    // #533 Tr3: whole days with 100% stored feed in the window; 0 when none (Z1), never "—".
+    { key: 'baleDays', label: 'Bale days', head: 'Bale days', title: 'Days with 100% stored feed (bale grazing) in this window', family: null },
   ];
 }
 
@@ -448,6 +452,13 @@ function renderCalendarGridNow(container, { onViewChange } = {}) {
       () => computeLocationMetrics(loc, metricCtx)),
   }));
   metricRows = sortMetricRows(metricRows, { key: state.sortKey || 'name', dir: state.sortDir || 'asc' });
+  // #533 Tr3: List-only Bale-grazed pill, an AND with the other List filters. The legacy cards (crop,
+  // confinement, storage) have no baleDays, so they drop out too. The Period totals strip below reads its
+  // own rows and ignores this.
+  if (state.view === 'list' && listBaleFilter) {
+    metricRows = metricRows.filter(r => r.baleDays > 0);
+    legacyCardLocations = [];
+  }
   // Reorder locations to match sort
   const byId = new Map(locations.map(l => [l.id, l]));
   locations = metricRows.map(r => byId.get(r.locationId)).filter(Boolean);
@@ -683,7 +694,9 @@ function renderCalendarGridNow(container, { onViewChange } = {}) {
     body.appendChild(el('div', {
       className: 'empty',
       dataset: { testid: 'loc-mgmt-list-empty' },
-    }, ['No locations match this filter']));
+    }, [listBaleFilter && (listLandUseFilter === 'all' || listLandUseFilter === 'pasture' || listLandUseFilter === 'mixed_use')
+      ? t('location.filter.baleGrazedEmpty')
+      : 'No locations match this filter']));
   }
 
   // OI-0264 Cn1: sub-move connectors between paddock rows of one event.
@@ -1016,6 +1029,14 @@ function renderListTools({ onUpdate, operationId, farmId, farms = [] }) {
     pill('Crop', 'crop'),
     pill('Confinement', 'confinement'),
     pill(t('location.filter.storage'), 'storage'),
+    // #533 Tr3: toggle (not a type pill); on = only rows with baleDays > 0 in this window.
+    el('button', {
+      type: 'button',
+      className: `btn btn-xs ${listBaleFilter ? 'btn-green' : 'btn-outline'}`,
+      'aria-pressed': listBaleFilter ? 'true' : 'false',
+      dataset: { testid: 'loc-mgmt-list-filter-bale' },
+      onClick: () => { listBaleFilter = !listBaleFilter; onUpdate(); },
+    }, [t('location.filter.baleGrazed')]),
   ]);
 
   // OI-0265 Lg1: legacy farm pills (multi-farm only), same amber look + rule.
@@ -1358,6 +1379,11 @@ function renderReportPrefsDialog({ farmSettings, today, onUpdate, canEditFarm })
     errorEl,
     el('div', { className: 'loc-mgmt__season-row' }, [close]),
   ].filter(Boolean));
+}
+
+/** Test hook (#533): the List Bale-grazed pill is session memory. */
+export function _resetListBaleFilter() {
+  listBaleFilter = false;
 }
 
 /** Test hook: reset the #402 editor session state. */

@@ -10,12 +10,13 @@ import '../../src/calcs/capacity.js';
 import '../../src/calcs/survey-bale-ring.js';
 import '../../src/calcs/feed-run-rate.js';
 import '../../src/calcs/feed-check-plausibility.js';
+import '../../src/calcs/bale-grazed.js';
 
 describe('calculation engine', () => {
-  it('registers 45 formulas', () => {
-    // OI-0157-B1: ANI-AU / ANI-AUD / ANI-ADA bumped the count from 39 → 42; FED-6 (feed run rate) → 43; DMI-9 (implied pasture) → 44; FED-7 → 45.
+  it('registers 46 formulas', () => {
+    // OI-0157-B1: ANI-AU / ANI-AUD / ANI-ADA bumped the count from 39 → 42; FED-6 (feed run rate) → 43; DMI-9 (implied pasture) → 44; FED-7 → 45; MAP-2 (#533) → 46.
     const calcs = getAllCalcs();
-    expect(calcs.length).toBe(45);
+    expect(calcs.length).toBe(46);
   });
 
   it('has formulas in all expected categories', () => {
@@ -32,6 +33,7 @@ describe('calculation engine', () => {
     expect(categories).toContain('recovery');
     expect(categories).toContain('survey');
     expect(categories).toContain('capacity');
+    expect(categories).toContain('map');
   });
 
   // Core tier

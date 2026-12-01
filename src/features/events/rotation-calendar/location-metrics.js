@@ -36,7 +36,7 @@ import {
   localHoursInDay,
 } from '../../../calcs/partial-day-demand.js';
 import { localInstantMs, feedSnapshot } from '../../../calcs/feed-pools.js';
-import { openPaddockWindowsOnDate } from '../../../calcs/location-type.js';
+import { openPaddockWindowsOnDate, baleGrazedDays } from '../../../calcs/location-type.js';
 import {
   f1HaySpans,
   f1MeasuredHayOnEventDay,
@@ -500,6 +500,8 @@ export function computeLocationMetrics(location, ctx) {
     stripDmiPartial: false,
     dmiBasisNote: null,
     eventCount: 0,
+    // #533 (additive): days with a 100% stored feed window in the window; 0 when none (Z1), never unknown.
+    baleDays: 0,
     // OI-0278: per-area metrics are canonical per hectare; display converts.
     dmiPerHa: null,
     audsPerHa: null,
@@ -913,6 +915,7 @@ export function computeLocationMetrics(location, ctx) {
     stripDmiPartial,
     dmiBasisNote: dmiBasisNote(demandRowsUsed),
     eventCount: eventIds.size,
+    baleDays: baleGrazedDays(locPws, location.id, { windowStart, windowEnd, today }).size,
     dmiPerHa: ha != null && finalDmi != null ? finalDmi / ha : null,
     audsPerHa: ha != null ? auds / ha : null,
     nPerHa: ha != null && npkKnown ? nKg / ha : null,

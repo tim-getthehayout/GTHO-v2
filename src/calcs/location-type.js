@@ -15,6 +15,34 @@ export function openPaddockWindowsOnDate(paddockWindows = [], { eventId, date } 
   });
 }
 
+const addDaysIso = (iso, n) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * #533 MAP-2: the distinct farm-local days in [windowStart, min(windowEnd, today)] on which `locationId`
+ * has at least one open 100% stored feed (`no_pasture`) window. Same open rule as
+ * `openPaddockWindowsOnDate` (open inclusive, close exclusive; a window opened and closed the same
+ * day adds none; no `dateOpened` is never open). Two flagged windows open the same day count once.
+ * @returns {Set<string>} YYYY-MM-DD days
+ */
+export function baleGrazedDays(paddockWindows = [], locationId, { windowStart, windowEnd, today } = {}) {
+  const days = new Set();
+  if (!locationId || !windowStart || !windowEnd) return days;
+  const last = today && today < windowEnd ? today : windowEnd;
+  for (const pw of paddockWindows || []) {
+    if (pw.locationId !== locationId || !pw.noPasture || !pw.dateOpened) continue;
+    const from = pw.dateOpened > windowStart ? pw.dateOpened : windowStart;
+    // Close is exclusive: the last open day is the day before `dateClosed`.
+    const lastOpen = pw.dateClosed ? addDaysIso(pw.dateClosed, -1) : last;
+    const to = lastOpen < last ? lastOpen : last;
+    for (let d = from; d <= to; d = addDaysIso(d, 1)) days.add(d);
+  }
+  return days;
+}
+
 function locFrom(locations, locationId) {
   if (!locations) return null;
   if (typeof locations.get === 'function') return locations.get(locationId);

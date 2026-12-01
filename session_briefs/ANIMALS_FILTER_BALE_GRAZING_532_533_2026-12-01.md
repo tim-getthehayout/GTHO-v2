@@ -1,0 +1,120 @@
+# #532 Animals group filter cue and #533 Bale-grazing tracking
+
+**Status:** **LOCKED** by Tim, 2026-12-01 2:11 PM ET, on Orchestrator card **t1824s7244** (requests t1823u). Issues: https://git.sarnford.com/Homelab/GTHO-v2/issues/532 and https://git.sarnford.com/Homelab/GTHO-v2/issues/533.
+
+Tim's picks, exact wording:
+- Animals screen group filter: "Ck1+Sl1: checkbox plus a Showing line with Clear"
+- Label: "Lb1: rename to 100% stored feed (bale grazing)"
+- Tracking: "Tr3: both" (map layer + Locations column/filter)
+- #526 candidates: "Mg0: leave as locked"
+- Queue: "Both after #526, ahead of Batch 4"
+
+**Queue.** After #526, ahead of Batch 4 (#388, #487, #437, #453). Order: **#526, then #532, then #533.** Orchestrator owns #441 and updates the queue. **#533's map layer must not start until #526 has landed on `main`**; the other #533 parts have no such dependency (see §3 build order).
+
+**Docs:** #532 UX §15.0 (Group filter cue). #533 UX §19.10 (Bale days column and List filter), UX §23 (Map Bale-grazed layer), CALC §4.14 (MAP-2), Design System §1.1 (purple usage). #526 is unchanged (MAP-1, `session_briefs/MAP_HEAT_526_2026-12-01.md`). **No schema, no migration, no RLS** (D0 standing) on either issue; both are compute-on-read or UI only. CP-55/CP-56: none.
+
+**Base:** `origin/main` `70a5298`.
+
+## 1. Conventions chosen (not new product behaviour)
+
+Each is the existing convention; Tim can overrule any of them.
+
+| Detail | Choice | Source |
+|---|---|---|
+| Clear in the Showing line | Same as tapping the All tile: empties groups and Culls, runs `pruneChildFilters()`, leaves search alone | `animals/index.js` All tile handler |
+| Does Showing mention species, class, status, Missing weight? | No. Groups and Culls only; the other chips already show their active state | #532 is about the group tiles; `pruneChildFilters` only prunes children, it does not own them |
+| Checkbox accent | App green, no new colour | existing checkbox accent pattern (`no-pasture.js` uses an accent token) |
+| Bale-grazed day | Farm-local day with an open `no_pasture` paddock window; open inclusive, close exclusive | Tim's definition in the ask; `openPaddockWindowsOnDate` |
+| Never present | 0, not "—" | OI-0246 Z1 |
+| Locations column window | The Locations metric window (W1 season, farm default, remembered per device) | every other Locations metric column |
+| Map layer window | The shared map range from #526 (last 12 months, pickable) | MAP-1 / #526 W1 + pick |
+| Hay attribution | The existing F1 / Al1 / Sp-f / Mx-a allocation; flagged-only days; mixed days left out; unknown left out, never 0 | `f1-close-allocation.js` (Mt1, Mx1, OI-0258, OI-0260) |
+| Eligibility | X1: land with `land_use` pasture or `mixed_use`; unset counts as pasture | `isManagementLocation` |
+| List filter state | Session memory, AND with type, farm and search; not persisted; ignored by the Period totals strip | `calendar-grid.js` `listLandUseFilter`; #465 Ls1 |
+| Calendar toolbar | Unchanged (filters are List-only) | OI-0246 Cb / La |
+| Sort | New `baleDays` key, high first on first tap, unknown/none last both ways | `sort-rows.js` |
+| Map layer colour | Purple (`#534AB7` fill, `#3C3489` outline, 0.75 fill opacity like the other heat layers); every other paddock outline only | DS §1.1 palette; tan is stored feed and the MAP-1 top 10, green is pasture heat |
+| Picker value | New stored layer value `bale_fed`; existing `bale` (top 10) is not renamed | #526 `heat-state.js` `MAP_LAYERS` |
+
+**Nothing needs Tim.** One existing question stays open and is not decided here: whether hay on a *mixed* event day (flagged window open beside a grazing window) should be attributed to the flagged paddock. That is the `always` option from the OI-0260 event-chart work. Until Tim rules, MAP-2 leaves such days out of hay (the bale-grazed day still counts) and the popup says how many days the hay figure covers.
+
+## 2. #532: Animals group filter cue (Ck1 + Sl1)
+
+Goal: Tim finds it hard to tell which group tiles are on as filters. Add a visible checkbox on each tile and a "Showing" summary line. UI only.
+
+**Today (main `70a5298`):** `src/features/animals/index.js` `buildLiveGroupFilterCard(g)` toggles `selectedGroupIds` on tile tap and sets `cullsSelected = false`. The All tile (`animals-filter-all`) clears both. The Culls tile (`animals-chip-culls`) toggles `cullsSelected` and clears the groups when turned on. The only cue is `groups-grid-tile--selected active`. Edit / Split / Weights / Cull buttons sit inside the live-group tile in a `stopPropagation` row. `pruneChildFilters()` runs after every parent change.
+
+**Build:**
+1. **Checkbox at the start of every tile** (live groups, Culls, All): a real `<input type="checkbox">` before the name.
+   - Test ids: `group-tile-check-{groupId}`, `animals-chip-culls-check`, `animals-filter-all-check`.
+   - `checked`: group = `selectedGroupIds.has(g.id)`; Culls = `cullsSelected`; All = `!cullsSelected && selectedGroupIds.size === 0`.
+   - One toggle per tap, from either the checkbox or the tile body. Make the checkbox and the tile share one handler per tile, and avoid a double toggle from event bubbling. Tapping a ticked All leaves it ticked (call `preventDefault` on the checkbox click for All, or re-render so the state resyncs).
+   - Edit / Split / Weights / Cull buttons still do not toggle.
+   - Accessible names (i18n, `en.json`, no hard-coded strings except the existing `|| 'fallback'` pattern): `animal.groupFilterCheck` = "Filter by {name}" for groups, "Filter by Culls" for Culls, "Show all animals" for All.
+   - Focus: `renderAll()` rebuilds the tiles. After a toggle, restore focus to the checkbox with the same test id so keyboard users keep their place. Only do this when the toggle came from a keyboard or the checkbox had focus.
+   - Style: `accentColor` = the app green token, 18px like the existing `no-pasture` checkbox, placed so the tile's 3px colour stripe, name, badge and stats read as before. Keep `theme-contrast` passing.
+2. **"Showing" line** directly above the animals list (below the groups section), rendered by `renderAll()`.
+   - Test id `animals-showing-line`, `role="status"`. Absent from the DOM when no group and no Culls filter is on.
+   - Text: `Showing: {names}` with live group names in tile order joined by ", ", or `Showing: Culls`. i18n `animal.filterShowing` = "Showing:". Names are rendered as text nodes (no `innerHTML`).
+   - **Clear** button, `animals-showing-clear`, i18n `animal.filterShowingClear` = "Clear". Clear = `selectedGroupIds = new Set(); cullsSelected = false; pruneChildFilters(); renderAll();`. Search is untouched.
+   - At render time drop any id in `selectedGroupIds` that has no live (non-archived) group, so the checkboxes, the Showing line and the list always agree.
+3. Reset, the search box, and the species / class / status / Missing weight rows are unchanged.
+
+**Acceptance (#532):**
+- Every live group tile, the Culls tile (when it exists) and the All tile shows a real checkbox. Group and Culls checkboxes are ticked iff that tile is in the filter; All is ticked iff nothing is filtered.
+- Tap on the checkbox or the tile body toggles once. Culls and groups stay mutually exclusive as today. Edit / Split / Weights / Cull do not toggle.
+- The Showing line appears only with a group or Culls filter, names them in tile order, and Clear returns to All (All ticks, line disappears), leaving search alone and dropping species / class / status children only as `pruneChildFilters()` already does.
+- The checkbox has an accessible name, works with Space, and focus survives the re-render.
+- No schema, migration, RLS, calc change. CP-55/CP-56 none.
+
+**Tests (#532):** extend `tests/unit/animals/animals-multi-filters.test.js` or add `tests/unit/animals/animals-group-filter-cue-532.test.js`: checkbox present and `checked` state for all three tile kinds; one toggle on checkbox click and on tile click; button clicks do not toggle; Culls ↔ group exclusivity; Showing line absent on All, text for one group, two groups, Culls; Clear behaviour including that search and a still-valid species chip survive and an invalid child chip is pruned; archived or deleted selected group id is dropped; accessible name; focus restored. Existing tests that touch the tiles must keep passing: `animals-area-ui-rework`, `animals-multi-filters`, `animals-preg-check-filter`, `composite-card-place`, `missing-weight-indicator`, `manual-stillborn`, `theme-contrast`.
+
+## 3. #533: Bale-grazing tracking (Lb1 + Tr3)
+
+Goal: Tim uses the 100% stored feed flag to mark bale-grazing events and wants them tracked. The flag exists and is live (OI-0256, PR #138: `event_paddock_windows.no_pasture`, checkbox on Create event, Place wizard, Move wizard, Sub-move and Edit paddock window; calendar tan paint, Mt1 known Pasture 0, Mx1). Nothing lists or summarizes flagged windows today. #533 renames the label and adds a column, a filter and a map layer.
+
+**Build order.** Three parts, in this order inside the #533 PR (or a stacked second PR; Orchestrator and Build decide):
+- **Part A, Lb1 label rename.** No dependency. Can ship with #532 or alone.
+- **Part B, MAP-2 + Locations column + List filter.** No dependency on #526. Registers MAP-2 and exposes `baleDays` for the Locations window.
+- **Part C, map Bale-grazed layer.** **Depends on #526 having landed on `main`**: it adds a fourth option to the #526 picker and reuses its range, legend and heat-layer plumbing. Do not start Part C before #526 is on `main`. If #526 is not on `main` when Build reaches Part C, stop and tell Orchestrator.
+
+### Part A: label (Lb1)
+Rename to exactly **`100% stored feed (bale grazing)`** (lowercase "stored feed").
+- `src/i18n/locales/en.json` `observations.storedFeedOnly` (currently "100% Stored Feed"; the only locale file).
+- The inline fallback string in `src/features/events/no-pasture.js` `renderStoredFeedOnlyCheckbox` (`'100% Stored Feed'`), and the doc comments that name it.
+- No other UI text carries the label: the calendar legend swatch "Hay / stored feed", the past-event detail sheet and the past-block paint have none and stay.
+- **Test that asserts it:** `tests/unit/oi-0256-stored-feed-restore.test.js` line ~49, `expect(container.textContent).toMatch(/100% Stored Feed|storedFeedOnly/)`, will fail after the rename. Update it to the new label (for example `/100% stored feed \(bale grazing\)/`). No other test asserts the text.
+
+### Part B: MAP-2, Locations column and List filter
+- **Calc.** MAP-2 in `V2_CALCULATION_SPEC.md` §4.14: `baleDays`, `hayDays`, `hayLeftOutDays`, `hayDmKg`, `hayDmPerHa`, `areaHectares`, `feedCheckNeeded`. New module (suggested `src/calcs/bale-grazed.js`), `registerCalc('MAP-2', …)`, imported from `src/main.js`. It wraps the existing helpers named in §4.14 and must not reimplement hay allocation. Add a `DOCS_MAP.md` row for the new module in the same PR.
+- **Locations column "Bale days"** (UX §19.10): one more metric at the end of line 2, Calendar and List; value from `baleDays` for the Locations metric window; 0 shows "0". Add `baleDays` to `metricCols`, `SORT_KEYS` and the collapsed-tab sort note. Keep the Metrics block uniform width (Wu / #464) and the phone layout.
+- **List filter "Bale-grazed"** (UX §19.10): toggle pill `loc-mgmt-list-filter-bale` with `aria-pressed`; `baleDays > 0` in the current window; AND with the other List filters; session memory only; Period totals strip ignores it; List only. Empty result message "No bale-grazed locations in this window." for the pasture / mixed-use list.
+- Do not change `computeLocationMetrics` results. If `baleDays` is surfaced through the metric row, add it as a new additive field and leave every existing field alone (Mg0).
+
+### Part C: map Bale-grazed layer (after #526)
+Spec: UX §23.
+- Fourth option **Bale-grazed** in the #526 L1 picker, stored value `bale_fed` (`gtho_v2_map_layer`). `bale` (top 10) keeps its meaning.
+- Window = the #526 shared range. Compute MAP-2 over it for the eligible, non-archived paddocks the map draws, cached the way #526 caches MAP-1.
+- Paddocks with `baleDays > 0`: fill `#534AB7`, outline `#3C3489`, fill opacity as the #526 heat layers (0.75). Everything else outline only (`#9C9A94`, no fill). Name labels as Normal. Legend: purple "Bale-grazed in this window", outline "None in this window", caption "Where bales were fed (100% stored feed windows)".
+- Popup per UX §23: name, acres, "Bale-grazed: N days", "Hay fed: X lb DM/ac | kg DM/ha" ("—" when Unknown; "(counted on h of N days)" when partial; "Feed check needed"). Hay line omitted when `baleDays` is 0. Ineligible locations keep the Normal popup.
+- The #526 acceptance "exactly three views" stays true for #526; Part C makes it four.
+
+**Acceptance (#533):**
+- A: the checkbox on all five surfaces reads "100% stored feed (bale grazing)"; no "100% Stored Feed" text remains in `src/`; the oi-0256 test is updated.
+- B: `baleDays` is the count of distinct farm-local days in the window with an open `no_pasture` window on the paddock (open inclusive, close exclusive, days after today not counted, two flagged windows the same day count once, a window opened and closed the same day counts none); 0 when none. The Bale days column shows it in Calendar and List for the Locations metric window, sorts high first, is URL-addressable as `sortKey=baleDays`, persists per device like the other sorts. The Bale-grazed pill filters to `baleDays > 0`, ANDs with the other List filters, does not persist, does not move the Period totals strip, and the Calendar toolbar is unchanged.
+- B hay (MAP-2): `hayDmKg` sums only flagged-only days with measured hay (or known none = 0); unknown, no-demand and mixed days are left out and counted in `hayLeftOutDays`; `hayDmPerHa` is Unknown (never 0) when no day contributed or there is no area; a paddock's share of a day is its effective-area share among the open flagged windows of that event.
+- C: with #526 on `main`, the picker has Bale-grazed as a fourth option; the layer uses the shared range; purple fill only where `baleDays > 0`; popup as specified; imperial and metric both work; MAP-1, the green heat and the tan top 10 are visually and numerically unchanged.
+- No migration, no schema change, no RLS, no force-push, no `--no-verify`. CP-55/CP-56 none.
+
+**Tests (#533):**
+- Part A: update `oi-0256-stored-feed-restore.test.js`; add an assertion that `en.json` `observations.storedFeedOnly` equals the new label and that all five checkbox hosts render it.
+- Part B, `tests/unit/` for MAP-2: single flagged window; two flagged windows same day (one day); window clipped to the metric window and to today; open window (no `date_closed`) counts through today; same-day open/close counts none; never flagged = 0; confinement and crop excluded (X1), unset `land_use` counted as pasture, `mixed_use` counted; hay measured on a flagged-only day split by effective-area share across two flagged paddocks; known none = 0; unknown span left out and not 0; mixed day left out with `hayLeftOutDays`; no area → `hayDmPerHa` null; `feedCheckNeeded`; MAP-1 / `computeLocationMetrics` outputs identical before and after on a fixture that has flagged windows. Sort: `baleDays` high first, unknown last. Filter: pill on/off, AND with type and search, strip unchanged.
+- Part C: a thin render or style test (the way #526's map tests do): the fourth picker option and stored value; style function returns purple for `baleDays > 0` and outline-only otherwise; popup lines including partial hay and "—".
+
+## 4. Out of scope
+
+Changing MAP-1, the green heat or the tan top 10 (Mg0, so the "leave out `no_pasture` days" follow-up Mg1 is not done). A colour ramp by days or hay. A separate "hay per acre" Locations column. Attributing hay on mixed event days to the flagged paddock. Retro-flagging existing events. Any schema, migration or RLS change. Batch 4 work.
+
+## 5. Tip instruction
+
+**LOCKED / READY FOR BUILD.** Docs only on this tip. Do not land until Tim's land yes. Do not open a code PR from this tip; the docs PR goes to Homelab Git Bridge. Never force-push. Never use `--no-verify`. Never edit `src/`, `tests/` or `supabase/` on this branch. When #526's docs land, Design folds MAP-2 into §4.13 and renumbers the Map section; the first of the #526 docs tip and this tip to land needs the other restacked (the Purpose line, the changelog top rows and the section numbers touch the same lines).

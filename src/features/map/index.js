@@ -8,14 +8,18 @@
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { getAll, getById, getActiveFarmId, update } from '../../data/store.js';
-import { paddockPopup } from './paddock-facts.js';
+import { paddockPopup, paddockHeatPopup } from './paddock-facts.js';
 import { loadLeaflet } from './leaflet-loader.js';
 import { mapIntent, setMapIntent } from './intent.js';
 import { ringToGeojson, findLocationAtPoint, locationHasPerimeter } from '../../utils/geo.js';
 import { applyLocationGeometry } from './apply-geometry.js';
 import { openBoundaryImportPicker } from './import-sheet.js';
 import { openLocationMapPicker } from './picker.js';
-import { addPaddockLabel } from './labels.js';
+import { addPaddockLabel, addRankBadge } from './labels.js';
+import { getMapLayer, setMapLayer, currentMapRange, setCustomMapRange, resetMapRange } from './heat-state.js';
+import { computeHeatForMap, layerStyle, heatPopupLines } from './heat-layer.js';
+import { createHeatControls } from './heat-controls.js';
+import { getUnitSystem } from '../../utils/preferences.js';
 import { leaveMapView } from './map-view.js';
 import * as TodoEntity from '../../entities/todo.js';
 
@@ -83,15 +87,51 @@ export async function renderFarmMapScreen(container) {
   const locations = getAll('locations').filter((l) => !l.archived);
   const drawn = locations.filter(locationHasPerimeter);
   const locLayers = L.featureGroup();
-  for (const loc of drawn) {
-    const layer = L.geoJSON(loc.geojson, {
-      style: { color: '#2f9e44', weight: 2, fillOpacity: 0.28, fillColor: '#69db7c' },
-    });
-    layer.bindPopup(paddockPopup(loc));
-    layer.addTo(locLayers);
-    addPaddockLabel(L, map, loc);
-  }
   locLayers.addTo(map);
+  let nameMarkers = [];
+  // #526 L1: the picker is for the plain view; draw / pin modes stay Normal.
+  const heatEnabled = intent.mode === 'view';
+  let activeLayer = heatEnabled ? getMapLayer() : 'normal';
+  let heatControls = null;
+
+  /** Paint every paddock for the active layer (Normal = today's style, untouched). */
+  function paintLocations() {
+    locLayers.clearLayers();
+    for (const m of nameMarkers) m.remove();
+    nameMarkers = [];
+    const range = currentMapRange();
+    const heat = activeLayer === 'normal' ? null : computeHeatForMap(locations, range);
+    const unitSystem = getUnitSystem();
+    for (const loc of drawn) {
+      const row = heat ? heat.byLocation.get(loc.id) || null : null;
+      const layer = L.geoJSON(loc.geojson, { style: layerStyle(activeLayer, row, heat || {}) });
+      const popup = heat
+        ? paddockHeatPopup(loc, heatPopupLines(activeLayer, row, unitSystem))
+        : paddockPopup(loc);
+      layer.bindPopup(popup);
+      layer.addTo(locLayers);
+      if (heat && activeLayer === 'bale' && !heat.emptyRange && row?.rank) {
+        const badge = addRankBadge(L, map, loc, row.rank, row.rankColor,
+          t('map.heat.rankBadge', { n: row.rank, name: loc.name }), paddockHeatPopup(loc, heatPopupLines(activeLayer, row, unitSystem)));
+        if (badge) nameMarkers.push(badge);
+      } else {
+        const label = addPaddockLabel(L, map, loc);
+        if (label) nameMarkers.push(label);
+      }
+    }
+    if (heatControls) heatControls.update({ layer: activeLayer, range, heat, unitSystem });
+  }
+
+  if (heatEnabled) {
+    heatControls = createHeatControls({
+      layer: activeLayer,
+      onLayer: (next) => { activeLayer = next; setMapLayer(next); paintLocations(); },
+      onRange: (start, end) => { if (start && end) { setCustomMapRange(start, end); paintLocations(); } },
+      onReset: () => { resetMapRange(); paintLocations(); },
+    });
+    wrap.insertBefore(heatControls.root, canvas);
+  }
+  paintLocations();
   if (drawn.length) {
     try { map.fitBounds(locLayers.getBounds().pad(0.12)); } catch { /* no valid bounds (degenerate geometry): keep the default view */ }
   }

@@ -91,7 +91,7 @@ No second flag / no new SQL. Do not invent a strip-specific rule beyond per-loca
 
 ## 4. Acceptance (when built)
 
-1. Creating/editing a pasture paddock-window shows a **100% Stored Feed** checkbox wired to `no_pasture` (**Lv1**). **Label renamed 2026-12-01 (#533 Lb1, Tim t1824s7244): "100% stored feed (bale grazing)"**; see `ANIMALS_FILTER_BALE_GRAZING_532_533_2026-12-01.md` §3.
+1. Creating/editing a pasture paddock-window shows a **100% Stored Feed** checkbox wired to `no_pasture` (**Lv1**).
 2. When flagged, open/close residual prompts are both skipped (**Sk1**).
 3. Timeline paints tan / stored-feed color (**Pn1**).
 4. Metrics treat the flagged window’s pasture as known 0 / 100% stored (**Mt1**); not “—” from missing residual alone.

@@ -614,7 +614,32 @@
     "noGps": "This device can't share its location.",
     "gpsDenied": "Couldn't get your location. Check that location access is allowed.",
     "youAreIn": "You're in {name}.",
-    "youAreOutside": "You're outside all mapped paddocks."
+    "youAreOutside": "You're outside all mapped paddocks.",
+    "heat": {
+      "layerLabel": "Map view",
+      "normal": "Normal",
+      "pasture": "Pasture heat",
+      "bale": "Bale-grazing top 10",
+      "baleShort": "Top 10 bale",
+      "rangeStart": "From",
+      "rangeEnd": "To",
+      "resetRange": "Last 12 months",
+      "emptyRange": "The start date is after the end date. Pick a range that starts on or before the end.",
+      "legendUnit": "Pasture DM per acre ({unit})",
+      "legendLow": "Least",
+      "legendHigh": "Most",
+      "legendNoData": "No data",
+      "legendTop": "1 · top candidate",
+      "noneKnown": "No paddock has counted grazing days in this range.",
+      "popupValue": "Pasture DM: {value}",
+      "popupNoData": "Pasture DM: No data",
+      "popupNoAcreage": "Pasture DM: No acreage",
+      "popupDays": "Counted days: {n}",
+      "popupRank": "Rank: {rank}",
+      "popupNoRank": "Rank: —",
+      "popupNotEligible": "Not a pasture or mixed-use paddock",
+      "rankBadge": "Bale-grazing rank {n}: {name}"
+    }
   },
   "onboarding": {
     "title": "Set Up Your Operation",

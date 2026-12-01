@@ -4343,6 +4343,63 @@ body:has(.auth-overlay) .pwa-update-banner {
 .farm-map-toolbar, .farm-map-hint { margin-bottom: 8px; }
 .farm-map-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
+/* #526 L1/W1/P1: map layer picker, date range and legend. Compact on the phone: the picker is one
+   short row, the legend a single horizontal bar that scrolls sideways, so neither buries the map. */
+.farm-map-heat { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.farm-map-screen .farm-map-heat { padding-left: var(--safe-left); padding-right: var(--safe-right); }
+.farm-map-heat-picker { display: flex; gap: 0; }
+.farm-map-heat-btn { flex: 1 1 0; min-width: 0; border-radius: 0; padding: 4px 8px; font-size: 12px; white-space: nowrap; }
+.farm-map-heat-btn:first-child { border-radius: 6px 0 0 6px; }
+.farm-map-heat-btn:last-child { border-radius: 0 6px 6px 0; }
+.farm-map-heat-btn + .farm-map-heat-btn { margin-left: -1px; }
+.farm-map-heat-btn[aria-pressed="true"] { background: var(--color-green-base); border-color: var(--color-green-base); color: #fff; }
+.farm-map-heat-btn-short { display: none; }
+@media (max-width: 419px) {
+  .farm-map-heat-btn-long { display: none; }
+  .farm-map-heat-btn-short { display: inline; }
+}
+.farm-map-heat-range { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.farm-map-heat-range .btn { padding: 3px 8px; font-size: 12px; white-space: nowrap; }
+.farm-map-heat-range[hidden], .farm-map-heat-legend[hidden] { display: none; }
+.farm-map-heat-label { display: inline-flex; align-items: center; gap: 4px; }
+.farm-map-heat-date { font-size: 12px; padding: 2px 4px; min-width: 0; max-width: 132px; }
+.farm-map-heat-message { font-size: 12px; color: var(--text2, inherit); }
+.farm-map-heat-message:empty { display: none; }
+.farm-map-heat-legend { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; overflow-x: auto; font-size: 11px; white-space: nowrap; -webkit-overflow-scrolling: touch; }
+.farm-map-heat-unit { font-weight: 600; }
+.farm-map-heat-swatch { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; }
+.farm-map-heat-chip { display: inline-block; width: 18px; height: 12px; border-radius: 2px; border: 1px solid rgba(0, 0, 0, 0.25); }
+.farm-map-heat-chip-nodata { background: #EEEDE9; border-color: #9C9A94; }
+.leaflet-marker-icon.paddock-rank { background: transparent; border: none; }
+.paddock-rank-badge { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55); color: #1f1a10; font-weight: 700; font-size: 13px; line-height: 1; cursor: pointer; }
+/* The canvas height is a fixed calc; the heat chrome takes a little more room on desktop. */
+/* Phone: the From / To words drop out (the inputs keep their aria-labels) so the range is one row. */
+@media (max-width: 599px) {
+  .farm-map-heat { gap: 4px; margin-bottom: 4px; }
+  .farm-map-heat-range { flex-wrap: nowrap; gap: 4px; }
+  .farm-map-heat-label-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .farm-map-heat-label { flex: 1 1 0; min-width: 0; }
+  .farm-map-heat-date { width: 100%; max-width: none; min-width: 0; box-sizing: border-box; }
+}
+@media (min-width: 900px) {
+  .farm-map-screen:has(.farm-map-heat) .farm-map-canvas { height: calc(100vh - 330px); height: calc(100dvh - 330px); }
+}
+/* Phone landscape: the Map chrome is one grid row; the heat bar gets its own thin row above the canvas. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .app-content:has(.loc-mgmt-map .farm-map-heat) .calendar-container { grid-template-rows: auto auto 1fr; }
+  .app-content:has(.loc-mgmt-map) .farm-map-heat {
+    grid-column: 1 / -1; grid-row: 2; flex-direction: row; flex-wrap: nowrap; align-items: center;
+    gap: 8px; margin-bottom: 2px; padding-left: 0; padding-right: 0; min-width: 0; overflow-x: auto;
+  }
+  .app-content:has(.loc-mgmt-map) .farm-map-heat-picker { flex: 0 0 280px; }
+  .app-content:has(.loc-mgmt-map) .farm-map-heat-range { flex-wrap: nowrap; flex: 0 0 auto; }
+  .app-content:has(.loc-mgmt-map) .farm-map-heat-label-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .app-content:has(.loc-mgmt-map) .farm-map-heat-date { width: 112px; }
+  .app-content:has(.loc-mgmt-map) .farm-map-heat-legend { flex: 1 1 auto; min-width: 0; }
+  .app-content:has(.loc-mgmt-map) .farm-map-heat-message { flex: 0 0 auto; }
+  .app-content:has(.loc-mgmt-map .farm-map-heat) .farm-map-canvas { grid-row: 3; }
+}
+
 /* #456: full-screen sheet. Actions live in the top toolbar, so the overlay
    itself carries safe-top / safe-bottom (and left/right) rather than padding
    .farm-map-actions, which would gap the header buttons. */

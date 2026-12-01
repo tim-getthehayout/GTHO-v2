@@ -1,7 +1,7 @@
 /**
  * #377 slice 2a — $ beside DM (D5, FED-9), fed beside eaten (Bu3, FED-10) and
  * the pace badge (O, FED-11) on the Feed screen's stored-feed plan card.
- * Read-only, compute-on-read; the release gate stays at 52.
+ * Read-only, compute-on-read; the release gate is the real ceiling (55 after the 055 release).
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -120,9 +120,9 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('#377 slice 2a release gate', () => {
-  it('stays at 52 with only 055 held, and registers FED-9 / FED-10 / FED-11', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(52);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([55]);
+  it('runs at the released ceiling 55 with nothing held, and registers FED-9 / FED-10 / FED-11', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(55);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     for (const name of ['FED-9', 'FED-10', 'FED-11']) expect(getCalcByName(name)?.category).toBe('feed');
   });
 });

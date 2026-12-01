@@ -5,10 +5,11 @@
  * return-to-cycle days), schema 49 (farm_settings season default
  * month-days, #402), schema 50 (farm_settings
  * include_archived_locations_in_metrics, OI-0251), schema 51 (#449 dairy
- * milk) and schema 52 (#436 / OI-0281 stored feed plan) are released after
- * verified apply.
+ * milk), schema 52 (#436 / OI-0281 stored feed plan) and schema 55 (#516
+ * amount_source; #377 slice 3 plan locks and batches.include_in_budget) are
+ * released after verified apply.
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 52;
+export const RELEASED_SCHEMA_VERSION = 55;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -20,13 +21,16 @@ export const STORED_FEED_PLAN_SCHEMA_VERSION = 52;
 // #436 / OI-0281 stored-feed plan (052): stored_feed_plans + stored_feed_plan_rows.
 // Released after verified apply of 052. This release PR raises the ceiling;
 // open it only after that apply. STAGED_COLUMNS[52] / STAGED_TABLES[52] stay as proofs.
-// #516 Rc1 (055): stored_feed_plan_rows.amount_source. File only; held until Tim's
-// verified apply, then a release PR raises the ceiling to 55 and clears this set.
+// #516 Rc1 (055): stored_feed_plan_rows.amount_source. Released after the verified
+// apply of 055 on v2 prod (2026-12-01 6:20 AM ET, ledger 20261201112053
+// stored_feed_plan_amount_source; Tim card t1805s7160). This release PR raises the
+// ceiling to 55 and clears the held set.
 // #377 slice 3 (plan locks stored_feed_plan_locks, batches.include_in_budget) is
-// appended to the same 055 file, so it is released and held by the same apply.
+// appended to the same 055 file, so it is released by the same apply.
+// STAGED_COLUMNS[55] / STAGED_TABLES[55] stay as proofs.
 export const STORED_FEED_AMOUNT_SOURCE_SCHEMA_VERSION = 55;
 export const STORED_FEED_LOCK_SCHEMA_VERSION = 55;
-export const HELD_SCHEMA_VERSIONS = [55];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.

@@ -1,6 +1,6 @@
 /**
- * #436 / OI-0281 expected stored-feed plan — real released ceiling 52
- * (052 applied and released). Held-ceiling behaviour lives in
+ * #436 / OI-0281 expected stored-feed plan — real released ceiling 55
+ * (052 and 055 applied and released). Held-ceiling behaviour lives in
  * stored-feed-plan-held-436.test.js.
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
@@ -211,10 +211,10 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); });
 
-describe('#436 held-release bookkeeping at the real released ceiling 52', () => {
+describe('#436 held-release bookkeeping at the real released ceiling 55', () => {
   it('treats 052 as released and keeps the backup 51→52 step', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(52);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([55]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(55);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(isStoredFeedPlanReleased()).toBe(true);
     expect(isTableReleased('stored_feed_plans')).toBe(true);
     expect(isTableReleased('stored_feed_plan_rows')).toBe(true);

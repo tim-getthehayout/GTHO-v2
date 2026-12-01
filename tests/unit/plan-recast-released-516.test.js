@@ -1,22 +1,10 @@
 /**
- * #516 Rc1 at a MOCKED ceiling 55 (the state after the verified apply of 055 and
+ * #516 Rc1 at the REAL ceiling 55 (after the verified apply of 055 and
  * the release PR): amount_source is read, written and exported; the Edit plan
  * sheet shows the edited/kept distinction and the "Replace my edits too" box.
- * The real ceiling (52, 055 held) is in plan-recast-516.test.js.
+ * The held state (mocked ceiling 52) is in plan-recast-516.test.js.
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-vi.mock('../../src/data/schema-release.js', async original => {
-  const actual = await original();
-  const RELEASED_SCHEMA_VERSION = 55;
-  return {
-    ...actual,
-    RELEASED_SCHEMA_VERSION,
-    HELD_SCHEMA_VERSIONS: [],
-    isStoredFeedPlanReleased: (ceiling = RELEASED_SCHEMA_VERSION) => ceiling >= actual.STORED_FEED_PLAN_SCHEMA_VERSION,
-    isAmountSourceReleased: (ceiling = RELEASED_SCHEMA_VERSION) => ceiling >= actual.STORED_FEED_AMOUNT_SOURCE_SCHEMA_VERSION,
-    isTableReleased: (table, ceiling = RELEASED_SCHEMA_VERSION) => actual.isTableReleased(table, ceiling),
-  };
-});
 import { _reset, getAll, setSyncAdapter } from '../../src/data/store.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import en from '../../src/i18n/locales/en.json';

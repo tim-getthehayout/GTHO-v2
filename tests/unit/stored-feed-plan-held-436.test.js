@@ -1,6 +1,6 @@
 /**
  * #436 / OI-0281 at a mocked ceiling 51 (052 held; the pre-release state and
- * any client still below 52). Released at the real ceiling 52 — see
+ * any client still below 52). Released at the real ceiling (52, now 55 after the 055 release) — see
  * stored-feed-plan-436.test.js. Nothing is written, pulled, exported or
  * restored for the new tables, and the Feed card / Home tile stay hidden.
  */

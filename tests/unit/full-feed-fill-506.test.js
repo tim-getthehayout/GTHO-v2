@@ -2,7 +2,7 @@
  * #506 — "Fill from full feed" (FF1) and the grazing gap in decimal days (GT1).
  * Calcs FED-15 (full-feed proposal), FED-16 (line preview and grazing gap),
  * FED-17 (main included batch units). Compute-on-read; no migration; the
- * release gate stays at 52.
+ * release gate is the real ceiling (55 after the 055 release).
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -96,9 +96,9 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('#506 release gate', () => {
-  it('stays at 52 with only 055 held', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(52);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([55]);
+  it('runs at the released ceiling 55 with nothing held', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(55);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
   });
 });
 

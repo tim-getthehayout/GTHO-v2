@@ -1,24 +1,10 @@
 /**
- * #377 slice 3 (Le1 + Os1 + Bf1) at a MOCKED ceiling 55 (the state after the verified apply of 055
- * and the release PR): lock and re-lock, the read-only plan, starting on-hand with "Count your hay",
+ * #377 slice 3 (Le1 + Os1 + Bf1) at the REAL ceiling 55 (after the verified apply of 055 and the
+ * release PR): lock and re-lock, the read-only plan, starting on-hand with "Count your hay",
  * the Recast lock rule, the variance on the card and in Reports, the batch budget flag and the
- * CP-55/CP-56 round trip. The real ceiling (52, 055 held) is in plan-lock-377s3-held.test.js.
+ * CP-55/CP-56 round trip. The held state (mocked ceiling 52) is in plan-lock-377s3-held.test.js.
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-vi.mock('../../src/data/schema-release.js', async original => {
-  const actual = await original();
-  const RELEASED_SCHEMA_VERSION = 55;
-  return {
-    ...actual,
-    RELEASED_SCHEMA_VERSION,
-    HELD_SCHEMA_VERSIONS: [],
-    isStoredFeedPlanReleased: (ceiling = RELEASED_SCHEMA_VERSION) => ceiling >= actual.STORED_FEED_PLAN_SCHEMA_VERSION,
-    isAmountSourceReleased: (ceiling = RELEASED_SCHEMA_VERSION) => ceiling >= actual.STORED_FEED_AMOUNT_SOURCE_SCHEMA_VERSION,
-    isPlanLockReleased: (ceiling = RELEASED_SCHEMA_VERSION) => ceiling >= actual.STORED_FEED_LOCK_SCHEMA_VERSION,
-    isBatchBudgetFlagReleased: (ceiling = RELEASED_SCHEMA_VERSION) => ceiling >= actual.STORED_FEED_LOCK_SCHEMA_VERSION,
-    isTableReleased: (table, ceiling = RELEASED_SCHEMA_VERSION) => actual.isTableReleased(table, ceiling),
-  };
-});
 const db = vi.hoisted(() => ({ rows: {}, calls: [], proofs: [], missingTables: [] }));
 vi.mock('../../src/data/supabase-client.js', async () => {
   const { makeBackupClient } = await import('./historical-backup-double.js');
@@ -94,7 +80,7 @@ beforeEach(() => {
 afterEach(() => { setSyncAdapter(null); vi.restoreAllMocks(); });
 
 describe('released 55: the wire and the flags', () => {
-  it('runs at the mocked ceiling 55 with the lock table and the batch flag released', () => {
+  it('runs at the real ceiling 55 with the lock table and the batch flag released', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(55);
     expect(CURRENT_SCHEMA_VERSION).toBe(55);
     expect(isPlanLockReleased()).toBe(true);

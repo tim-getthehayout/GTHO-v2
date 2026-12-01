@@ -1,11 +1,25 @@
 /**
- * #516 Rc1 at the REAL released ceiling 52: migration 055 (amount_source) is
- * written but held, so the column is never sent or exported and the app
+ * #516 Rc1 at a MOCKED ceiling 52 (055 held; the pre-release state, and any client
+ * still below 55): the column is never sent or exported and the app
  * degrades safely (every line is 'herd', the edited/kept distinction is hidden).
  * Calcs FED-15 (amount fill) and FED-18 (herd need, Recast) are pure and tested
- * here. The released behaviour (mocked ceiling 55) is in plan-recast-released-516.test.js.
+ * here. The released behaviour (real ceiling 55) is in plan-recast-released-516.test.js.
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../../src/data/schema-release.js', async original => {
+  const actual = await original();
+  const RELEASED_SCHEMA_VERSION = 52;
+  return {
+    ...actual,
+    RELEASED_SCHEMA_VERSION,
+    HELD_SCHEMA_VERSIONS: [55],
+    isStoredFeedPlanReleased: (ceiling = RELEASED_SCHEMA_VERSION) => actual.isStoredFeedPlanReleased(ceiling),
+    isAmountSourceReleased: (ceiling = RELEASED_SCHEMA_VERSION) => actual.isAmountSourceReleased(ceiling),
+    isPlanLockReleased: (ceiling = RELEASED_SCHEMA_VERSION) => actual.isPlanLockReleased(ceiling),
+    isBatchBudgetFlagReleased: (ceiling = RELEASED_SCHEMA_VERSION) => actual.isBatchBudgetFlagReleased(ceiling),
+    isTableReleased: (table, ceiling = RELEASED_SCHEMA_VERSION) => actual.isTableReleased(table, ceiling),
+  };
+});
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { _reset, getAll, setSyncAdapter } from '../../src/data/store.js';

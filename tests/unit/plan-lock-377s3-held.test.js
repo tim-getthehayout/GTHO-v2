@@ -1,9 +1,23 @@
 /**
- * #377 slice 3 (Le1 + Os1 + Bf1) at the REAL released ceiling 52: migration 055's slice 3 half is
- * written and held. Nothing about locks or the batch flag shows, syncs, exports or counts yet.
- * The 55 behaviour is in plan-lock-377s3-released.test.js.
+ * #377 slice 3 (Le1 + Os1 + Bf1) at a MOCKED ceiling 52 (055 held): the pre-release state, and any
+ * client still below 55. Nothing about locks or the batch flag shows, syncs, exports or counts.
+ * Released at the real ceiling 55 (after the verified 055 apply) in plan-lock-377s3-released.test.js.
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../../src/data/schema-release.js', async original => {
+  const actual = await original();
+  const RELEASED_SCHEMA_VERSION = 52;
+  return {
+    ...actual,
+    RELEASED_SCHEMA_VERSION,
+    HELD_SCHEMA_VERSIONS: [55],
+    isStoredFeedPlanReleased: (ceiling = RELEASED_SCHEMA_VERSION) => actual.isStoredFeedPlanReleased(ceiling),
+    isAmountSourceReleased: (ceiling = RELEASED_SCHEMA_VERSION) => actual.isAmountSourceReleased(ceiling),
+    isPlanLockReleased: (ceiling = RELEASED_SCHEMA_VERSION) => actual.isPlanLockReleased(ceiling),
+    isBatchBudgetFlagReleased: (ceiling = RELEASED_SCHEMA_VERSION) => actual.isBatchBudgetFlagReleased(ceiling),
+    isTableReleased: (table, ceiling = RELEASED_SCHEMA_VERSION) => actual.isTableReleased(table, ceiling),
+  };
+});
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { _reset, getAll, mergeRemote, setSyncAdapter } from '../../src/data/store.js';

@@ -1,6 +1,6 @@
 /**
  * #507 — Feed Budget as its own desktop menu item (LOCKED MN1, t1767s6975).
- * No migration, no calc change; the release gate stays at 52. Nav, route,
+ * No migration, no calc change; the release gate is the real ceiling (55 after the 055 release). Nav, route,
  * desktop Feed summary, and the phone card with an Open Feed Budget link.
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
@@ -123,9 +123,9 @@ afterEach(() => {
 });
 
 describe('#507 release gate', () => {
-  it('stays at 52 with only 055 held', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(52);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([55]);
+  it('runs at the released ceiling 55 with nothing held', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(55);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
   });
 });
 

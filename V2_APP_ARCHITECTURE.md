@@ -76,6 +76,7 @@ src/
     local-storage.js      — localStorage read/write (store.js only consumer)
     sync-adapter.js       — SyncAdapter interface definition
     custom-sync.js        — Supabase sync implementation (queue, retry, dead letter)
+    cache-scope.js        — #478 sign-out wipe + (user, operation) cache-scope guard
     supabase-client.js    — Supabase client init
   entities/
     # Each file is the single source of truth for one table:
@@ -450,6 +451,8 @@ As built in PR #82, `d22e004` (2026-11-18); code verified by `git show`, not a c
 
 Briefs: `session_briefs/SYNC_DURABILITY_2026-11-18.md` §4; `SYNC_SERVER_GUARDS_2026-11-18.md` E.4 and final Design gates.
 
+**Sign-out wipe and cache-scope guard (#478, `c2c1244`).** Before `supabase.auth.signOut()`, `logout()` calls `clearLocalUserData()` (`src/data/cache-scope.js`): it wipes the in-memory store, `gtho_v2_*` keys, the sync queue / dead letters / unacked / resync-skipped marks, drafts and the listed session keys, invalidates in-flight pulls, and disposes the current `CustomSync` (`dispose()` so `flush` / `scheduleFlush` become no-ops). Supabase `sb-*` auth keys are never touched. `enforceCacheScope(userId, activeOperationId)` runs before the store hydrates (`showApp`) and before a `SIGNED_IN` / `TOKEN_REFRESHED` flush, so one account's (or one operation's) cached farm data and queued writes never show or flush under another. The stamp is `localStorage` key `gtho_v2_cache_scope` (`{ userId, operationId }`). `noteHydratedOperation` fills in the operation id once it is known. After an account switch, `paintApp` uses `flushThenPull()` so listeners talk to the current adapter, not the retired one. `invalidateRemotePulls` bumps a pull generation so superseded results are never merged. Key lists and the pre-#478 upgrade path are in V2_INFRASTRUCTURE.md §5.2.
+
 **Origin:** OI-0054 — discovered during Tier 3 testing. The sync adapter used `.upsert()` for all writes. During onboarding, every table's INSERT was rejected because Supabase evaluated both INSERT and UPDATE policies, and the UPDATE policy's `operation_members` check failed (the member row didn't exist yet). 24 records dead-lettered on every onboarding attempt.
 
 ### 5.3 Future PowerSync Swap
@@ -643,6 +646,7 @@ One canonical name per concept. Grep must work. No aliases.
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-01 | GTHO Design — monthly docs drift pass (milk / auth / CI) | §3 file structure: `cache-scope.js`. §5.2: sign-out local-data wipe, (user, operation) cache-scope guard, adapter `dispose()`, pull-generation invalidation, and `flushThenPull` after an account switch (#478, `c2c1244`). |
 | 2026-11-18 | GTHO Design — OI-0230 PR 1 as-built; OI-0232/0233/PR C locks (docs only) | §4.2 and §5.2/§5.4: OI-0230 PR 1 flipped to as-built PR #82 `d22e004` (queue-first, one session check per flush, signed-out wait/resume, 0-row update dead letters, Resync replan at Send, Cancel on navigation, already-on-server count, K1); PR C / OI-0233 order and Q4 restore lock (Tim ~3:56 PM ET via Orchestrator). |
 | 2026-11-18 | GTHO Design — OI-0230 / OI-0231 sync chapters | §4.2 durable writes (`866ada7`) and the unawaited, in-memory online push; §4.6 indicator reads `getSyncHealth()`; §5.1 real adapter signature plus `CustomSync` extras; §5.2 rewritten to the code on `b4cb9335` (queue, retries, OI-0184 dead letters, #78 per-row ordering, LWW on pull only, 0-row updates, pull errors, Resync history) with OI-0230 PR 1 marked intended; §5.4 14-scenario plan replaced by the tests that exist. |
 | 2026-11-18 | GTHO Design — OI-0230 follow-up (docs only) | §5.2: PR 1 (in review, `43003de4`) device keys `_sync_unacked` and `_resync_skipped`, the legacy-letter can't-compare rule and the other review blockers, `.lt()` deferred to the server guard, "don't press Resync until PR 1 lands". The "(intended)" labels stay until merge; Design flips them. |

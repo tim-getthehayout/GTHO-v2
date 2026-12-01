@@ -16,13 +16,13 @@ Abbreviations: **ARCH** = `V2_APP_ARCHITECTURE.md`, **INFRA** = `V2_INFRASTRUCTU
 | `src/data/push-all.js` ("Resync to server") | ARCH §5.2 "Resync to server"; UX §20.3, §20.5; DS §4.7 | `SYNC_DURABILITY_2026-11-18.md` §4 D |
 | `src/data/pull-remote.js`, `sync-registry.js` | ARCH §4.6, §5.2 (pull errors); INFRA §9 | `SYNC_DURABILITY_2026-11-18.md` §4 (slice C) |
 | `src/data/log-flush.js`, `src/utils/logger.js` | INFRA §3.1–§3.5 | — |
-| `src/data/supabase-client.js`, `src/features/auth/` | INFRA §5.1a, §5.2, §7.2 | `SESSION_BRIEF_2026-11-07_custom-domain-login-diagnosis.md` |
+| `src/data/supabase-client.js`, `src/features/auth/` | INFRA §5.1a, §5.2, §7.2; ARCH §5.2 (sign-out wipe) | `SESSION_BRIEF_2026-11-07_custom-domain-login-diagnosis.md` |
 | `src/data/backup-export.js`, `backup-import.js`, `backup-migrations.js`, `unit-backup.js`, `unit-restore-payload.js` | ARCH §5.5; MIG §5 (§5.2–§5.14); AGENTS.md "Export/Import Spec Sync Rule" | — |
 | `src/data/v1-migration.js` | MIG §1, §2; UX §20.3 (Migrate from v1) | — |
 | `src/data/schema-columns.js`, `schema-release.js` | MIG §5.11, §5.11a; SCHEMA (released ceiling notes) | `HAY_FEEDING_BACKFILL_BUILD_LOCK_2026-11-17.md` |
 | `src/data/unit-references.js`, `src/utils/unit-standards.js`, `src/utils/units.js`, `src/utils/feed-units.js` | INFRA §1; CALC §4.10 (UNT-1, UNT-2); MIG §5.7b | `FEED_UNIT_CLEANUP_PROPOSAL_2026-11-16.md`, `HOME_DMI_AND_UNITS_2026-11-23.md` (OI-0278 **LOCKED** Ua+Na+Pa+Fa+Da units everywhere: shared `formatMeasure`/`formatPerArea`/`unitSuffix` in `units.js`; t1357s5308) |
 | `src/data/current-placement.js` | ARCH §4.6 | — |
-| `src/data/cache-scope.js` (OI #478 (user, operation) cache-scope guard; wipe on sign-out) | ARCH §5.2; INFRA §5.2 (**drift: not yet documented**) | — |
+| `src/data/cache-scope.js` (OI #478 (user, operation) cache-scope guard; wipe on sign-out) | ARCH §5.2; INFRA §5.2 | — |
 | `src/data/supabase-pagination.js` | ARCH §5.2 (pull paging) | — |
 | `src/data/one-time-fixes.js` | the OI named in each fix | — |
 | `src/entities/*.js` | ARCH §3.1 (entity contract); SCHEMA (the entity's domain); MIG §5.3 (backup tables) | — |
@@ -65,10 +65,10 @@ Abbreviations: **ARCH** = `V2_APP_ARCHITECTURE.md`, **INFRA** = `V2_INFRASTRUCTU
 | `todos/` | UX §17.8–§17.11 | — |
 | `reports/` | ARCH §7.1; DS §4.6; CALC §2 (reference console) | `HOME_DMI_AND_UNITS_2026-11-23.md` (OI-0278 S4 NPK “kg” literal; OI-0279 per-class DMI % + BCS `classId` fix) |
 | `field-mode/` | UX §16; DS §7.2, §7.3 | — |
-| `milk/` (dairy milk page, `milk-calcs.js`, `visibility.js`), `settings/dairy-settings.js`, `entities/milk-pickup.js`, `entities/calf-milk-feeding.js` | UX (**drift: no Milk section; UX:139 still says post-launch**); DS §4 (**no Milk screen entry**); SCHEMA (**no milk_pickups / calf_milk_feedings**); MIG §5 / list 23a-23b | `DAIRY_MILK_2026-11-24.md` (#449) |
+| `milk/` (dairy milk page, `milk-calcs.js`, `visibility.js`), `settings/dairy-settings.js`, `entities/milk-pickup.js`, `entities/calf-milk-feeding.js` | UX §22 (also §1.7 note, §15.2, §16.4, §16.11, §20.1); DS §4.9, §4.1 (nav); SCHEMA Domain 12, §1.3, §3.3; MIG §5 / list 23a-23b | `DAIRY_MILK_2026-11-24.md` (#449) |
 | `settings/` | UX §20; DS §4.7; ARCH §5.5 | `SYNC_DURABILITY_2026-11-18.md` §4 D (Resync), `FARM_SETTINGS_SEASON_DEFAULT_2026-11-22.md` (OI-0247 **SPEC LOCKED / READY FOR BUILD** Farm Settings season-default month/day; t841s3483 Db) |
 | `onboarding/` | INFRA §5.1a; ARCH §5.2 (insert vs upsert, OI-0054) | — |
-| `auth/` | INFRA §5.2 | `SESSION_BRIEF_2026-11-07_custom-domain-login-diagnosis.md` |
+| `auth/` | INFRA §5.2; ARCH §5.2 (sign-out wipe) | `SESSION_BRIEF_2026-11-07_custom-domain-login-diagnosis.md` |
 | `feedback/` | INFRA §4; UX §21 | — |
 | `assistant/` (client, server, entities, entry review) | INFRA §8; ARCH §4.2 (durable writes) | `SESSION_BRIEF_2026-11-08_oi-0195-voice-ai-foundation.md`, `SESSION_BRIEF_2026-11-10_oi-0211-voice-start.md`, `LOCATIONS_FOLLOWUP_PASS_2026-11-23.md` (OI-0270 `OFFLINE_TEXT` copy **READY**), `HOME_DMI_AND_UNITS_2026-11-23.md` (OI-0278 S4 read payload `unitSystem` + formatted values) |
 | `dev-mode/` | INFRA §3.6 (dev log viewer) | `SESSION_BRIEF_2026-05-01_oi0138-dev-mode-event-audit.md` |

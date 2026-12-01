@@ -443,7 +443,9 @@ A reusable observation card rendered on every surface that captures or edits per
 
 **Desktop:** Farm title + sync indicator + build version + Field mode toggle in header. Farm Overview section: 5-column stats row (Pasture DMI, Feed Cost, Pasture %, NPK/Acre, NPK Value). View toggle: Groups | Locations. 2-column group card grid. Each group card: name, head count, avg weight, location → expanded body with paddock location bar (green "grazing" badge, day count, feeding count, dollar amount, AU, AUDS, DMI, sub-move info, DMI target, pasture vs feed percentage bar, NPK deposited) → action buttons (Move, Split, Weights, Edit). FAB (+) bottom-right.
 
-**Mobile:** Same content, but single-column. Group cards collapsed by default with chevron. Stats in 2-column grid (4 items, wrapping). Bottom nav: Home, Animals, Rotation Calendar, Fields, Feed, (plus Feedback, Reports, Settings via more). The Rotation Calendar item routes to `#/events` — the route id is preserved; only the visible label changed.
+**Mobile:** Same content, but single-column. Group cards collapsed by default with chevron. Stats in 2-column grid (4 items, wrapping). Bottom nav (as built, `renderBottomNav` in `src/ui/header.js`): Home, Animals, Todos, Locations & Rotation (`#/events`, `bnav-events`), Feed, Settings. There is no overflow "more" menu and no Fields tab. Milk, Map, Feed Budget, Reports and Feedback are not in the bottom nav.
+
+**Desktop sidebar** (as built): Dashboard, Animals, Locations & Rotation, Map, Feed, Feed Budget, **Milk** (shown only when dairy is visible; `#/milk`, `nav-milk`), Tasks, Reports, Settings, Feedback.
 
 ### 4.2 Animals Screen
 
@@ -514,6 +516,20 @@ v1 (live-app audit) had a Sync Queue card of diagnostic buttons (Refresh, Flush 
 ### 4.8 Sheet Overlay (Edit Event)
 
 Slide-up panel with drag handle. Status badge (active/closed) top-right. Sections: PADDOCKS section with paddock cards (name, primary label, type badge, acreage, status dot, "Close paddock" button). Form fields in 2-column grid: Date in/out (date pickers), Head count (from groups, disabled), Avg weight (from groups, disabled), Pre-graze/Post-graze height (text inputs with "opt" label), Pre-graze/Post-graze cover % (slider + percentage display), Checkbox ("100% stored feed — no pasture available"), Feed Entries section ("+ Add feed" button), Notes.
+
+### 4.9 Milk Screen (#449)
+
+**Route:** `#/milk`. **Nav:** desktop sidebar item "Milk" after Feed Budget, hidden unless dairy is visible (`milkNavItem` / `updateMilkNavItem`). Not in the mobile bottom nav; phone entry is the field-mode tiles "Record Milk Pickup" and "Feed Calves" (UX §22.6). Full flow: V2_UX_FLOWS.md §22.
+
+**Page (`src/features/milk/index.js`, `.milk-screen`).** Heading "Milk". Toolbar (`.milk-toolbar`): + Pickup, + Feed calves, Pickups / Calves / All view chips, date range, grazing-offset stepper (`.milk-offset`). Group filter chips (`.milk-groups`): selected = `btn-green`, unselected = `btn-outline`; flagged groups append " (milking)". Rows in `.milk-list`.
+
+**Row (`.milk-row`).** CSS grid with areas `when` / `what` / `grazing`. Variants: `--pickup`, `--calves`, `--total`, `--est` (dashed left border on spread-daily estimated day totals), `--child` (nested under a total; no paddock cell), `--clickable` (hover `--bg3`, focus-visible 2px `--green` outline). When-column is 0.85rem / 600 / `--text2`.
+
+**Paddock cell (`.milk-paddock`).** Header "Grazed {date}". One entry per distinct paddock set (`.milk-paddock__group`): group names, then wrap chips (`.milk-paddock__block`). After six chips, a "+N more" / "Show less" button (`.milk-paddock__more`) that does not open the row's edit sheet.
+
+**Sheets.** Shared milk sheet (`#milk-sheet-wrap`, z-index 215) for Record / Edit Milk Pickup and Feed Calves / Edit calf feeding. Standard sheet chrome; live calf-weight preview as a `.form-hint`. Hard-delete confirm on existing records.
+
+**Off-state.** When dairy is hidden the route still renders: "Milk tracking is off for this farm. Turn on Dairy features in Settings."
 
 ---
 
@@ -672,6 +688,7 @@ Used by BCS Recording Sheet (§14.3). Row of numbered chips.
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-01 | GTHO Design — monthly docs drift pass (milk / auth / CI) | New §4.9 Milk Screen (page, rows, paddock chips, sheets, off-state). §4.1 bottom-nav list corrected to as-built (Home, Animals, Todos, Locations & Rotation, Feed, Settings) and desktop sidebar list added, including the Milk item. |
 | 2026-11-18 | GTHO Design — OI-0230 PR 1 as-built; OI-0232/0233/PR C locks (docs only) | §3.14 signed-out state and §4.7 Resync sheet flipped to as-built PR #82 `d22e004`. |
 | 2026-11-18 | GTHO Design — OI-0230 / OI-0231 | §4.7 v1 diagnostic controls replaced by the v2 Sync & Data card as built, with the OI-0230 Resync confirm marked intended. |
 | 2026-04-12 | Session 11 — Component gap fill | Added §7: quick-action bar, field mode home screen, field mode nav header, health recording sheet layout, group session progress bar, BCS chip selector. Patterns support V2_UX_FLOWS.md §14–§16. |

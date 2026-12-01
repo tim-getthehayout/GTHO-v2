@@ -44,7 +44,7 @@ export function display(value, measureType, decimals) { ... }
 
 ### 1.4 Unit Families
 
-`convert()` and `unitLabel()` are organized by **unit family** — a named measurement type that bundles a stored metric unit, an imperial display unit, and the bidirectional conversion factor. Feature code passes `measureType` strings (e.g. `'length'`, `'weight'`, `'area'`) to the converter, never raw factors.
+`convert()` and `unitLabel()` are organized by **unit family** — a named measurement type that bundles a stored metric unit, an imperial display unit, and the bidirectional conversion factor. Feature code passes `measureType` strings (e.g. `'length'`, `'weight'`, `'area'`) to the converter, never raw factors. As built, the family table and `convert()` live in `src/utils/units-core.js`; `src/utils/units.js` re-exports the same API and wires the default unit system to the farm's `operations.unit_system`.
 
 | Family | Stored unit (metric) | Imperial display | Conversion factor (metric → imperial) |
 |---|---|---|---|
@@ -55,6 +55,9 @@ export function display(value, measureType, decimals) { ... }
 | `volume` | liters | gallons | × 0.264172 |
 | `yieldRate` | kg/ha | lbs/acre | × 0.892179 |
 | `dmYieldDensity` | kg/cm/ha | lbs/in/ac | reuse `DM_LBS_IN_AC_TO_KG_CM_HA` (one constant; see below) |
+| `pricePerWeight` | $/kg | $/lb | × 1 / 2.20462 (OI-0278) |
+| `nutrientPerDm` | kg/t DM | lb/ton DM | × 2.0 (OI-0278 Fa) |
+| `milkDensity` | kg/L | lb/gal | × 8.345404 (#449; 1.0305073 kg/L displays as 8.60 lb/gal) |
 
 **`dmYieldDensity` — added 2026-05-04 for SP-13 Forage Types (V2_UX_FLOWS.md §20.8).** Stored as `kg of dry matter per cm of pasture height per hectare`; displayed as `lbs of DM per inch per acre` for imperial users. The forward factor `DM_LBS_IN_AC_TO_KG_CM_HA` already lives in `src/data/v1-migration.js` because the v1 → v2 migration stores in metric. `src/utils/units.js` reuses that one constant rather than redefining it (or lift it into `units.js` and re-export to `v1-migration.js` — pick whichever placement avoids duplication; one canonical constant only). The reverse factor for display is `1 / DM_LBS_IN_AC_TO_KG_CM_HA`.
 
@@ -63,7 +66,7 @@ export function display(value, measureType, decimals) { ... }
 **Adding a new family.** When a new measurement type lands in the schema:
 1. Pick metric storage (per §1.1's hard rule).
 2. Decide the imperial display unit and label (`unitLabel('familyName', 'imperial')`).
-3. Add the family to `convert()` and `unitLabel()` in `src/utils/units.js` — one block per family, with a single conversion constant.
+3. Add the family to `convert()` and `unitLabel()` in `src/utils/units-core.js` (re-exported by `src/utils/units.js`) — one block per family, with a single conversion constant.
 4. Add a row to the table above with stored unit, imperial display, and the constant.
 5. Round-trip test in `tests/unit/units.test.js`.
 6. Wire it into the unit-aware descriptor pattern (`src/features/settings/unit-descriptor.js`) so any input field using the descriptor automatically converts on render and on save without per-feature math.
@@ -319,6 +322,16 @@ During onboarding, records are created in this order: operations → operation_m
 - Service role key (server-side only) for edge functions and migrations
 - Anon key (client-side) for authenticated user requests
 
+**Sign-out local-data wipe and (user, operation) cache-scope guard (#478, `c2c1244`).** Code: `src/data/cache-scope.js`. Also summarised in V2_APP_ARCHITECTURE.md §5.2. (`src/utils/farm-scope.js` is unrelated: it is the #511 stored-feed plan farm resolver.)
+
+- **Sign-out.** `logout()` in `src/features/auth/session.js` calls `clearLocalUserData()` *before* `supabase.auth.signOut()`. The unsynced-writes confirm (OI-0230) stays in the caller (the user-menu Log Out path) and still warns only when the sync queue is non-empty, not for dead letters. `clearLocalUserData` drops the in-memory store, all `gtho_v2_*` localStorage keys (including the cache-scope stamp), the listed user-local keys (`_sync_queue`, `_dead_letter_queue`, `_resync_skipped`, `_sync_unacked`, `_log_buffer`, `gtho_last_pulled_at`, `gtho_rollback_in_progress`, `gtho.oneTimeFix.paddockOrphanCleanupDone`), keys with prefixes `gtho-assistant-feedback-draft:` and `gtho-voice-log:`, and the session keys `gtho_session_id`, `gtho_field_mode_return`, `gtho_dev_audit_search`, and `dev-audit-event-search`. It invalidates in-flight remote pulls (`invalidateRemotePulls` in `pull-remote.js`, bumping a generation so superseded results are never merged) and disposes the current `CustomSync` adapter (`dispose()`: no further `flush` / `scheduleFlush`). **Supabase `sb-*` auth keys are never touched.** The invite token, the password-recovery flag, and `gtho_pwa_update_accepted` are kept on purpose.
+
+- **Cache-scope stamp.** `localStorage` key `gtho_v2_cache_scope` holds `{ userId, operationId }` (`operationId` may be null until the operation is known).
+
+- **`enforceCacheScope(userId, activeOperationId)`** runs before the store hydrates from localStorage (`showApp` in `src/main.js`) and before a `SIGNED_IN` / `TOKEN_REFRESHED` session flushes the queue (`onAuthChange`). If the stamp belongs to another user, or (when both the stamp and the confirmed operation are present) another operation, the cache is wiped and restamped. A stamp with a null operation is filled in when the operation becomes known (`noteHydratedOperation`, after hydrate and after a strict pull of operations). Devices from before #478 (no stamp yet): if a cached `operationMembers` row belongs to this user, the cache is kept and stamped; cached operations without such a member are treated as another user's and wiped.
+
+- After an account switch, `paintApp` flushes and pulls through the *current* adapter (`flushThenPull`), not the first session's retired one.
+
 ### 5.3 Schema-First Development
 
 Every data change follows this order:
@@ -357,13 +370,18 @@ Use `data-testid` attributes for selectors. Multi-browser (Chrome, Safari, Firef
 
 ### 6.3 CI Pipeline (GitHub Actions)
 
-On every push and PR:
-1. `npm run lint` — ESLint
-2. `npm run test:unit` — Vitest
-3. `npm run test:e2e` — Playwright
-4. `npm run build` — Vite production build
+The living workflow is `.github/workflows/deploy.yml` ("Deploy to GitHub Pages"). It runs on **push to `main` only** (not on pull requests). As built, the job:
 
-All four must pass.
+1. Checks out the repo and sets up Node 20 (npm cache).
+2. `npm ci`
+3. `npm run lint` — ESLint
+4. `npm run test:unit` — Vitest
+5. Disposable unit RLS and integrity SQL tests, using `@electric-sql/pglite@0.5.15` installed under `$RUNNER_TEMP` (`tests/sql/run-unit-references.mjs` and `tests/sql/run-historical-feed-basis.mjs`).
+6. `npm run build` — Vite production build, with `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_GTHO_ASSISTANT` from repo secrets/vars.
+7. `configure-pages`, then `upload-pages-artifact` of `dist`.
+8. **Deploy to GitHub Pages, with one retry (`5a600d6`).** `actions/deploy-pages@v4` lists this run's artifacts by API about 0.3 s after the upload finalizes; sometimes the list is not caught up yet and the step fails with `No artifacts named "github-pages" were found`. The first deploy step is `continue-on-error`. On failure, the workflow waits 30 seconds and runs `deploy-pages` once more. The environment URL is `steps.deployment.outputs.page_url` or, after a retry, `steps.deployment_retry.outputs.page_url`.
+
+This workflow does not run Playwright e2e. The earlier "on every push and PR, lint + unit + e2e + build, all four must pass" description does not match the current file. There is no other workflow under `.github/workflows/` as of 2026-12-01.
 
 ---
 
@@ -681,6 +699,7 @@ The 15-minute stale threshold is a balance between honesty and noise — short e
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-01 | GTHO Design — monthly docs drift pass (milk / auth / CI) | §5.2: sign-out local-data wipe and (user, operation) cache-scope guard (#478, `c2c1244`). §6.3 rewritten to the as-built `deploy.yml` (push to main; lint, unit, disposable SQL tests, build, Pages deploy) and the deploy-pages retry from `5a600d6`. §1.4: families live in `units-core.js`; added `pricePerWeight`, `nutrientPerDm` (OI-0278) and `milkDensity` (#449). |
 | 2026-11-18 | GTHO Design — OI-0230 PR 1 as-built; OI-0232/0233/PR C locks (docs only) | §3.5, §5.1, §9: OI-0230 PR 1 as-built at PR #82 `d22e004`; Q4–Q6 locks for OI-0233 then PR C, restore timestamps and 10-minute clock rule (Tim ~3:56 PM ET via Orchestrator). |
 | 2026-11-18 | GTHO Design — OI-0230 / OI-0231 sync chapters | §3.5 Resync doesn't retry dead letters; OI-0184 consumers since `819b329`; OI-0230 PR 1 intended rules. §3.6 the only log viewer is dev-only `#/dev/logs`; sync problems sheet planned (slice G). §4.1 sync status source. §9 queue count from `getSyncHealth()`, last-pulled stamped even on failed tables, threshold lives in `header.js`. |
 | 2026-11-09 | OI-0195 — ready-for-build gate locks | Host adapter merged on Forgejo as PR #38 (`eb04c197`); not live. New §8.3b records the post-PR-#12 locks: createHash via Vite alias, pins, backup exception and restore fence, billing caps, Tim’s P1–P12, unknown-usage handling, consent copy, T1–T13, Design rulings (single global push-to-talk, exact matching, attempt lifecycle, retry chains), deferred list, live unknowns and go-live order. §8.1/§8.3 updated to match: turn ends on “over” or a second tap (manual commit, not pause-tolerant VAD); realtime is voice I/O only; dated text/voice model pins; testing audio in a private bucket; offline notes in IndexedDB; calving dam clear implemented. |

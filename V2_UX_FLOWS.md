@@ -136,7 +136,7 @@ The mode is determined at save time by counting remaining open group windows on 
 - v1 had "anchor paddock" concept — **removed in v2**. All paddock windows close on move.
 - v1's sub-move entity is replaced by paddock windows. Adding/removing paddocks mid-event (still called "sub-move" in the UI) is done via opening/closing paddock windows directly from the event card, not through the move wizard. See §2.
 - Feed transfer uses `source_event_id` on the destination entry, not negative quantities.
-- **Dairy milking routine (post-launch enhancement):** Saved schedule templates that auto-generate paddock windows (e.g., "6am–7:30am and 4pm–5:30pm daily at Milking Parlor"). Same data model as manual sub-moves — just removes the tedium of frequent daily entries.
+- **Dairy milking routine (still a later enhancement, not built by #449):** Saved schedule templates that auto-generate paddock windows (e.g., "6am–7:30am and 4pm–5:30pm daily at Milking Parlor"). Same data model as manual sub-moves — just removes the tedium of frequent daily entries. This is not the Milk screen (§22), which records processor pickups and milk fed to calves and does not auto-generate parlor windows.
 
 ### 1.8 Place Mode
 
@@ -1004,6 +1004,8 @@ The archive-first hierarchy mirrors the archived-groups row controls in §15.0 (
 
 There is no separate `×` delete affordance on the active groups grid — Edit is the single entry point for archiving or removing a group.
 
+**Active milking group (#449 D-G).** When dairy is visible for the active farm (`isDairyVisibleNow`) and the released schema ceiling is ≥ 51, the sheet shows an "Active milking group" checkbox (`data-testid="group-sheet-milking"`). One or more groups may be flagged. The flag is stored as `groups.is_milking`. Archived groups keep their flag but are ignored for the Milk paddock column and the page filter default. The switch is hidden when dairy is off or the ceiling is below 51. See §22.5.
+
 ### 15.3 Location CRUD Sheet
 
 **Fields:**
@@ -1096,9 +1098,9 @@ The field mode home replaces the standard dashboard with a task-oriented layout.
 3. **Active events section** — expandable cards, one per active event. See §16.6.
 4. **Tasks section** — interactive todos with checkboxes and due-date color coding. See §16.7.
 
-### 16.4 Tile Grid (8 Modules)
+### 16.4 Tile Grid
 
-The tile grid is dynamic. v2 ships eight modules, all configurable per-user via Settings (§20.1). The user's enabled set defaults to `['feed', 'harvest', 'surveybulk', 'animals']` when their `field_mode_quick_actions` preference is null.
+The tile grid is dynamic. v2 ships eight always-offered modules, plus two dairy-only modules (`milkpickup`, `feedcalves`) that appear only while dairy is visible (§22.1). All are configurable per-user via Settings (§20.1). The user's enabled set defaults to `FIELD_MODULES_DEFAULT` (`['feed', 'harvest', 'surveybulk', 'animals']`) when `field_mode_quick_actions` is null; while dairy is visible and the preference has never been customised, `FIELD_MODULES_DAIRY_DEFAULT` (`['milkpickup', 'feedcalves']`) is appended.
 
 | Key | Icon | Label key | Handler behavior |
 |---|---|---|---|
@@ -1110,8 +1112,10 @@ The tile grid is dynamic. v2 ships eight modules, all configurable per-user via 
 | `surveysingle` | 📋 | `fieldMode.surveySingle` | Opens the pasture survey picker sheet (`openPastureSurveyPickerSheet`) — a location picker with farm/type/search filters; selecting a location opens the single-paddock survey for that location. Falls back to `navigate('#/surveys')` if the picker doesn't exist. |
 | `animals` | 🐄 | `fieldMode.animals` | `navigate('#/animals')`. |
 | `heat` | 🌡️ | `fieldMode.recordHeat` | Opens the heat picker sheet (`openHeatPickerSheet`) — see §16.8 for the 2-step animal picker flow. |
+| `milkpickup` | 🥛 | `fieldMode.milkPickup` ("Record Milk Pickup") | Offered only while dairy is visible (`dairy: true`). Opens `openMilkPickupSheet()` (§22.4). |
+| `feedcalves` | 🍼 | `fieldMode.feedCalves` ("Feed Calves") | Offered only while dairy is visible. Opens `openCalfFeedingSheet()` (§22.4). |
 
-Tile rendering: a single button per active key, ~88px min height, 32px icon centered above a 13px label. On touch, the tile flashes a green-light background (`var(--green-l)`) and green border for tactile feedback. When the user has all eight modules disabled, the grid renders an empty-state message: *"No modules active — go to Settings to add tiles."*
+Tile rendering: a single button per active key, ~88px min height, 32px icon centered above a 13px label. On touch, the tile flashes a green-light background (`var(--green-l)`) and green border for tactile feedback. When every offered module is disabled, the grid renders an empty-state message: *"No modules active — go to Settings to add tiles."*
 
 ### 16.5 Shared Event Picker Sheet
 
@@ -1175,7 +1179,7 @@ Every sheet that opens in field mode applies the following treatment:
 
 ### 16.11 Module Settings (Settings Screen)
 
-A new card in the Settings preferences section: **Field Mode Modules**. Lists all 8 modules with icon, label, and a v1-style toggle pill (green filled when on, neutral outline when off). Toggling writes the new array to `user_preferences.field_mode_quick_actions` via `store.update()` with full 6-param signature. When the preference is null, the default set is `['feed', 'harvest', 'surveybulk', 'animals']`. Changes take effect immediately — the field mode home re-renders the tile grid against the new preference.
+A card in the Settings preferences section: **Field Mode Modules**. Lists the modules currently offered (the eight always-offered modules, plus the two dairy tiles while dairy is visible — §16.4 / §22.6) with icon, label, and a v1-style toggle pill (green filled when on, neutral outline when off). Toggling writes the new array to `user_preferences.field_mode_quick_actions` via `store.update()` with full 6-param signature. When the preference is null, the default set is `['feed', 'harvest', 'surveybulk', 'animals']`, plus `['milkpickup', 'feedcalves']` while dairy is visible. Changes take effect immediately — the field mode home re-renders the tile grid against the new preference.
 
 Position the card after the existing "Home view" preference card.
 
@@ -2101,6 +2105,7 @@ Stored in `user_preferences.active_farm_id` — per-user, syncs across devices. 
 
 - **Scopes display, not permissions.** RLS is unchanged. The app uses `active_farm_id` to filter what's shown on farm-scoped screens (dashboard, locations, groups, events). Any farm the user has access to via `operation_members` is still accessible via cross-farm wizard paths.
 - **Default for new users:** the first farm created during onboarding becomes the default `active_farm_id`. If the referenced farm is later deleted, the store falls back to the first available farm and writes that back to preferences.
+- **Stored-feed plan farm scope (#511, Sf1 + Af1):** plan surfaces resolve the farm on read (`src/utils/farm-scope.js`). A single-farm operation has no All-farms choice and uses that farm. On All farms, the plan is opened for a named farm ("Open plan for {farm}").
 
 ### 18.2 Farm Picker
 
@@ -2240,6 +2245,8 @@ Reuses the v1 events log (GRZ-10) — this is both the desktop Calendar/List tog
 
 Parent row displays: location (multi-paddock chip summary), date range (or "ongoing"), days, groups summary, active/closed badge, feed cost, pasture %, recovery window, edit button. Sub-move thread renders as an indented sub-list under the parent (active sub-moves get teal badge; returned get grey). Summary metrics per event: AU, Pasture AUDS, ADA, Pasture DMI, Stored Feed DMI, NPK (closed only), DMI Variance (100%-stored-feed closed events only). Filter dropdown: All / Open / Closed. Tap an event to open the event edit sheet. The list is unaffected by Dry Matter Forecaster state.
 
+**Period totals strip (OI-0250, List parity #465).** Calendar and List share the same "Period totals" strip for locations in view. List search does not change the strip totals. When the period overlaps last winter's history, a read-only **Winter history** row sits at the top of Calendar and List (#451 / #472) — not a paddock, not editable, not hidden by the archive toggle or location filters — and the strip adds the note "includes winter history (no paddocks)" with a hover of need, stored feed, pasture and any hay-over-need in the period.
+
 ### 19.9 Interactions & Deep Linking
 
 **Click targets.** Past block → event edit sheet (§11.2). Future block (Estimated Status View) → paddock detail sheet. Future block (DM Forecast View) → paddock detail sheet with forecast breakdown pre-filled. Never-grazed tan block → survey flow (§7). Sidebar row → filters the timeline to that paddock only (tap again to clear the filter).
@@ -2308,7 +2315,7 @@ In order from top to bottom:
 1. **Account** — name, email (read-only), Log Out button. Matches the user-menu popover's Log Out affordance but surfaced for discoverability.
 2. **Operation** — operation name (editable, admin-only), currency (read-only display of the currency code; editable by admin), **unit system** toggle (see §20.2), operation members row (admin/owner: tap opens Member Management sheet, §20.7; team_member: read-only chip showing member count).
 3. **Active Farm** — farm picker (same component as header, §3.6); opens the farm picker sheet/dropdown. Below the picker, per-farm settings are rendered for the currently-active farm.
-4. **Farm Settings (active farm)** — all 12 `farm_settings` fields with inline edit (NPK prices, manure_kg_per_head_day, residual_height_cm defaults, utilization_pct default, recovery day defaults, forage_quality_scale_min/max, feed_day_goal, default view mode). Field grouping mirrors V2_SCHEMA_DESIGN.md §1.3.
+4. **Farm Settings (active farm)** — per-farm settings for the currently-active farm, including the **Dairy** card when schema 51 is released (`renderDairySettingsCard` in `src/features/settings/dairy-settings.js`): Dairy features (Auto / On / Off), milk density, and Milk totals. See §22.5. (This section's older "all 12 `farm_settings` fields" inventory is stale; later columns also include season defaults and include-archived-in-metrics — not expanded in this pass.)
 5. **Preferences** — per-user UI prefs from `user_preferences`: default home view (groups/locations), field mode auto-enter, quick-action bar configuration.
 6. **Sync & Data** — sync status indicator (same component as header, §3.6 right cluster), manual "Push all to Supabase" recovery button, **Export backup (CP-55)**, **Import backup (CP-56)**, **Migrate from v1 (CP-57)**.
 7. **About** — app version (build stamp), release notes link, feedback link, open-source license list.
@@ -2368,7 +2375,7 @@ Field Mode (§16) inherits the active unit system. Toggling unit system while Fi
 
 **Export backup** (CP-55): button; on tap, opens a confirm sheet — "Export backup of {operation name}? This downloads a file containing all data for this operation." Confirm triggers download. File name: see V2_MIGRATION_PLAN.md §5.2. No preview — the file is the full operation. Downloads respect the browser's default download location. Disabled if offline (the export needs a fresh read from Supabase to ensure nothing in the sync queue is missing). An offline toast explains this.
 
-**Import backup** (CP-56): button; on tap, opens a native file picker filtered to `.json`. Selected file is parsed and validated before the user commits: shows a preview sheet with backup metadata (export date, schema version, counts: farms, events, animals, batches, todos) and a destructive warning — "Restoring will REPLACE all current operation data." Two buttons: `[Cancel]` and `[Replace All Data]`. The replace button is red (`--danger`) and requires a second tap confirmation for destructive safety.
+**Import backup** (CP-56): button; on tap, opens a native file picker filtered to `.json`. Selected file is parsed and validated before the user commits: shows a preview sheet with backup metadata (export date, schema version, counts: farms, events, animals, batches, todos) and a destructive warning — "Restoring will REPLACE all current operation data." After that preview, a second confirm card has two explicit steps (#489 / PR #491, iOS Safari): (1) **Download safety backup** (refused while sync is pending; status is shown; the button becomes "Download again" on success); (2) **Yes, Replace** stays disabled until step 1 succeeds, then starts the fenced restore and does not download again. The safety download must finish before any restore fence is acquired, so the iOS download sheet cannot abort in-flight fenced fetches.
 
 **Migrate from v1** (CP-57): visible only when `operations` is empty (onboarding path) or when feature flag `v2.migration.enabled` is true. Launches the migration wizard. Not part of normal settings flow.
 
@@ -2501,6 +2508,80 @@ The sheet uses the same unit-aware descriptor pattern as the Farm Settings card 
 
 ---
 
+## 22. Milk Screen (#449)
+
+**Route:** `#/milk`. **Code:** `src/features/milk/` (`index.js`, `milk-calcs.js`, `visibility.js`). **Brief:** `session_briefs/DAIRY_MILK_2026-11-24.md` (LOCKED Tim t1519s5955 + t1645s6488). Schema 51 (migration `051_dairy_milk.sql`) applied and released 2026-11-25 (`03e0aa1`). Metric storage; display in the farm unit system. Hard delete. No effect on DMI, feed, NPK, reports, or the assistant.
+
+The Milk screen records where milk goes: **processor pickups** (`milk_pickups`) and **milk fed to calves** (`calf_milk_feedings`), and shows both next to the grazing that produced the milk. Tables and columns: V2_SCHEMA_DESIGN.md Domain 12.
+
+### 22.1 Visibility
+
+Milk — the desktop sidebar item, the two field-mode tiles, and the useful state of the page — is shown only when `isDairyVisible` is true:
+
+- Hidden while the released schema ceiling is below 51.
+- The farm's `farm_settings.dairy_mode`: `on` = shown, `off` = hidden, `auto` (default) = shown when the operation has any animal that is active (`active !== false`), not culled (no `cullDate`), and whose class species is `dairy_cattle`. That auto check is operation-wide, not per-farm.
+- In "All farms" view, Milk shows if any farm resolves to shown.
+- The `#/milk` route still mounts when hidden; the page shows: "Milk tracking is off for this farm. Turn on Dairy features in Settings." The desktop sidebar "Milk" item (`nav-milk`, after Feed Budget) is `hidden` unless visible. Milk is not in the mobile bottom nav. Phone entry is the field-mode tiles (§16.4, §22.6).
+
+### 22.2 Desktop page
+
+**Chrome.** Heading "Milk". Toolbar: **+ Pickup**, **+ Feed calves**, view toggle **Pickups / Calves / All** (default **All**), a date range defaulting to the last 14 local days (today−13 through today), and the grazing-offset stepper (§22.5).
+
+**Group filter.** A chip per non-archived group. Flagged milking groups are labelled `{name} (milking)`. The filter defaults to the flagged, non-archived groups (`milkingGroupIds`) and is not saved; it only affects the paddock column.
+
+**No milking group flagged.** Records still save. Hint: "No milking group set. Open a group, turn on 'Active milking group'." plus a "Go to Animals" link to `#/animals`.
+
+**Empty range.** "No milk records in this range."
+
+**Rows.** Newest first, with the real date and time. Tap a pickup or calf row to edit it. Layout: when / what / paddock cell (`.milk-row`, `.milk-paddock`).
+
+- **Pickups:** one row per pickup in range: `Pickup {weight}` and optional `· {driver}`, plus the paddock cell for that pickup's date and farm.
+- **Calves:** one row per feeding in range: `Calves {volume} ({weight})` and optional `· {calf group name}`, plus the paddock cell for that feeding's date and farm.
+- **All:** totals per D-T (`farm_settings.milk_totals_mode`), using **that farm's** mode. In All-farms, one section per farm that has records; the farm name is labelled on the total when more than one farm is shown. Child pickup/calf rows under a total omit the paddock cell (#494); the total (or day) row carries it.
+
+**D-T `per_pickup` (default).** One total row per pickup = that pickup's weight + all calf milk on the same farm fed after the previous pickup, up to and including this pickup's time. The row shows the span ("{from} → {to}, N day(s)"; the year is included when the span crosses a year or falls outside the current year) and the average weight/day when the span is greater than 0 days. A first pickup is labelled "First pickup · {when}". Calf milk after the latest pickup appears in a "Since last pickup" row at the top (when-column "Now"), with those feedings as child rows.
+
+**D-T `spread_daily`.** Each pickup's weight is split evenly across the calendar days from the day after the previous pickup's date through this pickup's date (inclusive), per farm. The first pickup (none earlier on that farm) counts on its own date only. Two pickups on one date both count on that date (0 extra days). A spread over more than one day is marked "est." (`.milk-row--est`). Day total = spread pickup milk + that day's calf milk. Child rows list that day's actual pickups and feedings.
+
+Calf milk always stays on its actual feeding date. Switching the setting re-renders without changing records.
+
+### 22.3 Paddock column (D-G)
+
+Grazing of the **selected** groups (the filter; default = flagged, non-archived milking groups) is shifted later by `farm_settings.milk_grazing_offset_days` (default 1, range 0–14): grazing on day D sits beside milk on D+offset, labelled with the real grazing date ("Grazed {date}"). Only paddocks on the milk row's farm are drawn. The flag is current state, not history: it applies across the selected range.
+
+When several groups graze on that date, groups that share the exact same paddock set collapse into one entry (names listed together, each paddock once) (`summarizeGrazingBlocks`, #494). Distinct paddock sets stay separate. Each entry shows at most six paddock chips, then "+N more" / "Show less" (`MILK_PADDOCK_CHIP_LIMIT = 6`). The toggle does not open the row's edit sheet.
+
+### 22.4 Record / edit sheets
+
+Shared sheet (`#milk-sheet-wrap`). Date and time default to now. Farm defaults to the active farm (or the record's farm when editing). The farm picker is shown only when the operation has two or more farms. Delete is a confirmed hard delete: "Delete this record? This cannot be undone."
+
+**Record Milk Pickup / Edit milk pickup.** Weight in the farm unit system, stored as `weight_kg`. Driver is free text with a datalist of the five most recent distinct drivers (case-insensitive, newest first). Notes optional.
+
+**Feed Calves / Edit calf feeding.** Volume in the farm unit system, stored as `volume_l`. A live weight preview uses volume × the snapshot factor (`calfMilkPreview`). On create, `kg_per_l_snapshot` is the farm's current `milk_kg_per_l`. Edits keep the existing snapshot, so old records do not change weight when the farm factor changes. Optional calf group: non-archived groups, plus the record's group if it has since been archived. "No group" is allowed. Weight is derived on read: `volume_l × kg_per_l_snapshot`, and is never stored.
+
+### 22.5 Settings and the group flag
+
+**Settings → Farm, "Dairy" card** (`src/features/settings/dairy-settings.js`), hidden until schema 51 is released:
+
+- **Dairy features:** Auto (when you have dairy cattle) / On / Off.
+- **Milk lb per gallon** (imperial) or **Milk kg per L** (metric). Must be greater than 0. Default 1.0305073 kg/L (= 8.6 lb/gal). Display family `milkDensity` in `src/utils/units-core.js` (factor 8.345404). If the shown value is unchanged, the stored factor is kept exact (8.60 ↔ 1.0305073).
+- **Milk totals:** By pickup / Spread over days since last pickup.
+- The same no-milking-group hint as the Milk page, when no group is flagged. Save writes `farm_settings`.
+
+The grazing offset is not on this card. It is the Milk page stepper ("Grazing offset", − / +, 0–14 days), saved to the active farm's `milk_grazing_offset_days`. In All-farms view the stepper is replaced with "Pick a farm to change the grazing offset".
+
+**Group edit sheet** (`openGroupSheet`, §15.2): the "Active milking group" switch described above.
+
+### 22.6 Phone (field mode)
+
+Modules `milkpickup` ("Record Milk Pickup") and `feedcalves` ("Feed Calves") are offered only while dairy is visible. When the user has never customised `field_mode_quick_actions`, both are appended to the default tile list while dairy is visible. The tiles open the same sheets as the desktop page.
+
+### 22.7 Out of scope (follow-up)
+
+Per-cow production, milk price or revenue, processor statement import, reports and exports, assistant actions, any DMI or lactation tie-in, and saved milking-parlor schedule templates (§1.7).
+
+---
+
 ## 22. Map Screen (`#/map`)
 
 **Route:** `#/map`, also opened as the "Pick on map" overlay from Locations, harvest, amendments, the move wizard, and to-dos (§1.2). The screen already draws non-archived locations that have a perimeter, on satellite tiles, with a hard-coded green style (`#2f9e44` / `#69db7c`), a name label at the centroid, and a popup of name, acres, and last closed graze. Import, draw, and "Where I am" stay as they are. This section adds the #526 heat-map layers. No schema change.
@@ -2533,13 +2614,13 @@ The same three views ship on phone and desktop. On the phone the picker is a com
 
 A new database column, a migration, or an RLS change. Restyling the Normal layer. Archived paddocks (the map already hides them). Background geofencing (unchanged from the farm-map brief).
 
----
-
 ## Change Log
 
 | Date | Session | Changes |
 |------|---------|---------|
 | 2026-12-01 | GTHO Design — #526 map heat layers (docs only) | New §22 Map Screen: L1 layer picker (Normal / Pasture heat / Bale-grazing top 10), W1 + pick default last-12-months date range, pasture-heat quintile legend, tan top-10 labels 1–10, N1 grey no-data, X1 pasture + mixed-use eligibility, popup (value, acres, counted days, rank), P1 compact phone chrome. Pairs with MAP-1 in V2_CALCULATION_SPEC.md §4.13. No schema change. |
+| 2026-12-01 | GTHO Design — monthly docs drift pass (milk / auth / CI) | New §22 Milk Screen as-built from #449 (`DAIRY_MILK_2026-11-24.md`, schema 51 released). §1.7 dairy milking-routine bullet clarified as still a later enhancement, distinct from the Milk screen. §15.2 Active milking switch. §16.4 / §16.11 dairy field-mode tiles and default-list rule. §20.1 Dairy settings card. |
+| 2026-12-01 | GTHO Design — OI-0231 follow-up | §18.1 stored-feed plan farm scope (#511 Sf1+Af1). §19.8 Period totals strip on List (#465) and the Winter history row / strip note (#451 / #472). §20.3 Import backup: download safety backup, then Yes, Replace (#489). |
 | 2026-11-23 | GTHO Design — OI-0274 Dm1 sort + deep-link (docs only) | §19.9: deep-link adds `sortKey` / `sortDir` (written by `calendarHashFor`; valid URL sort wins); omitted sort → per-device stored sort → Name A→Z; first-load default `name`/`asc`; third per-device pref **Dm1** `gtho_v2_locations_sort` (`{ key, dir }`, URL-addressable unlike collapse); “Paddock sort order” replaced: user-sortable rows (Name, DMI, DMI/ac, other metric keys), DMI/ac low first on first tap, no-acreage/unknown last both ways, persisted per device with URL override, shared with List (OI-0275 Lc0); drag-to-reorder out of scope. |
 | 2026-11-22 | GTHO Design — OI-0267 Metrics collapse persists per device (docs only) | §19.9 state persistence: most calendar state stays session/URL; per-device localStorage prefs are OI-0246 **Pb** (`gtho_v2_locations_metric_window`) and OI-0267 **Pd1** (`gtho_v2_locations_metrics_collapsed`). Unset collapse defaults expanded (Cm1a). No `user_preferences` column. |
 | 2026-11-20 | GTHO Design — OI-0240 scoped-remaining hide Feed Transfer (docs only) | §1.5 / §1.6 / §6: Feed Transfer **must** be hidden in `scoped-remaining`; stay-copy that feed stays with remaining groups; Step 8 skipped; notes the pre-OI-0240 code gap (`move-wizard.js` still rendered Move / Residual). Full-event and `scoped-last` unchanged. |

@@ -760,8 +760,8 @@ Supabase enforces foreign-key integrity at write time. A wholesale replace that 
 21. `batch_adjustments`
 22. `batch_location_balances` — migration 037. Quantity of one batch at one location. Depends on `batches` and `locations`.
 23. `batch_moves` — migration 037. Append-only transfers. `from_location_id` is nullable (first placement). Depends on `batches` and `locations`.
-23a. `milk_pickups` — migration 051 (#449, held until the ceiling reaches 51). Depends on `operations` and `farms`.
-23b. `calf_milk_feedings` — migration 051 (#449, held). Depends on `operations`, `farms` and (nullable, ON DELETE SET NULL) `groups`.
+23a. `milk_pickups` — migration 051 (#449; schema 51 released 2026-11-25 in 03e0aa1, 051 applied). Depends on `operations` and `farms`.
+23b. `calf_milk_feedings` — migration 051 (#449; applied, schema 51 released). Depends on `operations`, `farms` and (nullable, ON DELETE SET NULL) `groups`.
 23c. `stored_feed_plans` / `stored_feed_plan_rows` — migration 052 (#436 / OI-0281, written and held until the ceiling reaches 52). Depends on `operations` and `farms`; rows depend on the plan header (ON DELETE CASCADE). File only — not applied.
 24. `batch_nutritional_profiles`
 25. `soil_tests`

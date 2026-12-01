@@ -16,12 +16,14 @@ Abbreviations: **ARCH** = `V2_APP_ARCHITECTURE.md`, **INFRA** = `V2_INFRASTRUCTU
 | `src/data/push-all.js` ("Resync to server") | ARCH §5.2 "Resync to server"; UX §20.3, §20.5; DS §4.7 | `SYNC_DURABILITY_2026-11-18.md` §4 D |
 | `src/data/pull-remote.js`, `sync-registry.js` | ARCH §4.6, §5.2 (pull errors); INFRA §9 | `SYNC_DURABILITY_2026-11-18.md` §4 (slice C) |
 | `src/data/log-flush.js`, `src/utils/logger.js` | INFRA §3.1–§3.5 | — |
-| `src/data/supabase-client.js`, `src/features/auth/` | INFRA §5.1a, §5.2, §7.2 | `SESSION_BRIEF_2026-11-07_custom-domain-login-diagnosis.md` |
+| `src/data/supabase-client.js`, `src/features/auth/` | INFRA §5.1a, §5.2, §7.2; ARCH §5.2 (sign-out wipe) | `SESSION_BRIEF_2026-11-07_custom-domain-login-diagnosis.md` |
 | `src/data/backup-export.js`, `backup-import.js`, `backup-migrations.js`, `unit-backup.js`, `unit-restore-payload.js` | ARCH §5.5; MIG §5 (§5.2–§5.14); AGENTS.md "Export/Import Spec Sync Rule" | — |
 | `src/data/v1-migration.js` | MIG §1, §2; UX §20.3 (Migrate from v1) | — |
 | `src/data/schema-columns.js`, `schema-release.js` | MIG §5.11, §5.11a; SCHEMA (released ceiling notes) | `HAY_FEEDING_BACKFILL_BUILD_LOCK_2026-11-17.md` |
 | `src/data/unit-references.js`, `src/utils/unit-standards.js`, `src/utils/units.js`, `src/utils/feed-units.js` | INFRA §1; CALC §4.10 (UNT-1, UNT-2); MIG §5.7b | `FEED_UNIT_CLEANUP_PROPOSAL_2026-11-16.md`, `HOME_DMI_AND_UNITS_2026-11-23.md` (OI-0278 **LOCKED** Ua+Na+Pa+Fa+Da units everywhere: shared `formatMeasure`/`formatPerArea`/`unitSuffix` in `units.js`; t1357s5308) |
 | `src/data/current-placement.js` | ARCH §4.6 | — |
+| `src/data/cache-scope.js` (OI #478 (user, operation) cache-scope guard; wipe on sign-out) | ARCH §5.2; INFRA §5.2 | — |
+| `src/data/supabase-pagination.js` | ARCH §5.2 (pull paging) | — |
 | `src/data/one-time-fixes.js` | the OI named in each fix | — |
 | `src/entities/*.js` | ARCH §3.1 (entity contract); SCHEMA (the entity's domain); MIG §5.3 (backup tables) | — |
 
@@ -37,6 +39,10 @@ Abbreviations: **ARCH** = `V2_APP_ARCHITECTURE.md`, **INFRA** = `V2_INFRASTRUCTU
 | `src/calcs/feed-check-plausibility.js` | CALC FED-7; brief `FEED_CHECK_PLAUSIBILITY_2026-11-17.md` |
 | `src/calcs/feed-pools.js`, `feed-state.js`, `event-feed-days.js` | CALC §4.2 (DMI-5 elapsed-hours split, DMI-8 + OI-0238 Step 0b), §4.6; ARCH §4.6 (`getLiveRemainingForMove`); brief `PARTIAL_DAY_ESTIMATED_DEMAND_2026-11-20.md` |
 | `src/calcs/capacity.js` | CALC CAP-1 |
+| `src/calcs/stored-forage-*.js` (`-lock`, `-fill`, `-forecast`, `-cost`, `-scorecard`), `stored-feed-plan.js`, `budget-batch-flag.js`, `budget-pool-flag.js`, `winter-history.js` | CALC FED-8–FED-23 (stored-forage plan, lock, on-hand series, variance); brief `STORED_FEED_BUDGET_2026-11-23.md`, `STORED_FORAGE_BUDGET_PROPOSAL_2026-11-16.md` |
+| `src/calcs/event-dmi-actual.js`, `partial-day-demand.js`, `f1-close-allocation.js`, `metrics-memo.js` | CALC DMI-8, DMI-9, FED-6; briefs `DASHBOARD_DMI_ACTUAL_2026-11-23.md`, `PARTIAL_DAY_ESTIMATED_DEMAND_2026-11-20.md` |
+| `src/calcs/farm-season.js` | brief `FARM_SETTINGS_SEASON_DEFAULT_2026-11-22.md` (OI-0247) |
+| `src/calcs/excretion-defaults.js`, `fertilizer-equivalents.js` | CALC NPK-1–NPK-4 |
 | `src/calcs/bull-exposure.js` | SCHEMA §9.7/§9.9; UX §15.0; OI-0243/0244 due bands + preg-check protocol | `BULL_EXPOSURE_PREG_DUE_2026-11-21.md` (OI-0243), `MULTISPECIES_EXPOSURE_PREG_2026-11-21.md` (OI-0244), `CONFIRMED_BRED_DUE_RANGE_2026-11-21.md` (OI-0245 **SPEC LOCKED / READY FOR BUILD**; t776u / t775s3213) |
 | `src/calcs/budget-period.js`, `src/features/feed/budget-period-store.js` | brief `STORED_FORAGE_BUDGET_PROPOSAL_2026-11-16.md` (OI-0221 D10), `IMPLIED_PASTURE_DMI_2026-11-17.md` (Q5), `FARM_SETTINGS_SEASON_DEFAULT_2026-11-22.md` (OI-0247 **SPEC LOCKED / READY FOR BUILD** per-farm Settings season default; t841s3483 Db), `STORED_FEED_BUDGET_2026-11-23.md` (OI-0281 **SPEC LOCKED** t1387s5445: date-range plan + month summary, % of need or fixed amount per line, savings vs hay eaten, Feed card + Home tile; migration needed) |
 | `src/calcs/window-helpers.js` | ARCH §4.4, §4.4b; brief `PARTIAL_UNKNOWN_WEIGHTS_2026-11-22.md` (OI-0249 **SPEC LOCKED / READY FOR BUILD** — trust stored snapshot **Rt** (not **Rr**); unknown grain **Gg**; gated **Ww**; not list-parity), brief `HOME_DMI_AND_UNITS_2026-11-23.md` (OI-0277 **Hd3**: Home Total/Pasture DMI reuse `groupWindowsDailyDmiKg` per group-day; OI-0279 **LOCKED** per-class DMI % shared group-day function, t1360u) |
@@ -59,9 +65,10 @@ Abbreviations: **ARCH** = `V2_APP_ARCHITECTURE.md`, **INFRA** = `V2_INFRASTRUCTU
 | `todos/` | UX §17.8–§17.11 | — |
 | `reports/` | ARCH §7.1; DS §4.6; CALC §2 (reference console) | `HOME_DMI_AND_UNITS_2026-11-23.md` (OI-0278 S4 NPK “kg” literal; OI-0279 per-class DMI % + BCS `classId` fix) |
 | `field-mode/` | UX §16; DS §7.2, §7.3 | — |
+| `milk/` (dairy milk page, `milk-calcs.js`, `visibility.js`), `settings/dairy-settings.js`, `entities/milk-pickup.js`, `entities/calf-milk-feeding.js` | UX §22 (also §1.7 note, §15.2, §16.4, §16.11, §20.1); DS §4.9, §4.1 (nav); SCHEMA Domain 12, §1.3, §3.3; MIG §5 / list 23a-23b | `DAIRY_MILK_2026-11-24.md` (#449) |
 | `settings/` | UX §20; DS §4.7; ARCH §5.5 | `SYNC_DURABILITY_2026-11-18.md` §4 D (Resync), `FARM_SETTINGS_SEASON_DEFAULT_2026-11-22.md` (OI-0247 **SPEC LOCKED / READY FOR BUILD** Farm Settings season-default month/day; t841s3483 Db) |
 | `onboarding/` | INFRA §5.1a; ARCH §5.2 (insert vs upsert, OI-0054) | — |
-| `auth/` | INFRA §5.2 | `SESSION_BRIEF_2026-11-07_custom-domain-login-diagnosis.md` |
+| `auth/` | INFRA §5.2; ARCH §5.2 (sign-out wipe) | `SESSION_BRIEF_2026-11-07_custom-domain-login-diagnosis.md` |
 | `feedback/` | INFRA §4; UX §21 | — |
 | `assistant/` (client, server, entities, entry review) | INFRA §8; ARCH §4.2 (durable writes) | `SESSION_BRIEF_2026-11-08_oi-0195-voice-ai-foundation.md`, `SESSION_BRIEF_2026-11-10_oi-0211-voice-start.md`, `LOCATIONS_FOLLOWUP_PASS_2026-11-23.md` (OI-0270 `OFFLINE_TEXT` copy **READY**), `HOME_DMI_AND_UNITS_2026-11-23.md` (OI-0278 S4 read payload `unitSystem` + formatted values) |
 | `dev-mode/` | INFRA §3.6 (dev log viewer) | `SESSION_BRIEF_2026-05-01_oi0138-dev-mode-event-audit.md` |
@@ -79,6 +86,7 @@ Abbreviations: **ARCH** = `V2_APP_ARCHITECTURE.md`, **INFRA** = `V2_INFRASTRUCTU
 | `src/pwa/` | INFRA §7.3; brief `SESSION_BRIEF_2026-10-04_pwa-update-prompt.md` |
 | `src/utils/date-*.js`, `preferences.js`, `validators.js`, `form-values.js`, `geo*.js` | ARCH §1.4, §3; brief `SESSION_BRIEF_2026-11-08_oi-0189-local-today.md` (dates) |
 | `src/platform/` | INFRA §7.2 |
+| `src/utils/farm-scope.js`, `layout.js`, `units-core.js` | ARCH §3 (farm scope); DS §3 (layout); INFRA §1 / CALC §4.10 (units core) |
 
 ## Database, scripts and CI
 

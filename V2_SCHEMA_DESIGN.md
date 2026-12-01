@@ -163,6 +163,12 @@ This table is a 1:1 child of `farms` (one row per farm, enforced by UNIQUE on fa
 | threshold_cost_per_day_target | numeric | NULL | Daily cost target |
 | threshold_cost_per_day_warn | numeric | NULL | Daily cost warning |
 | | | | |
+| **Dairy (#449, migration 051)** | | | *Released schema 51. See Domain 12.* |
+| dairy_mode | text | NOT NULL, DEFAULT 'auto', CHECK IN ('auto','on','off') | Dairy features visibility. Auto = shown when the operation has an active, non-culled `dairy_cattle` animal. |
+| milk_kg_per_l | numeric | NOT NULL, DEFAULT 1.0305073, CHECK > 0 and finite | Milk density (kg per L). 1.0305073 = 8.6 lb/gal. |
+| milk_grazing_offset_days | integer | NOT NULL, DEFAULT 1, CHECK BETWEEN 0 AND 14 | Grazing on day D sits beside milk on D+offset. |
+| milk_totals_mode | text | NOT NULL, DEFAULT 'per_pickup', CHECK IN ('per_pickup','spread_daily') | All-view totals: by pickup, or spread over days since the previous pickup. |
+| | | | |
 | created_at | timestamptz | NOT NULL, DEFAULT now() | |
 | updated_at | timestamptz | NOT NULL, DEFAULT now() | |
 
@@ -175,6 +181,7 @@ This table is a 1:1 child of `farms` (one row per farm, enforced by UNIQUE on fa
 - **Spreader equipment:** V1 had a single `manure_load_kg` for spreader capacity. V2 replaces this with a proper equipment/spreaders reference table (designed in D8) since farms have multiple spreaders of different sizes.
 - **Forage quality scale configurable (A41):** Different operations use different assessment systems. Default 1–100 handles most cases. Operations using Relative Forage Quality (RFQ) can set 0–200+. The survey UI reads these bounds and renders the input accordingly. `forage_condition` (poor/fair/good/excellent) is a separate categorical assessment that doesn't depend on this scale.
 - **Copy settings UX:** The app should provide a "copy settings from another farm" action when creating a new farm. This is a UX concern, not a schema concern.
+- **Dairy columns (051 / #449):** Additive typed columns, released with schema 51. The CREATE TABLE snapshot below is the earlier shape; 051 `ALTER TABLE`s these four columns (and `groups.is_milking`). Details in Domain 12.
 
 ```sql
 CREATE TABLE farm_settings (
@@ -589,6 +596,7 @@ CREATE TABLE animals (
 | name | text | NOT NULL | |
 | color | text | | Hex color for UI badges |
 | archived_at | timestamptz | NULL | Soft-delete timestamp. NULL = active. Set to `now()` when the group is archived. Replaces an earlier `archived boolean` column (migration 024 / OI-0090, SP-11 Part 3): a timestamp lets the UI show *when* a group was archived in the management list and lets analytics query "groups archived in the last 30 days" without a separate audit table. The partial index `idx_groups_active ON groups WHERE archived_at IS NULL` keeps active-group queries fast. |
+| is_milking | boolean | NOT NULL, DEFAULT false | #449 D-G: active milking group flag (one or more groups). Added in migration 051. No backfill; existing groups start unflagged. Existing `groups` RLS covers the column. Archived groups keep the flag but the app ignores them for Milk. |
 | created_at | timestamptz | NOT NULL, DEFAULT now() | |
 | updated_at | timestamptz | NOT NULL, DEFAULT now() | |
 
@@ -604,6 +612,7 @@ CREATE TABLE groups (
   name          text NOT NULL,
   color         text,
   archived_at   timestamptz,                                     -- NULL = active. Migration 024 (SP-11 / OI-0090) replaced earlier `archived boolean`.
+  is_milking    boolean NOT NULL DEFAULT false,                  -- #449 / migration 051. Active milking group flag.
   created_at    timestamptz NOT NULL DEFAULT now(),
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
@@ -3180,9 +3189,9 @@ CREATE TABLE release_notes (
 
 ---
 
-## Domain 12: Dairy milk (#449, migration 051 — written, held)
+## Domain 12: Dairy milk (#449, migration 051 — applied, schema 51 released)
 
-Brief: `session_briefs/DAIRY_MILK_2026-11-24.md` (LOCKED Tim t1519s5955 + t1645s6488). Migration `051_dairy_milk.sql` is file-only until a verified backup plus Tim's separate yes; the client ceiling moves to 51 in a separate release PR after the verified apply. Metric storage; hard delete (no soft delete). Both tables are farm-scoped and carry the four standard operation-member RLS policies (045 pattern). No effect on DMI, feed, NPK or reports.
+Brief: `session_briefs/DAIRY_MILK_2026-11-24.md` (LOCKED Tim t1519s5955 + t1645s6488). Migration `051_dairy_milk.sql` was applied on prod 2026-11-25 (11:56:53 ET, ledger `20261125165653` dairy_milk; Tim card t1652s6519). The client ceiling moved to 51 in the follow-up release (`03e0aa1`). Metric storage; hard delete (no soft delete). Both tables are farm-scoped. RLS is the 045 four-policy block (select/insert/update/delete `TO authenticated`, `operation_id IN` accepted `operation_members`). `farm_settings` / `groups` RLS is unchanged. No effect on DMI, feed, NPK or reports. 051 also stamps `operations.schema_version = 51` where it was lower.
 
 ### 12.1 milk_pickups
 
@@ -3196,6 +3205,22 @@ Brief: `session_briefs/DAIRY_MILK_2026-11-24.md` (LOCKED Tim t1519s5955 + t1645s
 | driver | text | | Free text; the form suggests the 5 most recent distinct drivers |
 | notes | text | | |
 | created_at / updated_at | timestamptz | NOT NULL DEFAULT now() | |
+
+Indexes: `idx_milk_pickups_op_time` on `(operation_id, picked_up_at DESC)`; `idx_milk_pickups_farm` on `(farm_id)`.
+
+```sql
+CREATE TABLE public.milk_pickups (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  operation_id  uuid NOT NULL REFERENCES public.operations(id),
+  farm_id       uuid NOT NULL REFERENCES public.farms(id) ON DELETE CASCADE,
+  picked_up_at  timestamptz NOT NULL,
+  weight_kg     numeric NOT NULL CHECK (weight_kg > 0 AND weight_kg < 'Infinity'::numeric),
+  driver        text,
+  notes         text,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+```
 
 ### 12.2 calf_milk_feedings
 
@@ -3211,7 +3236,42 @@ Brief: `session_briefs/DAIRY_MILK_2026-11-24.md` (LOCKED Tim t1519s5955 + t1645s
 | notes | text | | |
 | created_at / updated_at | timestamptz | NOT NULL DEFAULT now() | |
 
-### 12.3 Column additions
+Indexes: `idx_calf_milk_feedings_op_time` on `(operation_id, fed_at DESC)`; `idx_calf_milk_feedings_farm` on `(farm_id)`; `idx_calf_milk_feedings_group` on `(group_id)`.
+
+```sql
+CREATE TABLE public.calf_milk_feedings (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  operation_id      uuid NOT NULL REFERENCES public.operations(id),
+  farm_id           uuid NOT NULL REFERENCES public.farms(id) ON DELETE CASCADE,
+  fed_at            timestamptz NOT NULL,
+  volume_l          numeric NOT NULL CHECK (volume_l > 0 AND volume_l < 'Infinity'::numeric),
+  kg_per_l_snapshot numeric NOT NULL CHECK (kg_per_l_snapshot > 0 AND kg_per_l_snapshot < 'Infinity'::numeric),
+  group_id          uuid REFERENCES public.groups(id) ON DELETE SET NULL,
+  notes             text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now()
+);
+```
+
+### 12.3 RLS (both tables)
+
+Each table enables RLS and has four policies. The `operation_members` predicate requires `user_id = auth.uid()` and `accepted_at IS NOT NULL` (the 045 pattern, not the older Pattern A `WITH CHECK (true)` insert).
+
+```sql
+CREATE POLICY milk_pickups_select ON public.milk_pickups FOR SELECT TO authenticated
+  USING (operation_id IN (SELECT operation_id FROM public.operation_members WHERE user_id = (SELECT auth.uid()) AND accepted_at IS NOT NULL));
+CREATE POLICY milk_pickups_insert ON public.milk_pickups FOR INSERT TO authenticated
+  WITH CHECK (operation_id IN (SELECT operation_id FROM public.operation_members WHERE user_id = (SELECT auth.uid()) AND accepted_at IS NOT NULL));
+CREATE POLICY milk_pickups_update ON public.milk_pickups FOR UPDATE TO authenticated
+  USING (operation_id IN (SELECT operation_id FROM public.operation_members WHERE user_id = (SELECT auth.uid()) AND accepted_at IS NOT NULL))
+  WITH CHECK (operation_id IN (SELECT operation_id FROM public.operation_members WHERE user_id = (SELECT auth.uid()) AND accepted_at IS NOT NULL));
+CREATE POLICY milk_pickups_delete ON public.milk_pickups FOR DELETE TO authenticated
+  USING (operation_id IN (SELECT operation_id FROM public.operation_members WHERE user_id = (SELECT auth.uid()) AND accepted_at IS NOT NULL));
+```
+
+`calf_milk_feedings` uses the same four policies under the names `calf_milk_feedings_select` / `_insert` / `_update` / `_delete`.
+
+### 12.4 Column additions
 
 - `farm_settings.dairy_mode text NOT NULL DEFAULT 'auto'` (auto|on|off). Auto = shown when the operation has an active animal whose class species is `dairy_cattle`.
 - `farm_settings.milk_kg_per_l numeric NOT NULL DEFAULT 1.0305073` (= 8.6 lb/gal; editable).
@@ -3252,7 +3312,9 @@ CP-55/CP-56: both tables exported (paginate true) and restored after `farms` / `
 
 | Date | Session | Changes |
 |------|---------|---------|
-| 2026-11-25 | GTHO Build — #449 dairy milk | New Domain 12: `milk_pickups`, `calf_milk_feedings`, farm_settings dairy columns and `groups.is_milking` (migration 051, written and held). |
+| 2026-12-01 | GTHO Design — monthly docs drift pass (milk / auth / CI) | Domain 12 flipped from "written, held" to applied / schema 51 released (2026-11-25). Added CREATE TABLE, indexes and the 045-pattern RLS policies from `051_dairy_milk.sql`. Dairy columns added to the §1.3 and §3.3 column tables (`is_milking` also in the groups CREATE TABLE snapshot). |
+| 2026-12-01 | GTHO Design — OI-0231 follow-up (052 release status) | Domain 13 flipped from "written, held" to applied / released. Migration 052 was applied on prod 2026-11-28 7:13 AM ET (ledger `20261128121341`, Tim t1746s6875) and released in PR #498 (`89e4d0e`). Compiled ceiling is now 55 (`RELEASED_SCHEMA_VERSION = 55`, `HELD_SCHEMA_VERSIONS = []`). |
+| 2026-11-25 | GTHO Build — #449 dairy milk | New Domain 12: `milk_pickups`, `calf_milk_feedings`, farm_settings dairy columns and `groups.is_milking` (migration 051, written and held at the time; released 2026-11-25, documented 2026-12-01). |
 | 2026-11-27 | GTHO Build — #436 stored-feed plan | New Domain 13: `stored_feed_plans`, `stored_feed_plan_rows` (migration 052, written and held). |
 | 2026-11-18 | GTHO Design — OI-0230 PR 1 as-built; OI-0232/0233/PR C locks (docs only) | §3.2 OI-0232 Q1–Q3 locks (proposed column, not built); §11.1 dead-letter log context as-built PR #82 `d22e004`. |
 | 2026-11-10 | GTHO Design — docs only | Document server-owned pendingClarification shape, UTF-8 byte cap, restore sanitization, clearing and CP-55/CP-56 exclusion; distinguish pending entry-kind clearing from shipped behavior; verify migration 040 voice_entry_attempts FKs against the existing DDL. |
@@ -3268,9 +3330,9 @@ CP-55/CP-56: both tables exported (paginate true) and restored after `farms` / `
 | 2026-04-18 | OI-0111 Settings UI unit conversion — farm_settings bale-ring column renamed | Migration 027 renames `farm_settings.bale_ring_residue_diameter_ft` → `bale_ring_residue_diameter_cm`, converts stored values (× 30.48), sets default 365.76, drops the old column. Bumps `schema_version` 26 → 27. The BRC-1 calc in `src/calcs/survey-bale-ring.js` stays imperial-native; callers (paddock-card, surveys) convert cm → ft inline before invoking. This closes the last farm-settings column that stored imperial natively — the whole table now follows the metric-internal / display-converted rule. §1.3 column table + CREATE TABLE SQL updated. |
 | 2026-05-03 | Reconciliation Session A — schema doc catch-up (RECONCILIATION_PLAN_2026-05-03 SCH-1, SCH-2, SCH-3) | **§3.3 groups (SCH-1):** column table + CREATE TABLE updated to show `archived_at timestamptz` (replaces earlier `archived boolean` per migration 024 / SP-11 Part 3 / OI-0090). Added design-decision paragraph on the soft-delete-via-timestamp pattern. Updated index comment to reflect that migration 032's `farm_id` drop auto-dropped the `idx_groups_active` partial index without a replacement. **§5.1 events (SCH-2):** removed `date_in` and `time_in` from column table and CREATE TABLE (dropped in migration 028 / OI-0117). Added design-decision paragraph documenting the derive-on-read pattern via `getEventStart()` / `setEventStart()`, the OI-0115 drift class it closed, and the general rule "if derivable from child rows, derive on read." **§5.4 event_feed_entries (SCH-3):** added `entry_type`, `destination_type`, `destination_event_id` columns and four check constraints (chk_entry_type_enum, chk_destination_type_enum, chk_removal_has_destination, chk_dest_event_consistency) per migration 023 / SP-10 §8a Move Feed Out. Rewrote the design-decision section to cover the new direction-via-entry_type model (no negative quantities), the batch-vs-event destination model, and why pre-SP-10 `source_event_id` is retained for compatibility. Flagged CP-55/CP-56 export-spec impact for the three new columns. **SCH-4 (farm_settings) confirmed already reconciled** — `bale_ring_residue_diameter_cm` was documented in the 2026-04-18 entry above; no edit needed in this session. No code changed in this session — documentation catch-up only. Owner: Cowork. |
 
-## Domain 13: Stored-feed plan (#436 / OI-0281, migration 052 — written, held)
+## Domain 13: Stored-feed plan (#436 / OI-0281, migration 052 — applied, released)
 
-Brief: `session_briefs/STORED_FEED_BUDGET_2026-11-23.md` (LOCKED Tim t1387s5445). Migration `052_stored_feed_plan.sql` is file-only until a verified backup plus Tim's separate yes; the client ceiling stays 51 (`HELD_SCHEMA_VERSIONS = [52]`) and a separate release PR raises it to 52 after the verified apply. Metric storage (kg DM/day); hard delete (header cascades to rows). Both tables are farm/operation-scoped and carry the four standard operation-member RLS policies (OI-0233 / 045 / 051 pattern). Planned stored DM is computed on read from the plan lines × OI-0279 need (or a fixed daily amount). Used reuses the OI-0280 Al1 `storedDmiKg` figure; it is not a second hay-eaten calc.
+Brief: `session_briefs/STORED_FEED_BUDGET_2026-11-23.md` (LOCKED Tim t1387s5445). Migration `052_stored_feed_plan.sql` was applied on prod on 2026-11-28 at 7:13 AM ET (ledger `20261128121341`, Tim t1746s6875) and released in PR #498 (`89e4d0e`). The compiled client ceiling is now 55 (`RELEASED_SCHEMA_VERSION = 55`, `HELD_SCHEMA_VERSIONS = []`). Metric storage (kg DM/day); hard delete (header cascades to rows). Both tables are farm/operation-scoped and carry the four standard operation-member RLS policies (OI-0233 / 045 / 051 pattern). Planned stored DM is computed on read from the plan lines × OI-0279 need (or a fixed daily amount). Used reuses the OI-0280 Al1 `storedDmiKg` figure; it is not a second hay-eaten calc.
 
 ### `stored_feed_plans`
 

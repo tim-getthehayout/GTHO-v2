@@ -131,7 +131,7 @@ Moved here from `CLAUDE.md` on 2026-10-04. The April 2026 UI sprint is retired. 
 - **Deploy:** GitHub Actions workflow (`.github/workflows/deploy.yml`) runs lint → test → build → deploy to GitHub Pages when GitHub `main` is updated by the mirror publish. Site at `https://getthehayout.com/` (`https://tim-getthehayout.github.io/GTHO-v2/` redirects there). Feature branches do not deploy. A Forgejo merge is not live until the GitHub Pages workflow succeeds.
 - **GTHO Design** never pushes. It writes the session brief. Homelab Git Bridge commits doc-only updates (session briefs, living status, schema-stamp notes, design docs) through a Forgejo pull request.
 - **GTHO Build** commits implementation (code under `src/`, `tests/`, and `supabase/`, plus the matching `PROJECT_CHANGELOG.md` row) on a feature branch made from `main`. Do not hand GTHO Build a docs-only PR. Feature branches do not deploy.
-- **Pull request:** each feature gets a Forgejo pull request into `main`. Homelab Git Bridge manages and merges it.
+- **Pull request:** each feature gets a Forgejo pull request into `main`. Homelab Git Bridge manages and merges it. Every **code** pull request body must carry a docs block (see Docs map rule below).
 - **Homelab Git Bridge** lands doc-only changes, checks that pushed branches are intact when asked, and verifies Forgejo `main` after a merge with `git ls-remote`. Its doc-only changes also go through a Forgejo pull request into `main`; it does not push directly to Forgejo `main` and never force-pushes. After a successful Forgejo merge, it publishes a fast-forward update of `main` to the GitHub mirror so Pages can deploy.
 - A docs-only pull request is opened and managed by Homelab Git Bridge, not GTHO Build.
 - When GTHO Build has opened an implementation pull request and reports it ready to merge, it notifies Homelab Git Bridge and Orchestrator automatically. Do not wait for Tim or GTHO Design to request that handoff. Homelab Git Bridge then manages and merges the pull request.
@@ -397,9 +397,13 @@ Three close-out rules keep OPEN_ITEMS.md from drifting stale. All three apply at
 
 `DOCS_MAP.md` maps each code area (`src/`, `supabase/`, `scripts/`, `.github/`, `.githooks/`) to the base-doc sections, calculation ids and briefs that describe it.
 
-- Every pull request that changes a file in a mapped code area must do one of these: update the mapped doc section(s) in the same pull request; link the GTHO Design docs change (branch or pull request) that updates them; or put this line in the pull request description: `Docs unaffected because <reason>.`
-- Homelab Git Bridge does not merge a pull request without one of them.
-- Orchestrator checks for it before bringing a merge to Tim.
+- Every **code** pull request body must carry a **docs block** that has either:
+  - a concrete docs link (a docs pull request number, a docs tip SHA or branch, or a session brief path), or
+  - a line starting `Docs unaffected` plus the reason (preferred form: `Docs unaffected because <reason>.`).
+- `PROJECT_CHANGELOG.md` alone does not count, and neither does `OPEN_ITEMS.md` alone.
+- Homelab Git Bridge refuses to open or merge a code pull request without one.
+- Orchestrator checks for the block before any merge card.
+- Design PASS comments always include the block (agreed 2026-11-24).
 - A CI check will enforce it (OI-0231 Build task, not built yet). Until then the check is manual.
 - A new top-level code area or `src/features/` folder gets a `DOCS_MAP.md` row in the same pull request.
 - Monthly docs drift check: GTHO Design, on the 1st of each month (about 9 AM ET), compares the docs against code changed on `main` that month using `DOCS_MAP.md`, prepares a docs-only fix branch when anything drifted, and sends it to Orchestrator for Tim's land yes.

@@ -9,7 +9,10 @@
 
 import { el, clear } from '../../../ui/dom.js';
 import { getAll } from '../../../data/store.js';
-import { inMetricsPass, memoByStoreVersion } from '../../../calcs/metrics-memo.js';
+import {
+  inMetricsPass, memoByStoreVersion, memoAtStoreVersion, peekMemoByStoreVersion,
+  metricsPassHandle, runInMetricsPass, metricsStoreVersion,
+} from '../../../calcs/metrics-memo.js';
 import {
   getCalendarState, getViewMode, setJump, setMetricWindow, setSort,
   toggleMetricsCollapsed,
@@ -38,7 +41,8 @@ import {
 import {
   resolveCanvasRange, dateToPx, enumerateTicks, defaultSpanDays, parseTimelineDay,
 } from './timeline.js';
-import { renderPastBlock, pastBlockHoverLines } from './past-block.js';
+import { renderPastBlock, pastBlockHoverLines, fillPastBlock } from './past-block.js';
+import { createLazyBlockFill, lazyBlocksSupported } from './lazy-blocks.js';
 import { openPastEventDetailSheet } from './past-event-detail-sheet.js';
 import { renderEstimatedFutureBlock, renderForecastFutureBlock } from './future-block.js';
 import { shouldPaintCap1ForecastStub, CAP1_FORECAST_STUB } from './forecaster-helpers.js';
@@ -604,6 +608,14 @@ function renderCalendarGridNow(container, { onViewChange } = {}) {
 
   const rowByLoc = new Map();
 
+  // #445: past-block label metrics fill lazily (placeholder first) on the Calendar when the
+  // browser can observe intersections; otherwise (jsdom, List) every block is filled eagerly.
+  const passHandle = metricsPassHandle();
+  const lazyVersion = metricsStoreVersion();
+  const lazyFill = !isList && metricCtx && lazyBlocksSupported()
+    ? createLazyBlockFill(body, { runInPass: (fn) => runInMetricsPass(passHandle, fn) })
+    : null;
+
   // #451 D2: read-only Winter history row at the top (not a location; filters
   // and the archive toggle do not hide it).
   const historyRow = showHistoryRow ? renderWinterHistoryRow({
@@ -653,6 +665,8 @@ function renderCalendarGridNow(container, { onViewChange } = {}) {
       farmId,
       metricsCollapsed,
       metricCtx: isList ? null : metricCtx,
+      lazyFill,
+      lazyVersion,
     });
     rowByLoc.set(loc.id, row);
     body.appendChild(row);
@@ -763,6 +777,11 @@ function renderCalendarGridNow(container, { onViewChange } = {}) {
   if (totalsStrip) container.appendChild(totalsStrip);
   if (legend) container.appendChild(legend);
   container.appendChild(surface);
+  // #445: observe the placeholders now the body is attached; with nothing pending (every block
+  // cached, or eager fill) the grid is complete at once. List never has past blocks.
+  container._locMgmtLazy = lazyFill;
+  if (lazyFill) lazyFill.start();
+  else if (!isList) body.setAttribute('data-fill-complete', '1');
   // OI-0252 Wu: measure after attach so widest row (incl. partial markers) sets shared width.
   applyUniformMetricsWidth(surface);
   requestAnimationFrame(() => applyUniformMetricsWidth(surface));
@@ -786,6 +805,11 @@ export function teardownScrollSurface(container) {
   if (container._locMgmtRail) {
     container._locMgmtRail.destroy();
     container._locMgmtRail = null;
+  }
+  // #445: stop the lazy past-block fill (observer, idle and slice timers).
+  if (container._locMgmtLazy) {
+    container._locMgmtLazy.cancel();
+    container._locMgmtLazy = null;
   }
 }
 
@@ -1596,6 +1620,8 @@ function renderManagementRow(opts) {
     metricsCollapsed = false,
     metricCtx = null,
     readyChip = null,
+    lazyFill = null,
+    lazyVersion = 0,
   } = opts;
 
   // OI-0278 S1: area via the helper ("12.3 ac" / "5.0 ha"); none → "no area".
@@ -1756,48 +1782,66 @@ function renderManagementRow(opts) {
       });
       // Mw1: List-metrics calc over this window only (OI-0256 stored-feed first,
       // OI-0253 unknown → null → "—").
-      const wm = metricCtx
-        ? memoByStoreVersion(`cal-win|${pw.id}|${loc.id}|${event.id}|${span.start}|${span.end}|${todayStr}`,
-          () => computePaddockWindowMetrics(pw, loc, event, span, metricCtx))
-        : { auds: null, dmi: null, pasturePct: null, feedPct: null, storedFeedOnly: !!pw.noPasture };
-      const storedFeedOnly = wm.storedFeedOnly;
-      // #466 Hd1 (display only): head range over the block + per-group hover lines.
-      // An unknown head keeps the existing count (headCountAtWindowEnd, still the calc input).
-      const hr = headRangeInWindow(span, {
-        eventGroupWindows: eventGws, groups: allGroups, memberships: allMemberships, animals: allAnimals,
-      });
-      const hoverLines = pastBlockHoverLines({
-        storedFeedEventKg: wm.raw ? (wm.raw.eventStoredFeedDmiKg ?? null) : null,
-        hayOverNeedKg: wm.raw ? (wm.raw.eventHayOverNeedKg ?? null) : null,
-        storedFeedUnknown: !!wm.raw?.dmiHayUnknown,
-        groupLines: hr.lines,
-      });
-      blockArea.appendChild(renderPastBlock({
-        leftPx,
-        widthPx: pastWidthPx,
-        groups: hc.groups,
-        auds: wm.auds != null ? Math.round(wm.auds) : 0,
-        days: span.days,
-        pasturePct: wm.pasturePct,
-        feedPct: wm.feedPct,
-        // OI-0278 S1: pass canonical kg; past-block formats it in the farm unit.
-        dmi: storedFeedOnly ? 0 : (wm.dmi != null ? wm.dmi : null),
-        // OI-0285 B: hay-0 estimate on an open event with no check since → "~".
-        dmiEstimate: !storedFeedOnly && !!wm.raw?.dmiFeedCheckNeeded,
-        headCount: hc.headCount,
-        headLabel: hr.unknown ? null : formatHeadRange(hr),
-        hoverLines,
-        isActive,
-        isStripGraze: pw.isStripGraze || false,
-        strips,
-        stripNote: null,
-        isLinkedSecondary: !!linkedPaddocks[loc.id],
-        linkedPrimaryName: linkedPaddocks[loc.id]?.name,
-        storedFeedOnly,
-        eventId: event.id,
-        paddockWindowId: pw.id,
-        onClickBlock: () => openPastEventDetailSheet({ eventId: event.id, paddockWindowId: pw.id }),
-      }));
+      const winKey = `cal-win|${pw.id}|${loc.id}|${event.id}|${span.start}|${span.end}|${todayStr}`;
+      const noMetrics = { auds: null, dmi: null, pasturePct: null, feedPct: null, storedFeedOnly: !!pw.noPasture };
+      const buildBlock = (wm, pending = false) => {
+        const storedFeedOnly = wm.storedFeedOnly;
+        // #466 Hd1 (display only): head range over the block + per-group hover lines.
+        // An unknown head keeps the existing count (headCountAtWindowEnd, still the calc input).
+        const hr = pending ? null : headRangeInWindow(span, {
+          eventGroupWindows: eventGws, groups: allGroups, memberships: allMemberships, animals: allAnimals,
+        });
+        const hoverLines = pending ? [] : pastBlockHoverLines({
+          storedFeedEventKg: wm.raw ? (wm.raw.eventStoredFeedDmiKg ?? null) : null,
+          hayOverNeedKg: wm.raw ? (wm.raw.eventHayOverNeedKg ?? null) : null,
+          storedFeedUnknown: !!wm.raw?.dmiHayUnknown,
+          groupLines: hr.lines,
+        });
+        return renderPastBlock({
+          leftPx,
+          widthPx: pastWidthPx,
+          groups: hc.groups,
+          auds: wm.auds != null ? Math.round(wm.auds) : 0,
+          days: span.days,
+          pasturePct: wm.pasturePct,
+          feedPct: wm.feedPct,
+          // OI-0278 S1: pass canonical kg; past-block formats it in the farm unit.
+          dmi: storedFeedOnly ? 0 : (wm.dmi != null ? wm.dmi : null),
+          // OI-0285 B: hay-0 estimate on an open event with no check since → "~".
+          dmiEstimate: !storedFeedOnly && !!wm.raw?.dmiFeedCheckNeeded,
+          headCount: hc.headCount,
+          headLabel: pending || hr.unknown ? null : formatHeadRange(hr),
+          hoverLines,
+          isActive,
+          isStripGraze: pw.isStripGraze || false,
+          strips,
+          stripNote: null,
+          isLinkedSecondary: !!linkedPaddocks[loc.id],
+          linkedPrimaryName: linkedPaddocks[loc.id]?.name,
+          storedFeedOnly,
+          eventId: event.id,
+          paddockWindowId: pw.id,
+          onClickBlock: () => openPastEventDetailSheet({ eventId: event.id, paddockWindowId: pw.id }),
+          pending,
+        });
+      };
+      if (!metricCtx) {
+        blockArea.appendChild(buildBlock(noMetrics));
+      } else if (!lazyFill || peekMemoByStoreVersion(winKey).hit) {
+        // Eager (no observer, or the metrics are already cached at this store version).
+        const wm = memoByStoreVersion(winKey, () => computePaddockWindowMetrics(pw, loc, event, span, metricCtx));
+        blockArea.appendChild(buildBlock(wm));
+      } else {
+        // #445: placeholder now (final box, no numbers); the metrics are computed when it is
+        // in or near view, or in idle time. Same cache key as the eager path.
+        const placeholder = buildBlock(noMetrics, true);
+        lazyFill.add(placeholder, () => {
+          const wm = memoAtStoreVersion(lazyVersion, winKey,
+            () => computePaddockWindowMetrics(pw, loc, event, span, metricCtx));
+          fillPastBlock(placeholder, buildBlock(wm));
+        });
+        blockArea.appendChild(placeholder);
+      }
     }
   }
 

@@ -112,6 +112,53 @@ export function memoByStoreVersion(key, compute) {
   return value;
 }
 
+/**
+ * #445: peek the store-version memo without computing. `{ hit: true, value }`
+ * when `key` is cached at the current version, else `{ hit: false }`.
+ */
+export function peekMemoByStoreVersion(key) {
+  if (versionCacheAt !== storeVersion) return { hit: false };
+  return versionCache.has(key) ? { hit: true, value: versionCache.get(key) } : { hit: false };
+}
+
+/**
+ * #445: like `memoByStoreVersion`, for deferred work whose inputs were read at
+ * `version` (a render's store version). If the store has moved on since, the
+ * value is computed from those older inputs and NOT cached, so it can never be
+ * filed under a newer version.
+ */
+export function memoAtStoreVersion(version, key, compute) {
+  if (version !== storeVersion) return compute();
+  return memoByStoreVersion(key, compute);
+}
+
+/**
+ * #445: a resumable render pass. Taken inside a pass, it keeps that pass's
+ * cache so deferred slices of the same render share it. `runInMetricsPass`
+ * re-opens it; any store notify since (a version bump) drops the stale cache.
+ * @returns {{ map: Map, epoch: number }|null} null outside a pass
+ */
+export function metricsPassHandle() {
+  return pass ? { map: pass, epoch: storeVersion } : null;
+}
+
+/** #445: run `fn` inside the pass captured by `metricsPassHandle()`. */
+export function runInMetricsPass(handle, fn) {
+  if (!handle || passDepth > 0) return fn();
+  if (handle.epoch !== storeVersion) {
+    handle.map = new Map();
+    handle.epoch = storeVersion;
+  }
+  pass = handle.map;
+  passDepth = 1;
+  try {
+    return fn();
+  } finally {
+    passDepth = 0;
+    pass = null;
+  }
+}
+
 /** Test hook: forget everything. */
 export function _resetMetricsMemo() {
   pass = null;

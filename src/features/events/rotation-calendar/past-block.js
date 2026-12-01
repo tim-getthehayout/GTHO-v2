@@ -126,13 +126,16 @@ export function pastBlockHoverLines({
  * @param {string} opts.eventId - Event ID for click handler
  * @param {string} [opts.paddockWindowId] - OI-0264 Pw1: the window this bar draws
  * @param {Function} opts.onClickBlock - Click handler
+ * @param {boolean} [opts.pending] - #445: placeholder. Same box, classes, click target and
+ *   aria-label as the filled block; the metric numbers and hover lines stay empty and the node
+ *   carries data-pending / aria-busy until `fillPastBlock` swaps the filled content in.
  * @returns {HTMLElement}
  */
 export function renderPastBlock({
   leftPx, widthPx, groups, auds, days, pasturePct, feedPct, dmi, headCount,
   isActive, isStripGraze, strips, stripNote, isLinkedSecondary, linkedPrimaryName,
   storedFeedOnly = false, eventId, paddockWindowId = null, onClickBlock, dmiEstimate = false,
-  headLabel = null, hoverLines = [],
+  headLabel = null, hoverLines = [], pending = false,
 }) {
   const groupLabel = buildGroupLabel(groups);
 
@@ -146,11 +149,13 @@ export function renderPastBlock({
     groupSpan.title = groupLabel.tooltip;
   }
   line1Parts.push(groupSpan);
-  line1Parts.push(el('span', {}, [` · ${auds} AUDS · ${days}d`]));
+  line1Parts.push(el('span', {}, [pending ? '' : ` · ${auds} AUDS · ${days}d`]));
 
   // Line 2: Pasture/Feed/DMI/Head (OI-0253 B1: unknown → — not 0)
   const line2Parts = [];
-  if (isLinkedSecondary) {
+  if (pending) {
+    line2Parts.push(el('span', {}, ['']));
+  } else if (isLinkedSecondary) {
     line2Parts.push(el('span', {}, [`↳ linked to ${linkedPrimaryName || '—'}`]));
   } else if (storedFeedOnly) {
     // #466 Dl1: same wording as formatPastureFeedDmiLine.
@@ -188,15 +193,37 @@ export function renderPastBlock({
   const block = el('div', {
     className: blockClasses.join(' '),
     style: { left: `${leftPx}px`, width: `${widthPx}px` },
-    dataset: paddockWindowId
-      ? { testid: 'past-block', eventId, paddockWindowId }
-      : { testid: 'past-block', eventId },
+    dataset: {
+      testid: 'past-block',
+      eventId,
+      ...(paddockWindowId ? { paddockWindowId } : {}),
+      ...(pending ? { pending: '1' } : {}),
+    },
     onClick: () => onClickBlock(eventId),
     tabindex: '0',
     role: 'button',
     'aria-label': `${groupLabel.ariaLabel || groupLabel.text}, ${days} days`,
+    ...(pending ? { 'aria-busy': 'true' } : {}),
   }, children);
   // #466 Dl1 + Hd1: block hover (stored feed eaten, hay over need, per-group head).
   if (hoverLines && hoverLines.length) block.title = hoverLines.join('\n');
   return block;
+}
+
+/**
+ * #445: fill a placeholder from the block `renderPastBlock` builds with the real
+ * metrics. The placeholder node stays in place (so focus, its click handler and
+ * any observer keep working); it takes the filled block's classes, children and
+ * hover title, and loses data-pending / aria-busy. Its box (left, width, the
+ * absolute top/height from CSS) is unchanged, so nothing moves.
+ * @param {HTMLElement} node - the pending block
+ * @param {HTMLElement} filled - the same block rendered with its metrics
+ */
+export function fillPastBlock(node, filled) {
+  node.className = filled.className;
+  node.replaceChildren(...filled.childNodes);
+  if (filled.title) node.title = filled.title;
+  else node.removeAttribute('title');
+  node.removeAttribute('data-pending');
+  node.removeAttribute('aria-busy');
 }

@@ -30,7 +30,12 @@ export const STORED_FEED_PLAN_SCHEMA_VERSION = 52;
 // STAGED_COLUMNS[55] / STAGED_TABLES[55] stay as proofs.
 export const STORED_FEED_AMOUNT_SOURCE_SCHEMA_VERSION = 55;
 export const STORED_FEED_LOCK_SCHEMA_VERSION = 55;
-export const HELD_SCHEMA_VERSIONS = [];
+// #536 member permissions (056): operation_members owner/admin RLS, helper
+// functions and the update-guard trigger. Policy and trigger only, so there is
+// no STAGED_COLUMNS / STAGED_TABLES entry and nothing in the client is gated on
+// 56. Held (file only, not applied) until a verified backup plus Tim's separate
+// yes; a separate release PR then raises the ceiling to 56 and clears this set.
+export const HELD_SCHEMA_VERSIONS = [56];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.

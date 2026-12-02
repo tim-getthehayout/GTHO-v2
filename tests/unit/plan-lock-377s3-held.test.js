@@ -86,7 +86,7 @@ describe('slice 3 is written and held (ceiling stays 52)', () => {
     expect(isTableReleased('stored_feed_plan_locks', 55)).toBe(true);
   });
 
-  it('055 stays ONE file (no 053/054/056), file only and marked not applied, and holds the whole slice 3 DDL', () => {
+  it('055 stays ONE file (no 053/054; 056 is the separate #536 file), file only and marked not applied, and holds the whole slice 3 DDL', () => {
     const files = readdirSync(resolve(root, 'supabase/migrations')).filter(f => /^05[3-5]_/.test(f));
     expect(files).toEqual(['055_stored_feed_plan_amount_source.sql']);
     const sql = readFileSync(resolve(root, 'supabase/migrations/055_stored_feed_plan_amount_source.sql'), 'utf8');

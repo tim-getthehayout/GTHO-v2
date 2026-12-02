@@ -2,7 +2,8 @@
 
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
-import { add, addAndAwaitQueue, getAll } from '../../data/store.js';
+import { add, addAndAwaitQueue, getAll, getSyncAdapter } from '../../data/store.js';
+import { bindOnboardingHeldRelease, holdOnboardingWrites } from './held-sync.js';
 import { getUser } from '../auth/session.js';
 import { create as createOperation, validate as validateOperation, toOnboardingSupabaseShape as opToSb } from '../../entities/operation.js';
 import { create as createFarm, validate as validateFarm, toSupabaseShape as farmToSb } from '../../entities/farm.js';
@@ -290,13 +291,29 @@ export function renderOnboarding(container, onComplete) {
 }
 
 /**
+ * Save a later onboarding row. When `held` is set, persist locally only and
+ * collect the insert payload for the held list; otherwise queue immediately
+ * (online path, member already acked).
+ */
+function addLater(entityType, record, validateFn, toSb, table, held) {
+  if (held) {
+    add(entityType, record, validateFn);
+    held.entries.push({ table, record: toSb(record), operation: 'insert' });
+    return;
+  }
+  add(entityType, record, validateFn, toSb, table);
+}
+
+/**
  * Execute the onboarding save sequence (#388 / I.3).
  * Sends `operations`, then the bootstrap owner `operation_members` row, each
- * awaited and queue-confirmed, before any other row is queued. Farm-scoped
- * rows, `user_preferences`, and seed data still save locally even if those
- * first two sends only queued (offline / signed out). A failed or
- * dead-lettered confirm throws so later rows are not sent. Insert, not upsert
- * (OI-0054). The first member row is the owner, with user_id = the caller.
+ * awaited and queue-confirmed, before any other row is queued. If the member
+ * send only queued (offline / signed out), later rows are saved locally and
+ * held — persisted, keyed to the member id — until that row is server-acked.
+ * A failed or dead-lettered confirm throws so later rows are not sent; a
+ * later refused member flush leaves the hold in place and surfaces the
+ * existing sync-error path. Insert, not upsert (OI-0054). The first member
+ * row is the owner, with user_id = the caller.
  * @param {object} data wizard answers
  */
 export async function executeOnboarding(data) {
@@ -321,7 +338,8 @@ export async function executeOnboarding(data) {
     role: 'owner',
     acceptedAt: new Date().toISOString(),
   });
-  await addAndAwaitQueue('operationMembers', member, validateOpMember, memberToSb, 'operation_members');
+  const memberResult = await addAndAwaitQueue('operationMembers', member, validateOpMember, memberToSb, 'operation_members');
+  const held = memberResult.confirmed ? null : { memberId: member.id, entries: [] };
 
   // 3. Create farm
   const farm = createFarm({
@@ -329,7 +347,7 @@ export async function executeOnboarding(data) {
     name: data.farmName,
     areaHectares: data.farmArea ? parseFloat(data.farmArea) : null,
   });
-  add('farms', farm, validateFarm, farmToSb, 'farms');
+  addLater('farms', farm, validateFarm, farmToSb, 'farms', held);
 
   // 4. Create farm_settings with defaults
   const farmSettings = createFarmSetting({
@@ -338,14 +356,14 @@ export async function executeOnboarding(data) {
     // OI-0251: locked default 'include' once schema 50 is released (column is NOT NULL DEFAULT true).
     includeArchivedLocationsInMetrics: isArchivedMetricsSettingReleased() ? true : null,
   });
-  add('farmSettings', farmSettings, validateFarmSetting, fsToSb, 'farm_settings');
+  addLater('farmSettings', farmSettings, validateFarmSetting, fsToSb, 'farm_settings', held);
 
   // 5. Create user_preferences with defaults
   const prefs = createUserPref({
     operationId: operation.id,
     userId: userId,
   });
-  add('userPreferences', prefs, validateUserPref, prefToSb, 'user_preferences');
+  addLater('userPreferences', prefs, validateUserPref, prefToSb, 'user_preferences', held);
 
   // 6. Seed animal_classes based on species selection
   for (const species of data.species) {
@@ -364,31 +382,31 @@ export async function executeOnboarding(data) {
         excretionKRate: cls.excretionKRate,
         weaningAgeDays: cls.weaningAgeDays,
       });
-      add('animalClasses', animalClass, validateAnimalClass, classToSb, 'animal_classes');
+      addLater('animalClasses', animalClass, validateAnimalClass, classToSb, 'animal_classes', held);
     }
   }
 
   // 7. Seed default treatment_categories
   for (const name of DEFAULT_TREATMENT_CATEGORIES) {
-    add('treatmentCategories', createTreatmentCat({
+    addLater('treatmentCategories', createTreatmentCat({
       operationId: operation.id,
       name,
       isDefault: true,
-    }), validateTreatmentCat, treatCatToSb, 'treatment_categories');
+    }), validateTreatmentCat, treatCatToSb, 'treatment_categories', held);
   }
 
   // 8. Seed default input_product_categories
   for (const name of DEFAULT_INPUT_PRODUCT_CATEGORIES) {
-    add('inputProductCategories', createInputProductCat({
+    addLater('inputProductCategories', createInputProductCat({
       operationId: operation.id,
       name,
       isDefault: true,
-    }), validateInputProductCat, prodCatToSb, 'input_product_categories');
+    }), validateInputProductCat, prodCatToSb, 'input_product_categories', held);
   }
 
   // 9. Seed default forage_types
   for (const ft of DEFAULT_FORAGE_TYPES) {
-    add('forageTypes', createForageType({
+    addLater('forageTypes', createForageType({
       operationId: operation.id,
       name: ft.name,
       dmPct: ft.dmPct,
@@ -396,7 +414,12 @@ export async function executeOnboarding(data) {
       minResidualHeightCm: ft.minResidualHeightCm,
       utilizationPct: ft.utilizationPct,
       isSeeded: true,
-    }), validateForageType, forageToSb, 'forage_types');
+    }), validateForageType, forageToSb, 'forage_types', held);
+  }
+
+  if (held) {
+    holdOnboardingWrites(held.memberId, held.entries);
+    bindOnboardingHeldRelease(getSyncAdapter());
   }
 
   // Unit standards are pulled read-only; onboarding never seeds them.

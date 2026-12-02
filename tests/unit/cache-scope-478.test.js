@@ -32,7 +32,7 @@ function seedAccountA({ scope = true } = {}) {
   localStorage.setItem('gtho_v2_animals', JSON.stringify(store.getAll('animals')));
   localStorage.setItem('gtho_v2_write_journal', '{"writes":{},"queue":[]}');
   localStorage.setItem('gtho_v2_field_mode', 'true');
-  for (const key of ['_sync_queue', '_dead_letter_queue', '_resync_skipped', '_sync_unacked']) localStorage.setItem(key, QUEUE);
+  for (const key of ['_sync_queue', '_dead_letter_queue', '_resync_skipped', '_sync_unacked', '_onboarding_held_sync']) localStorage.setItem(key, QUEUE);
   localStorage.setItem('_log_buffer', '[{"msg":"x"}]');
   localStorage.setItem('gtho_last_pulled_at', '123');
   localStorage.setItem('gtho_rollback_in_progress', 'true');

@@ -11,6 +11,8 @@ vi.mock('../../src/features/auth/session.js', () => ({ getUser: () => session.us
 
 import { _reset, getAll, init, setSyncAdapter } from '../../src/data/store.js';
 import { executeOnboarding, renderOnboarding } from '../../src/features/onboarding/index.js';
+import { bindOnboardingHeldRelease, readOnboardingHeld, ONBOARDING_HELD_KEY } from '../../src/features/onboarding/held-sync.js';
+import { markEntries, ackMark } from '../../src/data/unacked.js';
 import { add } from '../../src/data/store.js';
 import { create as createOperation, validate as validateOperation, toOnboardingSupabaseShape as opToSb } from '../../src/entities/operation.js';
 import { create as createFarm, validate as validateFarm, toSupabaseShape as farmToSb } from '../../src/entities/farm.js';
@@ -79,6 +81,104 @@ function memberGatedAdapter({ refuseMember = false } = {}) {
       return { entries: [], result, cancel() {} };
     },
   };
+}
+
+
+/** Queueing member-gated adapter: offline enqueue settles as queued, flush
+ *  sends up to `concurrency` rows in flight (CustomSync uses 6). Unacked marks
+ *  and `_sync_queue` / `_dead_letter_queue` are persisted so a reload can
+ *  keep the hold. */
+function memberGatedQueuedAdapter({ online = true, refuseMember = false, concurrency = 6 } = {}) {
+  const sent = [];
+  const refused = [];
+  const state = { online, refuseMember, memberAcked: false, status: 'idle' };
+  const waiters = new Map();
+
+  const readQueue = () => {
+    try {
+      const list = JSON.parse(localStorage.getItem('_sync_queue') || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch { return []; }
+  };
+  const writeQueue = (queue) => { localStorage.setItem('_sync_queue', JSON.stringify(queue)); };
+  const readLetters = () => {
+    try {
+      const list = JSON.parse(localStorage.getItem('_dead_letter_queue') || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch { return []; }
+  };
+  const writeLetters = (letters) => { localStorage.setItem('_dead_letter_queue', JSON.stringify(letters)); };
+
+  function settle(id, outcome) {
+    const list = waiters.get(id);
+    if (!list) return;
+    waiters.delete(id);
+    for (const resolve of list) resolve({ id, ...outcome });
+  }
+
+  function sendOne(entry) {
+    const allowed = entry.table === 'operations'
+      || (!state.refuseMember && (entry.table === 'operation_members' || state.memberAcked));
+    const memberAckedAtCall = state.memberAcked;
+    if (!allowed) {
+      refused.push({ table: entry.table, operation: entry.operation, id: entry.id, memberAckedAtCall });
+      writeLetters([...readLetters(), { id: entry.id, table: entry.table, record: entry.record, operation: entry.operation, error: 'rls-member-required' }]);
+      writeQueue(readQueue().filter(queued => queued.id !== entry.id));
+      state.status = 'error';
+      settle(entry.id, { success: false, error: 'rls-member-required' });
+      return;
+    }
+    sent.push({ table: entry.table, operation: entry.operation, record: entry.record, memberAckedAtCall });
+    if (entry.table === 'operation_members') state.memberAcked = true;
+    ackMark(entry.table, entry.id, entry.record?.updated_at || entry.record?.updatedAt || null, entry.enqueued_at || null, true);
+    writeQueue(readQueue().filter(queued => queued.id !== entry.id));
+    settle(entry.id, { success: true });
+  }
+
+  const adapter = {
+    sent,
+    refused,
+    concurrency,
+    isMemberAcked: () => state.memberAcked,
+    getStatus: () => state.status,
+    get online() { return state.online; },
+    set online(value) { state.online = value; },
+    set refuseMember(value) { state.refuseMember = value; },
+    enqueueWrite(table, record, operation = 'insert') {
+      const entry = {
+        id: record.id,
+        table,
+        record,
+        operation,
+        enqueued_at: new Date().toISOString(),
+        attempts: 0,
+        errors: [],
+      };
+      writeQueue([...readQueue(), entry]);
+      markEntries([entry]);
+      const result = new Promise(resolve => {
+        const list = waiters.get(record.id) || [];
+        list.push(resolve);
+        waiters.set(record.id, list);
+      });
+      if (!state.online) {
+        queueMicrotask(() => settle(record.id, { success: true, queued: true }));
+      }
+      return { entries: [entry], result, cancel() {} };
+    },
+    async flush() {
+      if (!state.online) return;
+      const snapshot = readQueue();
+      for (let i = 0; i < snapshot.length; i += concurrency) {
+        const batch = snapshot.slice(i, i + concurrency);
+        await Promise.all(batch.map(entry => Promise.resolve().then(() => sendOne(entry))));
+      }
+    },
+    scheduleFlush() {
+      if (state.online) Promise.resolve().then(() => adapter.flush());
+    },
+  };
+  return adapter;
 }
 
 /**
@@ -246,6 +346,77 @@ describe('onboarding member-first sync (#388)', () => {
   });
 });
 
+  it('offline onboarding then a flush at concurrency 6 sends no later rows before the member ack', async () => {
+    const adapter = memberGatedQueuedAdapter({ online: false, concurrency: 6 });
+    setSyncAdapter(adapter);
+    await executeOnboarding(WIZARD);
+    const held = readOnboardingHeld();
+    expect(held?.memberId).toBe(getAll('operationMembers')[0].id);
+    expect(new Set(held.entries.map(row => row.table))).toEqual(LATER_TABLES);
+    expect(held.entries.every(row => row.operation === 'insert')).toBe(true);
+    expect(getAll('farms')).toHaveLength(1);
+    expect(adapter.sent.some(row => LATER_TABLES.has(row.table))).toBe(false);
+
+    adapter.online = true;
+    bindOnboardingHeldRelease(adapter);
+    await adapter.flush();
+    await vi.waitFor(() => expect(adapter.sent.some(row => LATER_TABLES.has(row.table))).toBe(true));
+
+    expect(adapter.refused).toEqual([]);
+    const later = adapter.sent.filter(row => LATER_TABLES.has(row.table));
+    expect(later.length).toBeGreaterThan(0);
+    expect(later.every(row => row.memberAckedAtCall === true)).toBe(true);
+    expect(readOnboardingHeld()).toBeNull();
+  });
+
+  it('a reload between enqueue and flush keeps the hold', async () => {
+    const adapter = memberGatedQueuedAdapter({ online: false, concurrency: 6 });
+    setSyncAdapter(adapter);
+    await executeOnboarding(WIZARD);
+    const memberId = getAll('operationMembers')[0].id;
+    const heldBefore = readOnboardingHeld();
+    expect(heldBefore?.memberId).toBe(memberId);
+    expect(heldBefore.entries.length).toBeGreaterThan(0);
+
+    _reset();
+    init();
+    const reloaded = memberGatedQueuedAdapter({ online: true, concurrency: 6 });
+    setSyncAdapter(reloaded);
+    bindOnboardingHeldRelease(reloaded);
+    expect(readOnboardingHeld()?.memberId).toBe(memberId);
+    expect(readOnboardingHeld().entries).toHaveLength(heldBefore.entries.length);
+    expect(reloaded.sent).toEqual([]);
+    expect(getAll('farms')).toHaveLength(1);
+    expect(getAll('operationMembers')[0].id).toBe(memberId);
+
+    await reloaded.flush();
+    await vi.waitFor(() => expect(reloaded.sent.some(row => LATER_TABLES.has(row.table))).toBe(true));
+    expect(reloaded.refused).toEqual([]);
+    expect(reloaded.sent.filter(row => LATER_TABLES.has(row.table)).every(row => row.memberAckedAtCall === true)).toBe(true);
+    expect(readOnboardingHeld()).toBeNull();
+  });
+
+  it('a refused member flush leaves held rows unsent and surfaces the sync-error path', async () => {
+    const adapter = memberGatedQueuedAdapter({ online: false, concurrency: 6 });
+    setSyncAdapter(adapter);
+    await executeOnboarding(WIZARD);
+    expect(readOnboardingHeld()?.entries.length).toBeGreaterThan(0);
+
+    adapter.online = true;
+    adapter.refuseMember = true;
+    bindOnboardingHeldRelease(adapter);
+    await adapter.flush();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(readOnboardingHeld()?.entries.length).toBeGreaterThan(0);
+    expect(adapter.sent.some(row => LATER_TABLES.has(row.table))).toBe(false);
+    expect(adapter.refused.some(row => row.table === 'operation_members')).toBe(true);
+    expect(JSON.parse(localStorage.getItem('_dead_letter_queue') || '[]').some(row => row.table === 'operation_members')).toBe(true);
+    expect(adapter.getStatus()).toBe('error');
+    expect(localStorage.getItem(ONBOARDING_HELD_KEY)).toBeTruthy();
+  });
+
 describe('first-run insert order (AC6)', () => {
   const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src');
   const farmScopedAdds = [
@@ -283,17 +454,18 @@ describe('first-run insert order (AC6)', () => {
     expect(opAt).toBeGreaterThan(-1);
     expect(memberAt).toBeGreaterThan(opAt);
     for (const needle of [
-      "add('farms'",
-      "add('farmSettings'",
-      "add('userPreferences'",
-      "add('animalClasses'",
-      "add('treatmentCategories'",
-      "add('inputProductCategories'",
-      "add('forageTypes'",
+      "addLater('farms'",
+      "addLater('farmSettings'",
+      "addLater('userPreferences'",
+      "addLater('animalClasses'",
+      "addLater('treatmentCategories'",
+      "addLater('inputProductCategories'",
+      "addLater('forageTypes'",
     ]) {
       const at = body.indexOf(needle);
       expect(at, needle).toBeGreaterThan(memberAt);
     }
+    expect(body).toContain('holdOnboardingWrites');
     expect(body).not.toMatch(/user\?\.id \?\? crypto\.randomUUID\(\)/);
   });
 

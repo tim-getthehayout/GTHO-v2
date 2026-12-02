@@ -22,6 +22,7 @@ import {
   markPasswordRecovery,
 } from './features/auth/recovery.js';
 import { needsOnboarding, renderOnboarding } from './features/onboarding/index.js';
+import { bindOnboardingHeldRelease } from './features/onboarding/held-sync.js';
 import {
   extractInviteToken, clearInviteHash, claimInviteByToken,
   claimPendingInviteByEmail, lookupOperationMembership,
@@ -256,6 +257,7 @@ function showApp(app, activeOperationId = null) {
 
   const syncAdapter = new CustomSync();
   setSyncAdapter(syncAdapter);
+  bindOnboardingHeldRelease(syncAdapter);
   closePaddockWindowOrphans();
   migrateUnitSystemFromLocalStorage();
 

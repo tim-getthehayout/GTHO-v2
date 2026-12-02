@@ -42,6 +42,9 @@ function expectCleared() {
   expect(writes).toContainEqual(['animals', expect.objectContaining({
     id: DAM, confirmed_bred: false, confirmed_bred_date: null, operation_id: OP,
   }), 'update']);
+  // S2: both fields change in ONE write, never a false-with-date intermediate.
+  const damUpdates = writes.filter(([table, row, op]) => table === 'animals' && row.id === DAM && op === 'update');
+  expect(damUpdates).toHaveLength(1);
 }
 
 beforeEach(() => {

@@ -1,6 +1,6 @@
 /** @file Entity tests: animal */
 import { describe, it, expect } from 'vitest';
-import { FIELDS, create, validate, toSupabaseShape, fromSupabaseShape } from '../../../src/entities/animal.js';
+import { FIELDS, create, validate, toSupabaseShape, fromSupabaseShape, normalizeConfirmedBredPair, animalPushShape, confirmedBredInputErrors } from '../../../src/entities/animal.js';
 
 const OP_ID = '550e8400-e29b-41d4-a716-446655440000';
 
@@ -87,6 +87,62 @@ describe('entity: animal', () => {
       const aiSire = create({ operationId: OP_ID, sex: 'female', sireAnimalId: null, sireAiBullId: 'b-1' });
       expect(fromSupabaseShape(toSupabaseShape(aiSire)).sireAiBullId).toBe('b-1');
     });
+  });
+});
+
+describe('entity: animal — confirmed_bred / confirmed_bred_date pair', () => {
+  const ID = '11111111-1111-1111-1111-111111111111';
+
+  it('create() drops the date unless confirmedBred is true', () => {
+    expect(create({ operationId: OP_ID, sex: 'female', confirmedBred: false, confirmedBredDate: '2026-04-20' }).confirmedBredDate).toBeNull();
+    expect(create({ operationId: OP_ID, sex: 'female', confirmedBredDate: '2026-04-20' }).confirmedBredDate).toBeNull();
+    expect(create({ operationId: OP_ID, sex: 'female', confirmedBred: true, confirmedBredDate: '2026-04-20' }).confirmedBredDate).toBe('2026-04-20');
+  });
+
+  it('toSupabaseShape() sends confirmed_bred_date null for a false-with-date record', () => {
+    const bad = { ...create({ operationId: OP_ID, sex: 'female', id: ID }), confirmedBred: false, confirmedBredDate: '2026-04-20' };
+    const sb = toSupabaseShape(bad);
+    expect(sb.confirmed_bred).toBe(false);
+    expect(sb.confirmed_bred_date).toBeNull();
+    const ok = toSupabaseShape({ ...bad, confirmedBred: true });
+    expect(ok.confirmed_bred_date).toBe('2026-04-20');
+  });
+
+  it('fromSupabaseShape() normalizes a false-with-date row silently', () => {
+    const rec = fromSupabaseShape({ id: ID, operation_id: OP_ID, sex: 'female', confirmed_bred: false, confirmed_bred_date: '2026-04-20' });
+    expect(rec.confirmedBred).toBe(false);
+    expect(rec.confirmedBredDate).toBeNull();
+    expect(validate(rec).valid).toBe(true);
+  });
+
+  it('validate() never rejects a false-with-date record (an old bad row cannot block an edit)', () => {
+    const bad = { ...create({ operationId: OP_ID, sex: 'female' }), confirmedBred: false, confirmedBredDate: '2026-04-20' };
+    expect(validate(bad)).toEqual({ valid: true, errors: [] });
+  });
+
+  it('normalizeConfirmedBredPair() clears the date on a copy and leaves valid records identical', () => {
+    const bad = { id: ID, confirmedBred: false, confirmedBredDate: '2026-04-20' };
+    expect(normalizeConfirmedBredPair(bad)).toEqual({ id: ID, confirmedBred: false, confirmedBredDate: null });
+    expect(bad.confirmedBredDate).toBe('2026-04-20');
+    const good = { id: ID, confirmedBred: true, confirmedBredDate: '2026-04-20' };
+    expect(normalizeConfirmedBredPair(good)).toBe(good);
+    const open = { id: ID, confirmedBred: false, confirmedBredDate: null };
+    expect(normalizeConfirmedBredPair(open)).toBe(open);
+  });
+
+  it('animalPushShape() nulls the date unless confirmed_bred is true, and leaves other rows alone', () => {
+    expect(animalPushShape({ id: ID, confirmed_bred: false, confirmed_bred_date: '2026-04-20', notes: 'x' }))
+      .toEqual({ id: ID, confirmed_bred: false, confirmed_bred_date: null, notes: 'x' });
+    const good = { id: ID, confirmed_bred: true, confirmed_bred_date: '2026-04-20' };
+    expect(animalPushShape(good)).toBe(good);
+    const held = { id: ID, confirmed_bred: false };
+    expect(animalPushShape(held)).toBe(held);
+  });
+
+  it('confirmedBredInputErrors() flags only new false-with-date input', () => {
+    expect(confirmedBredInputErrors({ confirmedBred: false, confirmedBredDate: '2026-04-20' })).toHaveLength(1);
+    expect(confirmedBredInputErrors({ confirmedBred: true, confirmedBredDate: '2026-04-20' })).toEqual([]);
+    expect(confirmedBredInputErrors({ confirmedBred: false, confirmedBredDate: null })).toEqual([]);
   });
 });
 

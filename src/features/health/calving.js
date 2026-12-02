@@ -15,6 +15,10 @@ import { bindEntryFields } from '../assistant/entry-fields.js';
 import { CALVING_ENTRY_FIELDS } from './calving-entry-fields.js';
 import { isCalendarDate, optionalFormNumber } from '../../utils/form-values.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
+import { deriveBullExposureIntervals } from '../../calcs/bull-exposure.js';
+import {
+  newbornClassesFor, isAllowedNewbornClass, newbornNoun, damGroupDefault, defaultSireForCalving,
+} from './calving-defaults.js';
 
 let calvingSheet = null;
 
@@ -35,15 +39,26 @@ export function openCalvingSheet(dam, operationId, options = {}) {
   clear(panel);
   panel.appendChild(el('div', { className: 'sheet-handle' }));
 
-  const executionKey = JSON.stringify([operationId, 'calving', crypto.randomUUID(), 1]);
+  // Tw0 (R11): each offspring is its own durable write, so the key and `committed` re-arm per save.
+  const newExecutionKey = () => JSON.stringify([operationId, 'calving', crypto.randomUUID(), 1]);
+  let executionKey = newExecutionKey();
   let committed = false;
+  let savedCount = 0;
+  let reassignAsked = false;
+  const rejected = { calfClassId: null, calfGroupId: null, sire: null };
   const todayStr = getLocalTodayStr();
   const unitSys = getUnitSystem();
   const displayName = dam.tagNum || dam.name || dam.eid || dam.id.slice(0, 8);
-  const classes = getAll('animalClasses').filter(c => !c.archived);
+  const allClasses = getAll('animalClasses');
+  const classes = allClasses.filter(c => !c.archived);
   const groups = getAll('groups').filter(g => !g.archivedAt);
   const cls = dam.classId ? getById('animalClasses', dam.classId) : null;
   const isDairy = cls?.species === 'dairy_cattle';
+  // Cl0 / Pk0 (R1-R4, R6): newborn classes of the dam's species, default the oldest.
+  const newborn = newbornClassesFor(dam, allClasses);
+  const noun = newbornNoun(newborn.species);
+  const nounText = t(`health.calvingNewborn.${noun}`);
+  const nounTitle = t(`health.calvingNewbornTitle.${noun}`);
 
   panel.appendChild(el('h2', { className: 'wizard-step-title' }, [t('health.calvingTitle')]));
   panel.appendChild(el('p', { className: 'form-hint', style: { marginBottom: 'var(--space-3)' } }, [displayName]));
@@ -89,22 +104,109 @@ export function openCalvingSheet(dam, operationId, options = {}) {
   const calfWeightInput = el('input', { type: 'number', className: 'auth-input settings-input', value: '', 'data-testid': 'calving-sheet-calf-weight' });
   panel.appendChild(calfWeightInput);
 
-  // Calf class
-  const calfClasses = classes.filter(c => c.role === 'calf' || c.role === 'lamb' || c.role === 'kid' || c.role === 'young');
+  // Calf class (Pk0: only newborn classes of the dam's species; R7 hint when there is none)
   panel.appendChild(el('label', { className: 'form-label' }, [t('health.calvingCalfClass')]));
   const calfClassSelect = el('select', { className: 'auth-select', 'data-testid': 'calving-sheet-calf-class' }, [
     el('option', { value: '' }, ['—']),
-    ...calfClasses.map(c => el('option', { value: c.id }, [c.name])),
+    ...newborn.classes.map(c => el('option', { value: c.id }, [newborn.speciesKnown ? c.name : `${c.name} (${t(`animal.species.${c.species}`)})`])),
   ]);
+  calfClassSelect.value = newborn.defaultId || '';
   panel.appendChild(calfClassSelect);
+  if (newborn.speciesKnown && !newborn.classes.length) {
+    panel.appendChild(el('div', { className: 'form-hint', 'data-testid': 'calving-sheet-class-hint' }, [
+      t('health.calvingNoNewbornClass', { newborn: nounTitle, species: t(`health.calvingSpeciesPlural.${newborn.species}`) }),
+    ]));
+  }
 
-  // Calf group
+  // Calf group (Gm0 / R5: the dam's one open group, else blank; banner names the group)
+  const groupDefault = damGroupDefault(dam.id, getAll('animalGroupMemberships'), getAll('groups'));
   panel.appendChild(el('label', { className: 'form-label' }, [t('health.calvingCalfGroup')]));
   const calfGroupSelect = el('select', { className: 'auth-select', 'data-testid': 'calving-sheet-calf-group' }, [
     el('option', { value: '' }, [t('animal.noGroup')]),
     ...groups.map(g => el('option', { value: g.id }, [g.name])),
   ]);
+  calfGroupSelect.value = groupDefault.groupId || '';
   panel.appendChild(calfGroupSelect);
+  const groupBanner = el('div', { className: 'form-hint', 'data-testid': 'calving-sheet-group-banner' });
+  panel.appendChild(groupBanner);
+  if (groupDefault.reason === 'several') {
+    panel.appendChild(el('div', { className: 'form-hint', 'data-testid': 'calving-sheet-group-hint' }, [t('health.calvingGroupSeveral')]));
+  }
+  const syncGroupBanner = () => {
+    const group = calfGroupSelect.value ? groups.find(g => g.id === calfGroupSelect.value) : null;
+    groupBanner.hidden = !group || stillbirthCheck.checked;
+    groupBanner.textContent = group ? t('health.calvingGroupBanner', { newborn: nounTitle, group: group.name }) : '';
+  };
+  calfGroupSelect.addEventListener('change', syncGroupBanner);
+  stillbirthCheck.addEventListener('change', syncGroupBanner);
+  syncGroupBanner();
+
+  // Sire (Sr0 / R13): default from the dam's latest eligible breeding record, else the single counted
+  // exposed bull; never the dam's own sire. Always editable; recomputed on a date change until edited.
+  const aiBulls = getAll('aiBulls').filter(b => b.operationId === operationId || !b.operationId);
+  const allSireBulls = getAll('animals').filter(a => a.operationId === operationId && a.sex === 'male' && a.isBulk !== true);
+  const sire = { kind: 'bull', sireAnimalId: null, sireAiBullId: null, edited: false };
+  const sireBulls = () => {
+    const listed = allSireBulls.filter(a => a.active !== false);
+    if (sire.sireAnimalId && !listed.some(b => b.id === sire.sireAnimalId)) {
+      const extra = allSireBulls.find(b => b.id === sire.sireAnimalId);
+      if (extra) listed.push(extra);
+    }
+    return listed;
+  };
+  const sireBullLabel = (b) => {
+    const name = b.tagNum || b.name || `A-${b.id.slice(0, 5)}`;
+    return b.active === false ? t('health.calvingSireInactive', { name }) : name;
+  };
+  const exposureIntervals = deriveBullExposureIntervals({
+    animals: getAll('animals'), animalClasses: allClasses,
+    memberships: getAll('animalGroupMemberships'), eventGroupWindows: getAll('eventGroupWindows'), cattleOnly: false,
+  });
+  const computeSireDefault = () => defaultSireForCalving({
+    dam: getById('animals', dam.id) || dam, damClass: cls, calvingDate: dateInput.value,
+    breedingRecords: getAll('animalBreedingRecords'), calvingRecords: getAll('animalCalvingRecords'),
+    intervals: exposureIntervals, farmSettings: getAll('farmSettings')[0] || null,
+  });
+  panel.appendChild(el('label', { className: 'form-label' }, [t('health.calvingSire')]));
+  const sireKindRow = el('div', { className: 'btn-row', 'data-testid': 'calving-sheet-sire-kind' });
+  const sireBullSelect = el('select', { className: 'auth-select', 'data-testid': 'calving-sheet-sire-bull' }, [
+    el('option', { value: '' }, [t('health.calvingSireNone')]),
+  ]);
+  const sireAiSelect = el('select', { className: 'auth-select', 'data-testid': 'calving-sheet-sire-ai' }, [
+    el('option', { value: '' }, [t('health.calvingSireNone')]),
+    ...aiBulls.map(b => el('option', { value: b.id }, [b.name || `AI-${b.id.slice(0, 5)}`])),
+  ]);
+  const renderSire = () => {
+    clear(sireKindRow);
+    for (const kind of ['bull', 'ai']) {
+      sireKindRow.appendChild(el('button', {
+        type: 'button', 'data-testid': `calving-sheet-sire-kind-${kind}`,
+        className: `btn btn-sm ${sire.kind === kind ? 'btn-green' : 'btn-outline'}`,
+        onClick: () => { sire.kind = kind; renderSire(); },
+      }, [t(kind === 'bull' ? 'health.calvingSireBull' : 'health.calvingSireAi')]));
+    }
+    sireBullSelect.hidden = sire.kind !== 'bull';
+    sireAiSelect.hidden = sire.kind !== 'ai';
+    const bulls = sireBulls();
+    clear(sireBullSelect);
+    sireBullSelect.appendChild(el('option', { value: '' }, [t('health.calvingSireNone')]));
+    for (const b of bulls) sireBullSelect.appendChild(el('option', { value: b.id }, [sireBullLabel(b)]));
+    sireBullSelect.value = sire.sireAnimalId || '';
+    sireAiSelect.value = sire.sireAiBullId || '';
+  };
+  const applySire = ({ sireAnimalId, sireAiBullId }) => {
+    sire.sireAnimalId = sireAnimalId || null;
+    sire.sireAiBullId = sireAnimalId ? null : (sireAiBullId || null);
+    sire.kind = sire.sireAiBullId ? 'ai' : 'bull';
+    renderSire();
+  };
+  sireBullSelect.addEventListener('change', () => { sire.edited = true; applySire({ sireAnimalId: sireBullSelect.value }); });
+  sireAiSelect.addEventListener('change', () => { sire.edited = true; applySire({ sireAiBullId: sireAiSelect.value }); });
+  dateInput.addEventListener('change', () => { if (!sire.edited) applySire(computeSireDefault()); });
+  applySire(computeSireDefault());
+  panel.appendChild(sireKindRow);
+  panel.appendChild(sireBullSelect);
+  panel.appendChild(sireAiSelect);
 
   // Dried off date (dairy only)
   if (isDairy) {
@@ -124,6 +226,36 @@ export function openCalvingSheet(dam, operationId, options = {}) {
   const statusEl = el('div', { className: 'auth-error', 'data-testid': 'calving-sheet-status' });
   panel.appendChild(statusEl);
 
+  // Tw0 (R11): after a Save the sheet stays open to add another offspring (normal sheet only).
+  const savedEl = el('div', { 'data-testid': 'calving-sheet-saved', hidden: true });
+  panel.appendChild(savedEl);
+  const resetForAnother = () => {
+    executionKey = newExecutionKey();
+    committed = false;
+    calfTagInput.value = '';
+    calfWeightInput.value = '';
+    notesInput.value = '';
+    stillbirthCheck.checked = false;
+    calfSexState.value = 'female';
+    renderSex();
+    syncGroupBanner();
+    savedEl.hidden = true;
+    clear(savedEl);
+  };
+  const showSaved = (tag) => {
+    clear(savedEl);
+    savedEl.appendChild(el('div', { className: 'form-hint', 'data-testid': 'calving-sheet-saved-count' }, [
+      t('health.calvingSavedCount', { tag: tag || t('health.calvingUntagged', { newborn: nounText }), n: savedCount }),
+    ]));
+    savedEl.appendChild(el('div', { className: 'btn-row' }, [
+      el('button', { type: 'button', className: 'btn btn-green btn-sm', 'data-testid': 'calving-sheet-add-another', onClick: resetForAnother },
+        [t('health.calvingAddAnother', { newborn: nounText })]),
+      el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'calving-sheet-done', onClick: () => calvingSheet.close() },
+        [t('health.calvingDone')]),
+    ]));
+    savedEl.hidden = false;
+  };
+
   panel.appendChild(el('div', { className: 'btn-row', style: { marginTop: 'var(--space-5)' } }, [
     el('button', {
       className: 'btn btn-green', 'data-testid': 'calving-sheet-save',
@@ -135,8 +267,14 @@ export function openCalvingSheet(dam, operationId, options = {}) {
           const weight = optionalFormNumber(calfWeightInput.value);
           if (weight !== null && weight <= 0) throw new Error(t('manualEntry.invalidNumber'));
           if (getById('animals', dam.id)?.operationId !== operationId) throw new Error(t('manualEntry.invalidReference'));
-          if (calfClassSelect.value && !getById('animalClasses', calfClassSelect.value)) throw new Error(t('manualEntry.invalidReference'));
+          // R9: an off-species or non-newborn class (or any id the review set that is not listed) is rejected.
+          if (rejected.calfClassId || !isAllowedNewbornClass(dam, calfClassSelect.value, allClasses)) throw new Error(t('manualEntry.invalidReference'));
+          if (rejected.calfGroupId) throw new Error(t('manualEntry.invalidReference'));
           if (!stillbirthCheck.checked && calfGroupSelect.value && !getById('groups', calfGroupSelect.value)) throw new Error(t('manualEntry.invalidReference'));
+          if (rejected.sire) throw new Error(t('manualEntry.invalidReference'));
+          if (sire.sireAnimalId && getById('animals', sire.sireAnimalId)?.operationId !== operationId) throw new Error(t('manualEntry.invalidReference'));
+          if (sire.sireAiBullId && !getById('aiBulls', sire.sireAiBullId)) throw new Error(t('manualEntry.invalidReference'));
+          const savedTag = calfTagInput.value.trim();
           const driedOff = panel.querySelector('[data-testid="calving-sheet-dried-off"]')?.value;
           if (driedOff && !isCalendarDate(driedOff)) throw new Error(t('manualEntry.invalidDate'));
           const write = () => {
@@ -152,7 +290,9 @@ export function openCalvingSheet(dam, operationId, options = {}) {
                 classId: calfClassSelect.value || null,
                 birthDate: dateInput.value,
                 damId: dam.id,
-                sireAnimalId: dam.sireAnimalId || null,
+                // Sr0: the selected sire, never the dam's own sire (the grandsire copy is gone).
+                sireAnimalId: sire.sireAnimalId,
+                sireAiBullId: sire.sireAiBullId,
                 ...(stillbirthCheck.checked ? { active: false, cullDate: dateInput.value, cullReason: 'Died (natural)', cullNotes: ['Stillborn', notesInput.value.trim()].filter(Boolean).join(' — ') } : {}),
               });
               add('animals', calf, AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
@@ -195,6 +335,8 @@ export function openCalvingSheet(dam, operationId, options = {}) {
               damId: dam.id,
               calfId,
               calvedAt,
+              sireAnimalId: sire.sireAnimalId,
+              sireAiBullId: sire.sireAiBullId,
               stillbirth: stillbirthCheck.checked,
               driedOffDate: driedOffEl?.value || null,
               notes: notesInput.value.trim() || null,
@@ -202,18 +344,23 @@ export function openCalvingSheet(dam, operationId, options = {}) {
             add('animalCalvingRecords', calvingRecord, CalvingEntity.validate,
               CalvingEntity.toSupabaseShape, 'animal_calving_records');
             // Required even for stillbirths and when the optional class prompt is declined.
-            update('animals', dam.id, { confirmedBred: false },
+            update('animals', dam.id, { confirmedBred: false, confirmedBredDate: null },
               AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
 
             return calvingRecord.id;
           };
           // Reviewed entry already has the host's durable transaction.
           if (options.review) write();
-          else { runDurableWrite(executionKey, write); committed = true; }
-          if (!options.review) calvingSheet.close();
+          else {
+            runDurableWrite(executionKey, write);
+            committed = true;
+            savedCount += 1;
+            showSaved(savedTag);
+          }
 
-          // A27: Class reassignment prompt (non-blocking)
-          if (cls && cls.role === 'heifer') {
+          // A27: Class reassignment prompt (non-blocking), asked once per sheet session (R11).
+          if (cls && cls.role === 'heifer' && !reassignAsked) {
+            reassignAsked = true;
             const cowClasses = classes.filter(c => c.role === 'cow' && c.species === cls.species);
             if (cowClasses.length && window.confirm(t('health.calvingReassignPrompt'))) {
               update('animals', dam.id, { classId: cowClasses[0].id },
@@ -228,7 +375,43 @@ export function openCalvingSheet(dam, operationId, options = {}) {
     el('button', { className: 'btn btn-outline', onClick: () => calvingSheet.close() }, [t('action.cancel')]),
   ]));
 
-  const fields = { date: inputField(dateInput), stillbirth: inputField(stillbirthCheck), calfTag: inputField(calfTagInput), calfSex: { required: false, get: () => calfSexState.value, set: value => { calfSexState.value = value; renderSex(); } }, calfWeight: inputField(calfWeightInput), calfClassId: inputField(calfClassSelect), calfGroupId: inputField(calfGroupSelect), notes: inputField(notesInput) };
+  // R9: a review value that is not in the (filtered) list is kept and rejected at Save, never blanked.
+  function listedField(select, key) {
+    select.addEventListener('change', () => { rejected[key] = null; });
+    return {
+      required: false,
+      get: () => rejected[key] ?? (select.value || null),
+      set: (value) => {
+        const id = value ?? '';
+        const listed = !id || [...select.options].some(o => o.value === id);
+        rejected[key] = listed ? null : id;
+        select.value = listed ? id : '';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        rejected[key] = listed ? null : id;
+      },
+    };
+  }
+  function sireField(kind) {
+    const key = kind === 'ai' ? 'sireAiBullId' : 'sireAnimalId';
+    return {
+      required: false,
+      get: () => (rejected.sire?.kind === kind ? rejected.sire.id : sire[key]),
+      set: (value) => {
+        const id = value || null;
+        sire.edited = true;
+        if (!id) {
+          if (sire[key]) applySire({});
+          if (rejected.sire?.kind === kind) rejected.sire = null;
+          return;
+        }
+        const known = kind === 'ai' ? aiBulls.some(b => b.id === id) : allSireBulls.some(b => b.id === id);
+        if (!known) { rejected.sire = { kind, id }; return; }
+        rejected.sire = null;
+        applySire(kind === 'ai' ? { sireAiBullId: id } : { sireAnimalId: id });
+      },
+    };
+  }
+  const fields = { date: inputField(dateInput), stillbirth: inputField(stillbirthCheck), calfTag: inputField(calfTagInput), calfSex: { required: false, get: () => calfSexState.value, set: value => { calfSexState.value = value; renderSex(); } }, calfWeight: inputField(calfWeightInput), calfClassId: listedField(calfClassSelect, 'calfClassId'), calfGroupId: listedField(calfGroupSelect, 'calfGroupId'), sireAnimalId: sireField('animal'), sireAiBullId: sireField('ai'), notes: inputField(notesInput) };
   const dried = panel.querySelector('[data-testid="calving-sheet-dried-off"]');
   if (dried) fields.driedOffDate = inputField(dried);
   options.review?.bind({ ui: 'Calving sheet', close: () => calvingSheet.close(), entityType: 'animalCalvingRecords', status: statusEl, fields: bindEntryFields(CALVING_ENTRY_FIELDS, fields) });

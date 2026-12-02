@@ -14,6 +14,7 @@ import { rowInstant } from '../utils/date-utils.js';
 import { openPaddockWindowsOnDate } from './location-type.js';
 import { localDayStartMs, localDayEndMs } from './partial-day-demand.js';
 import { passMemo, ref, metricsPassActive } from './metrics-memo.js';
+import { addDays } from '../utils/date-utils.js';
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 
@@ -184,11 +185,39 @@ function computeF1HaySpans({
     return { dm: Math.max(0, prev.dm + delivered - next.dm), unknown: false };
   };
 
+  // #541 R3: the first non-synthetic delivery into an empty pool, when it is
+  // after the event open and no reading of that pool comes before it.
+  const firstIntakeAnchor = (key) => {
+    let first = null;
+    for (const row of entries) {
+      if (isSyntheticCarryoverEntry(row) || row.entryType === 'removal') continue;
+      if (!(Number(row.quantity) > 0)) continue;
+      const snap = feedSnapshot(row, batchMap);
+      if (!snap.feedTypeId) continue;
+      if (poolKey({ eventId, locationId: row.locationId, feedTypeId: snap.feedTypeId }) !== key) continue;
+      const stamp = rowInstant(row.date, row.time);
+      if (!first || stamp < first.stamp) first = { date: row.date, time: row.time ?? null, stamp };
+    }
+    if (!first || first.stamp <= openStamp) return null;
+    for (const check of checks) {
+      const stamp = rowInstant(check.date, check.time);
+      if (stamp >= first.stamp) continue;
+      if (remainingAtCheck(check, key)) return null;
+    }
+    return first;
+  };
+
   const poolSpans = [];
   const readingsByKey = new Map();
   for (const [key] of identities) {
     const openRem = opening.get(key) || { dm: 0, unknown: false };
-    const anchors = [{
+    // #541 R3: a pool with a known-0 opening (no carryover) held nothing until its
+    // first real delivery, so its first span starts there, not at the event open.
+    const start = opening.has(key) ? null : firstIntakeAnchor(key);
+    const anchors = [start ? {
+      date: start.date, time: start.time, stamp: start.stamp, ms: localInstantMs(start.date, start.time),
+      dm: 0, unknown: false, virtual: true,
+    } : {
       date: openDate, time: openTime, stamp: openStamp, ms: openMs,
       dm: openRem.dm, unknown: openRem.unknown, virtual: true,
     }];
@@ -416,12 +445,249 @@ export function prorateSpanHayByDemand({
 
 
 /**
- * OI-0260: event-level daily hay/pasture from the same Al1+Cv1+Sp-f allocation
- * Locations F1 already uses. Kind follows f1MeasuredHayOnEventDay (measured /
- * unknown / none). Measured amounts are Sp-f demand proration (not a second
- * elapsed-time split). `noPastureOnlyDayHay` (default 'span-fallback') is the
- * event-chart switch for no_pasture-only days; Locations F1 does not pass it
- * and stays Mx-a. No SQL.
+ * #541 Ch1: the event's close time — event time out, else the latest time left
+ * of a group window leaving on the close date, else the latest time closed of a
+ * paddock window closing then. Null when untimed (the close day then counts 0 h).
+ */
+export function deriveEventCloseTime(eventId, dateOut, timeOut, { paddockWindows = [], groupWindows = [] } = {}) {
+  if (!dateOut) return null;
+  if (timeOut) return timeOut;
+  let latest = null;
+  for (const gw of groupWindows || []) {
+    if (gw.eventId !== eventId || gw.dateLeft !== dateOut || !gw.timeLeft) continue;
+    if (!latest || gw.timeLeft > latest) latest = gw.timeLeft;
+  }
+  if (latest) return latest;
+  for (const pw of paddockWindows || []) {
+    if (pw.eventId !== eventId || pw.dateClosed !== dateOut || !pw.timeClosed) continue;
+    if (!latest || pw.timeClosed > latest) latest = pw.timeClosed;
+  }
+  return latest;
+}
+
+/**
+ * #541 Ch1: paddock windows open on `date`, plus (on the event close date) the
+ * windows that close then at or after the close time — they graze the close
+ * day up to the close. Mid-event sub-moves stay day-granular (R6).
+ */
+function eventWindowsOnDate(paddockWindows, { eventId, date, dateOut, closeTime }) {
+  const open = openPaddockWindowsOnDate(paddockWindows, { eventId, date });
+  if (!dateOut || date !== dateOut) return open;
+  const ids = new Set(open.map(pw => pw.id));
+  for (const pw of paddockWindows || []) {
+    if (pw.eventId !== eventId || ids.has(pw.id) || pw.dateClosed !== date) continue;
+    if ((pw.dateOpened || '9999-12-31') > date) continue;
+    if (pw.timeClosed && closeTime && pw.timeClosed < closeTime) continue;
+    open.push(pw);
+  }
+  return open;
+}
+
+const allocCache = new WeakMap();
+
+/**
+ * #541 R1–R5 + Ch1: one event-wide pasture / hay allocation that every surface
+ * reads (Locations F1, past blocks, past event sheet, Period totals, Home,
+ * MAP-1, DMI-8 Actual bars, OI-0280, stored-feed eaten).
+ *
+ * Timeline: the event open instant → the close instant (Ch1: close time; an
+ * untimed close counts 0 h) or the end of `through` for an open event, cut at
+ * local midnights (R5: the open day counts from its open time on every path).
+ * Need(d) = full-day demand(d) × the day's share inside the timeline.
+ * Each pool's known hay spans (R3: an empty pool starts at its first delivery)
+ * are spread over their own overlap with each day by need on grazing days
+ * (Sp-f per pool, Mx-a), then summed per day (R2, sweep-line: no demand is
+ * counted twice when spans of different pools overlap). Per day:
+ * pasture = max(0, need − hay) on grazing days (0 on no_pasture-only days, Mt1);
+ * hayOverNeed = max(0, hay − need), reported, never netted.
+ * Per paddock window on a day: × its effective-area share among grazing windows.
+ *
+ * `demandByDate` = full-day demand per date (on the close date, include the
+ * windows that leave then). `noPastureOnlyDayHay` is the OI-0260 event-chart
+ * option; Locations leaves it unset (Mx-a).
+ * Cached per pass, and per `demandByDate` object outside a pass.
+ * @returns {{ dates: string[], byDate: Map<string, object>, storedFeedDmiKg: number,
+ *   hayOverNeedKg: number, pastureDmiKg: number, needKg: number, rates: object[],
+ *   openMs: number|null, endMs: number|null }}
+ */
+export function eventDmiAllocation(args = {}) {
+  const key = allocKey(args);
+  const cacheHost = args.demandByDate && typeof args.demandByDate === 'object' ? args.demandByDate : null;
+  return passMemo('eventDmiAllocation', metricsPassActive() ? key : null, () => {
+    if (!cacheHost) return computeEventDmiAllocation(args);
+    let bucket = allocCache.get(cacheHost);
+    if (!bucket) { bucket = new Map(); allocCache.set(cacheHost, bucket); }
+    if (!bucket.has(key)) bucket.set(key, computeEventDmiAllocation(args));
+    return bucket.get(key);
+  });
+}
+
+function allocKey(a = {}) {
+  return `${hayArgsKey(a.hayArgs || {})}|${a.dateOut ?? null}|${a.closeTime ?? null}|${a.through ?? null}`
+    + `|${ref(a.demandByDate)}|${ref(a.paddockWindows)}|${ref(a.locationsById)}|${a.noPastureOnlyDayHay ?? null}`;
+}
+
+function computeEventDmiAllocation({
+  hayArgs = {},
+  dateOut = null,
+  closeTime = null,
+  through = null,
+  demandByDate = new Map(),
+  paddockWindows = [],
+  locationsById = new Map(),
+  noPastureOnlyDayHay = null,
+} = {}) {
+  const out = {
+    dates: [], byDate: new Map(), storedFeedDmiKg: 0, hayOverNeedKg: 0, pastureDmiKg: 0, needKg: 0,
+    rates: [], openMs: null, endMs: null,
+  };
+  const { eventId, openDate } = hayArgs;
+  const lastDate = dateOut || through;
+  if (!eventId || !openDate || !lastDate || lastDate < openDate) return out;
+  const openMs = localInstantMs(openDate, hayArgs.openTime ?? null);
+  const endMs = dateOut
+    ? (closeTime ? localInstantMs(dateOut, closeTime) : localDayStartMs(dateOut))
+    : localDayEndMs(through);
+  out.openMs = openMs;
+  out.endMs = endMs;
+  const demandOf = date => Number(demandByDate.get?.(date) ?? demandByDate[date] ?? 0) || 0;
+
+  const days = [];
+  for (let date = openDate, n = 0; date <= lastDate && n < 2000; date = addDays(date, 1), n += 1) {
+    const dayStart = localDayStartMs(date);
+    const dayEnd = localDayEndMs(date);
+    const len = dayEnd - dayStart;
+    const from = Math.max(dayStart, openMs);
+    const to = Math.min(dayEnd, endMs);
+    const frac = to > from && len > 0 ? (to - from) / len : 0;
+    const open = eventWindowsOnDate(paddockWindows, { eventId, date, dateOut, closeTime });
+    const grazing = open.filter(isGrazingPaddockWindow);
+    const noPastureOnly = !grazing.length && open.length > 0;
+    const weights = grazing.map(pw => effectiveAreaHa(pw, locationsById));
+    const sumW = weights.reduce((sum, value) => sum + value, 0);
+    const shareByPw = new Map();
+    grazing.forEach((pw, i) => {
+      shareByPw.set(pw.id, sumW > 0 ? weights[i] / sumW : 1 / grazing.length);
+    });
+    const demand = demandOf(date);
+    const day = {
+      date, dayStart, dayEnd, len, from, to, frac, demand,
+      need: demand * frac, hay: 0, pasture: 0, hayOver: 0,
+      grazing, noPastureOnly, shareByPw, kind: 'none', pendingCheck: false,
+    };
+    days.push(day);
+    out.dates.push(date);
+    out.byDate.set(date, day);
+  }
+
+  const spans = f1HaySpans(hayArgs);
+  const includeAlways = noPastureOnlyDayHay === NO_PASTURE_ONLY_DAY_HAY_ALWAYS;
+  const includeFallback = noPastureOnlyDayHay === NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK;
+  for (const span of spans.poolSpans || []) {
+    if (span.unknown || span.dm == null || !(span.dm > 0)) continue;
+    const grazingParts = [];
+    const npParts = [];
+    for (const day of days) {
+      if (!(day.demand > 0)) continue;
+      const ov = Math.min(span.endMs, day.to) - Math.max(span.startMs, day.from);
+      if (!(ov > 0)) continue;
+      const w = day.demand * ov / day.len;
+      if (day.grazing.length) grazingParts.push({ day, w });
+      else if (day.noPastureOnly) npParts.push({ day, w });
+    }
+    const useNp = includeAlways || (includeFallback && grazingParts.length === 0);
+    const parts = useNp ? grazingParts.concat(npParts) : grazingParts;
+    const total = parts.reduce((sum, part) => sum + part.w, 0);
+    if (!(total > 0)) continue;
+    const rate = span.dm / total;
+    out.rates.push({ startMs: span.startMs, endMs: span.endMs, rate, includeNoPasture: useNp });
+    for (const part of parts) part.day.hay += part.w * rate;
+  }
+
+  const kindOf = spans.identities.size
+    ? date => f1MeasuredHayOnEventDay({ ...hayArgs, date })
+    : () => ({ kind: 'none' });
+  // Ch1: on a closed event's close day, a pool still holding feed past its last
+  // reading is not "waiting for a check" when that reading is at or after the
+  // close — the hours after the close are outside the event.
+  const closeDayMeasured = () => {
+    if (!dateOut || !closeTime || !spans.identities.size) return false;
+    const history = poolHistory(spans.input);
+    for (const key of spans.identities.keys()) {
+      const readings = spans.readingsByKey.get(key) || [];
+      const lastMs = readings.length ? readings[readings.length - 1].ms : null;
+      if (lastMs != null && lastMs >= endMs) continue;
+      if (poolHoldsOnDate(history, spans.input, key, dateOut)) return false;
+    }
+    return true;
+  };
+  for (const day of days) {
+    const info = kindOf(day.date);
+    day.kind = info.kind;
+    day.pendingCheck = !!info.pendingCheck;
+    if (day.date === dateOut && day.kind === 'unknown' && day.pendingCheck && closeDayMeasured()) {
+      day.kind = 'measured';
+      day.pendingCheck = false;
+    }
+    // Float tidy (1e-9 kg): spreading by need × overlap / day length leaves
+    // ulp noise (180 → 179.99999999999997) that would leak into exact readings.
+    day.hay = tidyKg(day.hay);
+    day.need = tidyKg(day.need);
+    day.pasture = day.grazing.length ? Math.max(0, day.need - day.hay) : 0;
+    day.hayOver = Math.max(0, day.hay - day.need);
+    out.storedFeedDmiKg += day.hay;
+    out.hayOverNeedKg += day.hayOver;
+    out.needKg += day.need;
+    if (day.kind !== 'unknown') out.pastureDmiKg += day.pasture;
+  }
+  return out;
+}
+
+/**
+ * #541 R2 elementary slices: need, hay, per-day-floored pasture and hay over
+ * need of one allocation between two instants (OI-0280 cuts its window inside
+ * a day). Per day: slice need = demand × hours / day hours; slice hay = Σ pool
+ * span rate × slice need inside that span. Days whose kind is in `skipKinds`
+ * are left out. Returns per-day rows too.
+ */
+function tidyKg(x) {
+  return Number.isFinite(x) ? Math.round(x * 1e9) / 1e9 : x;
+}
+
+export function eventAllocationSlice(alloc, fromMs, toMs, { skipKinds = ['unknown'] } = {}) {
+  const rows = [];
+  let need = 0, hay = 0, pasture = 0, hayOver = 0, days = 0;
+  for (const date of alloc?.dates || []) {
+    const day = alloc.byDate.get(date);
+    if (skipKinds.includes(day.kind)) continue;
+    const a = Math.max(day.from, fromMs);
+    const b = Math.min(day.to, toMs);
+    if (!(b > a)) continue;
+    const dayNeed = day.demand * (b - a) / day.len;
+    let dayHay = 0;
+    if (day.grazing.length || day.noPastureOnly) {
+      for (const r of alloc.rates) {
+        if (!day.grazing.length && !r.includeNoPasture) continue;
+        const ov = Math.min(b, r.endMs) - Math.max(a, r.startMs);
+        if (ov > 0) dayHay += r.rate * day.demand * ov / day.len;
+      }
+    }
+    const dayPasture = day.grazing.length ? Math.max(0, dayNeed - dayHay) : 0;
+    const frac = (b - a) / day.len;
+    rows.push({ date, need: dayNeed, hay: dayHay, pasture: dayPasture, hayOver: Math.max(0, dayHay - dayNeed), frac, day });
+    need += dayNeed; hay += dayHay; pasture += dayPasture; hayOver += Math.max(0, dayHay - dayNeed); days += frac;
+  }
+  return { need, hay, pasture, hayOver, days, rows };
+}
+
+/**
+ * OI-0260 event-level daily hay/pasture for the DMI-8 bars and stored-feed
+ * eaten. #541: read from the one event-wide allocation (`eventDmiAllocation`),
+ * not per span. Kind follows f1MeasuredHayOnEventDay (measured / unknown /
+ * none). `noPastureOnlyDayHay` (default 'span-fallback') is the event-chart
+ * switch for no_pasture-only days. `dateOut` / `closeTime` / `through` set the
+ * timeline end (Ch1); without them the last of `dates` is the end of an open
+ * timeline. No SQL.
  */
 export function al1EventDayAllocation({
   date,
@@ -431,32 +697,28 @@ export function al1EventDayAllocation({
   paddockWindows = [],
   locationsById = new Map(),
   noPastureOnlyDayHay = NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
+  dateOut = null,
+  closeTime = null,
+  through = null,
 } = {}) {
-  const kindInfo = f1MeasuredHayOnEventDay({ ...hayArgs, date });
-  if (kindInfo.kind !== 'measured') {
-    return { kind: kindInfo.kind, storedDmiKg: null, pastureDmiKg: null };
-  }
-  const spans = f1HaySpans(hayArgs);
   const metricDates = dates.length ? dates : [date];
-  let storedDmiKg = 0;
-  let pastureDmiKg = 0;
-  for (const span of spans.eventSpans) {
-    if (span.unknown || span.dm == null) continue;
-    const alloc = prorateSpanHayByDemand({
-      hayDm: span.dm,
-      spanStartMs: span.startMs,
-      spanEndMs: span.endMs,
-      dates: metricDates,
-      eventId: hayArgs.eventId,
-      paddockWindows,
-      demandByDate,
-      locationsById,
-      noPastureOnlyDayHay,
-    });
-    storedDmiKg += alloc.hayByDate.get(date) || 0;
-    pastureDmiKg += alloc.pastureByDate.get(date) || 0;
-  }
-  return { kind: 'measured', storedDmiKg, pastureDmiKg };
+  const last = metricDates.reduce((max, d) => (d > max ? d : max), metricDates[0]);
+  const alloc = eventDmiAllocation({
+    hayArgs,
+    dateOut,
+    closeTime,
+    through: dateOut ? null : (through || last),
+    demandByDate,
+    paddockWindows,
+    locationsById,
+    noPastureOnlyDayHay,
+  });
+  const day = alloc.byDate.get(date);
+  const kind = day ? day.kind : f1MeasuredHayOnEventDay({ ...hayArgs, date }).kind;
+  if (kind !== 'measured') return { kind, storedDmiKg: null, pastureDmiKg: null };
+  if (!day) return { kind: 'measured', storedDmiKg: 0, pastureDmiKg: 0 };
+  // Mt1: no_pasture-only days hold no pasture.
+  return { kind: 'measured', storedDmiKg: day.hay, pastureDmiKg: day.noPastureOnly ? 0 : day.pasture };
 }
 
 /** Acre (effective-area) share of `windows` belonging to `locationId` (Mx-a grazing set). */

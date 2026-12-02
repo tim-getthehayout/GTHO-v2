@@ -70,7 +70,7 @@ DROP POLICY IF EXISTS operation_members_delete ON public.operation_members;
 
 -- TO authenticated: anon gets no policy, so it sees nothing and never calls a helper it can't execute.
 CREATE POLICY operation_members_select ON public.operation_members FOR SELECT TO authenticated
-  USING (user_id = (SELECT auth.uid()) OR public.is_operation_member(operation_id));
+  USING (user_id = (SELECT auth.uid()) OR public.is_operation_admin(operation_id));
 
 CREATE POLICY operation_members_insert ON public.operation_members FOR INSERT TO authenticated
   WITH CHECK (

@@ -335,6 +335,7 @@ function sqlUpdate(id, sets) {
 // 10
 await check('10 team member changes own display_name/email/phone, never role/is_dev/invite fields or another row', async (db) => {
   await as(db, 'authenticated', U.tm);
+  assert.equal(await count(db, 'SELECT 1 FROM public.operation_members WHERE operation_id = $1', [OP1]), 1); // Mv0: own row only
   await update(db, M.tm, { display_name: 'Renamed', email: 'renamed@example.com', phone: '555-0100', updated_at: later() });
   const mine = await member(db, M.tm);
   assert.deepEqual([mine.display_name, mine.email, mine.phone], ['Renamed', 'renamed@example.com', '555-0100']);
@@ -416,7 +417,7 @@ await check('13 delete rules: team member deletes nothing (not even their own ro
 });
 
 // 14
-await check('14 claim_invite_by_token end to end: the trigger lets the claim through, the invitee then reads the member list', async (db) => {
+await check('14 claim_invite_by_token end to end: the trigger lets the claim through, the new team member then sees only their own row (Mv0)', async (db) => {
   await as(db, 'authenticated', U.owner);
   const row = inviteRow(OP1, { email: 'invitee@example.com' });
   await insertRow(db, row);
@@ -428,7 +429,7 @@ await check('14 claim_invite_by_token end to end: the trigger lets the claim thr
   assert.ok(mine.accepted_at);
   assert.equal(mine.invite_token, null);
   assert.equal(mine.role, 'team_member');
-  assert.equal(await count(db, 'SELECT 1 FROM public.operation_members WHERE operation_id = $1', [OP1]), 9); // others too
+  assert.equal(await count(db, 'SELECT 1 FROM public.operation_members WHERE operation_id = $1', [OP1]), 1); // Mv0: a team member sees only their own row, not the member list
   assert.equal(await count(db, 'SELECT 1 FROM public.historical_feedings'), 1); // row 16 path for the new member
   // The claimed token is spent: a second claim changes nothing.
   await as(db, 'authenticated', U.invitee2);
@@ -445,7 +446,7 @@ await check('14 claim_pending_invite end to end', async (db) => {
   assert.equal(mine.accepted_at != null, true);
   assert.equal(mine.invite_token, null);
   assert.equal(mine.role, 'admin');
-  assert.equal(await count(db, 'SELECT 1 FROM public.operation_members WHERE operation_id = $1', [OP1]), 9);
+  assert.equal(await count(db, 'SELECT 1 FROM public.operation_members WHERE operation_id = $1', [OP1]), 9); // an admin sees the whole list
   // As an accepted admin the new member can now create an invite.
   await insertRow(db, inviteRow(OP1, { email: 'next@example.com' }));
 });

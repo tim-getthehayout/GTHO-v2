@@ -404,4 +404,17 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 57;
     return b;
   },
+  // 057 → 058: 058 reserved for #437; empty until it lands. Stamp only.
+  57: (b) => {
+    b.schema_version = 58;
+    for (const op of b.tables.operations || []) op.schema_version = 58;
+    return b;
+  },
+  // 058 → 059 (#487, held): 059 additive indexes, no data change. Stamp only.
+  58: (b) => {
+    /* 059 additive indexes, no data change */
+    b.schema_version = 59;
+    for (const op of b.tables.operations || []) op.schema_version = 59;
+    return b;
+  },
 };

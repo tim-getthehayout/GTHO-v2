@@ -44,11 +44,19 @@ export const STORED_FEED_LOCK_SCHEMA_VERSION = 55;
 // empty proof, and nothing in the client is gated on 57. Held (file only, not
 // applied) until a verified backup; a later release PR (after 057 and 059 are
 // verified on prod) raises the ceiling and clears this set. I.7.1.
-export const HELD_SCHEMA_VERSIONS = [57];
+// #487 additive indexes (059): 127 plain single-column indexes. No column or
+// table, so STAGED_TABLES has no entry, STAGED_COLUMNS[59] is an empty proof,
+// and nothing in the client is gated on 59. Held (file only, not applied)
+// until a later release PR that raises the ceiling to 59 after 059 is verified
+// on prod (and clears this set, including 57). 058 is an empty reserved slot.
+export const HELD_SCHEMA_VERSIONS = [57, 59];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 059 (#487): indexes only, so no columns to prove. Kept so a later ceiling
+  // of 59 can pass serverHasStagedColumns.
+  59: {},
   // 057 (#388): policy, grant and RPC only, so no columns to prove. Kept so a
   // later ceiling of 57 can pass serverHasStagedColumns.
   57: {},

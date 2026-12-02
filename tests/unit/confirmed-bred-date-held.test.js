@@ -34,7 +34,7 @@ describe('confirmed_bred_date held at mocked ceiling 45', () => {
     const base = Animal.create({ operationId: 'op', sex: 'female' });
     expect(Animal.toSupabaseShape(base)).not.toHaveProperty('confirmed_bred_date');
     expect(Animal.toSupabaseShape({ ...base, confirmedBredDate: null })).not.toHaveProperty('confirmed_bred_date');
-    expect(() => Animal.toSupabaseShape({ ...base, confirmedBredDate: '2026-05-01' })).toThrow(/migration 46|unreleased/i);
+    expect(() => Animal.toSupabaseShape({ ...base, confirmedBred: true, confirmedBredDate: '2026-05-01' })).toThrow(/migration 46|unreleased/i);
   });
 
   it('animal create/fromSupabaseShape default confirmedBredDate to null', () => {

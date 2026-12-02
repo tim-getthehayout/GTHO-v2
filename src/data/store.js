@@ -6,6 +6,7 @@ import { ASSISTANT_ENTITIES } from '../features/assistant/entities.js';
 
 import { saveToStorage, loadFromStorage, removeFromStorage, recoverDurableWrite, getDurableWriteReceipt, commitDurableWrite, hasPendingDurableWrite } from './local-storage.js';
 import { getUser } from '../features/auth/session.js';
+import { normalizeConfirmedBredPair } from '../entities/animal.js';
 import { validate as validateOperation, toSupabaseShape as operationToSb } from '../entities/operation.js';
 import { validate as validateUserPref, toSupabaseShape as userPrefToSb } from '../entities/user-preference.js';
 import * as GroupWindowEntity from '../entities/event-group-window.js';
@@ -160,7 +161,9 @@ export function init() {
   bumpMetricsStoreVersion();
   recoverDurableWrite();
   for (const type of ENTITY_TYPES) {
-    const cached = loadFromStorage(type);
+    const loaded = loadFromStorage(type);
+    // Stale local animal rows (confirmed_bred false with a date) normalize on load.
+    const cached = type === 'animals' ? loaded.map(normalizeConfirmedBredPair) : loaded;
     state[type] = Object.hasOwn(UNIT_ENTITIES, type) ? cached.filter(row => row.operationId != null || (row.operationId === null && UNIT_STANDARDS.some(unit => unit.table === UNIT_ENTITIES[type] && unit.id === row.id))) : cached;
     if (state[type].length !== cached.length) {
       saveToStorage(type, state[type]);

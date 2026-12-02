@@ -29,6 +29,46 @@ export const FIELDS = {
   updatedAt:      { type: 'timestamptz', required: false, sbColumn: 'updated_at' },
 };
 
+/**
+ * The database pair rule (animals_confirmed_bred_date_check): a confirmed-bred
+ * date exists only while confirmed_bred is true. Returns the record unchanged
+ * when it already holds, else a copy with the date cleared. Never throws, so a
+ * stale or imported bad row normalizes silently instead of blocking a screen.
+ * @param {object} record camelCase animal record
+ */
+export function normalizeConfirmedBredPair(record) {
+  if (record && record.confirmedBred !== true && record.confirmedBredDate != null) {
+    return { ...record, confirmedBredDate: null };
+  }
+  return record;
+}
+
+/**
+ * Push-time form of the same rule for a server-shaped (snake_case) row, so a
+ * payload queued or dead-lettered before the fix replays clean. Unchanged when
+ * the row has no date or the column is absent (held schema).
+ * @param {object} row snake_case animal row
+ */
+export function animalPushShape(row) {
+  if (row && row.confirmed_bred !== true && row.confirmed_bred_date != null) {
+    return { ...row, confirmed_bred_date: null };
+  }
+  return row;
+}
+
+/**
+ * Errors for NEW user input only (Edit Animal form, action layer). Deliberately
+ * not part of validate(): store.update() runs validate() on the merged row, and
+ * an old bad row must never block an unrelated edit.
+ * @param {{confirmedBred?: boolean, confirmedBredDate?: string|null}} data
+ * @returns {string[]}
+ */
+export function confirmedBredInputErrors(data = {}) {
+  return data.confirmedBred !== true && data.confirmedBredDate != null
+    ? ['confirmedBredDate requires confirmedBred to be true']
+    : [];
+}
+
 export function create(data = {}) {
   return {
     id: data.id ?? crypto.randomUUID(),
@@ -50,7 +90,7 @@ export function create(data = {}) {
     // `?? false` matches the DB default so new records validate and old-backup records
     // (missing the key before schema_version 26) also resolve to false on read.
     confirmedBred: data.confirmedBred ?? false,
-    confirmedBredDate: data.confirmedBredDate ?? null,
+    confirmedBredDate: (data.confirmedBred ?? false) === true ? (data.confirmedBredDate ?? null) : null,
     notes: data.notes ?? null,
     active: data.active ?? true,
     cullDate: data.cullDate ?? null,
@@ -98,7 +138,7 @@ export function toSupabaseShape(record) {
     weaned: record.weaned,
     weaned_date: record.weanedDate,
     confirmed_bred: record.confirmedBred ?? false,
-    ...releasedColumns(46, { confirmed_bred_date: record.confirmedBredDate ?? null }),
+    ...releasedColumns(46, { confirmed_bred_date: record.confirmedBred === true ? (record.confirmedBredDate ?? null) : null }),
     notes: record.notes,
     active: record.active,
     cull_date: record.cullDate,
@@ -130,7 +170,7 @@ export function fromSupabaseShape(row) {
     weanedDate: row.weaned_date,
     // Coerce missing (old backup) → false so downstream code can trust the boolean.
     confirmedBred: row.confirmed_bred ?? false,
-    confirmedBredDate: row.confirmed_bred_date ?? null,
+    confirmedBredDate: (row.confirmed_bred ?? false) === true ? (row.confirmed_bred_date ?? null) : null,
     notes: row.notes,
     active: row.active,
     cullDate: row.cull_date,

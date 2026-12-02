@@ -1,4 +1,5 @@
 import { operationPushShape } from '../entities/operation.js';
+import { animalPushShape } from '../entities/animal.js';
 import { UNIT_TABLES } from '../utils/unit-standards.js';
 import { RELEASED_SCHEMA_VERSION } from './schema-release.js';
 /** @file Custom Supabase sync implementation with offline queue + exponential backoff */
@@ -10,6 +11,17 @@ import { fetchAllPages } from './supabase-pagination.js';
 import { logger } from '../utils/logger.js';
 import { nextWriteOrder } from './write-order.js';
 import { markEntries, ackMark, clearMark, listUnacked, readUnacked, UNACKED_KEY } from './unacked.js';
+
+/**
+ * Table-specific shaping applied to every payload at enqueue and at send (normal
+ * push and dead-letter replay), so a payload queued before a fix still replays clean.
+ * animals: the date is dropped unless confirmed_bred is true (animals_confirmed_bred_date_check).
+ */
+function pushShapeFor(table, record, operation) {
+  if (table === 'operations') return operationPushShape(record, operation);
+  if (table === 'animals') return animalPushShape(record);
+  return record;
+}
 
 const SYNC_QUEUE_KEY = '_sync_queue';
 const DEAD_LETTER_KEY = '_dead_letter_queue';
@@ -477,7 +489,7 @@ export class CustomSync extends SyncAdapter {
     const queue = readQueue();
     const queueRaw = localStorage.getItem(SYNC_QUEUE_KEY);
     const entries = specs.map(({ operation, table, record, extra = {}, enqueuedAt = null }) => {
-      const shaped = table === 'operations' ? operationPushShape(record, operation) : record;
+      const shaped = pushShapeFor(table, record, operation);
       return {
         id: shaped.id,
         operation,
@@ -784,7 +796,7 @@ export class CustomSync extends SyncAdapter {
   // Replay is deliberately independent of the currently selected operation; RLS
   // still requires membership and unit triggers forbid moving an existing ID.
   async _pushToRemote(table, record, operation = 'upsert', shapeAs = operation, originAt = null) {
-    if (table === 'operations') record = operationPushShape(record, shapeAs);
+    record = pushShapeFor(table, record, shapeAs);
     if (UNIT_TABLES.includes(table) && (operation === 'delete' || record.operation_id == null || RELEASED_SCHEMA_VERSION < 44)) return { id: record.id, success: false, keep: true, error: 'Unit write unavailable until schema 44; standards are read-only.' };
     if (!supabase) return { id: record.id, success: false, keep: true, error: 'No Supabase client' };
 
@@ -992,7 +1004,7 @@ export class CustomSync extends SyncAdapter {
    * @returns {Promise<{success: boolean, error?: string}>}
    */
   async _singlePush(table, record, operation = 'upsert', shapeAs = operation) {
-    if (table === 'operations') record = operationPushShape(record, shapeAs);
+    record = pushShapeFor(table, record, shapeAs);
     if (UNIT_TABLES.includes(table) && (operation === 'delete' || record.operation_id == null || RELEASED_SCHEMA_VERSION < 44)) return { id: record.id, success: false, error: 'Unit write unavailable until schema 44; standards are read-only.' };
     if (!supabase) return { success: false, error: 'No Supabase client' };
     try {

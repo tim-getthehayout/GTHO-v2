@@ -12,6 +12,10 @@ import * as PaddockWindowEntity from '../../src/entities/event-paddock-window.js
 import * as GroupEntity from '../../src/entities/group.js';
 import * as GroupWindowEntity from '../../src/entities/event-group-window.js';
 import * as NpkPriceEntity from '../../src/entities/npk-price-history.js';
+import * as AnimalClassEntity from '../../src/entities/animal-class.js';
+import * as AnimalEntity from '../../src/entities/animal.js';
+import * as MembershipEntity from '../../src/entities/animal-group-membership.js';
+import * as WeightEntity from '../../src/entities/animal-weight-record.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
 import { openEventDetailSheet } from '../../src/features/events/detail.js';
@@ -25,6 +29,12 @@ const EVT = '00000000-0000-4000-8000-0000000000e1';
 const GRP = '00000000-0000-4000-8000-0000000000d1';
 const GW = '00000000-0000-4000-8000-0000000000f0';
 const PRICE = '00000000-0000-4000-8000-0000000000p1';
+const CLS = '00000000-0000-4000-8000-0000000000a1';
+const ANIMALS = [
+  '00000000-0000-4000-8000-000000000101',
+  '00000000-0000-4000-8000-000000000102',
+  '00000000-0000-4000-8000-000000000103',
+];
 
 beforeAll(() => setLocale('en', enLocale));
 
@@ -77,6 +87,29 @@ function seed({ unitSystem = 'imperial', flagged = [L1, L2] } = {}) {
   }), NpkPriceEntity.validate, NpkPriceEntity.toSupabaseShape, 'npk_price_history');
 }
 
+/** Live animals with weights in GRP from the event start, so NPK-1 / MAP-3 are non-zero. */
+function seedLiveAnimals() {
+  add('animalClasses', AnimalClassEntity.create({
+    id: CLS, operationId: OP, name: 'Cows', species: 'beef_cattle', role: 'cow',
+    defaultWeightKg: 453.6, dmiPct: 2.5,
+    excretionNRate: 0.34, excretionPRate: 0.092, excretionKRate: 0.24,
+  }), AnimalClassEntity.validate, AnimalClassEntity.toSupabaseShape, 'animal_classes');
+  ANIMALS.forEach((id, i) => {
+    add('animals', AnimalEntity.create({
+      id, operationId: OP, classId: CLS, tagNum: `C${i + 1}`, sex: 'female', active: true,
+    }), AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
+    add('animalGroupMemberships', MembershipEntity.create({
+      id: `00000000-0000-4000-8000-0000000002${String(i + 1).padStart(2, '0')}`,
+      operationId: OP, animalId: id, groupId: GRP, dateJoined: '2026-10-01', dateLeft: null,
+    }), MembershipEntity.validate, MembershipEntity.toSupabaseShape, 'animal_group_memberships');
+    add('animalWeightRecords', WeightEntity.create({
+      id: `00000000-0000-4000-8000-0000000003${String(i + 1).padStart(2, '0')}`,
+      operationId: OP, animalId: id, recordedAt: '2026-09-15T12:00:00.000Z',
+      weightKg: 453.6, source: 'manual',
+    }), WeightEntity.validate, WeightEntity.toSupabaseShape, 'animal_weight_records');
+  });
+}
+
 function openDetail() {
   openEventDetailSheet({ id: EVT }, OP, FARM);
   return document.body;
@@ -125,18 +158,30 @@ describe('#533 Part D event-detail detail-bale-npk', () => {
   });
 
   it('shows a total and NPK-2 $ only with 2+ flagged paddocks, and the total matches detail-npk-line', () => {
-    seed({ flagged: [L1, L2] });
+    // All paddock windows flagged 100% stored feed, plus live weighted animals,
+    // so the equality is on a non-zero total (an unflagged third paddock plus no
+    // animals made both sides 0 and the assertion passed trivially).
+    seed({ flagged: [L1, L2, L3] });
+    seedLiveAnimals();
+    // detail-npk-line uses TIM-3 presenceDays (elapsed hours / 24). MAP-3 sums
+    // calendar bale days. A window that spans the fall-back (2026-11-01 is a
+    // 25 h day) differs by that extra hour. Pin today before the transition so
+    // this assertion checks all-flagged equality, not the DST day-count rule.
+    vi.setSystemTime(new Date('2026-10-31T12:00:00'));
     openDetail();
     expect(document.querySelector(`[data-testid="detail-bale-npk-row-${L1}"]`)).toBeTruthy();
     expect(document.querySelector(`[data-testid="detail-bale-npk-row-${L2}"]`)).toBeTruthy();
-    expect(document.querySelector(`[data-testid="detail-bale-npk-row-${L3}"]`)).toBeNull();
+    expect(document.querySelector(`[data-testid="detail-bale-npk-row-${L3}"]`)).toBeTruthy();
     const total = document.querySelector('[data-testid="detail-bale-npk-total"]');
     const line = document.querySelector('[data-testid="detail-npk-line"]');
     expect(total).toBeTruthy();
     expect(line).toBeTruthy();
     expect(dollarChunk(total.textContent)).toMatch(/\$\d+\.\d{2} value/);
+    expect(dollarChunk(total.textContent)).not.toBe('$0.00 value');
     expect(dollarChunk(total.textContent)).toBe(dollarChunk(line.textContent));
     expect(npkChunk(total.textContent)).toBe(npkChunk(line.textContent));
+    expect(npkChunk(total.textContent)).toMatch(/N [\d.,]+ \/ P [\d.,]+ \/ K [\d.,]+ \S+/);
+    expect(npkChunk(total.textContent)).not.toMatch(/N 0(?:\.0+)? \/ P 0(?:\.0+)? \/ K 0(?:\.0+)? /);
   });
 
   it('uses kg/ha for the per-area unit when the operation is metric', () => {

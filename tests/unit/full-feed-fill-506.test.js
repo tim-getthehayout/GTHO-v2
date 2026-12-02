@@ -96,9 +96,9 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('#506 release gate', () => {
-  it('runs at the released ceiling 55 with only 056 held', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(55);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([56]);
+  it('runs at the released ceiling 56 with nothing held', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(56);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
   });
 });
 

@@ -1,8 +1,9 @@
 /**
- * @file #536 member permissions — migration 056 is HELD (file only, not applied).
+ * @file #536 member permissions — migration 056 is RELEASED. Applied to v2 prod 2026-12-02
+ * 5:07 AM ET (ledger 20261202100736 operation_members_owner_admin_rls; Tim card t1843s7330).
  * Release wiring and file-shape proofs. The RLS behaviour itself is covered on a disposable
  * PGlite database by tests/sql/run-member-rls.mjs (brief §6 matrix).
- * Brief: session_briefs/MEMBER_RLS_056_2026-12-01.md (docs/member-rls-056 @ ab3e103).
+ * Brief: session_briefs/MEMBER_RLS_056_2026-12-01.md (docs/member-rls-056 @ ab3e103, amended by 545a8f2 for Mv0).
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -16,15 +17,15 @@ import { CURRENT_SCHEMA_VERSION, migrateBackupForward, validateBackup } from '..
 const root = resolve(import.meta.dirname, '../..');
 const sql = readFileSync(resolve(root, 'supabase/migrations/056_operation_members_owner_admin_rls.sql'), 'utf8');
 
-describe('#536 migration 056 is held', () => {
-  it('keeps the compiled ceiling at 55 and holds 56', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(55);
-    expect(CURRENT_SCHEMA_VERSION).toBe(55);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([56]);
+describe('#536 migration 056 is released', () => {
+  it('raises the compiled ceiling to 56 and holds nothing', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(56);
+    expect(CURRENT_SCHEMA_VERSION).toBe(56);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
   });
 
-  it('has no staged column or table (policy and trigger only)', () => {
-    expect(STAGED_COLUMNS[56]).toBeUndefined();
+  it('has no staged column or table (policy and trigger only); STAGED_COLUMNS[56] is an empty proof', () => {
+    expect(STAGED_COLUMNS[56]).toEqual({});
     expect(STAGED_TABLES[56]).toBeUndefined();
     expect(sql).not.toMatch(/\bCREATE TABLE\b|\bADD COLUMN\b|\bDROP COLUMN\b|\bALTER COLUMN\b/i);
   });
@@ -42,11 +43,12 @@ describe('#536 migration 056 is held', () => {
     expect(Object.keys(out.tables).sort()).toEqual(['animals', 'operations']);
   });
 
-  it('a 55 backup restores unchanged and a 56 backup is refused until the release PR', () => {
+  it('a 55 backup migrates forward to 56 (stamp only) and a 57 backup is refused', () => {
     const b55 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 55, operation_id: 'op', tables: { operations: [{ schema_version: 55 }] } };
     expect(validateBackup(b55).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b55))).toMatchObject({ migrated: false, from: 55, to: 55 });
-    expect(validateBackup({ ...b55, schema_version: 56 }).valid).toBe(false);
+    expect(migrateBackupForward(structuredClone(b55))).toMatchObject({ migrated: true, from: 55, to: 56 });
+    expect(validateBackup({ ...b55, schema_version: 56 }).valid).toBe(true);
+    expect(validateBackup({ ...b55, schema_version: 57 }).valid).toBe(false);
   });
 
   it('no client code is gated on 56', () => {

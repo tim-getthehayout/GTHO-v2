@@ -116,6 +116,17 @@ BEGIN
     FROM pg_default_acl
     WHERE defaclnamespace = 'public'::regnamespace
       AND defaclobjtype = 'r'
+      AND NOT pg_has_role(current_user, defaclrole, 'MEMBER')
+  LOOP
+    RAISE NOTICE '057 rollback skipping default-privilege grantor % (current_user is not a member)', r.grantor;
+  END LOOP;
+
+  FOR r IN
+    SELECT DISTINCT defaclrole::regrole AS grantor
+    FROM pg_default_acl
+    WHERE defaclnamespace = 'public'::regnamespace
+      AND defaclobjtype = 'r'
+      AND pg_has_role(current_user, defaclrole, 'MEMBER')
   LOOP
     EXECUTE format(
       'ALTER DEFAULT PRIVILEGES FOR ROLE %s IN SCHEMA public GRANT INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON TABLES TO anon',

@@ -282,6 +282,8 @@ REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON ALL TABLES IN SC
 -- Gr1: ALTER DEFAULT PRIVILEGES once per grantor in pg_default_acl for schema public
 -- that currently grants anon any of the revoked privileges. Prod is not queried from
 -- this file-only PR; the loop applies whatever grantors exist at apply time (V6).
+-- Only grantors current_user is a member of are changed (postgres cannot alter
+-- supabase_admin's defaults; #388 comment 2694). Residual grantors are NOTICE'd.
 DO $$
 DECLARE
   r record;
@@ -297,6 +299,23 @@ BEGIN
         WHERE a.grantee = 'anon'::regrole
           AND a.privilege_type IN ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'TRIGGER', 'REFERENCES')
       )
+      AND NOT pg_has_role(current_user, defaclrole, 'MEMBER')
+  LOOP
+    RAISE NOTICE '057 skipping default-privilege grantor % (current_user is not a member)', r.grantor;
+  END LOOP;
+
+  FOR r IN
+    SELECT defaclrole::regrole AS grantor
+    FROM pg_default_acl
+    WHERE defaclnamespace = 'public'::regnamespace
+      AND defaclobjtype = 'r'
+      AND EXISTS (
+        SELECT 1
+        FROM aclexplode(defaclacl) a
+        WHERE a.grantee = 'anon'::regrole
+          AND a.privilege_type IN ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'TRIGGER', 'REFERENCES')
+      )
+      AND pg_has_role(current_user, defaclrole, 'MEMBER')
   LOOP
     EXECUTE format(
       'ALTER DEFAULT PRIVILEGES FOR ROLE %s IN SCHEMA public REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON TABLES FROM anon',

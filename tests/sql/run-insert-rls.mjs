@@ -263,6 +263,73 @@ async function insertAndCount(db, table, vals, session = null) {
   return { threw, n, id };
 }
 
+
+const APPLIER = 'rls057_applier';
+const FOREIGN_GRANTOR = 'rls057_foreign_grantor';
+
+async function defaultAcls(db) {
+  return rows(db, `
+    SELECT defaclrole::regrole::text AS grantor, defaclacl::text AS acl
+    FROM pg_default_acl
+    WHERE defaclnamespace = 'public'::regnamespace AND defaclobjtype = 'r'
+    ORDER BY 1`);
+}
+
+function aclHasAnonWrite(acl) {
+  return /anon[^=]*=[^/]*[awdDxt]/.test(String(acl));
+}
+
+// Prepare a non-superuser applier that owns public objects, plus a foreign
+// default-privilege grantor it is not a member of (prod: postgres vs supabase_admin).
+async function prepareNonSuperApplier(db) {
+  await db.exec('RESET ROLE');
+  await db.exec(`
+    CREATE ROLE ${APPLIER} NOSUPERUSER NOBYPASSRLS;
+    CREATE ROLE ${FOREIGN_GRANTOR} NOSUPERUSER NOBYPASSRLS;
+    GRANT USAGE, CREATE ON SCHEMA public TO ${APPLIER};
+    -- Prod postgres is not a superuser (comment 2694) but can resolve auth.uid()/auth.jwt()
+    -- when rewriting app_logs/user_preferences policies and the claim RPCs.
+    GRANT USAGE ON SCHEMA auth TO ${APPLIER};
+    GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA auth TO ${APPLIER};
+    ALTER DEFAULT PRIVILEGES FOR ROLE ${FOREIGN_GRANTOR} IN SCHEMA public GRANT ALL ON TABLES TO anon;
+  `);
+  await db.exec(`
+    DO $own$
+    DECLARE
+      r record;
+    BEGIN
+      FOR r IN
+        SELECT c.relname, c.relkind
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind IN ('r', 'S', 'v', 'm')
+      LOOP
+        IF r.relkind = 'S' THEN
+          EXECUTE format('ALTER SEQUENCE public.%I OWNER TO ${APPLIER}', r.relname);
+        ELSE
+          EXECUTE format('ALTER TABLE public.%I OWNER TO ${APPLIER}', r.relname);
+        END IF;
+      END LOOP;
+      FOR r IN
+        SELECT p.oid::regprocedure AS sig
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public'
+      LOOP
+        EXECUTE format('ALTER FUNCTION %s OWNER TO ${APPLIER}', r.sig);
+      END LOOP;
+    END;
+    $own$;
+  `);
+  await db.exec(`SET ROLE ${APPLIER}; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon; RESET ROLE;`);
+  const membership = (await db.query(
+    `SELECT pg_has_role($1, $2, 'MEMBER') AS applier_is_foreign, pg_has_role($1, $1, 'MEMBER') AS applier_is_self`,
+    [APPLIER, FOREIGN_GRANTOR],
+  )).rows[0];
+  assert.equal(membership.applier_is_foreign, false);
+  assert.equal(membership.applier_is_self, true);
+}
+
 // I.5.1 + T1: member insert allowed (privileged count 1, no RETURNING).
 await check('I.5.1 member insert into each of the 47 tables is allowed (T1 privileged count)', async (db) => {
   for (const table of TABLES_47) {
@@ -641,5 +708,43 @@ await check('I.7.6 rollback restores pre-057 INSERT policies, anon grants, 016 R
   assert.equal(landed.threw, null, landed.threw && landed.threw.message);
   assert.equal(landed.n, 1, 'anon insert should work again after rollback');
 });
+
+
+// B1 (#388 comment 2694): applying as a non-superuser must skip a foreign grantor
+// (prod: postgres is not a member of supabase_admin) instead of aborting 057.
+await check('B1 non-superuser applier skips a foreign default-privilege grantor; 057 and rollback succeed', async (db) => {
+  await prepareNonSuperApplier(db);
+  const before = await defaultAcls(db);
+  const foreignBefore = before.find((r) => r.grantor === FOREIGN_GRANTOR);
+  assert.ok(foreignBefore, 'foreign grantor should have a default ACL');
+  assert.equal(aclHasAnonWrite(foreignBefore.acl), true);
+  const applierBefore = before.find((r) => r.grantor === APPLIER);
+  assert.ok(applierBefore, 'applier should have a default ACL');
+  assert.equal(aclHasAnonWrite(applierBefore.acl), true);
+
+  await db.exec(`SET ROLE ${APPLIER}`);
+  await db.exec(migration057);
+  await db.exec('RESET ROLE');
+
+  const after057 = await defaultAcls(db);
+  const foreignAfter057 = after057.find((r) => r.grantor === FOREIGN_GRANTOR);
+  assert.ok(foreignAfter057);
+  assert.equal(foreignAfter057.acl, foreignBefore.acl, 'foreign grantor default ACL must be unchanged after 057');
+  const applierAfter057 = after057.find((r) => r.grantor === APPLIER);
+  assert.ok(applierAfter057);
+  assert.equal(aclHasAnonWrite(applierAfter057.acl), false, 'applier default ACL must no longer grant anon writes');
+
+  await db.exec(`SET ROLE ${APPLIER}`);
+  await db.exec(rollback);
+  await db.exec('RESET ROLE');
+
+  const afterRb = await defaultAcls(db);
+  const foreignAfterRb = afterRb.find((r) => r.grantor === FOREIGN_GRANTOR);
+  assert.ok(foreignAfterRb);
+  assert.equal(foreignAfterRb.acl, foreignBefore.acl, 'foreign grantor default ACL must be unchanged after rollback');
+  const applierAfterRb = afterRb.find((r) => r.grantor === APPLIER);
+  assert.ok(applierAfterRb);
+  assert.equal(aclHasAnonWrite(applierAfterRb.acl), true, 'rollback should restore applier anon writes');
+}, { apply057: false });
 
 console.log(`OK ${passed} checks`);

@@ -100,6 +100,8 @@ describe('#388 migration 057 file shape', () => {
   it('revokes anon writes, hardens both claim RPCs, and keeps the two-argument signatures', () => {
     expect(sql).toMatch(/REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON ALL TABLES IN SCHEMA public FROM anon;/);
     expect(sql).toMatch(/ALTER DEFAULT PRIVILEGES FOR ROLE %s IN SCHEMA public REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON TABLES FROM anon/);
+    expect(sql).toMatch(/AND pg_has_role\(current_user, defaclrole, 'MEMBER'\)/);
+    expect(sql).toMatch(/RAISE NOTICE '057 skipping default-privilege grantor % \(current_user is not a member\)'/);
     expect(sql).toMatch(/CREATE OR REPLACE FUNCTION public\.claim_invite_by_token\(p_token uuid, p_user_id uuid\)/);
     expect(sql).toMatch(/CREATE OR REPLACE FUNCTION public\.claim_pending_invite\(p_email text, p_user_id uuid\)/);
     expect(sql).toMatch(/SET search_path = public, pg_temp/g);

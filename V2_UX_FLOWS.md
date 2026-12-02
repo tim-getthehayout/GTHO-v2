@@ -801,10 +801,10 @@ Planning target for stored feed inventory. Drives the feed screen's color-coded 
 | Calving date | date picker | today | Maps to `calved_at` |
 | Calf sex | dropdown: Female / Male | — | Required (unless stillbirth) |
 | Calf ear tag | text input | auto-assigned if blank | Optional. Next available tag in sequence if left empty. |
-| Calf class | dropdown | auto-selected from sex + species defaults | Suggested based on sex (e.g., "Heifer calf" for female cattle) |
-| Calf group | dropdown | dam's current group | Which group the calf joins |
+| Calf class | dropdown | oldest newborn class of the dam's species (Cl0 / Pk0) | Lists only that species' newborn classes (beef/dairy calf, sheep lamb, goat kid; a legacy `young` class is listed but is never the default; archived classes are hidden). Default is the oldest by `createdAt`, then name. If the dam has no class, every non-archived newborn class of every species is listed, with no default. If the species is known but has no newborn class (Nk0): the list is blank, a hint points to Animals → Classes, and Save is allowed with `classId` null. There is no "Add the standard … class" button. |
+| Calf group | dropdown | the dam's single open group, else blank (Gm0) | Defaults to the dam's single open, non-archived membership. If she has none, several, or only an archived group, the field is left blank (several shows a hint). Stillbirth writes no membership. |
 | Birth weight | weight input | — | Optional. Uses Weight Recording component inline (§14.2) with `source='calving'`. Displayed in user's unit preference. |
-| Sire | conditional | from dam's last breeding record | If dam has a breeding record, auto-fills sire. Otherwise, manual sire picker (same AI/Bull toggle as §14.5). |
+| Sire | bull / AI picker | Sr0 default, always editable | Default is the sire on the dam's latest eligible breeding record (an AI sire counts) after her previous calving and on or before this calving date; else the single bull with a counted, Cy-clipped exposure covering conception (calving date − gestation); else blank. Never the dam's own sire. Written to both the calf and the calving record. A date change recomputes the default only until the sire has been edited. If the defaulted or currently selected bull is inactive, the picker still lists him, labelled "(inactive)". |
 | Stillbirth | toggle | false | If true: calf sex still required for records, but no calf animal record is created (or created as `active=false`). Birth weight, tag, class, and group fields hidden. |
 | Dried off date | date picker | — | Optional. Relevant for dairy operations. Maps to `dried_off_date`. |
 | Notes | textarea (2 rows) | — | "Difficult birth", "Twins — see second record", etc. |
@@ -815,14 +815,18 @@ Planning target for stored feed inventory. Drives the feed screen's color-coded 
 2. Create `animal_group_membership` for calf → selected group
 3. Create `animal_weight_record` on calf with birth weight (if provided), `source='calving'`
 4. Create `animal_calving_record` linking dam → calf
-5. If sire known: set `sire_animal_id` or `sire_ai_bull_id` on both calving record and calf's animal record
-6. **Required side effect (Tim, 2026-11-08):** automatically set the dam’s `confirmed_bred` / `confirmedBred` to false when the birth is recorded. Apply to ANY path creating an `animal_calving_records` row for the dam, including this sheet, voice using this same save, and creating a calving record by linking a calf to a dam. This explicit stored-state clear is not currently implemented in the live Calving save or `src/features/animals/calving-sync.js`; the A27 class prompt does not substitute for it.
+5. Set `sire_animal_id` or `sire_ai_bull_id` on both the calving record and the calf (if created), from the Sr0 default or the user's pick; never copy the dam's own sire.
+6. **Hs0 (LOCKED, Tim: "Hs0: just clear it"):** clear both of the dam's bred fields (`confirmed_bred` / `confirmedBred` and `confirmed_bred_date` / `confirmedBredDate`). Nothing is kept or copied into the calving note. This applies to any path that creates an `animal_calving_records` row for the dam, including this sheet, voice using this same save, and linking a calf to a dam. The A27 class prompt does not substitute for it. As built in the live Calving save and `src/features/animals/calving-sync.js`.
 
 **2026-11-08 host-adapter authority note:** voice populates this live sheet, uses its field requirements/defaults and existing validation/save path, and requires confirmation. Entity-required fields are operationId, damId and calvedAt; dried-off stays optional. The live sheet defaults sex to female, creates a calf iff `!stillbirthCheck.checked || calfTagInput.value.trim()`, and converts a date-only input with `new Date(dateInput.value + 'T12:00:00Z')`. Older sex/stillbirth prose above is contradictory and must not become a newly invented voice rule. Device-local calendar dates remain per OI-0189. The optional A27 heifer→cow class prompt and existing calf/weight/group/calving side effects remain. See infrastructure §8.3a for the general method, not scenario scripts.
 
 **Entry point:** Animal edit sheet → calving history section → "+ Record calving" button. Female-only.
 
-**Info banner:** Shows "Calf will be added to [Group Name]" with the selected group, so the farmer knows where the calf lands.
+**Info banner:** When a group is selected, shows that the newborn will be added to that group, so the farmer knows where the calf, lamb or kid lands. Hidden on stillbirth.
+
+**Tw0 — Add another (R11).** After a successful Save on the normal sheet (not assistant review), the sheet stays open and offers "Add another calf/lamb/kid" (the noun follows the dam's species), with no cap. Each save writes its own `animal_calving_records` row and uses a fresh execution key. Date, dried-off, class, group and sire carry over; tag, weight, notes, stillbirth and sex reset. The heifer class prompt is asked at most once per sheet session. Review / assistant mode shows no "Add another" button.
+
+**One row per offspring.** Twins, triplets and further offspring are each their own calving row, with the same `dam_id` and `calved_at` and a distinct `calf_id` when a calf record is created.
 
 ### 14.8 Animal Note Sheet
 
@@ -945,7 +949,7 @@ The primary interface for viewing and managing an individual animal. Combines CR
 | Ear tag | text | No | Unique per operation if provided |
 | EID | text | No | Electronic ID (e.g., 840-…) |
 | Sex | dropdown: Female / Male | Yes | |
-| Class | dropdown | No | From `animal_classes` |
+| Class | dropdown | No | From `animal_classes`. **Sc1:** when the species is known (the selected dam's class species, else the animal's saved class species, else the species of a class picked in this session), the list is that species' non-archived classes, all roles. "Show classes for all species" lists every non-archived class grouped by species. The current class always stays listed and selected, labelled when it is off-species or archived. A dam/class species mismatch introduced in this session blocks Save; an untouched legacy mismatch only warns. |
 | Current weight | number (display only in edit) | No | Latest from `animal_weight_records`. Tap opens Weight Recording (§14.2). In create mode: editable input, creates initial weight record on save. |
 | Group | dropdown | No | From `groups`. Sets `animal_group_memberships` |
 | Dam/Mother | dropdown | No | From female animals in operation |

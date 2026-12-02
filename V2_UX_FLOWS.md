@@ -2441,7 +2441,7 @@ Desktop: all sections rendered as a single scrollable column with section header
 
 **Member list:** Full-height sheet. Ordered: owner → admins → team_members → pending invites. Each row: display name (or email if pending), role badge, status badge ("you" / "⏳ pending"). Admin actions: change role, remove member, copy/regenerate/cancel invite link.
 
-**Invite creation:** "Invite member" button at bottom of sheet. Inline form: display name, email, role (Admin / Team Member). Creates pending `operation_members` row with `invite_token`, auto-copies shareable link to clipboard. No email sent — admin shares the link via text, email, WhatsApp, etc.
+**Invite creation:** "Invite member" button at bottom of sheet. Inline form: display name, email, role (Admin / Team Member). Creates pending `operation_members` row with `invite_token`, auto-copies shareable link to clipboard. No email sent — admin shares the link via text, email, WhatsApp, etc. **Permissions:** owner and admin only, enforced by RLS from migration 056 (#536, `session_briefs/MEMBER_RLS_056_2026-12-01.md` §2). Until 056 is applied, prod refuses the insert (bug t1832u).
 
 **Invite acceptance:** Invitee opens `{app_url}/#invite={token}`. If not signed in, sees sign-in prompt with invite context. After auth, app calls `claim_invite_by_token` RPC → sets user_id, accepted_at, nulls token. Fallback: email-based claim on sign-in (v1 parity via `claim_pending_invite` RPC).
 

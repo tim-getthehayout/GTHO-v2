@@ -16,10 +16,10 @@ import { releasedColumns } from '../../src/data/schema-columns.js';
 beforeEach(() => setLocale('en', en));
 
 describe('confirmed_bred_date released at schema 49', () => {
-  it('runs at the real ceiling 55 with nothing held and staged 46 proof kept', () => {
+  it('runs at the real ceiling 55 with only 056 held and staged 46 proof kept', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(55);
     expect(CURRENT_SCHEMA_VERSION).toBe(55);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([56]);
     expect(STAGED_COLUMNS[46]).toEqual({ animals: ['confirmed_bred_date'] });
   });
 

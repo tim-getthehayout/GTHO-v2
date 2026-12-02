@@ -104,11 +104,13 @@ export function renderAnimalsScreen(container) {
   const filterWrap = el('div', { className: 'agc-wrap' });
   const configRow = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '5px', marginBottom: '8px' } });
   const groupsCard = el('div', { className: 'card', style: { marginBottom: '8px' } });
+  const showingWrap = el('div', { 'data-testid': 'animals-showing-wrap' });
   const animalListWrap = el('div', { 'data-testid': 'animals-list' });
 
   container.appendChild(filterWrap);
   container.appendChild(configRow);
   container.appendChild(groupsCard);
+  container.appendChild(showingWrap);
   container.appendChild(animalListWrap);
 
   // Health sheet wrappers
@@ -259,6 +261,35 @@ export function renderAnimalsScreen(container) {
     };
   }
 
+  /**
+   * #532 Ck1: one shared handler per tile. The checkbox sits inside the tile and has no handler of its
+   * own, so a tap on it (or Space) bubbles to the tile's click once: one toggle per tap, never two.
+   * `renderAll()` rebuilds the tiles, so focus goes back to the same checkbox (by test id) when the
+   * tap came from the checkbox.
+   */
+  function tileToggle(checkTestId, mutate) {
+    return (e) => {
+      const fromCheckbox = e?.target?.tagName === 'INPUT' || document.activeElement?.dataset?.testid === checkTestId;
+      mutate();
+      pruneChildFilters();
+      renderAll();
+      if (fromCheckbox) container.querySelector(`[data-testid="${checkTestId}"]`)?.focus();
+    };
+  }
+
+  /** #532 Ck1: the real checkbox at the start of a tile (accessible name, app green accent). */
+  function tileCheckbox(testId, checked, label) {
+    const box = el('input', {
+      type: 'checkbox',
+      'data-testid': testId,
+      'aria-label': label,
+      className: 'animals-tile-check',
+      style: { width: '18px', height: '18px', margin: '0', flex: '0 0 auto', accentColor: 'var(--color-green-base)' },
+    });
+    box.checked = !!checked;
+    return box;
+  }
+
   function buildLiveGroupFilterCard(g) {
     const stats = liveGroupCardStats(g);
     const isSelected = selectedGroupIds.has(g.id);
@@ -266,19 +297,21 @@ export function renderAnimalsScreen(container) {
       className: `groups-grid-tile${isSelected ? ' groups-grid-tile--selected active' : ''}`,
       'data-testid': `group-tile-${g.id}`,
       style: { borderLeft: `3px solid ${g.color || 'var(--green)'}` },
-      onClick: () => {
+      onClick: tileToggle(`group-tile-check-${g.id}`, () => {
         if (isSelected) selectedGroupIds.delete(g.id);
         else selectedGroupIds.add(g.id);
         cullsSelected = false;
-        pruneChildFilters();
-        renderAll();
-      },
+      }),
     }, [
-      el('div', { style: { fontSize: '14px', fontWeight: '600' } }, [
-        g.name, ' ',
-        stats.isPlaced
-          ? el('span', { className: 'badge bt' }, [`active \u00B7 ${stats.locName}`])
-          : el('span', { className: 'badge bb' }, ['unplaced']),
+      el('div', { className: 'animals-tile-head', style: { display: 'flex', alignItems: 'center', gap: '8px' } }, [
+        tileCheckbox(`group-tile-check-${g.id}`, isSelected,
+          (t('animal.groupFilterCheck') || 'Filter by {name}').replace('{name}', g.name)),
+        el('div', { style: { fontSize: '14px', fontWeight: '600' } }, [
+          g.name, ' ',
+          stats.isPlaced
+            ? el('span', { className: 'badge bt' }, [`active \u00B7 ${stats.locName}`])
+            : el('span', { className: 'badge bb' }, ['unplaced']),
+        ]),
       ]),
       stats.sexLine ? el('div', { style: { fontSize: '12px', color: 'var(--text2)', marginTop: '2px' } }, [stats.sexLine]) : null,
       el('div', { style: { fontSize: '12px', color: 'var(--text2)' } }, [
@@ -317,14 +350,15 @@ export function renderAnimalsScreen(container) {
     groupsRow.appendChild(el('div', {
       className: `groups-grid-tile animals-filter-tile-all${allSelected ? ' groups-grid-tile--selected active' : ''}`,
       'data-testid': 'animals-filter-all',
-      onClick: () => {
+      onClick: tileToggle('animals-filter-all-check', () => {
         selectedGroupIds = new Set();
         cullsSelected = false;
-        pruneChildFilters();
-        renderAll();
-      },
+      }),
     }, [
-      el('div', { style: { fontSize: '14px', fontWeight: '600' } }, [t('animal.filter.all') || 'All']),
+      el('div', { className: 'animals-tile-head', style: { display: 'flex', alignItems: 'center', gap: '8px' } }, [
+        tileCheckbox('animals-filter-all-check', allSelected, t('animal.groupFilterCheckAll') || 'Show all animals'),
+        el('div', { style: { fontSize: '14px', fontWeight: '600' } }, [t('animal.filter.all') || 'All']),
+      ]),
       el('div', { style: { fontSize: '12px', color: 'var(--text2)', marginTop: '4px' } }, [
         t('animal.filterAllHint') || 'All active animals',
       ]),
@@ -338,15 +372,16 @@ export function renderAnimalsScreen(container) {
       groupsRow.appendChild(el('div', {
         className: `groups-grid-tile animals-filter-tile-culls agc-chip-culls${cullsSelected ? ' groups-grid-tile--selected active' : ''}`,
         'data-testid': 'animals-chip-culls',
-        onClick: () => {
+        onClick: tileToggle('animals-chip-culls-check', () => {
           cullsSelected = !cullsSelected;
           if (cullsSelected) selectedGroupIds = new Set();
-          pruneChildFilters();
-          renderAll();
-        },
+        }),
       }, [
-        el('div', { style: { fontSize: '14px', fontWeight: '600' } }, [
-          `${t('animal.cullsChip') || 'Culls'} (${cullCount})`,
+        el('div', { className: 'animals-tile-head', style: { display: 'flex', alignItems: 'center', gap: '8px' } }, [
+          tileCheckbox('animals-chip-culls-check', cullsSelected, t('animal.groupFilterCheckCulls') || 'Filter by Culls'),
+          el('div', { style: { fontSize: '14px', fontWeight: '600' } }, [
+            `${t('animal.cullsChip') || 'Culls'} (${cullCount})`,
+          ]),
         ]),
         el('div', { style: { fontSize: '12px', color: 'var(--text2)', marginTop: '4px' } }, [
           t('animal.filterCullsHint') || 'Culled animals only',
@@ -876,8 +911,46 @@ export function renderAnimalsScreen(container) {
     animalListWrap.scrollTop = scrollTop;
   }
 
+  /** #532 Sl1: "Showing: …" with Clear, only while a group or Culls filter is on. Names are text nodes. */
+  function renderShowingLine() {
+    clear(showingWrap);
+    if (!cullsSelected && selectedGroupIds.size === 0) return;
+    const names = cullsSelected
+      ? (t('animal.cullsChip') || 'Culls')
+      : getAll('groups').filter(g => !g.archivedAt && selectedGroupIds.has(g.id)).map(g => g.name).join(', ');
+    showingWrap.appendChild(el('div', {
+      className: 'animals-showing-line',
+      'data-testid': 'animals-showing-line',
+      role: 'status',
+      style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', margin: '0 0 8px', fontSize: '13px' },
+    }, [
+      el('span', {}, [`${t('animal.filterShowing') || 'Showing:'} `, names]),
+      el('button', {
+        className: 'btn btn-outline btn-xs',
+        'data-testid': 'animals-showing-clear',
+        onClick: () => {
+          selectedGroupIds = new Set();
+          cullsSelected = false;
+          pruneChildFilters();
+          renderAll();
+        },
+      }, [t('animal.filterShowingClear') || 'Clear']),
+    ]));
+  }
+
+  /** #532: a selected group id with no live group (archived or deleted since) is dropped. */
+  function dropStaleSelectedGroups() {
+    const live = new Set(getAll('groups').filter(g => !g.archivedAt).map(g => g.id));
+    const kept = [...selectedGroupIds].filter(id => live.has(id));
+    if (kept.length === selectedGroupIds.size) return;
+    selectedGroupIds = new Set(kept);
+    pruneChildFilters();
+  }
+
   function renderAll() {
+    dropStaleSelectedGroups();
     renderFilterHeader();
+    renderShowingLine();
     renderConfigRow();
     renderGroupsList();
     renderAnimalList();

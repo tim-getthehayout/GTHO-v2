@@ -191,10 +191,10 @@ describe('OI-0251 Ud: Report preferences dialog', () => {
 describe('OI-0251 Ap: schema 50 released', () => {
   afterEach(() => { _reset(); document.body.innerHTML = ''; });
 
-  it('050 is released at the real ceiling 55; nothing held; staged 50 proof kept; the toggle writes', () => {
+  it('050 is released at the real ceiling 55; only 056 held; staged 50 proof kept; the toggle writes', () => {
     expect(ARCHIVED_METRICS_SCHEMA_VERSION).toBe(50);
     expect(RELEASED_SCHEMA_VERSION).toBe(55);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([56]);
     expect(STAGED_COLUMNS[50]).toEqual({ farm_settings: ['include_archived_locations_in_metrics'] });
     expect(isArchivedMetricsSettingReleased()).toBe(true);
     expect(isArchivedMetricsSettingReleased(49)).toBe(false);
@@ -245,7 +245,7 @@ describe('OI-0251 Ap: schema 50 released', () => {
 
   it('migration file 050: additive boolean NOT NULL DEFAULT true; unconditional 49 → 50 stamp', () => {
     const dir = path.resolve(__dirname, '../../supabase/migrations');
-    expect(fs.readdirSync(dir).filter(f => /^05\d_/.test(f))).toEqual(['050_farm_settings_include_archived_locations_in_metrics.sql', '051_dairy_milk.sql', '052_stored_feed_plan.sql', '055_stored_feed_plan_amount_source.sql']);
+    expect(fs.readdirSync(dir).filter(f => /^05\d_/.test(f))).toEqual(['050_farm_settings_include_archived_locations_in_metrics.sql', '051_dairy_milk.sql', '052_stored_feed_plan.sql', '055_stored_feed_plan_amount_source.sql', '056_operation_members_owner_admin_rls.sql']);
     const sql = fs.readFileSync(path.join(dir, '050_farm_settings_include_archived_locations_in_metrics.sql'), 'utf8');
     expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS include_archived_locations_in_metrics boolean NOT NULL DEFAULT true/);
     expect(sql).toMatch(/SET schema_version = 50\s+WHERE schema_version < 50;/);

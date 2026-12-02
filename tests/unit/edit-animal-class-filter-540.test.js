@@ -103,7 +103,7 @@ describe('Sc1 Edit Animal class filter', () => {
   });
   it('S40 the new Sc1 and calving strings exist in en.json', () => {
     for (const key of ['classShowAllSpecies', 'classOtherSpeciesLabel', 'classArchivedLabel', 'classSpeciesMismatch', 'classSpeciesMismatchLegacy']) expect(en.animal[key]).toBeTruthy();
-    for (const key of ['calvingNoNewbornClass', 'calvingGroupBanner', 'calvingGroupSeveral', 'calvingSire', 'calvingSireBull', 'calvingSireAi', 'calvingSireNone', 'calvingSavedCount', 'calvingUntagged', 'calvingAddAnother', 'calvingDone']) expect(en.health[key]).toBeTruthy();
+    for (const key of ['calvingNoNewbornClass', 'calvingGroupBanner', 'calvingGroupSeveral', 'calvingSire', 'calvingSireBull', 'calvingSireAi', 'calvingSireNone', 'calvingSireInactive', 'calvingSavedCount', 'calvingUntagged', 'calvingAddAnother', 'calvingDone']) expect(en.health[key]).toBeTruthy();
     expect(Object.keys(en.health.calvingNewborn).sort()).toEqual(['calf', 'kid', 'lamb', 'offspring']);
   });
 });

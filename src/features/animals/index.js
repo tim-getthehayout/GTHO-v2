@@ -2401,7 +2401,6 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
   // Semantic note: ai_bulls will effectively hold historical/external non-AI bulls
   // that farmers add inline. The table name is a v1-era artifact; renaming/
   // splitting is a future OI (deferred per OI-0099 spec).
-  const males = allAnimals.filter(a => a.sex === 'male' && a.active !== false && a.isBulk !== true);
   const sireSelection = {
     mode: existingAnimal?.sireAnimalId ? 'animal'
       : existingAnimal?.sireAiBullId ? 'aiBull'
@@ -2423,11 +2422,19 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
     style: { fontSize: '11px', color: 'var(--text2)', marginTop: '4px' },
   });
 
+  function listedSires() {
+    const list = allAnimals.filter(a => a.sex === 'male' && a.active !== false && a.isBulk !== true);
+    if (sireSelection.sireAnimalId && !list.some(a => a.id === sireSelection.sireAnimalId)) {
+      const extra = allAnimals.find(a => a.id === sireSelection.sireAnimalId);
+      if (extra && extra.sex === 'male' && extra.isBulk !== true) list.push(extra);
+    }
+    return list;
+  }
   function labelForAnimal(a) {
     const tag = a.tagNum ? String(a.tagNum) : '';
     const name = a.name ? String(a.name) : '';
-    if (tag && name) return `${tag} \u2014 ${name}`;
-    return tag || name || `A-${a.id.slice(0, 5)}`;
+    const label = (tag && name) ? `${tag} \u2014 ${name}` : (tag || name || `A-${a.id.slice(0, 5)}`);
+    return a.active === false ? t('health.calvingSireInactive', { name: label }) : label;
   }
   function labelForBull(b) {
     const name = b.name || '?';
@@ -2480,6 +2487,7 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
 
     clear(sireListContainer);
     if (sireSelection.mode === 'animal') {
+      const males = listedSires();
       if (!males.length) {
         sireListContainer.appendChild(el('div', {
           style: { fontSize: '12px', color: 'var(--text2)', fontStyle: 'italic', padding: '6px' },

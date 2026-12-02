@@ -328,4 +328,19 @@ describe('Sr0 sire in the sheet', () => {
     save();
     expect(records('d1')[0]).toMatchObject({ sireAnimalId: null, sireAiBullId: null });
   });
+
+  it('an Sr0 default to an inactive bull is visible and selected; Save writes that id on both rows', () => {
+    seed('animals', Animal, { id: 'bullX', tagNum: 'BULL-X', sex: 'male', classId: 'cow', active: false, cullDate: '2026-10-01' });
+    seed('animalBreedingRecords', Breeding, { animalId: 'd1', bredAt: '2026-02-16T10:00:00Z', method: 'bull', sireAnimalId: 'bullX' });
+    open(seedDam('d1', 'cow'));
+    const select = q(panel, 'calving-sheet-sire-bull');
+    expect(select.value).toBe('bullX');
+    const opt = [...select.options].find(o => o.value === 'bullX');
+    expect(opt).toBeTruthy();
+    expect(opt.textContent).toBe('BULL-X (inactive)');
+    fill(panel, '[data-testid="calving-sheet-calf-tag"]', 'C1');
+    save();
+    expect(offspring('d1')[0]).toMatchObject({ sireAnimalId: 'bullX', sireAiBullId: null });
+    expect(records('d1')[0]).toMatchObject({ sireAnimalId: 'bullX', sireAiBullId: null });
+  });
 });

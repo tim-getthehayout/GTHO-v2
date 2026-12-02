@@ -144,8 +144,20 @@ export function openCalvingSheet(dam, operationId, options = {}) {
   // Sire (Sr0 / R13): default from the dam's latest eligible breeding record, else the single counted
   // exposed bull; never the dam's own sire. Always editable; recomputed on a date change until edited.
   const aiBulls = getAll('aiBulls').filter(b => b.operationId === operationId || !b.operationId);
-  const sireBulls = getAll('animals').filter(a => a.operationId === operationId && a.sex === 'male' && a.isBulk !== true && a.active !== false);
+  const allSireBulls = getAll('animals').filter(a => a.operationId === operationId && a.sex === 'male' && a.isBulk !== true);
   const sire = { kind: 'bull', sireAnimalId: null, sireAiBullId: null, edited: false };
+  const sireBulls = () => {
+    const listed = allSireBulls.filter(a => a.active !== false);
+    if (sire.sireAnimalId && !listed.some(b => b.id === sire.sireAnimalId)) {
+      const extra = allSireBulls.find(b => b.id === sire.sireAnimalId);
+      if (extra) listed.push(extra);
+    }
+    return listed;
+  };
+  const sireBullLabel = (b) => {
+    const name = b.tagNum || b.name || `A-${b.id.slice(0, 5)}`;
+    return b.active === false ? t('health.calvingSireInactive', { name }) : name;
+  };
   const exposureIntervals = deriveBullExposureIntervals({
     animals: getAll('animals'), animalClasses: allClasses,
     memberships: getAll('animalGroupMemberships'), eventGroupWindows: getAll('eventGroupWindows'), cattleOnly: false,
@@ -159,7 +171,6 @@ export function openCalvingSheet(dam, operationId, options = {}) {
   const sireKindRow = el('div', { className: 'btn-row', 'data-testid': 'calving-sheet-sire-kind' });
   const sireBullSelect = el('select', { className: 'auth-select', 'data-testid': 'calving-sheet-sire-bull' }, [
     el('option', { value: '' }, [t('health.calvingSireNone')]),
-    ...sireBulls.map(b => el('option', { value: b.id }, [b.tagNum || b.name || `A-${b.id.slice(0, 5)}`])),
   ]);
   const sireAiSelect = el('select', { className: 'auth-select', 'data-testid': 'calving-sheet-sire-ai' }, [
     el('option', { value: '' }, [t('health.calvingSireNone')]),
@@ -176,6 +187,10 @@ export function openCalvingSheet(dam, operationId, options = {}) {
     }
     sireBullSelect.hidden = sire.kind !== 'bull';
     sireAiSelect.hidden = sire.kind !== 'ai';
+    const bulls = sireBulls();
+    clear(sireBullSelect);
+    sireBullSelect.appendChild(el('option', { value: '' }, [t('health.calvingSireNone')]));
+    for (const b of bulls) sireBullSelect.appendChild(el('option', { value: b.id }, [sireBullLabel(b)]));
     sireBullSelect.value = sire.sireAnimalId || '';
     sireAiSelect.value = sire.sireAiBullId || '';
   };
@@ -389,7 +404,7 @@ export function openCalvingSheet(dam, operationId, options = {}) {
           if (rejected.sire?.kind === kind) rejected.sire = null;
           return;
         }
-        const known = kind === 'ai' ? aiBulls.some(b => b.id === id) : sireBulls.some(b => b.id === id);
+        const known = kind === 'ai' ? aiBulls.some(b => b.id === id) : allSireBulls.some(b => b.id === id);
         if (!known) { rejected.sire = { kind, id }; return; }
         rejected.sire = null;
         applySire(kind === 'ai' ? { sireAiBullId: id } : { sireAnimalId: id });

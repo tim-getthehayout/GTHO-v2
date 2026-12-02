@@ -1492,6 +1492,7 @@
     "calvingSireBull": "Bull",
     "calvingSireAi": "AI sire",
     "calvingSireNone": "— none —",
+    "calvingSireInactive": "{name} (inactive)",
     "calvingSavedCount": "Saved {tag}. {n} recorded.",
     "calvingUntagged": "untagged {newborn}",
     "calvingAddAnother": "Add another {newborn}",

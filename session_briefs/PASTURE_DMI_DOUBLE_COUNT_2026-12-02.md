@@ -1,24 +1,24 @@
 # Pasture DMI double-counted on multi-pool / multi-paddock events
 
-**Status:** **PROPOSED**. The rules in §4 are Design recs that apply locked rules (F1 / OI-0258, L1, the 11-18 / #515 per-day floor, MAP-1). Two choices need Tim: **Ch** (close-day hours) and **Sx** (side-by-side display), in §6. Issue: https://git.sarnford.com/Homelab/GTHO-v2/issues/541.
+**Status:** **LOCKED / READY FOR BUILD.** Tim locked **Ch1** and **Sx2** on Orchestrator card **t1864s7438**, 2026-12-02 6:28 AM ET. The §4 rules (R1–R6) plus these two locks are the brief. Issue: https://git.sarnford.com/Homelab/GTHO-v2/issues/541.
 
-**Queue (Orchestrator):** #536 release PR → confirmed-bred stale-date fix → due-date calc fix (B) → **this** → #533 A+B → #533 C → #540.
+**Queue (Orchestrator):** due-date calc fix (B) → **this** → #533 A+B → #533 C → #540.
 
-**Base:** `origin/main` `9c1a88c`. **Docs touched at lock:** CALC §4.2 (F1 / Al1 text) and §4.13 MAP-1 composites line get the new single-allocation wording when Tim answers Ch / Sx. **No DB / migration / RLS** (compute-on-read; §8).
+**Base:** `origin/main` `9c1a88c`. **Docs at lock:** CALC §4.2 (F1 / Al1 + DMI-8 Actual / Step 0b close day) and §4.13 (MAP-1 composites and MAP-2); UX §19.2 and §19.2.1. **No DB / migration / RLS** (compute-on-read; §8).
 
 **Evidence:** Build's read-only audit `/home/tim/Work/gtho-dmi-audit/` on OmarchyHomelab (app modules from `9c1a88c`, SELECT-only prod fixture), re-checked by Design with a separate read-only script that imports the same modules (`/tmp/gtho-design-dmi/v3.mjs` on OmarchyHomelab; scratch, not in the repo).
 
 ## 1. Symptom (event `38cb666e`, Down East Beef and Lamb, Apr 21 15:10 → May 6 14:30, five paddocks F-1…F-5)
 
-| Surface | Shows | Should be (Ch0 / Ch1, §6) |
+| Surface | Shows | Should be (**Ch1**, locked) |
 |---|---|---|
-| F-1 past block on the rotation calendar, past event sheet ("This paddock only (1 of 5 paddocks)"), Locations DMI column | **12,015 lb** (5,449.85 kg) pasture DMI | **≈ 6,057 lb** (2,747.6 kg) / **≈ 6,262 lb** (2,840.6 kg) |
-| F-4 past block (window-scoped) | 3,038 lb (1,378.1 kg) | **1,538 lb** (697.6 kg) either way |
-| Sum of the five paddocks | 22,996 lb (10,430.9 kg) | **11,808 lb** (5,356.0 kg) / **≈ 12,306 lb** (≈ 5,581.8 kg) |
+| F-1 past block on the rotation calendar, past event sheet ("This paddock only (1 of 5 paddocks)"), Locations DMI column | **12,015 lb** (5,449.85 kg) pasture DMI | **≈ 6,262 lb** (2,840.6 kg) |
+| F-4 past block (window-scoped) | 3,038 lb (1,378.1 kg) | **1,538 lb** (697.6 kg) |
+| Sum of the five paddocks | 22,996 lb (10,430.9 kg) | **≈ 12,306 lb** (≈ 5,581.8 kg) |
 | Stored feed summed over the five window-scoped calls | 995 lb (451.3 kg) | **825 lb (374.18 kg)** — the measured hay, once |
 | "Event" stored feed on each window (`eventStoredFeedDmiKg`) | 374 / 162 / 75 / 262 / 237 kg (differs per window) | **374.18 kg** on every window |
 
-F-1 is overstated about **2×** and on its own shows about the whole event's pasture DMI (≈ 102% of the Ch0 total, ≈ 98% of the Ch1 total).
+F-1 is overstated about **2×** and on its own shows about the whole event's pasture DMI (≈ 98% of the Ch1 total; 11,808 lb / 5,356.0 kg if the close day were left out).
 
 **Correction to the request's numbers.** Build's "true total ≈ 5,628 kg / 12,407 lb" used the full open day (demand 6,002 kg). The app counts the open day **from the open time** (the first hay span starts at the 15:10 open anchor, Al1), so the open day is 158.4 kg, not 430.3 kg. Build's "F-4 event-wide 1,423 kg" came from prorating the **same overlapping spans** without window scoping, so it double-counts too; the correct event-wide slice is 697.6 kg. The acceptance numbers in §7 are the corrected ones.
 
@@ -72,18 +72,18 @@ Also checked against the locked rules:
 
 **R5 — Open day partial on every path.** The open day counts from the open instant (event open / first window open, as `deriveEventStartTime`) on **both** the hay and no-hay paths. Today only the hay path does this (via the open anchor); `addDemandOnly` counts the full day. This matches DMI-8 Step 0b (OI-0238, Tim-confirmed presence open) and OI-0280.
 
-**R6 — Close day** follows Tim's **Ch** answer (§6). Mid-event sub-move days stay day-granular, as today (a window closing at 08:30 on Apr 28 is not open that day). That is out of scope here.
+**R6 — Close day (Ch1, locked).** The close day counts up to the close time on **every** path (hay, no-hay, location metrics, past block, past event sheet, MAP-1 `countedDays`, DMI-8 Actual bars, OI-0280). Close instant = event `timeOut`, else the last open group's `timeLeft` or the paddock's `timeClosed`. An untimed close counts 0 hours that day (the same midnight convention as DMI-8 Step 0b / TIM-3). Mid-event sub-move days stay day-granular, as today (a window closing at 08:30 on Apr 28 is not open that day). That mid-event granularity is out of scope here. FED-6 / DMI-9 still exclude the close day; that is a separate hay calc.
 
 ## 5. Consumers that will shift
 
 | Consumer | File | Change |
 |---|---|---|
-| Rotation calendar past block (paddock window label) | `calendar-grid.js:1832-1840` → `past-window.js:240` | F-1 12,015 → ≈ 6,057 lb; all multi-pool events go down |
-| Past event detail sheet | `past-event-detail-sheet.js:80` (+ Sx display, line 413) | Same as the past block |
+| Rotation calendar past block (paddock window label) | `calendar-grid.js:1832-1840` → `past-window.js:240` | F-1 12,015 → ≈ 6,262 lb; all multi-pool events go down. **Sx2:** event-total line under the paddock line on 2+ paddock events. |
+| Past event detail sheet | `past-event-detail-sheet.js:80` (DMI section, line 413) | Same paddock numbers. **Sx2:** event-total rows under the paddock section. |
 | Locations DMI / DMI per ac / Pasture % columns | `location-metrics.js` `buildLocationMetricRows` (946) | Go down on multi-pool events; window or range edges stop re-spreading hay |
 | Calendar Period totals strip | `calendar-grid.js:448/540/544` → `aggregatePeriodTotals` | Pasture DMI total goes down; stored feed total equals measured hay |
 | Home Pasture DMI tile + pasture % | `dashboard/home-dmi.js:139-146, 189` | Goes down on farms with multi-pool events |
-| **MAP-1 pasture heat map** + bale-grazing top-10 rank | `calcs/map-heat.js:133-140` | Pasture DM/ac goes down for affected paddocks, so bins and the top-10 order can change; `countedDays` unchanged under Ch0, +1 close day under Ch1 |
+| **MAP-1 pasture heat map** + bale-grazing top-10 rank | `calcs/map-heat.js:133-140` | Pasture DM/ac goes down for affected paddocks, so bins and the top-10 order can change; `countedDays` +1 on a paddock open at the close (Ch1) |
 | DMI-8 event chart "Actual" bars + cascade remaining | `feed-forage.js:855-880, 999-1012, 1066-1075` | Pasture bars on overlap days go down; stored bars unchanged (except R3 moves hay to its true days) |
 | Home event card target vs hay eaten (OI-0280) | `event-dmi-actual.js` → `dashboard/index.js:1536` | Target and day count stop doubling on overlapping spans; amber state may change |
 | Stored-feed budget "eaten" (OI-0281) | `stored-feed-plan.js:157` (`storedDmiKg` only) | Totals unchanged; R3 / Ch can move eaten between days (and so between months at a boundary) |
@@ -91,43 +91,52 @@ Also checked against the locked rules:
 
 **Not affected:** the dashboard **DMI run rate** and FED-6 / DMI-9 (`feed-run-rate.js` uses `poolDailyObservation`, not F1); the feed budget **need** and forecast (`stored-forage-forecast.js` / `needOnDate` use `groupWindowsDailyDmiKg`); Home Total DMI (`homeTotalDmiKg`). DMI-9's herd implied pasture and the Locations sum may differ slightly (DMI-9 keeps its own day set); that is not changed here.
 
-## 6. Tim's choices
+## 6. Locked choices (Tim, card **t1864s7438**, 2026-12-02 6:28 AM ET)
 
-### Ch — close-day hours
+### Ch1 — close-day hours (**LOCKED**)
 
-| Code | Plain label | Effect on this event |
-|---|---|---|
-| **Ch0** | Leave the close day out (today) | Total 11,808 lb; F-1 ≈ 6,057 lb. Hay in the last span counts only up to the day before the close. |
-| **Ch1** (rec) | Count the close day up to the close time (event time out, else the last group's time left or the paddock's time closed; an untimed close counts 0 hours) | Total ≈ 12,306 lb; F-1 ≈ 6,262 lb. Paddocks open at the close get that day's hours and +1 counted day (MAP-1). |
+> "Ch1: count the close day up to the close time"
 
-**Rec Ch1:** it matches how the open day already counts from its open time (R5), the DMI-8 chart's last-day fraction (OI-0238 Step 0b) and the Home event card (OI-0280, which already keeps last-day windows). It also spreads the last span's hay over the close day instead of putting it all on the day before. FED-6 / DMI-9's "close day excluded" feed run-rate convention is a separate hay calc and stays as it is.
+The close day counts up to the close time on every path, as R6. On this event the total is **≈ 12,306 lb** (≈ 5,581.8 kg) and F-1 is **≈ 6,262 lb** (2,840.6 kg). Design's check used May 5's demand × 14.5/24 for May 6; Build computes the exact close-day demand from the groups still present at the close. Paddocks open at the close get that day's hours and +1 `countedDays` (MAP-1).
 
-### Sx — show the event total beside a paddock's share
+### Sx2 — event total line (**LOCKED**)
 
-| Code | Plain label |
-|---|---|
-| **Sx0** (rec) | On multi-paddock events, the past event sheet shows both: "This paddock: 6,057 lb · Event total: 11,808 lb (5 paddocks)". The calendar past block and the Locations column keep this paddock only. |
-| **Sx1** | This paddock only everywhere, with a clearer label ("F-1's share — 1 of 5 paddocks"); no event total. |
-| **Sx2** | Both figures on the sheet **and** the calendar past block. |
+> "C but make it clearer that it is an event total. We should show teh individual paddock amounts in the same way they are now. Then on the line below the paddock total add a line summarizing the event using teh same metrics as teh paddock but for teh whole event"
 
-**Rec Sx0:** the sheet has room and is where the "1 of 5" question comes up; the past block is too tight for two numbers. Single-paddock events show one number, as today.
+C was Sx2: both the past event sheet **and** the calendar past block. Locked rules:
+
+1. **The paddock line / section is unchanged.** Calendar Line 2 stays `formatPastureFeedDmiLine` (Pasture % · Feed % · pasture DMI · hd). The sheet keeps "This paddock only (1 of N paddocks)" and the existing DMI & Grazing rows (Total DMI, Pasture DMI · %, Pasture DMI/area, Stored Feed DMI · %, AUDS, AUDS/area, Days, plus the existing indicators).
+2. **Directly below it**, a second line (calendar) or the same field rows (sheet) clearly labelled **Event total · N paddocks** (i18n, suggested key `event.eventTotalNPaddocks`, `{n}` = paddock-window count). Same metrics, units and format as the paddock line / rows, taken from the **one event-wide allocation** (R1), not a second calc.
+3. **Shown only** when the event has **2 or more** paddock windows. A single-paddock event stays one line, as today.
+4. **Locations** stays paddock-only: no event-total line on the Locations DMI / DMI per ac / Pasture % columns.
+5. **Phone / narrow:** the event-total line wraps. No sideways scroll and no truncation on the block or the sheet.
+6. **Additive metrics sum; % and per-area are recomputed from the event totals, not averaged.**
+   - Sum: pasture DMI, stored-feed DMI, total DMI, AUDS, and the paddock areas used for per-area.
+   - Recompute: pasture % = event pasture ÷ (event pasture + event stored) × 100 (same for feed %); pasture DMI/area and AUDS/area = event totals ÷ the sum of the event's paddock areas.
+   - Event-level, not a sum: **days** = the event span (open through close, Ch1 hours on the close day), not the sum of window days; **head** = the event herd (the same head label the paddock would use if the whole event were one paddock), not the sum of paddock heads. Linked secondary calendar rows stay "↳ linked to …" and do not get an event-total line.
 
 ## 7. Acceptance tests
 
-Fixture: event `38cb666e` (Build's SELECT-only `fixture.json`; prod-derived, kept out of the repo unless anonymised) or a synthetic copy with the same shape: 5 windows, 2 pools, the F-3 delivery May 3 19:40, first F-3 check May 4 10:52. Tolerance ±0.5 kg / ±1 lb.
+Fixture: event `38cb666e` (Build's SELECT-only `fixture.json`; prod-derived, kept out of the repo unless anonymised) or a synthetic copy with the same shape: 5 windows, 2 pools, the F-3 delivery May 3 19:40, first F-3 check May 4 10:52. Tolerance ±0.5 kg / ±1 lb. All numeric tests are **Ch1**.
 
-1. **Paddocks sum to the event total.** Σ five paddock pasture = event pasture = 5,356.0 kg (11,808 lb) under Ch0, or the exact close-day figure under Ch1 (≈ 5,581.8 kg / ≈ 12,306 lb; Design's check used May 5 demand for May 6, so Build computes the exact value).
-2. **F-1 about its area share:** 2,747.6 kg (6,057 lb) Ch0 / ≈ 2,840.6 kg Ch1, never ≈ the event total.
-3. **F-4 = its event-wide slice:** the window-scoped call (`computePaddockWindowMetrics`) and the event-wide allocation both give 697.6 kg (1,538 lb), under Ch0 and Ch1.
+1. **Paddocks sum to the event total.** Σ five paddock pasture = event pasture ≈ 5,581.8 kg (≈ 12,306 lb). Build computes the exact close-day figure from the groups present at 14:30 (Design used May 5 demand × 14.5/24).
+2. **F-1 about its area share:** ≈ 2,840.6 kg (6,262 lb), never ≈ the event total.
+3. **F-4 = its event-wide slice:** the window-scoped call (`computePaddockWindowMetrics`) and the event-wide allocation both give 697.6 kg (1,538 lb).
 4. **Stored feed = 374.18 kg** (825 lb): event total; the sum of the five window-scoped `storedFeedDmiKg` (F-1 195.36, F-4 31.58, F-5 9.01, F-2 76.78, F-3 61.46); and `eventStoredFeedDmiKg` on every window. `hayOverNeed` = 0.
 5. **Two overlapping pools don't double-count demand (synthetic):** one paddock, demand 100 kg/day for 4 days. Pool A has checks every day (hay 10 kg/day). Pool B is opened at the event open with carryover 0, delivered on day 3, read on day 4 (20 kg). Pasture = 400 − 60 = 340 kg (today ≈ 740: 360 from the A spans + 380 from the overlapping B span). Each day's pasture = max(0, 100 − hay(d)), with B's hay on days 3–4 only (R3).
 6. **Per-day floor, no netting:** synthetic two-pool day where hay(d) > need(d) on one day and < need on the next. That day's pasture is 0 and its hay over need is reported; the next day's pasture is not reduced by that excess.
 7. **Range edge / window edge (R4):** a Locations range that ends mid-span returns the event-wide allocation's in-range days (in-range pasture + out-of-range pasture = the full value; stored feed is not re-spread).
-8. **Single-pool regression:** an event with one pool and no window or range edge gives the same numbers as today, apart from the Ch close day and the R5 open day on the no-hay path.
+8. **Single-pool regression:** an event with one pool and no window or range edge gives the same numbers as today, apart from the Ch1 close day and the R5 open day on the no-hay path.
 9. **R5 open day:** a no-hay event opened at 15:10 counts (24 − 15h10m)/24 of the open day's need.
-10. **Ch:** under Ch1, a window open at the close gets the close day's hours (to 14:30 here) and `countedDays` +1; under Ch0, nothing changes from today.
-11. **DMI-8 and Home card:** on this event, the DMI-8 Actual pasture bars for May 3–4 equal the allocation's `pasture(d)`, and OI-0280's need / days for the last-two-checks window are counted once.
+10. **Ch1 close day:** a window open at the close gets the close day's hours (to 14:30 here) and `countedDays` +1. A window already closed before the close day is unchanged.
+11. **DMI-8 and Home card:** on this event, the DMI-8 Actual pasture bars for May 3–4 equal the allocation's `pasture(d)`, and OI-0280's need / days for the last-two-checks window are counted once. The close day's Actual bar, if shown, uses the Ch1 fraction.
 12. **Unknown / pending rules unchanged:** OI-0285 (closed event, never measured pool → unknown day, column partial) and OI-0285 B (open event, no check since delivery → hay 0 estimate + "Feed check needed") tests still pass.
+13. **Sx2 multi-paddock display:** on this 5-paddock event, the calendar past block and the past event sheet show the unchanged paddock line / DMI section, and directly below it a line / section labelled "Event total · 5 paddocks" (i18n) with the event-wide metrics, same units and format as the paddock.
+14. **Sx2 numbers:** event-total pasture DMI equals the event allocation (≈ 12,306 lb); pasture % and feed % are recomputed from event pasture + event stored, not an average of the five paddock percentages; stored feed = 374.18 kg; AUDS = the sum of the paddock AUDS; days = the event span (not 15+4+3+8+7); head = the event herd, not a sum of paddock heads; per-area values use the sum of the event's paddock areas.
+15. **Sx2 single-paddock:** an event with one paddock window has no event-total line.
+16. **Sx2 Locations:** the Locations DMI / DMI per ac / Pasture % columns stay this-paddock-only (no event-total line).
+17. **Sx2 wrap:** at a phone-width viewport the event-total line on the sheet (and the calendar block, when the calendar is shown) wraps; the block and the sheet do not scroll sideways and do not truncate the line.
+18. **Sx2 linked secondary:** a linked secondary calendar row stays "↳ linked to …" and does not show a paddock DMI line or an event-total line.
 
 ## 8. Schema
 
@@ -135,8 +144,9 @@ Fixture: event `38cb666e` (Build's SELECT-only `fixture.json`; prod-derived, kep
 
 ## 9. For Build
 
-- Land after the due-date calc fix (B), before #533 A+B; #533's MAP-2 then reads the new allocation.
+- Land after the due-date calc fix (B), before #533 A+B; #533's MAP-2 then reads the new allocation (rebase after this lands).
 - Memoise the allocation per pass (`passMemo` keyed like `hayArgsKey` + demand inputs + paddock windows); the Locations list calls it for every row.
 - Keep `f1MeasuredHayOnEventDay` for the day **kind**; take amounts from R2 only.
 - Don't change the inert 0-head / zero-length group rows, and don't change class defaults (d).
-- Ch / Sx wait on Tim; R1–R6 do not. Build can start on R1–R5 with Ch as a flag that defaults to Ch0 until the answer comes.
+- **Ch1 and Sx2 are locked** — no Ch flag, no Ch0 default. Implement R1–R6 and Sx2 as specified.
+- i18n: add `event.eventTotalNPaddocks` ("Event total · {n} paddocks") in `en.json` (and the other locale files, same pattern as `event.thisPaddockOnly`).

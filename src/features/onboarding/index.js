@@ -2,7 +2,7 @@
 
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
-import { add, getAll } from '../../data/store.js';
+import { add, addAndAwaitQueue, getAll } from '../../data/store.js';
 import { getUser } from '../auth/session.js';
 import { create as createOperation, validate as validateOperation, toOnboardingSupabaseShape as opToSb } from '../../entities/operation.js';
 import { create as createFarm, validate as validateFarm, toSupabaseShape as farmToSb } from '../../entities/farm.js';
@@ -273,8 +273,13 @@ export function renderOnboarding(container, onComplete) {
           onClick: async (e) => {
             e.target.disabled = true;
             statusEl.textContent = t('onboarding.creating');
-            await executeOnboarding(data);
-            onComplete();
+            try {
+              await executeOnboarding(data);
+              onComplete();
+            } catch {
+              statusEl.textContent = t('error.generic');
+              e.target.disabled = false;
+            }
           },
         }, [t('action.confirm')]),
       ]),
@@ -285,22 +290,40 @@ export function renderOnboarding(container, onComplete) {
 }
 
 /**
- * Execute the onboarding save sequence.
- * Creates all required records in the store.
+ * Execute the onboarding save sequence (#388 / I.3).
+ * Sends `operations`, then the bootstrap owner `operation_members` row, each
+ * awaited and queue-confirmed, before any other row is queued. Farm-scoped
+ * rows, `user_preferences`, and seed data still save locally even if those
+ * first two sends only queued (offline / signed out). A failed or
+ * dead-lettered confirm throws so later rows are not sent. Insert, not upsert
+ * (OI-0054). The first member row is the owner, with user_id = the caller.
+ * @param {object} data wizard answers
  */
-async function executeOnboarding(data) {
+export async function executeOnboarding(data) {
   const user = getUser();
-  const userId = user?.id ?? crypto.randomUUID();
+  const userId = user?.id;
+  if (!userId) throw new Error('onboarding-requires-signed-in-user');
 
-  // 1. Create operation
+  // 1. Create operation and wait for the queue to settle it.
   const operation = createOperation({
     name: data.operationName,
     timezone: data.timezone,
     unitSystem: data.unitSystem,
   });
-  add('operations', operation, validateOperation, opToSb, 'operations');
+  await addAndAwaitQueue('operations', operation, validateOperation, opToSb, 'operations');
 
-  // 2. Create farm
+  // 2. Create the bootstrap owner member and wait before any other send.
+  const member = createOpMember({
+    operationId: operation.id,
+    userId,
+    displayName: user?.email?.split('@')[0] || 'Owner',
+    email: user?.email || '',
+    role: 'owner',
+    acceptedAt: new Date().toISOString(),
+  });
+  await addAndAwaitQueue('operationMembers', member, validateOpMember, memberToSb, 'operation_members');
+
+  // 3. Create farm
   const farm = createFarm({
     operationId: operation.id,
     name: data.farmName,
@@ -308,7 +331,7 @@ async function executeOnboarding(data) {
   });
   add('farms', farm, validateFarm, farmToSb, 'farms');
 
-  // 3. Create farm_settings with defaults
+  // 4. Create farm_settings with defaults
   const farmSettings = createFarmSetting({
     farmId: farm.id,
     operationId: operation.id,
@@ -316,17 +339,6 @@ async function executeOnboarding(data) {
     includeArchivedLocationsInMetrics: isArchivedMetricsSettingReleased() ? true : null,
   });
   add('farmSettings', farmSettings, validateFarmSetting, fsToSb, 'farm_settings');
-
-  // 4. Create operation_member (current user as owner)
-  const member = createOpMember({
-    operationId: operation.id,
-    userId: userId,
-    displayName: user?.email?.split('@')[0] || 'Owner',
-    email: user?.email || '',
-    role: 'owner',
-    acceptedAt: new Date().toISOString(),
-  });
-  add('operationMembers', member, validateOpMember, memberToSb, 'operation_members');
 
   // 5. Create user_preferences with defaults
   const prefs = createUserPref({

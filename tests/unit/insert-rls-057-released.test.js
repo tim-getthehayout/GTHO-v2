@@ -1,5 +1,6 @@
 /**
- * @file #388 insert RLS — migration 057 is HELD (file only, not applied).
+ * @file #388 insert RLS — migration 057 is RELEASED. Applied to v2 prod 2026-12-02
+ * 5:46 PM ET (ledger 20261202224623). This release PR raises the ceiling to 59.
  * Release wiring and file-shape proofs. The RLS behaviour itself is covered on a disposable
  * PGlite database by tests/sql/run-insert-rls.mjs (brief I.5 + T1–T3).
  * Brief: session_briefs/SYNC_SERVER_GUARDS_2026-11-18.md Part I.7.
@@ -16,11 +17,11 @@ import { CURRENT_SCHEMA_VERSION, migrateBackupForward, validateBackup } from '..
 const root = resolve(import.meta.dirname, '../..');
 const sql = readFileSync(resolve(root, 'supabase/migrations/057_insert_rls_anon_revoke.sql'), 'utf8');
 
-describe('#388 migration 057 is held', () => {
-  it('keeps the compiled ceiling at 56 and holds 57 (and 59)', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(56);
-    expect(CURRENT_SCHEMA_VERSION).toBe(56);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([57, 59]);
+describe('#388 migration 057 is released', () => {
+  it('raises the compiled ceiling to 59 and clears the held set', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(59);
+    expect(CURRENT_SCHEMA_VERSION).toBe(59);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
   });
 
   it('has an empty staged-column proof and no staged table (policy, grant and RPC only)', () => {
@@ -43,11 +44,14 @@ describe('#388 migration 057 is held', () => {
     expect(Object.keys(out.tables).sort()).toEqual(['animals', 'operations']);
   });
 
-  it('a 56 backup restores unchanged and a 57 backup is refused until the release PR', () => {
+  it('a 56 backup migrates forward to 59 and 57/58/59 stamps are accepted', () => {
     const b56 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 56, operation_id: 'op', tables: { operations: [{ schema_version: 56 }] } };
     expect(validateBackup(b56).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b56))).toMatchObject({ migrated: false, from: 56, to: 56 });
-    expect(validateBackup({ ...b56, schema_version: 57 }).valid).toBe(false);
+    expect(migrateBackupForward(structuredClone(b56))).toMatchObject({ migrated: true, from: 56, to: 59 });
+    expect(validateBackup({ ...b56, schema_version: 57 }).valid).toBe(true);
+    expect(validateBackup({ ...b56, schema_version: 58 }).valid).toBe(true);
+    expect(validateBackup({ ...b56, schema_version: 59 }).valid).toBe(true);
+    expect(validateBackup({ ...b56, schema_version: 60 }).valid).toBe(false);
   });
 
   it('no client code is gated on 57', () => {

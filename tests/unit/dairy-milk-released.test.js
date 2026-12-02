@@ -58,9 +58,9 @@ beforeEach(() => {
 afterEach(() => { setSyncAdapter(null); vi.restoreAllMocks(); });
 
 it('runs at the real released ceiling 56 with only 057 held', () => {
-  expect(RELEASED_SCHEMA_VERSION).toBe(56);
-  expect(CURRENT_SCHEMA_VERSION).toBe(56);
-  expect(HELD_SCHEMA_VERSIONS).toEqual([57, 59]);
+  expect(RELEASED_SCHEMA_VERSION).toBe(59);
+  expect(CURRENT_SCHEMA_VERSION).toBe(59);
+  expect(HELD_SCHEMA_VERSIONS).toEqual([]);
   expect(isTableReleased('milk_pickups', RELEASED_SCHEMA_VERSION)).toBe(true);
   expect(isTableReleased('calf_milk_feedings', RELEASED_SCHEMA_VERSION)).toBe(true);
 });
@@ -429,22 +429,22 @@ describe('9 · backup at 51', () => {
     expect(keep.tables.farm_settings[0].dairy_mode).toBe('on');
     expect(keep.tables.groups[0].is_milking).toBe(true);
   });
-  it('a 50 backup restores at 56 with both tables empty', async () => {
+  it('a 50 backup restores at 59 with both tables empty', async () => {
     setSyncAdapter(new CustomSync());
-    expect(CURRENT_SCHEMA_VERSION).toBe(56);
-    db.rows.operations = [{ id: OP, name: 'Farm', schema_version: 56 }];
+    expect(CURRENT_SCHEMA_VERSION).toBe(59);
+    db.rows.operations = [{ id: OP, name: 'Farm', schema_version: 59 }];
     const backup = { format: 'gtho-v2-backup', format_version: 1, schema_version: 50, operation_id: OP, tables: { operations: [{ id: OP, name: 'Farm', schema_version: 50 }] } };
     const result = await importOperationBackup(backup, OP, null, { skipAutoBackup: true });
     expect(result, result.error).toMatchObject({ success: true });
     expect(db.rows.milk_pickups || []).toEqual([]);
     expect(db.rows.calf_milk_feedings || []).toEqual([]);
   });
-  it('export → import at 56 keeps the rows and the flags', async () => {
+  it('export → import at 59 keeps the rows and the flags', async () => {
     setSyncAdapter(new CustomSync());
     const p = MilkPickup.toSupabaseShape(pickup('11111111-0000-4000-8000-000000000001', at(11, 9, 6), 300));
     const f = CalfMilk.toSupabaseShape(feeding('11111111-0000-4000-8000-000000000002', at(11, 9, 17), 10));
     const g = { ...Group.toSupabaseShape(Group.create({ id: '11111111-0000-4000-8000-000000000003', operationId: OP, name: 'Milkers', isMilking: true })) };
-    db.rows.operations = [{ id: OP, name: 'Farm', schema_version: 56 }];
+    db.rows.operations = [{ id: OP, name: 'Farm', schema_version: 59 }];
     db.rows.milk_pickups = [p, { ...p, id: 'other', operation_id: 'someone-else' }];
     db.rows.calf_milk_feedings = [f];
     db.rows.groups = [g];

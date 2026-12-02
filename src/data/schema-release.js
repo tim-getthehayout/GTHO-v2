@@ -6,11 +6,12 @@
  * month-days, #402), schema 50 (farm_settings
  * include_archived_locations_in_metrics, OI-0251), schema 51 (#449 dairy
  * milk), schema 52 (#436 / OI-0281 stored feed plan), schema 55 (#516
- * amount_source; #377 slice 3 plan locks and batches.include_in_budget) and
- * schema 56 (#536 operation_members owner/admin RLS) are released after
- * verified apply.
+ * amount_source; #377 slice 3 plan locks and batches.include_in_budget),
+ * schema 56 (#536 operation_members owner/admin RLS), schema 57 (#388
+ * member-scoped INSERT RLS, anon write revoke, claim-RPC hardening) and
+ * schema 59 (#487 additive indexes) are released after verified apply.
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 56;
+export const RELEASED_SCHEMA_VERSION = 59;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -41,24 +42,23 @@ export const STORED_FEED_LOCK_SCHEMA_VERSION = 55;
 // #388 insert RLS (057): member-scoped INSERT policies, anon write revoke,
 // claim-RPC hardening and the leftover _bak drop. Policy, grant and RPC only:
 // no column or table, so STAGED_TABLES has no entry, STAGED_COLUMNS[57] is an
-// empty proof, and nothing in the client is gated on 57. Held (file only, not
-// applied) until a verified backup; a later release PR (after 057 and 059 are
-// verified on prod) raises the ceiling and clears this set. I.7.1.
+// empty proof, and nothing in the client is gated on 57. Released after the
+// verified apply of 057 on v2 prod (2026-12-02 5:46 PM ET, ledger 20261202224623).
 // #487 additive indexes (059): 127 plain single-column indexes. No column or
 // table, so STAGED_TABLES has no entry, STAGED_COLUMNS[59] is an empty proof,
-// and nothing in the client is gated on 59. Held (file only, not applied)
-// until a later release PR that raises the ceiling to 59 after 059 is verified
-// on prod (and clears this set, including 57). 058 is an empty reserved slot.
-export const HELD_SCHEMA_VERSIONS = [57, 59];
+// and nothing in the client is gated on 59. Released after the verified apply
+// of 059 on v2 prod (ledger 20261202233747 additive_indexes). 058 is an empty reserved slot.
+// This release PR raises the ceiling to 59 and clears the held set.
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 059 (#487): indexes only, so no columns to prove. Kept so a later ceiling
-  // of 59 can pass serverHasStagedColumns.
+  // 059 (#487): indexes only, so no columns to prove. Kept so a ceiling of 59
+  // can pass serverHasStagedColumns; the earlier steps are still proven on restore.
   59: {},
   // 057 (#388): policy, grant and RPC only, so no columns to prove. Kept so a
-  // later ceiling of 57 can pass serverHasStagedColumns.
+  // later ceiling of 57 or 59 can pass serverHasStagedColumns.
   57: {},
   // 056 (#536): policy and trigger only, so no columns to prove. Kept so a ceiling of 56
   // passes serverHasStagedColumns; the earlier steps are still proven on restore.

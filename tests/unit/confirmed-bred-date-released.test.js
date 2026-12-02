@@ -17,9 +17,9 @@ beforeEach(() => setLocale('en', en));
 
 describe('confirmed_bred_date released at schema 49', () => {
   it('runs at the real ceiling 56 with only 057 held and staged 46 proof kept', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(56);
-    expect(CURRENT_SCHEMA_VERSION).toBe(56);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([57, 59]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(59);
+    expect(CURRENT_SCHEMA_VERSION).toBe(59);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(STAGED_COLUMNS[46]).toEqual({ animals: ['confirmed_bred_date'] });
   });
 

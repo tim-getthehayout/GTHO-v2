@@ -191,10 +191,10 @@ describe('OI-0251 Ud: Report preferences dialog', () => {
 describe('OI-0251 Ap: schema 50 released', () => {
   afterEach(() => { _reset(); document.body.innerHTML = ''; });
 
-  it('050 is released at the real ceiling 56; only 057 held; staged 50 proof kept; the toggle writes', () => {
+  it('050 is released at the real ceiling 59; held set empty; staged 50 proof kept; the toggle writes', () => {
     expect(ARCHIVED_METRICS_SCHEMA_VERSION).toBe(50);
-    expect(RELEASED_SCHEMA_VERSION).toBe(56);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([57, 59]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(59);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(STAGED_COLUMNS[50]).toEqual({ farm_settings: ['include_archived_locations_in_metrics'] });
     expect(isArchivedMetricsSettingReleased()).toBe(true);
     expect(isArchivedMetricsSettingReleased(49)).toBe(false);
@@ -240,7 +240,10 @@ describe('OI-0251 Ap: schema 50 released', () => {
     });
     expect(res.valid).toBe(true);
     expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 56, operation_id: 'op', tables: {} }).valid).toBe(true);
-    expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 57, operation_id: 'op', tables: {} }).valid).toBe(false);
+    expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 57, operation_id: 'op', tables: {} }).valid).toBe(true);
+    expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 58, operation_id: 'op', tables: {} }).valid).toBe(true);
+    expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 59, operation_id: 'op', tables: {} }).valid).toBe(true);
+    expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 60, operation_id: 'op', tables: {} }).valid).toBe(false);
   });
 
   it('migration file 050: additive boolean NOT NULL DEFAULT true; unconditional 49 → 50 stamp', () => {

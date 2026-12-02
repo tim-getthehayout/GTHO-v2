@@ -2220,7 +2220,17 @@ Linked paddock groups render a dashed outer outline across all member rows plus 
 
 Active (currently-open) events render with an inset white ring + dark-green outer ring plus a `NOW` chip in Line 1.
 
-Click a past block → open the event edit sheet (§11.2).
+**Line 2 (as-built, OI-0253 / OI-0264 / #466):** `Pasture X% · Feed Y% · Z lb pasture DMI · N hd` (`formatPastureFeedDmiLine` in `past-block.js`). Unknown values render as "—", never a fake 0. A stored-feed-only (`no_pasture`) window shows `Pasture 0% · Feed 100% · 0 … pasture DMI`. Linked secondary rows show `↳ linked to <primary>` instead of Line 2.
+
+**Event total line (#541 Sx2, Tim t1864s7438).** On an event with **two or more** paddock windows, a second line sits directly under Line 2, clearly labelled **Event total · N paddocks** (i18n `event.eventTotalNPaddocks`). It uses the same metrics, units and format as Line 2, taken from the one event-wide F1 allocation (CALC §4.2). The paddock Line 2 is unchanged. Additive metrics (pasture DMI) sum; pasture % and feed % are recomputed from the event totals, not averaged; head is the event herd, not a sum of paddock heads. A single-paddock event has no event-total line. Linked secondary rows do not get one. The line wraps on a narrow width; the block does not scroll sideways or truncate. Locations columns stay paddock-only.
+
+Click a past block → open the past / current event detail sheet (§19.2.1). "Open Event" on that sheet goes to the full event.
+
+### 19.2.1 Past / current event detail sheet (OI-0255 / OI-0283, #541 Sx2)
+
+Clicking a past or active calendar block opens a sheet (`past-event-detail-sheet.js`), not the event edit sheet. Header is "Past event" when closed and "Current event" when open (running numbers carry a "through today" cue). The sheet shows this paddock window's opening (and, when closed, closing) observations, dates, groups and location, plus a **DMI & Grazing** section scoped to the clicked window: Total DMI, Pasture DMI · %, Pasture DMI/area, Stored Feed DMI · %, AUDS, AUDS/area, Days, and the existing partial / feed-check / hay / basis notes. A multi-paddock event keeps the note "This paddock only (1 of N paddocks)".
+
+**Event total (#541 Sx2, Tim t1864s7438).** On an event with two or more paddock windows, directly below the paddock DMI section, add the same field rows under a heading clearly labelled **Event total · N paddocks** (same i18n key as the calendar line). Same metrics, units and format as the paddock rows, from the one event-wide allocation. Additive metrics (Total DMI, Pasture DMI, Stored Feed DMI, AUDS, and the areas used for per-area) sum; % and per-area are recomputed from the event totals, not averaged; Days is the event span (open through close, Ch1 hours on the close day), not the sum of window days; head, if shown, is the event herd. A single-paddock event has no event-total section. On a phone-width sheet the event-total rows wrap; the sheet does not scroll sideways or truncate.
 
 ### 19.3 Future Forecast Blocks
 
@@ -2260,7 +2270,7 @@ Parent row displays: location (multi-paddock chip summary), date range (or "ongo
 
 ### 19.9 Interactions & Deep Linking
 
-**Click targets.** Past block → event edit sheet (§11.2). Future block (Estimated Status View) → paddock detail sheet. Future block (DM Forecast View) → paddock detail sheet with forecast breakdown pre-filled. Never-grazed tan block → survey flow (§7). Sidebar row → filters the timeline to that paddock only (tap again to clear the filter).
+**Click targets.** Past block → past / current event detail sheet (§19.2.1). Future block (Estimated Status View) → paddock detail sheet. Future block (DM Forecast View) → paddock detail sheet with forecast breakdown pre-filled. Never-grazed tan block → survey flow (§7). Sidebar row → filters the timeline to that paddock only (tap again to clear the filter).
 
 **Pan gestures.**
 - Desktop: horizontal scroll pans the timeline; vertical scroll pans the paddock list.
@@ -2653,6 +2663,7 @@ Added by #533 after #526 (now on `main`). Build starts it only with #526 landed.
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-02 | GTHO Design — #541 event-total line on past blocks and the past event sheet (docs only) | §19.2 documents Line 2 DMI wording and **Sx2** (Tim t1864s7438): a wrapping "Event total · N paddocks" line under the unchanged paddock line on 2+ paddock events, from the one event-wide allocation; % recomputed, not averaged; Locations stays paddock-only. New §19.2.1 documents the past / current event detail sheet (OI-0255 / OI-0283) and the same event-total rows. §19.9 click target corrected to that sheet. Pairs with CALC §4.2 / §4.13. No schema change. |
 | 2026-12-01 | GTHO Design — #532 Animals group filter cue and #533 bale-grazing tracking (docs only) | §15.0: #532 Ck1 + Sl1 checkbox on every group tile, Culls tile and All tile, plus a "Showing" line with Clear above the animals list (Clear = the All tile; group and Culls only). §19.10 new: #533 Tr3 "Bale days" metric column (Calendar and List, sortable `baleDays`, Locations metric window; ineligible rows have no value, sort last, no new UI) and a List-only "Bale-grazed" filter pill; Lb1 label rename to "100% stored feed (bale grazing)" (i18n `event.storedFeedOnly`; mockup text updated). §23.8 new: Map Bale-grazed layer (fourth picker option after #526, MAP-1 range, purple fill, popup days + hay per acre). §23.1 notes the fourth view. §19.9 `sortKey` gains `baleDays`. Pairs with MAP-2 in V2_CALCULATION_SPEC.md §4.13. Tim t1824s7244. No schema change. |
 | 2026-12-01 | GTHO Design — #526 map heat layers (docs only) | New §23 Map Screen (numbered §23 because Milk is §22): L1 layer picker (Normal / Pasture heat / Bale-grazing top 10), W1 + pick default last-12-months date range, pasture-heat quintile legend, tan top-10 labels 1–10, N1 grey no-data, X1 pasture + mixed-use eligibility, popup (value, acres, counted days, rank), P1 compact phone chrome. Pairs with MAP-1 in V2_CALCULATION_SPEC.md §4.13. No schema change. |
 | 2026-12-01 | GTHO Design — monthly docs drift pass (milk / auth / CI) | New §22 Milk Screen as-built from #449 (`DAIRY_MILK_2026-11-24.md`, schema 51 released). §1.7 dairy milking-routine bullet clarified as still a later enhancement, distinct from the Milk screen. §15.2 Active milking switch. §16.4 / §16.11 dairy field-mode tiles and default-list rule. §20.1 Dairy settings card. |

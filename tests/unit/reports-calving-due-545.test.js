@@ -133,4 +133,39 @@ describe('#545 Reports card', () => {
     expect(value('reports-breeding-confirmed', en.reports.breedingConfirmed)).toBe('1');
     expect(value('reports-breeding-pending', en.reports.breedingPending)).toBe('3');
   });
+
+  it('an exposure-only farm with 0 breeding records still shows the due card as 1; Confirmed and Pending stay in the empty state', () => {
+    mergeRemote('operations', [{ id: OP, name: 'Op', unitSystem: 'metric' }]);
+    mergeRemote('animalClasses', classes);
+    mergeRemote('animals', [
+      dam('dexp'),
+      { id: 'bull1', operationId: OP, classId: bullCls.id, sex: 'male', active: true },
+    ]);
+    mergeRemote('animalGroupMemberships', [
+      { id: 'm1', operationId: OP, animalId: 'dexp', groupId: 'g1', dateJoined: '2026-03-01', dateLeft: null },
+      { id: 'm2', operationId: OP, animalId: 'bull1', groupId: 'g1', dateJoined: '2026-03-01', dateLeft: '2026-05-01' },
+    ]);
+    setReportsTab('animals');
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    renderReportsScreen(root);
+    const value = (id, label) => root.querySelector(`[data-testid="${id}"]`).textContent.replace(label, '').trim();
+    expect(root.querySelector('[data-testid="reports-breeding-confirmed"]')).toBeNull();
+    expect(root.querySelector('[data-testid="reports-breeding-pending"]')).toBeNull();
+    expect(root.textContent).toContain(en.reports.noBreedingData);
+    expect(value('reports-calving-due', en.reports.calvingDue30d)).toBe('1');
+  });
+
+  it('with no breeding records and no qualifying dams the due card shows 0', () => {
+    mergeRemote('operations', [{ id: OP, name: 'Op', unitSystem: 'metric' }]);
+    mergeRemote('animalClasses', classes);
+    mergeRemote('animals', [dam('d1')]);
+    setReportsTab('animals');
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    renderReportsScreen(root);
+    const value = (id, label) => root.querySelector(`[data-testid="${id}"]`).textContent.replace(label, '').trim();
+    expect(root.querySelector('[data-testid="reports-breeding-confirmed"]')).toBeNull();
+    expect(value('reports-calving-due', en.reports.calvingDue30d)).toBe('0');
+  });
 });

@@ -71,12 +71,14 @@ describe('Cl0 / Pk0 newborn class lists', () => {
 });
 
 describe('S18 seed pin', () => {
-  it('ANIMAL_CLASSES_BY_SPECIES seeds exactly one newborn-role class for beef, dairy, sheep and goat', () => {
+  it('ANIMAL_CLASSES_BY_SPECIES seeds exactly one newborn-role class for beef, dairy, sheep and goat, and the goat entry includes the Kid class onboarding seeds', () => {
     const newbornRoles = new Set(['calf', 'lamb', 'kid', 'young']);
     for (const [species, role] of [['beef_cattle', 'calf'], ['dairy_cattle', 'calf'], ['sheep', 'lamb'], ['goat', 'kid']]) {
       const rows = ANIMAL_CLASSES_BY_SPECIES[species].filter(c => newbornRoles.has(c.role));
       expect(rows.map(c => c.role)).toEqual([role]);
     }
+    const goatKid = ANIMAL_CLASSES_BY_SPECIES.goat.find(c => c.role === 'kid');
+    expect(goatKid).toMatchObject({ role: 'kid', name: 'Kid' });
   });
 });
 

@@ -2180,7 +2180,7 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
   ]);
   inputs.sex.addEventListener('change', () => { sexState.value = inputs.sex.value; });
 
-  inputs.classId = el('select', {}, [
+  inputs.classId = el('select', { 'data-testid': 'edit-animal-class-select' }, [
     el('option', { value: '' }, ['— none —']),
     ...classes.map(c => el('option', { value: c.id, selected: existingAnimal?.classId === c.id }, [c.name])),
   ]);

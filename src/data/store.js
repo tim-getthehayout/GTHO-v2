@@ -17,6 +17,7 @@ import { resolveCurrentPlacement } from './current-placement.js';
 import { logger } from '../utils/logger.js';
 import { showToast } from '../ui/toast.js';
 import { bumpMetricsStoreVersion, inMetricsPass } from '../calcs/metrics-memo.js';
+import { isOnboardingHeldRow } from './onboarding-held-state.js';
 
 /**
  * All entity type keys used in the store.
@@ -130,14 +131,15 @@ function saveQueued(entityType, rows, queued) {
   catch (error) { queued?.cancel(); throw error; }
 }
 function persistMutation(entityType, command) {
+  const heldWrite = Boolean(command && isOnboardingHeldRow(command.table, command.record?.id));
   if (durableWrite) {
     durableWrite.types.add(entityType);
-    if (command) durableWrite.commands.push(command);
+    if (command && !heldWrite) durableWrite.commands.push(command);
     return null;
   }
-  const queued = queueSync(command);
+  const queued = heldWrite ? null : queueSync(command);
   saveQueued(entityType,state[entityType],queued);
-  if (!queued) pushSync(command);
+  if (!queued && !heldWrite) pushSync(command);
   notify(entityType);
   return queued;
 }

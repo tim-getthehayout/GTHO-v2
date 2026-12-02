@@ -9,9 +9,9 @@ const session = vi.hoisted(() => ({
 }));
 vi.mock('../../src/features/auth/session.js', () => ({ getUser: () => session.user }));
 
-import { _reset, getAll, init, setSyncAdapter } from '../../src/data/store.js';
+import { _reset, getAll, init, setSyncAdapter, update } from '../../src/data/store.js';
 import { executeOnboarding, renderOnboarding } from '../../src/features/onboarding/index.js';
-import { bindOnboardingHeldRelease, readOnboardingHeld, ONBOARDING_HELD_KEY } from '../../src/features/onboarding/held-sync.js';
+import { bindOnboardingHeldRelease, holdOnboardingWrites, readOnboardingHeld, releaseHeldIfReady, ONBOARDING_HELD_KEY } from '../../src/features/onboarding/held-sync.js';
 import { markEntries, ackMark } from '../../src/data/unacked.js';
 import { add } from '../../src/data/store.js';
 import { create as createOperation, validate as validateOperation, toOnboardingSupabaseShape as opToSb } from '../../src/entities/operation.js';
@@ -91,7 +91,7 @@ function memberGatedAdapter({ refuseMember = false } = {}) {
 function memberGatedQueuedAdapter({ online = true, refuseMember = false, concurrency = 6 } = {}) {
   const sent = [];
   const refused = [];
-  const state = { online, refuseMember, memberAcked: false, status: 'idle' };
+  const state = { online, refuseMember, memberAcked: false, operationsAcked: false, status: 'idle' };
   const waiters = new Map();
 
   const readQueue = () => {
@@ -117,18 +117,22 @@ function memberGatedQueuedAdapter({ online = true, refuseMember = false, concurr
   }
 
   function sendOne(entry) {
-    const allowed = entry.table === 'operations'
-      || (!state.refuseMember && (entry.table === 'operation_members' || state.memberAcked));
+    const operationsAckedAtCall = state.operationsAcked;
     const memberAckedAtCall = state.memberAcked;
+    const allowed = entry.table === 'operations'
+      || (entry.table === 'operation_members'
+        ? (!state.refuseMember && state.operationsAcked)
+        : state.memberAcked);
     if (!allowed) {
-      refused.push({ table: entry.table, operation: entry.operation, id: entry.id, memberAckedAtCall });
-      writeLetters([...readLetters(), { id: entry.id, table: entry.table, record: entry.record, operation: entry.operation, error: 'rls-member-required' }]);
+      refused.push({ table: entry.table, operation: entry.operation, id: entry.id, memberAckedAtCall, operationsAckedAtCall });
+      writeLetters([...readLetters(), { id: entry.id, table: entry.table, record: entry.record, operation: entry.operation, error: state.operationsAcked ? 'rls-member-required' : 'fk-operations-required' }]);
       writeQueue(readQueue().filter(queued => queued.id !== entry.id));
       state.status = 'error';
-      settle(entry.id, { success: false, error: 'rls-member-required' });
+      settle(entry.id, { success: false, error: state.operationsAcked ? 'rls-member-required' : 'fk-operations-required' });
       return;
     }
-    sent.push({ table: entry.table, operation: entry.operation, record: entry.record, memberAckedAtCall });
+    sent.push({ table: entry.table, operation: entry.operation, record: entry.record, memberAckedAtCall, operationsAckedAtCall });
+    if (entry.table === 'operations') state.operationsAcked = true;
     if (entry.table === 'operation_members') state.memberAcked = true;
     ackMark(entry.table, entry.id, entry.record?.updated_at || entry.record?.updatedAt || null, entry.enqueued_at || null, true);
     writeQueue(readQueue().filter(queued => queued.id !== entry.id));
@@ -344,18 +348,20 @@ describe('onboarding member-first sync (#388)', () => {
     expect(adapter.sent[1].table).toBe('operation_members');
     expect(getAll('operationMembers')[0].userId).toBe(CALLER_ID);
   });
-});
 
-  it('offline onboarding then a flush at concurrency 6 sends no later rows before the member ack', async () => {
+  it('offline onboarding then a flush at concurrency 6 sends operations, then member, then the rest', async () => {
     const adapter = memberGatedQueuedAdapter({ online: false, concurrency: 6 });
     setSyncAdapter(adapter);
     await executeOnboarding(WIZARD);
     const held = readOnboardingHeld();
-    expect(held?.memberId).toBe(getAll('operationMembers')[0].id);
-    expect(new Set(held.entries.map(row => row.table))).toEqual(LATER_TABLES);
+    const memberId = getAll('operationMembers')[0].id;
+    expect(held?.memberId).toBe(memberId);
+    expect(held.awaiting).toEqual({ table: 'operations', id: getAll('operations')[0].id });
+    expect(new Set(held.entries.map(row => row.table))).toEqual(new Set(['operation_members', ...LATER_TABLES]));
     expect(held.entries.every(row => row.operation === 'insert')).toBe(true);
+    expect(JSON.parse(localStorage.getItem('_sync_queue') || '[]').map(row => row.table)).toEqual(['operations']);
     expect(getAll('farms')).toHaveLength(1);
-    expect(adapter.sent.some(row => LATER_TABLES.has(row.table))).toBe(false);
+    expect(adapter.sent).toEqual([]);
 
     adapter.online = true;
     bindOnboardingHeldRelease(adapter);
@@ -363,9 +369,17 @@ describe('onboarding member-first sync (#388)', () => {
     await vi.waitFor(() => expect(adapter.sent.some(row => LATER_TABLES.has(row.table))).toBe(true));
 
     expect(adapter.refused).toEqual([]);
+    expect(adapter.sent[0].table).toBe('operations');
+    expect(adapter.sent[1].table).toBe('operation_members');
+    expect(adapter.sent[1].operationsAckedAtCall).toBe(true);
     const later = adapter.sent.filter(row => LATER_TABLES.has(row.table));
-    expect(later.length).toBeGreaterThan(0);
+    expect(later.map(row => row.table)).toEqual(expect.arrayContaining([...LATER_TABLES]));
     expect(later.every(row => row.memberAckedAtCall === true)).toBe(true);
+    expect(later.every(row => row.operation === 'insert')).toBe(true);
+    const memberIndex = adapter.sent.findIndex(row => row.table === 'operation_members');
+    const firstLaterIndex = adapter.sent.findIndex(row => LATER_TABLES.has(row.table));
+    expect(memberIndex).toBeGreaterThan(0);
+    expect(firstLaterIndex).toBeGreaterThan(memberIndex);
     expect(readOnboardingHeld()).toBeNull();
   });
 
@@ -376,7 +390,9 @@ describe('onboarding member-first sync (#388)', () => {
     const memberId = getAll('operationMembers')[0].id;
     const heldBefore = readOnboardingHeld();
     expect(heldBefore?.memberId).toBe(memberId);
-    expect(heldBefore.entries.length).toBeGreaterThan(0);
+    expect(heldBefore.awaiting.table).toBe('operations');
+    expect(heldBefore.entries.some(row => row.table === 'operation_members' && row.id === memberId)).toBe(true);
+    expect(heldBefore.entries.length).toBeGreaterThan(1);
 
     _reset();
     init();
@@ -406,10 +422,11 @@ describe('onboarding member-first sync (#388)', () => {
     adapter.refuseMember = true;
     bindOnboardingHeldRelease(adapter);
     await adapter.flush();
-    await Promise.resolve();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(adapter.refused.some(row => row.table === 'operation_members')).toBe(true));
 
     expect(readOnboardingHeld()?.entries.length).toBeGreaterThan(0);
+    expect(new Set(readOnboardingHeld().entries.map(row => row.table))).toEqual(LATER_TABLES);
+    expect(adapter.sent.map(row => row.table)).toEqual(['operations']);
     expect(adapter.sent.some(row => LATER_TABLES.has(row.table))).toBe(false);
     expect(adapter.refused.some(row => row.table === 'operation_members')).toBe(true);
     expect(JSON.parse(localStorage.getItem('_dead_letter_queue') || '[]').some(row => row.table === 'operation_members')).toBe(true);
@@ -417,7 +434,76 @@ describe('onboarding member-first sync (#388)', () => {
     expect(localStorage.getItem(ONBOARDING_HELD_KEY)).toBeTruthy();
   });
 
+
+  it('editing a held farm releases one insert with the edited values and no dead-letter', async () => {
+    const adapter = memberGatedQueuedAdapter({ online: false, concurrency: 6 });
+    setSyncAdapter(adapter);
+    await executeOnboarding(WIZARD);
+    const farm = getAll('farms')[0];
+    update('farms', farm.id, { name: 'Renamed Farm' }, validateFarm, farmToSb, 'farms');
+    expect(getAll('farms')[0].name).toBe('Renamed Farm');
+    expect(JSON.parse(localStorage.getItem('_sync_queue') || '[]').some(row => row.table === 'farms')).toBe(false);
+
+    adapter.online = true;
+    bindOnboardingHeldRelease(adapter);
+    await adapter.flush();
+    await vi.waitFor(() => expect(adapter.sent.some(row => row.table === 'farms')).toBe(true));
+
+    const farmSends = adapter.sent.filter(row => row.table === 'farms');
+    expect(farmSends).toHaveLength(1);
+    expect(farmSends[0].operation).toBe('insert');
+    expect(farmSends[0].record.name).toBe('Renamed Farm');
+    expect(JSON.parse(localStorage.getItem('_dead_letter_queue') || '[]')).toEqual([]);
+    expect(adapter.refused).toEqual([]);
+    expect(readOnboardingHeld()).toBeNull();
+  });
+
+  it('enqueue throwing mid-release restores the hold', async () => {
+    const adapter = memberGatedQueuedAdapter({ online: false, concurrency: 6 });
+    setSyncAdapter(adapter);
+    await executeOnboarding(WIZARD);
+    const held = readOnboardingHeld();
+    holdOnboardingWrites({
+      memberId: held.memberId,
+      awaiting: { table: 'operation_members', id: held.memberId },
+      stages: [held.stages[1]],
+    });
+    const rawBefore = localStorage.getItem(ONBOARDING_HELD_KEY);
+    let calls = 0;
+    const boom = {
+      enqueueWrite() {
+        calls += 1;
+        if (calls >= 2) throw new Error('enqueue-boom');
+        return { entries: [], result: Promise.resolve({ success: true }), cancel() {} };
+      },
+    };
+    expect(() => releaseHeldIfReady(boom)).toThrow('enqueue-boom');
+    expect(localStorage.getItem(ONBOARDING_HELD_KEY)).toBe(rawBefore);
+    expect(calls).toBe(2);
+  });
+
+  it('a failed confirm then retry reuses the existing local operation', async () => {
+    const adapter = memberGatedAdapter({ refuseMember: true });
+    setSyncAdapter(adapter);
+    await expect(executeOnboarding(WIZARD)).rejects.toThrow('rls-member-required');
+    expect(getAll('operations')).toHaveLength(1);
+    const opId = getAll('operations')[0].id;
+
+    const retry = memberGatedAdapter();
+    setSyncAdapter(retry);
+    await executeOnboarding(WIZARD);
+    expect(getAll('operations')).toHaveLength(1);
+    expect(getAll('operations')[0].id).toBe(opId);
+    expect(getAll('operationMembers')).toHaveLength(1);
+    expect(getAll('farms')).toHaveLength(1);
+    await vi.waitFor(() => expect(retry.sent.some(row => LATER_TABLES.has(row.table))).toBe(true));
+    expect(retry.refused).toEqual([]);
+    expect(retry.sent[0].table).toBe('operation_members');
+  });
+});
+
 describe('first-run insert order (AC6)', () => {
+
   const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src');
   const farmScopedAdds = [
     "add('farms'",

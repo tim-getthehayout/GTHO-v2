@@ -323,7 +323,7 @@ describe('#533 C popup', () => {
     const row = computeBaleGrazed(L1, overlapCtx({ unknown: true }));
     expect([row.hayDays, row.hayLeftOutDays, row.baleDays]).toEqual([5, 10, 15]);
     const lines = baleFedPopupLines(row, 'metric');
-    expect(lines[1]).toBe('Hay fed: 53 kg DM/ha (counted on 5 of 15 days)');
+    expect(lines[1]).toBe('Hay fed: 51 kg DM/ha (counted on 5 of 15 days)');
   });
 
   it('"Feed check needed" when an open event has bales out and no check', () => {

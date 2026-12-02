@@ -79,7 +79,10 @@ describe('MAP-2 baleDays', () => {
 describe('MAP-2 hay DM', () => {
   it('measured bale-grazing: DM eaten per hectare via the wrapped hay helpers', () => {
     const r = run(L1, closedBaleEvent());
-    expect(r).toMatchObject({ baleDays: 10, hayDays: 10, hayLeftOutDays: 0, hayDmKg: 425, hayDmPerHa: 106.25, areaHectares: 4, feedCheckNeeded: false });
+    expect(r).toMatchObject({ baleDays: 10, hayDays: 10, hayLeftOutDays: 0, areaHectares: 4, feedCheckNeeded: false });
+    // #541 sweep-line leaves ~1e-9 kg of float noise; the eaten total is 425 kg DM.
+    expect(r.hayDmKg).toBeCloseTo(425, 6);
+    expect(r.hayDmPerHa).toBeCloseTo(106.25, 6);
     expect(DAY_KG).toBeGreaterThan(0);
   });
 
@@ -136,7 +139,7 @@ describe('MAP-2 hay DM', () => {
 
   it('no area on the location: hay DM is reported but DM/ha is null', () => {
     const r = run(loc('L1', { areaHectares: null }), closedBaleEvent());
-    expect(r.hayDmKg).toBe(425);
+    expect(r.hayDmKg).toBeCloseTo(425, 6);
     expect(r.hayDmPerHa).toBeNull();
   });
 
@@ -175,8 +178,11 @@ describe('MAP-2 overlapping flagged events (Design, Dec 1: each day in one set, 
     expect(r.hayDays).toBe(5);
     expect(r.hayLeftOutDays).toBe(10);
     expect(r.baleDays).toBe(r.hayDays + r.hayLeftOutDays);
-    expect(r.hayDmKg).toBeCloseTo(212.5, 6); // ev1's Oct 1–5 only; its Oct 6–10 share (212.5) is NOT added
-    expect(r.hayDmPerHa).toBeCloseTo(53.125, 6);
+    // #541: ev1's 425 kg is spread from the first delivery (Oct 1 08:00) to the
+    // untimed close (Oct 11 00:00) — 9⅔ demand-days — so Oct 1–5 is 14/29 of the
+    // total, not 5/10. Oct 6–10 is still left out (unknown wins).
+    expect(r.hayDmKg).toBeCloseTo(425 * 14 / 29, 6);
+    expect(r.hayDmPerHa).toBeCloseTo((425 * 14 / 29) / 4, 6);
   });
 });
 

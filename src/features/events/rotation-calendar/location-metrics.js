@@ -41,6 +41,7 @@ import {
   f1MeasuredHayOnEventDay,
   eventDmiAllocation,
   deriveEventCloseTime,
+  NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
 } from '../../../calcs/f1-close-allocation.js';
 import { periodContaining } from '../../../calcs/budget-period.js';
 import { resolveFarmSeason } from '../../../calcs/farm-season.js';
@@ -458,7 +459,8 @@ export function eventAllocationForMetrics(event, ctx = {}) {
   const key = metricsPassActive()
     ? [ref(event), today, ref(paddockWindows), ref(groupWindows), ref(memberships), ref(animals),
       ref(animalClasses), ref(animalWeightRecords), ref(locationsById || locations), ref(feedEntries),
-      ref(feedChecks), ref(feedCheckItems), ref(batches), ref(feedTypes)].join('|')
+      ref(feedChecks), ref(feedCheckItems), ref(batches), ref(feedTypes),
+      NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK].join('|')
     : null;
   return passMemo('eventAllocationForMetrics', key, () => {
     const eventId = event.id;
@@ -500,6 +502,7 @@ export function eventAllocationForMetrics(event, ctx = {}) {
       demandByDate,
       paddockWindows,
       locationsById: locs,
+      noPastureOnlyDayHay: NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
     });
   });
 }
@@ -790,8 +793,11 @@ export function computeLocationMetrics(location, ctx) {
     for (const date of alloc.dates) {
       if (date < windowStart || date > through) continue;
       const day = alloc.byDate.get(date);
+      // Grazing / mixed days: share among grazing windows (Mx-a). Flagged-only
+      // days: share among flagged windows (MAP-2 acreShareAmong / #569).
+      const sharePool = day.noPastureOnly ? (day.flagged || []) : day.grazing;
       let share = 0;
-      for (const pw of day.grazing) if (isMine(pw)) share += day.shareByPw.get(pw.id) || 0;
+      for (const pw of sharePool) if (isMine(pw)) share += day.shareByPw.get(pw.id) || 0;
       if (!(share > 0)) continue;
       // Ch1: an untimed close day is 0 hours — nothing to count or void.
       if (!(day.need > 0) && !(day.hay > 0)) continue;
@@ -801,7 +807,9 @@ export function computeLocationMetrics(location, ctx) {
         hayUnknownEventDates.add(`${eventId}|${date}`);
         dmiHayUnknownDays += 1;
         dmiHayVoidedKnownSlices += knownSlicesByEventDate.get(eventId)?.get(date) || 0;
-        stripPastureDmiKg += day.need * share;
+        // #569 / Mt1: an unknown-hay flagged-only day adds nothing to stored
+        // or to strip pasture (the grazing unknown path would add full need).
+        if (!day.noPastureOnly) stripPastureDmiKg += day.need * share;
         continue;
       }
       if (day.kind === 'unknown') dmiFeedCheckNeededDays += 1;
@@ -811,7 +819,8 @@ export function computeLocationMetrics(location, ctx) {
       storedFeedDmiKg += day.hay * share;
       if (day.need > 0) {
         dmiDays += 1;
-        countedDates.add(date);
+        // MAP-1 countedDays is grazing days only (no_pasture excluded).
+        if (!day.noPastureOnly) countedDates.add(date);
       }
     }
     // #466 Dl1 / #541 R4: event-wide constants (the event's measured hay once).

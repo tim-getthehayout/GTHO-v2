@@ -500,11 +500,14 @@ const allocCache = new WeakMap();
  * counted twice when spans of different pools overlap). Per day:
  * pasture = max(0, need − hay) on grazing days (0 on no_pasture-only days, Mt1);
  * hayOverNeed = max(0, hay − need), reported, never netted.
- * Per paddock window on a day: × its effective-area share among grazing windows.
+ * Per paddock window on a day: × its effective-area share among grazing
+ * windows, or among flagged windows on a no_pasture-only day (#569 / MAP-2
+ * `acreShareAmong`).
  *
  * `demandByDate` = full-day demand per date (on the close date, include the
  * windows that leave then). `noPastureOnlyDayHay` is the OI-0260 event-chart
- * option; Locations leaves it unset (Mx-a).
+ * option. Locations and MAP-2 use 'span-fallback' so a flagged-only event
+ * assigns hay to its no_pasture-only days (#569). Mixed days stay Mx-a.
  * Cached per pass, and per `demandByDate` object outside a pass.
  * @returns {{ dates: string[], byDate: Map<string, object>, storedFeedDmiKg: number,
  *   hayOverNeedKg: number, pastureDmiKg: number, needKg: number, rates: object[],
@@ -562,18 +565,22 @@ function computeEventDmiAllocation({
     const frac = to > from && len > 0 ? (to - from) / len : 0;
     const open = eventWindowsOnDate(paddockWindows, { eventId, date, dateOut, closeTime });
     const grazing = open.filter(isGrazingPaddockWindow);
+    const flagged = open.filter(pw => !isGrazingPaddockWindow(pw));
     const noPastureOnly = !grazing.length && open.length > 0;
-    const weights = grazing.map(pw => effectiveAreaHa(pw, locationsById));
+    // Grazing days (including mixed): share among grazing windows (Mx-a).
+    // Flagged-only days: share among flagged windows (MAP-2 acreShareAmong).
+    const sharePool = noPastureOnly ? flagged : grazing;
+    const weights = sharePool.map(pw => effectiveAreaHa(pw, locationsById));
     const sumW = weights.reduce((sum, value) => sum + value, 0);
     const shareByPw = new Map();
-    grazing.forEach((pw, i) => {
-      shareByPw.set(pw.id, sumW > 0 ? weights[i] / sumW : 1 / grazing.length);
+    sharePool.forEach((pw, i) => {
+      shareByPw.set(pw.id, sumW > 0 ? weights[i] / sumW : 1 / sharePool.length);
     });
     const demand = demandOf(date);
     const day = {
       date, dayStart, dayEnd, len, from, to, frac, demand,
       need: demand * frac, hay: 0, pasture: 0, hayOver: 0,
-      grazing, noPastureOnly, shareByPw, kind: 'none', pendingCheck: false,
+      grazing, flagged, noPastureOnly, shareByPw, kind: 'none', pendingCheck: false,
     };
     days.push(day);
     out.dates.push(date);

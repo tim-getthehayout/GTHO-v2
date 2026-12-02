@@ -31,7 +31,7 @@ describe('confirmed_bred_date released at schema 49', () => {
   it('animal toSupabaseShape includes confirmed_bred_date', () => {
     const base = Animal.create({ operationId: 'op', sex: 'female' });
     expect(Animal.toSupabaseShape(base)).toMatchObject({ confirmed_bred_date: null });
-    expect(Animal.toSupabaseShape({ ...base, confirmedBredDate: '2026-05-01' })).toMatchObject({
+    expect(Animal.toSupabaseShape({ ...base, confirmedBred: true, confirmedBredDate: '2026-05-01' })).toMatchObject({
       confirmed_bred_date: '2026-05-01',
     });
   });

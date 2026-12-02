@@ -18,10 +18,10 @@ const root = resolve(import.meta.dirname, '../..');
 const sql = readFileSync(resolve(root, 'supabase/migrations/056_operation_members_owner_admin_rls.sql'), 'utf8');
 
 describe('#536 migration 056 is released', () => {
-  it('raises the compiled ceiling to 56 and holds nothing', () => {
+  it('raises the compiled ceiling to 56 and holds 057', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(56);
     expect(CURRENT_SCHEMA_VERSION).toBe(56);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([57]);
   });
 
   it('has no staged column or table (policy and trigger only); STAGED_COLUMNS[56] is an empty proof', () => {

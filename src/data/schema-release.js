@@ -38,11 +38,20 @@ export const STORED_FEED_LOCK_SCHEMA_VERSION = 55;
 // is gated on 56. Released after the verified apply of 056 on v2 prod (2026-12-02 5:07 AM ET,
 // ledger 20261202100736 operation_members_owner_admin_rls; Tim card t1843s7330).
 // This release PR raises the ceiling to 56 and clears the held set.
-export const HELD_SCHEMA_VERSIONS = [];
+// #388 insert RLS (057): member-scoped INSERT policies, anon write revoke,
+// claim-RPC hardening and the leftover _bak drop. Policy, grant and RPC only:
+// no column or table, so STAGED_TABLES has no entry, STAGED_COLUMNS[57] is an
+// empty proof, and nothing in the client is gated on 57. Held (file only, not
+// applied) until a verified backup; a later release PR (after 057 and 059 are
+// verified on prod) raises the ceiling and clears this set. I.7.1.
+export const HELD_SCHEMA_VERSIONS = [57];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 057 (#388): policy, grant and RPC only, so no columns to prove. Kept so a
+  // later ceiling of 57 can pass serverHasStagedColumns.
+  57: {},
   // 056 (#536): policy and trigger only, so no columns to prove. Kept so a ceiling of 56
   // passes serverHasStagedColumns; the earlier steps are still proven on restore.
   56: {},

@@ -396,4 +396,12 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 56;
     return b;
   },
+  // 056 → 057 (#388, held): member-scoped INSERT RLS, anon write revoke, claim
+  // RPC hardening and a leftover backup-table drop. No column or table the
+  // client backs up. Stamp only.
+  56: (b) => {
+    b.schema_version = 57;
+    for (const op of b.tables.operations || []) op.schema_version = 57;
+    return b;
+  },
 };

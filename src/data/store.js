@@ -17,6 +17,7 @@ import { resolveCurrentPlacement } from './current-placement.js';
 import { logger } from '../utils/logger.js';
 import { showToast } from '../ui/toast.js';
 import { bumpMetricsStoreVersion, inMetricsPass } from '../calcs/metrics-memo.js';
+import { isOnboardingHeldRow } from './onboarding-held-state.js';
 
 /**
  * All entity type keys used in the store.
@@ -130,15 +131,27 @@ function saveQueued(entityType, rows, queued) {
   catch (error) { queued?.cancel(); throw error; }
 }
 function persistMutation(entityType, command) {
+  const heldWrite = Boolean(command && isOnboardingHeldRow(command.table, command.record?.id));
   if (durableWrite) {
     durableWrite.types.add(entityType);
-    if (command) durableWrite.commands.push(command);
-    return;
+    if (command && !heldWrite) durableWrite.commands.push(command);
+    return null;
   }
-  const queued = queueSync(command);
+  const queued = heldWrite ? null : queueSync(command);
   saveQueued(entityType,state[entityType],queued);
-  if (!queued) pushSync(command);
+  if (!queued && !heldWrite) pushSync(command);
   notify(entityType);
+  return queued;
+}
+
+/** True when the queue handle settled as a server/adapter ack, not merely queued offline. */
+export function isQueueAcked(outcome) {
+  return Boolean(outcome) && outcome.success === true && !outcome.queued && !outcome.waiting && !outcome.cancelled;
+}
+
+/** Offline or signed-out settlement: the row stays queued, nothing was acked. */
+function isQueueDeferred(outcome) {
+  return Boolean(outcome) && (outcome.queued === true || outcome.waiting === 'auth' || outcome.auth === true);
 }
 
 /**
@@ -223,16 +236,7 @@ export function getByField(entityType, field, value) {
 
 // --- Actions (validate → mutate → persist → queue sync → notify) ---
 
-/**
- * Add a record to the store.
- * @param {string} entityType
- * @param {object} record - Already created via entity's create()
- * @param {Function} validateFn - Entity's validate() function
- * @param {Function} [toSupabaseFn] - Entity's toSupabaseShape() for sync
- * @param {string} [table] - Supabase table name for sync
- * @returns {object} The added record
- */
-export function add(entityType, record, validateFn, toSupabaseFn, table) {
+function addRecord(entityType, record, validateFn, toSupabaseFn, table) {
   recoverBeforeMutation();
   // 1. Validate
   const result = validateFn(record);
@@ -250,10 +254,43 @@ export function add(entityType, record, validateFn, toSupabaseFn, table) {
   // Persist before publishing memory/sync/subscriber success.
   const previous = state[entityType];
   state[entityType] = [...previous,record];
-  try { persistMutation(entityType, toSupabaseFn && table ? { table,record: toSupabaseFn(record),operation: 'insert' } : null); }
+  let queued;
+  try { queued = persistMutation(entityType, toSupabaseFn && table ? { table,record: toSupabaseFn(record),operation: 'insert' } : null); }
   catch (error) { state[entityType] = previous; throw error; }
 
-  return record;
+  return { record, queued };
+}
+
+/**
+ * Add a record to the store.
+ * @param {string} entityType
+ * @param {object} record - Already created via entity's create()
+ * @param {Function} validateFn - Entity's validate() function
+ * @param {Function} [toSupabaseFn] - Entity's toSupabaseShape() for sync
+ * @param {string} [table] - Supabase table name for sync
+ * @returns {object} The added record
+ */
+export function add(entityType, record, validateFn, toSupabaseFn, table) {
+  return addRecord(entityType, record, validateFn, toSupabaseFn, table).record;
+}
+
+/**
+ * Queue-first add that waits for this row's enqueue handle to settle.
+ * `confirmed` is true only when the adapter acked the send. Offline or
+ * signed-out settlement returns `confirmed: false` and leaves the local
+ * row in place. A failed or dead-lettered send throws so the caller can
+ * stop before queueing later rows.
+ * @returns {Promise<{ record: object, confirmed: boolean, outcome: object|null }>}
+ */
+export async function addAndAwaitQueue(entityType, record, validateFn, toSupabaseFn, table) {
+  const { record: saved, queued } = addRecord(entityType, record, validateFn, toSupabaseFn, table);
+  if (!queued?.result) return { record: saved, confirmed: true, outcome: null };
+  const outcome = await queued.result;
+  if (isQueueAcked(outcome)) return { record: saved, confirmed: true, outcome };
+  if (isQueueDeferred(outcome)) return { record: saved, confirmed: false, outcome };
+  const error = new Error(outcome?.error || 'sync-not-confirmed');
+  error.outcome = outcome;
+  throw error;
 }
 
 /**

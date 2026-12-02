@@ -2,7 +2,9 @@
 
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
-import { add, getAll } from '../../data/store.js';
+import { add, addAndAwaitQueue, getAll, getSyncAdapter, isQueueAcked } from '../../data/store.js';
+import { listUnacked } from '../../data/unacked.js';
+import { bindOnboardingHeldRelease, holdOnboardingWrites } from './held-sync.js';
 import { getUser } from '../auth/session.js';
 import { create as createOperation, validate as validateOperation, toOnboardingSupabaseShape as opToSb } from '../../entities/operation.js';
 import { create as createFarm, validate as validateFarm, toSupabaseShape as farmToSb } from '../../entities/farm.js';
@@ -273,8 +275,13 @@ export function renderOnboarding(container, onComplete) {
           onClick: async (e) => {
             e.target.disabled = true;
             statusEl.textContent = t('onboarding.creating');
-            await executeOnboarding(data);
-            onComplete();
+            try {
+              await executeOnboarding(data);
+              onComplete();
+            } catch {
+              statusEl.textContent = t('error.generic');
+              e.target.disabled = false;
+            }
           },
         }, [t('action.confirm')]),
       ]),
@@ -285,55 +292,130 @@ export function renderOnboarding(container, onComplete) {
 }
 
 /**
- * Execute the onboarding save sequence.
- * Creates all required records in the store.
+ * Save a later onboarding row. When `held` is set, persist locally only and
+ * collect a table/id ref for the held list; otherwise queue immediately
+ * (online path, member already acked). Release re-reads the current local
+ * row, so this must not snapshot `toSb(record)` at hold time.
  */
-async function executeOnboarding(data) {
+function addLater(entityType, record, validateFn, toSb, table, held) {
+  if (held) {
+    add(entityType, record, validateFn);
+    held.entries.push({ table, entityType, id: record.id, operation: 'insert' });
+    return;
+  }
+  add(entityType, record, validateFn, toSb, table);
+}
+
+function isRowUnacked(table, id) {
+  return listUnacked().some(mark => mark.table === table && mark.id === id);
+}
+
+/** Re-send an already-persisted row without adding a second local record. */
+async function awaitExistingInsert(table, record, toSb) {
+  const adapter = getSyncAdapter();
+  if (!adapter || typeof adapter.enqueueWrite !== 'function') return { confirmed: false, outcome: null };
+  const handle = adapter.enqueueWrite(table, toSb(record), 'insert');
+  const outcome = await handle.result;
+  if (isQueueAcked(outcome)) return { confirmed: true, outcome };
+  if (outcome?.queued || outcome?.waiting === 'auth' || outcome?.auth === true || outcome?.cancelled) {
+    return { confirmed: false, outcome };
+  }
+  const error = new Error(outcome?.error || 'sync-failed');
+  error.outcome = outcome;
+  throw error;
+}
+
+/**
+ * Execute the onboarding save sequence (#388 / I.3).
+ * Sends `operations`, then the bootstrap owner `operation_members` row, each
+ * awaited and queue-confirmed, before any other row is queued. Offline or
+ * signed out, the member is held until `operations` is server-acked, then
+ * later rows are held until the member is acked — persisted, keyed to the
+ * member id. A failed or dead-lettered confirm throws so later rows are not
+ * sent; a later refused member flush leaves the hold in place and surfaces
+ * the existing sync-error path. Insert, not upsert (OI-0054). The first
+ * member row is the owner, with user_id = the caller. A retry after a failed
+ * confirm reuses the existing local operation (and member, if present).
+ * @param {object} data wizard answers
+ */
+export async function executeOnboarding(data) {
   const user = getUser();
-  const userId = user?.id ?? crypto.randomUUID();
+  const userId = user?.id;
+  if (!userId) throw new Error('onboarding-requires-signed-in-user');
 
-  // 1. Create operation
-  const operation = createOperation({
-    name: data.operationName,
-    timezone: data.timezone,
-    unitSystem: data.unitSystem,
-  });
-  add('operations', operation, validateOperation, opToSb, 'operations');
+  // 1. Create (or reuse) the operation and wait for the queue to settle it.
+  let operation = getAll('operations')[0];
+  let opConfirmed;
+  if (operation) {
+    opConfirmed = !isRowUnacked('operations', operation.id);
+  } else {
+    operation = createOperation({
+      name: data.operationName,
+      timezone: data.timezone,
+      unitSystem: data.unitSystem,
+    });
+    const opResult = await addAndAwaitQueue('operations', operation, validateOperation, opToSb, 'operations');
+    opConfirmed = opResult.confirmed;
+  }
 
-  // 2. Create farm
+  // 2. Create (or reuse) the bootstrap owner member and wait before any other send.
+  const existingMember = getAll('operationMembers').find(row => row.operationId === operation.id && row.userId === userId);
+  let member = existingMember;
+  let memberConfirmed = false;
+  if (existingMember) {
+    memberConfirmed = !isRowUnacked('operation_members', member.id);
+    // A failed confirm can leave the member in the store with no later rows
+    // and no unacked mark (adapters that do not persist marks). Re-send it
+    // so a retry does not queue farm-scoped rows ahead of a member ack.
+    if (opConfirmed && !getAll('farms').length) {
+      const memberResult = await awaitExistingInsert('operation_members', member, memberToSb);
+      memberConfirmed = memberResult.confirmed;
+    }
+  } else {
+    member = createOpMember({
+      operationId: operation.id,
+      userId,
+      displayName: user?.email?.split('@')[0] || 'Owner',
+      email: user?.email || '',
+      role: 'owner',
+      acceptedAt: new Date().toISOString(),
+    });
+    if (opConfirmed) {
+      const memberResult = await addAndAwaitQueue('operationMembers', member, validateOpMember, memberToSb, 'operation_members');
+      memberConfirmed = memberResult.confirmed;
+    } else {
+      add('operationMembers', member, validateOpMember);
+    }
+  }
+
+  // Already completed locally (retry after a finished first attempt).
+  if (getAll('farms').length) return;
+
+  const held = memberConfirmed ? null : { entries: [] };
+
+  // 3. Create farm
   const farm = createFarm({
     operationId: operation.id,
     name: data.farmName,
     areaHectares: data.farmArea ? parseFloat(data.farmArea) : null,
   });
-  add('farms', farm, validateFarm, farmToSb, 'farms');
+  addLater('farms', farm, validateFarm, farmToSb, 'farms', held);
 
-  // 3. Create farm_settings with defaults
+  // 4. Create farm_settings with defaults
   const farmSettings = createFarmSetting({
     farmId: farm.id,
     operationId: operation.id,
     // OI-0251: locked default 'include' once schema 50 is released (column is NOT NULL DEFAULT true).
     includeArchivedLocationsInMetrics: isArchivedMetricsSettingReleased() ? true : null,
   });
-  add('farmSettings', farmSettings, validateFarmSetting, fsToSb, 'farm_settings');
-
-  // 4. Create operation_member (current user as owner)
-  const member = createOpMember({
-    operationId: operation.id,
-    userId: userId,
-    displayName: user?.email?.split('@')[0] || 'Owner',
-    email: user?.email || '',
-    role: 'owner',
-    acceptedAt: new Date().toISOString(),
-  });
-  add('operationMembers', member, validateOpMember, memberToSb, 'operation_members');
+  addLater('farmSettings', farmSettings, validateFarmSetting, fsToSb, 'farm_settings', held);
 
   // 5. Create user_preferences with defaults
   const prefs = createUserPref({
     operationId: operation.id,
     userId: userId,
   });
-  add('userPreferences', prefs, validateUserPref, prefToSb, 'user_preferences');
+  addLater('userPreferences', prefs, validateUserPref, prefToSb, 'user_preferences', held);
 
   // 6. Seed animal_classes based on species selection
   for (const species of data.species) {
@@ -352,31 +434,31 @@ async function executeOnboarding(data) {
         excretionKRate: cls.excretionKRate,
         weaningAgeDays: cls.weaningAgeDays,
       });
-      add('animalClasses', animalClass, validateAnimalClass, classToSb, 'animal_classes');
+      addLater('animalClasses', animalClass, validateAnimalClass, classToSb, 'animal_classes', held);
     }
   }
 
   // 7. Seed default treatment_categories
   for (const name of DEFAULT_TREATMENT_CATEGORIES) {
-    add('treatmentCategories', createTreatmentCat({
+    addLater('treatmentCategories', createTreatmentCat({
       operationId: operation.id,
       name,
       isDefault: true,
-    }), validateTreatmentCat, treatCatToSb, 'treatment_categories');
+    }), validateTreatmentCat, treatCatToSb, 'treatment_categories', held);
   }
 
   // 8. Seed default input_product_categories
   for (const name of DEFAULT_INPUT_PRODUCT_CATEGORIES) {
-    add('inputProductCategories', createInputProductCat({
+    addLater('inputProductCategories', createInputProductCat({
       operationId: operation.id,
       name,
       isDefault: true,
-    }), validateInputProductCat, prodCatToSb, 'input_product_categories');
+    }), validateInputProductCat, prodCatToSb, 'input_product_categories', held);
   }
 
   // 9. Seed default forage_types
   for (const ft of DEFAULT_FORAGE_TYPES) {
-    add('forageTypes', createForageType({
+    addLater('forageTypes', createForageType({
       operationId: operation.id,
       name: ft.name,
       dmPct: ft.dmPct,
@@ -384,7 +466,30 @@ async function executeOnboarding(data) {
       minResidualHeightCm: ft.minResidualHeightCm,
       utilizationPct: ft.utilizationPct,
       isSeeded: true,
-    }), validateForageType, forageToSb, 'forage_types');
+    }), validateForageType, forageToSb, 'forage_types', held);
+  }
+
+  if (held) {
+    if (!opConfirmed) {
+      holdOnboardingWrites({
+        memberId: member.id,
+        awaiting: { table: 'operations', id: operation.id },
+        stages: [
+          {
+            entries: [{ table: 'operation_members', entityType: 'operationMembers', id: member.id, operation: 'insert' }],
+            thenAwait: { table: 'operation_members', id: member.id },
+          },
+          { entries: held.entries, thenAwait: null },
+        ],
+      });
+    } else {
+      holdOnboardingWrites({
+        memberId: member.id,
+        awaiting: { table: 'operation_members', id: member.id },
+        stages: [{ entries: held.entries, thenAwait: null }],
+      });
+    }
+    bindOnboardingHeldRelease(getSyncAdapter());
   }
 
   // Unit standards are pulled read-only; onboarding never seeds them.

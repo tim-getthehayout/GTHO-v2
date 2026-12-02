@@ -12,7 +12,7 @@ export const CACHE_SCOPE_KEY = 'gtho_v2_cache_scope';
 
 /** Non-`gtho_v2_` localStorage keys that hold one account's app/sync/assistant state. */
 export const USER_LOCAL_KEYS = Object.freeze([
-  '_sync_queue', '_dead_letter_queue', '_resync_skipped', '_sync_unacked', '_log_buffer',
+  '_sync_queue', '_dead_letter_queue', '_resync_skipped', '_sync_unacked', '_onboarding_held_sync', '_log_buffer',
   'gtho_last_pulled_at', 'gtho_rollback_in_progress', 'gtho.oneTimeFix.paddockOrphanCleanupDone',
 ]);
 export const USER_LOCAL_PREFIXES = Object.freeze(['gtho-assistant-feedback-draft:', 'gtho-voice-log:']);

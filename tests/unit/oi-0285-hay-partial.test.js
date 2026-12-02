@@ -282,7 +282,10 @@ const MEASURED = {
 };
 const GOLDEN = {
   noHay: { dmiKg: 1020.6 }, // 9 grazing days × 113.4 (left Oct 10)
-  measured: { dmiKg: 37.8, storedFeedDmiKg: 1700 }, // 4 bales × 500 kg × 85 % DM
+  // #541 R2 per-day floor: Oct 1's 00:00–08:00 need (37.8 kg, before the first
+  // hay span) is covered by that day's later hay, so pasture is 0 (was a
+  // per-span 37.8). Stored feed eaten is unchanged.
+  measured: { dmiKg: 0, storedFeedDmiKg: 1700 }, // 4 bales × 500 kg × 85 % DM
 };
 
 describe('OI-0285 — 6. per-window metrics + OI-0283 sheet', () => {

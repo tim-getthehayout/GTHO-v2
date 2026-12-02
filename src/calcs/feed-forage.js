@@ -6,7 +6,7 @@ import { registerCalc } from '../utils/calc-registry.js';
 import { groupWindowsDailyDmiKg } from './window-helpers.js';
 import { isConfinementLocation } from './location-type.js';
 import { estimatedDemandFraction } from './partial-day-demand.js';
-import { al1EventDayAllocation, f1HaySpans, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK } from './f1-close-allocation.js';
+import { al1EventDayAllocation, f1HaySpans, deriveEventCloseTime, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK } from './f1-close-allocation.js';
 import { deriveEventStartDate, deriveEventStartTime } from '../features/events/rotation-calendar/location-metrics.js';
 
 /**
@@ -864,6 +864,11 @@ registerCalc({
         cursorDate = dateAddDays(cursorDate, 1);
       }
     }
+    const al1CloseTime = deriveEventCloseTime(event.id, event.dateOut ?? null, event.timeOut ?? null, { paddockWindows, groupWindows });
+    if (event.dateOut && event.dateOut > al1End) al1End = event.dateOut;
+    if (event.dateOut && al1Dates.length && al1Dates[al1Dates.length - 1] < event.dateOut) {
+      for (let d = dateAddDays(al1Dates[al1Dates.length - 1], 1), n = 0; d <= event.dateOut && n < 400; d = dateAddDays(d, 1), n += 1) al1Dates.push(d);
+    }
     const al1DemandByDate = new Map();
     for (const d of al1Dates) al1DemandByDate.set(d, dailyDemand(d));
     const al1ByDate = new Map();
@@ -876,6 +881,10 @@ registerCalc({
         paddockWindows,
         locationsById: al1LocationsById,
         noPastureOnlyDayHay: NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
+        // #541 Ch1: the event-wide allocation ends at the close instant.
+        dateOut: event.dateOut ?? null,
+        closeTime: al1CloseTime,
+        through: al1End,
       }));
     }
 

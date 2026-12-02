@@ -3521,6 +3521,26 @@ body:has(.auth-overlay) .pwa-update-banner {
   margin-top: var(--space-1);
 }
 
+/* #541 Sx2: "Event total · N paddocks" line under Line 2. It wraps (no
+   ellipsis, no sideways scroll); the block trims its vertical padding so two
+   wrapped lines fit the 72px row. Full text is also the title / the sheet. */
+.past-block--has-event-total .past-block__content {
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
+}
+.past-block--has-event-total .past-block__line1,
+.past-block--has-event-total .past-block__line2 { line-height: 1.15; }
+.past-block--has-event-total .past-block__line2 { margin-top: 1px; }
+.past-block__event-total {
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1.1;
+  margin-top: 2px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
 
 /* Dashboard event-type / feed-check chips (was inline hex in dashboard/index.js) */
 .dash-chip-green {

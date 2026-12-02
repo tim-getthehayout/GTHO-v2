@@ -6,7 +6,7 @@
  * Window (Wn3 + Ec1): with ≥ 2 feed checks, the span between the last two
  * checks; with one check, the event's opening anchor (Al1) → that check.
  * Per counted day the numbers are the Al1 allocation (OI-0258 / OI-0260, the
- * same `prorateSpanHayByDemand` source as the DMI-8 "Actual" bars):
+ * same event-wide allocation as the DMI-8 "Actual" bars, #541):
  *   hay = hayByDate, need = in-span need (OI-0238 partial days), pasture =
  *   pastureByDate = max(0, need − hay). Days are counted as the elapsed time of
  *   the measured spans, so per-day values divide totals by the same days.
@@ -16,10 +16,12 @@
  * Hidden (Nc2, remaining cases): no feed check yet, no stored feed on the
  * event, or no measured day in the window (e.g. a check missing its unit).
  */
-import { f1HaySpans, f1MeasuredHayOnEventDay, prorateSpanHayByDemand, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK } from './f1-close-allocation.js';
+import {
+  f1HaySpans, eventDmiAllocation, eventAllocationSlice, deriveEventCloseTime, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
+} from './f1-close-allocation.js';
+import { localInstantMs } from './feed-pools.js';
 import { groupWindowsDailyDmiKg } from './window-helpers.js';
 import { isConfinementLocation, openPaddockWindowsOnDate } from './location-type.js';
-import { localDayStartMs, localDayEndMs } from './partial-day-demand.js';
 import { rowInstant, addDays } from '../utils/date-utils.js';
 import { deriveEventStartDate, deriveEventStartTime } from '../features/events/rotation-calendar/location-metrics.js';
 
@@ -111,11 +113,28 @@ export function computeEventDmiActual(ctx, { today } = {}) {
     return groupWindowsDailyDmiKg(dt, demandOpts);
   };
   const dates = [];
-  for (let d = openDate, n = 0; d <= last.date && n < 800; d = addDays(d, 1), n += 1) dates.push(d);
+  const demandEnd = event.dateOut && event.dateOut > last.date ? event.dateOut : last.date;
+  for (let d = openDate, n = 0; d <= demandEnd && n < 800; d = addDays(d, 1), n += 1) dates.push(d);
   const demandByDate = new Map(dates.map(d => [d, dailyDemand(d)]));
   const locationsById = new Map(Object.entries(ctx.locations || {}).map(([id, loc]) => [
     id, { ...loc, areaHectares: loc.areaHectares ?? loc.areaHa },
   ]));
+
+  // #541 R1/R2: slice the one event-wide allocation to the window (need, hay and
+  // days counted once even where pool spans overlap; per-day floor, not netted).
+  const alloc = eventDmiAllocation({
+    hayArgs,
+    dateOut: event.dateOut ?? null,
+    closeTime: deriveEventCloseTime(eventId, event.dateOut ?? null, event.timeOut ?? null, { paddockWindows, groupWindows }),
+    through: event.dateOut ? null : last.date,
+    demandByDate,
+    paddockWindows,
+    locationsById,
+    noPastureOnlyDayHay: NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
+  });
+  const fromMs = prev ? localInstantMs(prev.date, prev.time) : localInstantMs(openDate, hayArgs.openTime);
+  const toMs = localInstantMs(last.date, last.time);
+  const slice = eventAllocationSlice(alloc, fromMs, toMs);
 
   let need = 0;
   let hay = 0;
@@ -126,40 +145,21 @@ export function computeEventDmiActual(ctx, { today } = {}) {
   let storedDays = 0;
   let grazingDays = 0;
   let days = 0;
-  const dayKind = new Map();
-  for (const span of known) {
-    const alloc = prorateSpanHayByDemand({
-      hayDm: span.dm,
-      spanStartMs: span.startMs,
-      spanEndMs: span.endMs,
-      dates,
-      eventId,
-      paddockWindows,
-      demandByDate,
-      locationsById,
-      noPastureOnlyDayHay: NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
-    });
-    for (const [date, dayNeed] of alloc.demandByDate) {
-      // §8: hay-unknown days (a pool holding feed with no reading across the
-      // day — the DMI-8 "Forecast" days) are left out of the window.
-      if (!dayKind.has(date)) dayKind.set(date, f1MeasuredHayOnEventDay({ ...hayArgs, date }).kind);
-      if (dayKind.get(date) === 'unknown') continue;
-      const dayHay = alloc.hayByDate.get(date) || 0;
-      const from = Math.max(localDayStartMs(date), span.startMs);
-      const to = Math.min(localDayEndMs(date), span.endMs);
-      const frac = to > from ? (to - from) / (localDayEndMs(date) - localDayStartMs(date)) : 0;
-      days += frac;
-      need += dayNeed;
-      hay += dayHay;
-      if (isStoredOnlyEventDay({ paddockWindows, locations: ctx.locations, eventId, date })) {
-        storedDays += frac;
-        storedNeed += dayNeed;
-        storedHay += dayHay;
-      } else {
-        grazingDays += frac;
-        pasture += alloc.pastureByDate.get(date) || 0;
-        hayOver += Math.max(0, dayHay - dayNeed);
-      }
+  for (const row of slice.rows) {
+    // §8: hay-unknown days are left out (eventAllocationSlice skips them).
+    if (!(row.need > 0) && !(row.hay > 0)) continue;
+    const { date } = row;
+    days += row.frac;
+    need += row.need;
+    hay += row.hay;
+    if (isStoredOnlyEventDay({ paddockWindows, locations: ctx.locations, eventId, date })) {
+      storedDays += row.frac;
+      storedNeed += row.need;
+      storedHay += row.hay;
+    } else {
+      grazingDays += row.frac;
+      pasture += row.pasture;
+      hayOver += row.hayOver;
     }
   }
   if (!(days > 0) || !(need > 0)) return { show: false, reason: 'no_measured_days' };

@@ -260,6 +260,109 @@ export function computePaddockWindowMetrics(pw, location, event, span, ctx = {})
   return { auds, dmi, pasturePct, feedPct, storedFeedOnly: false, raw };
 }
 
+/**
+ * #541 Sx2 — event-total metrics for the "Event total · N paddocks" line on the
+ * calendar past block and the past event sheet. Built from the same per-window
+ * metrics (each a slice of the one event-wide F1 allocation), so additive
+ * metrics are the sum of the paddock lines. % and per-area are recomputed from
+ * the event totals (never averaged); days = the event span (open through close,
+ * or today when open), not the sum of window days. Head is left to the caller
+ * (the event herd over `span`, `headRangeInWindow`). Null when the event has
+ * fewer than 2 paddock windows (single-paddock events stay one line).
+ * @param {object} event
+ * @param {{ eventWindows: object[], locationsById: Map|object, ctx?: object,
+ *   today?: string, fallbackStart?: string|null,
+ *   windowMetrics?: (pw: object, loc: object, span: object) => object }} opts
+ *   `windowMetrics` lets callers reuse their cached per-window metrics.
+ * @returns {null|{ paddockCount: number, span: {start: string, end: string}, days: number,
+ *   pastureKg: number|null, storedKg: number|null, totalKg: number|null,
+ *   pasturePct: number|null, feedPct: number|null, auds: number|null,
+ *   areaHa: number|null, hasArea: boolean, pastureKgPerHa: number|null,
+ *   audsPerHa: number|null, storedFeedOnly: boolean, dmiPartial: boolean,
+ *   dmiWeightUnknown: boolean, dmiHayUnknown: boolean, dmiFeedCheckNeeded: boolean }}
+ */
+export function computeEventTotalMetrics(event, {
+  eventWindows = [], locationsById = {}, ctx = {}, today = getLocalTodayStr(),
+  fallbackStart = null, windowMetrics = null,
+} = {}) {
+  const wins = (eventWindows || []).filter(pw => pw && (!event?.id || pw.eventId === event.id));
+  if (!event || wins.length < 2) return null;
+  const locOf = (id) => (typeof locationsById?.get === 'function' ? locationsById.get(id) : locationsById?.[id]) || null;
+  const spans = wins.map(pw => pastWindowSpan(pw, event, { today, fallbackStart })).filter(Boolean);
+  if (!spans.length) return null;
+  const start = day(fallbackStart) && day(fallbackStart) < spans.map(s => s.start).sort()[0]
+    ? day(fallbackStart) : spans.map(s => s.start).sort()[0];
+  let end = day(event.dateOut) || today;
+  if (end < start) end = start;
+
+  let pastureKg = 0;
+  let pastureKnown = 0;
+  let storedKg = 0;
+  let storedKnown = true;
+  let auds = 0;
+  let audsKnown = true;
+  let allStoredOnly = true;
+  let dmiPartial = false;
+  let dmiWeightUnknown = false;
+  let dmiHayUnknown = false;
+  let dmiFeedCheckNeeded = false;
+  const areaByLoc = new Map();
+  for (const pw of wins) {
+    const loc = locOf(pw.locationId);
+    const span = pastWindowSpan(pw, event, { today, fallbackStart });
+    const wm = (loc && span)
+      ? (windowMetrics ? windowMetrics(pw, loc, span) : computePaddockWindowMetrics(pw, loc, event, span, ctx))
+      : null;
+    const raw = wm?.raw || {};
+    const ha = Number(loc?.areaHectares);
+    areaByLoc.set(pw.locationId, Number.isFinite(ha) && ha > 0 ? ha : null);
+    if (!wm) { dmiPartial = true; storedKnown = false; audsKnown = false; allStoredOnly = false; continue; }
+    if (!wm.storedFeedOnly) allStoredOnly = false;
+    if (wm.dmi != null) { pastureKg += wm.dmi; pastureKnown += 1; } else dmiPartial = true;
+    if (raw.storedFeedDmiKg != null) storedKg += Number(raw.storedFeedDmiKg) || 0;
+    else if (!wm.storedFeedOnly) storedKnown = false;
+    if (wm.auds != null) auds += wm.auds; else audsKnown = false;
+    if (raw.dmiPartial) dmiPartial = true;
+    if (raw.dmiWeightUnknown) dmiWeightUnknown = true;
+    if (!wm.storedFeedOnly && raw.dmiHayUnknown) dmiHayUnknown = true;
+    if (!wm.storedFeedOnly && raw.dmiFeedCheckNeeded) dmiFeedCheckNeeded = true;
+  }
+  const pasture = pastureKnown ? pastureKg : null;
+  const stored = storedKnown ? storedKg : null;
+  const totalKg = pasture != null && stored != null ? pasture + stored : null;
+  let pasturePct = null;
+  let feedPct = null;
+  if (totalKg != null && totalKg > 0) {
+    pasturePct = (pasture / totalKg) * 100;
+    feedPct = 100 - pasturePct;
+  }
+  if (allStoredOnly) { pasturePct = 0; feedPct = 100; }
+  const areas = [...areaByLoc.values()];
+  const hasArea = areas.length > 0 && areas.every(a => a != null);
+  const areaHa = hasArea ? areas.reduce((s, a) => s + a, 0) : null;
+  const eventAuds = audsKnown ? auds : null;
+  return {
+    paddockCount: wins.length,
+    span: { start, end },
+    days: daysBetweenInclusive(start, end),
+    pastureKg: pasture,
+    storedKg: stored,
+    totalKg,
+    pasturePct,
+    feedPct,
+    auds: eventAuds,
+    areaHa,
+    hasArea,
+    pastureKgPerHa: hasArea && pasture != null ? pasture / areaHa : null,
+    audsPerHa: hasArea && eventAuds != null ? eventAuds / areaHa : null,
+    storedFeedOnly: allStoredOnly,
+    dmiPartial,
+    dmiWeightUnknown,
+    dmiHayUnknown,
+    dmiFeedCheckNeeded,
+  };
+}
+
 function runWindowMetrics(pw, location, event, span, ctx) {
   if (!pw || !location || !event || !span) return null;
   return computeLocationMetrics(location, {

@@ -36,7 +36,7 @@ import { openAmendmentSheet } from '../../amendments/entry.js';
 import { getEventStartDate } from '../event-start.js';
 import {
   pastWindowSpan, headCountAtWindowEnd, computePaddockWindowMetrics, eventConnectors,
-  headRangeInWindow, formatHeadRange,
+  headRangeInWindow, formatHeadRange, computeEventTotalMetrics,
 } from './past-window.js';
 import {
   resolveCanvasRange, dateToPx, enumerateTicks, defaultSpanDays, parseTimelineDay,
@@ -1784,7 +1784,38 @@ function renderManagementRow(opts) {
       // OI-0253 unknown → null → "—").
       const winKey = `cal-win|${pw.id}|${loc.id}|${event.id}|${span.start}|${span.end}|${todayStr}`;
       const noMetrics = { auds: null, dmi: null, pasturePct: null, feedPct: null, storedFeedOnly: !!pw.noPasture };
-      const buildBlock = (wm, pending = false) => {
+      // #541 Sx2: event-total line on 2+ paddock-window events (not linked secondary
+      // rows), summed from the same cached per-window metrics (one F1 allocation).
+      const eventWins = allPaddockWindows.filter(w => w.eventId === event.id);
+      const eventTotalFor = (memo) => {
+        if (!metricCtx || eventWins.length < 2 || linkedPaddocks[loc.id]) return null;
+        return memo(`cal-evtot|${event.id}|${todayStr}`, () => {
+          const fallbackStart = getEventStartDate(event.id);
+          const et = computeEventTotalMetrics(event, {
+            eventWindows: eventWins,
+            locationsById: new Map((metricCtx.locations || []).map(l => [l.id, l])),
+            today: todayStr,
+            fallbackStart,
+            windowMetrics: (w, l, s) => memo(`cal-win|${w.id}|${l.id}|${event.id}|${s.start}|${s.end}|${todayStr}`,
+              () => computePaddockWindowMetrics(w, l, event, s, metricCtx)),
+          });
+          if (!et) return null;
+          const ehr = headRangeInWindow(et.span, {
+            eventGroupWindows: eventGws, groups: allGroups, memberships: allMemberships, animals: allAnimals,
+          });
+          return {
+            label: t('event.eventTotalNPaddocks', { n: et.paddockCount }),
+            pasturePct: et.pasturePct,
+            feedPct: et.feedPct,
+            dmi: et.pastureKg,
+            storedFeedOnly: et.storedFeedOnly,
+            estimate: !et.storedFeedOnly && et.dmiFeedCheckNeeded,
+            headCount: hc.headCount,
+            headLabel: ehr.unknown ? null : formatHeadRange(ehr),
+          };
+        });
+      };
+      const buildBlock = (wm, pending = false, memo = memoByStoreVersion) => {
         const storedFeedOnly = wm.storedFeedOnly;
         // #466 Hd1 (display only): head range over the block + per-group hover lines.
         // An unknown head keeps the existing count (headCountAtWindowEnd, still the calc input).
@@ -1823,6 +1854,7 @@ function renderManagementRow(opts) {
           paddockWindowId: pw.id,
           onClickBlock: () => openPastEventDetailSheet({ eventId: event.id, paddockWindowId: pw.id }),
           pending,
+          eventTotal: pending ? null : eventTotalFor(memo),
         });
       };
       if (!metricCtx) {
@@ -1838,7 +1870,7 @@ function renderManagementRow(opts) {
         lazyFill.add(placeholder, () => {
           const wm = memoAtStoreVersion(lazyVersion, winKey,
             () => computePaddockWindowMetrics(pw, loc, event, span, metricCtx));
-          fillPastBlock(placeholder, buildBlock(wm));
+          fillPastBlock(placeholder, buildBlock(wm, false, (k, f) => memoAtStoreVersion(lazyVersion, k, f)));
         });
         blockArea.appendChild(placeholder);
       }

@@ -529,6 +529,7 @@
     "dmiGrazing": "DMI & Grazing",
     "throughToday": "through today",
     "thisPaddockOnly": "This paddock only (1 of {n} paddocks)",
+    "eventTotalNPaddocks": "Event total · {n} paddocks",
     "detailTotalDmi": "Total DMI",
     "detailPastureDmi": "Pasture DMI",
     "detailPastureDmiPerArea": "Pasture DMI / area",

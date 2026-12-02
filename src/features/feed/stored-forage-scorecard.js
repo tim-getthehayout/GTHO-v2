@@ -18,6 +18,7 @@ import {
 } from '../../calcs/stored-forage-scorecard.js';
 import { winterHistoryFor } from '../events/rotation-calendar/winter-history-metrics.js';
 import { renderRunRatePanel } from './run-rate-panel.js';
+import { eventsWithStart } from './stored-feed-fill-preview.js';
 import { renderPaceBlock, formatDollars, dollarsSuffix } from './stored-forage-cost-block.js';
 
 /** 045 history rows for this farm (rows with no farm belong to every farm). */
@@ -33,7 +34,7 @@ function demandOptsOf(ctx) {
   return {
     groupWindows: ctx.groupWindows, memberships: ctx.memberships, animals: ctx.animals,
     animalClasses: ctx.animalClasses, animalWeightRecords: ctx.animalWeightRecords,
-    events: ctx.events, groups: ctx.groups,
+    events: eventsWithStart(ctx), groups: ctx.groups,
   };
 }
 

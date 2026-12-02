@@ -14,6 +14,7 @@ import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi, groupDayEx
 import { getEventStartDate } from '../events/event-start.js';
 import { DEFAULT_EXCRETION_RATES } from '../../calcs/excretion-defaults.js';
 import { getReportsTab, setReportsTab } from './report-tab-state.js';
+import { deriveBullExposureIntervals, damsDueWithin } from '../../calcs/bull-exposure.js';
 import { renderStoredFeedReportTab } from './stored-feed-report.js';
 
 /** Active tab state lives in report-tab-state.js (#377: the Feed card can pre-select a tab). */
@@ -507,10 +508,23 @@ function renderAnimalsTab() {
     wrap.appendChild(statCard(t('reports.breedingConfirmed'), String(confirmed), 'reports-breeding-confirmed'));
     wrap.appendChild(statCard(t('reports.breedingPending'), String(pending), 'reports-breeding-pending'));
 
-    const dueInNext30 = breedingRecords.filter(b => {
-      if (!b.expectedCalving) return false;
-      const daysUntil = (new Date(b.expectedCalving).getTime() - Date.now()) / 86400000;
-      return daysUntil >= 0 && daysUntil <= 30;
+    // #545: dams, not records, from the same due row as Animals (Cy + Eb in dueBandForFemale).
+    const reportAnimals = getAll('animals');
+    const dueInNext30 = damsDueWithin({
+      animals: reportAnimals,
+      animalClasses,
+      intervals: deriveBullExposureIntervals({
+        animals: reportAnimals,
+        animalClasses,
+        memberships: getAll('animalGroupMemberships'),
+        eventGroupWindows: getAll('eventGroupWindows'),
+        cattleOnly: false,
+      }),
+      breedingRecords,
+      calvingRecords: getAll('animalCalvingRecords'),
+      farmSettings: getAll('farmSettings')[0] || null,
+      asOfDate: getLocalTodayStr(),
+      days: 30,
     }).length;
     wrap.appendChild(statCard(t('reports.calvingDue30d'), String(dueInNext30), 'reports-calving-due'));
   }

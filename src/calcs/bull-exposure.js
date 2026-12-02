@@ -713,6 +713,41 @@ function pickExpectedCalving(breedingRecords, animalId, fertileFrom = null) {
   return best;
 }
 
+/**
+ * #545: active breeding females (not culled, `active !== false`, cattle/sheep/goat) whose Animals due row
+ * falls in [asOf, asOf + days]. One per dam. Uses `dueBandForFemale` unchanged (Cy and Eb applied there):
+ * a dam counts when her Eb-filtered `expectedCalving` is in the window, or, with no expected calving, when
+ * her shown band overlaps it (earliestDue <= asOf + days and latestDue null or >= asOf). Date-only math.
+ */
+export function damsDueWithin({
+  animals,
+  animalClasses,
+  intervals,
+  breedingRecords,
+  calvingRecords,
+  farmSettings,
+  asOfDate,
+  days = 30,
+} = {}) {
+  const asOf = toDateOnly(asOfDate) || getLocalTodayStr();
+  const end = addDaysToDateOnly(asOf, days);
+  const classById = new Map((animalClasses || []).map(c => [c.id, c]));
+  const ids = [];
+  for (const animal of animals || []) {
+    if (!animal || animal.sex !== 'female' || animal.active === false || animal.cullDate) continue;
+    const animalClass = classById.get(animal.classId);
+    if (!isBreedingSpecies(animalClass?.species)) continue;
+    const band = dueBandForFemale({
+      animal, animalClass, intervals, breedingRecords, calvingRecords, farmSettings, asOfDate: asOf,
+    });
+    const due = band.expectedCalving
+      ? band.expectedCalving >= asOf && band.expectedCalving <= end
+      : !!band.earliestDue && band.earliestDue <= end && (band.latestDue == null || band.latestDue >= asOf);
+    if (due) ids.push(animal.id);
+  }
+  return ids;
+}
+
 /** D4: confirmed bred with null confirmed_bred_date. */
 export function hasConfirmedBredDateMissing(animal) {
   return animal?.confirmedBred === true && (animal.confirmedBredDate == null || animal.confirmedBredDate === '');

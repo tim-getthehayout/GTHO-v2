@@ -15,26 +15,6 @@ import { listUnacked } from '../../data/unacked.js';
 export const ONBOARDING_HELD_KEY = '_onboarding_held_sync';
 
 const BOUND = Symbol('onboarding-held-release');
-const QUEUE_KEY = '_sync_queue';
-const DEAD_LETTER_KEY = '_dead_letter_queue';
-
-function readList(key) {
-  try {
-    const raw = localStorage.getItem(key);
-    const list = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
-  }
-}
-
-function rowId(entry) {
-  return entry?.id ?? entry?.record?.id ?? null;
-}
-
-function mentionsMember(entry, memberId) {
-  return entry?.table === 'operation_members' && rowId(entry) === memberId;
-}
 
 /** Persisted hold, or null. */
 export function readOnboardingHeld() {
@@ -70,19 +50,15 @@ export function clearOnboardingHeld() {
 }
 
 /**
- * True only when the owner member row has a server ack: it is no longer
- * queued, is not in the dead-letter queue, and its unacked mark has been
- * cleared. A dead-lettered create keeps its unacked mark, so a refused
- * member never looks like an ack.
+ * True only when the owner member row has a server ack: its unacked mark
+ * has been cleared. A dead-lettered or still-queued create keeps that
+ * mark, so a refused or unfinished member never looks like an ack.
  */
 export function isOwnerMemberServerAcked(memberId) {
   if (!memberId) return false;
   const hold = readOnboardingHeld();
   if (!hold || hold.memberId !== memberId || !hold.awaitingAck) return false;
-  if (readList(QUEUE_KEY).some(entry => mentionsMember(entry, memberId))) return false;
-  if (readList(DEAD_LETTER_KEY).some(entry => mentionsMember(entry, memberId))) return false;
-  if (listUnacked().some(mark => mark.table === 'operation_members' && mark.id === memberId)) return false;
-  return true;
+  return !listUnacked().some(mark => mark.table === 'operation_members' && mark.id === memberId);
 }
 
 /**

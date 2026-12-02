@@ -834,6 +834,7 @@
     "confirmedBredDateHint": "editable to back-date",
     "confirmedBredDateFuture": "Confirmed bred date can't be in the future.",
     "confirmedBredDateBeforeBirth": "Confirmed bred date can't be before the birth date.",
+    "confirmedBredDateNeedsBred": "A confirmed bred date needs Confirmed bred to be ticked.",
     "confirmedOn": "Confirmed on {date}",
     "expectedCalving": "Expected {date}",
     "dueBand": "Due {range}",

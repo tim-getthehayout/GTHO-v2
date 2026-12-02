@@ -21,7 +21,7 @@ let push;
 
 function seedAnimal(id, changes = {}) {
   return add('animals', AnimalEntity.create({
-    id, operationId: OP, sex: 'female', confirmedBred: true, ...changes,
+    id, operationId: OP, sex: 'female', confirmedBred: true, confirmedBredDate: '2026-04-20', ...changes,
   }), AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
 }
 
@@ -33,11 +33,14 @@ function seedRecord() {
 
 function expectCleared() {
   expect(getById('animals', DAM).confirmedBred).toBe(false);
+  // The reset must also clear the date (animals_confirmed_bred_date_check).
+  expect(getById('animals', DAM).confirmedBredDate).toBeNull();
   expect(loadFromStorage('animals').find(a => a.id === DAM).confirmedBred).toBe(false);
+  expect(loadFromStorage('animals').find(a => a.id === DAM).confirmedBredDate).toBeNull();
   // Manual compound Saves enqueue atomically; single-record helpers use the adapter.
   const writes = [...push.mock.calls, ...JSON.parse(localStorage.getItem('_sync_queue') || '[]').map(row => [row.table, row.record, row.operation])];
   expect(writes).toContainEqual(['animals', expect.objectContaining({
-    id: DAM, confirmed_bred: false, operation_id: OP,
+    id: DAM, confirmed_bred: false, confirmed_bred_date: null, operation_id: OP,
   }), 'update']);
 }
 

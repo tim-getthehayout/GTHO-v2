@@ -69,7 +69,7 @@ export async function syncCalvingRecordForAnimal({ before, after, operationId, c
     add('animalCalvingRecords', record, CalvingEntity.validate,
       CalvingEntity.toSupabaseShape, 'animal_calving_records');
     // Recording a birth clears the dam's stored breeding confirmation.
-    update('animals', afterDamId, { confirmedBred: false },
+    update('animals', afterDamId, { confirmedBred: false, confirmedBredDate: null },
       AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
     return { action: 'create', calvingRecordId: record.id, aborted: false };
   }
@@ -100,7 +100,7 @@ export async function syncCalvingRecordForAnimal({ before, after, operationId, c
       add('animalCalvingRecords', record, CalvingEntity.validate,
         CalvingEntity.toSupabaseShape, 'animal_calving_records');
       // Recording a birth clears the dam's stored breeding confirmation.
-      update('animals', afterDamId, { confirmedBred: false },
+      update('animals', afterDamId, { confirmedBred: false, confirmedBredDate: null },
         AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
       return { action: 'create', calvingRecordId: record.id, aborted: false };
     }
@@ -159,7 +159,7 @@ export async function syncCalvingRecordForAnimal({ before, after, operationId, c
       add('animalCalvingRecords', record, CalvingEntity.validate,
         CalvingEntity.toSupabaseShape, 'animal_calving_records');
       // Recording a birth clears the dam's stored breeding confirmation.
-      update('animals', afterDamId, { confirmedBred: false },
+      update('animals', afterDamId, { confirmedBred: false, confirmedBredDate: null },
         AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
       return { action: 'create', calvingRecordId: record.id, aborted: false };
     }

@@ -66,7 +66,7 @@ describe('#516 migration 055 is written and held (ceiling stays 52)', () => {
   });
 
   it('055 is a file only: one column, NOT NULL DEFAULT herd, CHECK herd|edited, stamped 55, marked not applied', () => {
-    const files = readdirSync(resolve(root, 'supabase/migrations')).filter(f => /^05[3-9]_/.test(f));
+    const files = readdirSync(resolve(root, 'supabase/migrations')).filter(f => /^05[3-5]_/.test(f));
     expect(files).toEqual(['055_stored_feed_plan_amount_source.sql']);
     const sql = readFileSync(resolve(root, 'supabase/migrations/055_stored_feed_plan_amount_source.sql'), 'utf8');
     expect(sql).toMatch(/^-- WRITTEN ONLY \/ NOT APPLIED/);

@@ -10,10 +10,43 @@ import { create as createOpMember, toSupabaseShape as memberToSb } from '../../s
 
 const { PGlite } = await import(process.env.PGLITE_MODULE || '@electric-sql/pglite');
 const migration = readFileSync(new URL('../../supabase/migrations/056_operation_members_owner_admin_rls.sql', import.meta.url), 'utf8');
-const brief = readFileSync(new URL('../../session_briefs/MEMBER_RLS_056_2026-12-01.md', import.meta.url), 'utf8');
-// §4 rollback SQL is read from the brief so the test restores exactly what the apply card will carry.
-const rollback = /Rollback SQL[\s\S]*?```sql\n([\s\S]*?)```/.exec(brief)?.[1];
-assert.ok(rollback && rollback.includes('DROP TRIGGER'), 'rollback SQL block not found in the brief');
+// MEMBER_RLS_BRIEF overrides the brief path (used only to prove the guard below fails loudly).
+const briefPath = process.env.MEMBER_RLS_BRIEF || new URL('../../session_briefs/MEMBER_RLS_056_2026-12-01.md', import.meta.url);
+const brief = readFileSync(briefPath, 'utf8');
+// The brief's "Rollback SQL" section (section 4) is the SQL the apply card will carry, so the test restores
+// exactly that. If the heading or its ```sql block is missing or changed, fail loudly: never pass silently.
+function extractRollbackSql(text) {
+  const lines = text.split('\n');
+  const heading = lines.findIndex((line) => /^#{1,6}\s.*Rollback SQL/.test(line));
+  if (heading === -1) throw new Error('member-rls harness: no heading containing "Rollback SQL" in session_briefs/MEMBER_RLS_056_2026-12-01.md. The rollback test reads that section; restore the heading or update this harness.');
+  let open = -1;
+  for (let i = heading + 1; i < lines.length; i++) {
+    if (/^#{1,6}\s/.test(lines[i])) break; // next heading: the block must sit under this one
+    if (lines[i].startsWith('```sql')) { open = i; break; }
+  }
+  if (open === -1) throw new Error('member-rls harness: the "Rollback SQL" heading has no ```sql block under it in the brief.');
+  const close = lines.findIndex((line, i) => i > open && line.startsWith('```'));
+  if (close === -1) throw new Error('member-rls harness: the "Rollback SQL" ```sql block in the brief is not closed.');
+  const sql = lines.slice(open + 1, close).join('\n') + '\n';
+  for (const marker of ['DROP TRIGGER IF EXISTS operation_members_update_guard', 'CREATE POLICY operation_members_select', 'CREATE POLICY operation_members_delete', 'COMMIT;']) {
+    if (!sql.includes(marker)) throw new Error(`member-rls harness: the rollback SQL block in the brief does not contain "${marker}"; it is not the section 4 rollback.`);
+  }
+  return sql;
+}
+let rollback;
+try {
+  rollback = extractRollbackSql(brief);
+  // Guard self-check: each broken brief must be refused, so the lookup can never pass silently.
+  const noHeading = brief.replace(/^(#{1,6}\s.*)Rollback SQL/m, '$1Undo');
+  const noBlock = brief.replace(/^(#{1,6}\s.*Rollback SQL[^\n]*\n)/m, '$1\n## Next\n');
+  const wrongBlock = brief.replace(/(Rollback SQL[\s\S]*?```sql\n)[\s\S]*?```/, '$1SELECT 1;\n```');
+  for (const [name, text] of [['no heading', noHeading], ['no block under the heading', noBlock], ['wrong block', wrongBlock]]) {
+    assert.throws(() => extractRollbackSql(text), /member-rls harness/, `rollback guard must reject: ${name}`);
+  }
+} catch (error) {
+  console.error(`FAIL ${error.message}`);
+  process.exit(1);
+}
 
 const uuid = (kind, n) => `${kind}0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const OP = (n) => uuid('0', n); // operations

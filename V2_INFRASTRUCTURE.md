@@ -378,7 +378,7 @@ The living workflow is `.github/workflows/deploy.yml` ("Deploy to GitHub Pages")
 2. `npm ci`
 3. `npm run lint` — ESLint
 4. `npm run test:unit` — Vitest
-5. Disposable unit RLS and integrity SQL tests, using `@electric-sql/pglite@0.5.15` installed under `$RUNNER_TEMP` (`tests/sql/run-unit-references.mjs` and `tests/sql/run-historical-feed-basis.mjs`).
+5. Disposable unit RLS and integrity SQL tests, using `@electric-sql/pglite@0.5.15` installed under `$RUNNER_TEMP` (`tests/sql/run-unit-references.mjs`, `tests/sql/run-historical-feed-basis.mjs` and `tests/sql/run-member-rls.mjs`, the #536 `operation_members` RLS matrix; it reads the §4 rollback SQL from `session_briefs/MEMBER_RLS_056_2026-12-01.md` and exits non-zero if that section is missing).
 6. `npm run build` — Vite production build, with `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_GTHO_ASSISTANT` from repo secrets/vars.
 7. `configure-pages`, then `upload-pages-artifact` of `dist`.
 8. **Deploy to GitHub Pages, with one retry (`5a600d6`).** `actions/deploy-pages@v4` lists this run's artifacts by API about 0.3 s after the upload finalizes; sometimes the list is not caught up yet and the step fails with `No artifacts named "github-pages" were found`. The first deploy step is `continue-on-error`. On failure, the workflow waits 30 seconds and runs `deploy-pages` once more. The environment URL is `steps.deployment.outputs.page_url` or, after a retry, `steps.deployment_retry.outputs.page_url`.

@@ -1,5 +1,5 @@
 /**
- * #377 slice 3 (Le1 + Os1 + Bf1) at the REAL ceiling 55 (after the verified apply of 055 and the
+ * #377 slice 3 (Le1 + Os1 + Bf1) at the REAL ceiling 56 (after the verified apply of 055 and the
  * release PR): lock and re-lock, the read-only plan, starting on-hand with "Count your hay",
  * the Recast lock rule, the variance on the card and in Reports, the batch budget flag and the
  * CP-55/CP-56 round trip. The held state (mocked ceiling 52) is in plan-lock-377s3-held.test.js.
@@ -79,10 +79,10 @@ beforeEach(() => {
 });
 afterEach(() => { setSyncAdapter(null); vi.restoreAllMocks(); });
 
-describe('released 55: the wire and the flags', () => {
-  it('runs at the real ceiling 55 with the lock table and the batch flag released', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(55);
-    expect(CURRENT_SCHEMA_VERSION).toBe(55);
+describe('released 56: the wire and the flags', () => {
+  it('runs at the real ceiling 56 with the lock table and the batch flag released', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(56);
+    expect(CURRENT_SCHEMA_VERSION).toBe(56);
     expect(isPlanLockReleased()).toBe(true);
     expect(isBatchBudgetFlagReleased()).toBe(true);
     expect(isTableReleased('stored_feed_plan_locks', RELEASED_SCHEMA_VERSION)).toBe(true);
@@ -623,7 +623,7 @@ describe('Bf1: the batch form and the Feed list', () => {
   });
 });
 
-describe('CP-55 export → CP-56 restore round trip at 55', () => {
+describe('CP-55 export → CP-56 restore round trip at 56', () => {
   const PLAN_ID = '00000000-0000-4000-8000-00000377a001';
   const L1 = '00000000-0000-4000-8000-00000377a101';
   const L2 = '00000000-0000-4000-8000-00000377a102';
@@ -640,12 +640,12 @@ describe('CP-55 export → CP-56 restore round trip at 55', () => {
     const l1 = lockWire(L1, { supersededAt: '2027-01-20T00:00:00.000Z' });
     const l2 = lockWire(L2, { note: 'second', openingOnHandKgDm: 30000 });
     const batch = Batch.toSupabaseShape(Batch.create({ id: '00000000-0000-4000-8000-00000377b001', operationId: OP, name: 'Side', quantity: 5, includeInBudget: false }));
-    db.rows.operations = [{ id: OP, name: 'Farm', schema_version: 55 }];
+    db.rows.operations = [{ id: OP, name: 'Farm', schema_version: 56 }];
     db.rows.stored_feed_plans = [plan];
     db.rows.stored_feed_plan_locks = [l1, l2, { ...l2, id: 'other-op', operation_id: 'someone-else' }];
     db.rows.batches = [batch];
     const backup = JSON.parse((await exportOperationBackup(OP)).json);
-    expect(backup.schema_version).toBe(55);
+    expect(backup.schema_version).toBe(56);
     expect(backup.tables.stored_feed_plan_locks).toEqual([l1, l2]);
     expect(backup.tables.stored_feed_plan_locks[0].plan_snapshot).toEqual(snapshot);
     expect(backup.tables.batches[0].include_in_budget).toBe(false);
@@ -667,16 +667,16 @@ describe('CP-55 export → CP-56 restore round trip at 55', () => {
     expect(proven.batches).toMatch(/include_in_budget/);
   });
 
-  it('a 52 backup restores through 52 → 55: no locks, every batch included', () => {
+  it('a 52 backup restores through 52 → 56: no locks, every batch included', () => {
     const backup = {
       format: 'gtho-v2-backup', format_version: 1, schema_version: 52, operation_id: OP,
       tables: { operations: [{ id: OP, schema_version: 52 }], batches: [{ id: 'b1', name: 'Old' }], stored_feed_plan_rows: [{ id: 'r' }] },
     };
     expect(validateBackup(backup).valid).toBe(true);
-    expect(migrateBackupForward(backup)).toMatchObject({ migrated: true, from: 52, to: 55 });
+    expect(migrateBackupForward(backup)).toMatchObject({ migrated: true, from: 52, to: 56 });
     expect(backup.tables.stored_feed_plan_locks).toEqual([]);
     expect(backup.tables.batches[0].include_in_budget).toBe(true);
     expect(backup.tables.stored_feed_plan_rows[0].amount_source).toBe('herd');
-    expect(backup.tables.operations[0].schema_version).toBe(55);
+    expect(backup.tables.operations[0].schema_version).toBe(56);
   });
 });

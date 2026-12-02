@@ -389,7 +389,7 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 55;
     return b;
   },
-  // 055 → 056 (#536, held): operation_members policies, helpers and a trigger only.
+  // 055 → 056 (#536, released): operation_members policies, helpers and a trigger only.
   // No column or table change, and operation_members is not in backups. Stamp only.
   55: (b) => {
     b.schema_version = 56;

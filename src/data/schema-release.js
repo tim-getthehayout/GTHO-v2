@@ -5,11 +5,12 @@
  * return-to-cycle days), schema 49 (farm_settings season default
  * month-days, #402), schema 50 (farm_settings
  * include_archived_locations_in_metrics, OI-0251), schema 51 (#449 dairy
- * milk), schema 52 (#436 / OI-0281 stored feed plan) and schema 55 (#516
- * amount_source; #377 slice 3 plan locks and batches.include_in_budget) are
- * released after verified apply.
+ * milk), schema 52 (#436 / OI-0281 stored feed plan), schema 55 (#516
+ * amount_source; #377 slice 3 plan locks and batches.include_in_budget) and
+ * schema 56 (#536 operation_members owner/admin RLS) are released after
+ * verified apply.
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 55;
+export const RELEASED_SCHEMA_VERSION = 56;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -31,15 +32,20 @@ export const STORED_FEED_PLAN_SCHEMA_VERSION = 52;
 export const STORED_FEED_AMOUNT_SOURCE_SCHEMA_VERSION = 55;
 export const STORED_FEED_LOCK_SCHEMA_VERSION = 55;
 // #536 member permissions (056): operation_members owner/admin RLS, helper
-// functions and the update-guard trigger. Policy and trigger only, so there is
-// no STAGED_COLUMNS / STAGED_TABLES entry and nothing in the client is gated on
-// 56. Held (file only, not applied) until a verified backup plus Tim's separate
-// yes; a separate release PR then raises the ceiling to 56 and clears this set.
-export const HELD_SCHEMA_VERSIONS = [56];
+// functions and the update-guard trigger. Policy and trigger only: no column or
+// table, so STAGED_TABLES has no entry, STAGED_COLUMNS[56] is an empty proof (the
+// restore column check needs an entry for the ceiling) and nothing in the client
+// is gated on 56. Released after the verified apply of 056 on v2 prod (2026-12-02 5:07 AM ET,
+// ledger 20261202100736 operation_members_owner_admin_rls; Tim card t1843s7330).
+// This release PR raises the ceiling to 56 and clears the held set.
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 056 (#536): policy and trigger only, so no columns to prove. Kept so a ceiling of 56
+  // passes serverHasStagedColumns; the earlier steps are still proven on restore.
+  56: {},
   55: {
     stored_feed_plan_rows: ['amount_source'],
     // #377 slice 3: the lock table (also in STAGED_TABLES) and the batch budget flag.

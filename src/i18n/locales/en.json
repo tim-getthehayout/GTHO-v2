@@ -701,6 +701,11 @@
     "classEmpty": "No animal classes yet.",
     "classSaved": "Class saved",
     "classDeleted": "Class deleted",
+    "classShowAllSpecies": "Show classes for all species",
+    "classOtherSpeciesLabel": "{name} — other species",
+    "classArchivedLabel": "{name} — archived",
+    "classSpeciesMismatch": "This class is for a different species than the dam. Pick a class for the dam's species.",
+    "classSpeciesMismatchLegacy": "This animal's class is for a different species than its dam.",
     "confirmDeleteClass": "Delete this class? This cannot be undone.",
     "species": {
       "beef_cattle": "Beef Cattle",

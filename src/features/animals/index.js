@@ -24,6 +24,7 @@ import { openHeatSheet, renderHeatSheetMarkup } from '../health/heat.js';
 import { openCalvingSheet, renderCalvingSheetMarkup } from '../health/calving.js';
 import { openCullSheet, buildCulledBanner, openCullFromGroupCard, livingCompositesInGroup } from './cull-sheet.js';
 import { syncCalvingRecordForAnimal } from './calving-sync.js';
+import { attachClassSpeciesFilter } from './class-species-filter.js';
 import { maybeShowEmptyGroupPrompt, groupEventHistoryCount } from './empty-group-prompt.js';
 import { showToast } from '../../ui/toast.js';
 import { animalHeadCount, latestWeightForAnimal } from '../../calcs/window-helpers.js';
@@ -2183,9 +2184,11 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
     el('option', { value: '' }, ['— none —']),
     ...classes.map(c => el('option', { value: c.id, selected: existingAnimal?.classId === c.id }, [c.name])),
   ]);
+  // #540 Sc1 (R10): the class list is filtered by species once the dam is chosen (attached below).
+  const classFilterSlot = el('div', { 'data-testid': 'edit-animal-class-filter' });
   panel.appendChild(el('div', { className: 'two' }, [
     el('div', { className: 'field' }, [el('label', {}, ['Sex']), inputs.sex]),
-    el('div', { className: 'field' }, [el('label', {}, ['Class']), inputs.classId]),
+    el('div', { className: 'field' }, [el('label', {}, ['Class']), inputs.classId, classFilterSlot]),
   ]));
 
   inputs.compositeName = el('input', {
@@ -2369,6 +2372,10 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
   };
   inputs.damId.addEventListener('change', updateBirthDateHint);
   updateBirthDateHint();
+  inputs.classFilter = attachClassSpeciesFilter({
+    select: inputs.classId, slot: classFilterSlot, classes, animals: allAnimals, existingAnimal,
+    damSelect: inputs.damId, isComposite: () => (existingAnimal ? existingAnimal.isBulk === true : kind.value === 'composite'),
+  });
   const damRow = el('div', {
     'data-testid': 'animal-dam-row',
     style: { display: 'flex', gap: '12px', alignItems: 'flex-start' },
@@ -2970,6 +2977,12 @@ function openAddAiBullSubDialog(operationId, onSelected) {
 
 async function saveAnimal(existingAnimal, sexState, inputs, operationId, farmId, previousGroupId, statusEl) {
   clear(statusEl);
+  // #540 Sc1: a dam/class species mismatch introduced in this session blocks Save.
+  const speciesCheck = inputs.classFilter?.check();
+  if (speciesCheck?.error) {
+    statusEl.appendChild(el('span', { 'data-testid': 'edit-animal-class-species-error' }, [speciesCheck.error]));
+    return;
+  }
   const isComposite = existingAnimal ? existingAnimal.isBulk === true : inputs.kind?.value === 'composite';
   let bulkHeadCount = null;
   if (isComposite) {

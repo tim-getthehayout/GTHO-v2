@@ -670,8 +670,7 @@
       "legendFed": "Bale-grazed in this window",
       "legendNone": "None in this window",
       "caption": "Where bales were fed (100% stored feed windows)",
-      "popupNpk": "NPK deposited (elemental): N {n} / P {p} / K {k} {unit}",
-      "popupNpkPartial": " (partial)"
+      "popupNpk": "NPK deposited (elemental): N {n} / P {p} / K {k} {unit}"
     }
   },
   "onboarding": {

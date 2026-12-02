@@ -958,9 +958,7 @@ function renderBaleNpkBlock(card, event, unitSys, npk2) {
     const children = [dayLine, el('div', {}, [npkLine])];
     if (hasArea) {
       const per = npkTriplet(npk, unitSys, { perArea: true });
-      const areaUnit = per.unit.includes('/') ? per.unit.split('/')[1] : per.unit;
-      const massUnit = per.unit.includes('/') ? per.unit.split('/')[0] : per.unit;
-      children.push(el('div', {}, [t('event.baleNpk.perArea', { ...per, unit: massUnit, area: areaUnit })]));
+      children.push(el('div', {}, [t('event.baleNpk.perArea', { ...per, unit: per.unit })]));
     }
     return el('div', {
       style: { fontSize: '13px', padding: '4px 0 4px 8px' },

@@ -2727,6 +2727,15 @@ body:has(.auth-overlay) .pwa-update-banner {
   color: var(--text2);
 }
 
+/* #533 Part D: List bale-grazing NPK summary, under the period totals strip. */
+.loc-mgmt__bale-summary {
+  padding: var(--space-2) var(--space-3);
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text2);
+  border-bottom: 1px solid var(--border);
+}
+
 .loc-mgmt__head {
   display: flex;
   flex-shrink: 0;

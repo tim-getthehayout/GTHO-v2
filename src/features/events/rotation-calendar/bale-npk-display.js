@@ -69,7 +69,8 @@ export function baleSummaryText(rows, unitSystem) {
   const days = rows.reduce((sum, r) => sum + (Number(r.baleDays) || 0), 0);
   const paddocks = t(count === 1 ? 'locations.paddocksOne' : 'locations.paddocks');
   const known = rows.filter(r => !npkIsNull(r.baleNpk || r));
-  const anyPartial = rows.some(r => (r.baleNpk || r).npkPartial);
+  const anyPartial = rows.some(r => (r.baleNpk || r).npkPartial)
+    || (known.length > 0 && rows.some(r => npkIsNull(r.baleNpk || r)));
   const base = { count, paddocks, days };
   if (!known.length) return t('locations.baleSummaryNoNpk', base);
   const nKg = known.reduce((sum, r) => sum + Number((r.baleNpk || r).nKg || 0), 0);

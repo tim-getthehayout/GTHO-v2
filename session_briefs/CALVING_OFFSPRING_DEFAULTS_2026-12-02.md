@@ -46,7 +46,7 @@ Two operations, both schema 56, **20 classes total, 20 linked to a species, 0 wi
 | Down East Dairy (`b95da782`) | none | Dairy bull, **Dairy calf**, Dairy cow, Dairy heifer, Dairy steer | Ewe, **Lamb**, Ram | Buck, Doe |
 
 - Newborn-role classes: **4** (`Calf`, `Lamb`, `Dairy calf`, `Lamb`). **There is no Kid class and no goat wether in either operation.** Prod has 2 Does per operation and 0 Bucks. So a goat calving would have an empty picker with the species filter on.
-- The Dairy operation shows the same head counts as Beef and Lamb (dairy has no goats' kid class either); treat it as test or clone data for planning.
+- The Dairy operation shows the same head counts as Beef and Lamb for sheep, goat and cattle classes, so it looks like a clone or test copy. Both operations were read; the census above counts them separately.
 - Calves in prod with a dam: Calf class 13 (6 female, 7 male in Beef op), Heifer 12 (female), Steer 11 (male); Dairy: Dairy calf 11 (5 F, 6 M), Dairy heifer 12, Dairy steer 11. So **one "Calf" class is used for both sexes**; Heifer and Steer are what calves are re-classed to after weaning. Evidence for rule Cl0.
 - Latest calving (Dec 1 2026, dam Y75, calf 2613, male): class **Calf**, group **Cow-Calf Herd** (same as the dam). Tim picked exactly what the defaults would have chosen.
 - Memberships: 0 animals with more than one open membership; 0 open memberships in an archived group (12 groups archived); 0 active females without an open membership.
@@ -61,9 +61,9 @@ Two operations, both schema 56, **20 classes total, 20 linked to a species, 0 wi
 | State | Stored or derived | Today | Proposed |
 |---|---|---|---|
 | `confirmed_bred`, `confirmed_bred_date` | stored on `animals` | tick cleared, date left (bug) | both cleared (the separate fix). Same rule for **every** path that creates a calving record for the dam: the sheet, assistant, and calf-to-dam link in Edit Animal (UX §14.7 step 6) |
-| Bull exposure intervals (OI-0243) | **derived** at read time from group/event overlap, not stored (`calcs/bull-exposure.js:281`) | nothing to clear. But Pregnancy Check membership uses the whole exposure union start (`:553-570`) with only a "days since calving" gate | see **Ex** below |
-| Preg-check due / due band | **derived** (`dueBandForFemale`, `:600-660`) | earliest due already starts at last calving + return-to-cycle days (`:628-636`) | nothing to clear |
-| `animal_breeding_records.expected_calving`, `confirmed_date` | stored, history rows | `pickExpectedCalving` takes the latest `expected_calving` regardless of calving (`:665-675`), so a pre-calving expected date can show after the calf is born | see **Eb** below. Records themselves are never deleted or edited by a calving |
+| Bull exposure intervals (OI-0243) | **derived** at read time from group/event overlap, not stored (`calcs/bull-exposure.js:292` (`deriveBullExposureIntervals`)) | nothing to clear. But Pregnancy Check membership uses the whole exposure union start (`isPregnancyCheckMember`, `:549-575`) with only a "days since calving" gate | see **Ex** below |
+| Preg-check due / due band | **derived** (`dueBandForFemale`, `:593-655`) | earliest due already starts at last calving + return-to-cycle days (`:620-622`) | nothing to clear |
+| `animal_breeding_records.expected_calving`, `confirmed_date` | stored, history rows | `pickExpectedCalving` takes the latest `expected_calving` regardless of calving (`:658-669`), so a pre-calving expected date can show after the calf is born | see **Eb** below. Records themselves are never deleted or edited by a calving |
 | Calving history | `animal_calving_records` (kept) | kept | kept |
 
 **Past confirmed date in history:** the single `confirmed_bred_date` column holds no history. After Q2 the old date is gone from the dam. The calving record and breeding records remain as history. Decision **Hs** below.
@@ -103,9 +103,9 @@ Two operations, both schema 56, **20 classes total, 20 linked to a species, 0 wi
 
 **R10 Scope of the filter (Sc0).** Filter applies to the **calving sheet only** (this includes the assistant, which drives the same sheet). Edit Animal's Class select, bulk/composite add, Settings class form and the animal filters stay unchanged. Reason: only the calving sheet knows the species up front; Edit Animal would need a "dam first" rule and animals can be bought or have no dam. Recorded as a follow-up, not built.
 
-**R11 Twins (Tw2 in this PR).** Keep one calf per save. The defaults make the second calf two taps (Record calving again, same class and group already set). The sheet reopens with the date defaulted to today. Not built here: A27 heifer-to-cow prompt shows once per dam and is skipped when the dam is no longer a heifer (existing check `cls.role === 'heifer'` uses the class loaded at open, so a second open after reassign already sees `cow`). Bred clear is idempotent.
+**R11 Twins (Tw2 in this PR).** Keep one calf per save. The defaults make the second calf two taps (Record calving again, same class and group already set). The sheet reopens with the date defaulted to today. Bred clear is idempotent. The existing A27 heifer-to-cow prompt (`calving.js:216-221`) is unchanged: it follows the dam's class, so it stops once she is a cow and can repeat on a second calf only if the user declined it.
 
-**R12 Exposure/breeding follow-through (only if Tim picks Ex1 / Eb1).** Ex1: for Pregnancy Check membership (`isPregnancyCheckMember`, `bull-exposure.js:553`) exposure only counts from last calving date + the species return-to-cycle days (same `fertileFrom` already used by the due band at `:630-636`); an exposure that ended before that does not qualify. Eb1: `pickExpectedCalving` ignores `expected_calving` on or before the dam's latest calving date. Both are derived-calc changes, no data writes, no migration. They are separate from the add-ons PR in file terms (`src/calcs/bull-exposure.js` only) and can land with them or as a second small PR.
+**R12 Exposure/breeding follow-through (only if Tim picks Ex1 / Eb1).** Ex1: for Pregnancy Check membership (`isPregnancyCheckMember`, `bull-exposure.js:549`) exposure only counts from last calving date + the species return-to-cycle days (same `fertileFrom` already used by the due band at `:620-622`); an exposure that ended before that does not qualify. Eb1: `pickExpectedCalving` ignores `expected_calving` on or before the dam's latest calving date. Both are derived-calc changes, no data writes, no migration. They are separate from the add-ons PR in file terms (`src/calcs/bull-exposure.js` only) and can land with them or as a second small PR.
 
 ## 4. Edge cases
 
@@ -118,7 +118,7 @@ Two operations, both schema 56, **20 classes total, 20 linked to a species, 0 wi
 | Dam has no group / several / archived group | R5 |
 | Stillborn, no tag | no calf record, class and group ignored (unchanged) |
 | Stillborn with tag | calf created inactive; group not written; class kept (unchanged) |
-| Backdated calving | group default is the dam's group **today**. Membership `dateJoined` stays the calving date and the window split uses today (OI-0137 comment, `calving.js:181-186`). Unchanged |
+| Backdated calving | group default is the dam's group **today**. Membership `dateJoined` stays the calving date and the window split uses today (OI-0137 comment, `calving.js:183-187`). Unchanged |
 | Calf-to-dam link in Edit Animal (`calving-sync.js` A1/A2/A4) | not affected by class/group defaults. Bred clear applies (the separate fix) |
 | Assistant sets an off-species class | R9: error, no save |
 | Dairy dam | dried-off field stays (`calving.js:46`) |
@@ -159,7 +159,7 @@ Add-ons PR:
 - **S13.** Changing class or group by hand is honoured and saved; the filter never blocks a valid in-list choice.
 - **S14.** Assistant review: voice sets `calfClassId` to a Lamb class on a cow: save rejected with the invalid-reference error and no rows written. Voice sets a valid in-list class and group: both saved. No spoken class: defaults saved.
 - **S15.** Species filter applies in the calving sheet only: Edit Animal class select still lists every class (regression pin).
-- **S16.** Twins: record two calvings back to back for one dam: second sheet opens with the same defaults, two calving records, two calves, dam bred state cleared both times, A27 prompt not shown twice.
+- **S16.** Twins: record two calvings back to back for one dam: second sheet opens with the same defaults, two calving records, two calves, dam bred state cleared both times.
 - **S17.** (Only if Ex1) Pregnancy Check: a cow whose exposure ended before her last calving does not appear 45 days later; a cow exposed after calving plus return-to-cycle does. (Only if Eb1) an `expected_calving` on or before the last calving does not show in the due band.
 - **S18.** Pure helper unit tests: role map for all five species, empty list, ordering, no-class dam, group resolver for 0/1/many/archived.
 - **S19.** i18n: the empty-picker hint and several-groups hint exist in `en.json`; no hard-coded English in `calving.js`.

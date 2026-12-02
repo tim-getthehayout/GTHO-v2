@@ -269,8 +269,15 @@ describe('#445 scheduling: visible first, idle for the rest, short slices', () =
   it('if the observer never reports, idle filling still starts and completes', () => {
     installBrowserApis();
     const c = mount();
+    expect(idleQueue).toHaveLength(0);
     vi.advanceTimersByTime(600);
-    flushIdle();
+    // After 500 ms with no observer report, start() flags the fill as reported
+    // and schedule() queues an idle callback. Each slice is capped at SLICE_MS
+    // (16) of real performance.now(), so one flushIdle can leave blocks pending
+    // when a fill takes more than 16 ms (the Pages flake: pending 3 or 1, not 0).
+    // Drain every slice the scheduler queues; do not extend a wall-clock timeout.
+    expect(idleQueue.length).toBeGreaterThan(0);
+    for (let i = 0; i < 20 && (pending(c).length || idleQueue.length); i++) flushIdle();
     expect(pending(c)).toHaveLength(0);
     expect(body(c).getAttribute('data-fill-complete')).toBe('1');
   });

@@ -107,7 +107,8 @@ async function mount() {
   return c;
 }
 const click = (c, testid) => c.querySelector(`[data-testid="${testid}"]`).click();
-const text = (popup) => (typeof popup === 'string' ? popup : popup.textContent);
+const resolve = (popup) => (typeof popup === 'function' ? popup() : popup);
+const text = (popup) => { const v = resolve(popup); return typeof v === 'string' ? v : (v?.textContent || ''); };
 const byName = (name) => drawn.find(l => text(l.popup).includes(name));
 
 beforeEach(() => {

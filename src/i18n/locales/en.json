@@ -510,6 +510,14 @@
     "noFeedChecks": "No feed checks recorded.",
     "feedCheck": "Feed check",
     "dmiNpk": "DMI / NPK Breakdown",
+    "baleNpk": {
+      "heading": "Bale grazing",
+      "row": "{name}: {days} bale days",
+      "rowOne": "{name}: 1 bale day",
+      "npk": "NPK (elemental): N {n} / P {p} / K {k} {unit}",
+      "perArea": "N {n} / P {p} / K {k} {unit}",
+      "total": "All bale-grazing paddocks"
+    },
     "notesPlaceholder": "Add notes about this event...",
     "submoveHistory": "Sub-move History",
     "noSubmoves": "No sub-moves recorded.",
@@ -598,6 +606,16 @@
     "forageTypeSaved": "Forage type saved",
     "forageTypeDeleted": "Forage type deleted"
   },
+  "locations": {
+    "partial": " (partial)",
+    "paddocks": "paddocks",
+    "paddocksOne": "paddock",
+    "baleDays": {
+      "npkHover": "NPK deposited on those days (elemental): N {n} / P {p} / K {k} {unit}"
+    },
+    "baleSummary": "Bale-grazed in this window: {count} {paddocks} · {days} bale days · NPK (elemental) N {n} / P {p} / K {k} {unit}",
+    "baleSummaryNoNpk": "Bale-grazed in this window: {count} {paddocks} · {days} bale days · NPK —"
+  },
   "map": {
     "title": "Farm map",
     "import": "Import boundaries",
@@ -651,7 +669,9 @@
       "feedCheckNeeded": "Feed check needed",
       "legendFed": "Bale-grazed in this window",
       "legendNone": "None in this window",
-      "caption": "Where bales were fed (100% stored feed windows)"
+      "caption": "Where bales were fed (100% stored feed windows)",
+      "popupNpk": "NPK deposited (elemental): N {n} / P {p} / K {k} {unit}",
+      "popupNpkPartial": " (partial)"
     }
   },
   "onboarding": {

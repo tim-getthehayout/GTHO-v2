@@ -19,7 +19,7 @@ import { addPaddockLabel, addRankBadge } from './labels.js';
 import { getMapLayer, setMapLayer, currentMapRange, setCustomMapRange, resetMapRange } from './heat-state.js';
 import { computeHeatForMap, layerStyle, heatPopupLines } from './heat-layer.js';
 import { createHeatControls } from './heat-controls.js';
-import { computeBaleFedForMap, baleFedStyle, baleFedPopupLines } from './bale-fed-layer.js';
+import { computeBaleFedForMap, baleFedStyle, baleFedPopupLines, computeBaleNpkForMapPopup } from './bale-fed-layer.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { leaveMapView } from './map-view.js';
 import * as TodoEntity from '../../entities/todo.js';
@@ -112,7 +112,14 @@ export async function renderFarmMapScreen(container) {
       const popup = heat && !(baleFed && !row?.eligible)
         ? paddockHeatPopup(loc, baleFed ? baleFedPopupLines(row, unitSystem) : heatPopupLines(activeLayer, row, unitSystem))
         : paddockPopup(loc);
-      layer.bindPopup(popup);
+      // MAP-3 is computed when the popup opens, not for every paddock on every paint.
+      if (baleFed && row?.eligible && !(heat?.emptyRange) && row.baleDays > 0) {
+        layer.bindPopup(() => paddockHeatPopup(loc, baleFedPopupLines(
+          row, unitSystem, computeBaleNpkForMapPopup(loc, range),
+        )));
+      } else {
+        layer.bindPopup(popup);
+      }
       layer.addTo(locLayers);
       if (heat && activeLayer === 'bale' && !heat.emptyRange && row?.rank) {
         const badge = addRankBadge(L, map, loc, row.rank, row.rankColor,

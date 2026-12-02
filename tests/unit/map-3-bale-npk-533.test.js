@@ -1,5 +1,7 @@
 /** @file #533 Part D MAP-3 — bale-grazing NPK (CALC §4.13). Fixtures are synthetic. */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { setLocale } from '../../src/i18n/i18n.js';
+import enLocale from '../../src/i18n/locales/en.json';
 import '../../src/calcs/core.js';
 import { computeBaleNpk, computeBaleNpkAll } from '../../src/calcs/bale-npk.js';
 import { computeBaleGrazed } from '../../src/calcs/bale-grazed.js';
@@ -10,6 +12,7 @@ import {
 } from '../fixtures/bale-grazed-533.js';
 
 const L1 = loc('L1');
+beforeAll(() => setLocale('en', enLocale));
 
 function run(location, spec, opts = {}) {
   return computeBaleNpk(location, ctxOf({ locations: [location, ...(spec.locations || [])].filter((l, i, a) => a.findIndex(x => x.id === l.id) === i), ...spec }), opts);
@@ -320,5 +323,61 @@ describe('MAP-3 regression: MAP-1, MAP-2 and computeLocationMetrics unchanged', 
     const heat = computeMapHeat([L1, L2], ctx, { start: WINDOW.windowStart, end: WINDOW.windowEnd });
     expect(heat).toBeTruthy();
     expect(computeLocationMetrics(L2, ctx).countedDays).toBe(5);
+  });
+});
+
+import { baleFedPopupLines } from '../../src/features/map/bale-fed-layer.js';
+import {
+  baleDaysNpkHoverSentence, baleSummaryText, baleFedNpkPopupLine, npkIsNull,
+} from '../../src/features/events/rotation-calendar/bale-npk-display.js';
+
+describe('MAP-3 display: popup, hover, summary', () => {
+  it('popup NPK line sits under hay, omitted at 0 bale days, "—" and (partial) rules', () => {
+    const L1 = loc('L1');
+    const row = computeBaleGrazed(L1, ctxOf({ locations: [L1], ...allFlaggedNoClose() }));
+    const npk = computeBaleNpk(L1, ctxOf({ locations: [L1], ...allFlaggedNoClose() }));
+    const lines = baleFedPopupLines(row, 'metric', npk);
+    expect(lines[0]).toMatch(/Bale-grazed: 10 days/);
+    expect(lines[1]).toMatch(/^Hay fed:/);
+    expect(lines[2]).toMatch(/^NPK deposited \(elemental\): N .+ \/ P .+ \/ K .+ kg\/ha$/);
+    expect(lines[2]).not.toMatch(/partial/);
+
+    const zero = computeBaleGrazed(L1, ctxOf({
+      locations: [L1],
+      events: [event('ev1', '2026-10-11')],
+      paddockWindows: [pw('p1', 'ev1', 'L1', '2026-10-01', '2026-10-11', { noPasture: false })],
+      groupWindows: [gw('g1w', 'ev1', '2026-10-01', '2026-10-11')],
+    }));
+    const zeroNpk = computeBaleNpk(L1, ctxOf({
+      locations: [L1],
+      events: [event('ev1', '2026-10-11')],
+      paddockWindows: [pw('p1', 'ev1', 'L1', '2026-10-01', '2026-10-11', { noPasture: false })],
+      groupWindows: [gw('g1w', 'ev1', '2026-10-01', '2026-10-11')],
+    }));
+    expect(baleFedPopupLines(zero, 'metric', zeroNpk)).toEqual(['Bale-grazed: 10 days'.replace('10', '0')]);
+    expect(baleFedNpkPopupLine(zeroNpk, 'metric')).toBeNull();
+
+    const dashed = { ...npk, nKg: null, pKg: null, kKg: null, nPerHa: null, pPerHa: null, kPerHa: null };
+    expect(baleFedNpkPopupLine(dashed, 'metric')).toMatch(/N — \/ P — \/ K —/);
+    expect(baleFedNpkPopupLine({ ...npk, npkPartial: true }, 'metric')).toMatch(/\(partial\)/);
+  });
+
+  it('Bale days hover sentence only when baleDays > 0', () => {
+    const L1 = loc('L1');
+    const npk = computeBaleNpk(L1, ctxOf({ locations: [L1], ...allFlaggedNoClose() }));
+    expect(baleDaysNpkHoverSentence(npk, 'metric')).toMatch(/^NPK deposited on those days \(elemental\):/);
+    expect(baleDaysNpkHoverSentence({ ...npk, baleDays: 0 }, 'metric')).toBe('');
+  });
+
+  it('summary: plural, "NPK —" when none known, (partial) when any row is partial', () => {
+    const known = { baleDays: 10, baleNpk: { nKg: 1, pKg: 0.2, kKg: 0.5, npkPartial: false } };
+    const known2 = { baleDays: 5, baleNpk: { nKg: 1, pKg: 0.2, kKg: 0.5, npkPartial: true } };
+    const none = { baleDays: 3, baleNpk: { nKg: null, pKg: null, kKg: null, npkPartial: false } };
+    expect(baleSummaryText([known], 'metric')).toMatch(/1 paddock · 10 bale days · NPK \(elemental\)/);
+    expect(baleSummaryText([known, known2], 'metric')).toMatch(/2 paddocks · 15 bale days/);
+    expect(baleSummaryText([known, known2], 'metric')).toMatch(/\(partial\)/);
+    expect(baleSummaryText([none], 'metric')).toBe(
+      'Bale-grazed in this window: 1 paddock · 3 bale days · NPK —',
+    );
   });
 });

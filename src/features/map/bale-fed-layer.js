@@ -12,6 +12,8 @@ import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { inMetricsPass, memoByStoreVersion } from '../../calcs/metrics-memo.js';
 import { homeDmiCtxFromStore } from '../dashboard/home-dmi.js';
 import { computeBaleGrazedAll } from '../../calcs/bale-grazed.js';
+import { computeBaleNpk } from '../../calcs/bale-npk.js';
+import { baleFedNpkPopupLine } from '../events/rotation-calendar/bale-npk-display.js';
 import { NO_DATA_STROKE } from '../../calcs/map-heat.js';
 
 /** UX §23.8 colours: `--color-purple-base` fill, `--color-purple-dark` outline. */
@@ -47,6 +49,18 @@ export function computeBaleFedForMap(locations, range, today = getLocalTodayStr(
  * @param {object|null} row MAP-2 row for the location
  * @param {{ emptyRange?: boolean }} [heat]
  */
+
+/** MAP-3 for one paddock, computed when its popup opens, cached by store + range + day. */
+export function computeBaleNpkForMapPopup(location, range, today = getLocalTodayStr()) {
+  if (!location?.id || !isIso(range?.start) || !isIso(range?.end) || range.end < range.start) return null;
+  return memoByStoreVersion(`map-bale-npk|${location.id}|${range.start}|${range.end}|${today}`, () => inMetricsPass(() => {
+    const ctx = homeDmiCtxFromStore();
+    return computeBaleNpk(location, {
+      ...ctx, locations: ctx.locations || getAll('locations'), windowStart: range.start, windowEnd: range.end, today,
+    });
+  }));
+}
+
 export function baleFedStyle(row, heat = {}) {
   if (heat.emptyRange || !row?.eligible || !(row.baleDays > 0)) return { ...OUTLINE_STYLE };
   return { color: BALE_FED_STROKE, weight: 2, fillColor: BALE_FED_FILL, fillOpacity: FILL_OPACITY };
@@ -65,7 +79,7 @@ export function hayFedValueText(hayDmPerHa, unitSystem = getUnitSystem()) {
  * which keeps the Normal popup. The hay line is omitted when `baleDays` is 0.
  * @param {object|null} row MAP-2 row
  */
-export function baleFedPopupLines(row, unitSystem = getUnitSystem()) {
+export function baleFedPopupLines(row, unitSystem = getUnitSystem(), npkRow = null) {
   if (!row?.eligible) return [];
   // Repo i18n convention: `key` is the plural, `${key}One` the singular ("1 day" / "N days").
   const lines = [t(row.baleDays === 1 ? 'map.baleFed.popupDaysOne' : 'map.baleFed.popupDays', { n: row.baleDays })];
@@ -75,6 +89,9 @@ export function baleFedPopupLines(row, unitSystem = getUnitSystem()) {
     hay += ` ${t('map.baleFed.popupCounted', { h: row.hayDays, n: row.baleDays })}`;
   }
   lines.push(hay);
+  const npkSource = npkRow || (row && Object.prototype.hasOwnProperty.call(row, 'nKg') ? row : null);
+  const npkLine = npkSource ? baleFedNpkPopupLine(npkSource, unitSystem) : null;
+  if (npkLine) lines.push(npkLine);
   if (row.feedCheckNeeded) lines.push(t('map.baleFed.feedCheckNeeded'));
   return lines;
 }

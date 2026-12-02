@@ -64,6 +64,8 @@ import {
   filterMetricLocations,
   includeArchivedInMetrics,
 } from './location-metrics.js';
+import { computeBaleNpk } from '../../../calcs/bale-npk.js';
+import { baleDaysNpkHoverSentence, baleSummaryText, baleNpkHoverNotes } from './bale-npk-display.js';
 import { winterHistoryTotals, winterHistoryBlocksFor } from './winter-history-metrics.js';
 import { renderWinterHistoryRow, renderWinterHistoryStripNote, historyOverlaps } from './winter-history-row.js';
 import { computeReadiness, lastGrazeDate, readinessBandRange, readyChipKind, READY_CHIP_TEXT } from './readiness.js';
@@ -257,7 +259,8 @@ function renderMetricCol(col, metrics, { includePerAcre = true, compact = false,
   const fertNote = col.key === 'pKg' || col.key === 'kKg'
     ? fertilizerCellHover(col.key === 'pKg' ? 'p' : 'k', raw, { unitSystem })
     : null;
-  const title = [baseTitle, hayNote, checkNote, dmiHayNote, basisNote, fertNote].filter(Boolean).join('. ');
+  const baleNpkTitle = col.key === 'baleDays' ? baleDaysNpkHoverSentence(metrics?.baleNpk, unitSystem) : '';
+  const title = [baseTitle, baleNpkTitle, hayNote, checkNote, dmiHayNote, basisNote, fertNote].filter(Boolean).join('. ');
   return el('div', {
     className: `loc-mgmt__metric${isPartial ? ' loc-mgmt__metric--partial' : ''}`,
     title,
@@ -463,6 +466,15 @@ function renderCalendarGridNow(container, { onViewChange } = {}) {
   const byId = new Map(locations.map(l => [l.id, l]));
   locations = metricRows.map(r => byId.get(r.locationId)).filter(Boolean);
   const metricsById = new Map(metricRows.map(r => [r.locationId, r]));
+  // Part D: MAP-3 only for rows with baleDays > 0 (hover + List summary). Copy the
+  // memoised metrics object so computeLocationMetrics outputs stay unchanged.
+  for (const r of metricRows) {
+    if (!(r.baleDays > 0)) continue;
+    const loc = byId.get(r.locationId);
+    if (!loc) continue;
+    r.baleNpk = memoByStoreVersion(`bale-npk|${r.locationId}|${windowStart}|${windowEnd}|${today}`,
+      () => computeBaleNpk(loc, metricCtx));
+  }
 
   const peerLast = new Map();
   for (const loc of locations) {
@@ -789,6 +801,23 @@ function renderCalendarGridNow(container, { onViewChange } = {}) {
   container.appendChild(periodBar);
   if (totalsStrip) container.appendChild(totalsStrip);
   if (legend) container.appendChild(legend);
+  // Part D: List summary sits above the rows, after the period totals strip so
+  // the strip does not move. Shown only with the Bale-grazed pill on and rows listed.
+  if (isList && listBaleFilter && metricRows.length) {
+    const text = baleSummaryText(metricRows, unitSystem);
+    const hover = baleNpkHoverNotes({
+      nKg: metricRows.reduce((s, r) => s + Number(r.baleNpk?.nKg || 0), 0),
+      pKg: metricRows.reduce((s, r) => s + Number(r.baleNpk?.pKg || 0), 0),
+      kKg: metricRows.reduce((s, r) => s + Number(r.baleNpk?.kKg || 0), 0),
+      residualNpkSkippedNoPct: metricRows.reduce((s, r) => s + (r.baleNpk?.residualNpkSkippedNoPct || 0), 0),
+      residualNpkSkippedNoWeightDm: metricRows.reduce((s, r) => s + (r.baleNpk?.residualNpkSkippedNoWeightDm || 0), 0),
+    }, unitSystem);
+    container.appendChild(el('div', {
+      className: 'loc-mgmt__bale-summary',
+      dataset: { testid: 'loc-mgmt-bale-summary' },
+      title: hover || undefined,
+    }, [text]));
+  }
   container.appendChild(surface);
   // #445: observe the placeholders now the body is attached; with nothing pending (every block
   // cached, or eager fill) the grid is complete at once. List never has past blocks.

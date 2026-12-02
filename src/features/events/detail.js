@@ -27,6 +27,10 @@ import { reopenEvent } from './reopen-event.js';
 import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi, groupDayExcretionRates, dmiBasisNote } from '../../calcs/window-helpers.js';
 import { openEditFeedCheckDialog } from './edit-feed-check.js';
 import { getEventStart, setEventStart } from './event-start.js';
+import { computeBaleNpk } from '../../calcs/bale-npk.js';
+import { isManagementLocation, deriveEventStartDate } from './rotation-calendar/location-metrics.js';
+import { npkTriplet, partialSuffix, baleNpkHoverNotes, sumBaleNpkRows } from './rotation-calendar/bale-npk-display.js';
+import { homeDmiCtxFromStore } from '../dashboard/home-dmi.js';
 import { computeDmi8Days } from './dmi-chart-context.js';
 import { isConfinementLocation, wrapInactiveForage, renderEventFeedRemainingLine } from './confinement-forage-ui.js';
 import { navigate } from '../../ui/router.js';
@@ -892,6 +896,101 @@ function renderFeedChecks(ctx) {
 // §10: DMI / NPK Breakdown
 // ---------------------------------------------------------------------------
 
+
+function baleNpkDollar(nKg, pKg, kKg, npk2) {
+  if (!npk2 || nKg == null) return '';
+  const prices = getAll('npkPriceHistory');
+  const latest = prices.sort((a, b) => (b.effectiveDate || '').localeCompare(a.effectiveDate || ''))[0];
+  if (!latest) return '';
+  const value = npk2.fn({
+    nKg, pKg, kKg,
+    nPricePerKg: latest.nPricePerKg ?? 0,
+    pPricePerKg: latest.pPricePerKg ?? 0,
+    kPricePerKg: latest.kPricePerKg ?? 0,
+  });
+  return ` \u00B7 $${Number(value).toFixed(2)} value`;
+}
+
+function renderBaleNpkBlock(card, event, unitSys, npk2) {
+  const pws = (getAll('eventPaddockWindows') || []).filter(pw => pw.eventId === event.id && pw.noPasture);
+  if (!pws.length) return;
+  const todayStr = getLocalTodayStr();
+  const start = getEventStart(event.id)?.date
+    || deriveEventStartDate(event.id, {
+      paddockWindows: getAll('eventPaddockWindows'),
+      groupWindows: getAll('eventGroupWindows'),
+      event,
+    })
+    || event.dateIn;
+  if (!start) return;
+  const end = event.dateOut || todayStr;
+  const ctx = { ...homeDmiCtxFromStore(), windowStart: start, windowEnd: end, today: todayStr };
+  const firstDay = new Map();
+  for (const pw of pws) {
+    const d = pw.dateOpened || start;
+    if (!firstDay.has(pw.locationId) || d < firstDay.get(pw.locationId)) firstDay.set(pw.locationId, d);
+  }
+  const locIds = [...firstDay.keys()].sort((a, b) => {
+    const da = firstDay.get(a);
+    const db = firstDay.get(b);
+    if (da !== db) return da < db ? -1 : 1;
+    const na = getById('locations', a)?.name || '';
+    const nb = getById('locations', b)?.name || '';
+    return na.localeCompare(nb);
+  });
+  const rows = [];
+  for (const id of locIds) {
+    const loc = getById('locations', id);
+    if (!loc || !isManagementLocation(loc)) continue;
+    rows.push({ loc, npk: computeBaleNpk(loc, ctx, { eventId: event.id }) });
+  }
+  if (!rows.length) return;
+
+  const rowEls = rows.map(({ loc, npk }, i, arr) => {
+    const trip = npkTriplet(npk, unitSys, { perArea: false });
+    const hasArea = Number(loc.areaHectares) > 0 && npk.nPerHa != null;
+    const dayLine = t(npk.baleDays === 1 ? 'event.baleNpk.rowOne' : 'event.baleNpk.row', {
+      name: loc.name, days: npk.baleDays,
+    });
+    const dollar = arr.length === 1 ? baleNpkDollar(npk.nKg, npk.pKg, npk.kKg, npk2) : '';
+    const npkLine = t('event.baleNpk.npk', trip) + partialSuffix(npk) + dollar;
+    const hover = baleNpkHoverNotes(npk, unitSys);
+    const children = [dayLine, el('div', {}, [npkLine])];
+    if (hasArea) {
+      const per = npkTriplet(npk, unitSys, { perArea: true });
+      const areaUnit = per.unit.includes('/') ? per.unit.split('/')[1] : per.unit;
+      const massUnit = per.unit.includes('/') ? per.unit.split('/')[0] : per.unit;
+      children.push(el('div', {}, [t('event.baleNpk.perArea', { ...per, unit: massUnit, area: areaUnit })]));
+    }
+    return el('div', {
+      style: { fontSize: '13px', padding: '4px 0 4px 8px' },
+      'data-testid': `detail-bale-npk-row-${loc.id}`,
+      ...(hover ? { title: hover } : {}),
+    }, children);
+  });
+
+  const total = sumBaleNpkRows(rows.map(r => r.npk));
+  const showTotal = rows.length >= 2;
+  const dollar = showTotal ? baleNpkDollar(total.nKg, total.pKg, total.kKg, npk2) : '';
+  if (showTotal) {
+    const trip = npkTriplet(total, unitSys, { perArea: false });
+    const hover = baleNpkHoverNotes(total, unitSys);
+    rowEls.push(el('div', {
+      style: { fontSize: '13px', padding: '4px 0 4px 8px', fontWeight: '600' },
+      'data-testid': 'detail-bale-npk-total',
+      ...(hover ? { title: hover } : {}),
+    }, [
+      t('event.baleNpk.total'),
+      el('div', {}, [t('event.baleNpk.npk', trip) + partialSuffix(total) + dollar]),
+    ]));
+  }
+
+  card.appendChild(el('div', {
+    'data-testid': 'detail-bale-npk',
+    style: { marginTop: '8px' },
+  }, [el('div', { style: { fontWeight: '600', fontSize: '13px' } }, [t('event.baleNpk.heading')]), ...rowEls]));
+}
+
 function renderDmiNpk(ctx) {
   const el2 = ctx.sections.dmiNpk;
   clear(el2);
@@ -998,6 +1097,7 @@ function renderDmiNpk(ctx) {
       'data-testid': 'detail-npk-line',
       ...(fertNote ? { title: fertNote } : {}),
     }, [valueLine]));
+    renderBaleNpkBlock(card, event, unitSys, npk2);
   }
 
   el2.appendChild(card);

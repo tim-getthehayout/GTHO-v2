@@ -3037,6 +3037,13 @@ async function saveAnimal(existingAnimal, sexState, inputs, operationId, farmId,
     }
   }
 
+  // Pair rule for new input: a confirmed-bred date only while Confirmed bred is ticked.
+  // The form builds data that way already; this guards any future edit of the builder.
+  if (AnimalEntity.confirmedBredInputErrors(data).length) {
+    statusEl.appendChild(el('span', {}, [t('animal.confirmedBredDateNeedsBred')]));
+    return;
+  }
+
   // OI-0132 Class A hard gate: damId set without birthDate is an inline error.
   // Catches both "set dam on calf with no birthDate" and "clear birthDate on
   // calf with damId" — either leaves a calving record we can't stamp a

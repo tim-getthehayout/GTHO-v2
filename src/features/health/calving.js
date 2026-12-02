@@ -202,7 +202,7 @@ export function openCalvingSheet(dam, operationId, options = {}) {
             add('animalCalvingRecords', calvingRecord, CalvingEntity.validate,
               CalvingEntity.toSupabaseShape, 'animal_calving_records');
             // Required even for stillbirths and when the optional class prompt is declined.
-            update('animals', dam.id, { confirmedBred: false },
+            update('animals', dam.id, { confirmedBred: false, confirmedBredDate: null },
               AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
 
             return calvingRecord.id;

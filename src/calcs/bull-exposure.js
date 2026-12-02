@@ -505,6 +505,33 @@ export function unionExposureWindow(intervals) {
 }
 
 /**
+ * Cy (#540): first date a dam can count as re-bred = last calving + return-to-cycle days.
+ * @param {string|null} lastCalving YYYY-MM-DD of the latest calving, or null
+ * @param {number} returnToCycleDays
+ * @returns {string|null} null when the dam has no calving record
+ */
+export function fertileFromDate(lastCalving, returnToCycleDays) {
+  if (!lastCalving) return null;
+  return addDaysToDateOnly(lastCalving, returnToCycleDays);
+}
+
+/**
+ * Cy (#540): drop exposure intervals that ended before `fertileFrom` and start the rest no
+ * earlier than it. A null `fertileFrom` (no calving record) returns the intervals unchanged.
+ * @param {object[]} intervals included exposure intervals for one female
+ * @param {string|null} fertileFrom
+ */
+export function clipIntervalsToFertileFrom(intervals, fertileFrom) {
+  if (!fertileFrom) return intervals;
+  const out = [];
+  for (const r of intervals || []) {
+    if (r.exposureEnd != null && r.exposureEnd < fertileFrom) continue;
+    out.push(r.exposureStart < fertileFrom ? { ...r, exposureStart: fertileFrom } : r);
+  }
+  return out;
+}
+
+/**
  * Latest calving calendar date for a dam (YYYY-MM-DD), or null.
  * @param {object[]} calvingRecords
  * @param {string} damId
@@ -560,9 +587,12 @@ export function isPregnancyCheckMember({
   if (!isBreedingSpecies(animalClass?.species)) return false;
   const mine = includedIntervalsForFemale(intervals, animal.id);
   if (!mine.length) return false;
-  const union = unionExposureWindow(mine);
-  if (!union) return false;
   const lastCalving = latestCalvingDate(calvingRecords, animal.id);
+  // Cy (#540): exposure counts only from lastCalving + return-to-cycle days. An exposure that
+  // ended before that date never qualifies; days-since-exposure runs from the clipped start.
+  const fertileFrom = fertileFromDate(lastCalving, resolveReturnToCycleDays(farmSettings, animalClass?.species));
+  const union = unionExposureWindow(clipIntervalsToFertileFrom(mine, fertileFrom));
+  if (!union) return false;
   const p = protocol || resolvePregCheckProtocol(farmSettings, animalClass?.species);
   return passesPregCheckProtocol({
     exposureStart: union.exposureStart,
@@ -588,7 +618,12 @@ export function isPregnancyCheckMember({
  *   missingExposure: boolean,
  *   ambiguousExposure: boolean,
  *   usedCalvingForEarliest: boolean,
+ *   fertileFrom: string|null,
  * }}
+ * Cy / Eb (#540): a dam that has calved counts nothing before `fertileFrom` = last calving +
+ * farm_settings.return_to_cycle_days_<species>. No earliest/latest while `asOfDate` (default
+ * today) is before it, none when every exposure ended before it, a confirm date before it is
+ * ignored, and only breeding records bred on or after it can give an expected calving.
  */
 export function dueBandForFemale({
   animal,
@@ -599,48 +634,50 @@ export function dueBandForFemale({
   farmSettings,
   gestationDays,
   returnToCycleDays,
+  asOfDate,
 }) {
   const g = gestationDays ?? gestationDaysForSpecies(animalClass?.species) ?? CATTLE_GESTATION_DAYS;
   const allForFemale = (intervals || []).filter(r => r.femaleId === animal?.id);
   const mine = includedIntervalsForFemale(intervals, animal?.id);
   const ambiguousExposure = allForFemale.some(r => !r.includeInView);
-  const union = unionExposureWindow(mine);
-  const missingExposure = !union;
+  const rawUnion = unionExposureWindow(mine);
+  const missingExposure = !rawUnion;
   let earliestDue = null;
   let latestDue = null;
   let missingCalving = false;
   let usedCalvingForEarliest = false;
-  if (union) {
-    const P = Number.isFinite(returnToCycleDays)
-      ? Number(returnToCycleDays)
-      : resolveReturnToCycleDays(farmSettings, animalClass?.species);
-    const lastCalving = latestCalvingDate(calvingRecords, animal?.id);
-    let conceptionStart = union.exposureStart;
-    if (lastCalving) {
-      const fertileFrom = addDaysToDateOnly(lastCalving, P);
-      if (fertileFrom && fertileFrom > conceptionStart) {
-        conceptionStart = fertileFrom;
-        usedCalvingForEarliest = true;
-      }
-    } else {
-      missingCalving = true;
-    }
-    earliestDue = addDaysToDateOnly(conceptionStart, g);
+  const lastCalving = latestCalvingDate(calvingRecords, animal?.id);
+  const P = Number.isFinite(returnToCycleDays)
+    ? Number(returnToCycleDays)
+    : resolveReturnToCycleDays(farmSettings, animalClass?.species);
+  // Cy (#540): a dam that has calved counts nothing before lastCalving + P.
+  const fertileFrom = fertileFromDate(lastCalving, P);
+  const asOf = toDateOnly(asOfDate) || getLocalTodayStr();
+  if (rawUnion) {
+    if (!lastCalving) missingCalving = true;
+    const union = unionExposureWindow(clipIntervalsToFertileFrom(mine, fertileFrom));
+    // Cy: no date at all while today < fertileFrom, or when every exposure ended before it.
+    if (union && (!fertileFrom || asOf >= fertileFrom)) {
+      usedCalvingForEarliest = !!fertileFrom && rawUnion.exposureStart < fertileFrom;
+      earliestDue = addDaysToDateOnly(union.exposureStart, g);
 
-    // L1: when confirmed_bred_date is set, cap conception-end at min(exposureEnd, confirm).
-    // Open exposure → confirm is the cap. D4 NULL date / not confirmed → L0 (no invented cap).
-    let conceptionEnd = union.exposureEnd;
-    const confirmDate = (animal?.confirmedBred && animal.confirmedBredDate)
-      ? toDateOnly(animal.confirmedBredDate)
-      : null;
-    if (confirmDate) {
-      if (conceptionEnd == null || confirmDate < conceptionEnd) {
-        conceptionEnd = confirmDate;
+      // L1: when confirmed_bred_date is set, cap conception-end at min(exposureEnd, confirm).
+      // Open exposure → confirm is the cap. D4 NULL date / not confirmed → L0 (no invented cap).
+      // Cy: a confirm date before fertileFrom (so before the last calving) is ignored.
+      let conceptionEnd = union.exposureEnd;
+      let confirmDate = (animal?.confirmedBred && animal.confirmedBredDate)
+        ? toDateOnly(animal.confirmedBredDate)
+        : null;
+      if (confirmDate && fertileFrom && confirmDate < fertileFrom) confirmDate = null;
+      if (confirmDate) {
+        if (conceptionEnd == null || confirmDate < conceptionEnd) {
+          conceptionEnd = confirmDate;
+        }
       }
+      latestDue = conceptionEnd != null ? addDaysToDateOnly(conceptionEnd, g) : null;
     }
-    latestDue = conceptionEnd != null ? addDaysToDateOnly(conceptionEnd, g) : null;
   }
-  const expectedCalving = pickExpectedCalving(breedingRecords, animal?.id);
+  const expectedCalving = pickExpectedCalving(breedingRecords, animal?.id, fertileFrom);
   const confirmedOn = animal?.confirmedBred ? (animal.confirmedBredDate || null) : null;
   return {
     earliestDue,
@@ -652,13 +689,23 @@ export function dueBandForFemale({
     missingExposure,
     ambiguousExposure,
     usedCalvingForEarliest,
+    fertileFrom,
   };
 }
 
-function pickExpectedCalving(breedingRecords, animalId) {
+/**
+ * Latest expected-calving date from breeding records. Eb (#540): a dam that has calved is open, so
+ * only records bred on or after `fertileFrom` count; earlier rows are history and never edited.
+ * No calving record (`fertileFrom` null) is unaffected.
+ */
+function pickExpectedCalving(breedingRecords, animalId, fertileFrom = null) {
   let best = null;
   for (const r of breedingRecords || []) {
     if (r.animalId !== animalId) continue;
+    if (fertileFrom) {
+      const bred = toDateOnly(r.bredAt);
+      if (!bred || bred < fertileFrom) continue;
+    }
     const d = toDateOnly(r.expectedCalving);
     if (!d) continue;
     if (!best || d > best) best = d;

@@ -1,11 +1,11 @@
 # Calving: offspring class and group defaults from the dam, species-filtered class picker, bred state on calving
 
-**Status:** PROPOSED. Needs Tim's lock card (section 5). Not ready for Build until the card is answered.
-**Issue:** filled in by the Forgejo issue (title "Calving: offspring class/group defaults from dam, species-filtered class picker, clear bred date on calving").
-**Source:** Tim, 2026-12-02 5:21-5:23 AM ET, via Orchestrator. Add-ons: (1) offspring class defaults from the dam's species, (2) offspring defaults to the dam's current group, (3) the class picker shows only classes relevant to the species ("today a calving lets you pick lamb"). Bug: "the confirmed bred date should have emptied".
+**Status:** PROPOSED on class/group add-ons (card **t1857s7397** already with Tim: Cl, Pk, Sc, Gm, Nk, Tw, Hs, Eb). **Due-date / cycling-days rule is LOCKED** (Tim, 2026-12-02 5:30 AM ET, via Orchestrator, his words): count does not start, and no due date is shown, until the dam's last offspring birth plus that species' cycling days; all species. No new Tim choice (section 2.1). Not ready for Build on the add-ons until t1857s7397 is answered.
+**Issue:** [#540](https://git.sarnford.com/Homelab/GTHO-v2/issues/540).
+**Source:** Tim, 2026-12-02 5:21-5:23 AM ET, via Orchestrator. Add-ons: (1) offspring class defaults from the dam's species, (2) offspring defaults to the dam's current group, (3) the class picker shows only classes relevant to the species ("today a calving lets you pick lamb"). Bug: "the confirmed bred date should have emptied". Due-date add-on 5:30 AM: cow 69 shows a due date from bull exposure after calving Storm on Nov 26.
 **Base:** main `9c1a88c`.
-**Schema / migration:** **None.** `animal_classes.species` already exists, is `NOT NULL`, and is checked against five values, so no class-to-species link is needed (section 3). No backup or DB yes is involved.
-**Queue and PR split (Build + parent, 2026-12-02):** the stale-date bug is its own small PR, already locked by Build's diagnosis. These add-ons are a separate PR after #533 C. They do not share a PR (section 7).
+**Schema / migration:** **None.** `animal_classes.species` already exists. The per-species cycling-days columns already exist on `farm_settings` (migration 048, live on prod schema 56). No backup or DB yes is involved.
+**Queue and PR split (Build + parent, 2026-12-02):** the stale-date bug is its own small PR, already locked by Build's diagnosis. These add-ons plus the locked due-date calc change are a separate PR after #533 C. They do not share a PR with the bred-date fix (section 7).
 
 ## 1. Current behaviour (read-only, main `9c1a88c`, prod SELECT-only 2026-12-02)
 
@@ -61,12 +61,67 @@ Two operations, both schema 56, **20 classes total, 20 linked to a species, 0 wi
 | State | Stored or derived | Today | Proposed |
 |---|---|---|---|
 | `confirmed_bred`, `confirmed_bred_date` | stored on `animals` | tick cleared, date left (bug) | both cleared (the separate fix). Same rule for **every** path that creates a calving record for the dam: the sheet, assistant, and calf-to-dam link in Edit Animal (UX §14.7 step 6) |
-| Bull exposure intervals (OI-0243) | **derived** at read time from group/event overlap, not stored (`calcs/bull-exposure.js:292` (`deriveBullExposureIntervals`)) | nothing to clear. But Pregnancy Check membership uses the whole exposure union start (`isPregnancyCheckMember`, `:549-575`) with only a "days since calving" gate | see **Ex** below |
-| Preg-check due / due band | **derived** (`dueBandForFemale`, `:593-655`) | earliest due already starts at last calving + return-to-cycle days (`:620-622`) | nothing to clear |
-| `animal_breeding_records.expected_calving`, `confirmed_date` | stored, history rows | `pickExpectedCalving` takes the latest `expected_calving` regardless of calving (`:658-669`), so a pre-calving expected date can show after the calf is born | see **Eb** below. Records themselves are never deleted or edited by a calving |
+| Bull exposure intervals (OI-0243) | **derived** at read time from group/event overlap, not stored (`calcs/bull-exposure.js:292` (`deriveBullExposureIntervals`)) | nothing to clear. Pregnancy Check uses the unclipped union start (`isPregnancyCheckMember`, `:549-575`) plus a "days since calving" gate on the protocol setting | **LOCKED Cy:** clip to last birth + cycling days (section 2.1) |
+| Preg-check due / due band | **derived** (`dueBandForFemale`, `:593-655`) | earliest is already `max(exposureStart, lastCalving+P)` (`:620-622`), but the band is still **shown** before that date, and `latestDue` is not clipped | **LOCKED Cy:** no count and no date until last birth + cycling days |
+| `animal_breeding_records.expected_calving`, `confirmed_date` | stored, history rows | `pickExpectedCalving` takes the latest `expected_calving` regardless of calving (`:658-669`) | records are never deleted. Whether a pre-calving expected date still shows is **Eb** on card t1857s7397, applied as an input to Cy (section 2.1) |
 | Calving history | `animal_calving_records` (kept) | kept | kept |
 
-**Past confirmed date in history:** the single `confirmed_bred_date` column holds no history. After Q2 the old date is gone from the dam. The calving record and breeding records remain as history. Decision **Hs** below.
+**Past confirmed date in history:** the single `confirmed_bred_date` column holds no history. After Q2 the old date is gone from the dam. The calving record and breeding records remain as history. Decision **Hs** is on card t1857s7397.
+
+## 2.1 Due-date and cycling days — LOCKED (Tim, 5:30 AM ET Dec 2)
+
+**Tim's rule (locked in his words, all species):** the due-date calc must not start counting, or show a date, until the dam's last offspring birth date plus the default cycling-days setting. Use each species' own cycle default if one exists. Orchestrator already told Tim this is locked; it is **not** on card t1857s7397 (Ex was dropped). **Eb** on that card is an input to this rule, not a second rule.
+
+### Setting location (already exists — no new column, no migration, no Tim choice)
+
+This is **not** the Pregnancy Check "min days post-partum" setting. Two different farm_settings groups exist:
+
+| Purpose | Columns on `farm_settings` (per farm, not per operation) | Defaults | Prod Down East Beef and Lamb / Dairy (SELECT 2026-12-02) | UI |
+|---|---|---|---|---|
+| **Cycling days (this rule)** | `return_to_cycle_days_cattle`, `_sheep`, `_goat` (migration 048, entity `farm-setting.js:103-105`, resolve `bull-exposure.js:93-105`) | cattle **45**, sheep **25**, goat **25** (`DEFAULT_RETURN_TO_CYCLE_BY_FAMILY`, `:24-28`) | **45 / 25 / 25** (still the defaults) | Settings card "Return to cycle (due band)" (`settings/index.js:425-453`) and the same fields on the Animals Pregnancy Check editor (`animals/index.js:2838-2857`). Shown once schema 48 is in the released ceiling (it is: 48 < `RELEASED_SCHEMA_VERSION` 55, `areReturnToCycleSettingsReleased`) |
+| Pregnancy Check protocol (OI-0243/0244, Gd + Gs1, Gc0 AND) | `preg_check_min_days_since_exposure_*` and `preg_check_min_days_post_calving_*` (migration 047) | cattle 35/45, sheep 25/30, goat 25/30 | this farm is customized: exposure **28**, post-partum **70** for cattle, sheep and goat | Settings / Animals "Min days since exposure" and "Min days post-partum" |
+
+`other` has no cycling-days column and is not a breeding family (`speciesFamily` returns null, `:45-50`), so `other` animals never get a due band or Pregnancy Check membership today. Beef and dairy cattle share the cattle family (`:30`, `:45-46`). Design locks **use of the existing return-to-cycle columns**. Do not reuse the 70-day post-partum protocol number, and do not add a column.
+
+### Current calc (what is already built)
+
+- Exposure is derived, never stored: same-group membership overlap, or shared `event_group_windows` across groups (`deriveBullExposureIntervals`, `:292-446`). Union of included intervals: `unionExposureWindow` (`:493-504`).
+- `dueBandForFemale` (`:593-655`): `conceptionStart = exposureStart`; if a last calving exists, `fertileFrom = lastCalving + P` and if `fertileFrom > conceptionStart` then `conceptionStart = fertileFrom` (`:620-622`). `earliestDue = conceptionStart + gestation` (cattle 283, sheep/goat 150). `latestDue` is `conceptionEnd + gestation`, where `conceptionEnd` is the unclipped exposure end, optionally capped by `confirmed_bred_date` when the tick is still on (L1, `:630-639`). Open exposure → `latestDue` is null and the UI paints `"earliest – …"` (`animals/index.js:873-876`).
+- The due row is shown when Pregnancy Check is on, or the animal is confirmed bred, or any included exposure exists (`:853-855`) — so a cow with open bull exposure shows a band even a few days after calving.
+- Pregnancy Check membership (`isPregnancyCheckMember`, `:549-575`) does **not** use P. It uses protocol G: days since the **unclipped** exposure start AND days since last calving ≥ `preg_check_min_days_post_calving_*` (this farm: 28 and 70). Confirmed-bred animals are excluded.
+- Last offspring date is `latestCalvingDate` (`:512-522`): the latest `animal_calving_records.calved_at` for the dam, **whether or not a calf row exists**. That already covers a calving with no recorded calf.
+
+**Gap vs Tim's rule:** earliest is already clipped, but the band is still **shown today**, `latestDue` is not clipped, a confirm date from before the last calving can still cap (and invert) the band, and Pregnancy Check still counts the pre-calving exposure start.
+
+### Cow 69 (Down East Beef and Lamb, prod SELECT 2026-12-02)
+
+- Dam `f35e41a3-4865-4823-86d3-26619cca2038`, tag **69**, class Cow / `beef_cattle`. Open membership in **Cow-Calf Herd** since 2026-04-15. No `animal_breeding_records`.
+- Calvings: 2025-06-10 (calf 2511) and **2026-11-26** (calf Storm, record created 2026-11-27 12:34 PM ET). Last offspring birth = **2026-11-26**.
+- Bull **Omar** (`d556e983`, class Bull) is in **Bull Group** since 2026-04-15, still open. He is not in the cow group. Exposure is shared-event only.
+- Shared `event_group_windows` for the two groups, intersected with both memberships, merge to one window: **2026-08-31 → open** (adjacent events from 31 Aug through the current open event `d4a043d8`, which both groups joined 2026-11-23; Cow-Calf Herd's current window re-opened 2026-12-02). Farm cycling days: cattle **45**. Gestation 283.
+- `fertileFrom` = 2026-11-26 + 45 = **2027-01-10**.
+
+| When | What the current calc shows | Under the locked rule |
+|---|---|---|
+| When Tim looked (dam still `confirmed_bred=true`, date **2026-04-20**, the stale-date bug) | earliest **2027-10-20** (clipped), latest capped at confirm+283 = **2027-01-28**. UI: `2027-10-20 – 2027-01-28` (inverted) plus "Confirmed on 2026-04-20" | **No due date.** Confirm 2026-04-20 is before the last calving, so it is ignored. Today (6 days post-calving) is before 2027-01-10 |
+| Now (SELECT ~5:26–5:32 AM ET): Beef-op 69 is `confirmed_bred=false`, date null (updated 05:26 AM ET), matching the heal seen on Y75 | earliest **2027-10-20**, latest null (open exposure). UI: `2027-10-20 – …` | **No due date** until 2027-01-10. After that date, if Omar is still with the herd (open window past fertileFrom): `2027-10-20 – …`. If the bull is pulled before 2027-01-10: **no due date at all** |
+| Pregnancy Check, today | Not a member: 6 days since calving < farm post-partum **70** | Still not a member. After the 70-day protocol gate (2027-02-04) she would have qualified on the **Aug 31** start; under Cy she only qualifies on exposure from **2027-01-10**, so days-since-exposure 28 is measured from then (AND with the 70-day gate → 2027-02-07 if the bull is still there). If the window ended before 2027-01-10, she never qualifies on this exposure |
+
+The Dairy-op copy of tag 69 has no Storm calving and is still confirmed; this reproduction is the Beef and Lamb animal Tim named.
+
+### Locked behaviour (Cy)
+
+1. `fertileFrom = lastCalving + P`, where `P = resolveReturnToCycleDays(farmSettings, species)` (cattle 45 / sheep 25 / goat 25, or the farm's saved value). Last calving is `latestCalvingDate` (calving record date; calf row optional).
+2. **Dams with no prior calving:** no `fertileFrom`. Exposure counts as is. Due band may show. (`missingCalving` stays for the existing hint.)
+3. **Count start:** `conceptionStart = max(exposureStart, fertileFrom)` when a last calving exists. Same clip on Pregnancy Check: days-since-exposure is measured from that clipped start, and an exposure that ended before `fertileFrom` does not qualify.
+4. **Do not show a due date until `today >= fertileFrom`.** Even if a future band could be computed (open exposure that will continue past `fertileFrom`), hide `earliestDue` / `latestDue` until that calendar day. This is the gap vs today's `:620-622` clip, and it is what cow 69 hits.
+5. **Window ended before `fertileFrom`:** no due date at all, and no Pregnancy Check membership on that exposure, even after `fertileFrom` or the protocol post-partum days have passed.
+6. **Window still open, or ends on/after `fertileFrom`:** once `today >= fertileFrom`, show earliest = `conceptionStart + gestation`, latest = clipped `conceptionEnd + gestation` (open → `…`). `conceptionEnd` is `max(exposureEnd clipped to not before conceptionStart, …)` — pre-`fertileFrom` days do not count.
+7. **`confirmed_bred_date` before the last calving is ignored** (it must not cap latest). A confirm date on or after the last calving may still cap, as today (L1), once the band is eligible to show.
+8. **Eb (input from t1857s7397, not a second rule):** if Tim picks **Eb1**, `pickExpectedCalving` ignores `expected_calving` on or before the last calving date (records stay; only the display point is hidden). If **Eb0**, a stored expected date may still show as a point next to the (possibly hidden) band. Either way the due **band** follows 1–7.
+9. Applies to cattle, sheep and goat, each with its own P. No data writes. No migration.
+
+**No new Tim option.** The setting already lives in Settings → Return to cycle (due band). A new column or reuse of min-days-post-calving is not recommended and is not offered.
 
 ## 3. Proposed rules
 
@@ -105,7 +160,7 @@ Two operations, both schema 56, **20 classes total, 20 linked to a species, 0 wi
 
 **R11 Twins (Tw2 in this PR).** Keep one calf per save. The defaults make the second calf two taps (Record calving again, same class and group already set). The sheet reopens with the date defaulted to today. Bred clear is idempotent. The existing A27 heifer-to-cow prompt (`calving.js:216-221`) is unchanged: it follows the dam's class, so it stops once she is a cow and can repeat on a second calf only if the user declined it.
 
-**R12 Exposure/breeding follow-through (only if Tim picks Ex1 / Eb1).** Ex1: for Pregnancy Check membership (`isPregnancyCheckMember`, `bull-exposure.js:549`) exposure only counts from last calving date + the species return-to-cycle days (same `fertileFrom` already used by the due band at `:620-622`); an exposure that ended before that does not qualify. Eb1: `pickExpectedCalving` ignores `expected_calving` on or before the dam's latest calving date. Both are derived-calc changes, no data writes, no migration. They are separate from the add-ons PR in file terms (`src/calcs/bull-exposure.js` only) and can land with them or as a second small PR.
+**R12 Due-date and Pregnancy Check clip (LOCKED Cy, section 2.1).** Always in this add-ons PR: `dueBandForFemale` and `isPregnancyCheckMember` use the locked rule. Eb from t1857s7397 is applied as an input (display of `expected_calving` only). Calc-only; no data writes; no migration.
 
 ## 4. Edge cases
 
@@ -123,7 +178,10 @@ Two operations, both schema 56, **20 classes total, 20 linked to a species, 0 wi
 | Assistant sets an off-species class | R9: error, no save |
 | Dairy dam | dried-off field stays (`calving.js:46`) |
 
-## 5. Decisions for Tim (lock card)
+## 5. Decisions for Tim (lock card t1857s7397)
+
+Card **t1857s7397** is already with Tim and covers **Cl, Pk, Sc, Gm, Nk, Tw, Hs, Eb**. **Ex is not on it** and is not a decision: the 5:30 AM due-date rule is locked (section 2.1). **Eb** stays on the card as an input to that locked rule (hide a pre-calving expected-calving date, or leave it). No second card is needed.
+
 
 | Code | Plain-language question | Options | Design recommendation |
 |---|---|---|---|
@@ -134,10 +192,9 @@ Two operations, both schema 56, **20 classes total, 20 linked to a species, 0 wi
 | **Nk** | The species has no newborn class set up (goats today: no Kid class)? | **Nk0** Leave class blank, show "add a Kid class in Settings". **Nk1** Create the Kid class automatically on the first goat calving. **Nk2** Show lamb/calf classes of other species | **Nk0**. Nothing is written without you. Add Kid and Doe wether classes in Settings when you buy goats. Nk1 can follow if you want it |
 | **Tw** | Twins? | **Tw2** One calf per save; defaults make the second one quick. **Tw0** Add an "Add another calf" button after save. **Tw1** Several calves in one sheet | **Tw2** for this PR. Tw0 as a small follow-up if you calve twins often |
 | **Hs** | Keep the old confirmed-bred date after a calving? | **Hs0** No, it clears (Q2 you locked). **Hs1** Also write "Confirmed bred 2026-04-20" into the calving note automatically. **Hs2** New field for it (needs a database change, backup plus your yes) | **Hs0**. The calving date and breeding records are the history. Hs1 is cheap text if you want the trail |
-| **Ex** | After a calving, should earlier bull exposure stop counting toward the next Pregnancy Check? | **Ex0** Leave Pregnancy Check as is. **Ex1** Only exposure after calving plus the return-to-cycle days counts | **Ex1**. Otherwise a cow that calved with an old, ended exposure can reappear on Pregnancy Check 45 days after calving. Small calc change, no data write |
-| **Eb** | Show an old "expected calving" date after the calf is born? | **Eb0** Leave. **Eb1** Ignore expected dates on or before the last calving | **Eb1** |
+| **Eb** | (Already on t1857s7397; input to locked Cy, not a second due-date rule.) Show an old "expected calving" date after the calf is born? | **Eb0** Leave the stored date visible as a point. **Eb1** Ignore expected dates on or before the last calving | **Eb1**. The due band itself always follows the locked cycling-days rule |
 
-Ex and Eb are derived-calc follow-ons. If Tim says Ex0 and Eb0 the add-ons PR is only `calving.js` plus one pure helper.
+No further Tim choice. The cycling-days setting already exists (section 2.1). The add-ons PR always includes `calving.js` plus the locked Cy change in `bull-exposure.js`.
 
 ## 6. Acceptance tests (add-ons PR; S1..S4 are the bug-fix PR's, listed for the whole picture)
 
@@ -160,14 +217,17 @@ Add-ons PR:
 - **S14.** Assistant review: voice sets `calfClassId` to a Lamb class on a cow: save rejected with the invalid-reference error and no rows written. Voice sets a valid in-list class and group: both saved. No spoken class: defaults saved.
 - **S15.** Species filter applies in the calving sheet only: Edit Animal class select still lists every class (regression pin).
 - **S16.** Twins: record two calvings back to back for one dam: second sheet opens with the same defaults, two calving records, two calves, dam bred state cleared both times.
-- **S17.** (Only if Ex1) Pregnancy Check: a cow whose exposure ended before her last calving does not appear 45 days later; a cow exposed after calving plus return-to-cycle does. (Only if Eb1) an `expected_calving` on or before the last calving does not show in the due band.
+- **S17. Cow 69 fixture (LOCKED Cy).** Dam 69, last calving 2026-11-26, cattle P=45, shared-event exposure 2026-08-31 → open, gestation 283. On 2026-12-02: no `earliestDue`, no `latestDue`, due row hidden (even with open exposure). On 2027-01-10, same open exposure: band `2027-10-20 – …`. If the bull's window is closed on 2027-01-09: no band on 2027-01-10 or later. A `confirmed_bred_date` of 2026-04-20 is ignored and must not produce `2027-01-28`.
+- **S17b.** Dam with no calving record: due band uses the raw exposure window (no fertileFrom wait). Calving record with `calf_id` null: `fertileFrom` still uses `calved_at`.
+- **S17c.** Pregnancy Check uses the same clip: exposure that ended before `fertileFrom` never qualifies; days-since-exposure is measured from `max(exposureStart, fertileFrom)`. Sheep/goat use P=25 (or the farm's saved sheep/goat value), not the cattle 45.
+- **S17d.** (If Eb1) an `expected_calving` on or before the last calving does not show. (If Eb0) it may still show as a point while the band follows S17.
 - **S18.** Pure helper unit tests: role map for all five species, empty list, ordering, no-class dam, group resolver for 0/1/many/archived.
 - **S19.** i18n: the empty-picker hint and several-groups hint exist in `en.json`; no hard-coded English in `calving.js`.
 
 ## 7. Build notes
 
-- **Migration:** none. No backup or database yes is required. The class-to-species link already exists and is 20/20 populated on prod. If Tim ever wants Nk1 or a sex-specific class (Cl1), those are normal app writes (a class row), still no schema change. Hs2 is the only option here that needs a migration; it is not recommended.
-- **PR split:** two PRs, in this order (per Build and parent): (1) the bred-date fix (separate, live sync bug); (2) these add-ons, after #533 C. They touch overlapping lines in `calving.js` (:205 vs :93-107), so (2) rebases by merge commit on (1). One PR would also be technically fine (Build's recommendation is separate because the bug is a live dead-letter).
-- **Files (add-ons PR):** `src/features/health/calving.js` (picker, defaults, banner, hint, save-time reference check); a new pure helper (suggested `src/features/health/calving-defaults.js`) with `newbornRolesForSpecies`, `newbornClassesFor(dam, classes)`, `defaultNewbornClass`, `damGroupDefault`; `src/i18n/locales/en.json`; tests. Only if Ex1/Eb1: `src/calcs/bull-exposure.js`.
-- **Docs to update in the PR:** UX §14.7 (class and group rows now built; banner; filter rule), CALC only if Ex1/Eb1 (new subsection near OI-0243), PROJECT_CHANGELOG.
+- **Migration:** none. No backup or database yes is required. The class-to-species link already exists and is 20/20 populated on prod. Cycling days already live on `farm_settings.return_to_cycle_days_{cattle,sheep,goat}` (048, applied; this farm still has the 45/25/25 defaults). If Tim ever wants Nk1 or a sex-specific class (Cl1), those are normal app writes (a class row), still no schema change. Hs2 is the only option here that needs a migration; it is not recommended.
+- **PR split:** two PRs, in this order (per Build and parent): (1) the bred-date fix (separate, live sync bug); (2) these add-ons **plus the locked Cy due-date change**, after #533 C. They touch overlapping lines in `calving.js` (:205 vs :93-107), so (2) rebases by merge commit on (1).
+- **Files (add-ons PR):** `src/features/health/calving.js` (picker, defaults, banner, hint, save-time reference check); a new pure helper (suggested `src/features/health/calving-defaults.js`) with `newbornRolesForSpecies`, `newbornClassesFor(dam, classes)`, `defaultNewbornClass`, `damGroupDefault`; `src/calcs/bull-exposure.js` (`dueBandForFemale`, `isPregnancyCheckMember`, and `pickExpectedCalving` if Eb1); `src/i18n/locales/en.json`; tests.
+- **Docs to update in the PR:** UX §14.7 (class and group rows now built; banner; filter rule); CALC near OI-0243 / due band (Cy hide-until-fertileFrom, latest clip, Pregnancy Check same clip); PROJECT_CHANGELOG.
 - **Out of scope:** Edit Animal class filter (Sc1), automatic class creation (Nk1), "add another calf" button (Tw0), sex-specific classes (Cl1).

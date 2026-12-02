@@ -1,6 +1,6 @@
 # Calving: offspring class and group defaults from the dam, species-filtered class picker, bred state on calving
 
-**Status:** PROPOSED on class/group add-ons (card **t1857s7397** already with Tim: Cl, Pk, Sc, Gm, Nk, Tw, Hs, Eb). **Due-date / cycling-days rule is LOCKED** (Tim, 2026-12-02 5:30 AM ET, via Orchestrator, his words): count does not start, and no due date is shown, until the dam's last offspring birth plus that species' cycling days; all species. No new Tim choice (section 2.1). Not ready for Build on the add-ons until t1857s7397 is answered.
+**Status:** **LOCKED, ready for Build.** Tim answered card **t1857s7397** at 5:34 AM ET Dec 2 (via Orchestrator, verbatim in section 3) and locked the 5:30 AM due-date rule in his own words. One small choice remains (**Kd**, section 5); its fallback (Kd0) is already locked, so it does not block Build.
 **Issue:** [#540](https://git.sarnford.com/Homelab/GTHO-v2/issues/540).
 **Source:** Tim, 2026-12-02 5:21-5:23 AM ET, via Orchestrator. Add-ons: (1) offspring class defaults from the dam's species, (2) offspring defaults to the dam's current group, (3) the class picker shows only classes relevant to the species ("today a calving lets you pick lamb"). Bug: "the confirmed bred date should have emptied". Due-date add-on 5:30 AM: cow 69 shows a due date from bull exposure after calving Storm on Nov 26.
 **Base:** main `9c1a88c`.
@@ -32,7 +32,7 @@
 
 - `animal_classes`: `id`, `operation_id`, `name`, `species` (`NOT NULL`, CHECK in `beef_cattle, dairy_cattle, sheep, goat, other`, migration 003), `role` (free text, `NOT NULL`), `archived`, `weaning_age_days`, DMI and excretion rates. **No sex field.** Entity `src/entities/animal-class.js:3-21`, species list `:21`.
 - Seed roles (`features/onboarding/seed-data.js:62-87`): beef and dairy cattle `cow, heifer, bull, steer, calf`; sheep `ewe, ram, wether, lamb`; goat `doe, buck, wether, kid`. Exactly **one newborn role per species**: `calf`, `calf`, `lamb`, `kid`. The newborn class is **not** sex-specific. Heifer, Steer and Bull are the older, post-calf classes.
-- Custom farm classes: Settings can add a class for any species. Role is chosen from that species' seed roles (`:1699-1711`), so a custom class can only share a seed role (for example a second "Bottle calf" with role `calf`). Species and role are locked after create (`:1849-1851`). `other` has no seed roles, so an `other` class gets role `—` and fails validation (`animal-class.js:52`): in practice no `other` class can exist.
+- Custom farm classes: Animals -> Classes (`openClassesManager`) can add a class for any species. Role is chosen from that species' seed roles (`animals/index.js:1701-1712`), so a custom class can only share a seed role (for example a second "Bottle calf" with role `calf`). Species and role are locked after create (`:1849-1851`). `other` has no seed roles, so an `other` class gets role `—` and fails validation (`animal-class.js:52`): in practice no `other` class can exist.
 - `animals.sex` is `female` or `male`; `animals.class_id` is nullable (`animal.js:8,12`). An animal's species is only known through its class.
 - Groups: `groups.archived_at` (NULL = active, `entities/group.js:14-16`). `animal_group_memberships` has `date_joined`, `date_left` (open = NULL). One open membership per animal is **app-enforced only**, no DB constraint (SCHEMA §3.4, line 651).
 
@@ -63,14 +63,14 @@ Two operations, both schema 56, **20 classes total, 20 linked to a species, 0 wi
 | `confirmed_bred`, `confirmed_bred_date` | stored on `animals` | tick cleared, date left (bug) | both cleared (the separate fix). Same rule for **every** path that creates a calving record for the dam: the sheet, assistant, and calf-to-dam link in Edit Animal (UX §14.7 step 6) |
 | Bull exposure intervals (OI-0243) | **derived** at read time from group/event overlap, not stored (`calcs/bull-exposure.js:292` (`deriveBullExposureIntervals`)) | nothing to clear. Pregnancy Check uses the unclipped union start (`isPregnancyCheckMember`, `:549-575`) plus a "days since calving" gate on the protocol setting | **LOCKED Cy:** clip to last birth + cycling days (section 2.1) |
 | Preg-check due / due band | **derived** (`dueBandForFemale`, `:593-655`) | earliest is already `max(exposureStart, lastCalving+P)` (`:620-622`), but the band is still **shown** before that date, and `latestDue` is not clipped | **LOCKED Cy:** no count and no date until last birth + cycling days |
-| `animal_breeding_records.expected_calving`, `confirmed_date` | stored, history rows | `pickExpectedCalving` takes the latest `expected_calving` regardless of calving (`:658-669`) | records are never deleted. Whether a pre-calving expected date still shows is **Eb** on card t1857s7397, applied as an input to Cy (section 2.1) |
+| `animal_breeding_records.expected_calving`, `confirmed_date` | stored, history rows | `pickExpectedCalving` takes the latest `expected_calving` regardless of calving (`:658-669`) | records are never deleted. **Eb LOCKED:** after a birth the dam is open, so no expected-calving date shows until a breeding record counts under Cy (section 2.1 rule 8) |
 | Calving history | `animal_calving_records` (kept) | kept | kept |
 
-**Past confirmed date in history:** the single `confirmed_bred_date` column holds no history. After Q2 the old date is gone from the dam. The calving record and breeding records remain as history. Decision **Hs** is on card t1857s7397.
+**Past confirmed date in history:** the single `confirmed_bred_date` column holds no history. After Q2 the old date is gone from the dam. The calving record and breeding records remain as history. **Hs0 LOCKED** (Tim: "Hs0: just clear it"): nothing is kept or copied.
 
 ## 2.1 Due-date and cycling days — LOCKED (Tim, 5:30 AM ET Dec 2)
 
-**Tim's rule (locked in his words, all species):** the due-date calc must not start counting, or show a date, until the dam's last offspring birth date plus the default cycling-days setting. Use each species' own cycle default if one exists. Orchestrator already told Tim this is locked; it is **not** on card t1857s7397 (Ex was dropped). **Eb** on that card is an input to this rule, not a second rule.
+**Tim's rule (locked in his words, all species):** the due-date calc must not start counting, or show a date, until the dam's last offspring birth date plus the default cycling-days setting. Use each species' own cycle default if one exists. It was not a card option (Ex was dropped). Tim's **Eb** answer on t1857s7397 ("if they calved then they havve no expected calving date as they are now open") is an input to this rule (rule 8), not a second rule.
 
 ### Setting location (already exists — no new column, no migration, no Tim choice)
 
@@ -117,117 +117,168 @@ The Dairy-op copy of tag 69 has no Storm calving and is still confirmed; this re
 4. **Do not show a due date until `today >= fertileFrom`.** Even if a future band could be computed (open exposure that will continue past `fertileFrom`), hide `earliestDue` / `latestDue` until that calendar day. This is the gap vs today's `:620-622` clip, and it is what cow 69 hits.
 5. **Window ended before `fertileFrom`:** no due date at all, and no Pregnancy Check membership on that exposure, even after `fertileFrom` or the protocol post-partum days have passed.
 6. **Window still open, or ends on/after `fertileFrom`:** once `today >= fertileFrom`, show earliest = `conceptionStart + gestation`, latest = clipped `conceptionEnd + gestation` (open → `…`). `conceptionEnd` is `max(exposureEnd clipped to not before conceptionStart, …)` — pre-`fertileFrom` days do not count.
-7. **`confirmed_bred_date` before the last calving is ignored** (it must not cap latest). A confirm date on or after the last calving may still cap, as today (L1), once the band is eligible to show.
-8. **Eb (input from t1857s7397, not a second rule):** if Tim picks **Eb1**, `pickExpectedCalving` ignores `expected_calving` on or before the last calving date (records stay; only the display point is hidden). If **Eb0**, a stored expected date may still show as a point next to the (possibly hidden) band. Either way the due **band** follows 1–7.
+7. **`confirmed_bred_date` before the last calving, or before `fertileFrom`, is ignored** (it must not cap latest or invert the band). A confirm date on or after `fertileFrom` may still cap, as today (L1), once the band is eligible to show.
+8. **Eb (LOCKED, Tim 5:34 AM): a dam that has calved is open, so no expected-calving date shows until new breeding or exposure counts.** `pickExpectedCalving` considers only `animal_breeding_records` rows with `bred_at` on or after `fertileFrom` when the dam has a last calving. Earlier rows are history and are never edited. A dam with no calving record is unaffected. After a calving: no "confirmed on" (cleared by Hs0), no band (rule 4), no expected-calving point, until a breeding record dated on or after `fertileFrom` exists or exposure counts under rules 3 to 6. Open status itself is unchanged (`assessOpenAnimal`).
 9. Applies to cattle, sheep and goat, each with its own P. No data writes. No migration.
 
-**No new Tim option.** The setting already lives in Settings → Return to cycle (due band). A new column or reuse of min-days-post-calving is not recommended and is not offered.
+**No Tim option.** The setting already lives in Settings → Return to cycle (due band). A new column or reuse of min-days-post-calving is not offered.
 
-## 3. Proposed rules
+## 3. Locked rules
+
+Tim's answers to card **t1857s7397** (5:34 AM ET Dec 2, via Orchestrator, verbatim) plus the 5:30 AM due-date rule. Everything in this section is **LOCKED**.
+
+| Code | Tim's words | What it locks |
+|---|---|---|
+| **Cl0** | "Cl0: one newborn class per species" | One newborn class per species (cow -> Calf, ewe -> Lamb, doe -> Kid), the same for both sexes (R2) |
+| **Pk0** | "Pk0: only newborn classes of the dam's species" | Calving class list = newborn classes of the dam's species only (R3) |
+| **Sc1** | "Sc1: also Edit Animal" | The species filter also applies in Edit Animal once a dam or species is known (R10) |
+| **Gm** | "an anial cant be in two groups can it?" | **Not a Tim choice.** Default to the dam's one open group; two open groups is possible in the data model but unused, so a defensive blank fallback stays (R5) |
+| **Nk** | "lets add that to the default records for the species, if not present then A" | The default class records already seed a newborn class for every breeding species; when an existing operation lacks one, blank plus an Animals -> Classes hint (Nk0 = "A") (R7) |
+| **Tw0** | "B but for all species. twins and triplets happen in sheep and goats regularly" | An "Add another calf / lamb / kid" button for every species, three or more offspring (R11) |
+| **Hs0** | "Hs0: just clear it" | Bred tick and date clear on calving, nothing is kept (section 2) |
+| **Eb** | "not following this one. if they calved then they havve no expected calving date as they are now open" | After a birth the dam is open: **no expected-calving date shows** until new breeding or exposure counts under Cy (section 2.1 rule 8) |
+| **Cy** | 5:30 AM: count from last offspring birth plus the species' cycling days, all species | Section 2.1 |
 
 **R1 Species source.** The newborn species is the **dam's class species** (`getById('animalClasses', dam.classId).species`, already read at `calving.js:45`). Dam with no class: species unknown (R6).
 
 **R2 Newborn role map (by role, never by name).**
 
-| Dam species | Newborn role | Seed class |
-|---|---|---|
-| `beef_cattle` | `calf` | Calf |
-| `dairy_cattle` | `calf` | Dairy calf (prod name) |
-| `sheep` | `lamb` | Lamb |
-| `goat` | `kid` | Kid (**not in prod yet**) |
-| `other` | none | none |
+| Dam species | Newborn role | Seed default (`onboarding/seed-data.js`) | Prod class today |
+|---|---|---|---|
+| `beef_cattle` | `calf` | Calf (`:67`) | Calf |
+| `dairy_cattle` | `calf` | Calf (`:74`) | Dairy calf |
+| `sheep` | `lamb` | Lamb (`:80`) | Lamb |
+| `goat` | `kid` | Kid (`:86`) | **none** |
+| `other` | none | none | none |
 
-`young` stays accepted as a legacy newborn role for the picker (current code allows it) but is never a default. Sex does not choose the class (Cl0): prod uses one Calf class for both sexes and no sex-specific newborn class exists in the seed.
+`young` stays accepted as a legacy newborn role for the picker (current code allows it, `calving.js:93`) but is never a default. Sex does not choose the class (Cl0): prod uses one Calf class for both sexes and no sex-specific newborn class exists in the seed.
 
-**R3 Picker content (Pk0).** The calf-class picker lists non-archived classes whose **species equals the dam's species and whose role is a newborn role**. With a lamb-only farm, a ewe shows Lamb only; a cow never shows Lamb; a Doe shows only goat newborn classes.
+**R3 Calving class list (Pk0).** Non-archived classes whose **species equals the dam's species and whose role is a newborn role**. A cow never shows Lamb; a Doe shows only goat newborn classes.
 
-**R4 Class default.** If the picker has at least one class, pre-select the first by `createdAt` ascending, then name (stable, so a custom "Bottle calf" never beats the original Calf unless Tim asks). If the list is empty, leave "—" and show the hint in R7.
+**R4 Class default.** Pre-select the first listed class by `createdAt` ascending, then name (a custom "Bottle calf" never beats the original Calf). Empty list: leave "—" and show the R7 hint.
 
-**R5 Group default (Gr0).** Pre-select the dam's **one open membership** group (`dateLeft` empty) if that group is not archived. Show the UX §14.7 banner "Calf will be added to [Group Name]". Stillbirth: unchanged (no membership is written, `calving.js:174`).
-- No open membership: "No group" stays selected (current behaviour).
-- Several open memberships (app invariant says impossible; prod has 0): **Gm0** leave "No group" and show "Dam is in several groups, pick one". 
-- Dam's group archived (should be impossible with members; prod has 0): treat as no group.
+**R5 Group default.** Pre-select the dam's open membership group (`dateLeft` empty) when that group is not archived, and show the UX §14.7 banner "Calf will be added to [Group Name]". Stillbirth: unchanged (no membership written, `calving.js:174`).
+- **Can a dam be in two groups?** The model does not forbid it, and the app is meant to forbid it. The database has **no unique index, constraint or trigger** on `animal_group_memberships` (prod `pg_indexes`, `pg_constraint`, `information_schema.triggers`: only the primary key and the foreign keys). SCHEMA §3.4 (`V2_SCHEMA_DESIGN.md:651`) says "One open membership at a time: app-enforced, not a DB constraint... Offline sync could create momentary overlaps." Prod today has **0** animals with more than one open membership. Edit Animal also reads only the first open membership (`animals/index.js:2122`).
+- So Gm is **not a Tim choice**. Keep **Gm0 as a defensive fallback only**: two or more open memberships -> leave "No group" and show "Dam is in several groups, pick one". No open membership -> "No group". Group archived -> "No group".
 
-**R6 No dam class / unknown species.** Dam has no class: list all non-archived newborn-role classes (today's behaviour), no default. This is the only case that shows more than one species.
+**R6 No dam class / unknown species.** List all non-archived newborn-role classes of every species (today's behaviour), no default. Only case that shows more than one species.
 
-**R7 Empty picker hint (Nk0).** "No [kid] class set up for goats. Add one in Settings → Classes, or leave blank." The calf is still created with `class_id` null (valid today). No class is created silently.
+**R7 Newborn class missing (Nk, Tim's "A" fallback).**
+- **Defaults already contain it.** `ANIMAL_CLASSES_BY_SPECIES` seeds Calf (beef, dairy), Lamb and Kid (`seed-data.js:62-87`); onboarding step 6 seeds **every** role for each species the farm selects (`onboarding/index.js:338-358`); `tests/unit/seed-data.test.js:61` already covers Kid. No change to the seed is needed, only a pinning test (S18).
+- **Existing operations differ.** Both prod operations hold only Buck and Doe for goats and no goat or sheep Wether (prod `animal_classes`, 2026-12-02), so a goat calving there has no Kid class. Animals -> Classes (`openClassesManager`, `animals/index.js:593`, `:1638`) can add it; its role list for goats comes from the seed and includes `kid` (`:1701-1712`).
+- **Rule:** empty list -> "—", hint "No Kid class set up for goats. Add one in Animals -> Classes, or leave blank." The offspring is still saved with `class_id` null (valid today).
+- **Prod data:** adding Kid to the two existing operations is **a prod data write if done by script or migration** (backup plus Tim's separate yes). It is **not** a write if Tim adds it in Animals -> Classes or taps an in-app button (an ordinary user insert, the same as any class he adds). Remaining Tim choice **Kd** (section 5).
 
-**R8 Editable.** Defaults are only initial values. The user can change class (within the filtered list) and group (any non-archived group). Opening the sheet again for a second calf gets the same defaults.
+**R8 Editable.** Defaults are only initial values. The user can change class (within the filtered list) and group (any non-archived group).
 
-**R9 Assistant / review path.** The voice flow uses the same sheet. Defaults are set when the sheet opens, before review binds, so a spoken class or group overrides them. A class id the assistant sets that is **not** in the filtered list must be **rejected with an error** (`manualEntry.invalidReference` already exists, `calving.js:138`), never silently blanked by the select. The save-time reference check at `calving.js:138` must also check "species matches and newborn role", not only "exists".
+**R9 Assistant / review path.** Same sheet. Defaults are set when it opens, so a spoken class or group overrides them. A class id the assistant sets that is **not** in the filtered list is **rejected with an error** (`manualEntry.invalidReference`, `calving.js:137-139`), never silently blanked. The save-time reference check at `calving.js:138` must test "species matches and role is newborn", not only "exists". No other assistant entry (treatment, feeding, move, place) sets a class, so this is the only assistant surface.
 
-**R10 Scope of the filter (Sc0).** Filter applies to the **calving sheet only** (this includes the assistant, which drives the same sheet). Edit Animal's Class select, bulk/composite add, Settings class form and the animal filters stay unchanged. Reason: only the calving sheet knows the species up front; Edit Animal would need a "dam first" rule and animals can be bought or have no dam. Recorded as a follow-up, not built.
+**R10 Edit Animal class filter (Sc1), exactly.** Surface: the Class select in the Edit Animal sheet (`animals/index.js:2182-2184`; today every class, archived ones included, `:2119`). Also used for new animals and composite (bulk) lots in the same sheet.
+- **Species known** = (1) the species of the **selected Dam's class** when a dam with a class is selected (`inputs.damId`, `:2345`); else (2) for an existing animal, the species of its **saved class**; else unknown.
+- **Species known:** list non-archived classes of that species, **all roles** (cow, heifer, bull, steer, calf...). Sex does not filter. Newborn-only filtering is the calving sheet's rule, not this sheet's.
+- **Species unknown** (new animal, no dam, no class): list all non-archived classes grouped by species (`<optgroup>`: Beef cattle, Dairy cattle, Sheep, Goats, Other), nothing pre-selected. Picking a class makes the species known for the rest of the session.
+- **Live:** changing the Dam re-filters the list immediately. Dam "unknown" falls back to rule (2).
+- **Current class off-species or archived:** it stays in the list, selected, labelled "Name — other species" or "Name — archived", so nothing is silently blanked.
+- **Save guard:** if the user **introduces** a mismatch in this session (chooses a dam whose species differs from the selected class, or a class off the dam's species) show an inline error and block Save. A mismatch that **already existed and is untouched** shows a warning only and saves (prod has 0 such rows today, so this is defensive).
+- **Escape hatch:** a small "Show classes for all species" text button under the Class select lists everything grouped by species, for correcting a wrongly-set animal. It does not bypass the Save guard against a dam of another species.
+- **Not changed:** the Dam select stays unfiltered (not asked). the Animals -> Classes form, animal list filters, composite-lot creation rules, v1 import (beef-only, `src/data/v1-migration.js:266-278`) and the animal-list class chips are unchanged. There is no spreadsheet animal import in the app. No database constraint is added (no migration): the filter is app-level.
 
-**R11 Twins (Tw2 in this PR).** Keep one calf per save. The defaults make the second calf two taps (Record calving again, same class and group already set). The sheet reopens with the date defaulted to today. Bred clear is idempotent. The existing A27 heifer-to-cow prompt (`calving.js:216-221`) is unchanged: it follows the dam's class, so it stops once she is a cow and can repeat on a second calf only if the user declined it.
+**R11 Multiples (Tw0, all species, three or more).**
+- **Schema:** `animal_calving_records` is **one row per offspring**: `dam_id`, `calf_id` (nullable), `calved_at`, `stillbirth`, `dried_off_date`, `notes`. There is **no unique index or constraint** on dam/date/calf (prod: only PK and foreign keys) and **no multiple-birth or birth-order column**. Twins and triplets are therefore **N rows with the same `dam_id` and the same `calved_at` and different `calf_id`**, which the schema already allows. **No migration.** Prod has 70 calving records and 0 same-dam-same-day pairs so far.
+- **Consumers are safe:** `latestCalvingDate` takes the max date (`bull-exposure.js:512-522`); Edit Animal history lists each row (`animals/index.js:2602-2608`); due band and Pregnancy Check read only the latest date.
+- **Shared** across the offspring in one session: dam, calving date, dried-off date (written on each row), group default, class default. **Per offspring:** tag, sex, birth weight, class, group, stillbirth flag, notes, calf animal row, weight record, group membership, calving row.
+- **Flow (non-review sheet only):** after a successful Save the sheet stays open and shows "Saved [tag]. N recorded." with **"Add another calf / lamb / kid"** (label from the dam's newborn role; "offspring" for `other` or an unknown species) and **"Done"**. Add another clears tag, weight, notes, stillbirth and sex back to defaults, keeps date, dried-off, class and group. No upper limit. Done, Cancel or the backdrop closes the sheet and never undoes offspring already saved.
+- **Per-save durability:** each offspring is its own durable write with a **fresh execution key** (`calving.js:38` today makes one key per sheet open, and the `committed` flag at `:39`, `:133`, `:212` blocks a second save). Build must re-arm both per save.
+- **Dam side effects per save, idempotent:** bred tick and date clear (both, per the separate fix). The heifer-to-cow class prompt (`calving.js:216-221`) is asked **once per sheet session**.
+- **Review / assistant path:** no "Add another" (the host owns one confirmed write). A spoken twin is a second entry. Not changed here.
+- **Edit Animal calving history:** unchanged, one row per offspring (rows on the same date are adjacent).
 
-**R12 Due-date and Pregnancy Check clip (LOCKED Cy, section 2.1).** Always in this add-ons PR: `dueBandForFemale` and `isPregnancyCheckMember` use the locked rule. Eb from t1857s7397 is applied as an input (display of `expected_calving` only). Calc-only; no data writes; no migration.
+**R12 Due-date and Pregnancy Check clip (LOCKED Cy and Eb, section 2.1).**
 
 ## 4. Edge cases
 
 | Case | Behaviour |
 |---|---|
-| Dam species with no newborn class (goat on prod today) | R7: empty picker, hint, calf saved with no class |
-| Species `other` | no newborn role: same as above |
-| Custom farm class with newborn role of the species | listed; default only if it is the oldest |
-| Archived newborn class | not listed (existing `!c.archived`) |
-| Dam has no group / several / archived group | R5 |
-| Stillborn, no tag | no calf record, class and group ignored (unchanged) |
-| Stillborn with tag | calf created inactive; group not written; class kept (unchanged) |
-| Backdated calving | group default is the dam's group **today**. Membership `dateJoined` stays the calving date and the window split uses today (OI-0137 comment, `calving.js:183-187`). Unchanged |
-| Calf-to-dam link in Edit Animal (`calving-sync.js` A1/A2/A4) | not affected by class/group defaults. Bred clear applies (the separate fix) |
+| Dam species with no newborn class (goat on prod today) | R7: "—", Classes hint, offspring saved with no class (Kd decides whether a one-tap add is offered) |
+| Species `other` | no newborn role, same as above; "offspring" wording |
+| Custom farm class with a newborn role of the species | listed; default only if oldest |
+| Archived newborn class | not listed |
+| Dam: no group / two open / archived group | R5 |
+| Stillborn, no tag | no calf row; class and group ignored |
+| Stillborn with tag | calf created inactive; group not written; class kept |
+| Backdated calving | group default is the dam's group **today**; membership `dateJoined` stays the calving date; window split uses today (OI-0137, `calving.js:183-187`). Unchanged |
+| Calf-to-dam link in Edit Animal (`calving-sync.js` A1/A2/A4) | no class/group defaults; bred clear applies (separate fix); the Sc1 filter applies to that sheet's class list |
 | Assistant sets an off-species class | R9: error, no save |
-| Dairy dam | dried-off field stays (`calving.js:46`) |
+| Triplets | three rows, one per save, same date |
+| Edit Animal: dam of another species than the class | R10 save guard (new mismatch blocks, legacy mismatch warns) |
+| Calving record with no calf (`calf_id` null) | still the last-birth date for Cy |
+| Dairy dam | dried-off field stays (`calving.js:112`) |
 
-## 5. Decisions for Tim (lock card t1857s7397)
+## 5. Remaining decision for Tim
 
-Card **t1857s7397** is already with Tim and covers **Cl, Pk, Sc, Gm, Nk, Tw, Hs, Eb**. **Ex is not on it** and is not a decision: the 5:30 AM due-date rule is locked (section 2.1). **Eb** stays on the card as an input to that locked rule (hide a pre-calving expected-calving date, or leave it). No second card is needed.
-
+Only one choice is genuinely open. Cycling days need no decision: they already exist per species (section 2.1). Gm is not a choice (R5).
 
 | Code | Plain-language question | Options | Design recommendation |
 |---|---|---|---|
-| **Cl** | Which class should a new calf get by default? | **Cl0** One newborn class per species (cow -> Calf, ewe -> Lamb, doe -> Kid), same for bull and heifer calves. **Cl1** Sex-specific newborn classes (Heifer calf / Bull calf): needs new classes on every farm and a rename of what prod uses today | **Cl0**. Prod already uses one Calf class for both sexes, and Heifer and Steer are the after-weaning classes |
-| **Pk** | What should the class list show in the calving sheet? | **Pk0** Only newborn classes of the cow's species (a cow never shows Lamb). **Pk1** Any class of that species (Heifer, Steer, Bull too) | **Pk0**. A newborn is never a Steer or Bull. Pk1 reopens the mistake you hit |
-| **Sc** | Where should the species filter apply? | **Sc0** Calving sheet only (the voice assistant uses the same sheet, so it gets it too). **Sc1** Also Edit Animal's class list once a dam is chosen. **Sc2** Everywhere | **Sc0** now, Sc1 as a later item. Edit Animal has no species until a class or dam is picked, and bought-in animals have no dam |
-| **Gm** | The cow is in more than one group (should not happen; 0 today)? | **Gm0** Leave group blank and ask. **Gm1** Use the most recently joined group | **Gm0**. A wrong group changes feed numbers; one tap is cheap |
-| **Nk** | The species has no newborn class set up (goats today: no Kid class)? | **Nk0** Leave class blank, show "add a Kid class in Settings". **Nk1** Create the Kid class automatically on the first goat calving. **Nk2** Show lamb/calf classes of other species | **Nk0**. Nothing is written without you. Add Kid and Doe wether classes in Settings when you buy goats. Nk1 can follow if you want it |
-| **Tw** | Twins? | **Tw2** One calf per save; defaults make the second one quick. **Tw0** Add an "Add another calf" button after save. **Tw1** Several calves in one sheet | **Tw2** for this PR. Tw0 as a small follow-up if you calve twins often |
-| **Hs** | Keep the old confirmed-bred date after a calving? | **Hs0** No, it clears (Q2 you locked). **Hs1** Also write "Confirmed bred 2026-04-20" into the calving note automatically. **Hs2** New field for it (needs a database change, backup plus your yes) | **Hs0**. The calving date and breeding records are the history. Hs1 is cheap text if you want the trail |
-| **Eb** | (Already on t1857s7397; input to locked Cy, not a second due-date rule.) Show an old "expected calving" date after the calf is born? | **Eb0** Leave the stored date visible as a point. **Eb1** Ignore expected dates on or before the last calving | **Eb1**. The due band itself always follows the locked cycling-days rule |
+| **Kd** | Your two operations have no Kid class. How should one get added? | **Kd0** You add it yourself in Animals -> Classes when you buy goats (hint only, no button). **Kd1** The calving hint has a one-tap "Add the standard Kid class" button (same standard Kid values as new farms, one ordinary in-app insert when you tap it). **Kd2** A one-time script adds missing Kid and Wether classes to every existing operation (a **prod data write**: verified backup plus your separate yes) | **Kd1**. No prod write by us, no backup needed, and no hunting through screens. Kd0 is the locked fallback if you say nothing. Kd2 not recommended |
 
-No further Tim choice. The cycling-days setting already exists (section 2.1). The add-ons PR always includes `calving.js` plus the locked Cy change in `bull-exposure.js`.
+## 6. Acceptance tests
 
-## 6. Acceptance tests (add-ons PR; S1..S4 are the bug-fix PR's, listed for the whole picture)
-
-Bred state (separate PR, Build owns):
-- **S1.** Entity test: `confirmedBred` false with a date is invalid; `toSupabaseShape` sends the date as null.
+Bred state (separate bug-fix PR, Build owns; listed for the whole picture):
+- **S1.** Entity: `confirmedBred` false with a date is invalid; `toSupabaseShape` sends a null date.
 - **S2.** Calving sheet and calving-sync A1/A2/A4: dam ends `confirmedBred=false`, `confirmedBredDate=null` in one write.
-- **S3.** Custom-sync heal: a queued animals letter with false + date is sent with null date.
+- **S3.** Custom-sync heal: a queued animals letter with false + date is sent with a null date.
 - **S4.** A stillbirth and a calf-to-dam link in Edit Animal also clear both.
 
-Add-ons PR:
-- **S5.** Beef cow (class species `beef_cattle`): picker lists only role `calf` classes of `beef_cattle`; default is Calf; **no Lamb option**.
-- **S6.** Dairy cow: picker lists only `dairy_cattle` newborn classes; default is the dairy calf class.
-- **S7.** Ewe: only Lamb. Doe with a Kid class: only Kid, default Kid. Doe **without** a Kid class: picker shows only "—", the hint text, and Save still works with `classId` null.
-- **S8.** Farm with two `calf` classes: both listed, default is the older one; an archived calf class is not listed.
-- **S9.** Dam with no `classId`: all non-archived newborn classes of all species, no default.
-- **S10.** Dam with one open membership: group select defaults to it; banner shows its name; Save creates the calf's membership with `reason: 'calving'`.
-- **S11.** Dam with no open membership: group is "No group", no membership is written. Dam with two open memberships (fixture): blank plus the "several groups" hint (Gm0). Dam in an archived group: blank.
-- **S12.** Stillbirth with the defaults on: no membership written, calving record and bred clear still happen.
-- **S13.** Changing class or group by hand is honoured and saved; the filter never blocks a valid in-list choice.
-- **S14.** Assistant review: voice sets `calfClassId` to a Lamb class on a cow: save rejected with the invalid-reference error and no rows written. Voice sets a valid in-list class and group: both saved. No spoken class: defaults saved.
-- **S15.** Species filter applies in the calving sheet only: Edit Animal class select still lists every class (regression pin).
-- **S16.** Twins: record two calvings back to back for one dam: second sheet opens with the same defaults, two calving records, two calves, dam bred state cleared both times.
-- **S17. Cow 69 fixture (LOCKED Cy).** Dam 69, last calving 2026-11-26, cattle P=45, shared-event exposure 2026-08-31 → open, gestation 283. On 2026-12-02: no `earliestDue`, no `latestDue`, due row hidden (even with open exposure). On 2027-01-10, same open exposure: band `2027-10-20 – …`. If the bull's window is closed on 2027-01-09: no band on 2027-01-10 or later. A `confirmed_bred_date` of 2026-04-20 is ignored and must not produce `2027-01-28`.
-- **S17b.** Dam with no calving record: due band uses the raw exposure window (no fertileFrom wait). Calving record with `calf_id` null: `fertileFrom` still uses `calved_at`.
-- **S17c.** Pregnancy Check uses the same clip: exposure that ended before `fertileFrom` never qualifies; days-since-exposure is measured from `max(exposureStart, fertileFrom)`. Sheep/goat use P=25 (or the farm's saved sheep/goat value), not the cattle 45.
-- **S17d.** (If Eb1) an `expected_calving` on or before the last calving does not show. (If Eb0) it may still show as a point while the band follows S17.
-- **S18.** Pure helper unit tests: role map for all five species, empty list, ordering, no-class dam, group resolver for 0/1/many/archived.
-- **S19.** i18n: the empty-picker hint and several-groups hint exist in `en.json`; no hard-coded English in `calving.js`.
+Calving sheet (Cl0, Pk0, Gm, Nk, Hs0):
+- **S5.** Beef cow: list = `calf` classes of `beef_cattle`; default Calf; **no Lamb option**.
+- **S6.** Dairy cow: only `dairy_cattle` newborn classes; default the dairy calf class.
+- **S7.** Ewe: only Lamb, default Lamb. Doe with a Kid class: only Kid, default Kid.
+- **S8.** Doe **without** a Kid class: list is only "—", the Classes hint shows, Save works with `classId` null (Nk0).
+- **S9.** (Only if Kd1; the hint-and-button lives in the calving sheet) the hint shows "Add the standard Kid class"; tapping it inserts one goat `kid` class with the seed values (`seed-data.js:86`), selects it, and no other class or operation is touched. (If Kd0) no button is rendered.
+- **S10.** Two `calf` classes: both listed, default the older; an archived calf class not listed.
+- **S11.** Dam with no `classId`: all non-archived newborn classes of all species, no default.
+- **S12.** Dam with one open membership: group defaults to it, banner shows its name, Save writes the offspring's membership with `reason: 'calving'`.
+- **S13.** No open membership: "No group", no membership written. Dam in an archived group: "No group".
+- **S14.** (Gm0 fallback) fixture with **two** open memberships: "No group" plus the several-groups hint. Not a Tim choice.
+- **S15.** Stillbirth with defaults on: no membership written, calving row and bred clear still happen.
+- **S16.** Manual class or group change is honoured and saved.
+- **S17.** Assistant review: a Lamb class set on a cow is rejected with the invalid-reference error and nothing is written; a valid class and group save; no spoken class saves the defaults.
+- **S18.** Seed pin: `ANIMAL_CLASSES_BY_SPECIES` has exactly one newborn-role class for each of beef, dairy, sheep and goat; onboarding a goat-only farm creates a Kid class (Nk, defaults).
+- **S19.** Calving clears both bred fields (Hs0), nothing is copied into the calving note.
+
+Edit Animal (Sc1):
+- **S20.** Select a cow as Dam: class list = non-archived `beef_cattle` classes, all roles; no Lamb; no Heifer is hidden.
+- **S21.** Change the Dam to a ewe: the list re-filters to sheep; if a cow class was selected, the inline error shows and Save is blocked.
+- **S22.** Existing animal, dam unset, saved class Calf: list = beef classes only.
+- **S23.** New animal, no dam, no class: all classes, grouped by species, none selected; picking Lamb then makes the species known.
+- **S24.** Legacy animal with a dam and an off-species class, untouched: warning only, Save works. Archived saved class: shown "— archived", selected, not lost.
+- **S25.** "Show classes for all species" lists everything grouped; choosing a class for a dam of another species is still blocked by the Save guard.
+- **S26.** Composite lot: same filter by saved class species; no dam.
+- **S27.** Regression pin: Animals -> Classes form, the animal-list class chips and the Dam select are unchanged.
+
+Multiples (Tw0):
+- **S28.** Twins on a ewe: two calving rows, same `dam_id` and `calved_at`, two different `calf_id`s, two lamb animal rows; the button reads "Add another lamb"; date, dried-off, class and group persist; tag, weight, notes, stillbirth clear.
+- **S29.** Triplets on a doe: three rows, "3 recorded", button reads "Add another kid"; a fourth works (no cap).
+- **S30.** Each save uses a **distinct execution key** (the second Save is not deduped by `committed`); Cancel after the first save keeps the first offspring.
+- **S31.** Heifer dam: the class prompt appears at most once per sheet session; the dam's bred fields stay clear.
+- **S32.** Review/assistant mode shows no "Add another" button.
+- **S33.** After twins, `latestCalvingDate` is the shared date and the due band is unaffected.
+
+Due-date and Pregnancy Check (Cy, Eb):
+- **S34. Cow 69 fixture.** Dam 69, last calving 2026-11-26 (calf Storm), cattle P=45, shared-event exposure 2026-08-31 -> open, gestation 283. On 2026-12-02: no earliest, no latest, no due row, no expected-calving date. On 2027-01-09 still none. On 2027-01-10: `2027-10-20 – …`. If the bull's window is closed on 2027-01-09: no band on or after 2027-01-10. A stale `confirmed_bred_date` 2026-04-20 with the tick on must not produce `2027-01-28`.
+- **S35.** Dam with no calving record: raw exposure window, no wait. Calving row with `calf_id` null: `fertileFrom` uses `calved_at`.
+- **S36.** Species: ewe and doe use P=25 (or the farm's saved sheep/goat value), cattle 45; `other` never gets a band or Pregnancy Check.
+- **S37.** Pregnancy Check uses the same clip: exposure that ended before `fertileFrom` never qualifies; days-since-exposure counts from `max(exposureStart, fertileFrom)`; cow 69 qualifies no earlier than 2027-02-07 with the farm's 28/70 protocol.
+- **S38.** Confirm date before the last calving, or before `fertileFrom`, is ignored and cannot invert the band; a confirm date on or after `fertileFrom` caps as today.
+- **S39. Eb.** A dam that calved shows no expected-calving date. A breeding record with `bred_at` before `fertileFrom` is history only. A record with `bred_at` on or after `fertileFrom` shows its `expected_calving`. A dam with no calving is unaffected.
+- **S40.** i18n: new strings (hint, several-groups, "Add another ...", "Saved ... N recorded", species mismatch error and warning, "Show classes for all species") exist in `en.json`; no hard-coded English.
 
 ## 7. Build notes
 
-- **Migration:** none. No backup or database yes is required. The class-to-species link already exists and is 20/20 populated on prod. Cycling days already live on `farm_settings.return_to_cycle_days_{cattle,sheep,goat}` (048, applied; this farm still has the 45/25/25 defaults). If Tim ever wants Nk1 or a sex-specific class (Cl1), those are normal app writes (a class row), still no schema change. Hs2 is the only option here that needs a migration; it is not recommended.
-- **PR split:** two PRs, in this order (per Build and parent): (1) the bred-date fix (separate, live sync bug); (2) these add-ons **plus the locked Cy due-date change**, after #533 C. They touch overlapping lines in `calving.js` (:205 vs :93-107), so (2) rebases by merge commit on (1).
-- **Files (add-ons PR):** `src/features/health/calving.js` (picker, defaults, banner, hint, save-time reference check); a new pure helper (suggested `src/features/health/calving-defaults.js`) with `newbornRolesForSpecies`, `newbornClassesFor(dam, classes)`, `defaultNewbornClass`, `damGroupDefault`; `src/calcs/bull-exposure.js` (`dueBandForFemale`, `isPregnancyCheckMember`, and `pickExpectedCalving` if Eb1); `src/i18n/locales/en.json`; tests.
-- **Docs to update in the PR:** UX §14.7 (class and group rows now built; banner; filter rule); CALC near OI-0243 / due band (Cy hide-until-fertileFrom, latest clip, Pregnancy Check same clip); PROJECT_CHANGELOG.
-- **Out of scope:** Edit Animal class filter (Sc1), automatic class creation (Nk1), "add another calf" button (Tw0), sex-specific classes (Cl1).
+- **Migration:** **none.** No backup or database yes is needed. The class-to-species link exists (20/20 on prod). Cycling days live on `farm_settings.return_to_cycle_days_{cattle,sheep,goat}` (migration 048, applied; this farm is still on 45/25/25). Multiples need no column. Kid in existing operations is only a data write under **Kd2**, which is not recommended.
+- **PR split (Design recommendation, Build/Orchestrator decide):** (1) the bred-date fix, already locked and first. (2) **Cy + Eb calc PR** (`src/calcs/bull-exposure.js`, and the due row at `animals/index.js:853-880`): no dependency on the calving sheet, and cow 69 shows a wrong date on live data today, so it can go ahead of #533 C. (3) **Calving sheet PR**: Cl0, Pk0, Gm0, Nk0 (+Kd), Tw0. (4) **Edit Animal Sc1 PR**, or with (3). (3) and (4) after #533 C.
+- **Files:** `src/features/health/calving.js`; a new pure helper (suggested `src/features/health/calving-defaults.js`: `newbornRolesForSpecies`, `newbornClassesFor(dam, classes)`, `defaultNewbornClass`, `damGroupDefault`) and a species-filter helper shared with `src/features/animals/index.js` (class select `:2182`, dam select `:2345`, save at `:2991`); `src/calcs/bull-exposure.js` (`dueBandForFemale`, `isPregnancyCheckMember`, `pickExpectedCalving`); `src/i18n/locales/en.json`; tests.
+- **Docs to update in the PRs:** UX §14.7 (class and group rows built, banner, filter, Add another, multiples), UX §15 Edit Animal (class filter), CALC near OI-0243 / due band (Cy, Eb), SCHEMA §9.9 (one row per offspring; multiples = same dam and date), PROJECT_CHANGELOG.
+- **Observed, not in this scope (needs its own decision):** the calving sheet sets the offspring's `sireAnimalId` to the **dam's own sire** (`calving.js:155`, `sireAnimalId: dam.sireAnimalId`), which is the grandsire, and never fills the calving record's sire columns, although UX §14.7 says the sire comes from the dam's last breeding record. Not touched by this brief.
+- **Out of scope:** sex-specific newborn classes (Cl1), automatic class creation without a tap (Nk1), several offspring in one sheet (Tw1), a DB-level class/species or one-open-membership constraint.

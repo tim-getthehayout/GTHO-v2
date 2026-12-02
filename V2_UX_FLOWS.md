@@ -800,7 +800,7 @@ Planning target for stored feed inventory. Drives the feed screen's color-coded 
 |-------|------|---------|-------|
 | Calving date | date picker | today | Maps to `calved_at` |
 | Calf sex | dropdown: Female / Male | — | Required (unless stillbirth) |
-| Calf ear tag | text input | auto-assigned if blank | Optional. Next available tag in sequence if left empty. |
+| Calf ear tag | text input | blank | Optional. Saved blank (no tag) if left empty; there is no auto-assign. |
 | Calf class | dropdown | oldest newborn class of the dam's species (Cl0 / Pk0) | Lists only that species' newborn classes (beef/dairy calf, sheep lamb, goat kid; a legacy `young` class is listed but is never the default; archived classes are hidden). Default is the oldest by `createdAt`, then name. If the dam has no class, every non-archived newborn class of every species is listed, with no default. If the species is known but has no newborn class (Nk0): the list is blank, a hint points to Animals → Classes, and Save is allowed with `classId` null. There is no "Add the standard … class" button. |
 | Calf group | dropdown | the dam's single open group, else blank (Gm0) | Defaults to the dam's single open, non-archived membership. If she has none, several, or only an archived group, the field is left blank (several shows a hint). Stillbirth writes no membership. |
 | Birth weight | weight input | — | Optional. Uses Weight Recording component inline (§14.2) with `source='calving'`. Displayed in user's unit preference. |

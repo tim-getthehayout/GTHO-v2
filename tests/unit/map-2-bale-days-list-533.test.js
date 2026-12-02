@@ -231,3 +231,22 @@ describe('#533 ineligible locations (crop, confinement, storage, archived) in th
   });
 });
 
+
+describe('#533 Part D loc-mgmt-bale-summary', () => {
+  it('shows only when the Bale-grazed pill is on, after the Period totals strip and before the list surface', () => {
+    seed();
+    const c = renderList();
+    expect(tid(c, 'loc-mgmt-bale-summary')).toBeNull();
+    tid(c, 'loc-mgmt-list-filter-bale').click();
+    const summary = tid(c, 'loc-mgmt-bale-summary');
+    const totals = tid(c, 'loc-mgmt-period-totals');
+    const surface = tid(c, 'calendar-grid');
+    expect(summary).toBeTruthy();
+    expect(totals).toBeTruthy();
+    expect(surface).toBeTruthy();
+    expect(totals.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(summary.compareDocumentPosition(surface) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    tid(c, 'loc-mgmt-list-filter-bale').click();
+    expect(tid(c, 'loc-mgmt-bale-summary')).toBeNull();
+  });
+});

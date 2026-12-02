@@ -379,5 +379,9 @@ describe('MAP-3 display: popup, hover, summary', () => {
     expect(baleSummaryText([none], 'metric')).toBe(
       'Bale-grazed in this window: 1 paddock · 3 bale days · NPK —',
     );
+    const mixed = baleSummaryText([known, none], 'metric');
+    expect(mixed).toMatch(/2 paddocks · 13 bale days/);
+    expect(mixed).toMatch(/\(partial\)/);
+    expect(mixed).not.toMatch(/NPK —/);
   });
 });

@@ -76,6 +76,27 @@ export function formatPastureFeedDmiLine({
 }
 
 /**
+ * #541 Sx2: the "Event total · N paddocks" line under the paddock Line 2 (2+
+ * paddock-window events). Same metrics, units and format as Line 2
+ * (`formatPastureFeedDmiLine`); the values are event totals (pasture DMI summed,
+ * % recomputed, head = the event herd). `label` is the i18n string
+ * (`event.eventTotalNPaddocks`).
+ * @param {{ label: string, pasturePct: number|null, feedPct: number|null, dmi: number|null,
+ *   headCount?: number, headLabel?: string|null, unitSystem?: 'metric'|'imperial',
+ *   estimate?: boolean, storedFeedOnly?: boolean }} opts
+ * @returns {string}
+ */
+export function formatEventTotalLine({
+  label, pasturePct, feedPct, dmi, headCount = 0, headLabel = null, unitSystem, estimate = false,
+  storedFeedOnly = false,
+}) {
+  const metrics = storedFeedOnly
+    ? `Pasture 0% · Feed 100% · ${formatMeasure(dmi || 0, 'weight', { unitSystem })} pasture DMI · ${headLabel || `${headCount} hd`}`
+    : formatPastureFeedDmiLine({ pasturePct, feedPct, dmi, headCount, headLabel, unitSystem, estimate });
+  return `${label} · ${metrics}`;
+}
+
+/**
  * #466 Dl1 + Hd1: block hover lines. Stored feed eaten for the event (farm unit,
  * DM), hay over need when > 0 (11-18 rule floor, not netted), then one line per
  * group (Hd1). Canonical kg in; returns the lines (empty → no hover).
@@ -126,6 +147,9 @@ export function pastBlockHoverLines({
  * @param {string} opts.eventId - Event ID for click handler
  * @param {string} [opts.paddockWindowId] - OI-0264 Pw1: the window this bar draws
  * @param {Function} opts.onClickBlock - Click handler
+ * @param {object|null} [opts.eventTotal] - #541 Sx2: `formatEventTotalLine` args for the
+ *   "Event total · N paddocks" line under Line 2 (2+ paddock windows only; never on a
+ *   linked secondary row or a pending placeholder).
  * @param {boolean} [opts.pending] - #445: placeholder. Same box, classes, click target and
  *   aria-label as the filled block; the metric numbers and hover lines stay empty and the node
  *   carries data-pending / aria-busy until `fillPastBlock` swaps the filled content in.
@@ -135,7 +159,7 @@ export function renderPastBlock({
   leftPx, widthPx, groups, auds, days, pasturePct, feedPct, dmi, headCount,
   isActive, isStripGraze, strips, stripNote, isLinkedSecondary, linkedPrimaryName,
   storedFeedOnly = false, eventId, paddockWindowId = null, onClickBlock, dmiEstimate = false,
-  headLabel = null, hoverLines = [], pending = false,
+  headLabel = null, hoverLines = [], pending = false, eventTotal = null,
 }) {
   const groupLabel = buildGroupLabel(groups);
 
@@ -171,7 +195,11 @@ export function renderPastBlock({
     }
   }
 
+  // #541 Sx2: event-total line (wraps; never on linked secondary / placeholder rows).
+  const eventTotalText = !pending && !isLinkedSecondary && eventTotal ? formatEventTotalLine(eventTotal) : null;
+
   const blockClasses = ['past-block'];
+  if (eventTotalText) blockClasses.push('past-block--has-event-total');
   if (storedFeedOnly) blockClasses.push('past-block--stored-feed');
   if (isActive) blockClasses.push('past-block--active');
   if (isLinkedSecondary) blockClasses.push('past-block--linked');
@@ -187,7 +215,12 @@ export function renderPastBlock({
     el('div', { className: 'past-block__content' }, [
       el('div', { className: 'past-block__line1' }, line1Parts),
       el('div', { className: 'past-block__line2' }, line2Parts),
-    ])
+      eventTotalText ? el('div', {
+        className: 'past-block__event-total',
+        title: eventTotalText,
+        dataset: { testid: 'past-block-event-total' },
+      }, [eventTotalText]) : null,
+    ].filter(Boolean))
   );
 
   const block = el('div', {

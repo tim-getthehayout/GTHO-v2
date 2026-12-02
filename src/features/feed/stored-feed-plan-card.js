@@ -28,7 +28,7 @@ import { renderScorecard, computeLastWinter } from './stored-forage-scorecard.js
 import { renderStoredFeedByMonth } from './stored-feed-by-month.js';
 import { proposePlanFromLastSeason } from '../../calcs/stored-forage-scorecard.js';
 import { setReportsTab } from '../reports/report-tab-state.js';
-import { createPlanLinePreviewer, demandOptsFromCtx } from './stored-feed-fill-preview.js';
+import { createPlanLinePreviewer, demandOptsFromCtx, eventsWithStart } from './stored-feed-fill-preview.js';
 import { proposeFullFeedPlan, recastPlanLines } from '../../calcs/stored-forage-fill.js';
 import { isPlanLineLocked, setPlanLineLockCheck } from './plan-line-lock.js';
 import {
@@ -46,14 +46,18 @@ const WEIGHT = { measureType: 'weight' };
 
 export function farmCtx(farmId) {
   const today = getLocalTodayStr();
-  const events = getAll('events').filter(e => e.farmId === farmId);
-  const eventIds = new Set(events.map(e => e.id));
+  const farmEvents = getAll('events').filter(e => e.farmId === farmId);
+  const eventIds = new Set(farmEvents.map(e => e.id));
   const sameEvent = row => eventIds.has(row.eventId);
+  const groupWindows = getAll('eventGroupWindows').filter(sameEvent);
+  const paddockWindows = getAll('eventPaddockWindows').filter(sameEvent);
+  // #543: events have no dateIn; carry the derived start so every need(d) reader sees them open.
+  const events = eventsWithStart({ events: farmEvents, paddockWindows, groupWindows });
   return {
     today, farmId,
     events,
-    groupWindows: getAll('eventGroupWindows').filter(sameEvent),
-    paddockWindows: getAll('eventPaddockWindows').filter(sameEvent),
+    groupWindows,
+    paddockWindows,
     memberships: getAll('animalGroupMemberships'),
     animals: getAll('animals'),
     animalClasses: getAll('animalClasses'),
@@ -450,6 +454,13 @@ export function openStoredFeedPlanSheet(existing, operationId, farmIdArg, { chan
   // #506: per-line preview (planned DM/day, main-batch units, grazing gap), read-only until Save.
   const previewer = createPlanLinePreviewer({ ctx: farmCtx(farmId) });
   const unitsHintText = previewer.batchHint();
+  // #543 (d): the number still shows; animals outside a group on an event are not in it, so say so once.
+  const ungroupedN = previewer.ungroupedAnimalCount();
+  const ungroupedHint = ungroupedN > 0
+    ? el('div', { className: 'form-hint', 'data-testid': 'feed-plan-ungrouped-hint' }, [
+      t(ungroupedN === 1 ? 'feed.planUngroupedOne' : 'feed.planUngrouped', { n: ungroupedN }),
+    ])
+    : null;
   const unitsHint = unitsHintText
     ? el('div', { className: 'form-hint', 'data-testid': 'feed-plan-units-batch' }, [unitsHintText])
     : null;
@@ -492,8 +503,14 @@ export function openStoredFeedPlanSheet(existing, operationId, farmIdArg, { chan
         ? el('span', { className: 'form-hint', 'data-testid': `feed-plan-line-source-${i}` }, [sourceLabel(line)])
         : null;
       const needHint = el('div', { className: 'form-hint', 'data-testid': `feed-plan-line-need-unknown-${i}`, hidden: true }, [t('feed.planNeedUnknown')]);
+      // #543: need known → no hint. No animals on the farm, and animals without weights, each get their own copy.
+      // Animals not in a group on an event are explained once above the lines (ungroupedHint), not per line.
       const syncNeedHint = () => {
-        needHint.hidden = !(amt.value === '' && previewer.herdNeedKgPerDay(line.startDate, line.endDate) == null);
+        const status = amt.value === '' ? previewer.herdNeedStatus(line.startDate, line.endDate) : 'ok';
+        const copyKey = { 'no-animals': 'feed.planNeedNoAnimals', 'no-weights': 'feed.planNeedUnknown' }[status];
+        needHint.hidden = !copyKey;
+        needHint.dataset.needState = status;
+        if (copyKey) needHint.textContent = t(copyKey);
       };
       const onAmt = e => {
         const v = e.target.value === '' ? null : toStoredValue(Number(e.target.value), WEIGHT, unitSys);
@@ -555,6 +572,7 @@ export function openStoredFeedPlanSheet(existing, operationId, farmIdArg, { chan
   panel.appendChild(el('label', {}, [t('feed.planNotes'), notesIn]));
   panel.appendChild(el('div', { className: 'form-hint' }, [t('feed.planLinesHint')]));
   if (unitsHint) panel.appendChild(unitsHint);
+  if (ungroupedHint) panel.appendChild(ungroupedHint);
   panel.appendChild(linesEl);
   panel.appendChild(el('button', {
     type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'feed-plan-add-line',

@@ -10,15 +10,50 @@ import { getUnitSystem } from '../../utils/preferences.js';
 import { formatMeasure } from '../../utils/units.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { FEED_UNIT_LABEL_KEYS } from '../../utils/feed-units.js';
-import { needOnDate } from '../../calcs/stored-feed-plan.js';
+import { needOnDate, eachDateInclusive } from '../../calcs/stored-feed-plan.js';
+import { groupWindowsDailyDemand, farmDemandWindowsOn, groupDayMembers, animalHeadCount } from '../../calcs/window-helpers.js';
+import { deriveEventStartDate } from '../events/rotation-calendar/location-metrics.js';
 import { previewPlanLine, mainIncludedBatch, unitsForDm, herdNeedForSpan, lineAmountKgPerDay } from '../../calcs/stored-forage-fill.js';
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const startDecorated = new WeakSet();
+
+/**
+ * #543: events carry no `dateIn` (dropped in migration 028), so `eventOpenOn` never sees them open and
+ * the herd need comes out 0. Decorate each event with its derived start (earliest paddock or group
+ * window, `deriveEventStartDate`) once; an array this returns is not decorated again.
+ */
+export function eventsWithStart(ctx) {
+  const events = ctx?.events || [];
+  if (startDecorated.has(events)) return events;
+  const byEvent = (rows) => {
+    const map = new Map();
+    for (const row of rows || []) {
+      if (!map.has(row.eventId)) map.set(row.eventId, []);
+      map.get(row.eventId).push(row);
+    }
+    return map;
+  };
+  const paddocks = byEvent(ctx?.paddockWindows);
+  const groups = byEvent(ctx?.groupWindows);
+  const out = events.map(event => {
+    const dateIn = deriveEventStartDate(event.id, {
+      paddockWindows: paddocks.get(event.id) || [],
+      groupWindows: groups.get(event.id) || [],
+      event,
+    }) || event.dateIn;
+    return dateIn && dateIn !== event.dateIn ? { ...event, dateIn } : event;
+  });
+  startDecorated.add(out);
+  return out;
+}
 
 /** #436 need(d) inputs from a farm context (same shape the plan summary uses). */
 export function demandOptsFromCtx(ctx) {
   return {
     groupWindows: ctx.groupWindows, memberships: ctx.memberships, animals: ctx.animals,
     animalClasses: ctx.animalClasses, animalWeightRecords: ctx.animalWeightRecords,
-    events: ctx.events, groups: ctx.groups,
+    events: eventsWithStart(ctx), groups: ctx.groups,
   };
 }
 
@@ -47,6 +82,8 @@ function unitLabel(unit) {
 export function createPlanLinePreviewer({ ctx, today = getLocalTodayStr() }) {
   const demandOpts = demandOptsFromCtx(ctx);
   const needCache = new Map();
+  // #543: the herd is the current active animals on the farm (not culled, not marked inactive).
+  const activeAnimals = () => (ctx.animals || []).filter(a => a.active !== false && !a.cullDate && animalHeadCount(a) > 0);
   const needForDate = (date) => {
     if (!needCache.has(date)) needCache.set(date, needOnDate(date, { today, demandOpts }));
     return needCache.get(date);
@@ -81,6 +118,40 @@ export function createPlanLinePreviewer({ ctx, today = getLocalTodayStr() }) {
     /** FED-18: the herd's need over a span, kg DM/day, or null when unknown (never 0). */
     herdNeedKgPerDay(startDate, endDate) {
       return herdNeedForSpan({ startDate, endDate, needForDate })?.needKgPerDay ?? null;
+    },
+    /**
+     * #543: why a line's herd need is, or is not, known.
+     *  'ok'         a need number exists
+     *  'no-animals' the farm has no active animals
+     *  'no-weights' animals are in a group on an event but none has a weight or class default yet
+     *  'ungrouped'  active animals exist but none is in a group on an event, so nothing is counted
+     *               (need 0 is not "unknown"; the ungrouped hint explains it and the amount stays blank)
+     */
+    herdNeedStatus(startDate, endDate) {
+      if (herdNeedForSpan({ startDate, endDate, needForDate })) return 'ok';
+      if (!activeAnimals().length) return 'no-animals';
+      const days = new Set();
+      if (DATE_RE.test(startDate ?? '') && DATE_RE.test(endDate ?? '') && endDate >= startDate) {
+        for (const date of eachDateInclusive(startDate, endDate).slice(0, 400)) days.add(date > today ? today : date);
+      }
+      for (const dt of days) {
+        if (groupWindowsDailyDemand(dt, demandOpts).some(row => row.head > 0)) return 'no-weights';
+      }
+      return 'ungrouped';
+    },
+    /**
+     * #543 (d): head of active animals that are not in a group on an event on `day` (default today, capped
+     * at today; the herd is the current animals), so need() leaves them out.
+     */
+    ungroupedAnimalCount(day = today) {
+      const dt = day > today ? today : day;
+      const grouped = new Set();
+      for (const gw of farmDemandWindowsOn(dt, demandOpts).windows) {
+        for (const member of groupDayMembers(gw, dt, demandOpts)) grouped.add(member.animalId);
+      }
+      let n = 0;
+      for (const animal of activeAnimals()) if (!grouped.has(animal.id)) n += animalHeadCount(animal);
+      return n;
     },
     /** kg DM/day a draft line plans (a legacy % line reads as pct × need), or null. */
     lineKgPerDay(line) {

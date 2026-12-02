@@ -21,6 +21,7 @@ import { getLocalTodayStr } from '../../../utils/date-utils.js';
 import { getEventStartDate } from '../event-start.js';
 import {
   pastWindowSpan, computePaddockWindowMetrics, headRangeInWindow, formatHeadRange, headCountAtWindowEnd,
+  computeEventTotalMetrics,
 } from './past-window.js';
 
 const SHEET_WRAP_ID = 'past-event-detail-sheet-wrap';
@@ -110,6 +111,35 @@ export function buildPwDmiStats(pw, loc, event, { today = getLocalTodayStr() } =
 }
 
 /**
+ * #541 Sx2: event-total DMI & Grazing figures (2+ paddock windows), from the
+ * same per-window metrics as the paddock section (one event-wide allocation).
+ * Additive metrics sum; % and per-area recomputed; days = event span; head =
+ * the event herd. Null on a single-paddock event.
+ * @returns {object|null}
+ */
+export function buildEventTotalDmiStats(event, { today = getLocalTodayStr() } = {}) {
+  if (!event) return null;
+  const ctx = metricCtxFromStore(today);
+  const eventWindows = ctx.paddockWindows.filter(w => w.eventId === event.id);
+  if (eventWindows.length < 2) return null;
+  const et = computeEventTotalMetrics(event, {
+    eventWindows,
+    locationsById: new Map(ctx.locations.map(l => [l.id, l])),
+    ctx,
+    today,
+    fallbackStart: getEventStartDate(event.id),
+  });
+  if (!et) return null;
+  const hr = headRangeInWindow(et.span, {
+    eventGroupWindows: ctx.groupWindows.filter(gw => gw.eventId === event.id),
+    groups: getAll('groups'),
+    memberships: ctx.memberships,
+    animals: ctx.animals,
+  });
+  return { ...et, headLabel: hr.unknown ? null : formatHeadRange(hr) };
+}
+
+/**
  * Build the read-only detail model for tests and render.
  * @param {{ eventId: string, paddockWindowId: string }} opts
  * @returns {object|null}
@@ -180,6 +210,7 @@ export function buildPastEventDetailModel({ eventId, paddockWindowId, today = ge
     unitSys,
     eventPaddockCount,
     dmiStats: buildPwDmiStats(pw, loc, event, { today }),
+    eventTotalStats: buildEventTotalDmiStats(event, { today }),
     opening: openObs ? {
       forageHeightCm: openObs.forageHeightCm ?? null,
       forageCoverPct: openObs.forageCoverPct ?? null,
@@ -224,7 +255,8 @@ function row(label, value, testid) {
     style: {
       display: 'flex',
       justifyContent: 'space-between',
-      gap: '12px',
+      flexWrap: 'wrap', // #541 Sx2: long values wrap on a phone-width sheet (no sideways scroll)
+      gap: '4px 12px',
       padding: '6px 0',
       borderBottom: '1px solid var(--border)',
       fontSize: '14px',
@@ -233,7 +265,7 @@ function row(label, value, testid) {
   }, [
     el('span', { style: { color: 'var(--text2)' } }, [label]),
     el('span', {
-      style: { fontWeight: '500', textAlign: 'right' },
+      style: { fontWeight: '500', textAlign: 'right', marginLeft: 'auto', minWidth: 0, overflowWrap: 'anywhere' },
       'data-testid': `${testid}-value`,
     }, [value]),
   ]);
@@ -415,51 +447,67 @@ function renderDmiSection(contentEl, model) {
     ));
   }
 
+  renderDmiRows(contentEl, s, us, 'past-event-detail-dmi');
+  if (s.dmiBasisNote) contentEl.appendChild(noteLine(s.dmiBasisNote, 'past-event-detail-dmi-basis'));
+
+  // #541 Sx2: event total directly below the (unchanged) paddock section.
+  const e = model.eventTotalStats;
+  if (e) {
+    contentEl.appendChild(el('h4', {
+      className: 'past-event-detail__event-total-heading',
+      style: { fontSize: '13px', fontWeight: '600', margin: '12px 0 4px', color: 'var(--text)', overflowWrap: 'anywhere' },
+      'data-testid': 'past-event-detail-event-total-heading',
+    }, [t('event.eventTotalNPaddocks', { n: e.paddockCount })]));
+    renderDmiRows(contentEl, e, us, 'past-event-detail-event-total');
+  }
+}
+
+/** DMI & Grazing field rows (paddock section and #541 Sx2 event total share them). */
+function renderDmiRows(contentEl, s, us, prefix) {
   const partial = s.dmiPartial || s.dmiFeedCheckNeeded ? '~' : '';
   const dm = (kg) => (kg == null ? '—' : `${partial}${formatMeasure(kg, 'weight', { unitSystem: us })} DM`);
   const pct = (v) => (v == null ? '—%' : `${Math.round(v)}%`);
   const storedDm = (kg) => (kg == null ? '—' : `${formatMeasure(kg, 'weight', { unitSystem: us })} DM`);
 
-  contentEl.appendChild(row(t('event.detailTotalDmi'), dm(s.totalKg), 'past-event-detail-dmi-total'));
+  contentEl.appendChild(row(t('event.detailTotalDmi'), dm(s.totalKg), `${prefix}-total`));
   contentEl.appendChild(row(
     t('event.detailPastureDmi'),
     `${dm(s.pastureKg)} · ${pct(s.pasturePct)}`,
-    'past-event-detail-dmi-pasture',
+    `${prefix}-pasture`,
   ));
   if (s.hasArea) {
     contentEl.appendChild(row(
       t('event.detailPastureDmiPerArea'),
       s.pastureKgPerHa == null ? '—' : `${partial}${formatPerArea(s.pastureKgPerHa, 'weight', { unitSystem: us })}`,
-      'past-event-detail-dmi-pasture-per-area',
+      `${prefix}-pasture-per-area`,
     ));
   }
   contentEl.appendChild(row(
     t('event.detailStoredFeedDmi'),
     `${storedDm(s.storedKg)} · ${pct(s.feedPct)}`,
-    'past-event-detail-dmi-stored',
+    `${prefix}-stored`,
   ));
   contentEl.appendChild(row(
     t('event.detailAuds'),
     s.auds == null ? '—' : formatMeasure(s.auds, 'count', { unitSystem: us, decimals: 0 }),
-    'past-event-detail-dmi-auds',
+    `${prefix}-auds`,
   ));
   if (s.hasArea) {
     contentEl.appendChild(row(
       t('event.detailAudsPerArea'),
       s.audsPerHa == null ? '—' : formatPerArea(s.audsPerHa, 'count', { unitSystem: us }),
-      'past-event-detail-dmi-auds-per-area',
+      `${prefix}-auds-per-area`,
     ));
   }
-  contentEl.appendChild(row(t('event.detailDays'), s.days == null ? '—' : String(s.days), 'past-event-detail-dmi-days'));
+  contentEl.appendChild(row(t('event.detailDays'), s.days == null ? '—' : String(s.days), `${prefix}-days`));
   // OI-0285: weight note only when weights caused it; hay note when hay was not counted.
   if (s.dmiPartial && s.dmiWeightUnknown) {
-    contentEl.appendChild(noteLine(t('event.detailDmiPartial'), 'past-event-detail-dmi-partial'));
+    contentEl.appendChild(noteLine(t('event.detailDmiPartial'), `${prefix}-partial`));
   }
   if (s.dmiFeedCheckNeeded) {
-    contentEl.appendChild(noteLine(t('event.dmiFeedCheckNeeded'), 'past-event-detail-dmi-feed-check'));
+    contentEl.appendChild(noteLine(t('event.dmiFeedCheckNeeded'), `${prefix}-feed-check`));
   }
-  if (s.dmiHayUnknown) contentEl.appendChild(noteLine(t('event.dmiHayNotCounted'), 'past-event-detail-dmi-hay'));
-  if (s.dmiBasisNote) contentEl.appendChild(noteLine(s.dmiBasisNote, 'past-event-detail-dmi-basis'));
+  if (s.dmiHayUnknown) contentEl.appendChild(noteLine(t('event.dmiHayNotCounted'), `${prefix}-hay`));
 }
 
 /**

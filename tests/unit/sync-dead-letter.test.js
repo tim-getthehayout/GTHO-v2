@@ -155,3 +155,83 @@ describe('OI-0184 — getQueueLength accessor', () => {
     expect(sync.getQueueLength()).toBe(2);
   });
 });
+
+describe('animals push shape — confirmed_bred_date heal (calving fix)', () => {
+  const BAD = {
+    id: 'a-1', operation_id: 'op-1', confirmed_bred: false, confirmed_bred_date: '2026-04-20', notes: 'x',
+  };
+
+  function makeCapturingStub(modeRef, sent) {
+    const respond = (record) => {
+      sent.push(record);
+      if (modeRef.mode === 'fail') return Promise.resolve({ error: { message: 'violates check constraint "animals_confirmed_bred_date_check"' } });
+      return Promise.resolve({ error: null, data: [{ id: 'row' }] });
+    };
+    return {
+      auth: { getSession: async () => ({ data: { session: { access_token: 'test-token' } }, error: null }) },
+      from: () => ({
+        insert: respond,
+        update: (record) => ({ eq: () => ({ select: () => respond(record) }) }),
+        upsert: respond,
+        delete: () => ({ eq: () => ({ select: () => respond({}) }) }),
+        select: () => ({ gt: () => respond({}) }),
+      }),
+    };
+  }
+
+  async function loadCapturing(modeRef, sent) {
+    vi.doMock('../../src/data/supabase-client.js', () => ({ supabase: makeCapturingStub(modeRef, sent) }));
+    const { CustomSync } = await import('../../src/data/custom-sync.js');
+    return new CustomSync();
+  }
+
+  it('a normal push sends a null date when confirmed_bred is false', async () => {
+    const sent = [];
+    const sync = await loadCapturing({ mode: 'ok' }, sent);
+    const result = await sync._pushToRemote('animals', BAD, 'update');
+    expect(result.success).toBe(true);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].confirmed_bred).toBe(false);
+    expect(sent[0].confirmed_bred_date).toBeNull();
+    expect(sent[0].notes).toBe('x');
+  });
+
+  it('an already dead-lettered false+date letter is sent with a null date on tap-retry + flush', async () => {
+    const sent = [];
+    const mode = { mode: 'ok' };
+    const sync = await loadCapturing(mode, sent);
+    localStorage.setItem('_dead_letter_queue', JSON.stringify([{
+      id: BAD.id, table: 'animals', record: { ...BAD, updated_at: '2026-12-02T10:13:24.000Z' }, operation: 'update',
+      error: 'violates check constraint "animals_confirmed_bred_date_check"', retry_count: 5,
+      first_attempt_at: '2026-12-02T10:13:40.000Z', last_attempt_at: '2026-12-02T10:13:40.000Z', dead_lettered_at: '2026-12-02T10:13:40.000Z',
+    }]));
+    expect(sync.getSyncHealth().deadLetterCount).toBe(1);
+    sync.retryDeadLetters();
+    await sync.flush();
+    const animalWrites = sent.filter(r => r.id === BAD.id);
+    expect(animalWrites.length).toBeGreaterThanOrEqual(1);
+    for (const w of animalWrites) expect(w.confirmed_bred_date).toBeNull();
+    expect(sync.getSyncHealth().deadLetterCount).toBe(0);
+    expect(sync.getSyncHealth().queueLength).toBe(0);
+  });
+
+  it('the auto-drain replay path (_singlePush) also sends a null date', async () => {
+    const sent = [];
+    const sync = await loadCapturing({ mode: 'ok' }, sent);
+    const result = await sync._singlePush('animals', BAD, 'update');
+    expect(result.success).toBe(true);
+    expect(sent[0].confirmed_bred_date).toBeNull();
+  });
+
+  it('queues the shaped payload, and leaves a confirmed-bred row with its date', async () => {
+    const sent = [];
+    const sync = await loadCapturing({ mode: 'ok' }, sent);
+    const good = { ...BAD, id: 'a-2', confirmed_bred: true };
+    await sync._pushToRemote('animals', good, 'update');
+    expect(sent[0].confirmed_bred_date).toBe('2026-04-20');
+    const queued = [];
+    sync._enqueueEntries([{ operation: 'update', table: 'animals', record: BAD }]);
+    queued.push(...JSON.parse(localStorage.getItem('_sync_queue')));
+    expect(queued[0].record.confirmed_bred_date).toBeNull();
+  });
+});

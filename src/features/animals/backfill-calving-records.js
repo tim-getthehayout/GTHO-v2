@@ -49,6 +49,7 @@ export async function backfillCalvingRecords(operationId) {
         after: { id: calf.id, damId: calf.damId, birthDate: calf.birthDate, sireAnimalId: calf.sireAnimalId || null },
         operationId,
         confirmDeleteHandler: null,
+        sireDefault: false,
       });
       if (result.action === 'create') {
         summary.created += 1;

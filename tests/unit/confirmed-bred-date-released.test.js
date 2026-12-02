@@ -16,10 +16,10 @@ import { releasedColumns } from '../../src/data/schema-columns.js';
 beforeEach(() => setLocale('en', en));
 
 describe('confirmed_bred_date released at schema 49', () => {
-  it('runs at the real ceiling 55 with only 056 held and staged 46 proof kept', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(55);
-    expect(CURRENT_SCHEMA_VERSION).toBe(55);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([56]);
+  it('runs at the real ceiling 56 with nothing held and staged 46 proof kept', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(56);
+    expect(CURRENT_SCHEMA_VERSION).toBe(56);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(STAGED_COLUMNS[46]).toEqual({ animals: ['confirmed_bred_date'] });
   });
 
@@ -31,7 +31,7 @@ describe('confirmed_bred_date released at schema 49', () => {
   it('animal toSupabaseShape includes confirmed_bred_date', () => {
     const base = Animal.create({ operationId: 'op', sex: 'female' });
     expect(Animal.toSupabaseShape(base)).toMatchObject({ confirmed_bred_date: null });
-    expect(Animal.toSupabaseShape({ ...base, confirmedBredDate: '2026-05-01' })).toMatchObject({
+    expect(Animal.toSupabaseShape({ ...base, confirmedBred: true, confirmedBredDate: '2026-05-01' })).toMatchObject({
       confirmed_bred_date: '2026-05-01',
     });
   });

@@ -1,0 +1,1544 @@
+{
+ "animalClasses": [
+  {
+   "archived": false,
+   "defaultWeightKg": 77,
+   "dmiPct": 3,
+   "dmiPctLactating": null,
+   "excretionKRate": 0.31,
+   "excretionNRate": 0.45,
+   "excretionPRate": 0.11,
+   "id": "cls-1",
+   "name": "Class 1",
+   "role": "buck",
+   "species": "goat",
+   "weaningAgeDays": null
+  },
+  {
+   "archived": false,
+   "defaultWeightKg": 727,
+   "dmiPct": 2,
+   "dmiPctLactating": null,
+   "excretionKRate": 0.25,
+   "excretionNRate": 0.35,
+   "excretionPRate": 0.08,
+   "id": "cls-2",
+   "name": "Class 2",
+   "role": "bull",
+   "species": "beef_cattle",
+   "weaningAgeDays": null
+  },
+  {
+   "archived": false,
+   "defaultWeightKg": 113,
+   "dmiPct": 3,
+   "dmiPctLactating": null,
+   "excretionKRate": 0.29,
+   "excretionNRate": 0.45,
+   "excretionPRate": 0.08,
+   "id": "cls-3",
+   "name": "Class 3",
+   "role": "calf",
+   "species": "beef_cattle",
+   "weaningAgeDays": 205
+  },
+  {
+   "archived": false,
+   "defaultWeightKg": 545.218677141639,
+   "dmiPct": 2.5,
+   "dmiPctLactating": 3,
+   "excretionKRate": 0.25,
+   "excretionNRate": 0.35,
+   "excretionPRate": 0.08,
+   "id": "cls-4",
+   "name": "Class 4",
+   "role": "cow",
+   "species": "beef_cattle",
+   "weaningAgeDays": null
+  },
+  {
+   "archived": false,
+   "defaultWeightKg": 59,
+   "dmiPct": 3.5,
+   "dmiPctLactating": 5,
+   "excretionKRate": 0.31,
+   "excretionNRate": 0.45,
+   "excretionPRate": 0.11,
+   "id": "cls-5",
+   "name": "Class 5",
+   "role": "doe",
+   "species": "goat",
+   "weaningAgeDays": null
+  },
+  {
+   "archived": false,
+   "defaultWeightKg": 68,
+   "dmiPct": 3,
+   "dmiPctLactating": 4.5,
+   "excretionKRate": 0.3,
+   "excretionNRate": 0.45,
+   "excretionPRate": 0.07,
+   "id": "cls-6",
+   "name": "Class 6",
+   "role": "ewe",
+   "species": "sheep",
+   "weaningAgeDays": null
+  },
+  {
+   "archived": false,
+   "defaultWeightKg": 363,
+   "dmiPct": 2.5,
+   "dmiPctLactating": null,
+   "excretionKRate": 0.29,
+   "excretionNRate": 0.45,
+   "excretionPRate": 0.08,
+   "id": "cls-7",
+   "name": "Class 7",
+   "role": "heifer",
+   "species": "beef_cattle",
+   "weaningAgeDays": null
+  },
+  {
+   "archived": false,
+   "defaultWeightKg": 18,
+   "dmiPct": 4,
+   "dmiPctLactating": null,
+   "excretionKRate": 0.31,
+   "excretionNRate": 0.45,
+   "excretionPRate": 0.11,
+   "id": "cls-8",
+   "name": "Class 8",
+   "role": "kid",
+   "species": "goat",
+   "weaningAgeDays": 90
+  },
+  {
+   "archived": false,
+   "defaultWeightKg": 27,
+   "dmiPct": 4,
+   "dmiPctLactating": null,
+   "excretionKRate": 0.3,
+   "excretionNRate": 0.45,
+   "excretionPRate": 0.07,
+   "id": "cls-9",
+   "name": "Class 9",
+   "role": "lamb",
+   "species": "sheep",
+   "weaningAgeDays": 90
+  },
+  {
+   "archived": false,
+   "defaultWeightKg": 90,
+   "dmiPct": 2.5,
+   "dmiPctLactating": null,
+   "excretionKRate": 0.3,
+   "excretionNRate": 0.45,
+   "excretionPRate": 0.07,
+   "id": "cls-10",
+   "name": "Class 10",
+   "role": "ram",
+   "species": "sheep",
+   "weaningAgeDays": null
+  },
+  {
+   "archived": false,
+   "defaultWeightKg": 454,
+   "dmiPct": 2.5,
+   "dmiPctLactating": null,
+   "excretionKRate": 0.29,
+   "excretionNRate": 0.45,
+   "excretionPRate": 0.08,
+   "id": "cls-11",
+   "name": "Class 11",
+   "role": "steer",
+   "species": "beef_cattle",
+   "weaningAgeDays": null
+  }
+ ],
+ "animals": [
+  {
+   "active": true,
+   "birthDate": "2026-03-21",
+   "bulkHeadCount": null,
+   "classId": "cls-3",
+   "id": "an-1",
+   "isBulk": false,
+   "sex": "male",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": false,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-2",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-3",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-4",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-5",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": "2026-02-18",
+   "bulkHeadCount": null,
+   "classId": "cls-3",
+   "id": "an-6",
+   "isBulk": false,
+   "sex": "male",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": false,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": null,
+   "id": "an-7",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": null,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-8",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-9",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-10",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-11",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-12",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-13",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": false,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": null,
+   "id": "an-14",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": null,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-15",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-16",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-17",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-18",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-19",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-20",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-21",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": "2026-03-27",
+   "bulkHeadCount": null,
+   "classId": "cls-3",
+   "id": "an-22",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-23",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-24",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-25",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": false,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": null,
+   "id": "an-26",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": null,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-27",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-28",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-29",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-30",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": false,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": null,
+   "id": "an-31",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-32",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": "2026-04-25",
+   "bulkHeadCount": null,
+   "classId": "cls-3",
+   "id": "an-33",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": null,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-34",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  },
+  {
+   "active": true,
+   "birthDate": null,
+   "bulkHeadCount": null,
+   "classId": "cls-4",
+   "id": "an-35",
+   "isBulk": false,
+   "sex": "female",
+   "weaned": false,
+   "weanedDate": null
+  }
+ ],
+ "event": {
+  "dateOut": "2026-05-06",
+  "id": "ev-1",
+  "timeOut": "14:30"
+ },
+ "feedBatches": [
+  {
+   "archived": true,
+   "dmPct": 85,
+   "feedTypeId": "ft-1",
+   "id": "bat-1",
+   "name": "Batch 1",
+   "quantity": 45,
+   "remaining": 0,
+   "unit": "bale",
+   "weightPerUnitKg": 293.47461240485893
+  }
+ ],
+ "feedCheckItems": [
+  {
+   "batchId": "bat-1",
+   "dmPctSnapshot": null,
+   "feedCheckId": "chk-9",
+   "feedTypeId": null,
+   "id": "chki-1",
+   "locationId": "loc-3",
+   "remainingQuantity": 0.5,
+   "unitSnapshot": null,
+   "weightPerUnitKgSnapshot": null
+  },
+  {
+   "batchId": "bat-1",
+   "dmPctSnapshot": null,
+   "feedCheckId": "chk-9",
+   "feedTypeId": null,
+   "id": "chki-2",
+   "locationId": "loc-1",
+   "remainingQuantity": 0,
+   "unitSnapshot": null,
+   "weightPerUnitKgSnapshot": null
+  },
+  {
+   "batchId": "bat-1",
+   "dmPctSnapshot": null,
+   "feedCheckId": "chk-8",
+   "feedTypeId": null,
+   "id": "chki-3",
+   "locationId": "loc-1",
+   "remainingQuantity": 0,
+   "unitSnapshot": null,
+   "weightPerUnitKgSnapshot": null
+  },
+  {
+   "batchId": "bat-1",
+   "dmPctSnapshot": null,
+   "feedCheckId": "chk-4",
+   "feedTypeId": null,
+   "id": "chki-4",
+   "locationId": "loc-1",
+   "remainingQuantity": 0.45,
+   "unitSnapshot": null,
+   "weightPerUnitKgSnapshot": null
+  },
+  {
+   "batchId": "bat-1",
+   "dmPctSnapshot": null,
+   "feedCheckId": "chk-6",
+   "feedTypeId": null,
+   "id": "chki-5",
+   "locationId": "loc-1",
+   "remainingQuantity": 0.35,
+   "unitSnapshot": null,
+   "weightPerUnitKgSnapshot": null
+  },
+  {
+   "batchId": "bat-1",
+   "dmPctSnapshot": null,
+   "feedCheckId": "chk-7",
+   "feedTypeId": null,
+   "id": "chki-6",
+   "locationId": "loc-1",
+   "remainingQuantity": 0.15,
+   "unitSnapshot": null,
+   "weightPerUnitKgSnapshot": null
+  },
+  {
+   "batchId": "bat-1",
+   "dmPctSnapshot": null,
+   "feedCheckId": "chk-3",
+   "feedTypeId": null,
+   "id": "chki-7",
+   "locationId": "loc-1",
+   "remainingQuantity": 0.55,
+   "unitSnapshot": null,
+   "weightPerUnitKgSnapshot": null
+  },
+  {
+   "batchId": "bat-1",
+   "dmPctSnapshot": null,
+   "feedCheckId": "chk-5",
+   "feedTypeId": null,
+   "id": "chki-8",
+   "locationId": "loc-1",
+   "remainingQuantity": 0.45,
+   "unitSnapshot": null,
+   "weightPerUnitKgSnapshot": null
+  },
+  {
+   "batchId": "bat-1",
+   "dmPctSnapshot": null,
+   "feedCheckId": "chk-10",
+   "feedTypeId": null,
+   "id": "chki-9",
+   "locationId": "loc-1",
+   "remainingQuantity": 0,
+   "unitSnapshot": null,
+   "weightPerUnitKgSnapshot": null
+  },
+  {
+   "batchId": "bat-1",
+   "dmPctSnapshot": null,
+   "feedCheckId": "chk-10",
+   "feedTypeId": null,
+   "id": "chki-10",
+   "locationId": "loc-3",
+   "remainingQuantity": 0.5,
+   "unitSnapshot": null,
+   "weightPerUnitKgSnapshot": null
+  },
+  {
+   "batchId": "bat-1",
+   "dmPctSnapshot": null,
+   "feedCheckId": "chk-2",
+   "feedTypeId": null,
+   "id": "chki-11",
+   "locationId": "loc-1",
+   "remainingQuantity": 0.65,
+   "unitSnapshot": null,
+   "weightPerUnitKgSnapshot": null
+  },
+  {
+   "batchId": "bat-1",
+   "dmPctSnapshot": null,
+   "feedCheckId": "chk-1",
+   "feedTypeId": null,
+   "id": "chki-12",
+   "locationId": "loc-1",
+   "remainingQuantity": 1,
+   "unitSnapshot": null,
+   "weightPerUnitKgSnapshot": null
+  },
+  {
+   "batchId": "bat-1",
+   "dmPctSnapshot": null,
+   "feedCheckId": "chk-8",
+   "feedTypeId": null,
+   "id": "chki-13",
+   "locationId": "loc-3",
+   "remainingQuantity": 0.9,
+   "unitSnapshot": null,
+   "weightPerUnitKgSnapshot": null
+  }
+ ],
+ "feedChecks": [
+  {
+   "date": "2026-04-22",
+   "eventId": "ev-1",
+   "id": "chk-1",
+   "isCloseReading": false,
+   "time": "17:05"
+  },
+  {
+   "date": "2026-04-24",
+   "eventId": "ev-1",
+   "id": "chk-2",
+   "isCloseReading": false,
+   "time": "09:20"
+  },
+  {
+   "date": "2026-04-25",
+   "eventId": "ev-1",
+   "id": "chk-3",
+   "isCloseReading": false,
+   "time": "12:35"
+  },
+  {
+   "date": "2026-04-28",
+   "eventId": "ev-1",
+   "id": "chk-4",
+   "isCloseReading": false,
+   "time": "08:30"
+  },
+  {
+   "date": "2026-04-28",
+   "eventId": "ev-1",
+   "id": "chk-5",
+   "isCloseReading": false,
+   "time": "08:30"
+  },
+  {
+   "date": "2026-04-29",
+   "eventId": "ev-1",
+   "id": "chk-6",
+   "isCloseReading": false,
+   "time": "09:20"
+  },
+  {
+   "date": "2026-05-03",
+   "eventId": "ev-1",
+   "id": "chk-7",
+   "isCloseReading": false,
+   "time": "19:40"
+  },
+  {
+   "date": "2026-05-04",
+   "eventId": "ev-1",
+   "id": "chk-8",
+   "isCloseReading": false,
+   "time": "10:52"
+  },
+  {
+   "date": "2026-05-05",
+   "eventId": "ev-1",
+   "id": "chk-9",
+   "isCloseReading": false,
+   "time": "11:53"
+  },
+  {
+   "date": "2026-05-06",
+   "eventId": "ev-1",
+   "id": "chk-10",
+   "isCloseReading": true,
+   "time": "14:30"
+  }
+ ],
+ "feedEntries": [
+  {
+   "batchId": "bat-1",
+   "date": "2026-04-21",
+   "destinationEventId": null,
+   "destinationType": null,
+   "dmPctSnapshot": null,
+   "entryType": "delivery",
+   "eventId": "ev-1",
+   "feedTypeId": null,
+   "id": "fe-1",
+   "kind": null,
+   "locationId": "loc-1",
+   "quantity": 1,
+   "sourceEventId": null,
+   "time": "15:40",
+   "transferId": null,
+   "unitSnapshot": null,
+   "weightPerUnitKgSnapshot": null
+  },
+  {
+   "batchId": "bat-1",
+   "date": "2026-05-03",
+   "destinationEventId": null,
+   "destinationType": null,
+   "dmPctSnapshot": null,
+   "entryType": "delivery",
+   "eventId": "ev-1",
+   "feedTypeId": null,
+   "id": "fe-2",
+   "kind": null,
+   "locationId": "loc-3",
+   "quantity": 1,
+   "sourceEventId": null,
+   "time": "19:40",
+   "transferId": null,
+   "unitSnapshot": null,
+   "weightPerUnitKgSnapshot": null
+  }
+ ],
+ "feedTypes": [
+  {
+   "archived": false,
+   "category": "hay",
+   "defaultWeightKg": null,
+   "dmPct": 85,
+   "id": "ft-1",
+   "name": "Hay",
+   "unit": "bale"
+  }
+ ],
+ "groupWindows": [
+  {
+   "avgWeightKg": 515.9243199999999,
+   "dateJoined": "2026-04-21",
+   "dateLeft": "2025-08-30",
+   "eventId": "ev-1",
+   "groupId": "grp-1",
+   "headCount": 0,
+   "id": "gw-1",
+   "timeJoined": "15:10",
+   "timeLeft": null
+  },
+  {
+   "avgWeightKg": 430.9124,
+   "dateJoined": "2026-04-21",
+   "dateLeft": "2026-05-06",
+   "eventId": "ev-1",
+   "groupId": "grp-2",
+   "headCount": 4,
+   "id": "gw-2",
+   "timeJoined": "15:10",
+   "timeLeft": "14:30"
+  },
+  {
+   "avgWeightKg": 498.8048823469306,
+   "dateJoined": "2026-04-21",
+   "dateLeft": "2026-04-25",
+   "eventId": "ev-1",
+   "groupId": "grp-1",
+   "headCount": 31,
+   "id": "gw-3",
+   "timeJoined": null,
+   "timeLeft": null
+  },
+  {
+   "avgWeightKg": 496.53204509182825,
+   "dateJoined": "2026-04-25",
+   "dateLeft": "2026-04-29",
+   "eventId": "ev-1",
+   "groupId": "grp-1",
+   "headCount": 30,
+   "id": "gw-4",
+   "timeJoined": null,
+   "timeLeft": null
+  },
+  {
+   "avgWeightKg": 494.10246043982227,
+   "dateJoined": "2026-04-29",
+   "dateLeft": "2026-04-29",
+   "eventId": "ev-1",
+   "groupId": "grp-1",
+   "headCount": 29,
+   "id": "gw-5",
+   "timeJoined": null,
+   "timeLeft": null
+  },
+  {
+   "avgWeightKg": 488.7033834353647,
+   "dateJoined": "2026-04-29",
+   "dateLeft": "2026-05-06",
+   "eventId": "ev-1",
+   "groupId": "grp-1",
+   "headCount": 27,
+   "id": "gw-6",
+   "timeJoined": null,
+   "timeLeft": "14:30"
+  },
+  {
+   "avgWeightKg": 488.7033834353647,
+   "dateJoined": "2026-04-29",
+   "dateLeft": "2026-04-29",
+   "eventId": "ev-1",
+   "groupId": "grp-1",
+   "headCount": 27,
+   "id": "gw-7",
+   "timeJoined": null,
+   "timeLeft": null
+  },
+  {
+   "avgWeightKg": 491.4993340269588,
+   "dateJoined": "2026-04-29",
+   "dateLeft": "2026-04-29",
+   "eventId": "ev-1",
+   "groupId": "grp-1",
+   "headCount": 28,
+   "id": "gw-8",
+   "timeJoined": null,
+   "timeLeft": null
+  }
+ ],
+ "groups": [
+  {
+   "id": "grp-1",
+   "name": "Group A"
+  },
+  {
+   "id": "grp-2",
+   "name": "Group B"
+  }
+ ],
+ "locations": [
+  {
+   "archived": false,
+   "areaHectares": 1.1007466461625626,
+   "capturePercent": null,
+   "id": "loc-1",
+   "landUse": "pasture",
+   "name": "F-1",
+   "type": "land"
+  },
+  {
+   "archived": false,
+   "areaHectares": 0.8296068472916371,
+   "capturePercent": null,
+   "id": "loc-2",
+   "landUse": "pasture",
+   "name": "F-2",
+   "type": "land"
+  },
+  {
+   "archived": false,
+   "areaHectares": 0.7446227312276158,
+   "capturePercent": null,
+   "id": "loc-3",
+   "landUse": "pasture",
+   "name": "F-3",
+   "type": "land"
+  },
+  {
+   "archived": false,
+   "areaHectares": 1.3152303676574735,
+   "capturePercent": null,
+   "id": "loc-4",
+   "landUse": "pasture",
+   "name": "F-4",
+   "type": "land"
+  },
+  {
+   "archived": false,
+   "areaHectares": 0.9024503753465126,
+   "capturePercent": null,
+   "id": "loc-5",
+   "landUse": "pasture",
+   "name": "F-5",
+   "type": "land"
+  }
+ ],
+ "memberships": [
+  {
+   "animalId": "an-20",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-2",
+   "id": "mem-1"
+  },
+  {
+   "animalId": "an-23",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-2",
+   "id": "mem-2"
+  },
+  {
+   "animalId": "an-11",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-2",
+   "id": "mem-3"
+  },
+  {
+   "animalId": "an-35",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-2",
+   "id": "mem-4"
+  },
+  {
+   "animalId": "an-22",
+   "dateJoined": "2026-03-27",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-5"
+  },
+  {
+   "animalId": "an-15",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-6"
+  },
+  {
+   "animalId": "an-17",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-7"
+  },
+  {
+   "animalId": "an-9",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-8"
+  },
+  {
+   "animalId": "an-13",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-9"
+  },
+  {
+   "animalId": "an-18",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-10"
+  },
+  {
+   "animalId": "an-14",
+   "dateJoined": "2026-04-15",
+   "dateLeft": "2026-04-29",
+   "groupId": "grp-1",
+   "id": "mem-11"
+  },
+  {
+   "animalId": "an-12",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-12"
+  },
+  {
+   "animalId": "an-21",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-13"
+  },
+  {
+   "animalId": "an-16",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-14"
+  },
+  {
+   "animalId": "an-31",
+   "dateJoined": "2026-04-15",
+   "dateLeft": "2026-04-29",
+   "groupId": "grp-1",
+   "id": "mem-15"
+  },
+  {
+   "animalId": "an-24",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-16"
+  },
+  {
+   "animalId": "an-7",
+   "dateJoined": "2026-04-15",
+   "dateLeft": "2026-04-29",
+   "groupId": "grp-1",
+   "id": "mem-17"
+  },
+  {
+   "animalId": "an-4",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-18"
+  },
+  {
+   "animalId": "an-8",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-19"
+  },
+  {
+   "animalId": "an-25",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-20"
+  },
+  {
+   "animalId": "an-2",
+   "dateJoined": "2026-04-15",
+   "dateLeft": "2026-11-09",
+   "groupId": "grp-1",
+   "id": "mem-21"
+  },
+  {
+   "animalId": "an-5",
+   "dateJoined": "2026-04-15",
+   "dateLeft": "2026-11-09",
+   "groupId": "grp-1",
+   "id": "mem-22"
+  },
+  {
+   "animalId": "an-27",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-23"
+  },
+  {
+   "animalId": "an-3",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-24"
+  },
+  {
+   "animalId": "an-29",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-25"
+  },
+  {
+   "animalId": "an-10",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-26"
+  },
+  {
+   "animalId": "an-34",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-27"
+  },
+  {
+   "animalId": "an-28",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-28"
+  },
+  {
+   "animalId": "an-26",
+   "dateJoined": "2026-04-15",
+   "dateLeft": "2026-04-29",
+   "groupId": "grp-1",
+   "id": "mem-29"
+  },
+  {
+   "animalId": "an-32",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-30"
+  },
+  {
+   "animalId": "an-30",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-31"
+  },
+  {
+   "animalId": "an-19",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-32"
+  },
+  {
+   "animalId": "an-6",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-33"
+  },
+  {
+   "animalId": "an-1",
+   "dateJoined": "2026-04-15",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-34"
+  },
+  {
+   "animalId": "an-33",
+   "dateJoined": "2026-04-25",
+   "dateLeft": null,
+   "groupId": "grp-1",
+   "id": "mem-35"
+  }
+ ],
+ "operation": {
+  "timezone": "America/New_York",
+  "unitSystem": "imperial"
+ },
+ "paddockWindows": [
+  {
+   "areaPct": 100,
+   "dateClosed": "2026-05-06",
+   "dateOpened": "2026-04-21",
+   "eventId": "ev-1",
+   "id": "pw-1",
+   "isStripGraze": false,
+   "locationId": "loc-1",
+   "noPasture": false,
+   "stripGroupId": null,
+   "timeClosed": "14:30",
+   "timeOpened": "15:10"
+  },
+  {
+   "areaPct": 100,
+   "dateClosed": "2026-04-28",
+   "dateOpened": "2026-04-24",
+   "eventId": "ev-1",
+   "id": "pw-2",
+   "isStripGraze": false,
+   "locationId": "loc-4",
+   "noPasture": false,
+   "stripGroupId": null,
+   "timeClosed": "08:30",
+   "timeOpened": null
+  },
+  {
+   "areaPct": 100,
+   "dateClosed": "2026-04-28",
+   "dateOpened": "2026-04-25",
+   "eventId": "ev-1",
+   "id": "pw-3",
+   "isStripGraze": false,
+   "locationId": "loc-5",
+   "noPasture": false,
+   "stripGroupId": null,
+   "timeClosed": "08:30",
+   "timeOpened": null
+  },
+  {
+   "areaPct": 100,
+   "dateClosed": "2026-05-06",
+   "dateOpened": "2026-04-28",
+   "eventId": "ev-1",
+   "id": "pw-4",
+   "isStripGraze": false,
+   "locationId": "loc-2",
+   "noPasture": false,
+   "stripGroupId": null,
+   "timeClosed": "14:30",
+   "timeOpened": "08:30"
+  },
+  {
+   "areaPct": 100,
+   "dateClosed": "2026-05-06",
+   "dateOpened": "2026-04-29",
+   "eventId": "ev-1",
+   "id": "pw-5",
+   "isStripGraze": false,
+   "locationId": "loc-3",
+   "noPasture": false,
+   "stripGroupId": null,
+   "timeClosed": "14:30",
+   "timeOpened": "09:00"
+  }
+ ],
+ "weightRecords": [
+  {
+   "animalId": "an-1",
+   "id": "wr-1",
+   "recordedAt": "2026-03-21T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 36.28736
+  },
+  {
+   "animalId": "an-2",
+   "id": "wr-2",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-3",
+   "id": "wr-3",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-4",
+   "id": "wr-4",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-5",
+   "id": "wr-5",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-6",
+   "id": "wr-6",
+   "recordedAt": "2026-02-18T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 45.3592
+  },
+  {
+   "animalId": "an-7",
+   "id": "wr-7",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-8",
+   "id": "wr-8",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-9",
+   "id": "wr-9",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-10",
+   "id": "wr-10",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-11",
+   "id": "wr-11",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 430.9124
+  },
+  {
+   "animalId": "an-12",
+   "id": "wr-12",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-13",
+   "id": "wr-13",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-14",
+   "id": "wr-14",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-15",
+   "id": "wr-15",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-16",
+   "id": "wr-16",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-17",
+   "id": "wr-17",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-18",
+   "id": "wr-18",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-19",
+   "id": "wr-19",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-20",
+   "id": "wr-20",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 430.9124
+  },
+  {
+   "animalId": "an-21",
+   "id": "wr-21",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-22",
+   "id": "wr-22",
+   "recordedAt": "2026-03-27T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 36.28736
+  },
+  {
+   "animalId": "an-23",
+   "id": "wr-23",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 430.9124
+  },
+  {
+   "animalId": "an-24",
+   "id": "wr-24",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-25",
+   "id": "wr-25",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-26",
+   "id": "wr-26",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-27",
+   "id": "wr-27",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-28",
+   "id": "wr-28",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-29",
+   "id": "wr-29",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-30",
+   "id": "wr-30",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-31",
+   "id": "wr-31",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-32",
+   "id": "wr-32",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-33",
+   "id": "wr-33",
+   "recordedAt": "2026-04-25T12:00:00+00:00",
+   "source": "calving",
+   "weightKg": 36.28743275485118
+  },
+  {
+   "animalId": "an-34",
+   "id": "wr-34",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 566.99
+  },
+  {
+   "animalId": "an-35",
+   "id": "wr-35",
+   "recordedAt": "2026-03-15T00:00:00+00:00",
+   "source": "import",
+   "weightKg": 430.9124
+  }
+ ],
+ "_about": "#541 anonymised minimal copy of the 5-paddock, 2-pool event in the Design brief (PASTURE_DMI_DOUBLE_COUNT_2026-12-02 §7). Synthetic ids/names; prod-derived dates, times, quantities, weights."
+}

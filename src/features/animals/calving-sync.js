@@ -23,6 +23,62 @@ import { getAll, add, update, remove } from '../../data/store.js';
 import * as CalvingEntity from '../../entities/animal-calving-record.js';
 import * as AnimalEntity from '../../entities/animal.js';
 import { logger } from '../../utils/logger.js';
+import { deriveBullExposureIntervals } from '../../calcs/bull-exposure.js';
+import { defaultSireForCalving } from '../health/calving-defaults.js';
+
+/**
+ * Sr0 (#540 R13) for a calving record created by a calf-to-dam link: the calf's own sire fills the
+ * record; when the calf has none, the calving default (latest eligible breeding record, else the single
+ * counted exposed bull) fills the record and the calf. Never the dam's own sire.
+ */
+function sireForLinkedCalving(dam, after, birthDate, useDefault) {
+  const calf = getAll('animals').find(a => a.id === after.id);
+  const own = {
+    sireAnimalId: after.sireAnimalId ?? calf?.sireAnimalId ?? null,
+    sireAiBullId: after.sireAiBullId ?? calf?.sireAiBullId ?? null,
+  };
+  if (own.sireAnimalId || own.sireAiBullId) return { ...own, fillCalf: false };
+  if (!useDefault) return { sireAnimalId: null, sireAiBullId: null, fillCalf: false };
+  const classes = getAll('animalClasses');
+  const def = defaultSireForCalving({
+    dam,
+    damClass: classes.find(c => c.id === dam.classId) || null,
+    calvingDate: birthDate,
+    breedingRecords: getAll('animalBreedingRecords'),
+    calvingRecords: getAll('animalCalvingRecords'),
+    intervals: deriveBullExposureIntervals({
+      animals: getAll('animals'), animalClasses: classes,
+      memberships: getAll('animalGroupMemberships'), eventGroupWindows: getAll('eventGroupWindows'), cattleOnly: false,
+    }),
+    farmSettings: getAll('farmSettings')[0] || null,
+  });
+  return { sireAnimalId: def.sireAnimalId, sireAiBullId: def.sireAiBullId, fillCalf: !!(calf && (def.sireAnimalId || def.sireAiBullId)) };
+}
+
+function createLinkedCalvingRecord({ dam, after, birthDate, operationId, useDefault }) {
+  const sire = sireForLinkedCalving(dam, after, birthDate, useDefault);
+  const record = CalvingEntity.create({
+    operationId,
+    damId: dam.id,
+    calfId: after.id,
+    calvedAt: `${birthDate}T12:00:00Z`,
+    sireAnimalId: sire.sireAnimalId,
+    sireAiBullId: sire.sireAnimalId ? null : sire.sireAiBullId,
+    stillbirth: false,
+    driedOffDate: null,
+    notes: null,
+  });
+  add('animalCalvingRecords', record, CalvingEntity.validate,
+    CalvingEntity.toSupabaseShape, 'animal_calving_records');
+  if (sire.fillCalf) {
+    update('animals', after.id, { sireAnimalId: record.sireAnimalId, sireAiBullId: record.sireAiBullId },
+      AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
+  }
+  // Recording a birth clears the dam's stored breeding confirmation.
+  update('animals', dam.id, { confirmedBred: false, confirmedBredDate: null },
+    AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
+  return record;
+}
 
 /**
  * @param {object} args
@@ -31,12 +87,14 @@ import { logger } from '../../utils/logger.js';
  * @param {{ id: string, damId: string|null, birthDate: string|null, sireAnimalId?: string|null }} args.after
  *   Post-save animal record (id + the three fields we care about).
  * @param {string} args.operationId
+ * @param {boolean} [args.sireDefault] Sr0: fill an empty sire from the calving default (Edit Animal links).
+ *   Backfill passes false so a bulk heal never writes sires.
  * @param {((damName: string) => Promise<boolean>|boolean)|null} [args.confirmDeleteHandler]
  *   Called only on A3 (damId non-null → null). Returns true to proceed, false to abort.
  *   Pass `null` in backfill / non-UI contexts — A3 will then always abort.
  * @returns {Promise<{ action: 'create'|'move'|'delete'|'update-date'|'noop', calvingRecordId: string|null, aborted: boolean, reason?: string }>}
  */
-export async function syncCalvingRecordForAnimal({ before, after, operationId, confirmDeleteHandler = null }) {
+export async function syncCalvingRecordForAnimal({ before, after, operationId, confirmDeleteHandler = null, sireDefault = true }) {
   const beforeDamId = before?.damId ?? null;
   const beforeBirthDate = before?.birthDate ?? null;
   const afterDamId = after?.damId ?? null;
@@ -55,22 +113,7 @@ export async function syncCalvingRecordForAnimal({ before, after, operationId, c
     if (existing) {
       return { action: 'noop', calvingRecordId: existing.id, aborted: false, reason: 'already-exists' };
     }
-    const record = CalvingEntity.create({
-      operationId,
-      damId: afterDamId,
-      calfId: after.id,
-      calvedAt: `${afterBirthDate}T12:00:00Z`,
-      sireAnimalId: after.sireAnimalId || null,
-      sireAiBullId: null,
-      stillbirth: false,
-      driedOffDate: null,
-      notes: null,
-    });
-    add('animalCalvingRecords', record, CalvingEntity.validate,
-      CalvingEntity.toSupabaseShape, 'animal_calving_records');
-    // Recording a birth clears the dam's stored breeding confirmation.
-    update('animals', afterDamId, { confirmedBred: false },
-      AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
+    const record = createLinkedCalvingRecord({ dam, after, birthDate: afterBirthDate, operationId, useDefault: sireDefault });
     return { action: 'create', calvingRecordId: record.id, aborted: false };
   }
 
@@ -86,22 +129,7 @@ export async function syncCalvingRecordForAnimal({ before, after, operationId, c
     );
     if (!existing) {
       // Legacy gap — fall through to A1.
-      const record = CalvingEntity.create({
-        operationId,
-        damId: afterDamId,
-        calfId: after.id,
-        calvedAt: `${afterBirthDate}T12:00:00Z`,
-        sireAnimalId: after.sireAnimalId || null,
-        sireAiBullId: null,
-        stillbirth: false,
-        driedOffDate: null,
-        notes: null,
-      });
-      add('animalCalvingRecords', record, CalvingEntity.validate,
-        CalvingEntity.toSupabaseShape, 'animal_calving_records');
-      // Recording a birth clears the dam's stored breeding confirmation.
-      update('animals', afterDamId, { confirmedBred: false },
-        AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
+      const record = createLinkedCalvingRecord({ dam, after, birthDate: afterBirthDate, operationId, useDefault: sireDefault });
       return { action: 'create', calvingRecordId: record.id, aborted: false };
     }
     const changes = { damId: afterDamId };
@@ -145,22 +173,7 @@ export async function syncCalvingRecordForAnimal({ before, after, operationId, c
         logger.warn('calving-sync', 'dam not found', { damId: afterDamId, calfId: after.id });
         return { action: 'noop', calvingRecordId: null, aborted: false, reason: 'dam-not-found' };
       }
-      const record = CalvingEntity.create({
-        operationId,
-        damId: afterDamId,
-        calfId: after.id,
-        calvedAt: `${afterBirthDate}T12:00:00Z`,
-        sireAnimalId: after.sireAnimalId || null,
-        sireAiBullId: null,
-        stillbirth: false,
-        driedOffDate: null,
-        notes: null,
-      });
-      add('animalCalvingRecords', record, CalvingEntity.validate,
-        CalvingEntity.toSupabaseShape, 'animal_calving_records');
-      // Recording a birth clears the dam's stored breeding confirmation.
-      update('animals', afterDamId, { confirmedBred: false },
-        AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
+      const record = createLinkedCalvingRecord({ dam, after, birthDate: afterBirthDate, operationId, useDefault: sireDefault });
       return { action: 'create', calvingRecordId: record.id, aborted: false };
     }
     update('animalCalvingRecords', existing.id, {

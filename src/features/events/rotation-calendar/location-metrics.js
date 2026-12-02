@@ -21,7 +21,7 @@
 
 import { getCalcByName } from '../../../utils/calc-registry.js';
 import { passMemo, ref, metricsPassActive } from '../../../calcs/metrics-memo.js';
-import { daysBetweenInclusive, getLocalTodayStr } from '../../../utils/date-utils.js';
+import { daysBetweenInclusive, getLocalTodayStr, addDays } from '../../../utils/date-utils.js';
 import {
   getLiveWindowHeadCount,
   getLiveWindowAvgWeight,
@@ -38,11 +38,9 @@ import {
 import { localInstantMs, feedSnapshot } from '../../../calcs/feed-pools.js';
 import { openPaddockWindowsOnDate, baleGrazedDays } from '../../../calcs/location-type.js';
 import {
-  f1HaySpans,
   f1MeasuredHayOnEventDay,
-  prorateSpanHayByDemand,
-  grazingPaddockWindowsOnDate,
-  acreShareAmong,
+  eventDmiAllocation,
+  deriveEventCloseTime,
 } from '../../../calcs/f1-close-allocation.js';
 import { periodContaining } from '../../../calcs/budget-period.js';
 import { resolveFarmSeason } from '../../../calcs/farm-season.js';
@@ -444,6 +442,68 @@ export function residualFeedNpkForLocation(locationId, {
 /**
  * Compute management metrics for one location over [windowStart, windowEnd].
  */
+/**
+ * #541 R1: the one event-wide pasture / hay allocation for Locations F1, the
+ * past blocks, the past event sheet, Period totals, Home and MAP-1. Demand is
+ * the event's own known-weight daily need (OI-0279, one window per group per
+ * day); on the close date (Ch1) the windows leaving then still count, cut to
+ * the close time by the allocation. Memoised per render pass.
+ */
+export function eventAllocationForMetrics(event, ctx = {}) {
+  const {
+    today = getLocalTodayStr(), paddockWindows = [], groupWindows = [], memberships = [], animals = [],
+    animalClasses = [], animalWeightRecords = [], locationsById = null, locations = [],
+    feedEntries = [], feedChecks = [], feedCheckItems = [], batches = [], feedTypes = [],
+  } = ctx;
+  const key = metricsPassActive()
+    ? [ref(event), today, ref(paddockWindows), ref(groupWindows), ref(memberships), ref(animals),
+      ref(animalClasses), ref(animalWeightRecords), ref(locationsById || locations), ref(feedEntries),
+      ref(feedChecks), ref(feedCheckItems), ref(batches), ref(feedTypes)].join('|')
+    : null;
+  return passMemo('eventAllocationForMetrics', key, () => {
+    const eventId = event.id;
+    const openDate = deriveEventStartDate(eventId, { paddockWindows, groupWindows, event }) || event.dateIn || null;
+    const openTime = deriveEventStartTime(eventId, openDate, { paddockWindows, groupWindows });
+    const dateOut = event.dateOut ?? null;
+    const closeTime = deriveEventCloseTime(eventId, dateOut, event.timeOut ?? null, { paddockWindows, groupWindows });
+    const evGws = (groupWindows || []).filter(gw => gw.eventId === eventId);
+    const classes = Array.isArray(animalClasses)
+      ? Object.fromEntries(animalClasses.map(c => [c.id, c]))
+      : (animalClasses || {});
+    const demandByDate = new Map();
+    const lastDate = dateOut || today;
+    if (openDate && lastDate >= openDate) {
+      for (const date of eachDateInclusive(openDate, lastDate)) {
+        const isClose = dateOut && date === dateOut;
+        const gws = isClose
+          ? evGws.map(gw => (gw.dateLeft === date ? { ...gw, dateLeft: addDays(date, 1) } : gw))
+          : evGws;
+        const decorated = { id: eventId, dateIn: openDate, dateOut: isClose ? addDays(date, 1) : dateOut };
+        let kg = 0;
+        for (const row of groupWindowsDailyDemand(date, {
+          groupWindows: gws, memberships, animals, animalClasses: classes, animalWeightRecords,
+          events: [decorated], groups: [],
+        })) {
+          if (row.eventId !== eventId || !(row.head > 0)) continue;
+          if (!(Number.isFinite(row.avgWeightKg) && row.avgWeightKg > 0)) continue;
+          if (row.kg > 0) kg += row.kg;
+        }
+        demandByDate.set(date, kg);
+      }
+    }
+    const locs = locationsById || new Map((locations || []).map(l => [l.id, l]));
+    return eventDmiAllocation({
+      hayArgs: { eventId, openDate, openTime, feedEntries, feedChecks, feedCheckItems, batches, feedTypes },
+      dateOut,
+      closeTime,
+      through: dateOut ? null : today,
+      demandByDate,
+      paddockWindows,
+      locationsById: locs,
+    });
+  });
+}
+
 export function computeLocationMetrics(location, ctx) {
   const {
     windowStart,
@@ -562,8 +622,6 @@ export function computeLocationMetrics(location, ctx) {
   let eventHayOverNeedKg = 0;
   let stripPastureDmiKg = 0;
   let anyDemandDay = false;
-  const eventDemandByDate = new Map();
-  const eventsNeedingHay = new Set();
   const demandRowsUsed = []; // OI-0279 basis note
 
   // L1: one class map and one demand event list per render pass (same inputs →
@@ -707,125 +765,59 @@ export function computeLocationMetrics(location, ctx) {
     for (const r of knownRows) {
       if (!(r.kg > 0)) continue;
       demandRowsUsed.push(r);
-      if (!eventDemandByDate.has(r.eventId)) eventDemandByDate.set(r.eventId, new Map());
-      const byDate = eventDemandByDate.get(r.eventId);
-      byDate.set(date, (byDate.get(date) || 0) + r.kg);
-      eventsNeedingHay.add(r.eventId);
     }
   }
 
-  // OI-0258: after the day walk, allocate each event's hay spans (Al1/Mc1/Cv1)
-  // by demand across grazing windows (Sp-f, Mx-a). OI-0285: an unknown hay day
-  // adds nothing to the column (dmiKg / storedFeedDmiKg / dmiDays) and marks it
-  // partial (Zp); the Sz strip still uses stored 0 those days. OI-0285 B: an
-  // open event's "no check yet" day is known (hay 0, pasture = need), flagged.
-  const metricDates = eachDateInclusive(windowStart, through);
-  for (const eventId of eventsNeedingHay) {
+  // #541 R1/R4: every event touching this location reads the ONE event-wide
+  // allocation (eventDmiAllocation: sweep-line, per-day floor, Ch1 close day,
+  // R5 open day) and takes this location's / window's share of the days in
+  // [windowStart, through] — never re-spreading span hay over its own dates.
+  // OI-0285: an unknown hay day adds nothing to the column (dmiKg /
+  // storedFeedDmiKg / dmiDays) and marks it partial (Zp); the Sz strip still
+  // uses stored 0 those days. OI-0285 B: an open event's "no check yet" day is
+  // known (hay 0 on that pool, pasture = need − known hay), flagged.
+  const countedDates = new Set(); // #526 MAP-1
+  const touchedEventIds = new Set(locPws.map(pw => pw.eventId));
+  for (const eventId of touchedEventIds) {
     const event = eventsById.get(eventId);
-    const openDate = deriveEventStartDate(eventId, { paddockWindows, groupWindows, event })
-      || event?.dateIn
-      || null;
-    const openTime = deriveEventStartTime(eventId, openDate, { paddockWindows, groupWindows });
-    const decorated = event
-      ? { id: event.id, dateIn: openDate, dateOut: event.dateOut ?? null }
-      : { id: eventId, dateIn: openDate, dateOut: null };
-    const demandByDate = eventDemandByDate.get(eventId) || new Map();
-    const hayArgs = {
-      eventId,
-      openDate,
-      openTime,
-      feedEntries,
-      feedChecks,
-      feedCheckItems,
-      batches,
-      feedTypes,
-    };
-    const spans = f1HaySpans(hayArgs);
-
-    const addDemandOnly = (date, { stripOnly = false } = {}) => {
-      const demand = demandByDate.get(date) || 0;
-      const grazing = grazingPaddockWindowsOnDate(paddockWindows, { eventId, date });
-      if (!grazing.length) return;
-      const share = onlyPaddockWindowId
-        ? scopedShare(grazing)
-        : acreShareAmong(grazing, location.id, locationsById);
-      if (!(share > 0) && share !== 0) return;
-      const pasture = Math.max(0, demand * share);
+    if (!event) continue;
+    const alloc = eventAllocationForMetrics(event, {
+      today, paddockWindows, groupWindows, memberships, animals, animalClasses: classMap,
+      animalWeightRecords, locationsById, feedEntries, feedChecks, feedCheckItems, batches, feedTypes,
+    });
+    if (!alloc.dates.length) continue;
+    let touched = false;
+    for (const date of alloc.dates) {
+      if (date < windowStart || date > through) continue;
+      const day = alloc.byDate.get(date);
+      let share = 0;
+      for (const pw of day.grazing) if (isMine(pw)) share += day.shareByPw.get(pw.id) || 0;
+      if (!(share > 0)) continue;
+      // Ch1: an untimed close day is 0 hours — nothing to count or void.
+      if (!(day.need > 0) && !(day.hay > 0)) continue;
+      touched = true;
+      anyDemandDay = true;
+      if (day.kind === 'unknown' && !(day.pendingCheck && !event.dateOut)) {
+        hayUnknownEventDates.add(`${eventId}|${date}`);
+        dmiHayUnknownDays += 1;
+        dmiHayVoidedKnownSlices += knownSlicesByEventDate.get(eventId)?.get(date) || 0;
+        stripPastureDmiKg += day.need * share;
+        continue;
+      }
+      if (day.kind === 'unknown') dmiFeedCheckNeededDays += 1;
+      const pasture = day.pasture * share;
+      dmiKg += pasture;
       stripPastureDmiKg += pasture;
-      if (!stripOnly) {
-        dmiKg += pasture;
-        if (grazing.some(isMine)) dmiDays += 1;
-      }
-    };
-
-    if (!spans.identities.size) {
-      for (const date of metricDates) {
-        if (openDate && !eventOpenOn(decorated, date)) continue;
-        addDemandOnly(date);
-      }
-      continue;
-    }
-
-    const overlapsKnownSpan = (date) => {
-      const dayStart = localDayStartMs(date);
-      const dayEnd = localDayEndMs(date);
-      return spans.eventSpans.some(span => !span.unknown && span.dm != null
-        && span.startMs < dayEnd && span.endMs > dayStart);
-    };
-    for (const date of metricDates) {
-      if (openDate && !eventOpenOn(decorated, date)) continue;
-      const hay = f1MeasuredHayOnEventDay({ ...hayArgs, date });
-      // OI-0285 B: only an OPEN event's "no check yet" days become hay-0 estimates;
-      // a missing unit / DM, or a closed event never measured, stays unknown (Zp).
-      if (hay.kind === 'unknown' && hay.pendingCheck && !decorated.dateOut) {
-        const grazingHere = grazingPaddockWindowsOnDate(paddockWindows, { eventId, date })
-          .some(isMine);
-        if (grazingHere) dmiFeedCheckNeededDays += 1;
-        // A known span from another pool already allocates this day (hay − 0).
-        if (!overlapsKnownSpan(date)) addDemandOnly(date);
-        continue;
-      }
-      if (hay.kind === 'unknown') {
-        // OI-0256 Mt1: no_pasture-only at this location stays known Pasture 0, not F1 unknown.
-        const grazingHere = grazingPaddockWindowsOnDate(paddockWindows, { eventId, date })
-          .some(isMine);
-        if (grazingHere) {
-          hayUnknownEventDates.add(`${eventId}|${date}`);
-          dmiHayUnknownDays += 1;
-          dmiHayVoidedKnownSlices += knownSlicesByEventDate.get(eventId)?.get(date) || 0;
-        }
-        addDemandOnly(date, { stripOnly: true });
-        continue;
-      }
-      if (hay.kind === 'none' && !overlapsKnownSpan(date)) {
-        addDemandOnly(date);
-      }
-    }
-
-    for (const span of spans.eventSpans) {
-      if (span.unknown || span.dm == null) continue;
-      const alloc = prorateSpanHayByDemand({
-        hayDm: span.dm,
-        spanStartMs: span.startMs,
-        spanEndMs: span.endMs,
-        dates: metricDates,
-        eventId,
-        paddockWindows,
-        demandByDate,
-        locationsById,
-      });
-      let spanHay = 0;
-      for (const hay of alloc.hayByPw.values()) spanHay += hay;
-      eventStoredFeedDmiKg += spanHay;
-      eventHayOverNeedKg += Math.max(0, spanHay - (alloc.totalDemand || 0));
-      for (const [pwId, pasture] of alloc.pastureByPw) {
-        const pw = alloc.pwById.get(pwId);
-        if (!pw || !isMine(pw)) continue;
-        dmiKg += pasture;
-        stripPastureDmiKg += pasture;
-        storedFeedDmiKg += alloc.hayByPw.get(pwId) || 0;
+      storedFeedDmiKg += day.hay * share;
+      if (day.need > 0) {
         dmiDays += 1;
+        countedDates.add(date);
       }
+    }
+    // #466 Dl1 / #541 R4: event-wide constants (the event's measured hay once).
+    if (touched) {
+      eventStoredFeedDmiKg += alloc.storedFeedDmiKg;
+      eventHayOverNeedKg += alloc.hayOverNeedKg;
     }
   }
 
@@ -862,15 +854,9 @@ export function computeLocationMetrics(location, ctx) {
     ? scorePool.reduce((s, v) => s + v, 0) / scorePool.length
     : null;
 
-  // #526 MAP-1: a day counts when an event had demand that day, this location was grazing
-  // it (open land window, no_pasture excluded), and the day was not voided as hay-unknown.
-  const countedDates = new Set();
-  for (const [eventId, byDate] of eventDemandByDate) {
-    for (const date of byDate.keys()) {
-      if (countedDates.has(date) || hayUnknownEventDates.has(`${eventId}|${date}`)) continue;
-      if (grazingPaddockWindowsOnDate(paddockWindows, { eventId, date }).some(isMine)) countedDates.add(date);
-    }
-  }
+  // #526 MAP-1: a day counts when an event had need that day, this location was grazing
+  // it (open land window, no_pasture excluded; Ch1 close day included), and the day was
+  // not voided as hay-unknown (collected from the allocation above).
   const countedDays = countedDates.size;
 
   const ha = areaHaOf(location);

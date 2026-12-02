@@ -12,7 +12,7 @@
 import { addDays } from '../utils/date-utils.js';
 import { validatePeriod, periodMonthRows, periodsOverlap } from './budget-period.js';
 import { groupWindowsDailyDmiKg } from './window-helpers.js';
-import { al1EventDayAllocation } from './f1-close-allocation.js';
+import { al1EventDayAllocation, deriveEventCloseTime } from './f1-close-allocation.js';
 import { dropExcludedPools } from './budget-pool-flag.js';
 import { deriveEventStartDate, deriveEventStartTime } from '../features/events/rotation-calendar/location-metrics.js';
 
@@ -161,6 +161,10 @@ export function farmStoredDmiByDate({
         demandByDate,
         paddockWindows: evWindows,
         locationsById,
+        // #541 Ch1: end the event-wide allocation at the close instant.
+        dateOut: event.dateOut ?? null,
+        closeTime: deriveEventCloseTime(eventId, event.dateOut ?? null, event.timeOut ?? null, { paddockWindows: evWindows, groupWindows: evGroups }),
+        through: evDates[evDates.length - 1],
       });
       if (alloc.storedDmiKg == null) continue;
       const cur = byDate.get(date) || { eatenKg: 0, needKg: demandByDate.get(date) || 0, counted: false };

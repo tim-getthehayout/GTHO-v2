@@ -24,6 +24,7 @@ import { openHeatSheet, renderHeatSheetMarkup } from '../health/heat.js';
 import { openCalvingSheet, renderCalvingSheetMarkup } from '../health/calving.js';
 import { openCullSheet, buildCulledBanner, openCullFromGroupCard, livingCompositesInGroup } from './cull-sheet.js';
 import { syncCalvingRecordForAnimal } from './calving-sync.js';
+import { attachClassSpeciesFilter } from './class-species-filter.js';
 import { maybeShowEmptyGroupPrompt, groupEventHistoryCount } from './empty-group-prompt.js';
 import { showToast } from '../../ui/toast.js';
 import { animalHeadCount, latestWeightForAnimal } from '../../calcs/window-helpers.js';
@@ -2179,13 +2180,15 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
   ]);
   inputs.sex.addEventListener('change', () => { sexState.value = inputs.sex.value; });
 
-  inputs.classId = el('select', {}, [
+  inputs.classId = el('select', { 'data-testid': 'edit-animal-class-select' }, [
     el('option', { value: '' }, ['— none —']),
     ...classes.map(c => el('option', { value: c.id, selected: existingAnimal?.classId === c.id }, [c.name])),
   ]);
+  // #540 Sc1 (R10): the class list is filtered by species once the dam is chosen (attached below).
+  const classFilterSlot = el('div', { 'data-testid': 'edit-animal-class-filter' });
   panel.appendChild(el('div', { className: 'two' }, [
     el('div', { className: 'field' }, [el('label', {}, ['Sex']), inputs.sex]),
-    el('div', { className: 'field' }, [el('label', {}, ['Class']), inputs.classId]),
+    el('div', { className: 'field' }, [el('label', {}, ['Class']), inputs.classId, classFilterSlot]),
   ]));
 
   inputs.compositeName = el('input', {
@@ -2369,6 +2372,10 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
   };
   inputs.damId.addEventListener('change', updateBirthDateHint);
   updateBirthDateHint();
+  inputs.classFilter = attachClassSpeciesFilter({
+    select: inputs.classId, slot: classFilterSlot, classes, animals: allAnimals, existingAnimal,
+    damSelect: inputs.damId, isComposite: () => (existingAnimal ? existingAnimal.isBulk === true : kind.value === 'composite'),
+  });
   const damRow = el('div', {
     'data-testid': 'animal-dam-row',
     style: { display: 'flex', gap: '12px', alignItems: 'flex-start' },
@@ -2394,7 +2401,6 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
   // Semantic note: ai_bulls will effectively hold historical/external non-AI bulls
   // that farmers add inline. The table name is a v1-era artifact; renaming/
   // splitting is a future OI (deferred per OI-0099 spec).
-  const males = allAnimals.filter(a => a.sex === 'male' && a.active !== false && a.isBulk !== true);
   const sireSelection = {
     mode: existingAnimal?.sireAnimalId ? 'animal'
       : existingAnimal?.sireAiBullId ? 'aiBull'
@@ -2416,11 +2422,19 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
     style: { fontSize: '11px', color: 'var(--text2)', marginTop: '4px' },
   });
 
+  function listedSires() {
+    const list = allAnimals.filter(a => a.sex === 'male' && a.active !== false && a.isBulk !== true);
+    if (sireSelection.sireAnimalId && !list.some(a => a.id === sireSelection.sireAnimalId)) {
+      const extra = allAnimals.find(a => a.id === sireSelection.sireAnimalId);
+      if (extra && extra.sex === 'male' && extra.isBulk !== true) list.push(extra);
+    }
+    return list;
+  }
   function labelForAnimal(a) {
     const tag = a.tagNum ? String(a.tagNum) : '';
     const name = a.name ? String(a.name) : '';
-    if (tag && name) return `${tag} \u2014 ${name}`;
-    return tag || name || `A-${a.id.slice(0, 5)}`;
+    const label = (tag && name) ? `${tag} \u2014 ${name}` : (tag || name || `A-${a.id.slice(0, 5)}`);
+    return a.active === false ? t('health.calvingSireInactive', { name: label }) : label;
   }
   function labelForBull(b) {
     const name = b.name || '?';
@@ -2473,6 +2487,7 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
 
     clear(sireListContainer);
     if (sireSelection.mode === 'animal') {
+      const males = listedSires();
       if (!males.length) {
         sireListContainer.appendChild(el('div', {
           style: { fontSize: '12px', color: 'var(--text2)', fontStyle: 'italic', padding: '6px' },
@@ -2970,6 +2985,12 @@ function openAddAiBullSubDialog(operationId, onSelected) {
 
 async function saveAnimal(existingAnimal, sexState, inputs, operationId, farmId, previousGroupId, statusEl) {
   clear(statusEl);
+  // #540 Sc1: a dam/class species mismatch introduced in this session blocks Save.
+  const speciesCheck = inputs.classFilter?.check();
+  if (speciesCheck?.error) {
+    statusEl.appendChild(el('span', { 'data-testid': 'edit-animal-class-species-error' }, [speciesCheck.error]));
+    return;
+  }
   const isComposite = existingAnimal ? existingAnimal.isBulk === true : inputs.kind?.value === 'composite';
   let bulkHeadCount = null;
   if (isComposite) {
@@ -3035,6 +3056,13 @@ async function saveAnimal(existingAnimal, sexState, inputs, operationId, farmId,
       fail('animal.confirmedBredDateBeforeBirth');
       return;
     }
+  }
+
+  // Pair rule for new input: a confirmed-bred date only while Confirmed bred is ticked.
+  // The form builds data that way already; this guards any future edit of the builder.
+  if (AnimalEntity.confirmedBredInputErrors(data).length) {
+    statusEl.appendChild(el('span', {}, [t('animal.confirmedBredDateNeedsBred')]));
+    return;
   }
 
   // OI-0132 Class A hard gate: damId set without birthDate is an inline error.
@@ -3120,6 +3148,7 @@ async function saveAnimal(existingAnimal, sexState, inputs, operationId, farmId,
         damId: data.damId,
         birthDate: data.birthDate,
         sireAnimalId: data.sireAnimalId,
+        sireAiBullId: data.sireAiBullId,
       },
       operationId,
       confirmDeleteHandler: () => true,

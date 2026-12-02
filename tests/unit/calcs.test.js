@@ -12,12 +12,13 @@ import '../../src/calcs/feed-run-rate.js';
 import '../../src/calcs/feed-check-plausibility.js';
 import '../../src/calcs/map-heat.js';
 import '../../src/calcs/bale-grazed.js';
+import '../../src/calcs/bale-npk.js';
 
 describe('calculation engine', () => {
-  it('registers 47 formulas', () => {
-    // OI-0157-B1: ANI-AU / ANI-AUD / ANI-ADA bumped the count from 39 → 42; FED-6 (feed run rate) → 43; DMI-9 (implied pasture) → 44; FED-7 → 45; MAP-1 (#526) → 46; MAP-2 (#533) → 47.
+  it('registers 48 formulas', () => {
+    // OI-0157-B1: ANI-AU / ANI-AUD / ANI-ADA bumped the count from 39 → 42; FED-6 (feed run rate) → 43; DMI-9 (implied pasture) → 44; FED-7 → 45; MAP-1 (#526) → 46; MAP-2 (#533) → 47; MAP-3 (#533 Part D) → 48.
     const calcs = getAllCalcs();
-    expect(calcs.length).toBe(47);
+    expect(calcs.length).toBe(48);
   });
 
   it('has formulas in all expected categories', () => {

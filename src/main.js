@@ -62,6 +62,7 @@ import './calcs/feed-run-rate.js';
 import './calcs/feed-check-plausibility.js';
 import './calcs/map-heat.js';
 import './calcs/bale-grazed.js';
+import './calcs/bale-npk.js';
 
 let showAppGen = 0;
 let lastRenderedUserId = null;

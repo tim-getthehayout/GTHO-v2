@@ -5,6 +5,14 @@
 **Source:** Tim t1390u, t1391u, t1395u (12:32–12:39 PM ET), t1397u (12:41 PM ET), locked inputs 12:40–12:41 PM ET, t1398u (12:46 PM ET, farm-side setup), t1399u (12:47 PM ET, bot side owned by the GTHO team), card t1400s5504 (12:50 PM ET), t1402u (12:51 PM ET, Sg follow-up), Dl 👍 (12:52 PM ET), card t1405s5526 (12:59 PM ET, Sg), t1416u / card t1417s5582 (2:25–2:31 PM ET, client-neutral note), all via Orchestrator.
 **Base:** Forgejo `origin/main` = `c7581ce98b415d62b7973b6ece883b9d969ae176` (#167 live as `b2026-11-23.1738-c7581ce`; RELEASED 48).
 
+**2026-12-03 refresh (Design, #437 PR A / P1a #551):**
+- Spike #550 ruled **GO-A′, claim-first** (#550 comments 2657 / 2661). An owner-only edge function mints the bot session; only the bot session calls get/approve authorization; the owner's session never does. The §4.2 fallback (GTHO-issued per-connection token) is **not built**.
+- **Slot 060** (058 stays empty). One 060 holds every table (Tim Q1 A). Bot access: every farm table except the farm version, the members list and the usage logs (Tim Q2 A).
+- **§6 gate 1 is met:** OI-0233 / 057 applied 2026-12-02 (stamp 59 now live with 059).
+- **Apply gate for 060:** PR A Design PASS + merge + one verified backup, **no Tim card** (t1928u/t1929u). The “Tim's yes at apply time” wording above still applies to go-live items (#563): OAuth server setting, gate key, reviewers, pg_cron.
+- Disconnect = delete the bot member row + Auth `ban_duration` (never `banned_until`), plus best-effort sign-out.
+- Exact tables, policies, functions, tests and the apply runbook: **[BOT_CONNECTOR_060_2026-12-03.md](BOT_CONNECTOR_060_2026-12-03.md)**. Where the two differ, that doc wins.
+
 Tim, verbatim: “they would have a bot on their own farm data not mine. We would need a connector that allows them to do that on their farm. And a way for us to capture the data from that interaction.” Onboarding (t1397u): “Save in to GThO out but we will audit it after having done so in order to iterate the process and improve it before they use it”.
 
 ## 1. Outcome

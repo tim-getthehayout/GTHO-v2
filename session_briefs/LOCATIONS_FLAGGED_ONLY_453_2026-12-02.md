@@ -1,7 +1,7 @@
 # #453 — Locations counts hay on 100%-stored paddocks (flagged-only days)
 
 **Date:** 2026-12-02 | **Owner:** GTHO Design | **For:** GTHO Build | **Issue:** #453 (data-fix tracker); **P1 calc fix:** #569
-**Status:** **LOCKED** (Design ruling, approved 2026-12-02 ~1:28 PM ET). P1 is a calc-only fix of a bug against already-locked rules (OI-0256 Mt1, #541 R2.6, MAP-2, OI-0260). It needs no new product decision and no schema or data change. The #453 data writes (D-A through D-E) still need a verified backup and Tim's explicit yes on a card at apply time.
+**Status:** **LOCKED** (Design ruling, approved 2026-12-02 ~1:28 PM ET). **P1 #569 LIVE:** PR #578 at `8564bcfd` (2026-12-03). P1 is a calc-only fix of a bug against already-locked rules (OI-0256 Mt1, #541 R2.6, MAP-2, OI-0260). It needs no new product decision and no schema or data change. The #453 data writes (D-A through D-E) still need a verified backup and Tim's explicit yes on a card at apply time.
 **Base:** main `ea2b456`. Prod `sxkmultsfsmfcijvsauf` read **SELECT-only** on 2026-12-02 (Build's trace plus Design's follow-up counts).
 **Related:** OI-0256 Mt1 (Tim t1118s4384 / t1121u), #541 R2.6 (`PASTURE_DMI_DOUBLE_COUNT_2026-12-02.md`), MAP-2 / MAP-3 (`ANIMALS_FILTER_BALE_GRAZING_532_533_2026-12-01.md`), OI-0260, OI-0285 / Sz, Ch1 (Tim t1864s7438), #451 (history lane, out of scope).
 

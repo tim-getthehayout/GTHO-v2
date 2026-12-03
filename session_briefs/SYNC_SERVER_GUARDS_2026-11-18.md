@@ -1,6 +1,6 @@
 # Server guards: stale-write refusal (E, OI-0226 PR C) and insert RLS (I, OI-0233)
 
-**Date:** 2026-11-18 | **Owner:** GTHO Design | **For:** GTHO Build | **Status:** **SPEC ONLY (Tim, 2026-11-18 1:35 PM ET, via Orchestrator: "Yes, spec both").** Nothing here is applied. Each part's migration is **file only**; **each prod apply needs Tim's explicit yes plus a verified backup**, asked separately through Orchestrator.
+**Date:** 2026-11-18 | **Owner:** GTHO Design | **For:** GTHO Build | **Status:** **SPEC ONLY (Tim, 2026-11-18 1:35 PM ET, via Orchestrator: "Yes, spec both").** Nothing here is applied. Each part's migration is **file only**; **each prod apply needs Tim's explicit yes plus a verified backup**, asked separately through Orchestrator. *(Revised 2026-12-03: Part I / 057 was applied 2026-12-02 under Tim t1928u/t1929u, Design PASS + merge + one verified backup, **no card**; see I.7.)*
 **Base:** original audit on Forgejo `main` `3714d96b`; OI-0230 PR 1 is now merged as PR #82, `d22e004`. Client behaviour re-read at that SHA; historical audit references retain their original base. Prod `sxkmultsfsmfcijvsauf` read **SELECT-only** on 2026-11-18 about 2:30 PM ET (`pg_policies`, `has_table_privilege`, `information_schema`, `pg_proc`, per-table stamp counts).
 **Update 2026-12-02 (batch 4, #388):** Part I is re-slotted to migration **057** (held stamp), its counts are refreshed (I.0), and the open Build proposals are now locked: accepted-member INSERT rule, claim-RPC hardening, one `_bak_` table drop, the I.3 acceptance text and the verification SELECTs. See **I.7**. Tim's planning answers t1901s7588 (1:11 PM ET, via Orchestrator): one verified backup, then 057 and #487's 059 in one session; drop the leftover backup table in the same window. **Those are planning answers, not apply approval.**
 **Related:** #388 (this Part I), #537 (folded into #388, see I.7), #487 (059, `INDEXES_487_2026-12-02.md`), #437 (058 slot), #536 / 056 (applied), OI-0230 (sync durability; slices E and I), OI-0226 (PR C), OI-0054 (insert vs upsert; why INSERT is `WITH CHECK (true)`), OI-0058 (operation_members RLS recursion), OI-0212 / OI-0216 (044 unit-table RLS, the scoped pattern to copy), OI-0217 (transactional restore), V2_INFRASTRUCTURE §5.1, V2_APP_ARCHITECTURE §5.2.
@@ -122,6 +122,14 @@ Onboarding creates rows in this order: `operations` (`src/features/onboarding/in
 5. A grep and a test list every other first-run insert path (restore, import, demo or sample data, any create-farm flow) and show each one either goes after the member row or is exempt with the reason. OI-0054's insert-not-upsert rule for onboarding stays.
 6. PR body: docs link to this section, and "no schema change".
 
+**As built (#388 PR 1, PR merged after Design PASS #388 comment 2679): two-stage hold on the offline / signed-out path.**
+- The gate is **`operations` → `operation_members` → everything else**. A gate counts as acknowledged only when it has no unacked mark; a dead letter or a 0-row result never clears a mark, so a refused gate keeps the hold.
+- The hold stores **references only** (`{table, entityType, id}`), never row copies. Held ids are skipped by both the queue and push, and by durable-write journal commands; deletes of held ids are caught too.
+- **Release re-reads the current row** (`getById`), skips ids deleted locally, folds every queued write for the same table + id into **one current insert** (`dropQueuedWritesForRow`, then `toSupabaseShape(local)`). Edits to held ids stay local until release; edits after release queue normally.
+- Stage 1 releases the member once `operations` is acked and marks it, so stage 2 (farm-scoped rows) can't fire early. Release runs after each `flush()`, on status change and once at boot after `setSyncAdapter`.
+- The hold (`_onboarding_held_sync`) is **persisted and survives reload**; the #478 cache-scope wipe clears it. **A refused member keeps the hold.**
+- Rows created during an active hold (e.g. a paddock added offline right after onboarding) are not held; they queue normally and recover through auto-drain and Retry (#388 comment 2679 N2).
+
 ### I.4 Exceptions summary
 
 | Table | Rule | Why |
@@ -152,7 +160,7 @@ Superseded by **I.7.4 to I.7.6** (the batch 4 runbook, verification SELECTs and 
 
 ### I.7 Batch 4 refresh and locks (2026-12-02)
 
-**Status:** locks are Design's, from Tim's planning answers (t1899u 1:05 PM, t1900u 1:06 PM and card t1901s7588 1:11 PM ET, all 2026-12-02, via Orchestrator). **Nothing here is applied and none of it is apply approval:** each prod apply, including the table drop, needs a verified backup and Tim's explicit yes on a card at apply time.
+**Status:** locks are Design's, from Tim's planning answers (t1899u 1:05 PM, t1900u 1:06 PM and card t1901s7588 1:11 PM ET, all 2026-12-02, via Orchestrator). **Apply gate (revised by Tim t1928u/t1929u, 2026-12-02):** Design PASS on the merged PR, then one verified backup, then apply; **no Tim card at apply time**. **Done:** 057 applied 2026-12-02 5:46 PM ET (ledger `20261202224623`), 059 applied 6:37 PM ET (ledger `20261202233747`), schema 59 released in PR #577 (`5aa0b6b`). Backup `gtho-v2-prod-2026-12-02-pre-057`.
 
 **I.7.1 Slot and stamp.**
 - Prod stamp is **56** (056 applied 2026-12-02 5:07 AM ET). The old labels 052 / 053 / 054 for #388 and #437 in earlier briefs (`DAIRY_MILK_2026-11-24.md`, `STORED_FORAGE_*`) are history: slots 053 and 054 were never written (`backup-migrations.js` has stamp-only steps 52 → 53 → 54).
@@ -171,17 +179,19 @@ Superseded by **I.7.4 to I.7.6** (the batch 4 runbook, verification SELECTs and 
 | Dr1 | `DROP TABLE IF EXISTS public._bak_t1171_alfalfa_20261122;` is the **first statement** of 057 (Tim, card t1901s7588: "Yes, drop … in the same backup window"). It is irreversible in SQL: the verified backup must contain that table's data, and the pre-apply SELECT records its row count and confirms nothing depends on it (no view, FK, function or policy). |
 | Rn1 | One verified backup covers 057 and 059; **058 (#437) gets its own backup later**. |
 
+**I.7.2a Client prerequisite as built:** the I.3 two-stage hold (operations → operation_members → rest; refs only; release re-reads the current row, skips local deletes and folds queued writes into one current insert; persists across reload; a refused member keeps the hold) shipped in #388 PR 1 before the 057 apply. Detail under I.3.
+
 **I.7.3 What 057 contains (Build writes the SQL):** drop the `_bak` table; replace the 47 INSERT policies (Build reads each existing policy name from `pg_policies`) and the `app_logs` and `user_preferences` INSERT policies; the `anon` revokes and default-privilege revokes; the two RPCs; the stamp. No data change other than the table drop.
 
 **I.7.4 Runbook (one backup, 057 then 059, one session).**
 1. **Preconditions:** the #388 onboarding-order PR (I.3) is live in the deployed client; the 057 PR and the #487 PR have both passed Design review and are merged with held stamps; the PGlite suites (I.5) are green.
 2. **Backup (once, verified):** a restorable prod backup that includes `_bak_t1171_alfalfa_20261122`; plus the `pg_policies`, grants, `pg_default_acl` and the two RPC definitions snapshot. Verify the backup before anything else.
 3. **Pre-apply SELECTs (read only):** stamp = 56; the I.6 audit (every operation has an accepted member); `_bak` row count and dependency check; table count 83; `anon`-writable table count 59.
-4. **Card to Tim at apply time** naming each write: 057 (policies, grants, RPCs, the table drop), then 059 (indexes). A yes to 057 is not a yes to 059.
+4. **No card** (t1928u/t1929u): Design's PASS on each merged PR is the gate. Apply 057 first, then 059 only if 057 verifies. *(Was: a card to Tim at apply time; superseded.)*
 5. **Apply 057**, run the I.7.5 SELECTs, then Tim does one normal save and the invite-claim smoke from #536. **If any check fails, stop: do not apply 059**; roll back per I.7.6.
 6. **Apply 059**, run `INDEXES_487_2026-12-02.md` section 7 checks.
 7. **Release PR:** `RELEASED_SCHEMA_VERSION = 59`, held list emptied.
-8. #437's migration later: its own backup and its own yes.
+8. #437's migration later (now **060**, `BOT_CONNECTOR_060_2026-12-03.md` §12): its own verified backup, same no-card rule.
 
 **I.7.5 Verification SELECTs after applying 057 (expected results).**
 
@@ -193,7 +203,7 @@ SELECT DISTINCT schema_version FROM operations;
 SELECT tablename, roles, with_check FROM pg_policies
 WHERE schemaname = 'public' AND cmd = 'INSERT' AND (with_check IS NULL OR with_check = 'true');
 
--- V3 member-scoped INSERT policies: 47 (48 if the app_logs policy also calls is_operation_member(operation_id); V4 shows which)
+-- V3 member-scoped INSERT policies: 48 (the 47 tables + app_logs, whose policy also calls is_operation_member(operation_id); measured on prod 2026-12-02)
 SELECT count(*) FROM pg_policies
 WHERE schemaname = 'public' AND cmd = 'INSERT'
   AND roles = ARRAY['authenticated']::name[]
@@ -209,8 +219,11 @@ WHERE n.nspname = 'public' AND c.relkind = 'r'
   AND (has_table_privilege('anon', c.oid, 'INSERT') OR has_table_privilege('anon', c.oid, 'UPDATE')
        OR has_table_privilege('anon', c.oid, 'DELETE') OR has_table_privilege('anon', c.oid, 'TRUNCATE'));
 
--- V6 default privileges: no anon entry with write letters (a w d D x t) for schema public
-SELECT defaclrole::regrole, defaclacl FROM pg_default_acl WHERE defaclnamespace = 'public'::regnamespace;
+-- V6 (revised, #388 comment 2709) default privileges for tables in public:
+--   the postgres entry has no anon write letters (only r SELECT and m MAINTAIN may remain; record m if present);
+--   the supabase_admin entry equals the pre-apply snapshot (anon arwdDxtm): accepted residual, postgres is not a member of supabase_admin
+SELECT defaclrole::regrole, defaclacl FROM pg_default_acl
+WHERE defaclnamespace = 'public'::regnamespace AND defaclobjtype = 'r';
 
 -- V7 claim RPCs: two rows; security definer; search_path public, pg_temp; anon no EXECUTE; authenticated EXECUTE; same two-argument signatures
 SELECT proname, pg_get_function_identity_arguments(oid) AS args, prosecdef, proconfig,

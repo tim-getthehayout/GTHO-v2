@@ -44,6 +44,9 @@ import {
   renderOverlapWarning,
 } from './window-integrity.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
+import {
+  deriveMoveWizardMode, selfOwnedMoveLocationIds, moveDestinationPreflightError,
+} from './open-cohort.js';
 
 // ---------------------------------------------------------------------------
 // Move Wizard (CP-19)
@@ -147,14 +150,9 @@ function transferWizardPools(toggles,sourceEvent,destinationEventId,destinationL
 
 
 
-function deriveMoveWizardMode(scopedGroupWindowId, allOpenGWs) {
-  const scopedMode = !!scopedGroupWindowId;
-  const remainingAfterMove = scopedMode
-    ? allOpenGWs.filter(w => w.id !== scopedGroupWindowId).length
-    : 0;
-  return !scopedMode
-    ? 'full-event'
-    : (remainingAfterMove > 0 ? 'scoped-remaining' : 'scoped-last');
+/** OI-0286: dateIn/timeIn are the close instant when a self-owned paddock is picked. */
+function tiedOpenTimes(dateOut, timeOut) {
+  return { dateIn: dateOut, timeIn: timeOut || null };
 }
 
 function shouldTransferWizardFeed(mode, toggles) {
@@ -244,6 +242,18 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
   const destIds = state.destType === 'new' ? destinationLocationIds(state) : [];
   const destLocs = destIds.map((id) => getById('locations', id)).filter(Boolean);
   const allDestLand = destLocs.length > 0 && destLocs.every((l) => l.type === 'land');
+  // OI-0286: destinations open only on this closing event (live state).
+  const selfOwnedSet = state.destType === 'new'
+    ? selfOwnedMoveLocationIds({ sourceEventId: sourceEvent.id, mode, destFarmId: state.destFarmId })
+    : new Set();
+  const selfOwnedDestIds = destIds.filter((id) => selfOwnedSet.has(id));
+  const selfOwnedDest = selfOwnedDestIds.length > 0;
+  if (selfOwnedDest) {
+    // R2: hard tie, regardless of touched state.
+    const tied = tiedOpenTimes(state.dateOut, state.timeOut);
+    state.dateIn = tied.dateIn;
+    state.timeIn = tied.timeIn || '';
+  }
 
   // OI-0161: close-section title reflects the mode. The substituted
   // `closePaddockNamed` is distinct from the long-standing literal
@@ -286,14 +296,14 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
   // below in the `destType === 'new'` block once they exist in the DOM.
   inputs.dateOut.addEventListener('input', () => {
     state.dateOut = inputs.dateOut.value;
-    if (!state.dateInTouched && inputs.dateIn) {
+    if ((selfOwnedDest || !state.dateInTouched) && inputs.dateIn) {
       inputs.dateIn.value = inputs.dateOut.value;
       state.dateIn = inputs.dateOut.value;
     }
   });
   inputs.timeOut.addEventListener('input', () => {
     state.timeOut = inputs.timeOut.value;
-    if (!state.timeInTouched && inputs.timeIn) {
+    if ((selfOwnedDest || !state.timeInTouched) && inputs.timeIn) {
       inputs.timeIn.value = inputs.timeOut.value;
       state.timeIn = inputs.timeOut.value;
     }
@@ -336,6 +346,7 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
     inputs.dateIn = el('input', {
       type: 'date', className: 'auth-input', value: state.dateIn,
       'data-testid': 'move-wizard-date-in',
+      ...(selfOwnedDest ? { readonly: 'true' } : {}),
     });
     // OI-0101: first keystroke flips the mirror-stop flag.
     inputs.dateIn.addEventListener('input', () => {
@@ -348,12 +359,19 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
     inputs.timeIn = el('input', {
       type: 'time', className: 'auth-input', value: state.timeIn,
       'data-testid': 'move-wizard-time-in',
+      ...(selfOwnedDest ? { readonly: 'true' } : {}),
     });
     inputs.timeIn.addEventListener('input', () => {
       state.timeInTouched = true;
       state.timeIn = inputs.timeIn.value;
     });
     openSection.appendChild(inputs.timeIn);
+    if (selfOwnedDest) {
+      openSection.appendChild(el('div', {
+        className: 'form-hint',
+        'data-testid': 'move-wizard-open-time-locked-hint',
+      }, [t('event.moveSelfOwned.openTimeLocked')]));
+    }
 
     // Pre-graze observation card on destination section (OI-0112 surface #1).
     // OI-0124 Phase 1: use OI-0075 fallback — Location entity field is areaHectares.
@@ -368,6 +386,18 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
         onChange: (v) => { state.noPasture = v; parentRender(); },
       });
       openSection.appendChild(storedFeedOnly.container);
+      // OI-0286 R3: no inheritance, no auto-tick. Remind when the closing
+      // window on a self-owned paddock was flagged 100% stored feed.
+      if (!state.noPasture) {
+        for (const id of selfOwnedDestIds) {
+          const oldPw = getAll('eventPaddockWindows').find((w) => w.eventId === sourceEvent.id && w.locationId === id && !w.dateClosed);
+          if (!isNoPasturePw(oldPw)) continue;
+          openSection.appendChild(el('div', {
+            className: 'form-hint',
+            'data-testid': `move-wizard-no-pasture-old-flag-hint-${id}`,
+          }, [t('event.moveSelfOwned.flagHint', { name: getById('locations', id)?.name || '?' })]));
+        }
+      }
       // OI-0256 Sk1: skip dest pre-graze when no_pasture.
       if (!state.noPasture) {
         openSection.appendChild(el('div', {
@@ -413,24 +443,6 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
     feedSection = el('div', { className: 'close-open-section', style: { marginTop: 'var(--space-4)' } }, [
       el('div', { className: 'close-open-section-title' }, [t('event.feedTransfer')]),
     ]);
-    const feedDestIds = poolWritesEnabled() && state.destType === 'join' ? getAll('eventPaddockWindows').filter(row=>row.eventId===state.existingEventId && !row.dateClosed).map(row=>row.locationId) : destIds;
-    if (poolWritesEnabled() && state.destType === 'join' && feedDestIds.length === 1) state.feedLocationId = feedDestIds[0];
-    if ((state.destType === 'new' || poolWritesEnabled()) && feedDestIds.length > 1) {
-      if (!state.feedLocationId || !feedDestIds.includes(state.feedLocationId)) {
-        state.feedLocationId = feedDestIds[0];
-      }
-      const feedDest = el('select', {
-        className: 'auth-select',
-        'data-testid': 'move-wizard-feed-destination',
-      }, feedDestIds.map((id) => el('option', {
-        value: id,
-        ...(id === state.feedLocationId ? { selected: 'true' } : {}),
-      }, [getById('locations', id)?.name || id.slice(0, 8)])));
-      feedDest.addEventListener('change', () => { state.feedLocationId = feedDest.value; });
-      feedSection.appendChild(el('label', { className: 'form-label' }, [t('event.feedDestination')]));
-      feedSection.appendChild(feedDest);
-    }
-
     // OI-0135: group labels read live-remaining (most-recent feed-check item per
     // batch × location, falling back to delivery total). Replaces the prior
     // sum-of-delivery-quantities figure, which ignored consumption recorded
@@ -447,6 +459,31 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
           total: liveRemaining[key] ?? 0,
         };
       }
+    }
+
+    const feedDestIds = poolWritesEnabled() && state.destType === 'join' ? getAll('eventPaddockWindows').filter(row=>row.eventId===state.existingEventId && !row.dateClosed).map(row=>row.locationId) : destIds;
+    if (poolWritesEnabled() && state.destType === 'join' && feedDestIds.length === 1) state.feedLocationId = feedDestIds[0];
+    if ((state.destType === 'new' || poolWritesEnabled()) && feedDestIds.length > 1) {
+      // OI-0286 R5: when a self-owned paddock already holds leftover hay, the
+      // bale destination defaults to it (the hay is physically still there).
+      // Otherwise the first selected paddock, as before. A default we set stays
+      // recomputable (`feedLocationAuto`) until the user picks one in the select.
+      const hayLocationIds = new Set(Object.values(feedGroups).filter((g) => g.total > 0).map((g) => g.locationId));
+      const wantedFeedDest = feedDestIds.find((id) => selfOwnedSet.has(id) && hayLocationIds.has(id)) || feedDestIds[0];
+      if (!state.feedLocationId || !feedDestIds.includes(state.feedLocationId) || state.feedLocationAuto) {
+        state.feedLocationId = wantedFeedDest;
+        state.feedLocationAuto = true;
+      }
+      const feedDest = el('select', {
+        className: 'auth-select',
+        'data-testid': 'move-wizard-feed-destination',
+      }, feedDestIds.map((id) => el('option', {
+        value: id,
+        ...(id === state.feedLocationId ? { selected: 'true' } : {}),
+      }, [getById('locations', id)?.name || id.slice(0, 8)])));
+      feedDest.addEventListener('change', () => { state.feedLocationId = feedDest.value; state.feedLocationAuto = false; });
+      feedSection.appendChild(el('label', { className: 'form-label' }, [t('event.feedDestination')]));
+      feedSection.appendChild(feedDest);
     }
 
     for (const [key, group] of Object.entries(feedGroups)) {
@@ -670,6 +707,35 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
     return;
   }
 
+  // OI-0286 pre-flight, before the first write (also covers a stale picker and
+  // the `opts.review` path). Every new-event destination must be free, or open
+  // only on this source event while the whole source event closes. Anything
+  // else aborts with zero writes. `assertLocationsFree` stays strict; the
+  // close-then-open order below is what frees a self-owned paddock.
+  let selfOwnedDest = false;
+  if (state.destType === 'new') {
+    const destIds = destinationLocationIds(state);
+    const preMode = deriveMoveWizardMode(
+      state.scopedGroupWindowId,
+      getAll('eventGroupWindows').filter((w) => w.eventId === sourceEvent.id && !w.dateLeft),
+    );
+    const blocked = moveDestinationPreflightError({
+      sourceEventId: sourceEvent.id, mode: preMode, destFarmId: state.destFarmId, locationIds: destIds,
+    });
+    if (blocked) {
+      statusEl.appendChild(el('span', {}, [blocked]));
+      return;
+    }
+    const owned = selfOwnedMoveLocationIds({ sourceEventId: sourceEvent.id, mode: preMode, destFarmId: state.destFarmId });
+    selfOwnedDest = destIds.some((id) => owned.has(id));
+    // R2: an untimed close counts 0 hours on its day and an untimed open is
+    // ambiguous, so a self-owned paddock needs the time the cows moved.
+    if (selfOwnedDest && !timeOut) {
+      statusEl.appendChild(el('span', {}, [t('event.moveSelfOwned.timeRequired')]));
+      return;
+    }
+  }
+
   // OI-0259: block Save when any leftover stored-feed line's remaining input
   // is blank, non-numeric, or negative. Extends the OI-0136 Residual-only
   // gate to both Move and Residual (parity with OI-0119 sub-move close).
@@ -692,8 +758,8 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
   // validator additions and against any state.locationId resolving to
   // null mid-write.
   if (transferToggles && transferToggles.length) {
-    const dateInPreview = inputs.dateIn?.value || dateOut;
-    const timeInPreview = inputs.timeIn?.value || null;
+    const dateInPreview = selfOwnedDest ? dateOut : (inputs.dateIn?.value || dateOut);
+    const timeInPreview = selfOwnedDest ? timeOut : (inputs.timeIn?.value || null);
     for (const toggle of transferToggles) {
       if (toggle.choice !== 'move') continue;
       if(poolWritesEnabled()){
@@ -948,8 +1014,9 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
     // --- CREATE DESTINATION (Steps 6-9) ---
 
     if (state.destType === 'new') {
-      const dateIn = inputs.dateIn.value || dateOut;
-      const timeIn = inputs.timeIn.value || null;
+      // R2: a self-owned destination opens at exactly the close instant.
+      const dateIn = selfOwnedDest ? tiedOpenTimes(dateOut, timeOut).dateIn : (inputs.dateIn.value || dateOut);
+      const timeIn = selfOwnedDest ? tiedOpenTimes(dateOut, timeOut).timeIn : (inputs.timeIn.value || null);
 
       // Steps 6 + 7 + 9 — create the destination event, paddock window,
       // group windows, and the open paddock observation. OI-0122:

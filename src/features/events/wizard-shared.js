@@ -32,7 +32,7 @@ import * as EventEntity from '../../entities/event.js';
 import * as GroupWindowEntity from '../../entities/event-group-window.js';
 import { createObservation, renderLocationPicker } from './index.js';
 import { getEventStartDate } from './event-start.js';
-import { openPaddockWindows, summedPaddockAcres } from './open-cohort.js';
+import { openPaddockWindows, summedPaddockAcres, selfOwnedMoveLocationIds, moveWizardModeForEvent } from './open-cohort.js';
 
 export { summedPaddockAcres };
 
@@ -144,8 +144,19 @@ export function renderStep2(panel, state, render, operationId, sourceEvent) {
       locationIds: destinationLocationIds(state),
     };
     const pickerEl = el('div', { 'data-testid': 'move-wizard-location-picker' });
+    // OI-0286: Move only (sourceEvent non-null). A paddock open solely on the
+    // source event is selectable when the whole source event closes. Computed
+    // from live state on every Step 2 render and re-checked at Save.
+    const selfOwnedIds = sourceEvent
+      ? [...selfOwnedMoveLocationIds({
+        sourceEventId: sourceEvent.id,
+        mode: moveWizardModeForEvent(sourceEvent.id, state.scopedGroupWindowId || null),
+        destFarmId: state.destFarmId,
+      })]
+      : [];
     renderLocationPicker(pickerEl, locations, selection, {
       multi: true,
+      selfOwnedIds,
       onSelect: () => {
         state.locationIds = selection.locationIds.slice();
         state.locationId = state.locationIds[0] || null;

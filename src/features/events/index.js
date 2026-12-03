@@ -736,6 +736,11 @@ export function renderLocationPicker(container, locations, selection, opts = {})
   for (const w of allPaddockWindows) {
     if (!w.dateClosed) inUseLocationIds.add(w.locationId);
   }
+  // OI-0286: a paddock open only on the event the Move wizard is closing is
+  // selectable (the wizard computes eligibility and passes the ids). Every
+  // other in-use paddock stays greyed. Only ids that really are in use count.
+  const selfOwnedIds = new Set((opts.selfOwnedIds || []).filter((id) => inUseLocationIds.has(id)));
+  const blockedLocationIds = new Set([...inUseLocationIds].filter((id) => !selfOwnedIds.has(id)));
 
   // Sticky search input at the top of the picker.
   const searchInput = el('input', {
@@ -796,13 +801,13 @@ export function renderLocationPicker(container, locations, selection, opts = {})
       if (multi) {
         const landIds = selection.locationIds.filter((id) => locations.find((l) => l.id === id)?.type !== 'confinement');
         const blockedReasons = {};
-        for (const id of inUseLocationIds) {
+        for (const id of blockedLocationIds) {
           blockedReasons[id] = t('event.locationPicker.openOn', { event: openEventLabel(id) });
         }
         openLocationMapPicker({
           mode: 'multi',
           selectedIds: landIds,
-          blockedIds: [...inUseLocationIds],
+          blockedIds: [...blockedLocationIds],
           blockedReasons,
           title: t('event.locationPicker.pickOnMap'),
           onSelect: (ids) => {
@@ -834,10 +839,13 @@ export function renderLocationPicker(container, locations, selection, opts = {})
   const ready = [];
   const inUse = [];
   const confinement = [];
+  const selfOwned = [];
 
   for (const loc of matches) {
     if (loc.type === 'confinement') {
       confinement.push(loc);
+    } else if (selfOwnedIds.has(loc.id)) {
+      selfOwned.push(loc);
     } else if (inUseLocationIds.has(loc.id)) {
       inUse.push(loc);
     } else {
@@ -848,13 +856,14 @@ export function renderLocationPicker(container, locations, selection, opts = {})
   }
 
   const sections = [
+    { key: 'selfOwned', label: t('event.locationPicker.selfOwned'), locs: selfOwned },
     { key: 'ready', label: t('event.locationPicker.ready'), locs: ready },
     { key: 'inUse', label: t('event.locationPicker.inUse'), locs: inUse },
     { key: 'confinement', label: t('event.locationPicker.confinement'), locs: confinement },
   ];
 
   function applyMultiTap(loc) {
-    if (inUseLocationIds.has(loc.id)) return false;
+    if (blockedLocationIds.has(loc.id)) return false;
     if (loc.type === 'confinement') {
       selection.locationIds = [loc.id];
       selection.locationId = loc.id;
@@ -880,13 +889,14 @@ export function renderLocationPicker(container, locations, selection, opts = {})
         'data-testid': `location-picker-section-${section.key}`,
       }, [section.label]),
       ...section.locs.map(loc => {
-        const blocked = multi && inUseLocationIds.has(loc.id);
+        const blocked = multi && blockedLocationIds.has(loc.id);
         const isSelected = blocked
           ? false
           : (multi ? selection.locationIds.includes(loc.id) : selection.locationId === loc.id);
         const subtitle = blocked
           ? t('event.locationPicker.openOn', { event: openEventLabel(loc.id) })
           : `${paddockFacts(loc).area} · ${paddockFacts(loc).grazed}`;
+        const selfOwnedTag = selfOwnedIds.has(loc.id);
         return el('div', {
           className: `loc-picker-item${isSelected ? ' selected' : ''}${blocked ? ' in-use' : ''}`,
           'data-testid': `location-picker-item-${loc.id}`,
@@ -906,6 +916,10 @@ export function renderLocationPicker(container, locations, selection, opts = {})
         }, [
           el('span', {}, [loc.name]),
           el('span', { style: { display: 'block', fontSize: '11px', color: 'var(--text2)' } }, [subtitle]),
+          ...(selfOwnedTag ? [el('span', {
+            'data-testid': `location-picker-self-owned-tag-${loc.id}`,
+            style: { display: 'block', fontSize: '11px', color: 'var(--amber-d)' },
+          }, [t('event.locationPicker.selfOwnedTag')])] : []),
           getTypeBadgeSmall(loc),
         ]);
       }),

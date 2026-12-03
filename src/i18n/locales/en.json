@@ -356,7 +356,18 @@
       "usePaddock": "Use 1 paddock",
       "inUseBlocked": "That paddock already has an open window.",
       "pickOnMap": "Pick on map",
-      "mapHint": "Tap a paddock outline to add or remove it."
+      "mapHint": "Tap a paddock outline to add or remove it.",
+      "selfOwned": "On this event",
+      "selfOwnedTag": "On this event, closes when you move"
+    },
+    "moveSelfOwned": {
+      "groupsRemain": "Other groups are still on this event.",
+      "openOnOtherEvent": "{name} is open on another event.",
+      "duplicateWindows": "{name} has more than one open window on this event. Fix the duplicate first.",
+      "ineligible": "{name} can't be reused while this event closes.",
+      "timeRequired": "Enter the time the cows moved",
+      "openTimeLocked": "Opens at the same moment the old event closes.",
+      "flagHint": "{name} was 100% stored feed on the old event. Tick to keep it."
     },
     "paddockWindows": "Paddock Windows",
     "groupWindows": "Group Windows",

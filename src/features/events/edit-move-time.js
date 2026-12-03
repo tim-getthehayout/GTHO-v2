@@ -6,9 +6,14 @@
  * the injectable confirm, re-runs the pre-flight against the final choices,
  * pins every row's `updatedAt` (stale-write guard) and then writes one batch.
  *
- * Brief: session_briefs/EDIT_MOVE_TIME_582_2026-12-03.md. No SQL, no
- * migration, no calc change. `setEventStart` is NOT taught to cascade; the
- * dest start is rewritten here with the same tied-earliest set it uses.
+ * Brief: session_briefs/EDIT_MOVE_TIME_582_2026-12-03.md (rulings at
+ * 342e0009). No SQL, no migration, no calc change. `setEventStart` is NOT
+ * taught to cascade; the dest start is rewritten here with the same
+ * tied-earliest set it uses. The default write path is `runDurableWrite`;
+ * `durable: false` is only for a caller already inside an outer durable
+ * write, never from the event-header UI. T equal to the source start is
+ * allowed (guard 1 is `cmp < 0`). When move-owned transfer rows shift to
+ * T+1ms, source checks/deliveries after T are not keepable (ruling 7).
  */
 
 import { getAll, getById, update, remove, beginBatch, endBatch, runDurableWrite } from '../../data/store.js';
@@ -245,7 +250,8 @@ export function planEditMoveTime({ sourceEventId, destEventId, newDate, newTime 
 
   if (selfOwned && !T.time) return blk('timeRequired');
 
-  // Guard 1: after the source event's start.
+  // Guard 1: T may not be earlier than the source event's start. Equality is
+  // allowed (the compare is `< 0`, not `<= 0`).
   const sStart = getEventStart(source.id);
   if (sStart && cmp(T, inst(sStart.date, sStart.time)) < 0) return blk('beforeSourceStart', { start: label(inst(sStart.date, sStart.time)) });
 
@@ -392,6 +398,11 @@ export function planEditMoveTime({ sourceEventId, destEventId, newDate, newTime 
     && e.sourceEventId === source.id && transferIds.has(e.transferId));
   const transferRows = [...removals, ...carries];
   const transferIdSet = new Set(transferRows.map((e) => e.id));
+  // Keep would place a later source check after the shifted removal (T+1ms).
+  // Pool replay ignores date_out, so that check becomes the residual and can
+  // put hay back on the closed source after the carry. Offer only redate or
+  // change T when transfer rows are in the plan (PR #590 ruling 7).
+  const keepable = transferRows.length === 0;
 
   const closeReadings = closesSource
     ? allChecks.filter((c) => c.eventId === source.id && c.isCloseReading && same(inst(c.date, c.time), M))
@@ -413,19 +424,21 @@ export function planEditMoveTime({ sourceEventId, destEventId, newDate, newTime 
     for (const c of allChecks) {
       if (c.eventId !== source.id || closeReadingIds.has(c.id) || rowAt(c) <= tKey) continue;
       let warning = null;
-      for (const it of allItems.filter((i) => i.feedCheckId === c.id)) {
-        const snap = feedSnapshot(it, batches);
-        const base = closeItemQty.get(`${snap.feedTypeId}|${it.locationId}`);
-        if (base != null && Math.abs(base - it.remainingQuantity) > 1e-9) {
-          warning = t(`${KEY}.feedLeftoverWarning`, { qty: qtyLabel(it.remainingQuantity, snap.unit) });
-          break;
+      if (keepable) {
+        for (const it of allItems.filter((i) => i.feedCheckId === c.id)) {
+          const snap = feedSnapshot(it, batches);
+          const base = closeItemQty.get(`${snap.feedTypeId}|${it.locationId}`);
+          if (base != null && Math.abs(base - it.remainingQuantity) > 1e-9) {
+            warning = t(`${KEY}.feedLeftoverWarning`, { qty: qtyLabel(it.remainingQuantity, snap.unit) });
+            break;
+          }
         }
       }
-      choices.push({ key: `check:${c.id}`, kind: 'check', row: c, redatable: true, description: describeCheck(c), warning, choice: feedChoices[`check:${c.id}`] || null });
+      choices.push({ key: `check:${c.id}`, kind: 'check', row: c, redatable: true, keepable, description: describeCheck(c), warning, choice: feedChoices[`check:${c.id}`] || null });
     }
     for (const e of allEntries) {
       if (e.eventId !== source.id || transferIdSet.has(e.id) || rowAt(e) <= tKey) continue;
-      choices.push({ key: `entry:${e.id}`, kind: 'entry', row: e, redatable: !isTransferKind(e), description: describeEntry(e), warning: null, choice: feedChoices[`entry:${e.id}`] || null });
+      choices.push({ key: `entry:${e.id}`, kind: 'entry', row: e, redatable: !isTransferKind(e), keepable, description: describeEntry(e), warning: null, choice: feedChoices[`entry:${e.id}`] || null });
     }
   }
   // Dest rows already recorded before the new start (new-event dest only).
@@ -442,8 +455,13 @@ export function planEditMoveTime({ sourceEventId, destEventId, newDate, newTime 
   }
   for (const ch of choices) {
     if (ch.choice === 'redate' && !ch.redatable) return blk('feedChoice', { description: ch.description });
+    if (ch.choice === 'keep' && !ch.keepable) return blk('feedChoice', { description: ch.description });
   }
-  const pending = choices.filter((ch) => ch.choice !== 'keep' && ch.choice !== 'redate');
+  const pending = choices.filter((ch) => {
+    if (ch.choice === 'redate' && ch.redatable) return false;
+    if (ch.choice === 'keep' && ch.keepable) return false;
+    return true;
+  });
 
   // Feed row writes.
   const checkChanges = new Map();
@@ -574,7 +592,9 @@ const pinsSignature = (pins) => JSON.stringify(Object.entries(pins).sort(([a], [
  *   Injectable confirm (the assistant / review path calls the same function).
  *   Falsy -> `{ cancelled: true }` and nothing is written. An object may carry
  *   `feedChoices` for the rows that need a keep / redate choice.
- * @param {boolean} [opts.durable=true] set false when already inside a durable write
+ * @param {boolean} [opts.durable=true]  default true (`runDurableWrite`). Set
+ *   false only when the caller is already inside an outer durable write (the
+ *   assistant / review path). Never pass false from the event-header UI.
  * @returns {Promise<{ updated: true } | { unchanged: true } | { cancelled: true } | { blocked: object }>}
  */
 export async function editMoveTime(args, opts = {}) {

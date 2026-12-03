@@ -159,11 +159,13 @@ export function openEditMoveTimeDialog(opts = {}) {
 
     for (const choice of plan.choices) {
       const row = el('div', { 'data-testid': `edit-move-time-feed-${choice.key}`, style: { fontSize: '13px', margin: '6px 0', padding: '6px', border: '0.5px solid var(--border2)', borderRadius: '6px' } }, [
-        el('div', {}, [t(`${KEY}.feedNeedsChoice`, { description: choice.description })]),
+        el('div', {}, [t(choice.keepable === false ? `${KEY}.feedNeedsChoiceNoKeep` : `${KEY}.feedNeedsChoice`, { description: choice.description })]),
       ]);
       if (choice.warning) row.appendChild(el('div', { 'data-testid': 'edit-move-time-feed-warning', style: { color: 'var(--amber, #8a5a00)' } }, [choice.warning]));
       const pick = (value) => { feedChoices[choice.key] = value; render(); };
-      row.appendChild(button(t(`${KEY}.feedKeep`), `edit-move-time-keep-${choice.key}`, choice.choice === 'keep' ? 'btn-green' : 'btn-outline', () => pick('keep')));
+      if (choice.keepable !== false) {
+        row.appendChild(button(t(`${KEY}.feedKeep`), `edit-move-time-keep-${choice.key}`, choice.choice === 'keep' ? 'btn-green' : 'btn-outline', () => pick('keep')));
+      }
       if (choice.redatable) {
         row.appendChild(button(t(`${KEY}.feedRedate`), `edit-move-time-redate-${choice.key}`, choice.choice === 'redate' ? 'btn-green' : 'btn-outline', () => pick('redate')));
       }

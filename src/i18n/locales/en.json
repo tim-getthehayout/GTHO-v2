@@ -464,6 +464,7 @@
       "feedRowCheck": "Feed check at {when}",
       "feedRowEntry": "Feed delivery ({qty}) at {when}",
       "feedNeedsChoice": "{description} is after the new move time. Choose keep, move it to the new time, or pick a different move time.",
+      "feedNeedsChoiceNoKeep": "{description} is after the new move time. Because this move carries feed, keep isn't offered — move it to the new time, or pick a different move time.",
       "feedLeftoverWarning": "Keeping this check would set leftover hay to {qty}, not the close-reading amount.",
       "feedKeep": "Keep",
       "feedRedate": "Move to the new time",

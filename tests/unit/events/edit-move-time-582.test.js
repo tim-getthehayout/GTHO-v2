@@ -1,6 +1,7 @@
 /** @file #582 / OI-0288 — Edit move time (option B, Tim t1964s7814).
  *
- * Brief: session_briefs/EDIT_MOVE_TIME_582_2026-12-03.md (section 9 tests 1-16).
+ * Brief: session_briefs/EDIT_MOVE_TIME_582_2026-12-03.md (section 9 tests 1-16;
+ * PR #590 ruling 7 at 342e0009).
  * Store-level, jsdom for the dialog and header entry points. Synthetic ids only,
  * no SQL, no prod data.
  */
@@ -359,6 +360,9 @@ describe('#582 tests 7-9: recording-date splits and feed rows', () => {
     expectNoOverlap();
     // No group is on two events after T, and no paddock is on two events.
     expect(getAll('eventGroupWindows').filter((w) => w.groupId === GCC).map((w) => w.eventId).sort()).toEqual([D, S].sort());
+    // Keep leaves the mid-event check after the new close, so leftover is 0.1
+    // (the close reading remaining is 0). There is no transfer on this fixture.
+    expect([...liveFeedPools(S).values()].map((pool) => pool.q)).toEqual([0.1]);
   });
 
   it('9. a mid-event check after T is listed; Save waits for a choice; leftover warning; close reading still redates', async () => {
@@ -529,7 +533,11 @@ describe('#582 tests 13-16', () => {
     expect(await editMoveTime(args({ newTime: '09:00' }), { confirm })).toEqual({ updated: true });
     expect(confirm).toHaveBeenCalledOnce();
     expect(confirm.mock.calls[0][0]).toMatchObject({ sourceId: S, destId: D, destType: 'new' });
-    // A caller already inside a durable write (the review path) runs it directly.
+    // durable:false is only for a caller already inside an outer runDurableWrite
+    // (the assistant / review path), never from the UI. This call is not wrapped
+    // in runDurableWrite because that helper requires a synchronous callback,
+    // and editMoveTime is async (the confirm may return a Promise). Nesting
+    // would also throw (nested-durable-write / durable-write-must-be-synchronous).
     seedSimple();
     expect(await editMoveTime(args({ newTime: '09:00' }), { confirm: yes, durable: false })).toEqual({ updated: true });
     expect(getById('events', S).timeOut).toBe('09:00');
@@ -602,6 +610,46 @@ describe('#582 move-owned feed transfer rows', () => {
     const poolsBefore = pools();
     expect(await editMoveTime(args({ newDate: '2026-12-01', newTime: '11:30' }), { confirm: yes })).toEqual({ updated: true });
     expect(pools()).toEqual(poolsBefore);
+  });
+
+  it('a carry move does not offer Keep; leftover after redate is the close-reading remaining', async () => {
+    // Mid-event check must be created before the close reading so that, once
+    // both sit at T, replay order leaves leftover equal to the close remaining.
+    seedSimple({ close: ['2026-12-03', '10:30'], destLoc: LA });
+    addDelivery(id(91), S, '2026-11-24', '08:00', 10);
+    addCheck(id(71), S, '2026-12-01', '13:59', 0.1);
+    addDelivery(id(94), S, '2026-12-02', '09:00', 1);
+    // Inserted after the mid-event check so that, once both sit at T, leftover
+    // is the close remaining (replay order is stamp, then createdAt). Direct
+    // inserts, like seedJ3, so a later 0.1 check can precede a close of 4.
+    addCheck(id(72), S, '2026-12-03', '10:30', 4, { close: true });
+    writePoolTransfer({
+      operationId: OP, eventId: S, feedTypeId: FT, locationId: LA, date: '2026-12-03', time: '10:30', quantity: 4, unit: 'bale',
+      destinationEventId: D, destinationLocationId: LA, allowClosed: true,
+    });
+    const plan = planEditMoveTime(args()).plan;
+    expect(plan.summary.transferCount).toBe(2);
+    expect(plan.choices).toEqual([
+      expect.objectContaining({ key: `check:${id(71)}`, keepable: false, redatable: true }),
+      expect.objectContaining({ key: `entry:${id(94)}`, keepable: false, redatable: true }),
+    ]);
+    expect(plan.choices.every((c) => !c.warning)).toBe(true);
+    const blocked = await editMoveTime(args({ feedChoices: { [`check:${id(71)}`]: 'keep', [`entry:${id(94)}`]: 'keep' } }), { confirm: yes });
+    expect(blocked.blocked.code).toBe('feedChoice');
+    expect(getById('eventFeedChecks', id(71))).toMatchObject({ date: '2026-12-01', time: '13:59' });
+
+    openEditMoveTimeDialog({ sourceEventId: S, destEventId: D, newDate: T.date, newTime: T.time, origin: 'source' });
+    expect(document.querySelector(`[data-testid="edit-move-time-keep-check:${id(71)}"]`)).toBeNull();
+    expect(document.querySelector(`[data-testid="edit-move-time-keep-entry:${id(94)}"]`)).toBeNull();
+    expect(document.querySelector(`[data-testid="edit-move-time-feed-check:${id(71)}"]`).textContent).toContain("keep isn't offered");
+    document.body.innerHTML = '';
+
+    expect(await editMoveTime(args({ feedChoices: { [`check:${id(71)}`]: 'redate', [`entry:${id(94)}`]: 'redate' } }), { confirm: yes })).toEqual({ updated: true });
+    expect(getById('eventFeedChecks', id(71))).toMatchObject({ date: T.date, time: T.time });
+    expect(getById('eventFeedEntries', id(94))).toMatchObject({ date: T.date, time: T.time });
+    // At T (before the shifted removal at T+1ms) leftover is the close remaining,
+    // not the later check's 0.1.
+    expect([...liveFeedPools(S, T.date, T.time).values()].map((pool) => pool.q)).toEqual([4]);
   });
 });
 

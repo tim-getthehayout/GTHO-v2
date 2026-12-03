@@ -220,15 +220,24 @@ describe('MAP-2 wiring', () => {
     expect(m2.baleDays).toBe(0);
     delete m1.baleDays;
     delete m2.baleDays;
+    // #569: L1 is all-flagged and known, so stored equals the measured hay (~425 kg DM).
+    // MAP-1 countedDays stays 0 (grazing days only). L2 (grazing, no hay) is unchanged.
+    expect(m1.storedFeedDmiKg).toBeCloseTo(425, 6);
+    expect(m1.eventStoredFeedDmiKg).toBeCloseTo(425, 6);
+    const stored1 = m1.storedFeedDmiKg;
+    const eventStored1 = m1.eventStoredFeedDmiKg;
+    delete m1.storedFeedDmiKg;
+    delete m1.eventStoredFeedDmiKg;
     expect(m1).toEqual({
       locationId: 'L1', locationName: 'L1', areaHectares: 4, hasArea: true, dmiKg: 0, dmiKnown: true, dmiPartial: false,
       dmiHayUnknown: false, dmiWeightUnknown: false, dmiFeedCheckNeeded: false, auds: 100, audsKnown: true,
       nKg: 12.952200000000001, pKg: 2.7097600000000006, kKg: 10.418959999999998, npkKnown: true, npkPartial: false,
       residualNpkSkippedNoPct: 0, residualNpkSkippedNoWeightDm: 0, avgScore: null, scoreKnown: false,
-      storedFeedDmiKg: 0, eventStoredFeedDmiKg: 0, eventHayOverNeedKg: 0, stripPastureDmiKg: 0, stripDmiPartial: false,
+      eventHayOverNeedKg: 0, stripPastureDmiKg: 0, stripDmiPartial: false,
       dmiBasisNote: null, eventCount: 1, countedDays: 0, dmiPerHa: 0, audsPerHa: 25, nPerHa: 3.2380500000000003, pPerHa: 0.6774400000000002,
       kPerHa: 2.6047399999999996,
     });
+    expect(stored1).toBeCloseTo(eventStored1, 9);
     expect(m2).toEqual({
       locationId: 'L2', locationName: 'L2', areaHectares: 4, hasArea: true, dmiKg: 567, dmiKnown: true, dmiPartial: false,
       dmiHayUnknown: false, dmiWeightUnknown: false, dmiFeedCheckNeeded: false, auds: 50, audsKnown: true,

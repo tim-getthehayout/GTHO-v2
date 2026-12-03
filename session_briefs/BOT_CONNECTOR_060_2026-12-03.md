@@ -1,7 +1,7 @@
 # #437 PR A — 060 schema doc: bot logins, connector capture and onboarding tables (P1a #551)
 
 **Date:** 2026-12-03 | **Owner:** GTHO Design | **For:** GTHO Build (P1b #552 writes the file) | **Parent:** #437 (OI-0282) | **Slot:** **060**, held stamp. 058 stays empty.
-**Status:** **LOCKED by Design** for everything below, except the four questions in §14. Each of those has a default that Build builds now. If Tim picks otherwise before PR A merges, the change is one small policy or column edit, listed per question. PR A review rulings Q-A–Q-D are in §16 (2026-12-03).
+**Status:** **LOCKED by Design**, including §14. Tim locked Q-T1–Q-T4 and acked the connector gate on card **t1966s7823** (8:05 AM ET, 2026-12-03). PR A review rulings Q-A–Q-D are in §16. Q-T3's per-farm switch is a PR B follow-up and is **not** in 060 (see §14).
 **Authority:**
 - Tim t1919u: FULL plan.
 - Card t1915s7631: **Q1 A**, one 060 with every table. **Q2 A**, the bot gets every table except the farm version, the members list and the usage logs.
@@ -9,6 +9,7 @@
 - t1928u / t1929u: after Design PASS and merge, take one verified backup, then apply and release with no Tim card.
 - Locked OI-0282 decisions, unchanged: Ts=B, Wr=C, Cp=A, Sf=A, Qp=B, Dl=A (card t1400s5504) and Sg=A′ (card t1405s5526). Client-neutral per card t1417s5582.
 - Spike #550: **GO-A′, claim-first** (comment 2657; implications in #437 comment 2661). Hole routing: #388 comment 2654.
+- Card **t1966s7823** (8:05 AM ET, 2026-12-03), Tim verbatim: gate — "Yes, add the connector gate on every table so bots only get in with the GTHO connector's key and are blocked otherwise"; Q-T1 — "No, the bot can't edit the farm record"; Q-T2 — "Yes, the bot gets none of the assistant tables or app logs"; Q-T3 — "Yes, the bot can see member names and ids, off by default"; Q-T4 — "Yes, setup sessions switch off after 7 days, extendable to a 30-day max". The schema-60 solo-release card step was skipped; release follows t1928u, immediately after the verified apply.
 
 **Base:** `origin/main` `06f027b4`. Prod v2 is at **stamp 59**:
 - 057 applied 2026-12-02 5:46 PM ET (ledger `20261202224623`).
@@ -60,7 +61,7 @@ Nothing here creates a bot or turns anything on. No bot row can exist until the 
 | `operations` (farm version) | **SELECT its own row only.** No INSERT, UPDATE or DELETE. The connector never shows `schema_version` as an editable column. | Existing SELECT policy; restrictive `NOT is_bot()` policies on INSERT/UPDATE/DELETE (§5.3). Default for §14 Q-T1. |
 | `operation_members` (members) | **SELECT its own row only** (056 already limits non-admins to their own row). No INSERT, UPDATE or DELETE. | 056 SELECT; restrictive `NOT is_bot()` write policies; the guard trigger and the pin trigger (§5.2) |
 | Usage logs: the eleven 060 tables (§6) | **None directly.** Writes go only through the capture RPCs (§7), and reads only through the context reply. | RLS on, no bot policy; the SELECT policies exclude `is_bot()` |
-| In-app assistant tables (17 `assistant_*`) and `app_logs` | **None** (default for §14 Q-T2). | Restrictive `NOT is_bot()` FOR ALL on those 18 tables (§5.3) |
+| In-app assistant tables (17 `assistant_*`) and `app_logs` | **None** (**Q-T2 A, locked** t1966s7823). | Restrictive `NOT is_bot()` FOR ALL on those 18 tables (§5.3) |
 | `user_preferences` | Its own row only (existing). The connector exposes no tool for it. | Existing |
 | `release_notes` | SELECT (existing, public read). No tool. | Existing |
 
@@ -113,7 +114,7 @@ The connection id is generated first, so the email can carry it. The minted sess
 - skip capture (Cp=A);
 - skip the per-call checks.
 
-It still could not leave its farm, because RLS holds that line. The gate makes `gtho-mcp` the only door for bot logins. It adds no Tim decision; it enforces the locked ones.
+It still could not leave its farm, because RLS holds that line. The gate makes `gtho-mcp` the only door for bot logins. **Tim acked the gate** on card t1966s7823 (8:05 AM ET, 2026-12-03), verbatim: "Yes, add the connector gate on every table so bots only get in with the GTHO connector's key and are blocked otherwise." The 5 fenced blocks in 060 and 2 in the rollback stay in.
 
 **What.**
 - A private schema `connector_private`: `REVOKE ALL ON SCHEMA connector_private FROM PUBLIC, anon, authenticated` (the 044 `unit_private` pattern).
@@ -184,7 +185,7 @@ Leave these unchanged and record them:
 
 - `operations_no_bot_insert` (INSERT WITH CHECK), `operations_no_bot_update` (UPDATE USING/CHECK) and `operations_no_bot_delete` (DELETE USING): all `AS RESTRICTIVE TO authenticated`, `NOT (SELECT public.is_bot())`.
   - Today UPDATE and DELETE are already owner/admin or owner only, so these are defence in depth. INSERT is the real B3 fix (057 left it `WITH CHECK (true)`).
-- `assistant_no_bot` `AS RESTRICTIVE FOR ALL TO authenticated USING/WITH CHECK (NOT (SELECT public.is_bot()))` on each of the 17 `assistant_*` tables (`assistant_billing_policies`, `assistant_billing_reservations`, `assistant_billing_settlements`, `assistant_billing_usage`, `assistant_conversations`, `assistant_execution_results`, `assistant_field_mappings`, `assistant_proposal_revisions`, `assistant_proposals`, `assistant_restore_fences`, `assistant_review_cards`, `assistant_review_confirmations`, `assistant_session_checkpoints`, `assistant_session_locks`, `assistant_testing_audio`, `assistant_testing_consents`, `assistant_transcript_turns`) and on `app_logs`: **18 tables** (Q-T2 default). Build checks this list against `pg_tables` in the fixture and lists any difference in the PR body.
+- `assistant_no_bot` `AS RESTRICTIVE FOR ALL TO authenticated USING/WITH CHECK (NOT (SELECT public.is_bot()))` on each of the 17 `assistant_*` tables (`assistant_billing_policies`, `assistant_billing_reservations`, `assistant_billing_settlements`, `assistant_billing_usage`, `assistant_conversations`, `assistant_execution_results`, `assistant_field_mappings`, `assistant_proposal_revisions`, `assistant_proposals`, `assistant_restore_fences`, `assistant_review_cards`, `assistant_review_confirmations`, `assistant_session_checkpoints`, `assistant_session_locks`, `assistant_testing_audio`, `assistant_testing_consents`, `assistant_transcript_turns`) and on `app_logs`: **18 tables** (Q-T2 A, locked t1966s7823). Build checks this list against `pg_tables` in the fixture and lists any difference in the PR body.
 
 ## 6. New tables (all `public`, RLS enabled, `REVOKE ALL FROM anon, authenticated`, then the grants listed; `service_role` ALL)
 
@@ -750,14 +751,19 @@ Verify against the snapshot (82 tables, 296 policies, 0 restrictive, function md
 - No server-side block of bot password or magic-link sign-in. It isn't needed: no password, an `.invalid` email, and the app refusal (#550 Q4). An access-token hook stays optional.
 - If PR B–D need a column that isn't here, that is a **new migration and a Design change**. Build does not widen 060 after it is applied.
 
-## 14. Open questions for Tim (each has a default that Build builds now)
+## 14. Questions for Tim — **locked** t1966s7823 (8:05 AM ET, 2026-12-03)
 
-| # | Question | Options | Design recommendation (built as default) | Change if Tim picks the other |
+Tim's exact answers, card t1966s7823:
+
+| # | Locked as | Tim, verbatim | What 060 already has | Follow-up |
 |---|---|---|---|---|
-| Q-T1 | May the farm's assistant edit the farm record itself (name, time zone, currency, unit system, archived)? Q2 A excluded only the farm version. Today only owners and admins can edit it. | A: read-only. B: edit those five fields with preview and confirm, never `schema_version`. | **A, read-only.** A time-zone or unit-system change re-labels every number on the farm. The assistant can tell the farmer how to change it in Settings. | Replace `operations_no_bot_update` with a bot UPDATE policy plus a trigger that refuses a `schema_version` change. |
-| Q-T2 | Do "usage logs" also cover the in-app assistant's own tables (17 `assistant_*`: conversations, billing usage, restore fences…) and the app error log (`app_logs`)? | A: yes, the bot gets none of them. B: the bot gets them like any farm table. | **A.** They hold the in-app assistant's state and billing, not farm records. A connector bot writing them could break the in-app assistant. | Drop the 18 `assistant_no_bot` policies and the guards on `assistant_restore_*` / `assistant_discard_empty_start`. |
-| Q-T3 | Q2 A hides the members list. Should the assistant still see first names and member ids (no email, no phone) so it can assign to-dos to a person? | A: no names; to-dos are unassigned or the farmer assigns them in the app. B: names and ids only, through the `context` tool. | **B**, names only. Assigning a to-do by name is a common ask. Emails and phones stay hidden. **Built as A until Tim answers**, because Q2 A is his current lock. | Add `members: [{user_id, display_name, role}]` (non-bot, accepted) to the `connector_begin_call` reply and the `context` tool. No table policy change. |
-| Q-T4 | How long can an onboarding session stay open before it switches off by itself? | 3 days / 7 days / 14 days (the DB allows up to 30) | **7 days**, extendable by the owner before it ends. | Change the default passed by the P6a start function. The DB check stays at 30 days. |
+| **Gate** | **Yes.** Restrictive `connector_gate` on every public table. Bots reach farm data only with the GTHO connector key; otherwise they are blocked. | "Yes, add the connector gate on every table so bots only get in with the GTHO connector's key and are blocked otherwise" | The 5 fenced blocks in 060 and 2 in the rollback stay in. | None for 060. The key itself is still go-live (#563). |
+| Q-T1 | **A, read-only.** The bot cannot edit the farm record. | "No, the bot can't edit the farm record" | `operations_no_bot_*` already built. | None. |
+| Q-T2 | **A.** The bot gets none of the in-app assistant tables or `app_logs`. | "Yes, the bot gets none of the assistant tables or app logs" | The 18 `assistant_no_bot` policies and the restore/discard guards already built. | None. |
+| Q-T3 | **B, with a per-farm switch that is off by default.** The assistant may see member names and ids (no email, no phone) only when the owner turns that on. | "Yes, the bot can see member names and ids, off by default" | 060 at `f67e5ce` has **no** column or setting for this. `connector_begin_call` is built as A (no members list). Q2 A still hides `operation_members` from the bot. | **PR B**, not a 060 amend. See below. |
+| Q-T4 | **7 days**, extendable by the owner, 30-day database maximum. | "Yes, setup sessions switch off after 7 days, extendable to a 30-day max" | The 30-day CHECK is already in 060. | The 7-day default is passed by the P6a start function (PR D). No 060 change. |
+
+**Q-T3 switch (locked recommendation).** "Off by default" is a per-farm owner switch. Do **not** fold it into 060 or amend #586 before apply: no bot exists until go-live, and the names are only needed once the `context` tool exists (PR B). The cheapest correct place is a boolean on `farm_settings`, `connector_share_member_names boolean NOT NULL DEFAULT false`, writable by the owner (or admin) from Connected assistants or Farm Settings. Existing farms stay off without a backfill. Do not put it on `operations` (that is the farm record; Q-T1 is read-only for the bot) and do not reuse `connector_capture_optins` (that is the reviewer-capture opt-in, a different yes). Keep Q2 A: no new `operation_members` policy for the bot. PR B (a later migration, not 060) adds the column with the usual `STAGED_COLUMNS` / backup proof, and `CREATE OR REPLACE`s `connector_begin_call` (and the `context` tool) so the reply includes `members: [{user_id, display_name, role}]` for accepted non-bot members only when the flag is true. Emails and phones stay hidden.
 
 ## 15. Related
 
@@ -770,7 +776,7 @@ Verify against the snapshot (82 tables, 296 policies, 0 restrictive, function md
 
 ## 16. Design rulings from the #437 PR A review (2026-12-03)
 
-Locked for Build. These settle the questions on PR #586 (head `7fc9928a`) and the deviations listed in the build report. The connector gate itself still needs Tim's ack (Orchestrator card); see the merge condition at the end.
+Locked for Build. These settle the questions on PR #586 (review head `7fc9928a`; restack `f67e5ce`) and the deviations listed in the build report. **The connector gate was acked** by Tim on card t1966s7823 (8:05 AM ET, 2026-12-03).
 
 | # | Ruling |
 |---|---|
@@ -781,4 +787,4 @@ Locked for Build. These settle the questions on PR #586 (head `7fc9928a`) and th
 
 Deviations 1–7 on PR #586 are all **accepted**: (1) covered by Q-A; (2) UPDATE/DELETE returning 0 rows is ordinary RLS; (3) the 040 service-only list is 8 functions, only `assistant_assert_restore_unfenced` is `SECURITY DEFINER`, and none are executable by `authenticated`; (4) §4's "92 tables" was a typo for **93**, corrected above; (5) the new tables' permissive policies correctly precede the listed restrictive ones (they need `is_bot()`); (6) the extra client touches (four refusal points in `main.js`, `invite-claim.js` returning `role`, the auth message, boot-test mock, staged-columns key list, not-null last-file check) are in scope and safe for human users; (7) Manage members excludes bot rows from the list and the count.
 
-**Merge condition.** Design PASS of #586 is **conditional on Tim's ack of the connector gate** (the 5 fenced blocks in 060 and 2 in the rollback). Do not merge until that ack. If he declines, Build strips those blocks and Design re-checks. Apply remains: Design PASS + one verified backup, no card (t1928u), after the gate is either acked or stripped.
+**Merge condition (updated t1966s7823).** The gate is acked, so #586 is cleared to merge after the final restack onto current `main`. Apply and the schema-60 release follow t1928u: one verified backup, then apply, then the release PR immediately (the solo-release card step was skipped). Then #582.

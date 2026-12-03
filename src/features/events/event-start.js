@@ -9,6 +9,7 @@
  *   - `getEventStart(eventId)` — read path, returns `{ date, time, sourceWindowId, sourceWindowType } | null`
  *   - `getEventStartDate(eventId)` — convenience wrapper returning just the date string
  *   - `getEventStartFloorExcluding(eventId, excludeWindowId, excludeType)` — edit-dialog guard
+ *   - `getEarliestOpenings(eventId)` — read-only tied-earliest set (OI-0288 / #582)
  *   - `setEventStart(eventId, newDate, newTime, opts)` — write path
  *
  * Rules baked in (see `github/issues/GH-27_derived-event-start-datetime.md`):
@@ -156,6 +157,24 @@ export function getEventStartFloorExcluding(eventId, excludeWindowId, excludeTyp
   siblings.sort(compareOpenings);
   const floor = siblings[0];
   return { date: floor.date, time: floor.time, name: windowLabel(floor) };
+}
+
+/**
+ * Read-only: every opening tied with the event's current start (the same set
+ * `setEventStart` would rewrite). Used by Edit move time (OI-0288 / #582) so the
+ * joint move write reuses the exact tied-earliest definition without teaching
+ * `setEventStart` to cascade. Shape: `{ id, type, date, time }`.
+ * @param {string} eventId
+ * @returns {Array<{ id: string, type: 'paddock'|'group', date: string, time: string|null }>}
+ */
+export function getEarliestOpenings(eventId) {
+  const openings = collectOpenings(eventId);
+  if (!openings.length) return [];
+  openings.sort(compareOpenings);
+  const first = openings[0];
+  return openings
+    .filter(op => op.date === first.date && (op.time || null) === (first.time || null))
+    .map(op => ({ id: op.id, type: op.type, date: op.date, time: op.time }));
 }
 
 /**

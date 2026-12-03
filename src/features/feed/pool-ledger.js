@@ -4,7 +4,7 @@ import { RELEASED_SCHEMA_VERSION } from '../../data/schema-release.js';
 import { releasedColumns } from '../../data/schema-columns.js';
 import { poolKey, feedSnapshot, replayFeedPools, poolReading, poolConversion, poolHistory } from '../../calcs/feed-pools.js';
 import { feedCheckPlausibility } from '../../calcs/feed-check-plausibility.js';
-import { rowInstant } from '../../utils/date-utils.js';
+import { rowInstant, compareWindowInstants } from '../../utils/date-utils.js';
 import { foldFeedUnit, canonicalOrOriginal } from '../../utils/feed-units.js';
 import { localFormTimestamp } from '../../utils/form-values.js';
 import * as Check from '../../entities/event-feed-check.js';
@@ -24,11 +24,14 @@ function requireScope(type,id,operationId) {
   if(!row || row.operationId!==operationId)throw new Error('The selected pool reference is unavailable.');
   return row;
 }
-function requirePoolScope(eventId,locationId,feedTypeId,operationId,date,time) {
+/** OI-0288 / #582: the close guard compares instants (date only when a time is missing), so a same-day
+ * observation after time-out is refused. `allowAfterClose` is for an existing observation whose date and time
+ * are unchanged (a leftover check the farmer confirmed in Edit move time). */
+function requirePoolScope(eventId,locationId,feedTypeId,operationId,date,time,{allowAfterClose=false}={}) {
   releasedColumns(43,{feed_type_id:feedTypeId});localFormTimestamp(date,time);
   const event=requireScope('events',eventId,operationId);requireScope('locations',locationId,operationId);requireScope('feedTypes',feedTypeId,operationId);
   const openings=[...getAll('eventPaddockWindows').filter(row=>row.eventId===eventId).map(row=>row.dateOpened),...getAll('eventGroupWindows').filter(row=>row.eventId===eventId).map(row=>row.dateJoined)].filter(Boolean).sort();
-  if(openings[0] && date<openings[0] || event.dateOut && date>event.dateOut)throw new Error('Observation must be within the event dates.');
+  if(openings[0] && date<openings[0] || event.dateOut && !allowAfterClose && compareWindowInstants(date,time,event.dateOut,event.timeOut)>0)throw new Error('Observation must be within the event dates.');
   return event;
 }
 function validate(entity,row) { const result=entity.validate(row); if(!result.valid)throw new Error(result.errors.join('; ')); entity.toSupabaseShape(row); return row; }
@@ -43,7 +46,8 @@ function proposePoolCheck({operationId,eventId,date,time,notes=null,readings,che
   const existing=checkId?requireScope('eventFeedChecks',checkId,operationId):null;
   if(existing && existing.eventId!==eventId)throw new Error('Observation belongs to another event.');
   const keys=new Set();
-  for(const reading of readings){requirePoolScope(eventId,reading.locationId,reading.feedTypeId,operationId,date,time);const key=poolKey({eventId,...reading});if(keys.has(key))throw new Error('Duplicate pool reading.');keys.add(key);}
+  const keepsTime=!!(existing && existing.date===date && (existing.time||'')===(time||''));
+  for(const reading of readings){requirePoolScope(eventId,reading.locationId,reading.feedTypeId,operationId,date,time,{allowAfterClose:keepsTime});const key=poolKey({eventId,...reading});if(keys.has(key))throw new Error('Duplicate pool reading.');keys.add(key);}
   const oldChildren=existing?input.items.filter(row=>row.feedCheckId===checkId):[];
   const oldPools=existing?replayFeedPools({...input,entries:[],checks:[existing],items:oldChildren}):new Map();
   const unchanged=!!(existing && existing.date===date && (existing.time||'')===(time||'') && (existing.notes||'')===(notes||'') && readings.every(row=>{const old=oldPools.get(poolKey({eventId,...row}));return old && row.remainingQuantity===old.q && (!row.unit || foldFeedUnit(row.unit)===foldFeedUnit(old.unit));}));

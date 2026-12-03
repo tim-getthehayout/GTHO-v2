@@ -27,6 +27,9 @@ import { reopenEvent } from './reopen-event.js';
 import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi, groupDayExcretionRates, dmiBasisNote } from '../../calcs/window-helpers.js';
 import { openEditFeedCheckDialog } from './edit-feed-check.js';
 import { getEventStart, setEventStart } from './event-start.js';
+import { getMoveLinks, resolveDestForSource } from './edit-move-time.js';
+import { openEditMoveTimeDialog, destStartOpensConfirm } from './edit-move-time-dialog.js';
+import { formatWindowInstant } from './window-integrity.js';
 import { computeBaleNpk } from '../../calcs/bale-npk.js';
 import { isManagementLocation, deriveEventStartDate } from './rotation-calendar/location-metrics.js';
 import { npkTriplet, partialSuffix, baleNpkHoverNotes, sumBaleNpkRows } from './rotation-calendar/bale-npk-display.js';
@@ -323,6 +326,8 @@ function renderSummary(ctx) {
 
   // Sub-line
   const dateOutStr = event.dateOut ? formatShortDate(event.dateOut) : '\u2014';
+  // OI-0288 / #582: move links decide which Edit move time entry points show.
+  const moveLinks = getMoveLinks(ctx.eventId);
 
   el2.appendChild(el('div', { className: 'card', style: { marginBottom: 'var(--space-5)' } }, [
     el('div', { style: { fontSize: '16px', fontWeight: '600', marginBottom: 'var(--space-2)' }, 'data-testid': 'detail-hero-line', ...(dmiNote ? { title: dmiNote } : {}) }, [
@@ -351,6 +356,14 @@ function renderSummary(ctx) {
           // the user typed — no-op update that would only re-fire subscribers.
           const currentStart = getEventStart(ctx.eventId);
           if (newDate === (currentStart?.date || '')) return;
+          // OI-0288 / #582: a start that is tied to the source close opens the
+          // Edit move time confirm (both ends together) instead of a dest-only write.
+          const tiedSourceId = destStartOpensConfirm(ctx.eventId);
+          if (tiedSourceId) {
+            dateInInput.value = renderedDateIn;
+            openEditMoveTimeDialog({ sourceEventId: tiedSourceId, destEventId: ctx.eventId, newDate, newTime: currentStart?.time ?? null, origin: 'dest' });
+            return;
+          }
           const result = await setEventStart(ctx.eventId, newDate, currentStart?.time ?? null, {
             confirm: (names) => window.confirm(
               `Moving the event start will also update these windows with the same opening time: ${names.join(', ')}. Continue?`
@@ -383,6 +396,12 @@ function renderSummary(ctx) {
           // Guard 3: already matches the store's derived time.
           const currentStart = getEventStart(ctx.eventId);
           if ((newTime ?? null) === (currentStart?.time ?? null)) return;
+          const tiedSourceId = destStartOpensConfirm(ctx.eventId);
+          if (tiedSourceId) {
+            timeInInput.value = renderedTimeIn;
+            openEditMoveTimeDialog({ sourceEventId: tiedSourceId, destEventId: ctx.eventId, newDate: currentStart?.date ?? null, newTime, origin: 'dest' });
+            return;
+          }
           const result = await setEventStart(ctx.eventId, currentStart?.date ?? null, newTime, {
             confirm: (names) => window.confirm(
               `Moving the event start time will also update these windows with the same opening date: ${names.join(', ')}. Continue?`
@@ -399,9 +418,55 @@ function renderSummary(ctx) {
         });
         return timeInInput;
       })(),
-      ` \u00B7 Out ${dateOutStr} \u00B7 $${totalCost.toFixed(2)}`,
-    ]),
+      moveLinks.sourceEventId ? el('button', {
+        className: 'btn btn-outline btn-xs',
+        'data-testid': 'detail-edit-move-time-dest',
+        onClick: () => openEditMoveTimeDialog({ sourceEventId: moveLinks.sourceEventId, destEventId: ctx.eventId, origin: 'dest' }),
+      }, [t('event.editMoveTime.action')]) : null,
+      ' \u00B7 Out ',
+      ...renderOutNodes(ctx, event, moveLinks, dateOutStr),
+      ` \u00B7 $${totalCost.toFixed(2)}`,
+    ].filter(Boolean)),
   ]));
+}
+
+/**
+ * OI-0288 / #582: Out shows date and time. On a source with a linked dest it is
+ * the entry into Edit move time (not a bare `date_out` editor); with no linked
+ * dest it stays read-only (Reopen is unchanged).
+ */
+function renderOutNodes(ctx, event, moveLinks, dateOutStr) {
+  if (!moveLinks.destEventIds.length) {
+    return [event.dateOut ? formatWindowInstant(event.dateOut, event.timeOut) : dateOutStr];
+  }
+  const nodes = [];
+  if (event.dateOut) {
+    const inputStyle = { fontSize: '13px', padding: '2px 4px', border: '0.5px solid var(--border2)', borderRadius: '4px', background: 'var(--bg)', color: 'var(--text)', fontFamily: 'inherit' };
+    const renderedDate = event.dateOut;
+    const renderedTime = event.timeOut || '';
+    const dateOutInput = el('input', { type: 'date', value: renderedDate, 'data-testid': 'detail-date-out', style: { ...inputStyle, width: '130px' } });
+    const timeOutInput = el('input', { type: 'time', value: renderedTime, 'data-testid': 'detail-time-out', style: { ...inputStyle, width: '90px' } });
+    const open = () => {
+      if (!dateOutInput.isConnected) return;
+      const newDate = dateOutInput.value;
+      const newTime = timeOutInput.value || null;
+      dateOutInput.value = renderedDate;
+      timeOutInput.value = renderedTime;
+      if (!newDate || (newDate === renderedDate && (newTime || '') === renderedTime)) return;
+      openEditMoveTimeDialog({ sourceEventId: ctx.eventId, destEventId: resolveDestForSource(ctx.eventId).destEventId, newDate, newTime, origin: 'source' });
+    };
+    dateOutInput.addEventListener('change', open);
+    timeOutInput.addEventListener('change', open);
+    nodes.push(dateOutInput, timeOutInput);
+  } else {
+    nodes.push(dateOutStr);
+  }
+  nodes.push(el('button', {
+    className: 'btn btn-outline btn-xs',
+    'data-testid': 'detail-edit-move-time-source',
+    onClick: () => openEditMoveTimeDialog({ sourceEventId: ctx.eventId, destEventId: resolveDestForSource(ctx.eventId).destEventId, origin: 'source' }),
+  }, [t('event.editMoveTime.action')]));
+  return nodes;
 }
 
 // ---------------------------------------------------------------------------

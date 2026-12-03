@@ -17,7 +17,7 @@ import { el, clear } from '../../ui/dom.js';
 import { Sheet, ensureSheetDOM } from '../../ui/sheet.js';
 import { showToast } from '../../ui/toast.js';
 import { getAll, getById, update, remove } from '../../data/store.js';
-import { formatDate, getLocalTodayStr, rowInstant } from '../../utils/date-utils.js';
+import { formatDate, getLocalTodayStr, rowInstant, compareWindowInstants } from '../../utils/date-utils.js';
 import * as FeedCheckEntity from '../../entities/event-feed-check.js';
 import * as FeedCheckItemEntity from '../../entities/event-feed-check-item.js';
 import { openFeedCheckSheet } from '../feed/check.js';
@@ -375,7 +375,13 @@ export function openEditFeedCheckDialog(check, item, event, operationId) {
     if (!newDate) { statusEl.appendChild(el('span', {}, ['Date is required'])); return; }
     const evtStart = getEventStartDate(event.id);
     if (evtStart && newDate < evtStart) { statusEl.appendChild(el('span', {}, ['Feed check date must be on or after the event start date.'])); return; }
-    if (event.dateOut && newDate > event.dateOut) { statusEl.appendChild(el('span', {}, ['Feed check date must be on or before the event end date.'])); return; }
+    // OI-0288 / #582: instant guard (date only when a time is missing), so a same-day
+    // check after time-out is visible. An unchanged check may stay after the close
+    // (a leftover check the farmer confirmed in Edit move time).
+    const movedAfterClose = event.dateOut
+      && compareWindowInstants(newDate, newTime, event.dateOut, event.timeOut) > 0
+      && !(newDate === checkDateOf(check) && (newTime || '') === (check.time || ''));
+    if (movedAfterClose) { statusEl.appendChild(el('span', {}, ['Feed check date must be on or before the event end date.'])); return; }
     if (newDate > getLocalTodayStr()) { statusEl.appendChild(el('span', {}, ["Feed check date can't be in the future."])); return; }
     if (isNaN(newRemaining) || newRemaining < 0) { statusEl.appendChild(el('span', {}, ["Remaining amount can't be negative."])); return; }
 

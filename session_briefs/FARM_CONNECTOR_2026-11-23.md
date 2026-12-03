@@ -12,6 +12,7 @@
 - **Apply gate for 060:** PR A Design PASS + merge + one verified backup, **no Tim card** (t1928u/t1929u). The “Tim's yes at apply time” wording above still applies to go-live items (#563): OAuth server setting, gate key, reviewers, pg_cron.
 - Disconnect = delete the bot member row + Auth `ban_duration` (never `banned_until`), plus best-effort sign-out.
 - Exact tables, policies, functions, tests and the apply runbook: **[BOT_CONNECTOR_060_2026-12-03.md](BOT_CONNECTOR_060_2026-12-03.md)**. Where the two differ, that doc wins.
+- **2026-12-03 8:05 AM ET (card t1966s7823):** Tim acked the connector gate (on every table; bots only get in with the GTHO connector key). He locked Q-T1 A (bot cannot edit the farm record), Q-T2 A (no assistant tables or app logs), Q-T3 B with a per-farm switch off by default (member names and ids; the switch lands in PR B, not in 060), and Q-T4 (7-day onboarding, extendable, 30-day max). Schema-60 release stays immediately after the verified apply (t1928u).
 
 Tim, verbatim: “they would have a bot on their own farm data not mine. We would need a connector that allows them to do that on their farm. And a way for us to capture the data from that interaction.” Onboarding (t1397u): “Save in to GThO out but we will audit it after having done so in order to iterate the process and improve it before they use it”.
 

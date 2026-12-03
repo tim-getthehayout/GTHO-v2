@@ -1,6 +1,6 @@
 # GTHO v2 — Project Status
 
-**Last updated:** 2026-12-03 (~6 AM ET, GTHO Design: main `06f027b4`, live stamp `b2026-12-03.1026-06f027b`; prod **schema 59**; batch 4 done; #437 PR A next, 060 schema doc on `docs/437-pr-a-060-schema`). Older entries below are kept as history.
+**Last updated:** 2026-12-03 6:22 AM ET, GTHO Design: main `8c2dbdce` (docs PR #584); live stamp still `b2026-12-03.1026-06f027b`; prod **schema 59**; batch 4 done; #437 PR A next, then #582, then #437 B/C/D. Older entries below are kept as history.
 **Purpose:** Single living source of truth for this project. Read at the start of every new conversation or Build session. Update after every significant decision or change.
 
 Detail stays in the specs and in `OPEN_ITEMS.md`. This file is the current picture, not a second backlog.
@@ -23,8 +23,8 @@ Detail stays in the specs and in `OPEN_ITEMS.md`. This file is the current pictu
 
 ## 3. Current State
 
-- **Current (2026-12-03): main `06f027b4`** (#580 / OI-0286 live, stamp `b2026-12-03.1026-06f027b`; #569 live in PR #578 `8564bcfd`). **Prod schema 59:** 057 (#388 insert RLS + anon revoke + claim-RPC hardening) applied 2026-12-02 5:46 PM ET and 059 (#487 indexes) at 6:37 PM ET, one verified backup, no card (Tim t1928u/t1929u); released in PR #577 `5aa0b6b`. **Batch 4 done.** 058 stays empty.
-  - **Queue:** **#437 PR A next** (P1a #551 Design doc [BOT_CONNECTOR_060_2026-12-03.md](session_briefs/BOT_CONNECTOR_060_2026-12-03.md) + P1b #552 060 file and app guards) → Design backup + apply + V-checks for 060 and the schema-60 release PR (no card) → #437 PR B (gtho-mcp, provisioning, Disconnect, capture) → PR C (writes, preview/confirm) → PR D (onboarding). OI-0287 / #579 (move-day AUD/NPK and per-span pasture) is open for Design to spec.
+- **Current (2026-12-03): main `8c2dbdce`** (docs PR #584, OI-0288 / #582 proposed row landed; code tip still #580 / OI-0286 live, stamp `b2026-12-03.1026-06f027b`; #569 live in PR #578 `8564bcfd`). **Prod schema 59:** 057 (#388 insert RLS + anon revoke + claim-RPC hardening) applied 2026-12-02 5:46 PM ET and 059 (#487 indexes) at 6:37 PM ET, one verified backup, no card (Tim t1928u/t1929u); released in PR #577 `5aa0b6b`. **Batch 4 done.** 058 stays empty. **OI-0288 / #582 is SPEC LOCKED / READY FOR BUILD** (option B, Tim t1964s7814 6:22 AM ET; brief [EDIT_MOVE_TIME_582_2026-12-03.md](session_briefs/EDIT_MOVE_TIME_582_2026-12-03.md)).
+  - **Queue:** **#437 PR A next** (P1a #551 Design doc [BOT_CONNECTOR_060_2026-12-03.md](session_briefs/BOT_CONNECTOR_060_2026-12-03.md) + P1b #552 060 file and app guards) → Design backup + apply + V-checks for 060 and the schema-60 release PR (no card) → **#582 / OI-0288** (Edit move time, locked B, t1964s7814) → #437 PR B (gtho-mcp, provisioning, Disconnect, capture) → PR C (writes, preview/confirm) → PR D (onboarding). #583 stays low priority. OI-0287 / #579 (move-day AUD/NPK and per-span pasture) is open for Design to spec.
   - **Open for Tim on 060 (defaults built):** Q-T1 farm record read-only for the bot; Q-T2 `assistant_*` + `app_logs` count as usage logs; Q-T3 member names via the context tool (built off until Tim says yes); Q-T4 onboarding auto-expiry 7 days.
 - **Main `3dda55df2532e626f2521578705ba91fca5deade`** (OI-0260 PR #145). Merged today, in order: **OI-0256** PR #138 `cbb2871` → **OI-0250** PR #132 `b53b521` → **OI-0253** PR #134 `10dcc42` (live stamp `b2026-11-22.2137-10dcc42`) → **OI-0260** PR #145 `3dda55d` (publish stamp not yet recorded by Design).
 - **Rotation axis / readiness / Map** ([brief](session_briefs/ROTATION_AXIS_READINESS_2026-11-22.md)):

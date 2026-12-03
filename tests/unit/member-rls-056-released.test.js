@@ -18,9 +18,9 @@ const root = resolve(import.meta.dirname, '../..');
 const sql = readFileSync(resolve(root, 'supabase/migrations/056_operation_members_owner_admin_rls.sql'), 'utf8');
 
 describe('#536 migration 056 is released', () => {
-  it('raises the compiled ceiling to 56 and holds nothing', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(56);
-    expect(CURRENT_SCHEMA_VERSION).toBe(56);
+  it('keeps 056 released; the compiled ceiling is 59 and the held set is empty', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(59);
+    expect(CURRENT_SCHEMA_VERSION).toBe(59);
     expect(HELD_SCHEMA_VERSIONS).toEqual([]);
   });
 
@@ -43,12 +43,15 @@ describe('#536 migration 056 is released', () => {
     expect(Object.keys(out.tables).sort()).toEqual(['animals', 'operations']);
   });
 
-  it('a 55 backup migrates forward to 56 (stamp only) and a 57 backup is refused', () => {
+  it('a 55 backup migrates forward to 59 and 57/58/59 stamps are accepted', () => {
     const b55 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 55, operation_id: 'op', tables: { operations: [{ schema_version: 55 }] } };
     expect(validateBackup(b55).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b55))).toMatchObject({ migrated: true, from: 55, to: 56 });
+    expect(migrateBackupForward(structuredClone(b55))).toMatchObject({ migrated: true, from: 55, to: 59 });
     expect(validateBackup({ ...b55, schema_version: 56 }).valid).toBe(true);
-    expect(validateBackup({ ...b55, schema_version: 57 }).valid).toBe(false);
+    expect(validateBackup({ ...b55, schema_version: 57 }).valid).toBe(true);
+    expect(validateBackup({ ...b55, schema_version: 58 }).valid).toBe(true);
+    expect(validateBackup({ ...b55, schema_version: 59 }).valid).toBe(true);
+    expect(validateBackup({ ...b55, schema_version: 60 }).valid).toBe(false);
   });
 
   it('no client code is gated on 56', () => {

@@ -213,7 +213,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 
 describe('#436 held-release bookkeeping at the real released ceiling 55', () => {
   it('treats 052 as released and keeps the backup 51→52 step', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(56);
+    expect(RELEASED_SCHEMA_VERSION).toBe(59);
     expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(isStoredFeedPlanReleased()).toBe(true);
     expect(isTableReleased('stored_feed_plans')).toBe(true);

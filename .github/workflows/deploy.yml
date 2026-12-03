@@ -36,6 +36,8 @@ jobs:
           PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-unit-references.mjs
           PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-historical-feed-basis.mjs
           PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-member-rls.mjs
+          PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-insert-rls.mjs
+          PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-additive-indexes.mjs
       - run: npm run build
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}

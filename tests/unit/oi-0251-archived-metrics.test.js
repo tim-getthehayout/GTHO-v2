@@ -191,9 +191,9 @@ describe('OI-0251 Ud: Report preferences dialog', () => {
 describe('OI-0251 Ap: schema 50 released', () => {
   afterEach(() => { _reset(); document.body.innerHTML = ''; });
 
-  it('050 is released at the real ceiling 56; nothing held; staged 50 proof kept; the toggle writes', () => {
+  it('050 is released at the real ceiling 59; held set empty; staged 50 proof kept; the toggle writes', () => {
     expect(ARCHIVED_METRICS_SCHEMA_VERSION).toBe(50);
-    expect(RELEASED_SCHEMA_VERSION).toBe(56);
+    expect(RELEASED_SCHEMA_VERSION).toBe(59);
     expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(STAGED_COLUMNS[50]).toEqual({ farm_settings: ['include_archived_locations_in_metrics'] });
     expect(isArchivedMetricsSettingReleased()).toBe(true);
@@ -240,12 +240,15 @@ describe('OI-0251 Ap: schema 50 released', () => {
     });
     expect(res.valid).toBe(true);
     expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 56, operation_id: 'op', tables: {} }).valid).toBe(true);
-    expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 57, operation_id: 'op', tables: {} }).valid).toBe(false);
+    expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 57, operation_id: 'op', tables: {} }).valid).toBe(true);
+    expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 58, operation_id: 'op', tables: {} }).valid).toBe(true);
+    expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 59, operation_id: 'op', tables: {} }).valid).toBe(true);
+    expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 60, operation_id: 'op', tables: {} }).valid).toBe(false);
   });
 
   it('migration file 050: additive boolean NOT NULL DEFAULT true; unconditional 49 → 50 stamp', () => {
     const dir = path.resolve(__dirname, '../../supabase/migrations');
-    expect(fs.readdirSync(dir).filter(f => /^05\d_/.test(f))).toEqual(['050_farm_settings_include_archived_locations_in_metrics.sql', '051_dairy_milk.sql', '052_stored_feed_plan.sql', '055_stored_feed_plan_amount_source.sql', '056_operation_members_owner_admin_rls.sql']);
+    expect(fs.readdirSync(dir).filter(f => /^05\d_/.test(f))).toEqual(['050_farm_settings_include_archived_locations_in_metrics.sql', '051_dairy_milk.sql', '052_stored_feed_plan.sql', '055_stored_feed_plan_amount_source.sql', '056_operation_members_owner_admin_rls.sql', '057_insert_rls_anon_revoke.sql', '059_additive_indexes.sql']);
     const sql = fs.readFileSync(path.join(dir, '050_farm_settings_include_archived_locations_in_metrics.sql'), 'utf8');
     expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS include_archived_locations_in_metrics boolean NOT NULL DEFAULT true/);
     expect(sql).toMatch(/SET schema_version = 50\s+WHERE schema_version < 50;/);

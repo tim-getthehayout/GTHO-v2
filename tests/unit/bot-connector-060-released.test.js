@@ -1,8 +1,10 @@
 /**
- * @file #437 PR A / #552 — migration 060 (bot connector) held release and client pieces.
+ * @file #437 PR A / #552 — migration 060 (bot connector) is RELEASED. Applied to
+ * v2 prod 2026-12-03 8:37 AM ET (ledger 20261203133734 bot_connector; card t1928u;
+ * backup gtho-v2-prod-2026-12-03-pre-060). This release PR raises the ceiling to 60.
  *
- * Brief: session_briefs/BOT_CONNECTOR_060_2026-12-03.md §9 and §11.4.
- *   - Held markers: 60 held, compiled ceiling 59, STAGED_COLUMNS[60] empty,
+ * Brief: session_briefs/BOT_CONNECTOR_060_2026-12-03.md §9 and §11.4 (docs merge 56c7c011).
+ *   - Released markers: compiled ceiling 60, held set empty, STAGED_COLUMNS[60] empty proof,
  *     BACKUP_MIGRATIONS[59] stamp-only, no STAGED_TABLES entry, no backup table.
  *   - The operation_members entity accepts `bot`.
  *   - Boot and sign-in refuse a connected-assistant login (app_metadata.gtho_bot or a
@@ -63,6 +65,7 @@ vi.mock('../../src/data/cache-scope.js', async (original) => ({ ...await origina
 
 const release = await import('../../src/data/schema-release.js');
 const { BACKUP_MIGRATIONS } = await import('../../src/data/backup-migrations.js');
+const { CURRENT_SCHEMA_VERSION, validateBackup, migrateBackupForward } = await import('../../src/data/backup-import.js');
 const { BACKUP_TABLES } = await import('../../src/data/backup-export.js');
 const MemberEntity = await import('../../src/entities/operation-member.js');
 const session = await import('../../src/features/auth/session.js');
@@ -92,10 +95,11 @@ beforeEach(async () => {
   vi.clearAllMocks();
 });
 
-describe('060 held release markers (§9)', () => {
-  it('holds 60 with the compiled ceiling at 59', () => {
-    expect(release.RELEASED_SCHEMA_VERSION).toBe(59);
-    expect(release.HELD_SCHEMA_VERSIONS).toEqual([60]);
+describe('060 released markers (§9)', () => {
+  it('raises the compiled ceiling to 60 and clears the held set', () => {
+    expect(release.RELEASED_SCHEMA_VERSION).toBe(60);
+    expect(CURRENT_SCHEMA_VERSION).toBe(60);
+    expect(release.HELD_SCHEMA_VERSIONS).toEqual([]);
   });
 
   it('keeps an empty STAGED_COLUMNS[60] proof and no STAGED_TABLES entry', () => {
@@ -120,12 +124,20 @@ describe('060 held release markers (§9)', () => {
     for (const t of NEW_TABLES) expect(tables).not.toContain(t);
   });
 
-  it('060 is written only, not applied, with its rollback beside the harness', () => {
+  it('the 060 file is unchanged (original written-only header) with its rollback beside the harness', () => {
     const sql = repoFile('supabase/migrations/060_bot_connector.sql');
     expect(sql).toMatch(/^-- WRITTEN ONLY \/ NOT APPLIED\./);
     expect(sql).toContain('tests/sql/060-bot-connector-rollback.sql');
     expect(sql).toContain('UPDATE public.operations SET schema_version = 60 WHERE schema_version < 60;');
     expect(() => repoFile('tests/sql/060-bot-connector-rollback.sql')).not.toThrow();
+  });
+
+  it('a 59 backup migrates forward to 60; 59 and 60 stamps are accepted, 61 is not', () => {
+    const b59 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 59, operation_id: OP, tables: { operations: [{ schema_version: 59 }] } };
+    expect(validateBackup(b59).valid).toBe(true);
+    expect(migrateBackupForward(structuredClone(b59))).toMatchObject({ migrated: true, from: 59, to: 60 });
+    expect(validateBackup({ ...b59, schema_version: 60 }).valid).toBe(true);
+    expect(validateBackup({ ...b59, schema_version: 61 }).valid).toBe(false);
   });
 });
 

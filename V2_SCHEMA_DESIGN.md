@@ -3314,6 +3314,7 @@ CP-55/CP-56: both tables exported (paginate true) and restored after `farms` / `
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-03 | GTHO Design — #437 PR A docs tip | New Domain 14 pointer for migration 060 (bot role, connector gate, 11 connector/onboarding tables; designed, not written). Full reference: `session_briefs/BOT_CONNECTOR_060_2026-12-03.md`. |
 | 2026-12-01 | GTHO Design — monthly docs drift pass (milk / auth / CI) | Domain 12 flipped from "written, held" to applied / schema 51 released (2026-11-25). Added CREATE TABLE, indexes and the 045-pattern RLS policies from `051_dairy_milk.sql`. Dairy columns added to the §1.3 and §3.3 column tables (`is_milking` also in the groups CREATE TABLE snapshot). |
 | 2026-12-01 | GTHO Design — OI-0231 follow-up (052 release status) | Domain 13 flipped from "written, held" to applied / released. Migration 052 was applied on prod 2026-11-28 7:13 AM ET (ledger `20261128121341`, Tim t1746s6875) and released in PR #498 (`89e4d0e`). Compiled ceiling is now 55 (`RELEASED_SCHEMA_VERSION = 55`, `HELD_SCHEMA_VERSIONS = []`). |
 | 2026-11-25 | GTHO Build — #449 dairy milk | New Domain 12: `milk_pickups`, `calf_milk_feedings`, farm_settings dairy columns and `groups.is_milking` (migration 051, written and held at the time; released 2026-11-25, documented 2026-12-01). |
@@ -3367,6 +3368,14 @@ Date-range lines. Exactly one of `planned_pct` or `planned_kg_dm_per_day` is set
 | created_at, updated_at | timestamptz | default `now()` |
 
 XOR CHECK on the two planned columns. Line overlap is rejected in the client (`validatePlanLines`); there is no gist exclusion (none exists elsewhere in this schema).
+
+## Domain 14: Bot connector (#437 / OI-0282, migration 060 — designed, not written)
+
+Locked design: `session_briefs/BOT_CONNECTOR_060_2026-12-03.md` (P1a #551). Migration `060_bot_connector.sql` is a held stamp and is **not applied**; this section becomes the full table reference once 060 is applied and released.
+
+- `operation_members.role` gains `'bot'` (shape CHECK: user set, accepted, no invite token, not dev; one bot row per user; one-farm pin trigger).
+- New tables (11, all RLS on, none in CP-55 backups): `connector_connections`, `connector_audit_events`, `connector_confirm_tokens`, `connector_calls`, `connector_writes`, `connector_gaps`, `connector_weekly_summaries`, `connector_capture_optins`, `connector_capture_optin_log`, `connector_reviewers`, `onboarding_sessions`. Private schema `connector_private.gate_keys`.
+- Every public table gets the restrictive `connector_gate` policy (bots only reach data through `gtho-mcp`).
 
 ---
 

@@ -1,6 +1,6 @@
 # Move into the paddock the event already holds (OI-0286)
 
-**Status:** **LOCKED / READY FOR BUILD** 2026-12-02 ~5:00 PM ET
+**Status:** **LIVE** 2026-12-03, PR #580 at `06f027b4` (stamp `b2026-12-03.1026-06f027b`); move-day AUD/NPK and per-span pasture follow-up is #579 / OI-0287. Was **LOCKED / READY FOR BUILD** 2026-12-02 ~5:00 PM ET
 **Authority:** Tim t1936u (4:56 PM ET, via Orchestrator): "Yes A makes the most sense." Origin t1933u, t1935u.
 **Issue:** #574 (labels locked + build queue). **OI:** OI-0286.
 **Base:** `origin/main` `31bf64d`. Read on that base: `move-wizard.js`, `wizard-shared.js`, `open-cohort.js`, `index.js` (`renderLocationPicker`), `store.js`, `pool-ledger.js`, `f1-close-allocation.js`, `stored-forage-cost.js`. Worked example: Tim's open 11-paddock event, started 11/23.

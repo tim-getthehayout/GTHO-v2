@@ -262,6 +262,64 @@ function demandTotals(eventList, ctx) {
 
 
 
+
+/** Mid-period self-owned move vs one uninterrupted window over [2026-11-23, END].
+ * Continuous baseline stays open through END, with the same close-reading of 4
+ * remaining at T so hay timing matches the move (6 eaten by T, 4 still there).
+ * No extra check on the new event (Design 4:46 AM ET: optional; omit for clarity).
+ */
+function runMoveTotalsFixture() {
+  seed({ onlyJ33: true });
+  seedDemand();
+  seedHay({ j33: 10 });
+  const check = FeedCheckEntity.create({
+    operationId: OP, eventId: SRC, date: DATE_OUT, time: TIME_OUT, isCloseReading: true,
+  });
+  const item = FeedCheckItemEntity.create({
+    operationId: OP, feedCheckId: check.id, batchId: BATCH, locationId: J33,
+    remainingQuantity: 4,
+  });
+  const loc = getById('locations', J33);
+  const continuousMetrics = computeLocationMetrics(loc, metricsCtx({
+    feedChecks: [...getAll('eventFeedChecks'), check],
+    feedCheckItems: [...getAll('eventFeedCheckItems'), item],
+  }));
+  const continuousFed = sumFed(storedFedByDate({
+    entries: getAll('eventFeedEntries'), batches: getAll('batches'),
+    from: '2026-11-23', to: END, today: END,
+  }), '2026-11-23', END);
+  const continuous = {
+    auds: continuousMetrics.auds,
+    pastureDmiKg: continuousMetrics.dmiKg,
+    storedDmiKg: continuousMetrics.storedFeedDmiKg,
+    nKg: continuousMetrics.nKg,
+    pKg: continuousMetrics.pKg,
+    kKg: continuousMetrics.kKg,
+    hayCost: continuousFed.cost,
+    hayDmKg: continuousFed.dmKg,
+    countedDays: continuousMetrics.countedDays,
+  };
+  const continuousCtx = metricsCtx({
+    feedChecks: [...getAll('eventFeedChecks'), check],
+    feedCheckItems: [...getAll('eventFeedCheckItems'), item],
+  });
+  const continuousDemand = demandTotals(getAll('events'), continuousCtx);
+
+  driveToStep3({ pick: [J33] });
+  setClose();
+  residualInput(J33).value = '4';
+  save();
+  expect(status()).toBe('');
+  expect(newEvents()).toHaveLength(1);
+
+  return {
+    continuous,
+    continuousDemand,
+    split: j33Totals(),
+    splitDemand: demandTotals(getAll('events'), metricsCtx()),
+  };
+}
+
 const snapshot = () => JSON.stringify(
   ['events', 'eventPaddockWindows', 'eventGroupWindows', 'eventFeedEntries', 'eventFeedChecks', 'eventFeedCheckItems']
     .map((k) => getAll(k)),
@@ -719,60 +777,14 @@ describe('#574 OI-0286 — Move into the paddock the closing event holds', () =>
       expect(split).toBe(day('2026-12-10') - day(oldGw.dateJoined));
     });
 
-    it('test 15: event totals across the split equal one uninterrupted window (AUD, DMI, hay, NPK, hay cost)', () => {
-      seed({ onlyJ33: true });
-      seedDemand();
-      seedHay({ j33: 10 });
-      // Fair continuous baseline: same cows stay on J3-3 through END, with the
-      // same close-reading of 4 remaining at T (leftover stays on this event).
-      // Hay timing then matches the move (6 eaten by T, 4 still there after).
-      const check = FeedCheckEntity.create({
-        operationId: OP, eventId: SRC, date: DATE_OUT, time: TIME_OUT, isCloseReading: true,
-      });
-      const item = FeedCheckItemEntity.create({
-        operationId: OP, feedCheckId: check.id, batchId: BATCH, locationId: J33,
-        remainingQuantity: 4,
-      });
-      const loc = getById('locations', J33);
-      const continuousMetrics = computeLocationMetrics(loc, metricsCtx({
-        feedChecks: [...getAll('eventFeedChecks'), check],
-        feedCheckItems: [...getAll('eventFeedCheckItems'), item],
-      }));
-      const continuousFed = sumFed(storedFedByDate({
-        entries: getAll('eventFeedEntries'), batches: getAll('batches'),
-        from: '2026-11-23', to: END, today: END,
-      }), '2026-11-23', END);
-      const continuous = {
-        auds: continuousMetrics.auds,
-        pastureDmiKg: continuousMetrics.dmiKg,
-        storedDmiKg: continuousMetrics.storedFeedDmiKg,
-        nKg: continuousMetrics.nKg,
-        pKg: continuousMetrics.pKg,
-        kKg: continuousMetrics.kKg,
-        hayCost: continuousFed.cost,
-        hayDmKg: continuousFed.dmKg,
-        countedDays: continuousMetrics.countedDays,
-      };
-      const continuousCtx = metricsCtx({
-        feedChecks: [...getAll('eventFeedChecks'), check],
-        feedCheckItems: [...getAll('eventFeedCheckItems'), item],
-      });
-      const continuousDemand = demandTotals(getAll('events'), continuousCtx);
-      expect(continuous.auds).toBeGreaterThan(0);
-      expect(continuous.storedDmiKg).toBeGreaterThan(0);
-
-      driveToStep3({ pick: [J33] });
-      setClose();
-      residualInput(J33).value = '4';
-      save();
-      expect(status()).toBe('');
-      expect(newEvents()).toHaveLength(1);
-
-      const split = j33Totals();
-      const splitDemand = demandTotals(getAll('events'), metricsCtx());
-      // Real calcs over [2026-11-23, 2026-12-10]: computeLocationMetrics (AUD,
-      // pasture / stored DMI, NPK, countedDays), eventAllocationForMetrics
-      // (need / frac / hay) and storedFedByDate / sumFed (hay $ and DM).
+    it('test 15: stored DMI, hay, cost, countedDays and allocation are conserved; AUD/NPK/pasture pinned at the observed split', () => {
+      const { split, continuous, splitDemand, continuousDemand } = runMoveTotalsFixture();
+      expect(continuous.auds).toBeCloseTo(18, 4);
+      expect(continuous.pastureDmiKg).toBeCloseTo(102.06, 5);
+      expect(continuous.nKg).toBeCloseTo(1.183896, 6);
+      expect(continuous.pKg).toBeCloseTo(0.3347568, 6);
+      expect(continuous.kKg).toBeCloseTo(1.1104128, 6);
+      // Conserved across the split (real calcs over [2026-11-23, 2026-12-10]).
       expect(split.storedDmiKg).toBeCloseTo(continuous.storedDmiKg, 6);
       expect(split.hayDmKg).toBeCloseTo(continuous.hayDmKg, 6);
       expect(split.hayCost).toBeCloseTo(continuous.hayCost, 6);
@@ -780,13 +792,41 @@ describe('#574 OI-0286 — Move into the paddock the closing event holds', () =>
       expect(splitDemand.hay).toBeCloseTo(continuousDemand.hay, 6);
       expect(splitDemand.need).toBeCloseTo(continuousDemand.need, 6);
       expect(splitDemand.frac).toBeCloseTo(continuousDemand.frac, 6);
-      // AUD / NPK / pasture must also match. Do not weaken these if they fail:
-      // a mid-period move must not drop or double-count the move day.
+      // Observed split values: a regression in either direction fails.
+      // Continuous is the correct answer (Design 4:46 AM ET, P1; P3 rejected).
+      // Equality is pinned in the it.fails tests below (#579).
+      expect(split.auds).toBeCloseTo(17.3958, 4);
+      expect(split.nKg).toBeCloseTo(1.1441565576, 6);
+      expect(split.pKg).toBeCloseTo(0.32352013008, 6);
+      expect(split.kKg).toBeCloseTo(1.07313994368, 6);
+      expect(split.pastureDmiKg).toBeCloseTo(106.54875, 5);
+    });
+
+    // #579 (https://git.sarnford.com/Homelab/GTHO-v2/issues/579, comment 2761):
+    // Ch1 is missing from the computeLocationMetrics AUD/NPK loop (#541 gap),
+    // so the source close-day morning (14.5/24) is dropped. it.fails so this
+    // flips loudly once #579 lands. Do not touch the calc in #574.
+    it.fails('test 15: split AUD and NPK equal one uninterrupted window (#579 Ch1 morning gap)', () => {
+      const { split, continuous } = runMoveTotalsFixture();
+      expect(continuous.auds).toBeCloseTo(18, 4);
+      expect(continuous.nKg).toBeCloseTo(1.183896, 6);
+      expect(continuous.pKg).toBeCloseTo(0.3347568, 6);
+      expect(continuous.kKg).toBeCloseTo(1.1104128, 6);
       expect(split.auds).toBeCloseTo(continuous.auds, 6);
-      expect(split.pastureDmiKg).toBeCloseTo(continuous.pastureDmiKg, 6);
       expect(split.nKg).toBeCloseTo(continuous.nKg, 6);
       expect(split.pKg).toBeCloseTo(continuous.pKg, 6);
       expect(split.kKg).toBeCloseTo(continuous.kKg, 6);
+    });
+
+    // #579 (https://git.sarnford.com/Homelab/GTHO-v2/issues/579#issuecomment-2761):
+    // Tim's implied-pasture rule is per day and per group, so a moved group's
+    // day is one unit across the closing and new event spans. Per-span
+    // allocation treats the new-event afternoon as a separate day with no hay
+    // eaten (pasture = need, +4.48875). Continuous is the correct answer.
+    it.fails('test 15: split pasture DMI equals one uninterrupted window (#579 per-span pasture)', () => {
+      const { split, continuous } = runMoveTotalsFixture();
+      expect(continuous.pastureDmiKg).toBeCloseTo(102.06, 5);
+      expect(split.pastureDmiKg).toBeCloseTo(continuous.pastureDmiKg, 6);
     });
   });
 

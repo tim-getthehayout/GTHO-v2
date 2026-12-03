@@ -21,7 +21,7 @@ describe('#388 migration 057 is released', () => {
   it('raises the compiled ceiling to 59 and clears the held set', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(59);
     expect(CURRENT_SCHEMA_VERSION).toBe(59);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([60]);
   });
 
   it('has an empty staged-column proof and no staged table (policy, grant and RPC only)', () => {

@@ -417,4 +417,12 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 59;
     return b;
   },
+  // 059 → 060 (#437 / #552, held): bot role, connector and onboarding tables. None
+  // of them is in BACKUP_TABLES. Stamp only.
+  59: (b) => {
+    /* 060 bot connector: no backup shape change */
+    b.schema_version = 60;
+    for (const op of b.tables.operations || []) op.schema_version = 60;
+    return b;
+  },
 };

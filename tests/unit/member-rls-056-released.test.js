@@ -21,7 +21,7 @@ describe('#536 migration 056 is released', () => {
   it('keeps 056 released; the compiled ceiling is 59 and the held set is empty', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(59);
     expect(CURRENT_SCHEMA_VERSION).toBe(59);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([60]);
   });
 
   it('has no staged column or table (policy and trigger only); STAGED_COLUMNS[56] is an empty proof', () => {

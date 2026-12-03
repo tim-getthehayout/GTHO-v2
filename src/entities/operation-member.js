@@ -16,7 +16,9 @@ export const FIELDS = {
   updatedAt:    { type: 'timestamptz', required: false, sbColumn: 'updated_at' },
 };
 
-const VALID_ROLES = ['owner', 'admin', 'team_member'];
+// 'bot' (#437 / #552, migration 060): a connected assistant's login. Rows are made only
+// by the service-role connect step; the app hides them and never offers the role.
+const VALID_ROLES = ['owner', 'admin', 'team_member', 'bot'];
 
 export function create(data = {}) {
   return {

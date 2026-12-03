@@ -119,7 +119,8 @@ export async function userHasOperation(userId) {
 /**
  * Membership lookup that does not collapse errors into "no operation".
  * @param {string} userId
- * @returns {Promise<{ status: 'member'|'none'|'error', operationId?: string, error?: string }>}
+ * `role` is returned so boot can refuse a connected-assistant login (#437 / #552).
+ * @returns {Promise<{ status: 'member'|'none'|'error', operationId?: string, role?: string, error?: string }>}
  */
 export async function lookupOperationMembership(userId) {
   if (!supabase) return { status: 'error', error: 'Supabase not configured' };
@@ -128,7 +129,7 @@ export async function lookupOperationMembership(userId) {
   try {
     const { data, error } = await supabase
       .from('operation_members')
-      .select('operation_id')
+      .select('operation_id, role')
       .eq('user_id', userId)
       .limit(1);
 
@@ -137,7 +138,7 @@ export async function lookupOperationMembership(userId) {
       return { status: 'error', error: error.message };
     }
     if (data && data.length > 0) {
-      return { status: 'member', operationId: data[0].operation_id };
+      return { status: 'member', operationId: data[0].operation_id, role: data[0].role };
     }
     return { status: 'none' };
   } catch (err) {

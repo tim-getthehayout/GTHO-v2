@@ -20,6 +20,16 @@ const showMemberToast = (message) => showExportToast(message, 'member-toast');
 let memberSheet = null;
 
 /**
+ * #437 / #552: connected-assistant rows (role `bot`) are managed from Connected
+ * assistants, never here. Leave them out of the list and the count.
+ * @param {Array<{ role?: string }>} rows
+ * @returns {Array<{ role?: string }>}
+ */
+export function visibleMembers(rows) {
+  return (rows || []).filter((m) => m?.role !== 'bot');
+}
+
+/**
  * Open the member management sheet.
  * @param {string} operationId
  */
@@ -63,7 +73,7 @@ async function renderMemberList(panel, operationId) {
       panel.appendChild(el('p', { className: 'auth-error' }, [t('members.loadError')]));
       return;
     }
-    members = data || [];
+    members = visibleMembers(data);
   }
 
   // Sort: owner first, then admin, then team_member, then pending (no user_id)
@@ -638,7 +648,8 @@ export async function getMemberCount(operationId) {
   const { count, error } = await supabase
     .from('operation_members')
     .select('*', { count: 'exact', head: true })
-    .eq('operation_id', operationId);
+    .eq('operation_id', operationId)
+    .neq('role', 'bot');
   if (error) return 0;
   return count || 0;
 }

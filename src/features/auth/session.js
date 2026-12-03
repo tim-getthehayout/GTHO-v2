@@ -5,11 +5,58 @@ import { logger } from '../../utils/logger.js';
 import { markPasswordRecovery, passwordResetRedirectTo } from './recovery.js';
 import { clearLocalUserData } from '../../data/cache-scope.js';
 
+/** Error and event value for a refused connected-assistant login (#437 / #552). */
+export const BOT_LOGIN_REFUSED = 'bot_login_refused';
+
 /** @type {import('@supabase/supabase-js').User|null} */
 let currentUser = null;
 
 /** @type {Set<Function>} */
 const listeners = new Set();
+
+/** True after a bot login was refused and before the UI has shown the message. */
+let botRefusalPending = false;
+
+/**
+ * #437 / #552: a connected assistant's login (migration 060 role `bot`) never opens
+ * the app. Set by the connect step as `app_metadata.gtho_bot`, or seen on a pulled
+ * membership row.
+ * @param {{ app_metadata?: Record<string, unknown> }|null|undefined} user
+ * @param {Array<{ role?: string }|null|undefined>} [memberships]
+ * @returns {boolean}
+ */
+export function isBotLogin(user, memberships = []) {
+  if (user?.app_metadata?.gtho_bot === true) return true;
+  return (memberships || []).some((m) => m?.role === 'bot');
+}
+
+/**
+ * Refuse a bot login: wipe this account's local data (the #478 scope wipe), sign
+ * out, and remember to show `auth.botLoginRefused`.
+ * @returns {Promise<void>}
+ */
+export async function refuseBotLogin() {
+  botRefusalPending = true;
+  clearLocalUserData();
+  currentUser = null;
+  if (supabase) {
+    try {
+      await supabase.auth.signOut();
+    } catch (err) {
+      logger.warn('auth', 'Sign-out after a refused assistant login failed', { error: err.message });
+    }
+  }
+  logger.warn('auth', 'Connected-assistant login refused');
+}
+
+/**
+ * Whether the last login on this page was a refused bot login, so the login screen
+ * keeps showing `auth.botLoginRefused`. Cleared when a person signs in.
+ * @returns {boolean}
+ */
+export function wasBotLoginRefused() {
+  return botRefusalPending;
+}
 
 /**
  * Get the current authenticated user.
@@ -29,6 +76,11 @@ export async function initSession() {
   try {
     const { data: { session } } = await supabase.auth.getSession();
     currentUser = session?.user ?? null;
+    if (isBotLogin(currentUser)) {
+      await refuseBotLogin();
+      return null;
+    }
+    if (currentUser) botRefusalPending = false;
     return currentUser;
   } catch (err) {
     logger.error('auth', 'Failed to init session', { error: err.message });
@@ -54,6 +106,12 @@ export async function login(email, password) {
     return { user: null, error: error.message };
   }
 
+  if (isBotLogin(data.user)) {
+    await refuseBotLogin();
+    return { user: null, error: BOT_LOGIN_REFUSED };
+  }
+
+  botRefusalPending = false;
   currentUser = data.user;
   notifyListeners();
   return { user: data.user, error: null };
@@ -191,8 +249,14 @@ export function onAuthChange(callback) {
   // Also listen to Supabase auth state changes (token refresh, recovery, etc.)
   if (supabase) {
     supabase.auth.onAuthStateChange((event, session) => {
+      if (session?.user && isBotLogin(session.user)) {
+        // #437 / #552: never hand a connected-assistant session to the app.
+        refuseBotLogin().then(() => callback(null, BOT_LOGIN_REFUSED));
+        return;
+      }
       if (event === 'PASSWORD_RECOVERY') markPasswordRecovery();
       currentUser = session?.user ?? null;
+      if (currentUser) botRefusalPending = false;
       callback(currentUser, event);
     });
   }

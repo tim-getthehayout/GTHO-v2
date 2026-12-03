@@ -11,7 +11,10 @@ import { route, initRouter, requireDev } from './ui/router.js';
 import { renderHeader } from './ui/header.js';
 import { el, clear } from './ui/dom.js';
 import { showExportToast } from './ui/toast.js';
-import { initSession, onAuthChange, getUser, logout, verifyRecoveryOtp } from './features/auth/session.js';
+import {
+  initSession, onAuthChange, getUser, logout, verifyRecoveryOtp,
+  isBotLogin, refuseBotLogin, wasBotLoginRefused,
+} from './features/auth/session.js';
 import { renderAuthOverlay, renderChangePassword } from './features/auth/index.js';
 import {
   readRecoveryArrival,
@@ -106,12 +109,12 @@ async function boot() {
       await handleInviteClaim(app, inviteToken, sessionUser);
     } else {
       const membership = await claimIfNoMembership(sessionUser);
-      showApp(app, memberOperationId(membership));
+      if (!(await refuseIfBotMembership(app, membership))) showApp(app, memberOperationId(membership));
     }
   } else if (inviteToken) {
-    showAuth(app, inviteToken, recovery.type === 'recovery' ? t('auth.recoveryLinkInvalid') : undefined);
+    showAuth(app, inviteToken, recovery.type === 'recovery' ? t('auth.recoveryLinkInvalid') : botRefusalBanner());
   } else {
-    showAuth(app, undefined, recovery.type === 'recovery' ? t('auth.recoveryLinkInvalid') : undefined);
+    showAuth(app, undefined, recovery.type === 'recovery' ? t('auth.recoveryLinkInvalid') : botRefusalBanner());
   }
 
   onAuthChange(async (changedUser, event) => {
@@ -142,10 +145,10 @@ async function boot() {
         await handleInviteClaim(app, storedToken, changedUser);
       } else {
         const membership = await claimIfNoMembership(changedUser);
-        showApp(app, memberOperationId(membership));
+        if (!(await refuseIfBotMembership(app, membership))) showApp(app, memberOperationId(membership));
       }
     } else {
-      showAuth(app);
+      showAuth(app, undefined, botRefusalBanner());
     }
   });
 }
@@ -203,6 +206,7 @@ function showAuth(app, inviteToken, bannerText) {
 async function handleInviteClaim(app, token, user) {
   clearInviteHash();
   const membership = await lookupOperationMembership(user.id);
+  if (await refuseIfBotMembership(app, membership)) return;
   const alreadyMember = membership.status === 'member';
   const result = await claimInviteByToken(token, user.id);
 
@@ -230,6 +234,24 @@ async function handleInviteClaim(app, token, user) {
       }, [t('members.goToApp')]),
     ]));
   }
+}
+
+/** The login screen message after a refused connected-assistant login (#437 / #552). */
+function botRefusalBanner() {
+  return wasBotLoginRefused() ? t('auth.botLoginRefused') : undefined;
+}
+
+/**
+ * #437 / #552: a membership pulled for this login with role `bot` means a connected
+ * assistant signed in. Sign out, wipe local data and show the refusal.
+ * @returns {Promise<boolean>} true when the login was refused
+ */
+async function refuseIfBotMembership(app, membership) {
+  if (!isBotLogin(null, [membership])) return false;
+  await refuseBotLogin();
+  lastRenderedUserId = null;
+  showAuth(app, undefined, t('auth.botLoginRefused'));
+  return true;
 }
 
 /** Operation the server confirmed for this user, or null when not known (offline, error, none). */
@@ -296,6 +318,8 @@ async function resolveEmptyStore(app, syncAdapter, gen) {
     membership = await lookupOperationMembership(user.id);
     if (gen !== showAppGen) return;
   }
+
+  if (await refuseIfBotMembership(app, membership)) return;
 
   if (membership.status === 'member') {
     await pullEntitiesStrict(['operations', 'operationMembers']);

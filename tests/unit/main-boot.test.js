@@ -91,6 +91,10 @@ function setupMocks() {
     initSession: () => Promise.resolve(fakeUser),
     onAuthChange: (callback) => { authListener = callback; },
     getUser: () => fakeUser,
+    // #437 / #552: boot asks whether the login is a connected assistant.
+    isBotLogin: () => false,
+    refuseBotLogin: () => Promise.resolve(),
+    wasBotLoginRefused: () => false,
   }));
 
   vi.doMock('../../src/features/auth/index.js', () => ({

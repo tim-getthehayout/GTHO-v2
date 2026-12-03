@@ -3,7 +3,7 @@
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { buildStampLabel } from '../../ui/build-stamp.js';
-import { login, signup, logout, requestPasswordReset, updatePassword } from './session.js';
+import { login, signup, logout, requestPasswordReset, updatePassword, BOT_LOGIN_REFUSED } from './session.js';
 import { clearPasswordRecovery } from './recovery.js';
 
 /**
@@ -219,7 +219,7 @@ export function renderAuthOverlay(container, onSuccess) {
       const { user, error } = await login(email, password);
       if (error) {
         clear(errorEl);
-        errorEl.appendChild(el('span', {}, [t('auth.loginFailed')]));
+        errorEl.appendChild(el('span', {}, [error === BOT_LOGIN_REFUSED ? t('auth.botLoginRefused') : t('auth.loginFailed')]));
         submitBtn.disabled = false;
         submitBtn.textContent = t('auth.login');
       } else {

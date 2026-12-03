@@ -1570,7 +1570,8 @@
     "changePasswordSubmit": "Update password",
     "changingPassword": "Updating…",
     "passwordUpdateFailed": "Could not update the password. {error}",
-    "recoveryLinkInvalid": "This reset link is invalid or expired. Request a new one."
+    "recoveryLinkInvalid": "This reset link is invalid or expired. Request a new one.",
+    "botLoginRefused": "This login belongs to a connected assistant. It can't open the GTHO app."
   },
   "settings": {
     "title": "Settings",

@@ -49,11 +49,18 @@ export const STORED_FEED_LOCK_SCHEMA_VERSION = 55;
 // and nothing in the client is gated on 59. Released after the verified apply
 // of 059 on v2 prod (ledger 20261202233747 additive_indexes). 058 is an empty reserved slot.
 // This release PR raises the ceiling to 59 and clears the held set.
-export const HELD_SCHEMA_VERSIONS = [];
+// #437 PR A / #552 bot connector (060): the bot role, bot guards, connector and
+// onboarding tables and RPCs. FILE ONLY, NOT APPLIED. No column or table the client
+// backs up or syncs, so STAGED_TABLES has no entry and STAGED_COLUMNS[60] is an empty
+// proof. Held until the verified apply; RELEASED_SCHEMA_VERSION stays 59.
+export const HELD_SCHEMA_VERSIONS = [60];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 060 (#437 / #552): the 11 new tables are not in backups or the sync registry,
+  // so no columns to prove. Kept so a later ceiling of 60 can pass serverHasStagedColumns.
+  60: {},
   // 059 (#487): indexes only, so no columns to prove. Kept so a ceiling of 59
   // can pass serverHasStagedColumns; the earlier steps are still proven on restore.
   59: {},

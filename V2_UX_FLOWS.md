@@ -1946,7 +1946,17 @@ The event's overall start and end dates act as bookends. Every paddock record an
 
 **Widening** (push start earlier, e.g. April 5 → April 1). Event's time range widens. No record violates. But any record whose `date_joined` equals the old `date_in` now sits later than the new event start, leaving an empty stretch at the beginning. Confirm dialog names the specific records: *"Extending event start from April 5 to April 1. The following currently join April 5: anchor paddock (North Pasture), group window (Group 1). Extend them to April 1 too?"* with Yes (extend all) / No (leave empty stretch at start).
 
-**`date_out` is NOT directly editable.** Honors the schema rule that `date_out` is set by the close/move sequence, not editable directly. All end-date changes route through **Event Reopen** below.
+**`date_out` is not a standalone editor.** A close with no following event stays read-only; those end-date changes still route through **Event Reopen** below. When the closed event is the source of a later event (`events.source_event_id` on the dest), **Edit move time** (OI-0288 / #582, locked Tim t1964s7814, option B) is the way to change the close instant — not Reopen, and not a write that only touches `date_out`.
+
+**Edit move time (OI-0288 / #582).** One action on either event moves both ends of a move to a new instant T, after a confirm that lists every row that will change. Entry points, in the event detail header (§17.15):
+
+- **Source (prior) event:** Out shows date and time. Editing Out, or **Edit move time**, opens the confirm. Out is this write, not a bare `date_out` field.
+- **Dest (current) event:** **Edit move time** next to the start inputs.
+- **Dest start inputs, when tied:** if the dest start currently equals the source close, changing the start date or time opens the **same** confirm (set both ends to T). If the instants already differ (dest opened later on purpose, or a start was edited alone), the start inputs stay dest-only (`setEventStart`, OI-0117). **Edit move time** still offers Set both / This event only / Cancel so a typo can be repaired.
+
+The write (one `beginBatch`, zero writes on cancel or pre-flight failure) updates: source `date_out` / `time_out` (when this move closed the source), source paddock closes and group leaves that ended at the old move instant, the source close feed reading (redated to T, remaining unchanged), and the dest start plus its earliest opening windows. `source_event_id` already links dest → source (OI-0122); no migration. Touches at T are allowed (source closes at T, dest opens at T). T must be after the source start, before the dest's next activity and before any later move from the dest, and must not create a same-event or cross-event paddock overlap or a third-event group overlap.
+
+Recording-date group splits that open after T are re-cut (merged) so the earlier window leaves at T. Mid-event feed checks or deliveries after T are listed; Save waits for keep, redate to T, or a different T — and says so if keeping a check would change leftover hay. Birth dates and memberships are not rewritten. Close forage observations are left alone. Reopen is unchanged and is the wrong tool for this typo. A close with no dest is out of scope. Brief: `session_briefs/EDIT_MOVE_TIME_582_2026-12-03.md`.
 
 **Event Reopen (closed events only).** A new user-facing action in the Edit Event dialog footer alongside Delete. Button: `Reopen event` (`btn btn-olive`). Confirmation: *"Reopen `{event name}`? This clears the close date and re-opens the paddock and group records that closed with the event."*
 
@@ -1970,7 +1980,7 @@ After reopen succeeds, the farmer is taken back to the Edit Event dialog (now sh
 |---|---|---|
 | `date_in` earlier (widen) | Extends event start backward | Confirm dialog: extend matching child records too, or leave empty stretch |
 | `date_in` later (narrow) | Pushes event start forward | Reject if any child record's `date_joined` < new start; farmer fixes children first |
-| `date_out` (any direction) | Not directly editable | Use Event Reopen → edit → re-close via close flow |
+| `date_out` (any direction) | Not a standalone editor | Linked move: **Edit move time** on either event (OI-0288 / #582). Close with no dest: Event Reopen → edit → re-close |
 | Event Reopen | Re-opens closed event | Clears `date_out` + re-opens matching child windows; invariant-checks for group conflicts |
 | Re-close after reopen | Event closed at new date | Warning if new `date_out` is later than a subsequent event's `date_in`; no block |
 
@@ -2674,6 +2684,8 @@ Added by #533 after #526 (now on `main`). Build starts it only with #526 landed.
 
 | Date | Session | Changes |
 |------|---------|---------|
+
+| 2026-12-03 | GTHO Design — OI-0288 / #582 lock | §17.15.1 event-level dates: **Edit move time** (option B, Tim t1964s7814). Out date/time on a linked source, and dest start when tied, open one confirm that moves both ends together (source close, paddock closes, group leaves, close hay reading, dest start). Reopen unchanged. Brief `session_briefs/EDIT_MOVE_TIME_582_2026-12-03.md`. |
 | 2026-12-03 | GTHO Design — docs backlog (#437 PR A docs tip) | OI-0286 note flipped to live (PR #580 `06f027b4`); §19.10 bale summary position corrected to match code (directly above the rows, after the period bar, totals strip and legend); §23.8 popup partial suffix cites `locations.partial` via `partialSuffix`. #569 live (PR #578 `8564bcfd`). |
 | 2026-12-02 | GTHO Design — #453 / #569: Locations counts hay on 100%-stored paddocks (docs only) | §19.8 Period totals strip and §19.10 intro: stored-feed totals include hay eaten on flagged-only (bale-grazed) days, pasture 0; unknown-hay flagged days are partial and add nothing. Pairs with CALC §4.2 / §4.13 and brief `LOCATIONS_FLAGGED_ONLY_453_2026-12-02.md`. No schema change. |
 | 2026-12-02 | GTHO Design — #533 amendment: NPK on bale-grazing (docs only; Tim card t1871s7479) | Adds NPK for bale grazing (MAP-3, CALC §4.13). §19.10: the Bale days cell hover gains the NPK deposited on those days; a List-only Bale-grazing summary line (`loc-mgmt-bale-summary`) with the pill on: paddocks, bale days, total N / P / K. §23.8: map popup gains an NPK line under the hay line. §17.15: event detail DMI breakdown gains a Bale-grazing NPK block (`detail-bale-npk`) per flagged paddock with a total and NPK-2 value. All elemental (#462), farm units (OI-0278), existing rates and attribution only. §19.10 intro cross-ref MAP-2 corrected from CALC §4.14 to §4.13. No schema change. |

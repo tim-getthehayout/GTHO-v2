@@ -14,7 +14,7 @@ vi.mock('../../../src/features/map/picker.js', () => ({
   mapPickButton: vi.fn(),
 }));
 
-import { _reset, add, getAll, getById } from '../../../src/data/store.js';
+import { _reset, add, getAll, getById, update } from '../../../src/data/store.js';
 import * as OperationEntity from '../../../src/entities/operation.js';
 import * as FarmEntity from '../../../src/entities/farm.js';
 import * as FarmSettingEntity from '../../../src/entities/farm-setting.js';
@@ -28,6 +28,8 @@ import * as MembershipEntity from '../../../src/entities/animal-group-membership
 import * as FeedTypeEntity from '../../../src/entities/feed-type.js';
 import * as BatchEntity from '../../../src/entities/batch.js';
 import * as FeedEntryEntity from '../../../src/entities/event-feed-entry.js';
+import * as FeedCheckEntity from '../../../src/entities/event-feed-check.js';
+import * as FeedCheckItemEntity from '../../../src/entities/event-feed-check-item.js';
 import { setLocale } from '../../../src/i18n/i18n.js';
 import enLocale from '../../../src/i18n/locales/en.json';
 import { openLocationMapPicker } from '../../../src/features/map/picker.js';
@@ -40,6 +42,11 @@ import { poolWritesEnabled, liveFeedPools, writePoolTransfer } from '../../../sr
 import { storedFedByDate, sumFed } from '../../../src/calcs/stored-forage-cost.js';
 import { isSyntheticCarryoverEntry } from '../../../src/calcs/f1-close-allocation.js';
 import * as GroupWindowModule from '../../../src/entities/event-group-window.js';
+import * as AnimalClassEntity from '../../../src/entities/animal-class.js';
+import * as AnimalWeightEntity from '../../../src/entities/animal-weight-record.js';
+import '../../../src/calcs/core.js';
+import '../../../src/calcs/advanced.js';
+import { computeLocationMetrics, eventAllocationForMetrics } from '../../../src/features/events/rotation-calendar/location-metrics.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -95,8 +102,11 @@ function addGroup(groupId, gwId, animalId, eventId = SRC) {
   }), MembershipEntity.validate, MembershipEntity.toSupabaseShape, 'animal_group_memberships');
 }
 
+const CLASS = '00000000-0000-0000-0000-000005740091';
+const END = '2026-12-10';
+
 /** One event, J33 + J31 open together (one cohort), one group. */
-function seed({ twoGroups = false, flaggedJ33 = false } = {}) {
+function seed({ twoGroups = false, flaggedJ33 = false, onlyJ33 = false } = {}) {
   _reset();
   localStorage.clear();
   document.body.innerHTML = '';
@@ -120,7 +130,7 @@ function seed({ twoGroups = false, flaggedJ33 = false } = {}) {
     id: SRC, operationId: OP, farmId: FARM, type: 'graze', dateIn: '2026-11-23', dateOut: null,
   }), EventEntity.validate, EventEntity.toSupabaseShape, 'events');
   addPw('00000000-0000-0000-0000-000005740071', SRC, J33, { openCohortId: COHORT, noPasture: flaggedJ33 });
-  addPw('00000000-0000-0000-0000-000005740072', SRC, J31, { openCohortId: COHORT });
+  if (!onlyJ33) addPw('00000000-0000-0000-0000-000005740072', SRC, J31, { openCohortId: COHORT });
   addGroup(G1, GW1, '00000000-0000-0000-0000-0000057400a1');
   if (twoGroups) addGroup(G2, GW2, '00000000-0000-0000-0000-0000057400a2');
 }
@@ -168,6 +178,89 @@ function setClose(time = TIME_OUT, date = DATE_OUT) {
 
 const save = () => q('move-wizard-save').click();
 const residualInput = (loc) => q(`move-wizard-residual-input-${FEED_TYPE}-${loc}`);
+
+function seedDemand() {
+  add('animalClasses', AnimalClassEntity.create({
+    id: CLASS, operationId: OP, name: 'Cow', species: 'beef_cattle', role: 'cow',
+    defaultWeightKg: 453.6, dmiPct: 2.5, excretionNRate: 0.145, excretionPRate: 0.041, excretionKRate: 0.136,
+  }), AnimalClassEntity.validate, AnimalClassEntity.toSupabaseShape, 'animal_classes');
+  for (const animal of getAll('animals')) {
+    update('animals', animal.id, { classId: CLASS },
+      AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
+    add('animalWeightRecords', AnimalWeightEntity.create({
+      operationId: OP, animalId: animal.id, weightKg: 453.6, recordedAt: '2026-11-01T00:00:00Z', source: 'manual',
+    }), AnimalWeightEntity.validate, AnimalWeightEntity.toSupabaseShape, 'animal_weight_records');
+  }
+}
+
+function metricsCtx(extra = {}) {
+  return {
+    windowStart: '2026-11-23',
+    windowEnd: END,
+    today: END,
+    events: getAll('events'),
+    paddockWindows: getAll('eventPaddockWindows'),
+    groupWindows: getAll('eventGroupWindows'),
+    memberships: getAll('animalGroupMemberships'),
+    animals: getAll('animals'),
+    animalClasses: getAll('animalClasses'),
+    animalWeightRecords: getAll('animalWeightRecords'),
+    locations: getAll('locations'),
+    observations: getAll('paddockObservations'),
+    feedEntries: getAll('eventFeedEntries'),
+    feedChecks: getAll('eventFeedChecks'),
+    feedCheckItems: getAll('eventFeedCheckItems'),
+    batches: getAll('batches'),
+    feedTypes: getAll('feedTypes'),
+    batchNutritionalProfiles: [],
+    ...extra,
+  };
+}
+
+function j33Totals() {
+  const loc = getById('locations', J33);
+  const m = computeLocationMetrics(loc, metricsCtx());
+  const fed = sumFed(storedFedByDate({
+    entries: getAll('eventFeedEntries'),
+    batches: getAll('batches'),
+    from: '2026-11-23',
+    to: END,
+    today: END,
+  }), '2026-11-23', END);
+  return {
+    auds: m.auds,
+    audsKnown: m.audsKnown,
+    pastureDmiKg: m.dmiKg,
+    storedDmiKg: m.storedFeedDmiKg,
+    nKg: m.nKg,
+    pKg: m.pKg,
+    kKg: m.kKg,
+    hayCost: fed.cost,
+    hayDmKg: fed.dmKg,
+    countedDays: m.countedDays,
+  };
+}
+
+function demandTotals(eventList, ctx) {
+  let need = 0;
+  let frac = 0;
+  let pasture = 0;
+  let hay = 0;
+  for (const ev of eventList) {
+    const alloc = eventAllocationForMetrics(ev, ctx);
+    for (const date of alloc.dates) {
+      if (date < '2026-11-23' || date > END) continue;
+      const day = alloc.byDate.get(date);
+      need += day.need || 0;
+      frac += day.frac || 0;
+      pasture += day.pasture || 0;
+      hay += day.hay || 0;
+    }
+  }
+  return { need, frac, pasture, hay };
+}
+
+
 
 const snapshot = () => JSON.stringify(
   ['events', 'eventPaddockWindows', 'eventGroupWindows', 'eventFeedEntries', 'eventFeedChecks', 'eventFeedCheckItems']
@@ -243,7 +336,7 @@ describe('#574 OI-0286 — Move into the paddock the closing event holds', () =>
         driveToStep3({ seedIds: [id] });
         setClose();
         save();
-        expect(status()).toMatch(/can't be reused/i);
+        expect(status()).toBe(getById('locations', id)?.name + " isn't available for this move. Pick another paddock.");
         expect(snapshot()).toBe(before);
       }
     });
@@ -625,5 +718,119 @@ describe('#574 OI-0286 — Move into the paddock the closing event holds', () =>
       const split = (day(oldGw.dateLeft) - day(oldGw.dateJoined)) + (day('2026-12-10') - day(newGw.dateJoined));
       expect(split).toBe(day('2026-12-10') - day(oldGw.dateJoined));
     });
+
+    it('test 15: event totals across the split equal one uninterrupted window (AUD, DMI, hay, NPK, hay cost)', () => {
+      seed({ onlyJ33: true });
+      seedDemand();
+      seedHay({ j33: 10 });
+      // Fair continuous baseline: same cows stay on J3-3 through END, with the
+      // same close-reading of 4 remaining at T (leftover stays on this event).
+      // Hay timing then matches the move (6 eaten by T, 4 still there after).
+      const check = FeedCheckEntity.create({
+        operationId: OP, eventId: SRC, date: DATE_OUT, time: TIME_OUT, isCloseReading: true,
+      });
+      const item = FeedCheckItemEntity.create({
+        operationId: OP, feedCheckId: check.id, batchId: BATCH, locationId: J33,
+        remainingQuantity: 4,
+      });
+      const loc = getById('locations', J33);
+      const continuousMetrics = computeLocationMetrics(loc, metricsCtx({
+        feedChecks: [...getAll('eventFeedChecks'), check],
+        feedCheckItems: [...getAll('eventFeedCheckItems'), item],
+      }));
+      const continuousFed = sumFed(storedFedByDate({
+        entries: getAll('eventFeedEntries'), batches: getAll('batches'),
+        from: '2026-11-23', to: END, today: END,
+      }), '2026-11-23', END);
+      const continuous = {
+        auds: continuousMetrics.auds,
+        pastureDmiKg: continuousMetrics.dmiKg,
+        storedDmiKg: continuousMetrics.storedFeedDmiKg,
+        nKg: continuousMetrics.nKg,
+        pKg: continuousMetrics.pKg,
+        kKg: continuousMetrics.kKg,
+        hayCost: continuousFed.cost,
+        hayDmKg: continuousFed.dmKg,
+        countedDays: continuousMetrics.countedDays,
+      };
+      const continuousCtx = metricsCtx({
+        feedChecks: [...getAll('eventFeedChecks'), check],
+        feedCheckItems: [...getAll('eventFeedCheckItems'), item],
+      });
+      const continuousDemand = demandTotals(getAll('events'), continuousCtx);
+      expect(continuous.auds).toBeGreaterThan(0);
+      expect(continuous.storedDmiKg).toBeGreaterThan(0);
+
+      driveToStep3({ pick: [J33] });
+      setClose();
+      residualInput(J33).value = '4';
+      save();
+      expect(status()).toBe('');
+      expect(newEvents()).toHaveLength(1);
+
+      const split = j33Totals();
+      const splitDemand = demandTotals(getAll('events'), metricsCtx());
+      // Real calcs over [2026-11-23, 2026-12-10]: computeLocationMetrics (AUD,
+      // pasture / stored DMI, NPK, countedDays), eventAllocationForMetrics
+      // (need / frac / hay) and storedFedByDate / sumFed (hay $ and DM).
+      expect(split.storedDmiKg).toBeCloseTo(continuous.storedDmiKg, 6);
+      expect(split.hayDmKg).toBeCloseTo(continuous.hayDmKg, 6);
+      expect(split.hayCost).toBeCloseTo(continuous.hayCost, 6);
+      expect(split.countedDays).toBe(continuous.countedDays);
+      expect(splitDemand.hay).toBeCloseTo(continuousDemand.hay, 6);
+      expect(splitDemand.need).toBeCloseTo(continuousDemand.need, 6);
+      expect(splitDemand.frac).toBeCloseTo(continuousDemand.frac, 6);
+      // AUD / NPK / pasture must also match. Do not weaken these if they fail:
+      // a mid-period move must not drop or double-count the move day.
+      expect(split.auds).toBeCloseTo(continuous.auds, 6);
+      expect(split.pastureDmiKg).toBeCloseTo(continuous.pastureDmiKg, 6);
+      expect(split.nKg).toBeCloseTo(continuous.nKg, 6);
+      expect(split.pKg).toBeCloseTo(continuous.pKg, 6);
+      expect(split.kKg).toBeCloseTo(continuous.kKg, 6);
+    });
   });
+
+  describe('assistant review path (OI-0210 / brief §3.2)', () => {
+    it('uses the same pre-flight with time required and locked, and writes only through executeMoveWizard', () => {
+      // OI-0210: the assistant does not have its own write path. reviewSave
+      // hands executeMoveWizard to requestConfirmation; after confirm, the
+      // same function runs the §3.2 pre-flight and the form Save body.
+      const src = readFileSync(join(ROOT, 'src/features/events/move-wizard.js'), 'utf8');
+      expect(src).toMatch(/if\s*\(\s*opts\.review\s*\)\s*reviewSave\(\s*opts\.review\s*,\s*\(\)\s*=>\s*executeMoveWizard\(/);
+      expect(src).toMatch(/if\s*\(\s*poolWritesEnabled\(\)\s*&&\s*!review\s*\)\s*runDurableWrite\(/);
+      expect(src).not.toMatch(/function\s+assistant|executeAssistant|saveFromReview/);
+
+      const review = {
+        bind() {},
+        pending: null,
+        requestConfirmation(write) { this.pending = write; },
+        confirm() { this.pending(); },
+      };
+      driveToStep3({ pick: [J33], opts: { review } });
+      expect(q('move-wizard-date-in').hasAttribute('readonly')).toBe(true);
+      expect(q('move-wizard-time-in').hasAttribute('readonly')).toBe(true);
+      setClose(null);
+      const before = snapshot();
+      save();
+      // Save only queued the real form path; it has not written yet.
+      expect(review.pending).toEqual(expect.any(Function));
+      expect(snapshot()).toBe(before);
+      review.confirm();
+      expect(status()).toBe('Enter the time the cows moved');
+      expect(snapshot()).toBe(before);
+
+      setClose();
+      expect(q('move-wizard-date-in').value).toBe(DATE_OUT);
+      expect(q('move-wizard-time-in').value).toBe(TIME_OUT);
+      save();
+      review.confirm();
+      expect(status()).toBe('');
+      expect(newEvents()).toHaveLength(1);
+      const [old] = srcPw(J33);
+      const [fresh] = newPw(J33);
+      expect([old.dateClosed, old.timeClosed]).toEqual([DATE_OUT, TIME_OUT]);
+      expect([fresh.dateOpened, fresh.timeOpened]).toEqual([DATE_OUT, TIME_OUT]);
+    });
+  });
+
 });

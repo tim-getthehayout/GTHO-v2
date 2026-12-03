@@ -364,7 +364,7 @@
       "groupsRemain": "Other groups are still on this event.",
       "openOnOtherEvent": "{name} is open on another event.",
       "duplicateWindows": "{name} has more than one open window on this event. Fix the duplicate first.",
-      "ineligible": "{name} can't be reused while this event closes.",
+      "ineligible": "{name} isn't available for this move. Pick another paddock.",
       "timeRequired": "Enter the time the cows moved",
       "openTimeLocked": "Opens at the same moment the old event closes.",
       "flagHint": "{name} was 100% stored feed on the old event. Tick to keep it."

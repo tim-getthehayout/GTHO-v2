@@ -1,6 +1,6 @@
 # Edit move time (OI-0288 / #582)
 
-**Status:** **SPEC LOCKED / READY FOR BUILD** 2026-12-03 6:22 AM ET
+**Status:** **SPEC LOCKED / READY FOR BUILD** 2026-12-03 6:22 AM ET. **Review rulings** 2026-12-03 ~10:00 AM ET on PR #590 head `e1bd5f06` (Design, conditional PASS): R4 and R8 updated below. Do not merge `e1bd5f06` until the Keep-vs-transfer guard in §4.1 is built and re-reviewed.
 **Authority:** Tim, card **t1964s7814** (6:22 AM ET, via Orchestrator). Step 1: "Go with B: an Edit move time action on either event that moves both ends together, with a confirm". Step 2: "Build it right after #437 PR A, before the rest of the connector." Origin: t1964s7814 answering Design's options on #582 (filed after the 2026-12-03 J3-3 dest-start typo, which needed a prod data write).
 **Issue:** #582 (labels locked + build queue after this lock). **OI:** OI-0288.
 **Package:** **B** — one **Edit move time** action on either event, with a confirm that lists every row. Dest start inputs open the same confirm when the start is tied to the source close. **D0**: no SQL, no migration (`events.source_event_id` already exists, OI-0122).
@@ -47,10 +47,12 @@ A dest is **linked** to a source when `dest.source_event_id === source.id`. The 
 - Dest start edit **cascades** (opens this confirm) only when they are currently tied, or when the farmer is already in Edit move time and chooses "set both."
 - Ordinary new-event moves may have dest start later than source close (transit or a delayed open). Cascading every dest-start edit would be wrong. Dest-only remains the default when they differ.
 - **Recovery:** if the instants already differ because a dest start was edited alone, Edit move time still works. The dialog shows both times and offers **Set both to T** / **This event only** / **Cancel**.
+- **Old move instant (PR #590 ruling 4):** the source leave that matches the dest join. If there is no exact match (the dest start was edited alone), use the leave of a group that went to this dest that is nearest to the dest start. Do not rewrite another dest's leave times.
+- **"This event only" (ruling 6)** is dest-side only, and is hidden for a self-owned (#574) move, which must stay tied. It is never a standalone `date_out` write on the source.
 
 A source may have several dests (scoped moves over time, then a final close). The write targets **one** move: the dest the farmer opened it from, or, from the source, the dest whose start (or whose joining group windows) matches the source close, or a picker if more than one could apply. It must not rewrite an earlier scoped move's leave times when editing a later one.
 
-**Existing-event dest** (`destType === 'existing'`): the dest event's start already existed and is **not** moved. Only the joining group windows of this move, and the source-side close of this move, change. Source `date_out` changes only if this move was the last group leaving (`full-event` or `scoped-last`).
+**Existing-event dest** (`destType === 'existing'`): the dest event's start already existed and is **not** moved. Only the joining group windows of this move, and the source-side close of this move, change. Source `date_out` changes only if this move was the last group leaving (`full-event` or `scoped-last`). **PR #590 ruling 5:** the write supports this; there is no UI entry today, because only a new destination stores `source_event_id` (OI-0122). A later issue can link those moves. Do not block this PR on a UI for a link that does not exist.
 
 **Close without a dest** (Close sequence, no `source_event_id` child): out of scope.
 
@@ -71,7 +73,7 @@ Copy lives in i18n (section 8). Do not invent a second confirm for the dest-star
 
 ### 2.4 Rows the write changes
 
-One atomic `beginBatch`. Exactly these, and only for the move being edited:
+One atomic write (`runDurableWrite` wrapping `beginBatch`). These rows, and only for the move being edited:
 
 | Row | What changes |
 |---|---|
@@ -81,6 +83,7 @@ One atomic `beginBatch`. Exactly these, and only for the move being edited:
 | Source close feed check + items | The close reading (`isCloseReading`) at the old close instant is redated to T; item `remainingQuantity` is unchanged |
 | Dest start + earliest windows | For a new-event dest: dest earliest child windows (same set `setEventStart` would update: every window tied at the current dest start) get open date/time → T. The dest `events` row has no start column (dropped in migration 028). |
 | Recording-date split residual (section 4.2) | Merged / re-cut as specified; not a silent leftover window |
+| Move-owned feed transfer rows (PR #590 ruling 1) | The Move wizard's own source `pool_removal` (at the old close + 1 ms) and dest `pool_carry` (same transfer id) are shifted with the move to T + 1 ms, same order as the wizard writes them. They are **not** offered as keep/redate choices. Without this, moving later double-counts the pools. |
 
 Unchanged on purpose: dest deliveries or checks that remain valid after T; close forage observations (`observed_at` is wall-clock, not the event close); birth dates and memberships; groups that left the source earlier; other dests of the same source; Dairy / other operations; Reopen.
 
@@ -94,7 +97,7 @@ The new instant T must be:
 
 1. **After the source event's start** (derived `getEventStart`).
 2. **After any source activity that is staying on the source** and is not part of this move (earlier group leaves, earlier paddock closes, earlier non-close checks or deliveries the farmer is not also moving).
-3. **Before the dest event's next activity that is not this move** (a later paddock open, a later group join, a delivery or check already on the dest that would fall before the new dest start — section 4.3).
+3. **Before the dest event's next activity that is not this move** (a later paddock open, a later group join, or a dest delivery or check that would fall before the new dest start). That dest-feed case is a **hard block** (PR #590 ruling 2): keep is not valid (the row would sit before the dest opens), and this dialog does not shift it. The farmer picks an earlier T or edits the row first. See §4.1.
 4. **Before any later move from the dest** (another event with `source_event_id` pointing at this dest, or this dest's own `date_out` if it has since closed). Block: "The next move from this event is at {later}. Pick an earlier time."
 5. **No same-event and no cross-event paddock overlap** after the write. Today's paddock-edit overlap check is same-event only and is not enough. Touching at T (source closes at T, dest opens at T) is allowed and required, including for moves that are not into the event's own paddock.
 6. **No leave-before-join** on any group window after split re-cuts (section 4.2).
@@ -116,15 +119,17 @@ The new instant T must be:
 
 **Other source checks and deliveries whose instant is after T** (when moving earlier). List them on the confirm. Save is **blocked until the farmer picks**, per row: (a) keep (it will sit after the new close; if it is a check, say explicitly if it would become the leftover), (b) redate to T, or (c) change T. No silent keep, and no auto-delete. Today's 1:59 PM hay check after a 10:30 AM close would have changed leftover from 0 to 0.1 if kept without a warning; that is why a choice is required.
 
-**Dest deliveries and checks.** If they stay on or after the new dest start, keep them (today: a delivery 15 minutes after dest open stays). If new T would pass them (move dest start later than the delivery), the same required choice: keep if still valid, shift to T, or change T.
+**Keep is not offered when the move also shifts transfer rows** (PR #590 ruling 7, required before merge). Pool replay ignores `date_out`. A kept source check after the shifted `pool_removal` (T + 1 ms) becomes the residual and can put hay back on the closed source after it was carried to the dest — the same leftover bug as the 1:59 PM check, but after a carry. If move-owned transfer rows are in the plan, those later source checks and deliveries may only be redated to T (before the removal) or the farmer must change T. Keep plus the leftover warning remains correct when there is no transfer (leave-as-residual, today's J3 case).
 
-Tighten the feed-check date guard used by this write (and, in this PR, the standalone feed-check editor) from **date-only** to **instant**, so a same-day check after time-out is visible. A confirmed leftover check is allowed to sit after close; an unconfirmed one is not.
+**Dest deliveries and checks.** If they stay on or after the new dest start, keep them (today: a delivery 15 minutes after dest open stays). If new T would pass them (move dest start later than the delivery), **block** (ruling 2). Do not offer keep or shift in this dialog.
+
+Tighten the feed-check date guard used by this write (and, in this PR, the standalone feed-check editor) from **date-only** to **instant**, so a same-day check after time-out is visible. A confirmed leftover check (Keep, no transfer) is allowed to sit after close and may be re-saved at the same date and time; a new check after close, or moving a check after close, is refused.
 
 ### 4.2 Recording-date split windows — re-cut to the move time
 
 `splitWindowsForGroups` (`src/features/animals/split-heads.js`) pins to **local today**, not the animal's birth date. Entering a calf the day after the real move can leave a residual source group window that **opens after T**. The group-window dialog then blocks leave-before-join, which is why this typo could not be finished in the app.
 
-**Rule:** when moving earlier, if a source group window for a moving group has `dateJoined` / `timeJoined` after T and was a recording-date split (a later residual slice, no other unique event activity on it), **re-cut to T** by merging: delete the residual window and set leave = T on the earlier window. If the split looks like a real mid-event composition change (unique activity, or a leave that is not the move instant), do not auto-merge — list it and **block** until the farmer cancels and edits by hand.
+**Rule (PR #590 ruling 3):** when moving earlier, a residual slice is merged when it has **no join time**, is contiguous with a predecessor that can keep the group, ends at the old move instant (or is followed by another residual), and joins after T. Re-cut to T by deleting the residual window and setting leave = T on the earlier keeper window. Unique mid-event activity is not reliably detectable, so it is not used. Any other window that opens after T **blocks** with the split message until the farmer cancels and edits by hand.
 
 When moving later, do not invent a new split.
 
@@ -138,9 +143,11 @@ Close forage observations stay. `observed_at` is wall-clock, not the event close
 
 ## 5. Offline, sync, stale writes
 
-One `beginBatch`. Notifications are deferred until the batch ends so metrics see a consistent state.
+The UI write runs inside `runDurableWrite` (which snapshots state and restores it on failure) wrapping one `beginBatch`. Notifications are deferred until the durable write succeeds, so metrics see a consistent state.
 
-**Stale-write guard:** the pre-flight pins `updated_at` (or the store's equivalent) of every row in the plan. If sync or another device has landed a newer write on any of them, abort, reload, and tell the farmer to try again. Offline queues the same batch as one unit — no partial apply.
+**Stale-write guard:** the pre-flight pins `updated_at` (or the store's equivalent) of every row in the plan, and a signature of the source and dest child ids. If sync or another device has landed a newer write, or a new window/check/entry has appeared, abort, reload, and tell the farmer to try again. Offline queues the same batch as one unit — no partial apply.
+
+**`durable: false` (PR #590 ruling 8)** is only for a caller already inside an outer `runDurableWrite` (the assistant / review path). It has no snapshot of its own. Do not use it from the event-header UI.
 
 Writes go through the store and sync queue. Other devices pick the rows up on a normal pull. This is not a direct SQL write; there is no "clear local data" step.
 
@@ -202,7 +209,7 @@ New file, for example `tests/unit/events/edit-move-time-582.test.js`. Minimum:
 6. **T after dest's next activity**, or after a later move from the dest → block, zero writes.
 7. **Recording-date split after T** is merged (residual window gone, earlier window leaves at T). A real mid-event split is not auto-merged (block).
 8. **Today's J3-style scenario (no prod ids):** source with several paddocks and several groups, one Cow-Calf recording-date split opening the calendar day after T, a mid-event hay check after T, a close reading of 0, dest opening on one of those paddocks at the old close, a dest delivery shortly after dest open. After accept (check = keep or redate, per the test): no paddock or group overlap after T (touch at T is OK); split merged; close reading at T remaining 0; dest delivery unchanged if it is still after T; dest start at T.
-9. **Mid-event check after T:** listed; Save blocked until a choice; leftover warning when keep would change leftover; close reading still redates.
+9. **Mid-event check after T:** listed; Save blocked until a choice; leftover warning when keep would change leftover; close reading still redates. When transfer rows are in the plan, Keep is not offered; redate leaves leftover equal to the close reading (not the later check).
 10. **Several dests:** editing one move does not rewrite another.
 11. **Existing-event dest:** dest start unchanged; joining group windows move; source `date_out` only if last group leaving.
 12. **Not-own-paddock and self-owned** both work; self-owned stays tied and still requires a time.
@@ -224,10 +231,11 @@ PR body: docs link to this brief (`session_briefs/EDIT_MOVE_TIME_582_2026-12-03.
 - **R1 (entry):** Edit move time on either event; dest start inputs open the same confirm only when currently tied; Out date/time on a linked source is this write, not a standalone `date_out` editor; Reopen is unchanged.
 - **R2 (tie):** cascade dest start only when dest start equals source close, or the farmer chooses Set both. Instants compare like the Reopen classifiers.
 - **R3 (splits):** recording-date residual slices that open after T are re-cut by merge to leave = T; real composition-change splits block.
-- **R4 (feed):** close reading always redates, remaining unchanged; other checks/deliveries after T require an explicit keep / redate / change-T choice; leftover implications are stated; feed-check guard becomes instant-based.
+- **R4 (feed):** close reading always redates, remaining unchanged. Source checks/deliveries after T require keep / redate / change-T, with a leftover warning when keep would change residual. **Keep is not offered when move-owned transfer rows are shifted** (ruling 7) — only redate to T or change T — because pool replay ignores `date_out` and a kept check after the removal would become the residual. Dest feed that would fall before the new start is a hard block (ruling 2). Instant-based close guard; a confirmed leftover check may be re-saved at the same instant.
 - **R5 (births):** no membership or birth-date writes; count on source until T, then dest.
-- **R6 (atomic):** one `editMoveTime` path, injectable confirm, `beginBatch`, pinned `updated_at`, zero writes on failure; assistant / review must use it.
-- **R7 (scope):** existing-event dest start is not moved; several dests are edited one at a time; close-without-dest is out of scope; no calc change; #579 stays separate; #583 stays low priority.
+- **R6 (atomic):** one `editMoveTime` path, injectable confirm, `runDurableWrite` + `beginBatch`, pinned `updated_at`, zero writes on failure or stale pins; `durable: false` only inside an outer durable write; assistant / review must use the same path.
+- **R7 (scope):** existing-event dest start is not moved (write supported, no UI until a `source_event_id` exists — ruling 5); several dests are edited one at a time; close-without-dest is out of scope; no calc change; #579 stays separate; #583 stays low priority.
+- **R8 (detection):** old move instant is the source leave that matches the dest join, else the nearest such leave (ruling 4). Recording-date residuals are detected by shape (no join time, contiguous, ends at the old move); anything else that crosses T blocks (ruling 3). "This event only" is dest-side and not offered on a self-owned move (ruling 6). Overlap checks only pairs that involve a changed window; a pre-existing overlap among those windows still blocks (ruling 9). Extra `event.editMoveTime.*` keys (transfers, source-activity block, dest-join, picker) are accepted (ruling 10).
 
 ## 12. Queue
 
@@ -236,6 +244,8 @@ After **#437 PR A** and the 060 apply + schema-60 release (no card), **before #4
 ## 13. Open questions
 
 None that only Tim can answer. The lock, today's data-fix rulings (t1957s7786, t1960s7800), and the options already in #582 cover the product. Build uses the rulings in section 11; do not wait on another card.
+
+**PR #590 (head `e1bd5f06`) is a conditional PASS.** Accept rulings 1–6 and 8–10 as built. Required before merge: implement the R4 / §4.1 Keep-vs-transfer guard and add a test that a carry move does not offer Keep for a source check after T, and that leftover after redate is the close-reading remaining (not the later check). Then Design re-reviews that commit.
 
 Design defaults (already locked above, listed here so they are easy to find):
 

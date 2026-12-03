@@ -9,9 +9,10 @@
  * amount_source; #377 slice 3 plan locks and batches.include_in_budget),
  * schema 56 (#536 operation_members owner/admin RLS), schema 57 (#388
  * member-scoped INSERT RLS, anon write revoke, claim-RPC hardening) and
- * schema 59 (#487 additive indexes) are released after verified apply.
+ * schema 59 (#487 additive indexes) and schema 60 (#437 / #552 bot
+ * connector) are released after verified apply.
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 59;
+export const RELEASED_SCHEMA_VERSION = 60;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -50,16 +51,19 @@ export const STORED_FEED_LOCK_SCHEMA_VERSION = 55;
 // of 059 on v2 prod (ledger 20261202233747 additive_indexes). 058 is an empty reserved slot.
 // This release PR raises the ceiling to 59 and clears the held set.
 // #437 PR A / #552 bot connector (060): the bot role, bot guards, connector and
-// onboarding tables and RPCs. FILE ONLY, NOT APPLIED. No column or table the client
-// backs up or syncs, so STAGED_TABLES has no entry and STAGED_COLUMNS[60] is an empty
-// proof. Held until the verified apply; RELEASED_SCHEMA_VERSION stays 59.
-export const HELD_SCHEMA_VERSIONS = [60];
+// onboarding tables and RPCs. No column or table the client backs up or syncs,
+// so STAGED_TABLES has no entry and STAGED_COLUMNS[60] is an empty proof.
+// Released after the verified apply of 060 on v2 prod (2026-12-03 8:37 AM ET,
+// ledger 20261203133734 bot_connector; Tim card t1928u; backup
+// gtho-v2-prod-2026-12-03-pre-060). This release PR raises the ceiling to 60
+// and clears the held set.
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
   // 060 (#437 / #552): the 11 new tables are not in backups or the sync registry,
-  // so no columns to prove. Kept so a later ceiling of 60 can pass serverHasStagedColumns.
+  // so no columns to prove. Kept so a ceiling of 60 can pass serverHasStagedColumns.
   60: {},
   // 059 (#487): indexes only, so no columns to prove. Kept so a ceiling of 59
   // can pass serverHasStagedColumns; the earlier steps are still proven on restore.

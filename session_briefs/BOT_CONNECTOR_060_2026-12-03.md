@@ -1,7 +1,7 @@
 # #437 PR A — 060 schema doc: bot logins, connector capture and onboarding tables (P1a #551)
 
 **Date:** 2026-12-03 | **Owner:** GTHO Design | **For:** GTHO Build (P1b #552 writes the file) | **Parent:** #437 (OI-0282) | **Slot:** **060**, held stamp. 058 stays empty.
-**Status:** **LOCKED by Design** for everything below, except the four questions in §14. Each of those has a default that Build builds now. If Tim picks otherwise before PR A merges, the change is one small policy or column edit, listed per question.
+**Status:** **LOCKED by Design** for everything below, except the four questions in §14. Each of those has a default that Build builds now. If Tim picks otherwise before PR A merges, the change is one small policy or column edit, listed per question. PR A review rulings Q-A–Q-D are in §16 (2026-12-03).
 **Authority:**
 - Tim t1919u: FULL plan.
 - Card t1915s7631: **Q1 A**, one 060 with every table. **Q2 A**, the bot gets every table except the farm version, the members list and the usage logs.
@@ -123,7 +123,7 @@ It still could not leave its farm, because RLS holds that line. The gate makes `
   - `created_at timestamptz NOT NULL DEFAULT now()`;
   - `revoked_at timestamptz`.
 - Function `public.connector_gate_open() RETURNS boolean`, `STABLE SECURITY DEFINER SET search_path = public, pg_temp`. It is true when a non-revoked row has `key_hash = encode(extensions.digest(<header>, 'sha256'), 'hex')`, where `<header>` is `(nullif(current_setting('request.headers', true), '')::json ->> 'x-gtho-connector-key')`. If the header is missing it returns false and never raises. `REVOKE ALL FROM PUBLIC, anon; GRANT EXECUTE TO authenticated`.
-- **Restrictive policy on every public base table** (all 92 after 060), created by a `DO` loop over `pg_tables WHERE schemaname = 'public'`:
+- **Restrictive policy on every public base table** (all **93** after 060 = 82 + 11, see §6.8 / §11; an earlier draft of this sentence said 92), created by a `DO` loop over `pg_tables WHERE schemaname = 'public'`:
   `CREATE POLICY connector_gate ON public.<t> AS RESTRICTIVE FOR ALL TO authenticated USING (NOT (SELECT public.is_bot()) OR (SELECT public.connector_gate_open())) WITH CHECK (NOT (SELECT public.is_bot()) OR (SELECT public.connector_gate_open()));`
   People are unaffected, because `is_bot()` is false for them. `service_role` and `postgres` bypass RLS.
 - The capture RPCs check the gate themselves (§7), because definer functions bypass RLS.
@@ -357,6 +357,7 @@ Index `(operation_id, created_at)`. SELECT and grants as for `connector_calls`.
   - no DELETE.
 - `GRANT SELECT, INSERT, UPDATE TO authenticated` on the opt-in table; `GRANT SELECT` on the log.
 - A farm with no row is **not opted in**.
+- **Owner assumption (Q-C).** The log's `ON DELETE CASCADE` from `operations` (and the same cascade on the other 060 tables that reference `operations`) runs as the **table owner**. On prod that is `postgres`, which is also the only role `connector_refuse_change` lets through, so a farm deletion can remove append-only rows. A non-`postgres` owner would block farm deletion. The 060 harness tests this assumption. A later hardening may let the trigger allow a cascade when the parent operation row is already gone; that is not required for 060.
 - This makes **11 new public tables in total**. The counts in §11–§12 use 93 = 82 + 11.
 
 ### 6.9 `connector_reviewers` (who may use the reviewer view, Sf=A)
@@ -566,7 +567,7 @@ Client pieces (#552):
   1. `connector_consume_confirm_token`.
   2. Re-read every target row and compare `updated_at` with `read_versions`. Any difference gives `conflict` and `connector_finish_commit(failed)`.
   3. Refuse if `operations.schema_version` is above the compiled ceiling (`schema_ahead`).
-  4. Refuse while a restore fence exists (`restore_in_progress`). The bot reads `assistant_restore_fences` through its member SELECT; if it can't, it treats that as fenced.
+  4. Refuse while a restore fence exists (`restore_in_progress`). The bot must **not** SELECT `assistant_restore_fences` (Q-T2 / `assistant_no_bot` would make every commit look fenced). PR C calls `public.connector_restore_in_progress()`, a narrow `SECURITY DEFINER` helper that returns only a boolean for the caller's farm (`bot_operation_id()`), with no fence row contents. `REVOKE ALL FROM PUBLIC, anon`; `GRANT EXECUTE TO authenticated`. If the helper is missing, `gtho-mcp` fails the commit as an error, not as `restore_in_progress`. The helper is added in PR C (or as a small 060 follow-up before apply); it is not required to land 060.
   5. Write the rows.
   6. `connector_log_writes`.
   7. `connector_finish_commit(committed)`.
@@ -766,3 +767,18 @@ Verify against the snapshot (82 tables, 296 policies, 0 restrictive, function md
 - `INDEXES_487_2026-12-02.md`.
 - Spike report (writer, not committed) `/home/tim/Work/gtho-437-spike/P0_REPORT.md`.
 - Issues #437, #550–#568.
+
+## 16. Design rulings from the #437 PR A review (2026-12-03)
+
+Locked for Build. These settle the questions on PR #586 (head `7fc9928a`) and the deviations listed in the build report. The connector gate itself still needs Tim's ack (Orchestrator card); see the merge condition at the end.
+
+| # | Ruling |
+|---|---|
+| Q-A | **Accept 23514** for M7/M17 (bot bootstrap-owner insert). The `BEFORE` pin trigger correctly fires before RLS `WITH CHECK`, so the error is `bot-login-not-a-person` / `bot-login-one-farm` rather than the no-bot policy's `42501`. The test may accept `23514` or `42501`. In either case there is no write. |
+| Q-B | **Do not carve `assistant_restore_fences` out of `assistant_no_bot`** (that would undo Q-T2). Add a narrow `SECURITY DEFINER` function `public.connector_restore_in_progress() RETURNS boolean` that reports only whether the caller's farm (`bot_operation_id()`) has a restore fence, with no row contents. **Defer the function to PR C** (or a small 060 follow-up before apply). It is not required to merge or apply 060: no bot exists until go-live, which is after PR C. PR C must not treat a denied SELECT on the fences table as `restore_in_progress` once the helper exists. See the amended §10 step 4. |
+| Q-C | **Accept the prod owner assumption** and keep the harness C-test. Append-only deletes on a farm deletion work because FK cascades run as the table owner, which on prod is `postgres` (the only role `connector_refuse_change` allows). Documented in §6.8. A later hardening that allows the cascade when the parent operation is gone is optional, not required for 060. |
+| Q-D | **Accept** Build's provisional readings: array redaction `{__item,__count}` when the first element's shape is not an object; sweep completion map `move_close` = paddock-window update + create, `feed_check` = check + item, `delivery` = feed entry + batch adjustment; the 10-minute window includes the starting call; weekly recompute only for weeks starting on or after the 90-day cutoff (older summaries are kept, not overwritten with partial data); `commits` = `ok` calls with `tool = 'commit'`; a token retry keeps the original `consumed_at`; review range `from ≤ created_at < to`; a refused `begin_call` stores the refusal in `error_code`; `finish_call` with an unknown status → `22023`; preview and commit calls must belong to the caller; and the chosen object names (`connector_refuse_change`, `connector_capture_optin_log_write`, `connector_capture_optins_log`, `*_no_update` / `*_no_delete`, `connector_connections_revoked_pair_check`, `connector_confirm_tokens_commit_pair_check`, and the index names). |
+
+Deviations 1–7 on PR #586 are all **accepted**: (1) covered by Q-A; (2) UPDATE/DELETE returning 0 rows is ordinary RLS; (3) the 040 service-only list is 8 functions, only `assistant_assert_restore_unfenced` is `SECURITY DEFINER`, and none are executable by `authenticated`; (4) §4's "92 tables" was a typo for **93**, corrected above; (5) the new tables' permissive policies correctly precede the listed restrictive ones (they need `is_bot()`); (6) the extra client touches (four refusal points in `main.js`, `invite-claim.js` returning `role`, the auth message, boot-test mock, staged-columns key list, not-null last-file check) are in scope and safe for human users; (7) Manage members excludes bot rows from the list and the count.
+
+**Merge condition.** Design PASS of #586 is **conditional on Tim's ack of the connector gate** (the 5 fenced blocks in 060 and 2 in the rollback). Do not merge until that ack. If he declines, Build strips those blocks and Design re-checks. Apply remains: Design PASS + one verified backup, no card (t1928u), after the gate is either acked or stripped.

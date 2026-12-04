@@ -17,6 +17,9 @@
  * prorated by demand across grazing windows. Sp-w is not implemented.
  * OI-0256 Lv1+Mt1+Mx1: no_pasture → known Pasture 0 / 100% stored on that window;
  * omit no_pasture from pasture DMI+AUD inference; keep in NPK deposits.
+ * #579 / OI-0287: Locations close-day AUD/NPK count midnight → the Ch1 close
+ * instant (untimed = 0 h) over the Ch1 pool; a moved group's move day is one
+ * pasture day (carry from the closing event's hay over need).
  */
 
 import { getCalcByName } from '../../../utils/calc-registry.js';
@@ -41,6 +44,8 @@ import {
   f1MeasuredHayOnEventDay,
   eventDmiAllocation,
   deriveEventCloseTime,
+  eventWindowsOnDate,
+  moveDayCarryKg,
   NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
 } from '../../../calcs/f1-close-allocation.js';
 import { periodContaining } from '../../../calcs/budget-period.js';
@@ -174,7 +179,31 @@ export function groupPresenceFractionOnDate(gw, date, {
   eventDateOut = null,
   eventTimeOut = null,
   throughDate = null,
+  closeTime,
 } = {}) {
+  // #579 R1.5: opt-in close-day fraction (midnight → close instant). MAP-3
+  // does not pass closeTime, so it stays on the close-exclusive path.
+  if (closeTime !== undefined && eventDateOut && date === eventDateOut) {
+    if (!gw || !date) return 0;
+    const openDate = gw.dateJoined;
+    if (!openDate || openDate > date) return 0;
+    if (gw.dateLeft && gw.dateLeft < date) return 0;
+    if (!closeTime) return 0;
+    const dayStart = localDayStartMs(date);
+    const joinInstant = openDate < date
+      ? dayStart
+      : localInstantMs(openDate, gw.timeJoined);
+    const from = Math.max(dayStart, joinInstant);
+    const to = localInstantMs(date, closeTime);
+    if (to <= from) return 0;
+    const hours = (to - from) / 3600000;
+    const dayHours = localHoursInDay(date);
+    if (!(dayHours > 0)) return 0;
+    const frac = hours / dayHours;
+    if (frac <= 0) return 0;
+    if (frac >= 1) return 1;
+    return Math.round(frac * 10000) / 10000;
+  }
   if (!groupPresentOnDate(gw, date)) return 0;
   const openDate = gw.dateJoined;
   if (!openDate) return 0;
@@ -438,51 +467,98 @@ export function residualFeedNpkForLocation(locationId, {
  * Compute management metrics for one location over [windowStart, windowEnd].
  */
 /**
- * #541 R1: the one event-wide pasture / hay allocation for Locations F1, the
- * past blocks, the past event sheet, Period totals, Home and MAP-1. Demand is
- * the event's own known-weight daily need (OI-0279, one window per group per
- * day); on the close date (Ch1) the windows leaving then still count, cut to
- * the close time by the allocation. Memoised per render pass.
+ * #579: known-weight demand rows for one event on one date. Close-day
+ * (`isClose`) extends windows leaving that day the same way the allocation
+ * does, then keeps head > 0, known weight and kg > 0. Group id is
+ * `row.groupWindow.groupId`.
  */
-export function eventAllocationForMetrics(event, ctx = {}) {
+export function eventDayDemandRows(eventId, date, ctx = {}, { isClose = false } = {}) {
+  if (!eventId || !date) return [];
+  const {
+    paddockWindows = [], groupWindows = [], memberships = [], animals = [],
+    animalClasses = [], animalWeightRecords = [],
+  } = ctx;
+  const event = ctx.event?.id === eventId
+    ? ctx.event
+    : (ctx.events || ctx.linkEvents || []).find(e => e.id === eventId);
+  if (!event) return [];
+  const openDate = deriveEventStartDate(eventId, { paddockWindows, groupWindows, event }) || event.dateIn || null;
+  const dateOut = event.dateOut ?? null;
+  const evGws = (groupWindows || []).filter(gw => gw.eventId === eventId);
+  const classes = Array.isArray(animalClasses)
+    ? Object.fromEntries(animalClasses.map(c => [c.id, c]))
+    : (animalClasses || {});
+  const gws = isClose
+    ? evGws.map(gw => (gw.dateLeft === date ? { ...gw, dateLeft: addDays(date, 1) } : gw))
+    : evGws;
+  const decorated = { id: eventId, dateIn: openDate, dateOut: isClose ? addDays(date, 1) : dateOut };
+  const rows = [];
+  for (const row of groupWindowsDailyDemand(date, {
+    groupWindows: gws, memberships, animals, animalClasses: classes, animalWeightRecords,
+    events: [decorated], groups: [],
+  })) {
+    if (row.eventId !== eventId || !(row.head > 0)) continue;
+    if (!(Number.isFinite(row.avgWeightKg) && row.avgWeightKg > 0)) continue;
+    if (!(row.kg > 0)) continue;
+    rows.push(row);
+  }
+  return rows;
+}
+
+function eventDayDemandShare(event, date, groupId, ctx, { isClose = false } = {}) {
+  if (!event || !groupId) return 0;
+  const rows = eventDayDemandRows(event.id, date, { ...ctx, event }, { isClose });
+  let total = 0;
+  let mine = 0;
+  for (const row of rows) {
+    total += row.kg;
+    if (row.groupWindow?.groupId === groupId) mine += row.kg;
+  }
+  return total > 0 ? mine / total : 0;
+}
+
+function baseAllocKey(event, ctx) {
   const {
     today = getLocalTodayStr(), paddockWindows = [], groupWindows = [], memberships = [], animals = [],
     animalClasses = [], animalWeightRecords = [], locationsById = null, locations = [],
     feedEntries = [], feedChecks = [], feedCheckItems = [], batches = [], feedTypes = [],
   } = ctx;
-  const key = metricsPassActive()
-    ? [ref(event), today, ref(paddockWindows), ref(groupWindows), ref(memberships), ref(animals),
-      ref(animalClasses), ref(animalWeightRecords), ref(locationsById || locations), ref(feedEntries),
-      ref(feedChecks), ref(feedCheckItems), ref(batches), ref(feedTypes),
-      NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK].join('|')
-    : null;
-  return passMemo('eventAllocationForMetrics', key, () => {
+  return [
+    ref(event), today, ref(paddockWindows), ref(groupWindows), ref(memberships), ref(animals),
+    ref(animalClasses), ref(animalWeightRecords), ref(locationsById || locations), ref(feedEntries),
+    ref(feedChecks), ref(feedCheckItems), ref(batches), ref(feedTypes),
+    NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
+  ].join('|');
+}
+
+/**
+ * #541 R1: the one event-wide pasture / hay allocation (unadjusted for a
+ * move-day carry). Demand is the event's own known-weight daily need
+ * (OI-0279, one window per group per day); on the close date (Ch1) the
+ * windows leaving then still count, cut to the close time by the allocation.
+ * Memoised per render pass. Exported for tests (#579).
+ */
+export function baseEventAllocationForMetrics(event, ctx = {}) {
+  const key = metricsPassActive() ? baseAllocKey(event, ctx) : null;
+  return passMemo('baseEventAllocationForMetrics', key, () => {
+    const {
+      today = getLocalTodayStr(), paddockWindows = [], groupWindows = [],
+      locationsById = null, locations = [],
+      feedEntries = [], feedChecks = [], feedCheckItems = [], batches = [], feedTypes = [],
+    } = ctx;
     const eventId = event.id;
     const openDate = deriveEventStartDate(eventId, { paddockWindows, groupWindows, event }) || event.dateIn || null;
     const openTime = deriveEventStartTime(eventId, openDate, { paddockWindows, groupWindows });
     const dateOut = event.dateOut ?? null;
     const closeTime = deriveEventCloseTime(eventId, dateOut, event.timeOut ?? null, { paddockWindows, groupWindows });
-    const evGws = (groupWindows || []).filter(gw => gw.eventId === eventId);
-    const classes = Array.isArray(animalClasses)
-      ? Object.fromEntries(animalClasses.map(c => [c.id, c]))
-      : (animalClasses || {});
     const demandByDate = new Map();
     const lastDate = dateOut || today;
     if (openDate && lastDate >= openDate) {
       for (const date of eachDateInclusive(openDate, lastDate)) {
-        const isClose = dateOut && date === dateOut;
-        const gws = isClose
-          ? evGws.map(gw => (gw.dateLeft === date ? { ...gw, dateLeft: addDays(date, 1) } : gw))
-          : evGws;
-        const decorated = { id: eventId, dateIn: openDate, dateOut: isClose ? addDays(date, 1) : dateOut };
+        const isClose = !!(dateOut && date === dateOut);
         let kg = 0;
-        for (const row of groupWindowsDailyDemand(date, {
-          groupWindows: gws, memberships, animals, animalClasses: classes, animalWeightRecords,
-          events: [decorated], groups: [],
-        })) {
-          if (row.eventId !== eventId || !(row.head > 0)) continue;
-          if (!(Number.isFinite(row.avgWeightKg) && row.avgWeightKg > 0)) continue;
-          if (row.kg > 0) kg += row.kg;
+        for (const row of eventDayDemandRows(eventId, date, { ...ctx, event }, { isClose })) {
+          kg += row.kg;
         }
         demandByDate.set(date, kg);
       }
@@ -498,6 +574,166 @@ export function eventAllocationForMetrics(event, ctx = {}) {
       locationsById: locs,
       noPastureOnlyDayHay: NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
     });
+  });
+}
+
+/** Pass-memoised index of move-day leaving (on a closing event's dateOut) and joining windows. */
+function moveDayLinkIndex(events, groupWindows) {
+  const key = metricsPassActive() ? `${ref(events)}|${ref(groupWindows)}` : null;
+  return passMemo('moveDayLinkIndex', key, () => {
+    const eventsById = new Map((events || []).map(e => [e.id, e]));
+    const leaving = new Map();
+    const joining = new Map();
+    const push = (map, key, row) => {
+      const list = map.get(key);
+      if (list) list.push(row);
+      else map.set(key, [row]);
+    };
+    for (const gw of groupWindows || []) {
+      if (!gw?.groupId) continue;
+      if (gw.dateJoined) {
+        push(joining, `${gw.groupId}|${gw.dateJoined}`, {
+          eventId: gw.eventId, groupId: gw.groupId, date: gw.dateJoined, window: gw,
+        });
+      }
+      if (!gw.dateLeft) continue;
+      const ev = eventsById.get(gw.eventId);
+      if (!ev || ev.dateOut !== gw.dateLeft) continue;
+      push(leaving, `${gw.groupId}|${gw.dateLeft}`, {
+        eventId: gw.eventId, groupId: gw.groupId, date: gw.dateLeft, window: gw,
+      });
+    }
+    return { leaving, joining };
+  });
+}
+
+function moveDayLinksForEvent(event, ctx) {
+  const events = ctx.linkEvents ?? ctx.events ?? [];
+  const groupWindows = ctx.groupWindows || [];
+  const eventsById = new Map(events.map(e => [e.id, e]));
+  const index = moveDayLinkIndex(events, groupWindows);
+  const outgoing = [];
+  const incoming = [];
+  const seenOut = new Set();
+  const seenIn = new Set();
+  if (event.dateOut) {
+    for (const gw of groupWindows) {
+      if (gw.eventId !== event.id || gw.dateLeft !== event.dateOut || !gw.groupId) continue;
+      const key = `${gw.groupId}|${gw.dateLeft}`;
+      for (const dest of index.joining.get(key) || []) {
+        if (dest.eventId === event.id || !eventsById.has(dest.eventId)) continue;
+        const id = `${event.id}|${dest.eventId}|${gw.groupId}|${gw.dateLeft}`;
+        if (seenOut.has(id)) continue;
+        seenOut.add(id);
+        outgoing.push({
+          fromEventId: event.id, toEventId: dest.eventId, groupId: gw.groupId, date: gw.dateLeft,
+        });
+      }
+    }
+  }
+  for (const gw of groupWindows) {
+    if (gw.eventId !== event.id || !gw.dateJoined || !gw.groupId) continue;
+    const key = `${gw.groupId}|${gw.dateJoined}`;
+    for (const src of index.leaving.get(key) || []) {
+      if (src.eventId === event.id || !eventsById.has(src.eventId)) continue;
+      const id = `${src.eventId}|${event.id}|${gw.groupId}|${gw.dateJoined}`;
+      if (seenIn.has(id)) continue;
+      seenIn.add(id);
+      incoming.push({
+        fromEventId: src.eventId, toEventId: event.id, groupId: gw.groupId, date: gw.dateJoined,
+      });
+    }
+  }
+  return { outgoing, incoming };
+}
+
+/**
+ * #541 R1 + #579 R2: the Locations / Period totals / past-block / Home /
+ * MAP-1 allocation. When a group leaves this event at its close on D and
+ * joins another event on D (or the reverse), pasture on the destination and
+ * hay over need on the source are adjusted by the moved group's carry. The
+ * cached base allocation is never mutated.
+ */
+export function eventAllocationForMetrics(event, ctx = {}) {
+  const linkEvents = ctx.linkEvents ?? ctx.events;
+  const key = metricsPassActive()
+    ? `${baseAllocKey(event, ctx)}|${ref(linkEvents)}`
+    : null;
+  return passMemo('eventAllocationForMetrics', key, () => {
+    const base = baseEventAllocationForMetrics(event, ctx);
+    const { outgoing, incoming } = moveDayLinksForEvent(event, { ...ctx, linkEvents });
+    if (!outgoing.length && !incoming.length) return base;
+
+    const otherAlloc = (id) => {
+      const other = (linkEvents || []).find(e => e.id === id);
+      return other ? baseEventAllocationForMetrics(other, ctx) : null;
+    };
+    const isCloseOf = (ev, date) => !!(ev?.dateOut && ev.dateOut === date);
+
+    const pastureAdj = new Map();
+    const hayOverAdj = new Map();
+    const addAdj = (map, date, amt) => {
+      if (amt > 0) map.set(date, (map.get(date) || 0) + amt);
+    };
+
+    for (const link of outgoing) {
+      const fromDay = base.byDate.get(link.date);
+      const toAlloc = otherAlloc(link.toEventId);
+      const toDay = toAlloc?.byDate.get(link.date);
+      const toEvent = (linkEvents || []).find(e => e.id === link.toEventId);
+      const carry = moveDayCarryKg({
+        fromDay,
+        toDay,
+        fromShare: eventDayDemandShare(event, link.date, link.groupId, ctx, { isClose: true }),
+        toShare: eventDayDemandShare(toEvent, link.date, link.groupId, ctx, { isClose: isCloseOf(toEvent, link.date) }),
+        toEventOpen: !toEvent?.dateOut,
+      });
+      addAdj(hayOverAdj, link.date, carry);
+    }
+    for (const link of incoming) {
+      const toDay = base.byDate.get(link.date);
+      const fromAlloc = otherAlloc(link.fromEventId);
+      const fromDay = fromAlloc?.byDate.get(link.date);
+      const fromEvent = (linkEvents || []).find(e => e.id === link.fromEventId);
+      const carry = moveDayCarryKg({
+        fromDay,
+        toDay,
+        fromShare: eventDayDemandShare(fromEvent, link.date, link.groupId, ctx, { isClose: true }),
+        toShare: eventDayDemandShare(event, link.date, link.groupId, ctx, { isClose: isCloseOf(event, link.date) }),
+        toEventOpen: !event.dateOut,
+      });
+      addAdj(pastureAdj, link.date, carry);
+    }
+
+    let any = false;
+    for (const date of new Set([...pastureAdj.keys(), ...hayOverAdj.keys()])) {
+      if ((pastureAdj.get(date) || 0) > 0 || (hayOverAdj.get(date) || 0) > 0) any = true;
+    }
+    if (!any) return base;
+
+    const byDate = new Map(base.byDate);
+    let pastureDmiKg = base.pastureDmiKg;
+    let hayOverNeedKg = base.hayOverNeedKg;
+    for (const date of new Set([...pastureAdj.keys(), ...hayOverAdj.keys()])) {
+      const day = base.byDate.get(date);
+      if (!day) continue;
+      const pAdj = pastureAdj.get(date) || 0;
+      const hAdj = hayOverAdj.get(date) || 0;
+      if (!(pAdj > 0) && !(hAdj > 0)) continue;
+      const copy = { ...day };
+      if (pAdj > 0) {
+        copy.pasture = Math.max(0, day.pasture - pAdj);
+        if (day.kind !== 'unknown') pastureDmiKg -= pAdj;
+      }
+      if (hAdj > 0) {
+        copy.hayOver = Math.max(0, day.hayOver - hAdj);
+        hayOverNeedKg -= hAdj;
+      }
+      byDate.set(date, copy);
+    }
+    if (pastureDmiKg < 0) pastureDmiKg = 0;
+    if (hayOverNeedKg < 0) hayOverNeedKg = 0;
+    return { ...base, byDate, pastureDmiKg, hayOverNeedKg };
   });
 }
 
@@ -524,6 +760,9 @@ export function computeLocationMetrics(location, ctx) {
     // OI-0264 Mw1: restrict this location's contribution to one paddock window
     // (past-block label). Full paddockWindows still drive acre shares + Al1.
     onlyPaddockWindowId = null,
+    // #579: full event list for move-day links when `events` is narrowed
+    // (past blocks pass events: [event] and linkEvents: the original list).
+    linkEvents = null,
   } = ctx;
 
   const empty = {
@@ -667,9 +906,18 @@ export function computeLocationMetrics(location, ctx) {
       const eventStart = deriveEventStartDate(event.id, { paddockWindows, groupWindows, event }) || event.dateIn;
       if (!eventStart) continue;
       const decorated = { id: event.id, dateIn: eventStart, dateOut: event.dateOut ?? null };
-      if (!eventOpenOn(decorated, date)) continue;
+      const isCloseDate = !!(event.dateOut && date === event.dateOut);
+      // #579 R1.1: the close date is present; the fraction decides how much counts.
+      if (!eventOpenOn(decorated, date) && !isCloseDate) continue;
 
-      const eventOpen = openPaddockWindowsOnDate(paddockWindows, { eventId, date });
+      const closeTime = isCloseDate
+        ? deriveEventCloseTime(event.id, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows })
+        : undefined;
+      // #579 R1.3: Ch1 pool on the close date (windows open that day plus those
+      // closing at or after the close time). Other dates stay date-exclusive.
+      const eventOpen = isCloseDate
+        ? eventWindowsOnDate(paddockWindows, { eventId, date, dateOut: event.dateOut, closeTime })
+        : openPaddockWindowsOnDate(paddockWindows, { eventId, date });
       const openMine = eventOpen.filter(isMine);
       if (!openMine.length) continue;
 
@@ -689,7 +937,11 @@ export function computeLocationMetrics(location, ctx) {
       const npkShare = shareInPool(eventOpen);
       if (!(audShare > 0) && !(npkShare > 0)) continue;
 
-      const gws = (groupWindows || []).filter(gw => gw.eventId === eventId && groupPresentOnDate(gw, date));
+      // #579 R1.4: on the close date, windows leaving that day still count
+      // midnight → the event close instant (same as DMI).
+      const gws = (groupWindows || []).filter(gw => gw.eventId === eventId && (
+        groupPresentOnDate(gw, date) || (isCloseDate && gw.dateLeft === date)
+      ));
       for (const gw of gws) {
         const now = gw.dateLeft || event.dateOut || today;
         const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });
@@ -698,6 +950,7 @@ export function computeLocationMetrics(location, ctx) {
           eventDateOut: event.dateOut,
           eventTimeOut: event.timeOut,
           throughDate: today,
+          ...(isCloseDate ? { closeTime } : {}),
         });
         if (!(frac > 0)) continue;
 
@@ -781,6 +1034,7 @@ export function computeLocationMetrics(location, ctx) {
     const alloc = eventAllocationForMetrics(event, {
       today, paddockWindows, groupWindows, memberships, animals, animalClasses: classMap,
       animalWeightRecords, locationsById, feedEntries, feedChecks, feedCheckItems, batches, feedTypes,
+      events, linkEvents: linkEvents ?? events,
     });
     if (!alloc.dates.length) continue;
     let touched = false;

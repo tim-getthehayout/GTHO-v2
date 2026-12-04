@@ -25,7 +25,7 @@ afterEach(() => { setSyncAdapter(null); vi.restoreAllMocks(); });
 
 it('045–050 are released: ceiling 56; only 057 held; staged manifests kept as proofs', () => {
   expect(RELEASED_SCHEMA_VERSION).toBe(60);
-  expect(HELD_SCHEMA_VERSIONS).toEqual([61]);
+  expect(HELD_SCHEMA_VERSIONS).toEqual([61, 62]);
   expect(Object.keys(STAGED_COLUMNS[45])).toEqual(HISTORICAL_TABLES);
   expect(STAGED_TABLES[45]).toEqual(HISTORICAL_TABLES);
   for (const table of HISTORICAL_TABLES) expect(isTableReleased(table)).toBe(true);

@@ -4,6 +4,7 @@ import { el } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { getAll } from '../../data/store.js';
 import { openTodoSheet } from './todo-sheet.js';
+import { isAssignToAllReleased } from '../../data/schema-release.js';
 
 /**
  * Status → color bar class mapping.
@@ -79,19 +80,25 @@ export function renderTodoCard(todo, compact = false) {
     }
   }
 
-  // Assignee avatars
-  const assignments = getAll('todoAssignments').filter(a => a.todoId === todo.id);
-  if (assignments.length) {
-    const members = getAll('operationMembers');
-    const avatarRow = el('div', { className: 'todo-card-avatars' });
-    for (const assignment of assignments) {
-      const member = members.find(m => m.userId === assignment.userId);
-      const initials = member?.displayName
-        ? member.displayName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
-        : '?';
-      avatarRow.appendChild(el('div', { className: 'todo-avatar' }, [initials]));
+  // Assignee avatars. An All task shows a single All mark, not one avatar per member.
+  if (isAssignToAllReleased() && todo.assignToAll === true) {
+    children.push(el('div', { className: 'todo-card-avatars' }, [
+      el('div', { className: 'todo-avatar todo-avatar-all', 'data-testid': 'todo-card-assignee-all' }, [t('todos.assigneeAll')]),
+    ]));
+  } else {
+    const assignments = getAll('todoAssignments').filter(a => a.todoId === todo.id);
+    if (assignments.length) {
+      const members = getAll('operationMembers');
+      const avatarRow = el('div', { className: 'todo-card-avatars' });
+      for (const assignment of assignments) {
+        const member = members.find(m => m.userId === assignment.userId);
+        const initials = member?.displayName
+          ? member.displayName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
+          : '?';
+        avatarRow.appendChild(el('div', { className: 'todo-avatar' }, [initials]));
+      }
+      children.push(avatarRow);
     }
-    children.push(avatarRow);
   }
 
   const card = el('div', {

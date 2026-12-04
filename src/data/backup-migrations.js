@@ -435,4 +435,14 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 61;
     return b;
   },
+  // 061 → 062 (#600 / OI-0292 slice 2, held): todos.assign_to_all defaults to
+  // false (absent-only; a supplied value is kept).
+  61: (b) => {
+    for (const row of b.tables.todos || []) {
+      if (!Object.hasOwn(row, 'assign_to_all')) row.assign_to_all = false;
+    }
+    b.schema_version = 62;
+    for (const op of b.tables.operations || []) op.schema_version = 62;
+    return b;
+  },
 };

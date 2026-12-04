@@ -3105,6 +3105,7 @@ Migration 040 also adds server-side coordination and billing state. Physical DDL
 | point_lat | numeric | NULL | Optional map pin. Migration 034. A to-do is a location or a point. |
 | point_lng | numeric | NULL | Optional map pin. Migration 034. |
 | created_by | uuid | NULL, FK → operation_members | Who created the task |
+| assign_to_all | boolean | NOT NULL, DEFAULT false | Held migration 062 (#600). Personal filter includes this todo for every accepted member, including people who join later. No todo_assignments rows. Unassigned stays false. |
 | created_at | timestamptz | NOT NULL, DEFAULT now() | |
 | updated_at | timestamptz | NOT NULL, DEFAULT now() | |
 
@@ -3113,6 +3114,7 @@ Migration 040 also adds server-side coordination and billing state. Physical DDL
 - **location_id replaces paddock text.** V1 stored the paddock name as a string — breaks if the paddock is renamed. V2 uses a proper FK.
 - **animal_id kept.** Tasks linked to animals are a core workflow — "give cow #42 her booster shot" shows up in both the todo list and the animal's task tab.
 - **due_date promoted to Supabase column.** V1 had this in JS state but excluded it from the Supabase schema (see v1 shape function comment). V2 includes it for query-based reminders.
+- **assign_to_all is a flag, not a row per member (#600 / OI-0292).** A later accepted member sees existing All tasks on their personal filter with no backfill. Exclusive with individual `todo_assignments` rows. Held until 062 is applied and released.
 
 ```sql
 CREATE TABLE todos (
@@ -3128,6 +3130,7 @@ CREATE TABLE todos (
   point_lat       numeric,
   point_lng       numeric,
   created_by      uuid REFERENCES operation_members(id),
+  assign_to_all   boolean NOT NULL DEFAULT false,
   created_at      timestamptz NOT NULL DEFAULT now(),
   updated_at      timestamptz NOT NULL DEFAULT now()
 );

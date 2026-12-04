@@ -896,6 +896,7 @@ export const ENTITY_FIELDS = {
     ["animalId","animal_id","uuid",false],
     ["dueDate","due_date","date",false],
     ["createdBy","created_by","uuid",false],
+    ["assignToAll","assign_to_all","boolean",false],
     ["createdAt","created_at","timestamptz",false],
     ["updatedAt","updated_at","timestamptz",false],
   ] },

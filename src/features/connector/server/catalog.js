@@ -13,11 +13,15 @@ import {
   READ_ONLY_TABLES, ARCHIVE_COLUMNS, HIDDEN_COLUMNS, SERVER_SET_COLUMNS, OWNER_ONLY_COLUMNS,
 } from '../table-rules.js';
 import { STAGED_COLUMNS, STAGED_TABLES } from '../../../data/schema-release.js';
+import { unitLabel } from '../../../utils/units-core.js';
+
+/** Stored weight unit, from the shared unit helper (OI-0278 lock: no unit literals here). */
+const KG = unitLabel('weight', 'metric');
 
 /** Plain unit from a column-name suffix (GTHO stores metric). Longest suffix first. */
 const UNIT_SUFFIXES = [
-  ['_kg_per_day', 'kg per day'], ['_kg_per_l', 'kg per litre'], ['_per_kg', 'currency per kg'],
-  ['_kg_dm', 'kg dry matter'], ['_kg', 'kg'], ['_cm', 'cm'], ['_mm', 'mm'], ['_pct', 'percent'],
+  ['_kg_per_day', `${KG} per day`], ['_kg_per_l', `${KG} per litre`], ['_per_kg', `currency per ${KG}`],
+  ['_kg_dm', `${KG} dry matter`], ['_kg', KG], ['_cm', 'cm'], ['_mm', 'mm'], ['_pct', 'percent'],
   ['_days', 'days'], ['_hours', 'hours'], ['_ha', 'hectares'], ['_m2', 'square metres'],
   ['_l', 'litres'], ['_au', 'animal units'],
 ];

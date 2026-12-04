@@ -662,7 +662,6 @@ function renderGroups(ctx) {
   const animals = getAll('animals');
   const animalClasses = getAll('animalClasses');
   const animalWeightRecords = getAll('animalWeightRecords');
-  const calvingRecords = getAll('animalCalvingRecords');
   const gws = getAll('eventGroupWindows').filter(gw => gw.eventId === ctx.eventId && !gw.dateLeft);
 
   const card = el('div', { className: 'card', style: { marginBottom: 'var(--space-5)' } }, [

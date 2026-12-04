@@ -82,7 +82,6 @@ function ensureDryOffSheet() {
 export function openDryOffSheet(animal, dateStr = getLocalTodayStr()) {
   const panel = ensureDryOffSheet();
   clear(panel);
-  const ctx = lactationCtx();
   const latest = latestCalvingRecord(animal.id, dateStr);
   const statusEl = el('div', { className: 'auth-error', 'data-testid': 'dry-off-status' });
 

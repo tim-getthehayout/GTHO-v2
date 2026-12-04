@@ -74,6 +74,7 @@ Abbreviations: **ARCH** = `V2_APP_ARCHITECTURE.md`, **INFRA** = `V2_INFRASTRUCTU
 | `auth/` | INFRA §5.2; ARCH §5.2 (sign-out wipe) | `SESSION_BRIEF_2026-11-07_custom-domain-login-diagnosis.md` |
 | `feedback/` | INFRA §4; UX §21 | — |
 | `assistant/` (client, server, entities, entry review) | INFRA §8; ARCH §4.2 (durable writes) | `SESSION_BRIEF_2026-11-08_oi-0195-voice-ai-foundation.md`, `SESSION_BRIEF_2026-11-10_oi-0211-voice-start.md`, `LOCATIONS_FOLLOWUP_PASS_2026-11-23.md` (OI-0270 `OFFLINE_TEXT` copy **READY**), `HOME_DMI_AND_UNITS_2026-11-23.md` (OI-0278 S4 read payload `unitSystem` + formatted values) |
+| `connector/` (#437 PR B: `server/` gtho-mcp read tools, GO-A′ provisioning, Connected assistants / Disconnect; `approve-page.js`, `connected-assistants.js`, `share-toggle.js`, `table-catalog.js`, `entity-fields.js`, `table-rules.js`; `public/oauth/consent/`) | INFRA §8; SCHEMA (connector tables, `farm_settings`) | `BOT_CONNECTOR_PR_B_2026-12-04.md` (§4 read tools, §5 approve / Disconnect, §6 Q-T3 / 061), `BOT_CONNECTOR_060_2026-12-03.md` (§3.4 provisioning, §8.3 Disconnect, §10 tool contract), `FARM_CONNECTOR_2026-11-23.md` (§4.6 setup path) |
 | `dev-mode/` | INFRA §3.6 (dev log viewer) | `SESSION_BRIEF_2026-05-01_oi0138-dev-mode-event-audit.md` |
 
 ## App shell, UI and platform

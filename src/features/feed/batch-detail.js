@@ -14,9 +14,11 @@ import {
   positiveBalances,
   movesFor,
   locationName,
-  placeInitialBalance,
+  commitInitialPlacement,
+  batchPlaceExecutionKey,
   deleteBatchWithLocations,
 } from './batch-balances.js';
+import { logger } from '../../utils/logger.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import {
   ADJUST_REASONS,
@@ -218,6 +220,8 @@ export function openBatchDetails(batchId, operationId) {
   const balanceRows = balancesFor(batch.id);
   const balanceList = el('div', { 'data-testid': `feed-batch-balances-${batch.id}` });
   const locationSelection = { locationId: null };
+  // #604: one key per Details open so a repeat Set location replays the receipt.
+  const placeKey = batchPlaceExecutionKey(operationId);
   if (!balanceRows.length) {
     balanceList.appendChild(el('p', { className: 'form-hint' }, [t('feed.noLocation')]));
     const mount = el('div', { 'data-testid': 'batch-detail-set-location' });
@@ -268,21 +272,34 @@ export function openBatchDetails(batchId, operationId) {
   const activity = renderBatchActivity(batch, operationId, panel, true);
   panel.appendChild(activity || el('p', { className: 'form-hint' }, ['—']));
 
+  const setLocationStatus = el('div', { className: 'auth-error', 'data-testid': 'batch-detail-set-location-status' });
   const setLocationButton = balanceRows.length ? null : el('button', {
     className: 'btn btn-green btn-sm',
     'data-testid': 'batch-detail-set-location-save',
     onClick: () => {
-      if (!locationSelection.locationId) return;
-      placeInitialBalance({
-        operationId,
-        batchId: batch.id,
-        locationId: locationSelection.locationId,
-        quantity: Number(batch.remaining),
-        movedAt: getLocalTodayStr(),
-      });
+      clear(setLocationStatus);
+      if (!locationSelection.locationId) {
+        setLocationStatus.appendChild(el('span', {}, [t('feed.locationRequired')]));
+        return;
+      }
+      try {
+        commitInitialPlacement({
+          operationId,
+          batchId: batch.id,
+          locationId: locationSelection.locationId,
+          quantity: Number(batch.remaining),
+          movedAt: getLocalTodayStr(),
+        }, placeKey);
+      } catch (error) {
+        const key = error?.code === 'location' ? 'feed.locationRequired' : 'error.generic';
+        if (key === 'error.generic') logger.warn('feed', 'Batch first placement not saved', { error: error?.message });
+        setLocationStatus.appendChild(el('span', {}, [t(key)]));
+        return;
+      }
     },
   }, [t('feed.setLocation')]);
 
+  if (!balanceRows.length) panel.appendChild(setLocationStatus);
   panel.appendChild(el('div', { className: 'btn-row sheet-actions-sticky' }, [
     setLocationButton,
     el('button', {

@@ -107,7 +107,7 @@ function mount() {
 const sheet = () => document.getElementById('batch-move-sheet-panel');
 const q = (testId) => sheet().querySelector(`[data-testid="${testId}"]`);
 const status = () => q('batch-move-status').textContent;
-const cardMove = (batchId) => document.querySelector(`[data-testid="feed-batch-${batchId}"] [data-testid="feed-batch-move-${batchId}"]`);
+const cardMove = (batchId) => document.querySelector(`[data-testid="feed-batch-${batchId}"] [data-testid="feed-batch-card-move-${batchId}"]`);
 const pickTo = (locId) => q('batch-move-to').querySelector(`[data-testid="batch-location-item-${locId}"]`).click();
 const pickRest = (locId) => q('batch-move-rest').querySelector(`[data-testid="batch-location-item-${locId}"]`).click();
 const setQty = (value) => { q('batch-move-quantity').value = String(value); };
@@ -141,7 +141,7 @@ describe('feed batch Move all / Move part (#594 / OI-0290, slice 1a)', () => {
     // Move sits before Adjust.
     const actions = [...document.querySelectorAll(`[data-testid="feed-batch-${BATCH}"] .batch-card-actions button`)];
     const order = actions.map(btn => btn.getAttribute('data-testid'));
-    expect(order.indexOf(`feed-batch-move-${BATCH}`)).toBeLessThan(order.indexOf(`feed-batch-adjust-${BATCH}`));
+    expect(order.indexOf(`feed-batch-card-move-${BATCH}`)).toBeLessThan(order.indexOf(`feed-batch-adjust-${BATCH}`));
     // Archived batch is hidden by default; once shown it has Restore but no Move.
     container.querySelector('[data-testid="feed-show-archived"]').click();
     expect(document.querySelector(`[data-testid="feed-batch-${BATCH_OLD}"]`)).not.toBeNull();

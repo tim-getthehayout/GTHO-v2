@@ -59,6 +59,8 @@ function createBatch(name, quantity) {
 
 describe('feed batch locations', () => {
   beforeEach(() => {
+    // #604: first placement is a durable write, which reloads from localStorage.
+    localStorage.clear();
     setLocale('en', en);
     _reset();
     document.body.replaceChildren();

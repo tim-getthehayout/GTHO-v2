@@ -8,15 +8,28 @@ const validWeight = value => finite(value) && value > 0;
 const validDm = value => finite(value) && value >= 0 && value <= 100;
 const mapOf = rows => Array.isArray(rows) ? Object.fromEntries(rows.map(row => [row.id, row])) : rows || {};
 
+/** #615 F1: a row is stamped when it has `kind` or `feedTypeId`, or a batch
+ * plus both weight and DM snapshots. Legacy check items can never carry
+ * `feedTypeId` (batch XOR feed type), so the batch+snapshots path is how
+ * they freeze. Snapshot presence is `!= null` (0 is present). */
+export function isStampedFeedRow(row) {
+  if (!row) return false;
+  if (row.kind || row.feedTypeId) return true;
+  return !!(row.batchId) && row.weightPerUnitKgSnapshot != null && row.dmPctSnapshot != null;
+}
+
 export function feedSnapshot(row, batches) {
   const batch = mapOf(batches)[row.batchId];
-  const modern = !!(row.kind || row.feedTypeId);
+  // Identity still follows kind / feedTypeId (legacy batch rows read type from the lot).
+  // Conversion follows the stamped-row rule so batch+snapshot rows do not move with the lot.
+  const modernIdentity = !!(row.kind || row.feedTypeId);
+  const stamped = isStampedFeedRow(row);
   return {
-    feedTypeId: modern ? row.feedTypeId : batch?.feedTypeId,
+    feedTypeId: modernIdentity ? row.feedTypeId : batch?.feedTypeId,
     // Fold on read: legacy spellings (e.g. `Bale`) count as their canonical unit; history is not rewritten.
-    unit: foldFeedUnit(modern ? row.unitSnapshot : batch?.unit),
-    weight: modern ? row.weightPerUnitKgSnapshot : batch?.weightPerUnitKg,
-    dmPct: modern ? row.dmPctSnapshot : batch?.dmPct,
+    unit: foldFeedUnit(stamped ? row.unitSnapshot : batch?.unit),
+    weight: stamped ? row.weightPerUnitKgSnapshot : batch?.weightPerUnitKg,
+    dmPct: stamped ? row.dmPctSnapshot : batch?.dmPct,
   };
 }
 function mass(quantity, snap) {

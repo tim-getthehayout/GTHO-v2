@@ -435,15 +435,9 @@ export function residualFeedNpkForLocation(locationId, {
       const qty = Number(item.remainingQuantity);
       if (!(Number.isFinite(qty)) || qty <= 0) continue;
       const batch = item.batchId ? batchMap[item.batchId] : null;
-      const snap = item.feedTypeId
-        ? {
-          feedTypeId: item.feedTypeId,
-          weight: item.weightPerUnitKgSnapshot,
-          dmPct: item.dmPctSnapshot,
-        }
-        : feedSnapshot(item, batchMap);
-      const weight = Number(snap.weight ?? item.weightPerUnitKgSnapshot ?? batch?.weightPerUnitKg);
-      const dmPct = Number(snap.dmPct ?? item.dmPctSnapshot ?? batch?.dmPct);
+      const snap = feedSnapshot(item, batchMap);
+      const weight = Number(snap.weight);
+      const dmPct = Number(snap.dmPct);
       if (!(Number.isFinite(weight) && weight > 0) || !(Number.isFinite(dmPct) && dmPct > 0)) {
         skippedNoWeightDm += 1; // OI-0276: adds 0
         continue;

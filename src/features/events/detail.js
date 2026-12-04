@@ -1,4 +1,4 @@
-import { feedSnapshot } from '../../calcs/feed-pools.js';
+import { feedSnapshot, isStampedFeedRow } from '../../calcs/feed-pools.js';
 /** @file Event Detail Sheet — SP-2. Sheet overlay for one event's full data + actions. */
 
 import { el, clear } from '../../ui/dom.js';
@@ -753,6 +753,14 @@ export function computeFeedEntryDm(quantity, batch, unitSys) {
   return { text: t('event.feedEntryDm', { n, unit: massUnit }), missing: false };
 }
 
+/** #615 F1: stamped rows (kind, feed type, or batch + both snapshots) use the
+ * row conversion; unstamped legacy rows still read the live lot. */
+export function feedEntryDmConversion(row, snap, batch) {
+  return isStampedFeedRow(row)
+    ? { weightPerUnitKg: snap.weight, dmPct: snap.dmPct }
+    : batch;
+}
+
 function renderFeedEntries(ctx) {
   const el2 = ctx.sections.feedEntries;
   clear(el2);
@@ -812,7 +820,7 @@ function renderFeedEntries(ctx) {
       // OI-0108: formula produces dry matter DELIVERED (DM), not DMI (per-head intake).
       // The guard below shows em-dash when batch is missing weight/DM — otherwise a
       // legitimate `quantity === 0` row is indistinguishable from a missing-data row.
-      const dm = computeFeedEntryDm(fe.quantity, fe.kind ? { weightPerUnitKg: snap.weight, dmPct: snap.dmPct } : batch, unitSys);
+      const dm = computeFeedEntryDm(fe.quantity, feedEntryDmConversion(fe, snap, batch), unitSys);
       const dmDivAttrs = { 'data-testid': `detail-feed-entry-dm-${fe.id}` };
       if (dm.missing) dmDivAttrs.title = t('event.feedEntryDmMissing');
 

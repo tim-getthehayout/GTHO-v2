@@ -27,6 +27,7 @@
  */
 import { registerCalc } from '../utils/calc-registry.js';
 import { foldFeedUnit } from '../utils/feed-units.js';
+import { isStampedFeedRow } from './feed-pools.js';
 import { addDays } from '../utils/date-utils.js';
 import { FALLBACK_COST_PER_BALE } from './feed-run-rate.js';
 import { eachDateInclusive, plannedStoredDmKg } from './stored-feed-plan.js';
@@ -130,13 +131,13 @@ export function fedRowKind(row) {
   return null;
 }
 
-/** Conversion snapshot: modern rows carry their own; legacy rows read the batch. */
+/** Conversion snapshot: stamped rows carry their own; unstamped legacy rows read the batch. */
 function rowSnapshot(row, batch) {
-  const modern = !!(row.kind || row.feedTypeId);
+  const stamped = isStampedFeedRow(row);
   return {
-    unit: modern ? row.unitSnapshot : batch?.unit,
-    weightKg: modern ? row.weightPerUnitKgSnapshot : batch?.weightPerUnitKg,
-    dmPct: modern ? row.dmPctSnapshot : batch?.dmPct,
+    unit: stamped ? row.unitSnapshot : batch?.unit,
+    weightKg: stamped ? row.weightPerUnitKgSnapshot : batch?.weightPerUnitKg,
+    dmPct: stamped ? row.dmPctSnapshot : batch?.dmPct,
   };
 }
 

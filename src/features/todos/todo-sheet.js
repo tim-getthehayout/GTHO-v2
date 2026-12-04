@@ -7,6 +7,7 @@ import { openLocationMapPicker, pinHasCoords } from '../map/picker.js';
 import * as store from '../../data/store.js';
 import * as todoEntity from '../../entities/todo.js';
 import * as todoAssignmentEntity from '../../entities/todo-assignment.js';
+import { isAssignToAllReleased } from '../../data/schema-release.js';
 
 const sheet = new Sheet('todo-sheet-wrap');
 
@@ -81,6 +82,8 @@ function renderSheetContent(prefill) {
 
   // Track selected assignees
   const selectedAssignees = new Set(existingAssignments);
+  const assignToAllReleased = isAssignToAllReleased();
+  let assignToAll = assignToAllReleased && todo.assignToAll === true;
 
   // Title
   contentEl.appendChild(el('h2', { style: { fontSize: '18px', fontWeight: '600', marginBottom: 'var(--space-5)' } }, [
@@ -98,28 +101,56 @@ function renderSheetContent(prefill) {
   });
   contentEl.appendChild(titleInput);
 
-  // Assignees (multi-select chips)
+  // Assignees (multi-select chips). All is exclusive with member chips and
+  // is hidden until 062 is released.
   const members = store.getAll('operationMembers');
-  if (members.length > 0) {
+  if (members.length > 0 || assignToAllReleased) {
     contentEl.appendChild(el('label', { className: 'form-label' }, [t('todos.fieldAssignees')]));
     const chipsContainer = el('div', { className: 'todo-assignee-chips', 'data-testid': 'todo-assignees' });
+    const memberChips = new Map();
+    let allChip = null;
+
+    function refreshAssigneeChips() {
+      if (allChip) allChip.classList.toggle('active', assignToAll);
+      for (const [userId, chip] of memberChips) {
+        chip.classList.toggle('active', !assignToAll && selectedAssignees.has(userId));
+      }
+    }
+
+    if (assignToAllReleased) {
+      allChip = el('button', {
+        type: 'button',
+        className: `fp${assignToAll ? ' active' : ''}`,
+        'data-testid': 'todo-assignee-all',
+        onClick: () => {
+          assignToAll = !assignToAll;
+          if (assignToAll) selectedAssignees.clear();
+          refreshAssigneeChips();
+        },
+      }, [t('todos.assigneeAll')]);
+      chipsContainer.appendChild(allChip);
+    }
 
     for (const member of members) {
       const name = member.displayName || member.email || member.userId;
-      const isSelected = selectedAssignees.has(member.userId);
       const chip = el('button', {
-        className: `fp${isSelected ? ' active' : ''}`,
+        type: 'button',
+        className: `fp${!assignToAll && selectedAssignees.has(member.userId) ? ' active' : ''}`,
         'data-testid': `todo-assignee-${member.userId}`,
         onClick: () => {
-          if (selectedAssignees.has(member.userId)) {
+          if (assignToAll) {
+            assignToAll = false;
+            selectedAssignees.clear();
+            selectedAssignees.add(member.userId);
+          } else if (selectedAssignees.has(member.userId)) {
             selectedAssignees.delete(member.userId);
-            chip.classList.remove('active');
           } else {
             selectedAssignees.add(member.userId);
-            chip.classList.add('active');
           }
+          refreshAssigneeChips();
         },
       }, [name]);
+      memberChips.set(member.userId, chip);
       chipsContainer.appendChild(chip);
     }
     contentEl.appendChild(chipsContainer);
@@ -229,7 +260,7 @@ function renderSheetContent(prefill) {
     el('button', {
       className: 'btn btn-green',
       'data-testid': 'todo-save-btn',
-      onClick: () => saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDateInput, noteInput, errorEl, selectedAssignees, draftPin, { operationId, recordId, executionKey }),
+      onClick: () => saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDateInput, noteInput, errorEl, selectedAssignees, draftPin, { operationId, recordId, executionKey, assignToAllReleased, getAssignToAll: () => assignToAll }),
     }, [t('action.save')]),
   ]);
   contentEl.appendChild(actions);
@@ -249,6 +280,13 @@ function renderSheetContent(prefill) {
 // Save / Delete
 // ---------------------------------------------------------------------------
 
+function clearAssignments(todoId) {
+  const oldAssignments = store.getAll('todoAssignments').filter(a => a.todoId === todoId);
+  for (const old of oldAssignments) {
+    store.remove('todoAssignments', old.id, 'todo_assignments');
+  }
+}
+
 function syncAssignments(operationId, todoId, selectedAssignees) {
   const oldAssignments = store.getAll('todoAssignments').filter(a => a.todoId === todoId);
   for (const old of oldAssignments) {
@@ -265,7 +303,7 @@ function syncAssignments(operationId, todoId, selectedAssignees) {
   }
 }
 
-function saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDateInput, noteInput, errorEl, selectedAssignees, draftPin, { operationId, recordId, executionKey } = {}) {
+function saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDateInput, noteInput, errorEl, selectedAssignees, draftPin, { operationId, recordId, executionKey, assignToAllReleased = false, getAssignToAll } = {}) {
   const title = titleInput.value.trim();
   if (!title) {
     clear(errorEl);
@@ -281,6 +319,7 @@ function saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDat
 
   const pointLat = pinHasCoords(draftPin) ? draftPin.lat : null;
   const pointLng = pinHasCoords(draftPin) ? draftPin.lng : null;
+  const assignToAll = assignToAllReleased && getAssignToAll?.() === true;
   const fields = {
     title,
     status: statusSelect.value,
@@ -290,18 +329,21 @@ function saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDat
     animalId: animalSelect.value || null,
     dueDate: dueDateInput.value || null,
     note: noteInput.value || null,
+    ...(assignToAllReleased ? { assignToAll } : {}),
   };
 
   try {
     store.runDurableWrite(executionKey, () => {
       if (editingTodo) {
         store.update('todos', editingTodo.id, fields, todoEntity.validate, todoEntity.toSupabaseShape, 'todos');
-        syncAssignments(operationId, editingTodo.id, selectedAssignees);
+        if (assignToAll) clearAssignments(editingTodo.id);
+        else syncAssignments(operationId, editingTodo.id, selectedAssignees);
         return editingTodo.id;
       }
       const newTodo = todoEntity.create({ id: recordId, operationId, ...fields });
       store.add('todos', newTodo, todoEntity.validate, todoEntity.toSupabaseShape, 'todos');
-      syncAssignments(operationId, newTodo.id, selectedAssignees);
+      if (assignToAll) clearAssignments(newTodo.id);
+      else syncAssignments(operationId, newTodo.id, selectedAssignees);
       return newTodo.id;
     });
   } catch {

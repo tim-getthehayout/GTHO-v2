@@ -1,4 +1,4 @@
-import { feedSnapshot } from '../../calcs/feed-pools.js';
+import { feedSnapshot, isStampedFeedRow } from '../../calcs/feed-pools.js';
 /** @file Reports screen — CP-48 through CP-51, CP-54. Report tabs + reference console. */
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
@@ -125,6 +125,33 @@ function emptyState(msgKey) {
 // CP-48: Feed & DMI tab
 // ---------------------------------------------------------------------------
 
+/** #615 F1: report DM totals use the shared stamped-row rule instead of `fe.kind` alone. */
+export function reportFeedEntryTotals(feedEntries, batches) {
+  let totalDmKg = 0;
+  let unknownPoolDm = false;
+  const costEntries = [];
+  const batchMap = new Map((batches || []).map(b => [b.id, b]));
+  for (const fe of feedEntries || []) {
+    const batch = batchMap.get(fe.batchId);
+    if (isStampedFeedRow(fe)) {
+      const snap = feedSnapshot(fe, batches);
+      if (snap.weight != null && snap.dmPct != null) {
+        totalDmKg += (fe.kind === 'pool_removal' ? -1 : 1) * fe.quantity * snap.weight * snap.dmPct / 100;
+      } else {
+        unknownPoolDm = true;
+      }
+      if (fe.kind === 'inventory_feeding' || (!fe.kind && batch)) {
+        costEntries.push({ qtyUnits: fe.quantity, costPerUnit: batch?.costPerUnit ?? 0 });
+      }
+    } else if (batch) {
+      const dmPct = batch.dmPct ?? 0;
+      totalDmKg += fe.quantity * (batch.weightPerUnitKg ?? 1) * dmPct / 100;
+      costEntries.push({ qtyUnits: fe.quantity, costPerUnit: batch.costPerUnit ?? 0 });
+    }
+  }
+  return { totalDmKg, unknownPoolDm, costEntries };
+}
+
 function renderFeedDmiTab() {
   const wrap = el('div', { 'data-testid': 'reports-feed-dmi' });
 
@@ -149,25 +176,8 @@ function renderFeedDmiTab() {
   }
 
   // Totals
-  let totalDmKg = 0;
-  let unknownPoolDm = false;
   let totalCost = 0;
-  const batchMap = new Map(batches.map(b => [b.id, b]));
-
-  const costEntries = [];
-  for (const fe of feedEntries) {
-    const batch = batchMap.get(fe.batchId);
-    if (fe.kind) {
-      const snap = feedSnapshot(fe, batches);
-      if (snap.weight != null && snap.dmPct != null) totalDmKg += (fe.kind === 'pool_removal' ? -1 : 1) * fe.quantity * snap.weight * snap.dmPct / 100;
-      else unknownPoolDm = true;
-      if (fe.kind === 'inventory_feeding') costEntries.push({ qtyUnits: fe.quantity, costPerUnit: batch?.costPerUnit ?? 0 });
-    } else if (batch) {
-      const dmPct = batch.dmPct ?? 0;
-      totalDmKg += fe.quantity * (batch.weightPerUnitKg ?? 1) * dmPct / 100;
-      costEntries.push({ qtyUnits: fe.quantity, costPerUnit: batch.costPerUnit ?? 0 });
-    }
-  }
+  const { totalDmKg, unknownPoolDm, costEntries } = reportFeedEntryTotals(feedEntries, batches);
 
   if (cst1) {
     totalCost = cst1.fn({ entries: costEntries });

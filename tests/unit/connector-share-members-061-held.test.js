@@ -1,6 +1,6 @@
 /**
  * @file #437 PR B §6 Q-T3 — migration 061 (farm_settings.connector_share_member_names) is held.
- * Brief BOT_CONNECTOR_PR_B_2026-12-04.md §6 and §9 test 10. RELEASED stays 60, HELD [61],
+ * Brief BOT_CONNECTOR_PR_B_2026-12-04.md §6 and §9 test 10. RELEASED stays 60, HELD [61, 62],
  * STAGED_COLUMNS[61] names the column, BACKUP_MIGRATIONS[60] adds it as false when absent, the
  * entity neither sends nor reads it below 61, and the switch is hidden until release.
  * The SQL is covered by tests/sql/run-connector-share-members-061.mjs (PGlite).
@@ -30,16 +30,17 @@ beforeAll(() => setLocale('en', enLocale));
 describe('061 held markers', () => {
   it('RELEASED stays 60; 61 is held; the staged proof names the one column', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(60);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([61]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([61, 62]);
     expect(CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION).toBe(61);
     expect(STAGED_COLUMNS[61]).toEqual({ farm_settings: ['connector_share_member_names'] });
     expect(STAGED_COLUMNS[60]).toEqual({});
     expect(Object.values(STAGED_TABLES).flat()).not.toContain('farm_settings');
   });
 
-  it('061 is the newest migration file; 060 is unchanged from its applied SHA-256', () => {
+  it('061 is present and unchanged from its SHA-256; 062 is the newest file', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
-    expect(files.at(-1)).toBe('061_connector_share_member_names.sql');
+    expect(files).toContain('061_connector_share_member_names.sql');
+    expect(files.at(-1)).toBe('062_todo_assign_to_all.sql');
     expect(files.filter((f) => f.startsWith('058_'))).toEqual([]);
     const sql = repo('supabase/migrations/061_connector_share_member_names.sql');
     expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS connector_share_member_names boolean NOT NULL DEFAULT false/);

@@ -146,7 +146,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 describe('#377 slice 2b release gate', () => {
   it('runs at the released ceiling 56 and registers FED-12 / FED-13 / FED-14', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(60);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([61]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([61, 62]);
     for (const name of ['FED-12', 'FED-13', 'FED-14']) expect(getCalcByName(name)?.category).toBe('feed');
   });
 });

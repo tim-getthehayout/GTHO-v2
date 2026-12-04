@@ -20,6 +20,7 @@ import { logger } from '../utils/logger.js';
 import { passMemo, ref, metricsPassActive } from './metrics-memo.js';
 import { ANIMAL_CLASSES_BY_SPECIES } from '../features/onboarding/seed-data.js';
 import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
+import { lactationStatusOn } from './lactation.js';
 
 function isMembershipLive(m, groupId, now) {
   if (m.groupId !== groupId) return false;
@@ -381,6 +382,24 @@ export function classDmiPct(cls) {
   return { pct: DEFAULT_DMI_PCT, source: 'no-rate' };
 }
 
+/**
+ * OI-0293 / #612: DMI % for one class given lactation status.
+ * Lactating and class dmiPctLactating > 0 → that rate (`source` 'lactating').
+ * Lactating with a blank or zero lactating % → the dry rate (classDmiPct);
+ * `noLactRate` is true so the fallback can be counted. The seed lactating %
+ * is never a fallback (blank means the same as dry).
+ */
+export function classDmiPctFor(cls, lactating) {
+  if (lactating) {
+    const own = Number(cls?.dmiPctLactating);
+    if (cls?.dmiPctLactating != null && Number.isFinite(own) && own > 0) {
+      return { pct: own, source: 'lactating' };
+    }
+    return { ...classDmiPct(cls), noLactRate: true };
+  }
+  return classDmiPct(cls);
+}
+
 function prevDay(day) {
   const d = new Date(`${day}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() - 1);
@@ -403,17 +422,19 @@ function mixDay(gw, dt) {
  * OI-0279: members of the window's group live on `dt` (open or closed window;
  * membership dates decide), each with heads, weight (latest record on or
  * before the day, a composite's record is the lot total; else class default ×
- * heads; else null) and class. Empty when no member is live that day.
+ * heads; else null), class, and `lactating` (OI-0293; individuals only, bulk
+ * lots stay dry until Part 2). Empty when no member is live that day.
  */
 export function groupDayMembers(gw, dt, ctx = {}) {
-  const { memberships, animals, animalClasses, animalWeightRecords } = ctx;
+  const { memberships, animals, animalClasses, animalWeightRecords, calvingRecords } = ctx;
   if (!memberships || !animals || !gw) return [];
   return passMemo('groupDayMembers', metricsPassActive()
-    ? `${ref(gw)}|${dt}|${ref(memberships)}|${ref(animals)}|${classesKey(animalClasses)}|${ref(animalWeightRecords)}`
+    ? `${ref(gw)}|${dt}|${ref(memberships)}|${ref(animals)}|${classesKey(animalClasses)}|${ref(animalWeightRecords)}|${ref(calvingRecords)}`
     : null, () => computeGroupDayMembers(gw, dt, ctx));
 }
 
-function computeGroupDayMembers(gw, dt, { memberships, animals, animalClasses, animalWeightRecords } = {}) {
+function computeGroupDayMembers(gw, dt, ctx = {}) {
+  const { memberships, animals, animalClasses, animalWeightRecords } = ctx;
   if (!memberships || !animals || !gw) return [];
   const day = mixDay(gw, dt);
   const byId = new Map(animals.map(a => [a.id, a]));
@@ -429,7 +450,10 @@ function computeGroupDayMembers(gw, dt, { memberships, animals, animalClasses, a
     let weightKg = null;
     if (rec && typeof rec.weightKg === 'number' && rec.weightKg > 0) weightKg = rec.weightKg;
     else if (cls && typeof cls.defaultWeightKg === 'number' && cls.defaultWeightKg > 0) weightKg = cls.defaultWeightKg * heads;
-    out.push({ animalId: m.animalId, heads, weightKg, cls });
+    const lactating = animal
+      ? lactationStatusOn(animal, day, { calvingRecords: ctx.calvingRecords, animals, animalClasses }).lactating
+      : false;
+    out.push({ animalId: m.animalId, heads, weightKg, cls, lactating });
   }
   return out;
 }
@@ -456,16 +480,18 @@ function weightedMix(members, valueOf) {
  * weight, see groupDayMembers; class rate via classDmiPct). No live member
  * → W0: 2.5%. Demand kg = head × avg weight × effective % / 100, where head
  * and avg follow the live/snapshot rule (pass `head` / `avgWeightKg` to reuse
- * values the caller already has). Lactating % stays unused (L0).
+ * values the caller already has). Lactating members use classDmiPctFor
+ * (OI-0293); a blank lactating % falls back to the dry % and is counted
+ * in `noLactRateHeads`.
  * Returns { kg, dmiPct, basis, fallbacks, head, avgWeightKg } with basis
  * 'members' | 'members+default' | 'window-default' and fallbacks
- * { noClassHeads, noRateHeads, seedHeads, byHeadsHeads } counted over the
- * members in the mix (byHeadsHeads: no member had a weight, so heads weighted
- * the mix — still 'members+default').
+ * { noClassHeads, noRateHeads, seedHeads, byHeadsHeads, noLactRateHeads }
+ * counted over the members in the mix (byHeadsHeads: no member had a weight,
+ * so heads weighted the mix — still 'members+default').
  */
 export function groupDayDmi(gw, dt, ctx = {}) {
   return passMemo('groupDayDmi', gw && metricsPassActive()
-    ? `${ref(gw)}|${dt}|${ref(ctx.memberships)}|${ref(ctx.animals)}|${classesKey(ctx.animalClasses)}|${ref(ctx.animalWeightRecords)}|${ctx.head}|${ctx.avgWeightKg}`
+    ? `${ref(gw)}|${dt}|${ref(ctx.memberships)}|${ref(ctx.animals)}|${classesKey(ctx.animalClasses)}|${ref(ctx.animalWeightRecords)}|${ref(ctx.calvingRecords)}|${ctx.head}|${ctx.avgWeightKg}`
     : null, () => computeGroupDayDmi(gw, dt, ctx));
 }
 
@@ -478,8 +504,8 @@ function computeGroupDayDmi(gw, dt, ctx = {}) {
       ? getLiveWindowAvgWeight(gw, { memberships, animals, animalClasses: classValuesOf(ctx.animalClasses), animalWeightRecords, now: dt })
       : (gw.avgWeightKg ?? 0));
   const members = groupDayMembers(gw, dt, ctx);
-  const fallbacks = { noClassHeads: 0, noRateHeads: 0, seedHeads: 0, byHeadsHeads: 0 };
-  const pctOf = new Map(members.map(m => [m, classDmiPct(m.cls)]));
+  const fallbacks = { noClassHeads: 0, noRateHeads: 0, seedHeads: 0, byHeadsHeads: 0, noLactRateHeads: 0 };
+  const pctOf = new Map(members.map(m => [m, classDmiPctFor(m.cls, m.lactating)]));
   const mix = weightedMix(members, m => pctOf.get(m).pct);
   let dmiPct = DEFAULT_DMI_PCT;
   let basis = 'window-default';
@@ -490,9 +516,10 @@ function computeGroupDayDmi(gw, dt, ctx = {}) {
       if (src === 'no-class') fallbacks.noClassHeads += m.heads;
       else if (src === 'no-rate') fallbacks.noRateHeads += m.heads;
       else if (src === 'seed') fallbacks.seedHeads += m.heads;
+      if (pctOf.get(m).noLactRate) fallbacks.noLactRateHeads += m.heads;
       if (mix.byHeads) fallbacks.byHeadsHeads += m.heads;
     }
-    basis = fallbacks.noClassHeads || fallbacks.noRateHeads || fallbacks.seedHeads || fallbacks.byHeadsHeads
+    basis = fallbacks.noClassHeads || fallbacks.noRateHeads || fallbacks.seedHeads || fallbacks.byHeadsHeads || fallbacks.noLactRateHeads
       ? 'members+default' : 'members';
   }
   return { kg: (head || 0) * (avgWeightKg || 0) * (dmiPct / 100), dmiPct, basis, fallbacks, head, avgWeightKg };
@@ -536,25 +563,27 @@ export function dmiBasisNote(results) {
   const byKey = new Map();
   list.forEach((r, i) => {
     const key = r.groupWindow?.id ?? `#${i}`;
-    const cur = byKey.get(key) || { noClass: 0, noRate: 0, seed: 0, byHeads: 0, w0: false };
+    const cur = byKey.get(key) || { noClass: 0, noRate: 0, seed: 0, byHeads: 0, noLactRate: 0, w0: false };
     if (r.basis === 'window-default') cur.w0 = cur.w0 || r.head > 0;
     else {
       cur.noClass = Math.max(cur.noClass, r.fallbacks?.noClassHeads || 0);
       cur.noRate = Math.max(cur.noRate, r.fallbacks?.noRateHeads || 0);
       cur.seed = Math.max(cur.seed, r.fallbacks?.seedHeads || 0);
       cur.byHeads = Math.max(cur.byHeads, r.fallbacks?.byHeadsHeads || 0);
+      cur.noLactRate = Math.max(cur.noLactRate, r.fallbacks?.noLactRateHeads || 0);
     }
     byKey.set(key, cur);
   });
-  let noClass = 0, noRate = 0, seed = 0, byHeads = 0, w0 = 0;
+  let noClass = 0, noRate = 0, seed = 0, byHeads = 0, noLactRate = 0, w0 = 0;
   for (const v of byKey.values()) {
-    noClass += v.noClass; noRate += v.noRate; seed += v.seed; byHeads += v.byHeads; if (v.w0) w0 += 1;
+    noClass += v.noClass; noRate += v.noRate; seed += v.seed; byHeads += v.byHeads; noLactRate += v.noLactRate; if (v.w0) w0 += 1;
   }
   const parts = [];
   if (noClass) parts.push(`${noClass} head at default ${DEFAULT_DMI_PCT}% (no class)`);
   if (noRate) parts.push(`${noRate} head at default ${DEFAULT_DMI_PCT}% (class has no DMI %)`);
   if (seed) parts.push(`${seed} head at standard class DMI % (class has no DMI %)`);
   if (byHeads) parts.push(`${byHeads} head weighted by head (no weights)`);
+  if (noLactRate) parts.push(`${noLactRate} lactating head at the dry % (class has no lactating %)`);
   if (w0) parts.push(`${w0} group window${w0 === 1 ? '' : 's'} at default ${DEFAULT_DMI_PCT}% (no members that day)`);
   return parts.length ? parts.join('; ') : null;
 }
@@ -572,14 +601,14 @@ export function dmiBasisNote(results) {
  * event's windows and no `events`.
  */
 export function groupWindowsDailyDemand(dt, opts = {}) {
-  const { groupWindows, memberships, animals, animalClasses, animalWeightRecords, events, groups } = opts;
+  const { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords, events, groups } = opts;
   const rows = passMemo('groupWindowsDailyDemand', metricsPassActive()
-    ? `${dt}|${ref(groupWindows)}|${ref(memberships)}|${ref(animals)}|${classesKey(animalClasses)}|${ref(animalWeightRecords)}|${ref(events)}|${ref(groups)}`
+    ? `${dt}|${ref(groupWindows)}|${ref(memberships)}|${ref(animals)}|${classesKey(animalClasses)}|${ref(animalWeightRecords)}|${ref(calvingRecords)}|${ref(events)}|${ref(groups)}`
     : null, () => computeGroupWindowsDailyDemand(dt, opts));
   return rows.slice();
 }
 
-function computeGroupWindowsDailyDemand(dt, { groupWindows, memberships, animals, animalClasses, animalWeightRecords, events, groups } = {}) {
+function computeGroupWindowsDailyDemand(dt, { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords, events, groups } = {}) {
   const rows = [];
   const counted = events ? farmDemandWindowsOn(dt, { groupWindows, events, groups }).windows : groupWindows;
   const classMap = classMapOf(animalClasses);
@@ -587,7 +616,7 @@ function computeGroupWindowsDailyDemand(dt, { groupWindows, memberships, animals
   for (const gw of counted || []) {
     if (gw.dateJoined > dt) continue;
     if (gw.dateLeft && gw.dateLeft <= dt) continue;
-    const d = groupDayDmi(gw, dt, { memberships, animals, animalClasses: classMap, animalWeightRecords });
+    const d = groupDayDmi(gw, dt, { memberships, animals, animalClasses: classMap, animalWeightRecords, calvingRecords });
     rows.push({ groupWindow: gw, eventId: gw.eventId, species: null, speciesMix: liveSpeciesMix(gw, dt, { memberships, animals, animalClasses: classObj, animalWeightRecords }),
       head: d.head, avgWeightKg: d.avgWeightKg, dmiPct: d.dmiPct, basis: d.basis, fallbacks: d.fallbacks, kg: d.kg });
   }

@@ -150,7 +150,7 @@ registerCalc({
   description: 'Total daily DM demand for a group, lactation-aware',
   formula: 'group_dmi_kg_per_day = headCount × avgWeightKg × (isLactating ? dmiPctLactating : dmiPct) / 100',
   source: 'V2_CALCULATION_SPEC.md §4.2',
-  notes: 'v2 fix: no lactation adjustment in v1. isLactating is computed on read from calving records.',
+  notes: 'v2 fix: no lactation adjustment in v1. isLactating comes from lactationStatusOn (calving and weaning records, compute-on-read).',
   inputs: [
     { name: 'headCount', type: 'integer', unit: 'head' },
     { name: 'avgWeightKg', type: 'number', unit: 'kg' },

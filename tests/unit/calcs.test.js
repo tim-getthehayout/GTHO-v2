@@ -5,6 +5,7 @@ import { getAllCalcs, getCalcByName, _clearRegistry } from '../../src/utils/calc
 // Import to trigger registration
 import '../../src/calcs/core.js';
 import '../../src/calcs/feed-forage.js';
+import '../../src/calcs/lactation.js';
 import '../../src/calcs/advanced.js';
 import '../../src/calcs/capacity.js';
 import '../../src/calcs/survey-bale-ring.js';
@@ -15,10 +16,10 @@ import '../../src/calcs/bale-grazed.js';
 import '../../src/calcs/bale-npk.js';
 
 describe('calculation engine', () => {
-  it('registers 48 formulas', () => {
-    // OI-0157-B1: ANI-AU / ANI-AUD / ANI-ADA bumped the count from 39 → 42; FED-6 (feed run rate) → 43; DMI-9 (implied pasture) → 44; FED-7 → 45; MAP-1 (#526) → 46; MAP-2 (#533) → 47; MAP-3 (#533 Part D) → 48.
+  it('registers 49 formulas', () => {
+    // OI-0157-B1: ANI-AU / ANI-AUD / ANI-ADA bumped the count from 39 → 42; FED-6 (feed run rate) → 43; DMI-9 (implied pasture) → 44; FED-7 → 45; MAP-1 (#526) → 46; MAP-2 (#533) → 47; MAP-3 (#533 Part D) → 48; Lactation status (#612) → 49.
     const calcs = getAllCalcs();
-    expect(calcs.length).toBe(48);
+    expect(calcs.length).toBe(49);
   });
 
   it('has formulas in all expected categories', () => {

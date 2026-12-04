@@ -31,6 +31,7 @@ import { computeEventDmiActual } from '../../calcs/event-dmi-actual.js';
 import { openEditPaddockWindowDialog } from '../events/edit-paddock-window.js';
 import { listOpenPaddocksForEvent, formatPaddockDisplayName } from '../../data/current-placement.js';
 import { isPureConfinementOnDate, isConfinementLocation } from '../../calcs/location-type.js';
+import { isGrazingPaddockWindow } from '../../calcs/f1-close-allocation.js';
 import { pickPreGraze, aggregateOpenPaddockForage } from '../../calcs/feed-forage.js';
 import { renderEventFeedRemainingLine, renderInactiveForageSummary } from '../events/confinement-forage-ui.js';
 import { FEED_REMAINING_ESTIMATE_CAPTION } from '../../calcs/event-feed-days.js';
@@ -1243,7 +1244,7 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
           utilizationPct: ft.utilizationPct,
           name: ft.name,
         };
-        if (!forageType && !isConfinementLocation(locEntry)) forageType = ft;
+        if (!forageType && !isConfinementLocation(locEntry) && isGrazingPaddockWindow(pw)) forageType = ft;
       }
     }
   }
@@ -1260,7 +1261,8 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
   // Track why capacity can't be computed so the user sees "what's missing" hints
   // instead of a silent disappearance (OI-0075 Bug 3).
   const capacityBlockers = [];
-  const landOpenPws = openPws.filter((pw) => !isConfinementLocation(locationsMap[pw.locationId]));
+  const landOpenPws = openPws.filter((pw) =>
+    !isConfinementLocation(locationsMap[pw.locationId]) && isGrazingPaddockWindow(pw));
   const anyForageType = landOpenPws.some((pw) => forageTypesMap[pw.locationId]?.dmKgPerCmPerHa);
   const anyPreGrazeHeight = landOpenPws.some((pw) => !!pickPreGraze(pw, observations)?.forageHeightCm);
   if (landOpenPws.length && !anyForageType) capacityBlockers.push('forage type');
@@ -1282,10 +1284,15 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
   const totalDmiKgPeriod = dailyDmiKg * dayCount;
   const for1Ran = forageAgg.withUsablePreGraze > 0;
   if (dmi4 && totalDmiKgPeriod > 0) {
+    // #621: a no_pasture-only (or no_pasture + confinement) event has no
+    // grazing land window, so cap estimated pasture at 0. Otherwise leftover
+    // demand would still be labelled est. pasture when FOR-1 did not run.
     const split = dmi4.fn({
       totalDmiKg: totalDmiKgPeriod,
       storedConsumedKg,
-      ...(for1Ran ? { availablePastureDmKg: availableDmKg } : {}),
+      ...(for1Ran ? { availablePastureDmKg: availableDmKg }
+        : landOpenPws.length === 0 ? { availablePastureDmKg: 0 }
+        : {}),
     });
     pasturePct = Math.round(split.pasturePct);
     storedPct = 100 - pasturePct;

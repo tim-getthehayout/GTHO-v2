@@ -14,6 +14,8 @@ import { deriveEventStartDate, deriveEventStartTime } from '../features/events/r
  * Prefer sourceId === pw.id; else newest same-location open/event observation.
  */
 export function pickPreGraze(pw, observations = []) {
+  // #621 / Mt1: no_pasture windows never borrow a prior same-paddock pre-graze.
+  if (!isGrazingPaddockWindow(pw)) return null;
   const candidates = (observations || [])
     .filter((o) => o.locationId === pw.locationId && o.type === 'open' && o.source === 'event');
   return candidates.find((o) => o.sourceId === pw.id)
@@ -23,8 +25,9 @@ export function pickPreGraze(pw, observations = []) {
 
 /**
  * Aggregate standing forage across open paddock windows (A1+B1+C1).
- * Sums FOR-1 per open land PW using shared pickPreGraze; missing usable
+ * Sums FOR-1 per open grazing land PW using shared pickPreGraze; missing usable
  * pre-graze contributes 0 DM; display height is area-weighted over PWs with height.
+ * Confinement and no_pasture windows are skipped (OI-0209 / #621 Mt1).
  * Uses the registered FOR-1 formula (no utilization) so single-PW cards stay stable.
  *
  * @param {Array} openPws
@@ -52,7 +55,9 @@ export function aggregateOpenPaddockForage(openPws, {
 
   for (const pw of openPws || []) {
     const loc = locations[pw.locationId];
-    if (isConfinementLocation(loc)) continue;
+    // OI-0209 / #621: confinement and no_pasture contribute no standing forage
+    // and must not borrow another event's pre-graze.
+    if (isConfinementLocation(loc) || !isGrazingPaddockWindow(pw)) continue;
     landOpenCount += 1;
 
     const obs = pickPreGraze(pw, observations);

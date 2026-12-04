@@ -141,6 +141,25 @@ function enteredRemainingQty(toggle) {
   return Number(v);
 }
 
+// OI-0289 / #583: locked key and copy in en.json (`event.feedTransferNothingToCarry`).
+export const MOVE_NOTHING_TO_CARRY_KEY = 'event.feedTransferNothingToCarry';
+
+/**
+ * OI-0289 / #583 — pool-path preflight for a Move-choice leftover.
+ * Check order (brief §2.3): missing/unusable conversion or quantity above
+ * the live pool → `pool.unavailable`; numeric 0 (`-0` counts as 0) with a
+ * usable conversion → residual hint; otherwise the carry may proceed.
+ * Negatives never reach this helper: the OI-0259 gate runs first.
+ * The legacy non-pool dry-run path is out of scope and unchanged.
+ *
+ * @returns {string|null} a status message, or null if the carry may proceed
+ */
+export function poolMoveCarryPreflightMessage({ conversion, qty, availableQty }) {
+  if (!conversion || qty > availableQty + 1e-8) return t('pool.unavailable');
+  if (qty === 0) return t(MOVE_NOTHING_TO_CARRY_KEY);
+  return null;
+}
+
 function transferWizardPools(toggles,sourceEvent,destinationEventId,destinationLocationId,operationId,date,time,arrival){
   for(const toggle of toggles||[]){if(toggle.choice!=='move')continue;
     const arrived=arrival && rowInstant(arrival.date,arrival.time)!==rowInstant(date,time)?arrival:afterObservation(date,time);
@@ -765,7 +784,8 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
       if(poolWritesEnabled()){
         const pool=liveFeedPools(sourceEvent.id,dateOut,timeOut).get(`${sourceEvent.id}|${toggle.locationId}|${toggle.feedTypeId}`);
         const qty=enteredRemainingQty(toggle);
-        if(!poolConversion(pool) || !Number.isFinite(qty) || qty<=0 || qty>pool.q+1e-8){statusEl.textContent=t('pool.unavailable');return;}
+        const preflight=poolMoveCarryPreflightMessage({conversion:poolConversion(pool),qty,availableQty:pool?.q});
+        if(preflight){statusEl.textContent=preflight;return;}
         if(state.destType==='new' && rowInstant(dateInPreview,timeInPreview)<rowInstant(dateOut,timeOut)){statusEl.textContent=t('pool.arrival');return;}
         continue;
       }

@@ -287,9 +287,10 @@ function renderBatchList(rootContainer, operationId) {
           },
         }, [t('action.edit')]),
         // #594 / OI-0290: Move on every non-archived card, before Adjust.
+        // #604: card id is distinct from the Details sheet's feed-batch-move-<id>.
         batch.archived ? null : el('button', {
           className: 'btn btn-outline btn-xs',
-          'data-testid': `feed-batch-move-${batch.id}`,
+          'data-testid': `feed-batch-card-move-${batch.id}`,
           onClick: (e) => {
             e.stopPropagation();
             openBatchMoveSheet(batch, operationId);

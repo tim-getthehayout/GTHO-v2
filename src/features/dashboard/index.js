@@ -13,6 +13,7 @@ import { openLocationSheet } from '../locations/index.js';
 import { getCalcByName } from '../../utils/calc-registry.js';
 import { renderTodoCard } from '../todos/todo-card.js';
 import { openTodoSheet } from '../todos/todo-sheet.js';
+import { openTodosForDashboard } from '../todos/todo-visibility.js';
 import { formatShortDate } from '../../utils/date-format.js';
 import { computeHomeDmi, totalDmiTitle, pastureDmiTitle } from './home-dmi.js';
 import { inMetricsPass } from '../../calcs/metrics-memo.js';
@@ -1703,7 +1704,7 @@ function renderTasksSection(rootContainer) {
   if (!tasksEl) return;
   clear(tasksEl);
 
-  const todos = getAll('todos').filter(td => td.status !== 'closed');
+  const todos = openTodosForDashboard(getAll('todos'));
   const displayTodos = todos.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 4);
 
   const section = el('div', { className: 'dash-tasks-section' }, [

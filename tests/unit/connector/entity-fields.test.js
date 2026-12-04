@@ -53,7 +53,7 @@ describe('connector entity fields', () => {
     }
   });
 
-  it('the catalog is at the newest written migration (61 held)', () => {
+  it('the catalog is at the newest written migration (62 held)', () => {
     expect(CATALOG_SCHEMA_VERSION).toBe(Math.max(RELEASED_SCHEMA_VERSION, ...HELD_SCHEMA_VERSIONS));
   });
 });

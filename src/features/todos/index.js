@@ -5,6 +5,7 @@ import { t } from '../../i18n/i18n.js';
 import { getAll, subscribe } from '../../data/store.js';
 import { renderTodoCard } from './todo-card.js';
 import { openTodoSheet } from './todo-sheet.js';
+import { todoMatchesUserFilter } from './todo-visibility.js';
 
 /** Unsubscribe functions */
 let unsubs = [];
@@ -94,12 +95,14 @@ function renderFilters(rootContainer) {
     const userRow = el('div', { className: 'filter-pills' });
     userRow.appendChild(el('button', {
       className: `fp${userFilter === null ? ' active' : ''}`,
+      'data-testid': 'todos-filter-user-all',
       onClick: () => { userFilter = null; renderFilters(rootContainer); renderList(rootContainer); },
     }, [t('todos.filterAll')]));
     for (const member of members) {
       const name = member.displayName || member.email || member.userId;
       userRow.appendChild(el('button', {
         className: `fp${userFilter === member.userId ? ' active' : ''}`,
+        'data-testid': `todos-filter-user-${member.userId}`,
         onClick: () => { userFilter = member.userId; renderFilters(rootContainer); renderList(rootContainer); },
       }, [name]));
     }
@@ -155,8 +158,7 @@ function renderList(rootContainer) {
   // Filter by user
   if (userFilter) {
     const assignments = getAll('todoAssignments');
-    const assignedTodoIds = new Set(assignments.filter(a => a.userId === userFilter).map(a => a.todoId));
-    todos = todos.filter(td => assignedTodoIds.has(td.id));
+    todos = todos.filter(td => todoMatchesUserFilter(td, userFilter, assignments));
   }
 
   // Filter by location

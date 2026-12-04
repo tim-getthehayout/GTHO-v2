@@ -50,6 +50,8 @@ import {
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { renderToolsSection } from './tools-section.js';
 import { openMemberManagementSheet, getCurrentUserRole, getMemberCount, renderMemberSheetMarkup } from './member-management.js';
+import { renderShareMemberNamesToggle } from '../connector/share-toggle.js';
+import { isShareMemberNamesReleased } from '../connector/client/share-member-names.js';
 
 /**
  * Render the settings screen.
@@ -240,12 +242,26 @@ function renderFarmSection(fs, _rootContainer) {
 
   const statusEl = el('div', { className: 'auth-info', 'data-testid': 'settings-farm-status' });
 
+  // #437 PR B §6 Q-T3: same switch (and write path) as Connected assistants; owner/admin only,
+  // shown once schema 61 is released. It saves on change, not with the Save button.
+  const shareSlot = el('div', { 'data-testid': 'settings-farm-share-member-names-slot' });
+  if (isShareMemberNamesReleased()) {
+    const operationId = getOperation()?.id;
+    if (operationId) {
+      getCurrentUserRole(operationId).then((role) => {
+        const toggle = renderShareMemberNamesToggle(role, { testid: 'settings-farm-connectorShareMemberNames' });
+        if (toggle) shareSlot.appendChild(toggle);
+      }).catch(() => {});
+    }
+  }
+
   return el('div', { className: 'card settings-card' }, [
     el('h3', { className: 'settings-section-title' }, [t('settings.farmSettings')]),
     recoveryToggle,
     ...fieldEls,
     ...(season ? [season.el] : []),
     archivedToggle,
+    shareSlot,
     el('button', {
       className: 'btn btn-green btn-sm',
       'data-testid': 'settings-farm-save',

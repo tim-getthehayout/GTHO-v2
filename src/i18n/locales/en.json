@@ -2000,5 +2000,9 @@
     "reserved": "Enter a unique unit name; standard and archived names are reserved.",
     "archived": "Archived",
     "restoreInvalid": "Unit references or names are invalid; nothing was changed."
+  },
+  "connector": {
+    "shareMemberNames": "Share member names and ids with connected assistants",
+    "shareMemberNamesHint": "Off by default. When on, connected assistants can see each member's name, id and role on this farm. Never email or phone."
   }
 }

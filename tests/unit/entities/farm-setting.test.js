@@ -28,7 +28,9 @@ describe('entity: farm-setting', () => {
     expect(keys).toContain('includeArchivedLocationsInMetrics');
     // #449 schema 51 (held): dairy settings
     for (const k of ['dairyMode', 'milkKgPerL', 'milkGrazingOffsetDays', 'milkTotalsMode']) expect(keys).toContain(k);
-    expect(keys).toHaveLength(44);
+    // #437 Q-T3 schema 61 (held): share member names with connected assistants
+    expect(keys).toContain('connectorShareMemberNames');
+    expect(keys).toHaveLength(45);
   });
 
   it('every FIELDS entry has sbColumn', () => {

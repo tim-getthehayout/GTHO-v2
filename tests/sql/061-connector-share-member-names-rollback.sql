@@ -2,8 +2,24 @@
 -- client or the ledger. Run as postgres, one transaction, only if a post-apply check fails.
 -- Restores the 060 catalog: connector_begin_call back to its 060 body (CREATE OR REPLACE keeps the
 -- grants), drops the guard trigger and function, drops the column (the switch values are lost; they
--- are all false until an owner turns one on), stamp back to 60.
+-- are all false until an owner turns one on), recreates connector_connections_farm_assistant_unique
+-- exactly as 060 defines it (refuses first if any farm has more than one active Farm Assistant),
+-- stamp back to 60.
 BEGIN;
+
+-- Tim t1979s7875: 061 dropped this unique index so a farm can have more than one active Farm
+-- Assistant. Refuse the rollback rather than leave a unique index that existing rows would violate.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.connector_connections
+    WHERE kind = 'farm_assistant' AND revoked_at IS NULL
+    GROUP BY operation_id
+    HAVING count(*) > 1
+  ) THEN
+    RAISE EXCEPTION '061 rollback: cannot restore connector_connections_farm_assistant_unique while a farm has more than one active Farm Assistant';
+  END IF;
+END $$;
 
 CREATE OR REPLACE FUNCTION public.connector_begin_call(
   p_tool text, p_tool_version text, p_connector_version text, p_intent text,
@@ -73,6 +89,10 @@ $$;
 DROP TRIGGER IF EXISTS farm_settings_connector_share_guard ON public.farm_settings;
 DROP FUNCTION IF EXISTS public.guard_farm_settings_connector_share();
 ALTER TABLE public.farm_settings DROP COLUMN IF EXISTS connector_share_member_names;
+
+-- Recreate the 060 unique index (exact 060 definition) now that the check above has passed.
+CREATE UNIQUE INDEX IF NOT EXISTS connector_connections_farm_assistant_unique
+  ON public.connector_connections (operation_id) WHERE kind = 'farm_assistant' AND revoked_at IS NULL;
 
 UPDATE public.operations SET schema_version = 60;
 

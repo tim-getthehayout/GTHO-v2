@@ -75,7 +75,7 @@ describe('approve page', () => {
   });
 
   it('the label is editable; server refusals show a plain message', async () => {
-    const api = { connect: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'farm-assistant-exists' }); }) };
+    const api = { connect: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'label-taken' }); }) };
     const c = document.createElement('div');
     renderApprovePage(c, { api, getRole: async () => 'owner', redirect: vi.fn(), loc });
     await flush();
@@ -83,7 +83,7 @@ describe('approve page', () => {
     c.querySelector('[data-testid="connector-approve-btn"]').click();
     await flush();
     expect(api.connect.mock.calls[0][0].label).toBe('Barn Helper');
-    expect(c.querySelector('[data-testid="connector-approve-status"]').textContent).toBe(enLocale.connector.errAlreadyConnected);
+    expect(c.querySelector('[data-testid="connector-approve-status"]').textContent).toBe(enLocale.connector.errLabelTaken);
   });
 
   it('admins and team members get no approve control; deny calls nothing', async () => {

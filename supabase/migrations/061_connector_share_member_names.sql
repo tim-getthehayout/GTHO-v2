@@ -12,6 +12,9 @@
 --   3. connector_begin_call (060 body unchanged otherwise) adds members [{user_id, display_name,
 --      role}] for accepted non-bot members, only when the switch is on. No new operation_members
 --      policy for the bot (Q2 A); emails and phones stay hidden.
+--   4. DROP INDEX IF EXISTS public.connector_connections_farm_assistant_unique, so a farm can have
+--      more than one active Farm Assistant (Tim t1979s7875). Labels stay unique per farm (060
+--      connector_connections_label_unique is unchanged). Do not amend 060.
 -- No table is added, so the connector_gate policy count stays 93 of 93; nothing here touches the
 -- connector gate (no CONNECTOR GATE block is needed).
 -- Locked scope: session_briefs/BOT_CONNECTOR_PR_B_2026-12-04.md §6 (Tim t1979s7875: owner/admin switch
@@ -59,6 +62,9 @@ CREATE TRIGGER farm_settings_connector_share_guard
   BEFORE INSERT OR UPDATE OF connector_share_member_names ON public.farm_settings
   FOR EACH ROW EXECUTE FUNCTION public.guard_farm_settings_connector_share();
 REVOKE ALL ON FUNCTION public.guard_farm_settings_connector_share() FROM PUBLIC, anon, authenticated;
+
+-- 4. Tim t1979s7875: more than one active Farm Assistant per farm.
+DROP INDEX IF EXISTS public.connector_connections_farm_assistant_unique;
 
 -- 3. §7.1 begin_call with the Q-T3 members list. CREATE OR REPLACE keeps the 060 grants
 --    (REVOKE FROM PUBLIC, anon; GRANT EXECUTE TO authenticated).

@@ -2044,7 +2044,6 @@
     "connected": "Connected. Returning to your assistant…",
     "denied": "Not connected. You can close this window.",
     "errOwnerRequired": "Only the farm owner can connect an assistant.",
-    "errAlreadyConnected": "This farm already has a connected Farm Assistant. Disconnect it in Settings first.",
     "errLabelTaken": "Another connected assistant already uses that name.",
     "errLabelInvalid": "Enter a name of 1 to 60 characters.",
     "errExpired": "This connect request has expired or was already used. Start again from your assistant.",

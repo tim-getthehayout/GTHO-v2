@@ -43,6 +43,7 @@ describe('061 held markers', () => {
     expect(files.filter((f) => f.startsWith('058_'))).toEqual([]);
     const sql = repo('supabase/migrations/061_connector_share_member_names.sql');
     expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS connector_share_member_names boolean NOT NULL DEFAULT false/);
+    expect(sql).toMatch(/DROP INDEX IF EXISTS public\.connector_connections_farm_assistant_unique/);
     expect(sql).toMatch(/WRITTEN ONLY/);
     expect(sql).toMatch(/CREATE OR REPLACE FUNCTION public\.connector_begin_call\(/);
     expect(sql).not.toMatch(/operation_members_.*POLICY|CREATE POLICY/i);
@@ -50,6 +51,8 @@ describe('061 held markers', () => {
     const sha060 = createHash('sha256').update(readFileSync(resolve(process.cwd(), 'supabase/migrations/060_bot_connector.sql'))).digest('hex');
     // The applied 060 (PROJECT_CHANGELOG, schema-60 release): never amended.
     expect(sha060).toBe('a0208bcd2b92e33cabfdadddc829f14fbe9d1a125b32f613148e374754d5e448');
+    const sha061 = createHash('sha256').update(readFileSync(resolve(process.cwd(), 'supabase/migrations/061_connector_share_member_names.sql'))).digest('hex');
+    expect(sha061).toBe('f6e347f014f9f51a0bf17c1b678f19a459d2b3bc6ce2d20ca553622a3953a6a7');
   });
 
   it('BACKUP_MIGRATIONS[60] adds the column as false only when absent, and stamps 61', () => {

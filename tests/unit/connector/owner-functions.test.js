@@ -174,13 +174,17 @@ describe('provisioning (GO-A′ claim-first, owner only)', () => {
     expect(world.db.connector_audit_events).toHaveLength(0);
   });
 
-  it('refuses a second active Farm Assistant (060 L1 index) and a taken label before creating a login', async () => {
+  it('refuses a taken label before creating a login; a second Farm Assistant with its own label is allowed', async () => {
     const existing = [{ id: '00000000-0000-4000-8000-0000000f0009', operation_id: OP_A, kind: 'farm_assistant', label: 'Farm Assistant', revoked_at: null }];
     let world = createWorld({ connections: existing });
     expect((await send(provisionWith(world), 'owner-jwt', { operation_id: OP_A, authorization_id: AUTH_ID, label: 'farm assistant ' })).body.error).toBe('label-taken');
-    world = createWorld({ connections: existing });
-    expect((await send(provisionWith(world), 'owner-jwt', { operation_id: OP_A, authorization_id: AUTH_ID, label: 'Second' })).body.error).toBe('farm-assistant-exists');
     expect(world.requests.some((r) => r.path === '/auth/v1/admin/users')).toBe(false);
+    world = createWorld({ connections: existing });
+    const { status, body } = await send(provisionWith(world), 'owner-jwt', { operation_id: OP_A, authorization_id: AUTH_ID, label: 'Second' });
+    expect(status).toBe(200);
+    expect(body).toEqual({ redirect_url: 'https://client.example.test/cb?code=abc', label: 'Second' });
+    expect(world.db.connector_connections).toHaveLength(2);
+    expect(world.db.connector_connections.map((c) => c.label).sort()).toEqual(['Farm Assistant', 'Second']);
   });
 
   it('an unlisted OAuth client is denied as the bot, the login banned, nothing left connected', async () => {

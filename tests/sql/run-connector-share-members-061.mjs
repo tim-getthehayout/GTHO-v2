@@ -379,11 +379,17 @@ async function fnMd5s(db) {
 for (const marker of [
   'BEGIN;', 'COMMIT;',
   'ADD COLUMN IF NOT EXISTS connector_share_member_names boolean NOT NULL DEFAULT false',
+  'DROP INDEX IF EXISTS public.connector_connections_farm_assistant_unique',
   'CREATE OR REPLACE FUNCTION public.connector_begin_call(',
   'UPDATE public.operations SET schema_version = 61 WHERE schema_version < 61;',
 ]) assert.ok(migration061.includes(marker), `061 SQL must contain "${marker}"`);
 assert.equal(gateBlocks(migration061), 0, '061 adds no table and touches no connector gate block');
-for (const marker of ['BEGIN;', 'COMMIT;', 'DROP COLUMN IF EXISTS connector_share_member_names', 'UPDATE public.operations SET schema_version = 60;']) {
+for (const marker of [
+  'BEGIN;', 'COMMIT;', 'DROP COLUMN IF EXISTS connector_share_member_names',
+  'UPDATE public.operations SET schema_version = 60;',
+  'CREATE UNIQUE INDEX IF NOT EXISTS connector_connections_farm_assistant_unique',
+  'more than one active Farm Assistant',
+]) {
   assert.ok(rollback061.includes(marker), `061 rollback must contain "${marker}"`);
 }
 // The rollback restores the exact 060 begin_call body.
@@ -574,6 +580,56 @@ await check('Q9 begin_call refusals are unchanged by 061 (people, wrong client, 
 });
 
 // ---- C: catalog --------------------------------------------------------------------------------
+// Tim t1979s7875 / Design review of #605: 061 drops the one-assistant unique index.
+await check('I1 two active Farm Assistants on one farm succeed; a duplicate label is refused', async (db) => {
+  const gone = await priv(db, "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'connector_connections_farm_assistant_unique'");
+  assert.deepEqual(gone, [], '061 dropped connector_connections_farm_assistant_unique');
+  const bot2 = uuid('1', 15), mem2 = uuid('2', 12), conn2 = uuid('4', 7);
+  await db.exec('RESET ROLE');
+  await db.query('INSERT INTO auth.users (id) VALUES ($1)', [bot2]);
+  await provisionBot(db, { conn: conn2, op: OPA, botUser: bot2, memberId: mem2, client: CLIENT.a, label: 'Second assistant', createdBy: U.ownerA });
+  const live = await priv(db, `SELECT label FROM public.connector_connections
+    WHERE operation_id = $1 AND kind = 'farm_assistant' AND revoked_at IS NULL ORDER BY label`, [OPA]);
+  assert.deepEqual(live.map((r) => r.label), ['Farm A assistant', 'Second assistant']);
+  const bot3 = uuid('1', 16), conn3 = uuid('4', 8);
+  await db.query('INSERT INTO auth.users (id) VALUES ($1)', [bot3]);
+  await db.exec('SET ROLE service_role');
+  const dup = await attempt(db, `INSERT INTO public.connector_connections (id, operation_id, kind, bot_user_id, oauth_client_id, client, label, created_by)
+    VALUES ($1, $2, 'farm_assistant', $3, $4, 'grok_bot', 'second assistant', $5)`, [conn3, OPA, bot3, CLIENT.a, U.ownerA]);
+  await db.exec('RESET ROLE');
+  assert.equal(dup.ok, false, 'duplicate label must be refused');
+  assert.equal(dup.code, '23505', `expected unique_violation, got ${dup.code} ${dup.message}`);
+});
+
+await check('I2 rollback refuses while a farm has more than one active Farm Assistant', async (db) => {
+  const bot2 = uuid('1', 15), mem2 = uuid('2', 12), conn2 = uuid('4', 7);
+  await db.exec('RESET ROLE');
+  await db.query('INSERT INTO auth.users (id) VALUES ($1)', [bot2]);
+  await provisionBot(db, { conn: conn2, op: OPA, botUser: bot2, memberId: mem2, client: CLIENT.a, label: 'Second assistant', createdBy: U.ownerA });
+  const err = await asApplier(db, rollback061);
+  assert.ok(err, 'rollback must refuse');
+  assert.match(err.message, /more than one active Farm Assistant/);
+  // The failed rollback is one transaction; 061 state (column + no unique index) stays.
+  const [col] = await priv(db, `SELECT 1 AS ok FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'farm_settings' AND column_name = 'connector_share_member_names'`);
+  assert.ok(col, 'column still present after refused rollback');
+  const gone = await priv(db, "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'connector_connections_farm_assistant_unique'");
+  assert.deepEqual(gone, [], 'unique index stays dropped after refused rollback');
+  assert.deepEqual((await priv(db, 'SELECT DISTINCT schema_version AS v FROM public.operations')).map((r) => r.v), [61]);
+});
+
+await check('I3 rollback with one active Farm Assistant recreates the 060 unique index', async (db) => {
+  const expected = catalog060.indexes.find((i) => i.indexname === 'connector_connections_farm_assistant_unique');
+  assert.ok(expected, '060 catalog includes the unique index');
+  const before = await priv(db, "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'connector_connections_farm_assistant_unique'");
+  assert.deepEqual(before, [], 'index is absent under 061');
+  const err = await asApplier(db, rollback061);
+  if (err) throw err;
+  const after = await priv(db, "SELECT schemaname, tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'connector_connections_farm_assistant_unique'");
+  assert.deepEqual(after, [expected], 'recreated index matches the 060 definition');
+  assert.deepEqual((await priv(db, 'SELECT DISTINCT schema_version AS v FROM public.operations')).map((r) => r.v), [60]);
+});
+
 await check('C1 connector_gate restrictive on every public table (93 of 93); no table added by 061', async (db) => {
   const [t] = await priv(db, "SELECT count(*)::int AS n FROM pg_tables WHERE schemaname = 'public'");
   assert.equal(t.n, 93);
@@ -647,6 +703,6 @@ ${lines.join('\n')}
 });
 
 // ---- report ------------------------------------------------------------------------------------
-console.log(`OK ${passed} checks (${results.filter((r) => /^Q\d/.test(r)).length} switch, ${results.filter((r) => /^C\d/.test(r)).length} catalog, ${results.filter((r) => /^T\d/.test(r)).length} table catalog); connector gate ${GATE_BUILT ? 'built' : 'removed'}`);
+console.log(`OK ${passed} checks (${results.filter((r) => /^Q\d/.test(r)).length} switch, ${results.filter((r) => /^I\d/.test(r)).length} assistants, ${results.filter((r) => /^C\d/.test(r)).length} catalog, ${results.filter((r) => /^T\d/.test(r)).length} table catalog); connector gate ${GATE_BUILT ? 'built' : 'removed'}`);
 for (const db of [fixtureDb, seeded060, base059]) await db.close();
 process.exit(0);

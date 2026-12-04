@@ -54,9 +54,8 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
       select: 'id,kind,label', operation_id: `eq.${operationId}`, revoked_at: 'is.null',
     }));
     if (active.some((c) => c.label.trim().toLowerCase() === label.toLowerCase())) throw httpError(409, 'label-taken');
-    // 060 index connector_connections_farm_assistant_unique allows one active Farm Assistant per
-    // farm. The PR B default (several) needs a Design ruling on that index; until then refuse cleanly.
-    if (active.some((c) => c.kind === KIND)) throw httpError(409, 'farm-assistant-exists');
+    // 061 drops connector_connections_farm_assistant_unique (Tim t1979s7875): several active Farm
+    // Assistants per farm are allowed. Labels stay unique (060 connector_connections_label_unique).
 
     // 060 §3.4: the connection id comes first so the email can carry it.
     const connectionId = randomUUID();
@@ -135,7 +134,7 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
       log({ type: 'connector-provision-failed', stage, status: err?.status ?? null });
       if (err?.status && err.code && !(err instanceof RestError)) throw err;
       if (stage === 'claim') throw httpError(409, 'authorization-unavailable');
-      if (stage === 'connection' && err instanceof RestError && err.status === 409) throw httpError(409, 'already-connected');
+      if (stage === 'connection' && err instanceof RestError && err.status === 409) throw httpError(409, 'label-taken');
       throw httpError(502, 'connect-failed');
     } finally {
       // GO-A′: the minted bot session never outlives this request.

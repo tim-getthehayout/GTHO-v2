@@ -21,8 +21,6 @@ export function readAuthorizationId(loc = window.location) {
 
 const ERROR_KEYS = {
   'owner-required': 'connector.errOwnerRequired',
-  'farm-assistant-exists': 'connector.errAlreadyConnected',
-  'already-connected': 'connector.errAlreadyConnected',
   'label-taken': 'connector.errLabelTaken',
   'label-invalid': 'connector.errLabelInvalid',
   'authorization-unavailable': 'connector.errExpired',

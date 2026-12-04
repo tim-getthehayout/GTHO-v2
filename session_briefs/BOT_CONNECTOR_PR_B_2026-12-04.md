@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-04 (America/New_York / ET) | **Owner:** GTHO Design | **For:** GTHO Build
 **Parent:** #437 (OI-0282) | **Children in this PR:** #554 (P2a), #555 (P2b), #556 (P2c), #562 (P5a), plus the Q-T3 migration
-**Status:** **LOCKED by Design** for Build. No new Tim product card is required to start. Base: `origin/main` `a1b7e89` (schema **60** released and applied).
+**Status:** **LOCKED by Design** for Build, including Tim locks **t1966s7823** and **t1979s7875** (2026-12-04 7:23 AM ET). No further Tim product card is required to start. **061 apply** needs a Tim card plus a verified backup. Base at writing: `origin/main` (schema **60** released and applied); this lock tip sits on the brief after docs PR #592.
 **Does not write:** Design does not write `src/`, `tests/`, or `supabase/`. Build writes those from this brief.
 
 This is the self-contained brief for the batched **Connect** PR (comment [2621](https://git.sarnford.com/Homelab/GTHO-v2/issues/437#issuecomment-2621); #441 queue). Where this brief and an older child-issue body differ, **this brief wins**. The tool contract, envelope, error codes, provisioning shape and Disconnect sequence in [BOT_CONNECTOR_060_2026-12-03.md](BOT_CONNECTOR_060_2026-12-03.md) stay in force; this brief does not re-open them.
@@ -97,7 +97,7 @@ Follow 060 §3.4 for the bot login shape and FARM_CONNECTOR §4.6 for the farm-s
 4. After approve, the minted bot session is **signed out**.
 5. No password or token is shown to the owner, the bot, the chat, the docs, or the logs.
 
-**Label (Design default):** the approve page offers a label, default `Farm Assistant`. Multiple Farm Assistant connections on one farm are allowed (one bot login each). Kind is `farm_assistant` in PR B; the onboarding kind is created in PR D.
+**Label — LOCKED by Tim, card t1979s7875 (2026-12-04 7:23 AM ET):** “Yes, each connection gets an editable label defaulting to Farm Assistant, and a farm can have more than one”. The approve page offers an editable label, default `Farm Assistant`. Multiple Farm Assistant connections on one farm are allowed (one bot login each). Kind is `farm_assistant` in PR B; the onboarding kind is created in PR D.
 
 **Fallback screen:** only if the already-closed spike had been GO-FALLBACK. It was **GO-A′**. Do not build the separate “Connect an assistant” screen.
 
@@ -150,9 +150,9 @@ The `context` tool returns that `members` array from the begin_call reply (or om
 - Entity `src/entities/farm-setting.js` grows the field; it is sent and shown only once 61 is released (same “hidden until released” pattern as other `farm_settings` columns).
 - Do not add connector tables to `BACKUP_TABLES`.
 
-**UI (Design default, owner/admin only):** a switch labelled so it is obviously about sharing **member names and ids with connected assistants**, default off, on the **Connected assistants** screen, and the same setting on the Farm Settings card (one write path, like other `farm_settings` toggles). Ordinary team members do not see a control that works. The bot must **never** write this column: PR B has no write tools; PR C must refuse an `update` that touches it (do not wait until then to document the rule).
+**UI — LOCKED by Tim, card t1979s7875 (2026-12-04 7:23 AM ET):** “Yes, an owner/admin on-off switch for member names, shown in both Connected assistants and Farm Settings”. The switch is labelled so it is obviously about sharing **member names and ids with connected assistants**, default off, on the **Connected assistants** screen and on the Farm Settings card (one write path, like other `farm_settings` toggles). Ordinary team members do not see a control that works. The bot must **never** write this column: PR B has no write tools; PR C must refuse an `update` that touches it (do not wait until then to document the rule).
 
-**Apply / release (not this PR):** after Design PASS and merge, 061 stays held until a **verified backup**, then apply, then a solo schema-61 release that raises `RELEASED` to 61 and clears the held set — the rel59/rel60 pattern. t1928u waived the Tim card for 060 and batch 4; t1927u still names a card for later applies. Design will confirm the 061 apply card with Orchestrator at apply time. Build does not apply 061.
+**Apply / release (not this PR):** after Design PASS and merge, 061 stays held until a **Tim card plus a verified backup**, then apply, then a solo schema-61 release that raises `RELEASED` to 61 and clears the held set — the rel59/rel60 pattern. t1928u waived the Tim card only for 060 and batch 4; it does not cover 061. Orchestrator confirmed this on 2026-12-04. Build does not apply 061.
 
 ## 7. P5a — Farm Assistant template and setup guide (#562)
 
@@ -211,15 +211,15 @@ Design will review the PR head against this rubric (same seriousness as #586 / #
 | **S7 Docs** | Docs block in the PR body; P5a when present. | Brief followed; no prod UUIDs or project ref; `Docs unaffected because` only if a mapped area truly did not change — otherwise update the mapped docs (DOCS_MAP: `supabase/functions/`, this brief, FARM_CONNECTOR / 060 pointers). |
 | **S8 Residual** | Nothing left half-in. | Fallback token not built; onboarding kind not provisioned here; scheduled revoke cron not registered on prod; any leftover listed and assigned to C, D, or #563 — not silently shipped. |
 
-## 11. Open questions
+## 11. Open questions — **none remaining for PR B product scope**
 
-Nothing here blocks Build from starting P2a–c and 061.
+The two Design defaults in the 2026-12-04 tip, and the 061 apply-card question, are now locked. Nothing here blocks Build from starting P2a–c and 061.
 
-1. **061 apply card (process, not product).** t1928u waived the Tim card for 060 and batch 4; t1927u still says later applies have a card. **Design recommendation:** one verified backup, then apply and a solo schema-61 release, with Orchestrator confirming at apply time whether a Tim card is needed. Ask when 061 is merged and ready, not now.
-2. **Q-T3 UI placement** was left as “Connected assistants or Farm Settings” in the 060 brief. **Design default, in force unless Tim objects:** both, one write path, owner/admin only (§6).
-3. **Approve-page label and multiple assistants** were not explicitly answered. **Design default, in force unless Tim objects:** editable label defaulting to `Farm Assistant`; more than one Farm Assistant connection per farm is allowed (§5.1).
+1. **061 apply card — locked (process).** Apply of 061 needs a **Tim card plus a verified backup**, then a solo schema-61 release. t1928u's no-card waiver covered only 060 and batch 4. Confirmed by Orchestrator 2026-12-04. Build does not apply 061.
+2. **Q-T3 UI — LOCKED by Tim, card t1979s7875 (2026-12-04 7:23 AM ET, America/New_York):** “Yes, an owner/admin on-off switch for member names, shown in both Connected assistants and Farm Settings”. See §6.
+3. **Approve-page label and multiple assistants — LOCKED by Tim, card t1979s7875 (2026-12-04 7:23 AM ET, America/New_York):** “Yes, each connection gets an editable label defaulting to Farm Assistant, and a farm can have more than one”. See §5.1.
 
-No other Tim product questions are opened. Q-T1–Q-T4, GO-A′, Q-B, and the tool contract stay locked.
+No other Tim product questions are opened. Q-T1–Q-T4, GO-A′, Q-B, the tool contract, and t1979s7875 stay locked.
 
 ## 12. Related
 
@@ -227,4 +227,4 @@ No other Tim product questions are opened. Q-T1–Q-T4, GO-A′, Q-B, and the to
 - [FARM_CONNECTOR_2026-11-23.md](FARM_CONNECTOR_2026-11-23.md) — outcome, setup path §4.6, acceptance, locked decisions.
 - #437 comments [2621](https://git.sarnford.com/Homelab/GTHO-v2/issues/437#issuecomment-2621) (batched plan), [2661](https://git.sarnford.com/Homelab/GTHO-v2/issues/437#issuecomment-2661) (GO-A′), [2501](https://git.sarnford.com/Homelab/GTHO-v2/issues/437#issuecomment-2501) (superseded order).
 - Child issues #554, #555, #556, #562 (in this PR); #553 done; #557–#561 PR C; #563 go-live; #564–#568 PR D; spike #550 closed.
-- #441 queue order; Tim cards t1927u, t1928u, t1966s7823, t1400s5504, t1405s5526, t1417s5582.
+- #441 queue order; Tim cards t1927u, t1928u, t1966s7823, **t1979s7875**, t1400s5504, t1405s5526, t1417s5582.

@@ -85,7 +85,7 @@ const db = await fixture();
   assert.equal(cols.rows.length, 0);
   const stamp = await db.query('SELECT schema_version FROM public.operations');
   assert.equal(stamp.rows[0].schema_version, 60);
-  ok('rollback drops the column and returns the stamp to 60');
+  ok('rollback drops the column and returns the stamp to 60 (isolated fixture; 61 when 061 is applied)');
 }
 
 await db.close();

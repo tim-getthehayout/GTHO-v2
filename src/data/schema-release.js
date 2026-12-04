@@ -186,4 +186,3 @@ export function isTableReleased(table, ceiling = RELEASED_SCHEMA_VERSION) {
 export function isAssignToAllReleased(ceiling = RELEASED_SCHEMA_VERSION) {
   return ceiling >= ASSIGN_TO_ALL_SCHEMA_VERSION;
 }
-

@@ -2331,7 +2331,6 @@ body:has(.auth-overlay) .pwa-update-banner {
   font-size: 11px;
 }
 
-
 /* Status pills */
 .todo-pill {
   display: inline-block;

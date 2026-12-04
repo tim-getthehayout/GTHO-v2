@@ -4371,6 +4371,10 @@ body:has(.auth-overlay) .pwa-update-banner {
 }
 .farm-map-toolbar, .farm-map-hint { margin-bottom: 8px; }
 .farm-map-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.farm-map-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.map-mode-toggle { display: flex; gap: 6px; align-items: center; }
+.todo-pin-cue { display: flex; gap: 8px; align-items: center; margin: 6px 0 4px; font-size: 13px; color: var(--text2, #555); }
+
 
 /* #526 L1/W1/P1: map layer picker, date range and legend. Compact on the phone: the picker is one
    short row, the legend a single horizontal bar that scrolls sideways, so neither buries the map. */

@@ -1854,7 +1854,13 @@
     "titleRequired": "Title is required",
     "openTasks": "My open tasks",
     "allTasks": "All tasks",
-    "noOpenTasks": "No open tasks"
+    "noOpenTasks": "No open tasks",
+    "mapModePaddock": "Paddock",
+    "mapModeSelectLocation": "Select Location",
+    "useCurrentLocation": "Use current location",
+    "clearPin": "Clear pin",
+    "pointOnMap": "Point on map",
+    "gpsApproximate": "Location is approximate (±{meters} m). You can tap the map to adjust."
   },
   "sync": {
     "lastRefreshAt": "Synced · last refresh {time}",

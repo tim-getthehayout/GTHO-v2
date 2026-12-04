@@ -3,7 +3,7 @@
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { Sheet, ensureSheetDOM } from '../../ui/sheet.js';
-import { mapPickButton } from '../map/picker.js';
+import { openLocationMapPicker, pinHasCoords } from '../map/picker.js';
 import * as store from '../../data/store.js';
 import * as todoEntity from '../../entities/todo.js';
 import * as todoAssignmentEntity from '../../entities/todo-assignment.js';
@@ -59,6 +59,9 @@ function renderSheetContent(prefill) {
   const animalVal = todo.animalId || prefill?.animalId || null;
   const dueDateVal = todo.dueDate || '';
   const noteVal = todo.note || '';
+  let draftPin = pinHasCoords({ lat: todo.pointLat, lng: todo.pointLng })
+    ? { lat: Number(todo.pointLat), lng: Number(todo.pointLng) }
+    : null;
 
   // Get existing assignments for edit mode
   const existingAssignments = isEdit
@@ -129,7 +132,47 @@ function renderSheetContent(prefill) {
       el('option', { value: loc.id, ...(locationVal === loc.id ? { selected: 'selected' } : {}) }, [loc.name])
     ),
   ]);
-  contentEl.appendChild(el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, [locationSelect, mapPickButton(locationSelect, { title: 'Pick a task location' })]));
+  const mapBtn = el('button', {
+    type: 'button',
+    className: 'btn btn-outline btn-sm',
+    'data-testid': 'map-pick-button',
+    onClick: () => {
+      openLocationMapPicker({
+        allowModeToggle: true,
+        selectedId: locationSelect.value || null,
+        pin: draftPin,
+        title: 'Pick a task location',
+        onConfirm: ({ locationId, pin }) => {
+          locationSelect.value = locationId || '';
+          draftPin = pinHasCoords(pin) ? { lat: pin.lat, lng: pin.lng } : null;
+          renderPinCue();
+        },
+      });
+    },
+  }, ['Map']);
+  contentEl.appendChild(el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, [locationSelect, mapBtn]));
+
+  const pinCue = el('div', { className: 'todo-pin-cue', 'data-testid': 'todo-pin-cue' });
+  function renderPinCue() {
+    clear(pinCue);
+    if (!pinHasCoords(draftPin)) {
+      pinCue.hidden = true;
+      return;
+    }
+    pinCue.hidden = false;
+    pinCue.appendChild(el('span', {}, [t('todos.pointOnMap')]));
+    pinCue.appendChild(el('button', {
+      type: 'button',
+      className: 'btn btn-outline btn-sm',
+      'data-testid': 'todo-clear-pin',
+      onClick: () => {
+        draftPin = null;
+        renderPinCue();
+      },
+    }, [t('todos.clearPin')]));
+  }
+  renderPinCue();
+  contentEl.appendChild(pinCue);
 
   // Animal select
   const animals = store.getAll('animals').filter(a => a.status !== 'culled' && (a.isBulk !== true || a.id === animalVal));
@@ -175,7 +218,7 @@ function renderSheetContent(prefill) {
     el('button', {
       className: 'btn btn-green',
       'data-testid': 'todo-save-btn',
-      onClick: () => saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDateInput, noteInput, errorEl, selectedAssignees),
+      onClick: () => saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDateInput, noteInput, errorEl, selectedAssignees, draftPin),
     }, [t('action.save')]),
   ]);
   contentEl.appendChild(actions);
@@ -195,7 +238,23 @@ function renderSheetContent(prefill) {
 // Save / Delete
 // ---------------------------------------------------------------------------
 
-function saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDateInput, noteInput, errorEl, selectedAssignees) {
+function syncAssignments(operationId, todoId, selectedAssignees) {
+  const oldAssignments = store.getAll('todoAssignments').filter(a => a.todoId === todoId);
+  for (const old of oldAssignments) {
+    if (!selectedAssignees.has(old.userId)) {
+      store.remove('todoAssignments', old.id, 'todo_assignments');
+    }
+  }
+  const oldUserIds = new Set(oldAssignments.map(a => a.userId));
+  for (const userId of selectedAssignees) {
+    if (!oldUserIds.has(userId)) {
+      const assignment = todoAssignmentEntity.create({ operationId, todoId, userId });
+      store.add('todoAssignments', assignment, todoAssignmentEntity.validate, todoAssignmentEntity.toSupabaseShape, 'todo_assignments');
+    }
+  }
+}
+
+function saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDateInput, noteInput, errorEl, selectedAssignees, draftPin) {
   const title = titleInput.value.trim();
   if (!title) {
     clear(errorEl);
@@ -205,42 +264,42 @@ function saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDat
 
   const operations = store.getAll('operations');
   const operationId = operations.length ? operations[0].id : null;
+  if (!operationId) {
+    clear(errorEl);
+    errorEl.appendChild(el('span', {}, ['An operation is required']));
+    return;
+  }
 
-  if (editingTodo) {
-    // Update
-    store.update('todos', editingTodo.id, {
-      title,
-      status: statusSelect.value,
-      locationId: locationSelect.value || null,
-      animalId: animalSelect.value || null,
-      dueDate: dueDateInput.value || null,
-      note: noteInput.value || null,
-    }, todoEntity.validate, todoEntity.toSupabaseShape, 'todos');
+  const pointLat = pinHasCoords(draftPin) ? draftPin.lat : null;
+  const pointLng = pinHasCoords(draftPin) ? draftPin.lng : null;
+  const fields = {
+    title,
+    status: statusSelect.value,
+    locationId: locationSelect.value || null,
+    pointLat,
+    pointLng,
+    animalId: animalSelect.value || null,
+    dueDate: dueDateInput.value || null,
+    note: noteInput.value || null,
+  };
 
-    // Sync assignments: remove old, add new
-    const oldAssignments = store.getAll('todoAssignments').filter(a => a.todoId === editingTodo.id);
-    for (const old of oldAssignments) {
-      if (!selectedAssignees.has(old.userId)) {
-        store.remove('todoAssignments', old.id, 'todo_assignments');
+  try {
+    const recordId = editingTodo?.id || crypto.randomUUID();
+    store.runDurableWrite(JSON.stringify([operationId, 'todo-save', recordId, 1]), () => {
+      if (editingTodo) {
+        store.update('todos', editingTodo.id, fields, todoEntity.validate, todoEntity.toSupabaseShape, 'todos');
+        syncAssignments(operationId, editingTodo.id, selectedAssignees);
+        return editingTodo.id;
       }
-    }
-    const oldUserIds = new Set(oldAssignments.map(a => a.userId));
-    for (const userId of selectedAssignees) {
-      if (!oldUserIds.has(userId)) {
-        const assignment = todoAssignmentEntity.create({ operationId, todoId: editingTodo.id, userId });
-        store.add('todoAssignments', assignment, todoAssignmentEntity.validate, todoAssignmentEntity.toSupabaseShape, 'todo_assignments');
-      }
-    }
-  } else {
-    // Create
-    const newTodo = todoEntity.create({ title, operationId, status: statusSelect.value, locationId: locationSelect.value || null, animalId: animalSelect.value || null, dueDate: dueDateInput.value || null, note: noteInput.value || null });
-    store.add('todos', newTodo, todoEntity.validate, todoEntity.toSupabaseShape, 'todos');
-
-    // Create assignments
-    for (const userId of selectedAssignees) {
-      const assignment = todoAssignmentEntity.create({ operationId, todoId: newTodo.id, userId });
-      store.add('todoAssignments', assignment, todoAssignmentEntity.validate, todoAssignmentEntity.toSupabaseShape, 'todo_assignments');
-    }
+      const newTodo = todoEntity.create({ id: recordId, operationId, ...fields });
+      store.add('todos', newTodo, todoEntity.validate, todoEntity.toSupabaseShape, 'todos');
+      syncAssignments(operationId, newTodo.id, selectedAssignees);
+      return newTodo.id;
+    });
+  } catch (err) {
+    clear(errorEl);
+    errorEl.appendChild(el('span', {}, [err.message || String(err)]));
+    return;
   }
 
   sheet.close();

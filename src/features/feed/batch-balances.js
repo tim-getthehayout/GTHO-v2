@@ -288,6 +288,56 @@ export function commitBatchMove(args, key) {
   return runDurableWrite(key, () => writeBatchMove(args));
 }
 
+// ---------------------------------------------------------------------------
+// #604: first placement (Set location / create-or-edit batch) as one durable write
+// ---------------------------------------------------------------------------
+
+/**
+ * Validate a first placement. Pure: reads state, writes nothing.
+ * @returns {{error: string}|{ok: true}}
+ *   error codes: missing, location, quantity, placed
+ */
+export function planInitialPlacement({ operationId, batchId, locationId, quantity }) {
+  const batch = getById('batches', batchId);
+  if (!batch || batch.operationId !== operationId) return { error: 'missing' };
+  if (balancesFor(batchId).length) return { error: 'placed' };
+  if (!sameFarmLocation(operationId, locationId)) return { error: 'location' };
+  if (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity <= 0) return { error: 'quantity' };
+  return { ok: true };
+}
+
+/**
+ * Place the first holding of a never-placed batch. Throws an Error with `.code`
+ * on a failed validation so a durable wrapper rolls everything back.
+ * @returns {string} id of the batch_moves row
+ */
+function writeInitialPlacementCommit(args) {
+  const plan = planInitialPlacement(args);
+  if (plan.error) throw batchMoveError(plan.error);
+  const { operationId, batchId, locationId, quantity, movedAt, notes } = args;
+  const move = writeInitialPlacement({ operationId, batchId, locationId, quantity, movedAt, notes });
+  // Placement of `remaining` should not rewrite the batch row. Only repair real drift.
+  const batch = getById('batches', batchId);
+  const sum = balancesFor(batchId).reduce((total, row) => total + Number(row.quantity || 0), 0);
+  if (Math.abs(sum - Number(batch.remaining)) > STOCK_EPSILON) syncRemaining(batchId);
+  return move.id;
+}
+
+/** Execution key for one Set-location / first-placement save (one per sheet open). */
+export const batchPlaceExecutionKey = (operationId) =>
+  JSON.stringify([operationId, 'batch-place', crypto.randomUUID(), 1]);
+
+/**
+ * First placement as ONE durable write: the balance row and the move (from null)
+ * commit together or not at all. The receipt's `savedRecordId` is the batch_moves
+ * id. Throws (with `.code` for validation failures) and writes nothing.
+ * `placeInitialBalance` stays for fixtures and callers already inside a durable write.
+ * @param {string} key  from batchPlaceExecutionKey
+ */
+export function commitInitialPlacement(args, key) {
+  return runDurableWrite(key, () => writeInitialPlacementCommit(args));
+}
+
 export function deleteBatchWithLocations(batchId) {
   const balanceIds = balancesFor(batchId).map(row => row.id);
   const moveIds = getAll('batchMoves').filter(row => row.batchId === batchId).map(row => row.id);

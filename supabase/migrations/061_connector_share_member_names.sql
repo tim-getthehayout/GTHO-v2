@@ -1,5 +1,6 @@
--- WRITTEN ONLY / NOT APPLIED. Apply gate: Design PASS plus one verified backup, with no
--- Tim card (t1928u pattern). Never run this from a build session; prod v2 is SELECT-only for GTHO Build.
+-- WRITTEN ONLY / NOT APPLIED. Apply gate: Design PASS, a Tim card and one verified backup
+-- (t1928u covered only 060 and batch 4). Never run this from a build session; prod v2 is
+-- SELECT-only for GTHO Build.
 -- Held release (050 / 057 pattern): HELD_SCHEMA_VERSIONS = [61], the compiled ceiling stays 60.
 -- Rollback SQL is tests/sql/061-connector-share-member-names-rollback.sql; it is not a migration file.
 -- Migration 061 (#437 PR B, §14 Q-T3 B, Tim card t1966s7823): the per-farm owner switch that lets a
@@ -13,7 +14,8 @@
 --      policy for the bot (Q2 A); emails and phones stay hidden.
 -- No table is added, so the connector_gate policy count stays 93 of 93; nothing here touches the
 -- connector gate (no CONNECTOR GATE block is needed).
--- Locked scope: session_briefs/BOT_CONNECTOR_060_2026-12-03.md §14 (Q-T3 switch, locked recommendation).
+-- Locked scope: session_briefs/BOT_CONNECTOR_PR_B_2026-12-04.md §6 (Tim t1979s7875: owner/admin switch
+-- on Connected assistants and Farm Settings) and BOT_CONNECTOR_060_2026-12-03.md §14.
 BEGIN;
 
 -- 1. The switch.

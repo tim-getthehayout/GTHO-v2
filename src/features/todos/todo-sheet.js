@@ -304,7 +304,7 @@ function saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDat
       syncAssignments(operationId, newTodo.id, selectedAssignees);
       return newTodo.id;
     });
-  } catch (err) {
+  } catch {
     clear(errorEl);
     errorEl.appendChild(el('span', {}, [t('error.generic')]));
     return;

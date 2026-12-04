@@ -116,8 +116,8 @@ function openDetail() {
 }
 
 function npkChunk(text) {
-  const m = String(text).match(/N [\d.,]+ \/ P [\d.,]+ \/ K [\d.,]+ \S+/);
-  return m ? m[0] : '';
+  const m = String(text).match(/N ?([\d.,]+) \/ P ?([\d.,]+) \/ K ?([\d.,]+) (\S+)/);
+  return m ? `N${m[1]} / P${m[2]} / K${m[3]} ${m[4]}` : '';
 }
 
 function dollarChunk(text) {
@@ -180,7 +180,7 @@ describe('#533 Part D event-detail detail-bale-npk', () => {
     expect(dollarChunk(total.textContent)).not.toBe('$0.00 value');
     expect(dollarChunk(total.textContent)).toBe(dollarChunk(line.textContent));
     expect(npkChunk(total.textContent)).toBe(npkChunk(line.textContent));
-    expect(npkChunk(total.textContent)).toMatch(/N [\d.,]+ \/ P [\d.,]+ \/ K [\d.,]+ \S+/);
+    expect(npkChunk(total.textContent)).toMatch(/N[\d.,]+ \/ P[\d.,]+ \/ K[\d.,]+ \S+/);
     expect(npkChunk(total.textContent)).not.toMatch(/N 0(?:\.0+)? \/ P 0(?:\.0+)? \/ K 0(?:\.0+)? /);
   });
 

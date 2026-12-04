@@ -19,6 +19,7 @@ import { getAll, getById } from '../../../data/store.js';
 import { display, formatMeasure, formatPerArea } from '../../../utils/units.js';
 import { getLocalTodayStr } from '../../../utils/date-utils.js';
 import { getEventStartDate } from '../event-start.js';
+import { computeEventNpkToDate, formatEventNpkValue } from '../../../calcs/event-npk.js';
 import {
   pastWindowSpan, computePaddockWindowMetrics, headRangeInWindow, formatHeadRange, headCountAtWindowEnd,
   computeEventTotalMetrics,
@@ -211,6 +212,7 @@ export function buildPastEventDetailModel({ eventId, paddockWindowId, today = ge
     eventPaddockCount,
     dmiStats: buildPwDmiStats(pw, loc, event, { today }),
     eventTotalStats: buildEventTotalDmiStats(event, { today }),
+    npk: computeEventNpkToDate(event, { today }),
     opening: openObs ? {
       forageHeightCm: openObs.forageHeightCm ?? null,
       forageCoverPct: openObs.forageCoverPct ?? null,
@@ -269,6 +271,16 @@ function row(label, value, testid) {
       'data-testid': `${testid}-value`,
     }, [value]),
   ]);
+}
+
+/** OI-0291: hide the NPK row when the event has no group windows. */
+function appendEventNpkRow(contentEl, model, testid) {
+  const npk = model.npk;
+  if (!npk?.hasGroups) return;
+  const fmt = formatEventNpkValue(npk, model.unitSys);
+  const node = row(fmt.label, fmt.text, testid);
+  if (fmt.hover) node.setAttribute('title', fmt.hover);
+  contentEl.appendChild(node);
 }
 
 function sectionTitle(text, testid) {
@@ -449,6 +461,8 @@ function renderDmiSection(contentEl, model) {
 
   renderDmiRows(contentEl, s, us, 'past-event-detail-dmi');
   if (s.dmiBasisNote) contentEl.appendChild(noteLine(s.dmiBasisNote, 'past-event-detail-dmi-basis'));
+  // OI-0291: on a single-paddock event this section is the event total, so NPK sits here.
+  if (!model.eventTotalStats) appendEventNpkRow(contentEl, model, 'past-event-detail-dmi-npk');
 
   // #541 Sx2: event total directly below the (unchanged) paddock section.
   const e = model.eventTotalStats;
@@ -457,8 +471,16 @@ function renderDmiSection(contentEl, model) {
       className: 'past-event-detail__event-total-heading',
       style: { fontSize: '13px', fontWeight: '600', margin: '12px 0 4px', color: 'var(--text)', overflowWrap: 'anywhere' },
       'data-testid': 'past-event-detail-event-total-heading',
-    }, [t('event.eventTotalNPaddocks', { n: e.paddockCount })]));
+    }, [
+      t('event.eventTotalNPaddocks', { n: e.paddockCount }),
+      model.isOpen ? el('span', {
+        style: { fontSize: '12px', fontWeight: '400', color: 'var(--text2)', marginLeft: '6px' },
+        'data-testid': 'past-event-detail-event-total-through-today',
+      }, [`· ${t('event.throughToday')}`]) : null,
+    ].filter(Boolean)));
     renderDmiRows(contentEl, e, us, 'past-event-detail-event-total');
+    // OI-0291: event-level NPK (not a paddock share) after the last event-total DMI row.
+    appendEventNpkRow(contentEl, model, 'past-event-detail-event-total-npk');
   }
 }
 

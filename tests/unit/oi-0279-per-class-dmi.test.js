@@ -318,7 +318,7 @@ describe('OI-0279 one fixture, identical per-day demand on every surface', () =>
     // toMetric on kg, i.e. ÷ 2.2), labelled elemental.
     const md = (v) => v.toFixed(1);
     expect(document.querySelector('[data-testid="detail-npk-line"]').textContent)
-      .toContain(`NPK (elemental): N ${md(now.nKg)} / P ${md(now.pKg)} / K ${md(now.kKg)} kg`);
+      .toContain(`NPK (elemental): N${md(now.nKg)} / P${md(now.pKg)} / K${md(now.kKg)} kg`);
   });
 });
 

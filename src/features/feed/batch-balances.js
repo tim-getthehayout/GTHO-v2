@@ -1,6 +1,6 @@
 /** @file Batch location balances — remaining stays the sum of balance rows. */
 
-import { getAll, getById, add, update, remove } from '../../data/store.js';
+import { getAll, getById, add, update, remove, runDurableWrite } from '../../data/store.js';
 import * as BatchEntity from '../../entities/batch.js';
 import * as BalanceEntity from '../../entities/batch-location-balance.js';
 import * as MoveEntity from '../../entities/batch-move.js';
@@ -71,8 +71,8 @@ export function syncRemaining(batchId) {
     BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
 }
 
-/** First placement: one balance and one move with a null source. */
-export function placeInitialBalance({ operationId, batchId, locationId, quantity, movedAt, notes }) {
+/** One placement: a balance row and a move with a null source. No remaining sync. */
+function writeInitialPlacement({ operationId, batchId, locationId, quantity, movedAt, notes }) {
   upsertBalance(operationId, batchId, locationId, quantity);
   const move = MoveEntity.create({
     operationId,
@@ -84,20 +84,19 @@ export function placeInitialBalance({ operationId, batchId, locationId, quantity
     notes: notes || null,
   });
   add('batchMoves', move, MoveEntity.validate, MoveEntity.toSupabaseShape, 'batch_moves');
-  syncRemaining(batchId);
   return move;
 }
 
-/**
- * Move quantity from one holding to another.
- * @returns {string|null} error message, or null on success
- */
-export function moveBatchQuantity({ operationId, batchId, fromLocationId, toLocationId, quantity, movedAt, notes }) {
-  if (!fromLocationId || !toLocationId) return 'location';
-  if (fromLocationId === toLocationId) return 'same';
-  if (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity <= 0) return 'quantity';
+/** First placement: one balance and one move with a null source. */
+export function placeInitialBalance(args) {
+  const move = writeInitialPlacement(args);
+  syncRemaining(args.batchId);
+  return move;
+}
+
+/** Shift quantity between two holdings and record the move. No remaining sync. */
+function writeTransfer({ operationId, batchId, fromLocationId, toLocationId, quantity, movedAt, notes }) {
   const from = balancesFor(batchId).find(row => row.locationId === fromLocationId);
-  if (!from || quantity > Number(from.quantity)) return 'tooMuch';
   const to = balancesFor(batchId).find(row => row.locationId === toLocationId);
   const toQty = Number(to?.quantity || 0) + quantity;
   upsertBalance(operationId, batchId, fromLocationId, Number(from.quantity) - quantity);
@@ -112,6 +111,20 @@ export function moveBatchQuantity({ operationId, batchId, fromLocationId, toLoca
     notes: notes || null,
   });
   add('batchMoves', move, MoveEntity.validate, MoveEntity.toSupabaseShape, 'batch_moves');
+  return move;
+}
+
+/**
+ * Move quantity from one holding to another.
+ * @returns {string|null} error message, or null on success
+ */
+export function moveBatchQuantity({ operationId, batchId, fromLocationId, toLocationId, quantity, movedAt, notes }) {
+  if (!fromLocationId || !toLocationId) return 'location';
+  if (fromLocationId === toLocationId) return 'same';
+  if (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity <= 0) return 'quantity';
+  const from = balancesFor(batchId).find(row => row.locationId === fromLocationId);
+  if (!from || quantity > Number(from.quantity)) return 'tooMuch';
+  writeTransfer({ operationId, batchId, fromLocationId, toLocationId, quantity, movedAt, notes });
   syncRemaining(batchId);
   return null;
 }
@@ -182,6 +195,97 @@ export function deductDelivery(batchId, sourceLocationId, quantity) {
   upsertBalance(batch.operationId, batchId, sourceLocationId, Math.max(0, stock.available - quantity));
   syncRemaining(batchId);
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// #594 / OI-0290: Move all / Move part as one durable write
+// ---------------------------------------------------------------------------
+
+/** Error with a stable `code` the Move sheet maps to a message. */
+function batchMoveError(code) {
+  const error = new Error(`batch-move-${code}`);
+  error.code = code;
+  return error;
+}
+
+const sameFarmLocation = (operationId, locationId) =>
+  Boolean(locationId) && getById('locations', locationId)?.operationId === operationId;
+
+/**
+ * Validate a Move all / Move part request against current balances.
+ * Pure: reads state, writes nothing.
+ * `mode` is 'all' or 'part'. Only 'part' reads `quantity`.
+ * @returns {{error: string}|{kind: 'transfer'|'place'|'place-split', quantity: number, restQuantity?: number}}
+ *   error codes: missing, location, rest, same, quantity, tooMuch, nothing
+ */
+export function planBatchMove({ operationId, batchId, mode, fromLocationId, toLocationId, restLocationId, quantity }) {
+  const batch = getById('batches', batchId);
+  if (!batch || batch.operationId !== operationId) return { error: 'missing' };
+  const rows = balancesFor(batchId);
+  const unplaced = rows.length === 0;
+  const holding = unplaced
+    ? Number(batch.remaining)
+    : Number(rows.find(row => row.locationId === fromLocationId)?.quantity ?? 0);
+  if (!(holding > 0)) return { error: 'nothing' };
+  if (!sameFarmLocation(operationId, toLocationId)) return { error: 'location' };
+  if (!unplaced) {
+    if (!sameFarmLocation(operationId, fromLocationId)) return { error: 'location' };
+    if (fromLocationId === toLocationId) return { error: 'same' };
+  }
+  let moved = holding;
+  if (mode === 'part') {
+    if (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity <= 0) return { error: 'quantity' };
+    if (quantity - holding > STOCK_EPSILON) return { error: 'tooMuch' };
+    // Equal to the whole holding is Move all: no sliver left behind.
+    if (holding - quantity > STOCK_EPSILON) moved = quantity;
+  }
+  if (!unplaced) return { kind: 'transfer', quantity: moved };
+  if (moved === holding) return { kind: 'place', quantity: moved };
+  // Never leave an unplaced remainder: the rest needs a place too.
+  if (!sameFarmLocation(operationId, restLocationId)) return { error: 'rest' };
+  if (restLocationId === toLocationId) return { error: 'same' };
+  return { kind: 'place-split', quantity: moved, restQuantity: holding - moved };
+}
+
+/**
+ * Apply a Move all / Move part. Synchronous. Throws an Error with `.code`
+ * on a failed validation, so a durable wrapper rolls everything back.
+ * @returns {string} id of the batch_moves row for the part that moved to `toLocationId`
+ */
+function writeBatchMove(args) {
+  const plan = planBatchMove(args);
+  if (plan.error) throw batchMoveError(plan.error);
+  const { operationId, batchId, fromLocationId, toLocationId, restLocationId, movedAt, notes } = args;
+  let move;
+  if (plan.kind === 'transfer') {
+    move = writeTransfer({ operationId, batchId, fromLocationId, toLocationId, quantity: plan.quantity, movedAt, notes });
+  } else {
+    if (plan.kind === 'place-split') {
+      writeInitialPlacement({ operationId, batchId, locationId: restLocationId, quantity: plan.restQuantity, movedAt, notes });
+    }
+    move = writeInitialPlacement({ operationId, batchId, locationId: toLocationId, quantity: plan.quantity, movedAt, notes });
+  }
+  // A move never changes the batch total. Only repair real drift, not float dust.
+  const batch = getById('batches', batchId);
+  const sum = balancesFor(batchId).reduce((total, row) => total + Number(row.quantity || 0), 0);
+  if (Math.abs(sum - Number(batch.remaining)) > STOCK_EPSILON) syncRemaining(batchId);
+  return move.id;
+}
+
+/** Execution key for one Move save (one per sheet open, so a repeat tap replays). */
+export const batchMoveExecutionKey = (operationId) =>
+  JSON.stringify([operationId, 'batch-move', crypto.randomUUID(), 1]);
+
+/**
+ * Move all or part of one holding as ONE durable write: balances, move rows and
+ * remaining commit together or not at all. The receipt's `savedRecordId` is the
+ * batch_moves id. Throws (with `.code` for validation failures) and writes nothing.
+ * @param {{operationId: string, batchId: string, mode: 'all'|'part', fromLocationId?: string,
+ *   toLocationId: string, restLocationId?: string, quantity?: number, movedAt?: string, notes?: string|null}} args
+ * @param {string} key  from batchMoveExecutionKey
+ */
+export function commitBatchMove(args, key) {
+  return runDurableWrite(key, () => writeBatchMove(args));
 }
 
 export function deleteBatchWithLocations(batchId) {

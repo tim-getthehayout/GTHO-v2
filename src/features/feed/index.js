@@ -24,6 +24,7 @@ import {
 import {
   openBatchSheet,
   openBatchAdjustSheet,
+  openBatchMoveSheet,
   closeBatchSheet,
   closeBatchMoveSheet,
   closeBatchAdjustSheet,
@@ -285,6 +286,15 @@ function renderBatchList(rootContainer, operationId) {
             openBatchSheet(batch, operationId);
           },
         }, [t('action.edit')]),
+        // #594 / OI-0290: Move on every non-archived card, before Adjust.
+        batch.archived ? null : el('button', {
+          className: 'btn btn-outline btn-xs',
+          'data-testid': `feed-batch-move-${batch.id}`,
+          onClick: (e) => {
+            e.stopPropagation();
+            openBatchMoveSheet(batch, operationId);
+          },
+        }, [t('feed.move')]),
         el('button', {
           className: 'btn btn-outline btn-xs',
           'data-testid': `feed-batch-adjust-${batch.id}`,

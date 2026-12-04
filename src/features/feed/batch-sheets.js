@@ -8,6 +8,7 @@ import { t } from '../../i18n/i18n.js';
 import { Sheet } from '../../ui/sheet.js';
 import { getAll, getById, add, update } from '../../data/store.js';
 import { getUnitSystem } from '../../utils/preferences.js';
+import { logger } from '../../utils/logger.js';
 import { convert, unitLabel } from '../../utils/units.js';
 import * as BatchEntity from '../../entities/batch.js';
 import { isBatchBudgetFlagReleased, RELEASED_SCHEMA_VERSION } from '../../data/schema-release.js';
@@ -19,7 +20,8 @@ import {
   positiveBalances,
   locationName,
   placeInitialBalance,
-  moveBatchQuantity,
+  commitBatchMove,
+  batchMoveExecutionKey,
   applyRemainingDelta,
 } from './batch-balances.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
@@ -169,46 +171,132 @@ export function mountLocationChoice(container, operationId, selection) {
   container.appendChild(list);
 }
 
-export function openBatchMoveSheet(batch, operationId) {
+/** #594 / OI-0290: sheet error code (from planBatchMove) to message key. */
+const MOVE_ERROR_KEYS = {
+  same: 'feed.moveSameLocation',
+  tooMuch: 'feed.moveTooMuch',
+  quantity: 'feed.moveQuantityRequired',
+  nothing: 'feed.moveNothingToMove',
+  location: 'feed.locationRequired',
+  rest: 'feed.locationRequired',
+};
+
+/**
+ * Move sheet: Move all / Move part (#594 / OI-0290). The whole save is one
+ * durable write (commitBatchMove). Opens from the listing card and from Details.
+ */
+export function openBatchMoveSheet(batchArg, operationId) {
   if (!batchMoveSheet) batchMoveSheet = new Sheet('batch-move-sheet-wrap');
   const panel = document.getElementById('batch-move-sheet-panel');
   if (!panel) return;
   clear(panel);
 
+  const batch = getById('batches', batchArg.id) || batchArg;
   const holdings = positiveBalances(batch.id);
+  const unplaced = balancesFor(batch.id).length === 0;
+  const nothingToMove = unplaced ? !(Number(batch.remaining) > 0) : holdings.length === 0;
+  const unit = batch.unit || '';
   const inputs = {};
   const toSelection = { locationId: null };
+  const restSelection = { locationId: null };
+  const state = { mode: 'all' };
+  // One key per sheet open: a repeat tap on a saved move replays the receipt.
+  const executionKey = batchMoveExecutionKey(operationId);
 
   panel.appendChild(el('h2', { className: 'wizard-step-title' }, [t('feed.moveBatch')]));
 
+  const statusEl = el('div', { className: 'auth-error', 'data-testid': 'batch-move-status' });
+
+  if (nothingToMove) {
+    panel.appendChild(el('p', { className: 'form-hint', 'data-testid': 'batch-move-nothing' }, [t('feed.moveNothingToMove')]));
+    panel.appendChild(el('div', { className: 'btn-row sheet-actions-sticky' }, [
+      el('button', { className: 'btn btn-green', 'data-testid': 'batch-move-save', disabled: true }, [t('action.save')]),
+      el('button', { className: 'btn btn-outline', onClick: () => batchMoveSheet.close() }, [t('action.cancel')]),
+    ]));
+    batchMoveSheet.open();
+    return;
+  }
+
+  // Move all / Move part (default Move all).
+  const quantityWrap = el('div', { 'data-testid': 'batch-move-quantity-wrap', style: { display: 'none' } });
+  const restWrap = el('div', { 'data-testid': 'batch-move-rest-wrap', style: { display: 'none' } });
+  const modeButton = (value, label, testId) => el('button', {
+    type: 'button',
+    className: 'fp',
+    'data-testid': testId,
+    'data-active': 'false',
+    onClick: () => {
+      state.mode = value;
+      syncMode();
+    },
+  }, [label]);
+  const allButton = modeButton('all', t('feed.moveAll'), 'batch-move-mode-all');
+  const partButton = modeButton('part', t('feed.movePart'), 'batch-move-mode-part');
+  function syncMode() {
+    const part = state.mode === 'part';
+    for (const [button, active] of [[allButton, !part], [partButton, part]]) {
+      button.className = active ? 'fp active' : 'fp';
+      button.setAttribute('data-active', active ? 'true' : 'false');
+    }
+    quantityWrap.style.display = part ? '' : 'none';
+    restWrap.style.display = part && unplaced ? '' : 'none';
+    clear(statusEl);
+  }
+  panel.appendChild(el('div', {
+    'data-testid': 'batch-move-mode',
+    style: { display: 'flex', gap: '8px', marginBottom: '8px' },
+  }, [allButton, partButton]));
+
+  // From: fixed for one holding, a choice for several, "No location" when never placed.
   panel.appendChild(el('label', { className: 'form-label' }, [t('feed.moveFrom')]));
-  inputs.fromLocationId = el('select', {
-    className: 'auth-select',
-    'data-testid': 'batch-move-from',
-  }, holdings.map(row => el('option', { value: row.locationId }, [
-    `${locationName(row.locationId) || '?'} (${row.quantity})`,
-  ])));
-  if (holdings.length === 1) inputs.fromLocationId.value = holdings[0].locationId;
-  panel.appendChild(inputs.fromLocationId);
+  const holdingLabel = row => `${locationName(row.locationId) || '?'} (${row.quantity}${unit ? ` ${unit}` : ''})`;
+  if (unplaced) {
+    panel.appendChild(el('div', { className: 'batch-card-detail', 'data-testid': 'batch-move-from-fixed' }, [
+      `${t('feed.noLocation')} (${batch.remaining}${unit ? ` ${unit}` : ''})`,
+    ]));
+  } else if (holdings.length === 1) {
+    panel.appendChild(el('div', { className: 'batch-card-detail', 'data-testid': 'batch-move-from-fixed' }, [
+      holdingLabel(holdings[0]),
+    ]));
+  } else {
+    inputs.fromLocationId = el('select', {
+      className: 'auth-select',
+      'data-testid': 'batch-move-from',
+    }, holdings.map(row => el('option', { value: row.locationId }, [holdingLabel(row)])));
+    panel.appendChild(inputs.fromLocationId);
+  }
+  const fromLocationId = () => (unplaced ? null : (inputs.fromLocationId?.value || holdings[0]?.locationId || null));
 
-  const currentFrom = () => holdings.find(row => row.locationId === inputs.fromLocationId.value) || holdings[0];
-
-  panel.appendChild(el('label', { className: 'form-label' }, [t('feed.moveQuantity')]));
+  // Quantity: Move part only. Blank, fractions allowed, in the batch's own unit.
+  quantityWrap.appendChild(el('label', { className: 'form-label' }, [
+    unit ? `${t('feed.moveQuantity')} (${unit})` : t('feed.moveQuantity'),
+  ]));
   inputs.quantity = el('input', {
     type: 'number',
     className: 'auth-input settings-input',
     'data-testid': 'batch-move-quantity',
-    value: currentFrom()?.quantity ?? '',
+    step: 'any',
+    min: '0',
+    inputmode: 'decimal',
+    value: '',
   });
-  panel.appendChild(inputs.quantity);
-  inputs.fromLocationId.addEventListener('change', () => {
-    inputs.quantity.value = currentFrom()?.quantity ?? '';
-  });
+  quantityWrap.appendChild(inputs.quantity);
+  panel.appendChild(quantityWrap);
 
   panel.appendChild(el('label', { className: 'form-label' }, [t('feed.moveTo')]));
   const toMount = el('div', { 'data-testid': 'batch-move-to' });
   panel.appendChild(toMount);
   mountLocationChoice(toMount, operationId, toSelection);
+
+  // Never-placed batch + Move part: where does the rest sit? Only built for a
+  // never-placed batch, and after To so the To picker stays the first one.
+  if (unplaced) {
+    restWrap.appendChild(el('label', { className: 'form-label' }, [t('feed.moveRest')]));
+    const restMount = el('div', { 'data-testid': 'batch-move-rest' });
+    restWrap.appendChild(restMount);
+    mountLocationChoice(restMount, operationId, restSelection);
+    panel.appendChild(restWrap);
+  }
 
   panel.appendChild(el('label', { className: 'form-label' }, [t('feed.moveDate')]));
   inputs.movedAt = el('input', {
@@ -227,7 +315,6 @@ export function openBatchMoveSheet(batch, operationId) {
   });
   panel.appendChild(inputs.notes);
 
-  const statusEl = el('div', { className: 'auth-error', 'data-testid': 'batch-move-status' });
   panel.appendChild(statusEl);
 
   panel.appendChild(el('div', { className: 'btn-row sheet-actions-sticky' }, [
@@ -236,21 +323,25 @@ export function openBatchMoveSheet(batch, operationId) {
       'data-testid': 'batch-move-save',
       onClick: () => {
         clear(statusEl);
-        const error = moveBatchQuantity({
-          operationId,
-          batchId: batch.id,
-          fromLocationId: inputs.fromLocationId.value,
-          toLocationId: toSelection.locationId,
-          quantity: parseFloat(inputs.quantity.value),
-          movedAt: inputs.movedAt.value || getLocalTodayStr(),
-          notes: inputs.notes.value.trim() || null,
-        });
-        if (error === 'same') {
-          statusEl.appendChild(el('span', {}, [t('feed.moveSameLocation')]));
-          return;
-        }
-        if (error) {
-          statusEl.appendChild(el('span', {}, [t('feed.moveTooMuch')]));
+        const raw = inputs.quantity.value.trim();
+        try {
+          commitBatchMove({
+            operationId,
+            batchId: batch.id,
+            mode: state.mode,
+            fromLocationId: fromLocationId(),
+            toLocationId: toSelection.locationId,
+            restLocationId: restSelection.locationId,
+            quantity: raw === '' ? NaN : Number(raw),
+            movedAt: inputs.movedAt.value || getLocalTodayStr(),
+            notes: inputs.notes.value.trim() || null,
+          }, executionKey);
+        } catch (error) {
+          // Validation failures carry a code; anything else is a failed write.
+          // Either way nothing was saved (the durable write rolled back).
+          const key = MOVE_ERROR_KEYS[error?.code] || 'error.generic';
+          if (!MOVE_ERROR_KEYS[error?.code]) logger.warn('feed', 'Batch move not saved', { error: error?.message });
+          statusEl.appendChild(el('span', {}, [t(key)]));
           return;
         }
         batchMoveSheet.close();
@@ -262,6 +353,7 @@ export function openBatchMoveSheet(batch, operationId) {
     }, [t('action.cancel')]),
   ]));
 
+  syncMode();
   batchMoveSheet.open();
 }
 

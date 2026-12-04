@@ -2002,6 +2002,27 @@
     "restoreInvalid": "Unit references or names are invalid; nothing was changed."
   },
   "connector": {
+    "title": "Connected assistants",
+    "intro": "AI assistants you connected to this farm. Each has its own login that can only see this farm. Disconnect ends its access at once.",
+    "unavailable": "Connected assistants need a connection to GTHO.",
+    "loadFailed": "Could not load connected assistants.",
+    "empty": "No assistants are connected.",
+    "never": "never",
+    "rowDetail": "{kind} · {client} · connected by {by} on {created}",
+    "lastUsed": "Last used {when}",
+    "stateActive": "Connected",
+    "stateRevoking": "Disconnected (finishing sign-out)",
+    "stateDisconnected": "Disconnected",
+    "kindFarmAssistant": "Farm Assistant",
+    "kindOnboarding": "Onboarding",
+    "client": {
+      "grok_bot": "Grok Bot",
+      "gtho_hosted": "GTHO hosted",
+      "other": "Other client"
+    },
+    "disconnect": "Disconnect",
+    "disconnectConfirm": "Disconnect {label}? It loses access to this farm right away.",
+    "disconnectFailed": "Disconnect did not finish. Try again.",
     "shareMemberNames": "Share member names and ids with connected assistants",
     "shareMemberNamesHint": "Off by default. When on, connected assistants can see each member's name, id and role on this farm. Never email or phone.",
     "approveTitle": "Connect an assistant",

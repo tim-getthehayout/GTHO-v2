@@ -1,10 +1,11 @@
 /**
  * @file #437 PR B P2b/P2c (#555, #556) — the owner-only connect step (GO-A′ claim-first) and
- * (Connected assistants / Disconnect follow with P2c), against a fake Auth + PostgREST. Synthetic ids.
+ * Connected assistants / Disconnect (060 §8.3), against a fake Auth + PostgREST. Synthetic ids.
  * Brief BOT_CONNECTOR_PR_B_2026-12-04.md §5 and §9 tests 7–8.
  */
 import { describe, it, expect } from 'vitest';
 import { createProvisionHandler, normalizeLabel } from '../../../src/features/connector/server/provision.js';
+import { createConnectionsHandler } from '../../../src/features/connector/server/connections.js';
 import { readAdminConfig, BAN_DURATION } from '../../../src/features/connector/server/config.js';
 import { OP_A, OP_B, SUPABASE_URL, ANON, SERVICE } from './fake-supabase.js';
 
@@ -95,6 +96,7 @@ async function send(handler, token, body) {
   return { status: res.status, body: await res.json() };
 }
 const provisionWith = (world) => createProvisionHandler({ config, fetch: world.fetch, randomUUID: () => NEW_CONN, now: () => new Date('2026-12-04T13:00:00Z') });
+const connectionsWith = (world) => createConnectionsHandler({ config, fetch: world.fetch, now: () => new Date('2026-12-04T14:00:00Z') });
 const authPaths = (world, token) => world.requests.filter((r) => r.path.startsWith('/auth/v1/oauth/') && (!token || r.token === token));
 
 describe('config', () => {
@@ -216,5 +218,88 @@ describe('provisioning (GO-A′ claim-first, owner only)', () => {
     const world = createWorld();
     expect((await send(provisionWith(world), 'owner-jwt', { operation_id: OP_A, authorization_id: 'a b' })).body.error).toBe('authorization-required');
     expect((await send(provisionWith(world), 'owner-jwt', { operation_id: OP_A, authorization_id: AUTH_ID, label: ' ' })).body.error).toBe('label-invalid');
+  });
+});
+
+describe('Connected assistants and Disconnect (060 §8.3)', () => {
+  const C1 = '00000000-0000-4000-8000-0000000f0101';
+  const active = () => [{ id: C1, operation_id: OP_A, kind: 'farm_assistant', label: 'Old Assistant', client: 'grok_bot', oauth_client_id: CLIENT_ID, bot_user_id: BOT, created_by: OWNER, created_at: '2026-12-01T00:00:00Z', last_used_at: null, revoked_at: null, revoke_reason: null, auth_revoked_at: null }];
+
+  it('owner and admin can list; team member, bot and other farm are refused', async () => {
+    for (const token of ['owner-jwt', 'admin-jwt']) {
+      const world = createWorld({ connections: active() });
+      const { status, body } = await send(connectionsWith(world), token, { action: 'list', operation_id: OP_A });
+      expect(status).toBe(200);
+      expect(body.connections).toEqual([expect.objectContaining({ id: C1, kind: 'farm_assistant', label: 'Old Assistant', client: 'grok_bot', created_by_name: 'Pat Owner', revoked_at: null })]);
+      expect(body.connections[0]).not.toHaveProperty('bot_user_id');
+    }
+    for (const token of ['team-jwt', 'bot-jwt', 'ownerb-jwt']) {
+      const world = createWorld({ connections: active() });
+      expect((await send(connectionsWith(world), token, { action: 'list', operation_id: OP_A })).status).toBe(403);
+    }
+  });
+
+  it('Disconnect runs the steps in order and bans with ban_duration, never banned_until', async () => {
+    const world = createWorld({ connections: active() });
+    const { status, body } = await send(connectionsWith(world), 'admin-jwt', { action: 'disconnect', operation_id: OP_A, connection_id: C1 });
+    expect(status).toBe(200);
+    expect(body).toEqual({ disconnected: true, auth_revoked: true });
+    const steps = world.requests.filter((r) => r.token === SERVICE && r.method !== 'GET').map((r) => `${r.method} ${r.path}`);
+    expect(steps).toEqual([
+      'PATCH /rest/v1/connector_connections',
+      'DELETE /rest/v1/operation_members',
+      `PUT /auth/v1/admin/users/${BOT}`,
+      'POST /auth/v1/admin/generate_link',
+      'PATCH /rest/v1/connector_connections',
+      'POST /rest/v1/connector_audit_events',
+      'POST /rest/v1/connector_audit_events',
+    ]);
+    const ban = world.requests.find((r) => r.method === 'PUT');
+    expect(ban.body).toEqual({ ban_duration: '876000h' });
+    expect(world.db.connector_connections[0]).toMatchObject({ revoke_reason: 'disconnect', revoked_by: ADMIN, auth_revoked_at: '2026-12-04T14:00:00.000Z' });
+    expect(world.db.operation_members.some((m) => m.user_id === BOT)).toBe(false);
+    expect(world.db.connector_audit_events.map((a) => a.action)).toEqual(['disconnect', 'auth_revoked']);
+  });
+
+  it('when Auth is still mintable the best-effort global sign-out runs', async () => {
+    const world = createWorld({ connections: active(), banBlocksMint: false });
+    await send(connectionsWith(world), 'owner-jwt', { action: 'disconnect', operation_id: OP_A, connection_id: C1 });
+    expect(world.requests.filter((r) => r.path === '/auth/v1/logout').map((r) => r.search)).toEqual(['?scope=global']);
+    expect(world.db.connector_audit_events.at(-1).detail).toEqual({ signed_out: true });
+  });
+
+  it('a failed ban leaves auth_revoked_at null; the next list load retries and finishes it', async () => {
+    let failBan = true;
+    const world = createWorld({ connections: active(), fail: ({ method }) => (method === 'PUT' && failBan ? new Response('{}', { status: 500 }) : null) });
+    const first = await send(connectionsWith(world), 'owner-jwt', { action: 'disconnect', operation_id: OP_A, connection_id: C1 });
+    expect(first.body).toEqual({ disconnected: true, auth_revoked: false });
+    expect(world.db.connector_connections[0].auth_revoked_at).toBeNull();
+    expect(world.db.connector_audit_events.map((a) => a.action)).toEqual(['disconnect']);
+
+    const stillFailing = await send(connectionsWith(world), 'owner-jwt', { action: 'list', operation_id: OP_A });
+    expect(stillFailing.body.auth_revoke_pending).toBe(1);
+    failBan = false;
+    const list = await send(connectionsWith(world), 'owner-jwt', { action: 'list', operation_id: OP_A });
+    expect(list.body.auth_revoke_pending).toBe(0);
+    expect(list.body.connections[0].auth_revoked_at).toBe('2026-12-04T14:00:00.000Z');
+    expect(world.db.connector_audit_events.map((a) => a.action)).toEqual(['disconnect', 'auth_revoked']);
+  });
+
+  it('the list sweep also finishes trigger revokes (owner_left / member_removed) for this farm only', async () => {
+    const other = { ...active()[0], id: '00000000-0000-4000-8000-0000000f0102', operation_id: OP_B, revoked_at: 't', revoke_reason: 'owner_left' };
+    const mine = { ...active()[0], revoked_at: 't', revoke_reason: 'member_removed' };
+    const world = createWorld({ connections: [mine, other] });
+    await send(connectionsWith(world), 'owner-jwt', { action: 'list', operation_id: OP_A });
+    expect(world.db.connector_connections.find((c) => c.id === C1).auth_revoked_at).toBeTruthy();
+    expect(world.db.connector_connections.find((c) => c.id === other.id).auth_revoked_at).toBeNull();
+  });
+
+  it('a connection on another farm is not found; a second Disconnect only retries the Auth revoke', async () => {
+    const world = createWorld({ connections: active() });
+    expect((await send(connectionsWith(world), 'ownerb-jwt', { action: 'disconnect', operation_id: OP_B, connection_id: C1 })).status).toBe(404);
+    await send(connectionsWith(world), 'owner-jwt', { action: 'disconnect', operation_id: OP_A, connection_id: C1 });
+    const again = await send(connectionsWith(world), 'owner-jwt', { action: 'disconnect', operation_id: OP_A, connection_id: C1 });
+    expect(again.body).toEqual({ disconnected: true, auth_revoked: true });
+    expect(world.db.connector_audit_events.filter((a) => a.action === 'disconnect')).toHaveLength(1);
   });
 });

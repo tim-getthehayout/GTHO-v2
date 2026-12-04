@@ -50,6 +50,7 @@ import {
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { renderToolsSection } from './tools-section.js';
 import { openMemberManagementSheet, getCurrentUserRole, getMemberCount, renderMemberSheetMarkup } from './member-management.js';
+import { renderConnectedAssistantsSection } from '../connector/connected-assistants.js';
 import { renderShareMemberNamesToggle } from '../connector/share-toggle.js';
 import { isShareMemberNamesReleased } from '../connector/client/share-member-names.js';
 
@@ -85,6 +86,8 @@ export function renderSettingsScreen(container) {
     renderForageTypesSection(operationId),
     renderFieldModulesCard(container),
     renderMembersSection(operationId),
+    // #437 PR B P2c: owner/admin only; removes itself for everyone else.
+    renderConnectedAssistantsSection(operationId, () => getCurrentUserRole(operationId)),
     // Health reference tables (CP-32)
     renderAiBullsSection(operationId),
     renderTreatmentCategoriesSection(operationId),

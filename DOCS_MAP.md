@@ -100,3 +100,4 @@ Abbreviations: **ARCH** = `V2_APP_ARCHITECTURE.md`, **INFRA** = `V2_INFRASTRUCTU
 | `scripts/` | the OI or brief that owns the script (e.g. `oi-0222-backfill.mjs` → `HAY_FEEDING_BACKFILL_BUILD_LOCK_2026-11-17.md`) |
 | `.github/workflows/`, `.githooks/` | INFRA §6.3; AGENTS.md "Git Workflow" |
 | `tests/` only (no `src/` change) | Docs unaffected unless the PR changes what a doc says is tested (ARCH §5.4) |
+| `bots/` (Design-owned assistant templates and farm setup guide; docs, not code) | brief `FARM_CONNECTOR_2026-11-23.md` §4.3, §4.6; `BOT_CONNECTOR_PR_B_2026-12-04.md` §7 (#562 P5a); `BOT_CONNECTOR_060_2026-12-03.md` §10 (tool contract). A PR that changes the `gtho-mcp` tool names, arguments, envelope or error codes (`supabase/functions/`, `src/features/connector/server/`) also owes a check of `bots/templates/` and its VERSION / CHANGELOG line |

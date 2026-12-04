@@ -141,6 +141,8 @@ Existing farms stay off without a backfill (the default is enough). Header comme
 
 **Design ruling 2026-12-04 (Build Q1):** the connection is operation-scoped while farm_settings is per farm; the switch counts as on only when every farm_settings row in the operation is on (no rows = off, fail-closed), and the single writer setShareMemberNames sets every row. Test: a two-farm operation with mixed values reads off.
 
+**Design ruling 2026-12-04 (review of #605, implements Tim t1979s7875 “a farm can have more than one”):** held 061 also runs `DROP INDEX IF EXISTS public.connector_connections_farm_assistant_unique` (from 060). Its rollback refuses while any farm has more than one active Farm Assistant, then recreates the index. `provision.js` no longer refuses a second assistant (`farm-assistant-exists` / `errAlreadyConnected` removed); labels stay unique per farm. Tests: two active assistants on one farm (SQL and unit). 061 still needs a Tim card plus a verified backup to apply.
+
 The `context` tool returns that `members` array from the begin_call reply (or omits it). It does not query `operation_members` itself.
 
 **Client / release markers (held, same pattern as 050 / 060):**

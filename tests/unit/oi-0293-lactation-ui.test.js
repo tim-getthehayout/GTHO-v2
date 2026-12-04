@@ -267,6 +267,12 @@ describe('OI-0293 test 18 — DMI-9, FED-6, stored-feed plan and Actual use the 
     expect(wetRun.impliedPasture.demandDmKg).toBeCloseTo(16.35, 6);
     expect(dryRun.impliedPasture.demandDmKg).toBeCloseTo(13.625, 6);
 
+    const LOC = '00000000-0000-0000-0000-00000000061d';
+    const FT = '00000000-0000-0000-0000-00000000061e';
+    const FE = '00000000-0000-0000-0000-00000000061f';
+    const FC = '00000000-0000-0000-0000-000000000620';
+    const FCI = '00000000-0000-0000-0000-000000000621';
+    const PW = '00000000-0000-0000-0000-000000000622';
     const actual = computeEventDmiActual({
       event: { ...getById('events', EVT), dateIn: '2026-06-01' },
       groupWindows: demandOpts.groupWindows,
@@ -275,9 +281,26 @@ describe('OI-0293 test 18 — DMI-9, FED-6, stored-feed plan and Actual use the 
       animalClasses: demandOpts.animalClasses,
       animalWeightRecords: demandOpts.animalWeightRecords,
       calvingRecords: demandOpts.calvingRecords,
-      feedEntries: [], feedChecks: [], feedCheckItems: [],
-    }, { today: date });
-    expect(actual).toBeTruthy();
+      paddockWindows: [{
+        id: PW, eventId: EVT, locationId: LOC,
+        dateOpened: '2026-06-01', timeOpened: '00:00', dateClosed: null, areaPct: 100,
+      }],
+      locations: { [LOC]: { id: LOC, type: 'land', areaHa: 4 } },
+      feedEntries: [{
+        id: FE, eventId: EVT, locationId: LOC,
+        date: '2026-06-01', time: '00:00', quantity: 4,
+        weightPerUnitKgSnapshot: 500, dmPctSnapshot: 85, kind: 'inventory_feeding', feedTypeId: FT,
+      }],
+      feedChecks: [{ id: FC, eventId: EVT, date: '2026-06-02', time: '00:00', isCloseReading: false }],
+      feedCheckItems: [{
+        id: FCI, feedCheckId: FC, locationId: LOC, feedTypeId: FT,
+        remainingQuantity: 3, weightPerUnitKgSnapshot: 500, dmPctSnapshot: 85,
+      }],
+      batches: {},
+      feedTypes: [{ id: FT, unit: 'bale', dmPct: 85 }],
+    }, { today: '2026-06-10' });
+    expect(actual.show).toBe(true);
+    expect(actual.targetKgPerDay).toBeCloseTo(16.35, 6);
   });
 });
 
@@ -360,5 +383,39 @@ describe('OI-0293 test 24 — R7 grep: every listed caller passes calvingRecords
     expect(body).toMatch(/groupWindowsDailyDemand\s*\(/);
     expect(eventDay.length).toBeGreaterThan(0);
     void eventDay;
+
+    const dmi8Missing = [];
+    const dmi8CallRe = /\b(?:dmi8\.fn|dmi8Fn)\s*\(/;
+    const calcFnRe = /\bcalc\.fn\s*\(/;
+    for (const file of walk(join(ROOT, 'src'))) {
+      const rel = relative(ROOT, file).replaceAll('\\', '/');
+      const text = readFileSync(file, 'utf8');
+      const lines = text.split('\n');
+      const mentionsDmi8 = text.includes("getCalcByName('DMI-8')") || text.includes('getCalcByName("DMI-8")') || rel.endsWith('event-feed-days.js') || rel.endsWith('dmi-chart-context.js');
+      for (let i = 0; i < lines.length; i += 1) {
+        const isNamedDmi8Call = dmi8CallRe.test(lines[i]);
+        dmi8CallRe.lastIndex = 0;
+        let isCalcDmi8Call = false;
+        if (mentionsDmi8 && calcFnRe.test(lines[i])) {
+          const prior = lines.slice(Math.max(0, i - 80), i + 1).join('\n');
+          isCalcDmi8Call = /getCalcByName\(['"]DMI-8['"]\)/.test(prior)
+            && !/getCalcByName\(['"](?!DMI-8)[^'"]+['"]\)/.test(prior.split(/getCalcByName\(['"]DMI-8['"]\)/).pop());
+        }
+        calcFnRe.lastIndex = 0;
+        if (!isNamedDmi8Call && !isCalcDmi8Call) continue;
+        if (/^\s*(export\s+)?(function|async\s+function)\s/.test(lines[i])) continue;
+        const window = lines.slice(i, Math.min(lines.length, i + 40)).join('\n');
+        if (window.includes('calvingRecords')) continue;
+        dmi8Missing.push(`${rel}:${i + 1}`);
+      }
+    }
+    expect(dmi8Missing).toEqual([]);
+
+    const sheet = readFileSync(join(ROOT, 'src/features/events/rotation-calendar/past-event-detail-sheet.js'), 'utf8');
+    const ctxStart = sheet.indexOf('function metricCtxFromStore');
+    expect(ctxStart).toBeGreaterThan(-1);
+    const ctxEnd = sheet.indexOf('\nfunction ', ctxStart + 10);
+    const ctxBody = sheet.slice(ctxStart, ctxEnd > ctxStart ? ctxEnd : ctxStart + 2000);
+    expect(ctxBody).toMatch(/calvingRecords:\s*getAll\('animalCalvingRecords'\)/);
   });
 });

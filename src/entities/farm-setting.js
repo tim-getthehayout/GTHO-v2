@@ -1,5 +1,5 @@
 import { releasedColumns } from '../data/schema-columns.js';
-import { RELEASED_SCHEMA_VERSION, ARCHIVED_METRICS_SCHEMA_VERSION, DAIRY_SCHEMA_VERSION } from '../data/schema-release.js';
+import { RELEASED_SCHEMA_VERSION, ARCHIVED_METRICS_SCHEMA_VERSION, DAIRY_SCHEMA_VERSION, CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION } from '../data/schema-release.js';
 
 /** #449 (051) defaults: the column defaults; reads below 51 resolve to these. */
 export const DAIRY_DEFAULTS = Object.freeze({
@@ -59,6 +59,8 @@ export const FARM_SETTINGS_COLUMN_DEFAULTS = Object.freeze({
   milkKgPerL: DAIRY_DEFAULTS.milkKgPerL,
   milkGrazingOffsetDays: DAIRY_DEFAULTS.milkGrazingOffsetDays,
   milkTotalsMode: DAIRY_DEFAULTS.milkTotalsMode,
+  // 061 (#437 PR B / Q-T3): member names stay hidden from connected assistants by default.
+  connectorShareMemberNames: false,
 });
 const D = FARM_SETTINGS_COLUMN_DEFAULTS;
 /** Released → the record value or the column default (never null); held → value or null (omitted by releasedColumns). */
@@ -112,6 +114,7 @@ export const FIELDS = {
   milkKgPerL: { type: 'numeric', required: false, sbColumn: 'milk_kg_per_l' },
   milkGrazingOffsetDays: { type: 'integer', required: false, sbColumn: 'milk_grazing_offset_days' },
   milkTotalsMode: { type: 'text', required: false, sbColumn: 'milk_totals_mode' },
+  connectorShareMemberNames: { type: 'boolean', required: false, sbColumn: 'connector_share_member_names' },
   createdAt:                   { type: 'timestamptz', required: false, sbColumn: 'created_at' },
   updatedAt:                   { type: 'timestamptz', required: false, sbColumn: 'updated_at' },
 };
@@ -165,6 +168,8 @@ export function create(data = {}) {
     milkKgPerL: data.milkKgPerL ?? null,
     milkGrazingOffsetDays: data.milkGrazingOffsetDays ?? null,
     milkTotalsMode: data.milkTotalsMode ?? null,
+    // Schema 61 (#437 PR B / Q-T3): null if unset → off.
+    connectorShareMemberNames: data.connectorShareMemberNames ?? null,
     createdAt: data.createdAt ?? new Date().toISOString(),
     updatedAt: data.updatedAt ?? new Date().toISOString(),
   };
@@ -247,6 +252,12 @@ export function toSupabaseShape(record) {
       milk_grazing_offset_days: sinceRelease(DAIRY_SCHEMA_VERSION, record.milkGrazingOffsetDays, D.milkGrazingOffsetDays),
       milk_totals_mode: sinceRelease(DAIRY_SCHEMA_VERSION, record.milkTotalsMode, D.milkTotalsMode),
     }),
+    // 061 (#437 PR B / Q-T3): NOT NULL DEFAULT false. Held → null → omitted. Only an owner or
+    // admin can change it server-side; a team member's push keeps the stored value.
+    ...releasedColumns(CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION, {
+      connector_share_member_names: sinceRelease(CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION,
+        record.connectorShareMemberNames, D.connectorShareMemberNames),
+    }),
     created_at: record.createdAt,
     updated_at: record.updatedAt,
   };
@@ -311,6 +322,11 @@ export function fromSupabaseShape(row) {
         milkTotalsMode: row.milk_totals_mode ?? null,
       }
       : { dairyMode: null, milkKgPerL: null, milkGrazingOffsetDays: null, milkTotalsMode: null }),
+    // Schema 61 (#437 PR B / Q-T3): read only once released; absent/below 61 → null → off.
+    connectorShareMemberNames: RELEASED_SCHEMA_VERSION >= CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION
+      && row.connector_share_member_names != null
+      ? row.connector_share_member_names === true || row.connector_share_member_names === 'true'
+      : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

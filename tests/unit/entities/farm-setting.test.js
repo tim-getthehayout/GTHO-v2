@@ -1,6 +1,10 @@
 /** @file Entity tests: farm-setting */
 import { describe, it, expect } from 'vitest';
 import { FIELDS, create, validate, toSupabaseShape, fromSupabaseShape, DAIRY_DEFAULTS, FARM_SETTINGS_COLUMN_DEFAULTS } from '../../../src/entities/farm-setting.js';
+import { HELD_SCHEMA_VERSIONS, STAGED_COLUMNS } from '../../../src/data/schema-release.js';
+
+const HELD_COLUMNS = new Set(HELD_SCHEMA_VERSIONS.flatMap(v => STAGED_COLUMNS[v]?.farm_settings ?? []));
+const HELD_FIELDS = new Set(Object.keys(FIELDS).filter(k => HELD_COLUMNS.has(FIELDS[k].sbColumn)));
 
 describe('entity: farm-setting', () => {
   const FARM_ID = '550e8400-e29b-41d4-a716-446655440000';
@@ -28,7 +32,9 @@ describe('entity: farm-setting', () => {
     expect(keys).toContain('includeArchivedLocationsInMetrics');
     // #449 schema 51 (held): dairy settings
     for (const k of ['dairyMode', 'milkKgPerL', 'milkGrazingOffsetDays', 'milkTotalsMode']) expect(keys).toContain(k);
-    expect(keys).toHaveLength(44);
+    // #437 Q-T3 schema 61 (held): share member names with connected assistants
+    expect(keys).toContain('connectorShareMemberNames');
+    expect(keys).toHaveLength(45);
   });
 
   it('every FIELDS entry has sbColumn', () => {
@@ -79,7 +85,9 @@ describe('entity: farm-setting', () => {
       // OI-0251 null-push: unset include_archived pushes the locked default true.
       // #449 (schema 51 released): unset dairy values push DAIRY_DEFAULTS.
       // #488: unset 047–049 values push their NOT NULL column defaults (never null).
-      const pushedDefaults = Object.fromEntries(Object.entries(FARM_SETTINGS_COLUMN_DEFAULTS).map(([k, v]) => [k, record[k] ?? v]));
+      // A held migration's field (061) is omitted on push and read back as null until released.
+      const pushedDefaults = Object.fromEntries(Object.entries(FARM_SETTINGS_COLUMN_DEFAULTS)
+        .map(([k, v]) => [k, HELD_FIELDS.has(k) ? null : record[k] ?? v]));
       expect(roundTripped).toEqual({ ...record, ...pushedDefaults, includeArchivedLocationsInMetrics: true, ...DAIRY_DEFAULTS });
       const explicit = { ...record, includeArchivedLocationsInMetrics: false };
       expect(fromSupabaseShape(toSupabaseShape(explicit))).toEqual({ ...explicit, ...pushedDefaults, includeArchivedLocationsInMetrics: false, ...DAIRY_DEFAULTS });

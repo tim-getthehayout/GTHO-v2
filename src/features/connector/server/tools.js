@@ -1,0 +1,368 @@
+/* global btoa, atob */
+/**
+ * @file #437 PR B P2a (#554) — the five read tools and the per-call capture.
+ * Brief: BOT_CONNECTOR_PR_B_2026-12-04.md §4; 060 §7.1 (begin/finish) and §10 (contract).
+ *
+ * Every tool call: connector_begin_call → (refused? return it) → run as the bot under RLS with the
+ * gate key → connector_finish_call. Every response is the §10 envelope. No write tool exists here:
+ * insert / update / archive / commit / report_gap / file_feedback / named reads are PR C.
+ */
+import { LIMITS, CONNECTOR_VERSION, TOOL_VERSION } from './config.js';
+import { redactIntent } from './redact.js';
+import { offeredTables, isOffered, readableColumns, tableInfo, describeTable } from './catalog.js';
+import { RestError } from './rest.js';
+import { RELEASED_SCHEMA_VERSION } from '../../../data/schema-release.js';
+
+export const TOOL_NAMES = Object.freeze(['context', 'list_tables', 'describe', 'list', 'get']);
+export const FILTER_OPS = Object.freeze(['eq', 'in', 'gte', 'lte', 'is_null']);
+export const DEFAULT_PAGE_ROWS = 100;
+const MAX_FILTERS = 20;
+const MAX_IN_VALUES = 100;
+const MAX_ORDER = 3;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const intentProp = {
+  type: 'string', minLength: 1, maxLength: 500,
+  description: 'Required on every call: one short line saying what the farmer asked for.',
+};
+const tableProp = { type: 'string', description: 'A table name from list_tables.' };
+const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const schema = (properties, required) => ({
+  type: 'object', properties: { intent: intentProp, ...properties }, required: ['intent', ...required], additionalProperties: false,
+});
+
+export const TOOL_DEFS = Object.freeze([
+  {
+    name: 'context', title: 'Farm context',
+    description: 'Who you are connected as: the farm (operation and farms), this connection, limits, the tables you may use, and the farm\'s schema version. Call it first. Member names appear only when the farm owner has turned sharing on.',
+    inputSchema: schema({}, []), annotations: readOnly,
+  },
+  {
+    name: 'list_tables', title: 'List tables',
+    description: 'The farm tables you may read, with whether later write tools will accept them and whether rows are archived rather than deleted.',
+    inputSchema: schema({}, []), annotations: readOnly,
+  },
+  {
+    name: 'describe', title: 'Describe a table',
+    description: 'The columns of one table: type, whether required, unit, a plain meaning, and whether you may ever set it.',
+    inputSchema: schema({ table: tableProp }, ['table']), annotations: readOnly,
+  },
+  {
+    name: 'list', title: 'List rows',
+    description: `Rows of one table for this farm. Filters are ANDed. Pages are at most ${LIMITS.page_rows} rows; pass next_cursor back to continue.`,
+    inputSchema: schema({
+      table: tableProp,
+      filters: {
+        type: 'array', maxItems: MAX_FILTERS,
+        items: {
+          type: 'object', additionalProperties: false, required: ['column', 'op'],
+          properties: {
+            column: { type: 'string' },
+            op: { type: 'string', enum: [...FILTER_OPS] },
+            value: { description: 'A string, number or boolean; an array for "in"; true/false for "is_null".' },
+          },
+        },
+      },
+      order: {
+        type: 'array', maxItems: MAX_ORDER,
+        items: {
+          type: 'object', additionalProperties: false, required: ['column'],
+          properties: { column: { type: 'string' }, direction: { type: 'string', enum: ['asc', 'desc'] } },
+        },
+      },
+      page_size: { type: 'integer', minimum: 1, maximum: LIMITS.page_rows },
+      cursor: { type: 'string' },
+    }, ['table']),
+    annotations: readOnly,
+  },
+  {
+    name: 'get', title: 'Get one row',
+    description: 'One row of one table for this farm, by id.',
+    inputSchema: schema({ table: tableProp, id: { type: 'string', description: 'The row id (a UUID).' } }, ['table', 'id']),
+    annotations: readOnly,
+  },
+]);
+
+export class ToolError extends Error {
+  constructor(code, message) { super(message || code); this.code = code; }
+}
+
+/** 060 §7.0: connector_caller() messages → §10 error codes. */
+const CALLER_CODES = Object.freeze({
+  'not-a-connected-assistant': 'not_connected',
+  'connector-gate-closed': 'connector_gate_closed',
+  'one-farm-per-account': 'one_farm_per_account',
+  'not-connected': 'not_connected',
+  'wrong-client': 'wrong_client',
+  'onboarding-session-ended': 'onboarding_session_ended',
+});
+const CALLER_MESSAGES = Object.freeze({
+  not_connected: 'This assistant is not connected to a farm. The farm owner can connect it again in GTHO.',
+  connector_gate_closed: 'The GTHO connector is not open for assistants yet.',
+  one_farm_per_account: 'This assistant login must belong to exactly one farm.',
+  wrong_client: 'This sign-in was issued to a different assistant client.',
+  onboarding_session_ended: 'The onboarding session has ended.',
+});
+
+export function callerErrorCode(err) {
+  if (!(err instanceof RestError)) return null;
+  const text = `${err.message} ${err.body?.details ?? ''}`;
+  for (const [message, code] of Object.entries(CALLER_CODES)) if (text.includes(message)) return code;
+  return null;
+}
+
+/** PostgREST rejected the JWT itself (expired, bad signature): the client must refresh. */
+export const isAuthFailure = (err) => err instanceof RestError && err.status === 401;
+
+function envelope(begin, payload) {
+  return {
+    farm: begin?.farm ?? null,
+    connection: begin?.connection ? { label: begin.connection.label, kind: begin.connection.kind } : null,
+    schema_version: begin?.schema_version ?? null,
+    connector_version: CONNECTOR_VERSION,
+    tool_version: TOOL_VERSION,
+    call_id: begin?.call_id ?? null,
+    ...payload,
+  };
+}
+const errorPayload = (code, message, extra = {}) => ({ error: { code, message, ...extra } });
+
+// ---------------------------------------------------------------- argument checks
+
+function requireTable(table, stamp) {
+  if (!isOffered(table, stamp)) throw new ToolError('table_not_allowed', 'That table is not offered. Call list_tables.');
+  return table;
+}
+
+function scalarFor(type, value, column) {
+  const bad = () => new ToolError('validation', `Bad value for ${column} (${type}).`);
+  if (value === null || value === undefined || typeof value === 'object') throw bad();
+  if (type === 'uuid') { if (typeof value !== 'string' || !UUID.test(value)) throw bad(); return value; }
+  if (['int2', 'int4', 'int8', 'numeric', 'float4', 'float8'].includes(type)) {
+    const n = typeof value === 'number' ? value : Number(value);
+    if (!Number.isFinite(n) || (typeof value === 'string' && value.trim() === '')) throw bad();
+    return String(n);
+  }
+  if (type === 'bool') { if (typeof value !== 'boolean') throw bad(); return String(value); }
+  if (type === 'date') { if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw bad(); return value; }
+  if (type === 'timestamptz' || type === 'timestamp') {
+    if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) throw bad();
+    return value;
+  }
+  if (type === 'text' || type === 'varchar') {
+    const s = String(value);
+    if (s.length > 500) throw bad();
+    return s;
+  }
+  throw new ToolError('validation', `${column} cannot be filtered.`);
+}
+
+const quote = (s) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
+function filterParams(filters, columns, params) {
+  if (filters === undefined) return;
+  if (!Array.isArray(filters) || filters.length > MAX_FILTERS) throw new ToolError('validation', `filters must be a list of at most ${MAX_FILTERS}.`);
+  for (const f of filters) {
+    if (!f || typeof f !== 'object') throw new ToolError('validation', 'Each filter is {column, op, value}.');
+    const col = columns.get(f.column);
+    if (!col) throw new ToolError('validation', `Unknown column ${String(f.column).slice(0, 64)}. Call describe.`);
+    switch (f.op) {
+      case 'eq': params.append(f.column, `eq.${scalarFor(col.type, f.value, f.column)}`); break;
+      case 'gte': params.append(f.column, `gte.${scalarFor(col.type, f.value, f.column)}`); break;
+      case 'lte': params.append(f.column, `lte.${scalarFor(col.type, f.value, f.column)}`); break;
+      case 'in': {
+        if (!Array.isArray(f.value) || !f.value.length || f.value.length > MAX_IN_VALUES) {
+          throw new ToolError('validation', `"in" takes a list of 1–${MAX_IN_VALUES} values.`);
+        }
+        params.append(f.column, `in.(${f.value.map((v) => quote(scalarFor(col.type, v, f.column))).join(',')})`);
+        break;
+      }
+      case 'is_null':
+        if (typeof f.value !== 'boolean') throw new ToolError('validation', '"is_null" takes true or false.');
+        params.append(f.column, f.value ? 'is.null' : 'not.is.null');
+        break;
+      default: throw new ToolError('validation', `op must be one of ${FILTER_OPS.join(', ')}.`);
+    }
+  }
+}
+
+function orderParam(order, columns) {
+  const parts = [];
+  if (order !== undefined) {
+    if (!Array.isArray(order) || order.length > MAX_ORDER) throw new ToolError('validation', `order is a list of at most ${MAX_ORDER}.`);
+    for (const o of order) {
+      if (!o || !columns.has(o.column)) throw new ToolError('validation', 'order names an unknown column.');
+      const dir = o.direction ?? 'asc';
+      if (dir !== 'asc' && dir !== 'desc') throw new ToolError('validation', 'direction is asc or desc.');
+      parts.push(`${o.column}.${dir}`);
+    }
+  }
+  // A unique tie-breaker keeps pages stable.
+  if (!parts.some((p) => p.startsWith('id.'))) parts.push('id.asc');
+  return parts.join(',');
+}
+
+function hashOf(text) {
+  let h = 5381;
+  for (let i = 0; i < text.length; i += 1) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+const b64url = (s) => btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64url = (s) => atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+
+function cursorKey(table, filters, order) { return hashOf(JSON.stringify([table, filters ?? null, order ?? null])); }
+export function encodeCursor(offset, key) { return b64url(JSON.stringify({ v: 1, o: offset, k: key })); }
+function decodeCursor(cursor, key) {
+  if (cursor === undefined || cursor === null) return 0;
+  try {
+    const c = JSON.parse(unb64url(String(cursor)));
+    if (c?.v === 1 && Number.isInteger(c.o) && c.o >= 0 && c.k === key) return c.o;
+  } catch { /* fall through */ }
+  throw new ToolError('validation', 'cursor does not belong to this table, filter and order. Start again without it.');
+}
+
+function scopeParams(table, operationId, columns, params) {
+  // Defence in depth on top of RLS: every read names the bot's own farm.
+  if (table === 'operations') params.append('id', `eq.${operationId}`);
+  else if (columns.has('operation_id')) params.append('operation_id', `eq.${operationId}`);
+  else throw new ToolError('table_not_allowed', 'That table is not offered.');
+}
+
+// ---------------------------------------------------------------- tools
+
+const TOOLS = {
+  async context(_args, { begin }) {
+    const result = {
+      farm: begin.farm,
+      connection: begin.connection,
+      onboarding_session: begin.onboarding_session ?? null,
+      limits: { ...LIMITS },
+      tables: offeredTables(begin.schema_version),
+      schema_version: begin.schema_version,
+      ceiling: RELEASED_SCHEMA_VERSION,
+    };
+    // §6 Q-T3: present only when the owner turned sharing on (061 begin_call adds the key).
+    if (Array.isArray(begin.members)) result.members = begin.members;
+    return { result, rows: 0 };
+  },
+  async list_tables(_args, { begin }) {
+    const result = offeredTables(begin.schema_version).map(tableInfo);
+    return { result, rows: result.length };
+  },
+  async describe(args, { begin }) {
+    const table = requireTable(args.table, begin.schema_version);
+    return { result: describeTable(table, begin.schema_version), rows: 0, table };
+  },
+  async list(args, { begin, db }) {
+    const table = requireTable(args.table, begin.schema_version);
+    const cols = readableColumns(table, begin.schema_version);
+    const columns = new Map(cols.map((c) => [c.column, c]));
+    const pageSize = args.page_size ?? DEFAULT_PAGE_ROWS;
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > LIMITS.page_rows) {
+      throw new ToolError('validation', `page_size is 1–${LIMITS.page_rows}.`);
+    }
+    const key = cursorKey(table, args.filters, args.order);
+    const offset = decodeCursor(args.cursor, key);
+    const params = new URLSearchParams();
+    params.set('select', cols.map((c) => c.column).join(','));
+    scopeParams(table, begin.farm.operation_id, columns, params);
+    filterParams(args.filters, columns, params);
+    params.set('order', orderParam(args.order, columns));
+    params.set('limit', String(pageSize + 1));
+    params.set('offset', String(offset));
+    const rows = await db.select(table, params);
+    const more = rows.length > pageSize;
+    const page = rows.slice(0, pageSize);
+    return { result: { rows: page, next_cursor: more ? encodeCursor(offset + pageSize, key) : null }, rows: page.length, table, more };
+  },
+  async get(args, { begin, db }) {
+    const table = requireTable(args.table, begin.schema_version);
+    if (typeof args.id !== 'string' || !UUID.test(args.id)) throw new ToolError('validation', 'id must be a UUID.');
+    const cols = readableColumns(table, begin.schema_version);
+    const columns = new Map(cols.map((c) => [c.column, c]));
+    const params = new URLSearchParams();
+    params.set('select', cols.map((c) => c.column).join(','));
+    scopeParams(table, begin.farm.operation_id, columns, params);
+    params.append('id', `eq.${args.id}`);
+    params.set('limit', '1');
+    const rows = await db.select(table, params);
+    if (!rows.length) throw new ToolError('not_found', 'No such row on this farm.');
+    return { result: { row: rows[0] }, rows: 1, table };
+  },
+};
+
+/** Thrown for a tool name that is not registered (MCP: JSON-RPC -32602). */
+export class UnknownToolError extends Error {}
+
+/**
+ * Runs one tools/call. Returns {envelope, isError} or {authFailure: true}.
+ * @param {{name: string, args: object, db: ReturnType<import('./rest.js').createBotDb>, now?: () => number}} input
+ */
+export async function runToolCall({ name, args, db, now = () => Date.now() }) {
+  if (!TOOL_NAMES.includes(name)) throw new UnknownToolError(`Unknown tool: ${String(name).slice(0, 64)}`);
+  if (args !== undefined && (args === null || typeof args !== 'object' || Array.isArray(args))) {
+    return { envelope: envelope(null, errorPayload('validation', 'Arguments must be an object.')), isError: true };
+  }
+  const { intent, ...rest } = args ?? {};
+  if (typeof intent !== 'string' || intent.trim().length < 1 || intent.length > 500) {
+    return { envelope: envelope(null, errorPayload('validation', 'intent is required: one line (1–500 characters) saying what the farmer asked.')), isError: true };
+  }
+
+  let begin;
+  try {
+    begin = await db.rpc('connector_begin_call', {
+      p_tool: name, p_tool_version: TOOL_VERSION, p_connector_version: CONNECTOR_VERSION,
+      p_intent: intent, p_intent_redacted: redactIntent(intent, rest), p_args: rest, p_preview_call_id: null,
+    });
+  } catch (err) {
+    if (isAuthFailure(err)) return { authFailure: true };
+    const code = callerErrorCode(err);
+    if (code) return { envelope: envelope(null, errorPayload(code, CALLER_MESSAGES[code])), isError: true };
+    throw err;
+  }
+
+  if (!begin?.allowed) {
+    // Already captured by begin_call as status 'refused' (and finished there).
+    const refusal = String(begin?.refusal ?? 'refused');
+    const code = refusal.startsWith('rate_limited') ? 'rate_limited' : refusal;
+    return {
+      envelope: envelope(begin, errorPayload(code, code === 'rate_limited'
+        ? `Rate limit reached (${LIMITS.per_minute} calls a minute, ${LIMITS.per_day} a day). Try again later.`
+        : 'This call was refused.', code === 'rate_limited' ? { limit: refusal === 'rate_limited_day' ? 'day' : 'minute' } : {})),
+      isError: true,
+    };
+  }
+
+  const started = now();
+  let outcome;
+  try {
+    const out = await TOOLS[name](rest, { begin, db });
+    outcome = {
+      status: 'ok', payload: { result: out.result }, rows: out.rows,
+      summary: { tool: name, ...(out.table ? { table: out.table } : {}), rows: out.rows, ...(out.more ? { more: true } : {}) },
+    };
+  } catch (err) {
+    if (isAuthFailure(err)) return { authFailure: true };
+    let code;
+    let message;
+    if (err instanceof ToolError) { code = err.code; message = err.message; }
+    else if ((code = callerErrorCode(err))) message = CALLER_MESSAGES[code];
+    else if (err instanceof RestError && err.status >= 400 && err.status < 500) { code = 'validation'; message = 'The database refused that read.'; }
+    else { code = 'internal'; message = 'The read failed. Try again.'; }
+    outcome = { status: 'error', payload: errorPayload(code, message), rows: 0, code, message, summary: { tool: name } };
+  }
+
+  // A call that cannot be closed is not returned (Cp=A: every answered call is captured).
+  await db.rpc('connector_finish_call', {
+    p_call_id: begin.call_id,
+    p_status: outcome.status,
+    p_result_summary: outcome.summary,
+    p_row_count: outcome.rows,
+    p_error_code: outcome.code ?? null,
+    p_error_message: outcome.message ? outcome.message.slice(0, 1000) : null,
+    p_latency_ms: Math.max(0, Math.round(now() - started)),
+  });
+
+  return { envelope: envelope(begin, outcome.payload), isError: outcome.status !== 'ok' };
+}

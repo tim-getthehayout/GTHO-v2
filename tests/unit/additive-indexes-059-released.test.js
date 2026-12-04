@@ -22,7 +22,7 @@ describe('059 additive indexes (#487) stay released at ceiling 60', () => {
   it('the compiled ceiling is 60 and the held set is empty', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(60);
     expect(CURRENT_SCHEMA_VERSION).toBe(60);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([62]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([61, 62]);
   });
 
   it('has an empty staged-column proof and no staged table (indexes only)', () => {

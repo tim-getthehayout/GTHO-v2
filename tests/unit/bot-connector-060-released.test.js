@@ -99,7 +99,7 @@ describe('060 released markers (§9)', () => {
   it('raises the compiled ceiling to 60 and clears the held set', () => {
     expect(release.RELEASED_SCHEMA_VERSION).toBe(60);
     expect(CURRENT_SCHEMA_VERSION).toBe(60);
-    expect(release.HELD_SCHEMA_VERSIONS).toEqual([62]);
+    expect(release.HELD_SCHEMA_VERSIONS).toEqual([61, 62]);
   });
 
   it('keeps an empty STAGED_COLUMNS[60] proof and no STAGED_TABLES entry', () => {

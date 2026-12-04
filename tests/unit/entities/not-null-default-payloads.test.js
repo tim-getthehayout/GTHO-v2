@@ -19,13 +19,15 @@ import * as FarmSetting from '../../../src/entities/farm-setting.js';
 import * as Operation from '../../../src/entities/operation.js';
 import { DEFAULT_PREG_CHECK_BY_FAMILY, DEFAULT_RETURN_TO_CYCLE_BY_FAMILY } from '../../../src/calcs/bull-exposure.js';
 import { FARM_SEASON_FALLBACK } from '../../../src/calcs/farm-season.js';
-import { isTableReleased } from '../../../src/data/schema-release.js';
+import { isTableReleased, HELD_SCHEMA_VERSIONS, STAGED_COLUMNS } from '../../../src/data/schema-release.js';
 
 const root = resolve(import.meta.dirname, '../../..');
 const { files, tables } = loadMigrationNotNull(root);
 const modules = import.meta.glob('../../../src/entities/*.js', { eager: true });
 const OP = '00000000-0000-4000-8000-000000000488';
 const FARM = '00000000-0000-4000-8000-000000000489';
+/** farm_settings columns of a held migration: omitted from the push until released (061 held test). */
+const HELD_FARM_SETTINGS = new Set(HELD_SCHEMA_VERSIONS.flatMap(v => STAGED_COLUMNS[v]?.farm_settings ?? []));
 
 /** table → entity module, matched by the registry's own fromSupabaseShape. */
 const ENTITIES = Object.entries(SYNC_REGISTRY).map(([entityType, { table, from }]) => ({
@@ -108,6 +110,7 @@ describe('#488 FarmSetting onboarding payload', () => {
     expect(omittedWithoutDefault(payload, 'farm_settings')).toEqual([]);
     for (const [col, { defaultExpr }] of Object.entries(tables.farm_settings)) {
       if (['id', 'created_at', 'updated_at', 'farm_id', 'operation_id'].includes(col)) continue;
+      if (HELD_FARM_SETTINGS.has(col)) { expect(col in payload, col).toBe(false); continue; }
       expect(payload[col], col).toBe(literal(defaultExpr));
     }
   });

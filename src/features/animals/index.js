@@ -22,6 +22,7 @@ import { openTreatmentSheet, renderTreatmentSheetMarkup } from '../health/treatm
 import { openBreedingSheet, renderBreedingSheetMarkup } from '../health/breeding.js';
 import { openHeatSheet, renderHeatSheetMarkup } from '../health/heat.js';
 import { openCalvingSheet, renderCalvingSheetMarkup } from '../health/calving.js';
+import { renderLactationChip, renderDryOffButton } from './lactation-ui.js';
 import { openCullSheet, buildCulledBanner, openCullFromGroupCard, livingCompositesInGroup } from './cull-sheet.js';
 import { syncCalvingRecordForAnimal } from './calving-sync.js';
 import { attachClassSpeciesFilter } from './class-species-filter.js';
@@ -707,6 +708,7 @@ export function renderAnimalsScreen(container) {
     const allMembershipsHistory = getAll('animalGroupMemberships');
     const eventGroupWindows = getAll('eventGroupWindows');
     const calvingRecords = getAll('animalCalvingRecords');
+    const lactCtx = { calvingRecords, animals: getAll('animals'), animalClasses: classes };
     const breedingRecords = getAll('animalBreedingRecords');
     const farmSettings = getAll('farmSettings')[0] || null;
     const exposureIntervals = deriveBullExposureIntervals({
@@ -834,6 +836,7 @@ export function renderAnimalsScreen(container) {
               el('span', { style: { fontSize: '11px', color: 'var(--text2)', fontWeight: '400' } }, [animal.sex === 'female' ? '\u2640' : '\u2642']),
               animal.isBulk ? el('span', { style: { fontSize: '11px', color: 'var(--text2)', fontWeight: '400' } }, [` ${animalHeadCount(animal)} head`]) : null,
               locBadge ? [' ', locBadge] : null,
+              renderLactationChip(animal, todayStr, lactCtx),
             ].flat().filter(Boolean)),
             el('div', { style: { fontSize: '11px', color: 'var(--text2)' } }, [
               `${animal.isBulk ? 'Group composite \u00B7 ' : ''}${cls?.name || 'No class'} \u00B7 ${grp?.name || 'No group'}`,
@@ -902,6 +905,7 @@ export function renderAnimalsScreen(container) {
           el('button', { className: 'btn btn-outline btn-xs', onClick: () => openWeightSheet(animal, operationId) }, ['\u2696 Weight']),
           animal.isBulk ? null : el('button', { className: 'btn btn-outline btn-xs', onClick: () => openTreatmentSheet(animal, operationId) }, ['\uD83D\uDC89 Treatment']),
           !animal.isBulk && animal.sex === 'female' ? el('button', { className: 'btn btn-outline btn-xs', onClick: () => openBreedingSheet(animal, operationId) }, ['\u2640 Breeding']) : null,
+          renderDryOffButton(animal, todayStr, lactCtx),
           animal.isBulk ? null : el('button', { className: 'btn btn-outline btn-xs', onClick: () => openBcsSheet(animal, operationId) }, ['\uD83D\uDCCA BCS']),
         ].filter(Boolean)),
       ]);
@@ -1736,8 +1740,12 @@ export function openClassesManager(operationId) {
   const excretionW = shortUnit('weight', unitSys);
   const excretionUnit = `${excretionW} / 1000 ${excretionW} BW / day`;
   panel.appendChild(el('div', { className: 'two' }, [
-    el('div', { className: 'field' }, [el('label', {}, ['DMI % of body weight']), inputs.dmiPct]),
-    el('div', { className: 'field' }, [el('label', {}, ['DMI % when lactating']), inputs.dmiPctLactating]),
+    el('div', { className: 'field' }, [el('label', {}, [t('animal.dmiPct')]), inputs.dmiPct]),
+    el('div', { className: 'field' }, [
+      el('label', {}, [t('animal.dmiPctLactating')]),
+      inputs.dmiPctLactating,
+      el('div', { className: 'form-hint', 'data-testid': 'class-form-dmi-lactating-hint' }, [t('animal.dmiPctLactatingHint')]),
+    ]),
   ]));
   panel.appendChild(el('div', { className: 'two' }, [
     el('div', { className: 'field' }, [el('label', {}, [`Excretion N (${excretionUnit})`]), inputs.excretionNRate]),
@@ -2618,7 +2626,8 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
       panel.appendChild(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' } }, [
         el('div', { className: 'sec', style: { margin: '0' } }, ['Calving history']),
         el('button', { className: 'btn btn-teal btn-xs', onClick: () => { animalSheet.close(); openCalvingSheet(existingAnimal, operationId); } }, ['+ Record calving']),
-      ]));
+        renderDryOffButton(existingAnimal),
+      ].filter(Boolean)));
       if (calvingRecords.length) {
         for (const cr of calvingRecords.sort((a, b) => (b.calvedAt || '').localeCompare(a.calvedAt || ''))) {
           const calf = cr.calfId ? allAnimals.find(a => a.id === cr.calfId) : null;

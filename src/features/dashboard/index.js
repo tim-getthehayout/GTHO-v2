@@ -25,6 +25,7 @@ import { openGroupAddSheet } from '../events/group-windows.js';
 import { openEventDetailSheet } from '../events/detail.js';
 import { renderDmiChart as renderDmiChartComponent } from '../../ui/dmi-chart.js';
 import { getLiveWindowHeadCount, getLiveWindowAvgWeight, sumMembershipHeads, animalHeadCount, groupDayDmi, groupDayExcretionRates, dmiBasisNote } from '../../calcs/window-helpers.js';
+import { renderOverdueWeaningCard } from '../animals/lactation-ui.js';
 import { getEventStartDate } from '../events/event-start.js';
 import { buildDmi8ChartContext, computeDmi8Days } from '../events/dmi-chart-context.js';
 import { computeEventDmiActual } from '../../calcs/event-dmi-actual.js';
@@ -126,6 +127,7 @@ function renderDashboardNow(container) {
 
     // Weaning nudge
     el('div', { 'data-testid': 'dashboard-weaning' }),
+    el('div', { 'data-testid': 'dashboard-weaning-overdue' }),
   ]);
 
   container.appendChild(screenEl);
@@ -136,6 +138,7 @@ function renderDashboardNow(container) {
   renderTasksSection(container);
   renderSurveyDraft(container);
   renderWeaningNudge(container);
+  renderOverdueWeaningCard(container);
 
   // Subscribe to relevant entity changes
   const rerender = () => inMetricsPass(() => {
@@ -145,6 +148,7 @@ function renderDashboardNow(container) {
     renderTasksSection(container);
     renderSurveyDraft(container);
     renderWeaningNudge(container);
+    renderOverdueWeaningCard(container);
   });
   unsubs.push(subscribe('groups', rerender));
   unsubs.push(subscribe('events', rerender));

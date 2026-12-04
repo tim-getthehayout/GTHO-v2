@@ -166,12 +166,12 @@ Unknown-class and missing-rate fallback (#459): `DEFAULT_EXCRETION_RATES = { n: 
 - Output: group_dmi_kg_per_day
 - v1 bug: No lactation adjustment. **v2 fix:** Per-class `dmi_pct_lactating` on animal_classes, applied when animal is determined to be lactating.
 - **#612 / OI-0293 (locked 2026-12-04, Tim t1991u / t1996s7943; Part 1 live when built):** the lactation rules below are superseded by `session_briefs/DRY_LACTATING_STATUS_612_2026-12-04.md` §2. Lactation starts at the dam's latest calving; beef, sheep and goat end only when the offspring is weaned (a sold or dead calf does not end it), dairy only at `dried_off_date` (the Dry off button writes it for any breeding female); no forecast from expected calving; blank `dmi_pct_lactating` = the dry `dmi_pct`. One seam (`groupDayMembers` / `groupDayDmi`) carries it to DMI-8, DMI-9, FED-6 and the forecast. Bulk lots: Part 2, held migration 063.
-- **Lactation determination (compute on read, A2; original rule, superseded by the #612 note above):**
-  - Find animal's most recent `animal_calving_records` entry
-  - **If beef_cattle species:** lactating = calf exists AND calf still in calf-role class (not yet weaned via class reassignment)
-  - **If dairy_cattle species:** lactating = `dried_off_date` is NULL or hasn't passed yet
-  - **If sheep/goat:** same logic as beef_cattle (lactation ends at lamb/kid weaning)
-  - If lactating → use `dmi_pct_lactating`; else → use `dmi_pct`
+- **Lactation determination (compute on read, A2; built #612 Part 1 — see the #612 note above and `lactationStatusOn`):**
+  - Starts at the dam's latest `calved_at` on or before the day. Males and bulk lots are always dry.
+  - Beef, sheep and goat stay lactating until all same-day offspring are weaned (`weaned_date`, else `updated_at`). A sold or dead calf does not end it (`DEPARTED_OFFSPRING_COUNTS_AS_WEANED = false`; Q-A1 A, pending Tim).
+  - Stillbirth starts dairy only, not beef, sheep or goat.
+  - Dairy ends only at `dried_off_date` (the date itself is the first dry day). Dry off is available on any breeding female and writes that field on the latest calving record.
+  - If lactating and `dmi_pct_lactating` > 0, use it; otherwise the dry `dmi_pct` (and count the head in `noLactRateHeads`).
 
 **DMI-3: Event Daily DMI**
 - Computes: Combined daily DMI for all active groups on an event
@@ -321,7 +321,7 @@ Unknown-class and missing-rate fallback (#459): `DEFAULT_EXCRETION_RATES = { n: 
 - Lanes:
   - **Window lane** (run-rate panel pills 7/14/30/60, `periodStart` clip as FED-6): stored = FED-6 consumed from checks; counted days = FED-6 farm-measured days (earlier check ≤ d < later check; event days dateIn ≤ d < dateOut) **plus no-hay days** (no pool active on any open event, stored = 0 known; not counted if any open event's paddock windows are all confinement, OI-0209).
   - **Period lane** (budget/scorecard months and season): stored = fed (left the stack: deliveries less returns, carries ignored, OI-0221 B) plus `historical_feedings`; counted days = every day with a demand source. Like-for-like with budget and prior year (OI-0221 N).
-- Demand(d): `groupWindowsDailyDmiKg(d)` (shared with FED-6 forecast and DMI-8: head × weight × class DMI%, 2.5 default, no lactation) plus `historical_animal_basis` rows covering d (head × avg weight × `dmi_pct_snapshot`) only where the linked group (or, with no group, the species) has no open window on d.
+- Demand(d): `groupWindowsDailyDmiKg(d)` (shared with FED-6 forecast and DMI-8: head × weight × class DMI% — DMI-2 lactation-aware, 2.5 default) plus `historical_animal_basis` rows covering d (head × avg weight × `dmi_pct_snapshot`) only where the linked group (or, with no group, the species) has no open window on d.
 - Formula: `signed = Σ demand − Σ stored` over counted days D (netted over the whole window before any floor); `pastureDmPerDay = max(0, signed) ÷ |D|`; `pasturePerHead = pastureDmPerDay ÷ (Σ head ÷ |D|)` per species only; `pasturePct = max(0, signed) ÷ Σ demand × 100`; when `signed < 0`, `overDemandDmPerDay = −signed ÷ |D|` and `overDemandPct = −signed ÷ Σ demand × 100`. Output keeps `signedDmPerDay` / `signedPct`.
 - Species: demand by window class/member species or basis species; stored by `historical_feedings.species`, or a pool's daily consumption split across the event's species by demand share.
 - Residual: window lane subtracts nothing more (consumed already excludes the close reading; waste between checks stays in, so the figure is a floor); period lane uses fed, which includes waste and leftovers, for every year.
@@ -449,7 +449,7 @@ Unknown-class and missing-rate fallback (#459): `DEFAULT_EXCRETION_RATES = { n: 
   - Count units only for bale, sq bale and bag, when the interval is verified in one count unit; ton, kg, lb and mass-based pools add to DM only.
   - Residual: for events whose `dateOut` falls in the window, each pool's amount after full replay (close reading less later removals) where a close reading covers it. A pool holding feed with no close reading, or without a DM conversion, is unknown and counted in `closesWithoutReading`; with no known pool the residual is `unknown` (DM and $ null), never 0.
   - $: a pool's DM × the delivery-weighted $/kg DM of the batches delivered into it (`poolDmPrices`; recorded `cost_per_unit`, $56/bale fallback for round-bale batches with no cost); unpriced DM is reported, never $0.
-  - Forecast: `groupWindowsDailyDmiKg` (shared with DMI-8: head × weight × class DMI%, 2.5 default, no lactation) averaged over the same measured days; `pctOfForecast` = actual ÷ forecast × 100.
+  - Forecast: `groupWindowsDailyDmiKg` (shared with DMI-8: head × weight × class DMI% — DMI-2 lactation-aware, 2.5 default) averaged over the same measured days; `pctOfForecast` = actual ÷ forecast × 100.
   - **Inherited hours-based split (PR #79).** FED-6 has no split of its own; it sums DMI-5 day values. So `consumed` is no longer the exact sum of check-to-check intakes: a window containing a pool's first check adds the hours of that date before the check at the first interval's rate (up to one day of feed), and the hours of the latest check's own date wait for the next check. The measured-day set is unchanged. Test fixture: 11 → 11.4 bales.
 - **Rule:** no estimates fill unmeasured days. Compute-on-read; no stored columns.
 
@@ -883,6 +883,7 @@ These three contracts also live in CLAUDE.md "Architecture Audit — Before Ever
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-04 | #612 / OI-0293 Part 1 as built | DMI-2 lactation determination as built in `lactationStatusOn`; leftover "no lactation" wording removed from DMI-9 and FED-6; old calf-role-class rule dropped. New registerCalc 'Lactation status' (test count 48 → 49). Past DMI, DMI-9 and forecast numbers change on read for lactating females. Part 1 no schema change; RELEASED stays 60. Brief `session_briefs/DRY_LACTATING_STATUS_612_2026-12-04.md`. Owner: GTHO Build. |
 | 2026-12-04 | GTHO Design — #612 / OI-0293 dry / lactating status | DMI-2 lactation determination replaced (note under DMI-2): derived per animal and day from calving and weaning records, dairy only by dry-off, a sold or dead calf does not end lactation, blank lactating % = dry %, no forecast from expected calving; `groupDayMembers` carries `lactating` into DMI-8, DMI-9, FED-6 and the forecast; past numbers change on read. Formula unchanged; count stays 46. Part 1 no schema change; Part 2 held migration 063. Owner: GTHO Design. |
 | 2026-12-04 | GTHO Design — #579 / OI-0287 move-day calc (spec locked) | §4.1 NPK-1 Locations close-day note; §4.2 Ch1 close-day line and DMI-7 move-day link. Locations AUD / NPK count the close-day morning to the Ch1 close instant; a moved group's move day is one pasture day (carry from the closing event's hay over need to the new event's pasture, per moved-group share). Calc-only, no SQL; existing timed-close and move-day numbers shift on read. Live when the #579 PR merges. Brief `session_briefs/MOVE_DAY_CALC_579_2026-12-04.md`. |
 | 2026-12-03 | GTHO Design — Ch1 DST note (docs backlog) | §4.13 MAP-1 composites and §4.2 close-day Ch1: fraction uses `localHoursInDay` (23/25 h on DST days), never 24; pointer to OI-0287 / #579. No formula change. |

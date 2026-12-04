@@ -108,7 +108,19 @@
     "subMovesLabel": "{count} sub-moves",
     "feedingsLabel": "{count} feedings",
     "partialPreGraze": "partial pre-graze",
-    "planSavings": "Hay savings"
+    "planSavings": "Hay savings",
+    "weaningOverdueTitle": "Weaning overdue",
+    "weaningOverdueLine": "{count} {animals} past weaning age ({days} days)",
+    "weaningOverdueOpen": "Review overdue weaning",
+    "overdueWeaningTitle": "Overdue weaning",
+    "overdueWeaningEmpty": "No overdue weaning right now.",
+    "overdueWeaningRowMeta": "Calved {calved} · {days} days · {calf}",
+    "weaningOverdueAnimals": {
+      "beef_cattle": "cows",
+      "sheep": "ewes",
+      "goat": "does",
+      "other": "females"
+    }
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -783,8 +795,9 @@
     "classRole": "Role",
     "classSpecies": "Species",
     "defaultWeight": "Default Weight",
-    "dmiPct": "DMI %",
-    "dmiPctLactating": "DMI % (Lactating)",
+    "dmiPct": "DMI % (dry)",
+    "dmiPctLactating": "DMI % when lactating",
+    "dmiPctLactatingHint": "Used for lactating females. Blank means the same as dry.",
     "excretionN": "N Excretion Rate",
     "excretionP": "P Excretion Rate",
     "excretionK": "K Excretion Rate",
@@ -939,7 +952,24 @@
     "pregCheckCombineAnd": "Combine rule: AND (farm-wide)",
     "dueMissingCalving": "No calving record",
     "dueMissingExposure": "No exposure in view",
-    "dueAmbiguousExposure": "Ambiguous exposure"
+    "dueAmbiguousExposure": "Ambiguous exposure",
+    "chipLactating": "Lactating",
+    "chipDry": "Dry",
+    "dryOff": "Dry off",
+    "dryOffTitle": "Dry off",
+    "dryOffDate": "Dry-off date",
+    "dryOffChangeDate": "Change date",
+    "dryOffClear": "Clear (resume lactating)",
+    "driedOffOn": "Dried off on {date}",
+    "dryOffNeedCalving": "Record a calving to start lactation.",
+    "dryOffNeedCalvingHint": "Record a calving (the calf is optional) to start lactation.",
+    "dryOffMissingDam": "That animal was not found.",
+    "dryOffBeforeCalving": "The dry-off date cannot be before the calving date.",
+    "weanNeedsCalf": "This row has no calf to mark weaned.",
+    "weanDate": "Weaning date",
+    "markWeaned": "Mark weaned",
+    "markAllWeaned": "Mark all weaned",
+    "calfGone": "calf gone"
   },
   "group": {
     "placeEmptyGroupWarning": "This group has no animals — add animals before placing it",

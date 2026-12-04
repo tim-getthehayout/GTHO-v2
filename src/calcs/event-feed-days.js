@@ -57,6 +57,7 @@ export function projectEventFeedDays({ dmi8Fn, for4Fn, ctx, today } = {}) {
     memberships: ctx.memberships,
     animals: ctx.animals,
     animalWeightRecords: ctx.animalWeightRecords,
+    calvingRecords: ctx.calvingRecords,
     feedEntries: ctx.feedEntries,
     feedChecks: ctx.feedChecks,
     feedCheckItems: ctx.feedCheckItems,

@@ -1316,6 +1316,7 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
         memberships: chartCtx.memberships,
         animals: chartCtx.animals,
         animalWeightRecords: chartCtx.animalWeightRecords,
+        calvingRecords: chartCtx.calvingRecords,
         feedEntries: chartCtx.feedEntries,
         feedChecks: chartCtx.feedChecks,
         feedCheckItems: chartCtx.feedCheckItems,

@@ -169,6 +169,7 @@ export function computeDmi8Days(event, dmi8, opts = {}) {
       memberships: ctx.memberships,
       animals: ctx.animals,
       animalWeightRecords: ctx.animalWeightRecords,
+      calvingRecords: ctx.calvingRecords,
       feedEntries: ctx.feedEntries,
       feedChecks: ctx.feedChecks,
       feedCheckItems: ctx.feedCheckItems,

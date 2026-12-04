@@ -165,7 +165,8 @@ Unknown-class and missing-rate fallback (#459): `DEFAULT_EXCRETION_RATES = { n: 
 - Inputs: head_count, avg_weight_kg, class dmi_pct, class dmi_pct_lactating, lactation status (derived)
 - Output: group_dmi_kg_per_day
 - v1 bug: No lactation adjustment. **v2 fix:** Per-class `dmi_pct_lactating` on animal_classes, applied when animal is determined to be lactating.
-- **Lactation determination (compute on read, A2):**
+- **#612 / OI-0293 (locked 2026-12-04, Tim t1991u / t1996s7943; Part 1 live when built):** the lactation rules below are superseded by `session_briefs/DRY_LACTATING_STATUS_612_2026-12-04.md` §2. Lactation starts at the dam's latest calving; beef, sheep and goat end only when the offspring is weaned (a sold or dead calf does not end it), dairy only at `dried_off_date` (the Dry off button writes it for any breeding female); no forecast from expected calving; blank `dmi_pct_lactating` = the dry `dmi_pct`. One seam (`groupDayMembers` / `groupDayDmi`) carries it to DMI-8, DMI-9, FED-6 and the forecast. Bulk lots: Part 2, held migration 063.
+- **Lactation determination (compute on read, A2; original rule, superseded by the #612 note above):**
   - Find animal's most recent `animal_calving_records` entry
   - **If beef_cattle species:** lactating = calf exists AND calf still in calf-role class (not yet weaned via class reassignment)
   - **If dairy_cattle species:** lactating = `dried_off_date` is NULL or hasn't passed yet
@@ -882,6 +883,7 @@ These three contracts also live in CLAUDE.md "Architecture Audit — Before Ever
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-04 | GTHO Design — #612 / OI-0293 dry / lactating status | DMI-2 lactation determination replaced (note under DMI-2): derived per animal and day from calving and weaning records, dairy only by dry-off, a sold or dead calf does not end lactation, blank lactating % = dry %, no forecast from expected calving; `groupDayMembers` carries `lactating` into DMI-8, DMI-9, FED-6 and the forecast; past numbers change on read. Formula unchanged; count stays 46. Part 1 no schema change; Part 2 held migration 063. Owner: GTHO Design. |
 | 2026-12-04 | GTHO Design — #579 / OI-0287 move-day calc (spec locked) | §4.1 NPK-1 Locations close-day note; §4.2 Ch1 close-day line and DMI-7 move-day link. Locations AUD / NPK count the close-day morning to the Ch1 close instant; a moved group's move day is one pasture day (carry from the closing event's hay over need to the new event's pasture, per moved-group share). Calc-only, no SQL; existing timed-close and move-day numbers shift on read. Live when the #579 PR merges. Brief `session_briefs/MOVE_DAY_CALC_579_2026-12-04.md`. |
 | 2026-12-03 | GTHO Design — Ch1 DST note (docs backlog) | §4.13 MAP-1 composites and §4.2 close-day Ch1: fraction uses `localHoursInDay` (23/25 h on DST days), never 24; pointer to OI-0287 / #579. No formula change. |
 | 2026-12-02 | #453 / #569: Locations counts hay on 100%-stored paddocks | §4.2 DMI-7 implementation and §4.13 MAP-2: Locations uses span-fallback and a flagged-only-day share (MAP-2 `acreShareAmong`); pasture 0, stored = hay eaten; unknown-hay flagged day adds nothing and is partial; empty close = no reading, never 0. Need unchanged (11-18 / #515). Brief `LOCATIONS_FLAGGED_ONLY_453_2026-12-02.md`. Calc-only; no schema change. |

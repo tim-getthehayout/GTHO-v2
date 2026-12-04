@@ -52,6 +52,18 @@ describe('Q-T3 switch (schema 61 released in this file)', () => {
     expect(getShareMemberNames()).toBe(false);
   });
 
+  it('fail-closed: two farms, one row on and one off, counts as off; no rows is off', () => {
+    // Design ruling 2026-12-04: the switch is on only when every farm_settings row of the
+    // operation is on (begin_call fails closed the same way). An operation with no rows stays off.
+    expect(getShareMemberNames()).toBe(false);
+    seedSettings();
+    const [first, second] = store.getAll('farmSettings');
+    store.update('farmSettings', first.id, { connectorShareMemberNames: true }, FarmSetting.validate, FarmSetting.toSupabaseShape, 'farm_settings');
+    expect(getShareMemberNames()).toBe(false);
+    store.update('farmSettings', second.id, { connectorShareMemberNames: true }, FarmSetting.validate, FarmSetting.toSupabaseShape, 'farm_settings');
+    expect(getShareMemberNames()).toBe(true);
+  });
+
   it('team members and bots get no control and cannot write through the path', () => {
     seedSettings();
     expect(renderShareMemberNamesToggle('team_member')).toBeNull();

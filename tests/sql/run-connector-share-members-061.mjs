@@ -539,6 +539,8 @@ await check('Q7 inserts: a team member insert with true is stored false; an owne
   denied(await ins(db, 'farm_settings', { id: ROW(OPA, 34), farm_id: ROW(OPA, 1), operation_id: OPA, connector_share_member_names: true }), 'bot insert with true');
 });
 
+// Design ruling 2026-12-04: on only when every farm_settings row of the operation is on;
+// no rows means off. The mixed case (one farm on, one off) must omit members.
 await check('Q8 several farms in one operation: members only when every farm_settings row is on (fail closed)', async (db) => {
   await db.exec('RESET ROLE');
   await db.query("INSERT INTO public.farms (id, operation_id, name) VALUES ($1, $2, 'Second')", [ROW(OPA, 30), OPA]);

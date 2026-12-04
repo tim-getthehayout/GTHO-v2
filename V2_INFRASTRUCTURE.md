@@ -660,6 +660,14 @@ The testing slice ships without these; each is listed with what still ships in �
 
 Spec: `session_briefs/SESSION_BRIEF_2026-11-08_oi-0195-voice-ai-foundation.md`.
 
+### 8.5 Farm connector (`gtho-mcp`) — #437 PR B, Connect
+
+The farm-scoped GTHO connector is a Supabase Edge Function, `gtho-mcp`. A farm owner approves a bot login for that farm; the bot then reads farm data under RLS as that login, never with the service role. The function is written in this repo and tested on a local or non-prod stack. It is not deployed to production until go-live (#563).
+
+PR B registers five read tools: `context`, `list_tables`, `describe`, `list`, and `get`. Every tool call runs `connector_begin_call`, then the tool as the bot (with the connector gate key), then `connector_finish_call`. Write tools, named calc reads, capture review, retention, and onboarding are later PRs (C and D).
+
+Spec: `session_briefs/BOT_CONNECTOR_PR_B_2026-12-04.md`. The schema, RPCs, envelope, and tool contract are in `session_briefs/BOT_CONNECTOR_060_2026-12-03.md`.
+
 ---
 
 ## 9. Sync Indicator (Honest Push + Pull State)
@@ -701,6 +709,7 @@ The 15-minute stale threshold is a balance between honesty and noise — short e
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-04 | GTHO Build — #437 PR B Connect (`gtho-mcp`) | **NEW §8.5:** farm-scoped `gtho-mcp` edge function (read tools `context`, `list_tables`, `describe`, `list`, `get`; begin/finish on every call; not deployed to prod until #563). Pointer to `session_briefs/BOT_CONNECTOR_PR_B_2026-12-04.md`. No behaviour change in this commit beyond the mapped doc. |
 | 2026-12-02 | GTHO Design — batch 4 docs (#388, #487) | §5.1: OI-0233 re-slotted to migration 057 with refreshed prod counts and the I.7 locks; #487 additive indexes brief (migration 059). No schema or behaviour change; applies need a verified backup and Tim's yes. |
 | 2026-12-01 | GTHO Design — monthly docs drift pass (milk / auth / CI) | §5.2: sign-out local-data wipe and (user, operation) cache-scope guard (#478, `c2c1244`). §6.3 rewritten to the as-built `deploy.yml` (push to main; lint, unit, disposable SQL tests, build, Pages deploy) and the deploy-pages retry from `5a600d6`. §1.4: families live in `units-core.js`; added `pricePerWeight`, `nutrientPerDm` (OI-0278) and `milkDensity` (#449). |
 | 2026-12-01 | GTHO Design — OI-0231 follow-up | §1.4 `dmYieldDensity`: the canonical `DM_LBS_IN_AC_TO_KG_CM_HA` constant lives in `units-core.js`, not `v1-migration.js`. |

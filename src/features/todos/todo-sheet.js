@@ -13,6 +13,10 @@ const sheet = new Sheet('todo-sheet-wrap');
 /** Currently editing todo (null = create mode) */
 let editingTodo = null;
 
+/** Execution key for one Save (one per sheet open, so a repeat tap replays). */
+export const todoSaveExecutionKey = (operationId) =>
+  JSON.stringify([operationId, 'todo-save', crypto.randomUUID(), 1]);
+
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -62,6 +66,13 @@ function renderSheetContent(prefill) {
   let draftPin = pinHasCoords({ lat: todo.pointLat, lng: todo.pointLng })
     ? { lat: Number(todo.pointLat), lng: Number(todo.pointLng) }
     : null;
+
+  // One todo id and one durable key for this sheet open: a double-tap
+  // Save replays the receipt instead of creating a second row, and a
+  // later edit (a new sheet open) gets a new key so it actually writes.
+  const operationId = store.getAll('operations')[0]?.id || null;
+  const recordId = isEdit ? editingTodo.id : crypto.randomUUID();
+  const executionKey = operationId ? todoSaveExecutionKey(operationId) : null;
 
   // Get existing assignments for edit mode
   const existingAssignments = isEdit
@@ -141,7 +152,7 @@ function renderSheetContent(prefill) {
         allowModeToggle: true,
         selectedId: locationSelect.value || null,
         pin: draftPin,
-        title: 'Pick a task location',
+        title: t('todos.pickTaskLocation'),
         onConfirm: ({ locationId, pin }) => {
           locationSelect.value = locationId || '';
           draftPin = pinHasCoords(pin) ? { lat: pin.lat, lng: pin.lng } : null;
@@ -218,7 +229,7 @@ function renderSheetContent(prefill) {
     el('button', {
       className: 'btn btn-green',
       'data-testid': 'todo-save-btn',
-      onClick: () => saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDateInput, noteInput, errorEl, selectedAssignees, draftPin),
+      onClick: () => saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDateInput, noteInput, errorEl, selectedAssignees, draftPin, { operationId, recordId, executionKey }),
     }, [t('action.save')]),
   ]);
   contentEl.appendChild(actions);
@@ -254,7 +265,7 @@ function syncAssignments(operationId, todoId, selectedAssignees) {
   }
 }
 
-function saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDateInput, noteInput, errorEl, selectedAssignees, draftPin) {
+function saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDateInput, noteInput, errorEl, selectedAssignees, draftPin, { operationId, recordId, executionKey } = {}) {
   const title = titleInput.value.trim();
   if (!title) {
     clear(errorEl);
@@ -262,11 +273,9 @@ function saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDat
     return;
   }
 
-  const operations = store.getAll('operations');
-  const operationId = operations.length ? operations[0].id : null;
-  if (!operationId) {
+  if (!operationId || !executionKey || !recordId) {
     clear(errorEl);
-    errorEl.appendChild(el('span', {}, ['An operation is required']));
+    errorEl.appendChild(el('span', {}, [t('todos.operationRequired')]));
     return;
   }
 
@@ -284,8 +293,7 @@ function saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDat
   };
 
   try {
-    const recordId = editingTodo?.id || crypto.randomUUID();
-    store.runDurableWrite(JSON.stringify([operationId, 'todo-save', recordId, 1]), () => {
+    store.runDurableWrite(executionKey, () => {
       if (editingTodo) {
         store.update('todos', editingTodo.id, fields, todoEntity.validate, todoEntity.toSupabaseShape, 'todos');
         syncAssignments(operationId, editingTodo.id, selectedAssignees);
@@ -298,7 +306,7 @@ function saveTodo(titleInput, statusSelect, locationSelect, animalSelect, dueDat
     });
   } catch (err) {
     clear(errorEl);
-    errorEl.appendChild(el('span', {}, [err.message || String(err)]));
+    errorEl.appendChild(el('span', {}, [t('error.generic')]));
     return;
   }
 

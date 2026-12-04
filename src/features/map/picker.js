@@ -141,12 +141,12 @@ export async function openLocationMapPicker(opts = {}) {
   function modeHint() {
     if (allowModeToggle) {
       return isSelectLocation()
-        ? 'Tap the map to drop a pin. If you tap inside a paddock it will also attach that location.'
-        : 'Tap a paddock outline to select it.';
+        ? t('todos.mapHintSelectLocation')
+        : t('todos.mapHintPaddock');
     }
     return mode === 'pin'
-      ? 'Tap the map to drop a pin. If you tap inside a paddock it will also attach that location.'
-      : (multi ? t('event.locationPicker.mapHint') : 'Tap a paddock outline to select it.');
+      ? t('todos.mapHintSelectLocation')
+      : (multi ? t('event.locationPicker.mapHint') : t('todos.mapHintPaddock'));
   }
 
   function setUiMode(next) {
@@ -219,7 +219,7 @@ export async function openLocationMapPicker(opts = {}) {
     const titleRow = el('div', { className: 'farm-map-title-row' });
     titleRow.appendChild(el('div', { className: 'farm-map-title' }, [opts.title || defaultTitle]));
     if (allowModeToggle) {
-      const modes = el('div', { className: 'map-mode-toggle', role: 'group', 'aria-label': 'Map mode' });
+      const modes = el('div', { className: 'map-mode-toggle', role: 'group', 'aria-label': t('todos.mapMode') });
       modes.appendChild(el('button', {
         type: 'button',
         className: `fp${uiMode === TASK_MAP_MODE_PADDOCK ? ' active' : ''}`,
@@ -254,7 +254,7 @@ export async function openLocationMapPicker(opts = {}) {
         }, [t('todos.clearPin')]));
       }
     }
-    actions.appendChild(el('button', { className: 'btn btn-outline btn-sm', onClick: closeMapPicker }, ['Cancel']));
+    actions.appendChild(el('button', { className: 'btn btn-outline btn-sm', onClick: closeMapPicker }, [t('action.cancel')]));
     if (multi) {
       const count = selectedIds.size;
       actions.appendChild(el('button', {
@@ -279,7 +279,7 @@ export async function openLocationMapPicker(opts = {}) {
           if (!canConfirm) return;
           confirmTaskDraft();
         },
-      }, [isSelectLocation() ? 'Use point' : 'Use paddock']));
+      }, [isSelectLocation() ? t('todos.usePoint') : t('map.usePaddock')]));
     } else if (mode === 'pick') {
       actions.appendChild(el('button', {
         className: 'btn btn-green btn-sm',
@@ -289,7 +289,7 @@ export async function openLocationMapPicker(opts = {}) {
           opts.onSelect?.(selectedId);
           closeMapPicker();
         },
-      }, ['Use paddock']));
+      }, [t('map.usePaddock')]));
     } else {
       actions.appendChild(el('button', {
         className: 'btn btn-green btn-sm',

@@ -6,9 +6,12 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { resetForms, seed, fill, OP, FARM } from '../../manual-entry-helpers.js';
 import * as store from '../../../../src/data/store.js';
+import { getDurableWriteReceipt } from '../../../../src/data/local-storage.js';
 import * as Farm from '../../../../src/entities/farm.js';
 import * as Location from '../../../../src/entities/location.js';
 import * as Todo from '../../../../src/entities/todo.js';
+import * as OperationMember from '../../../../src/entities/operation-member.js';
+import { t } from '../../../../src/i18n/i18n.js';
 import { renderTodoCard } from '../../../../src/features/todos/todo-card.js';
 import { openTodoSheet } from '../../../../src/features/todos/todo-sheet.js';
 import {
@@ -475,5 +478,78 @@ describe('#600 slice 1 task map picker', () => {
     expect(leaflet.pins()).toHaveLength(1);
     expect(leaflet.pins()[0].ll).toEqual([INSIDE_NORTH.lat, INSIDE_NORTH.lng]);
     expect(geo.getCurrentPosition).not.toHaveBeenCalled();
+  });
+
+  it('two successive edits of the same task (separate sheet opens) both persist', () => {
+    seed('todos', Todo, { id: TODO_WITH_PIN, title: 'Title A', locationId: NORTH });
+    const keys = [];
+    const durableSpy = vi.spyOn(store, 'runDurableWrite');
+
+    openTodoSheet(store.getById('todos', TODO_WITH_PIN));
+    fill(sheet(), '[data-testid="todo-title-input"]', 'Title B');
+    q(sheet(), 'todo-save-btn').click();
+    expect(store.getById('todos', TODO_WITH_PIN).title).toBe('Title B');
+    expect(durableSpy).toHaveBeenCalledTimes(1);
+    keys.push(durableSpy.mock.calls[0][0]);
+
+    openTodoSheet(store.getById('todos', TODO_WITH_PIN));
+    fill(sheet(), '[data-testid="todo-title-input"]', 'Title C');
+    q(sheet(), 'todo-save-btn').click();
+    expect(store.getById('todos', TODO_WITH_PIN).title).toBe('Title C');
+    expect(store.getAll('todos')).toHaveLength(1);
+    expect(durableSpy).toHaveBeenCalledTimes(2);
+    keys.push(durableSpy.mock.calls[1][0]);
+    expect(keys[0]).not.toEqual(keys[1]);
+    const parsed = keys.map((key) => JSON.parse(key));
+    expect(parsed[0]).toEqual([OP, 'todo-save', parsed[0][2], 1]);
+    expect(parsed[1]).toEqual([OP, 'todo-save', parsed[1][2], 1]);
+    expect(typeof parsed[0][2]).toBe('string');
+    expect(parsed[0][2].length).toBeGreaterThan(0);
+  });
+
+  it('a throw inside the durable write rolls back the todo and its assignments and shows the translated error', () => {
+    const userId = '11111111-1111-4111-8111-111111111111';
+    seed('operationMembers', OperationMember, {
+      id: 'member-alex', userId, displayName: 'Alex', email: 'alex@example.test', role: 'team_member',
+    });
+    seed('todos', Todo, { id: TODO_WITH_PIN, title: 'Title A', locationId: NORTH });
+
+    openTodoSheet(store.getById('todos', TODO_WITH_PIN));
+    const root = sheet();
+    fill(root, '[data-testid="todo-title-input"]', 'Title B');
+    q(root, `todo-assignee-${userId}`).click();
+
+    const origAdd = store.add;
+    vi.spyOn(store, 'add').mockImplementation((...args) => {
+      if (args[0] === 'todoAssignments') throw new Error('forced-write-failure');
+      return origAdd(...args);
+    });
+
+    q(root, 'todo-save-btn').click();
+    expect(q(root, 'todo-error').textContent).toBe(t('error.generic'));
+    expect(store.getById('todos', TODO_WITH_PIN).title).toBe('Title A');
+    expect(store.getAll('todoAssignments')).toHaveLength(0);
+    expect(store.getAll('todos')).toHaveLength(1);
+  });
+
+  it('same-key replay from one sheet open creates no duplicate', () => {
+    const durableSpy = vi.spyOn(store, 'runDurableWrite');
+    openTodoSheet();
+    const root = sheet();
+    fill(root, '[data-testid="todo-title-input"]', 'Fix the fence post');
+    q(root, 'todo-save-btn').click();
+    expect(durableSpy).toHaveBeenCalledTimes(1);
+    const key = durableSpy.mock.calls[0][0];
+    const receipt = durableSpy.mock.results[0].value;
+    expect(store.getAll('todos')).toHaveLength(1);
+    const createdId = store.getAll('todos')[0].id;
+
+    const replay = store.runDurableWrite(key, () => {
+      throw new Error('replay must not run the write again');
+    });
+    expect(replay).toEqual(receipt);
+    expect(getDurableWriteReceipt(key).savedRecordId).toBe(createdId);
+    expect(store.getAll('todos')).toHaveLength(1);
+    expect(store.getAll('todos')[0]).toMatchObject({ id: createdId, title: 'Fix the fence post' });
   });
 });

@@ -108,7 +108,9 @@ describe('feed batch locations', () => {
       .toContain('Hay Barn');
     expect(document.querySelector(`[data-testid="feed-batch-moves-${batch.id}"]`).textContent)
       .toContain('Hay Barn');
-    document.querySelector(`[data-testid="feed-batch-move-${batch.id}"]`).click();
+    // #594: the card and the Details sheet both carry a Move button; use the Details one here.
+    document.querySelector(`#batch-detail-sheet-panel [data-testid="feed-batch-move-${batch.id}"]`).click();
+    document.querySelector('[data-testid="batch-move-mode-part"]').click();
     document.querySelector('[data-testid="batch-move-quantity"]').value = '4';
     document.querySelector('#batch-move-sheet-panel [data-testid="batch-location-mode-pasture"]').click();
     document.querySelector(`#batch-move-sheet-panel [data-testid="batch-location-item-${PAD}"]`).click();
@@ -141,7 +143,9 @@ describe('feed batch locations', () => {
     await flush();
     const batch = getAll('batches')[0];
     document.querySelector(`[data-testid="feed-batch-details-${batch.id}"]`).click();
-    document.querySelector(`[data-testid="feed-batch-move-${batch.id}"]`).click();
+    // #594: the card and the Details sheet both carry a Move button; use the Details one here.
+    document.querySelector(`#batch-detail-sheet-panel [data-testid="feed-batch-move-${batch.id}"]`).click();
+    document.querySelector('[data-testid="batch-move-mode-part"]').click();
     document.querySelector('[data-testid="batch-move-quantity"]').value = '4';
     document.querySelector('#batch-move-sheet-panel [data-testid="batch-location-mode-pasture"]').click();
     document.querySelector(`#batch-move-sheet-panel [data-testid="batch-location-item-${PAD}"]`).click();

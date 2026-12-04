@@ -91,6 +91,7 @@ export function homeDmiCtxFromStore() {
     animals: getAll('animals'),
     animalClasses: getAll('animalClasses'),
     animalWeightRecords: getAll('animalWeightRecords'),
+    calvingRecords: getAll('animalCalvingRecords'),
     locations: getAll('locations'),
     observations: getAll('paddockObservations'),
     feedEntries: getAll('eventFeedEntries'),
@@ -120,6 +121,7 @@ export function homeTotalDmiKg(start, end, ctx) {
       animals: ctx.animals,
       animalClasses: ctx.animalClasses,
       animalWeightRecords: ctx.animalWeightRecords,
+      calvingRecords: ctx.calvingRecords,
       events,
       groups: ctx.groups,
     })) {

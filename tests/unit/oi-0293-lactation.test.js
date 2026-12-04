@@ -1,5 +1,5 @@
-/** @file OI-0293 / #612 Part 1 — dry / lactating status drives DMI. Tests 1–17 (calc). */
-import { describe, it, expect } from 'vitest';
+/** @file OI-0293 / #612 Part 1 — dry / lactating status drives DMI. Tests 1–17 (calc) and 19 (feed day-goal). */
+import { describe, it, expect, beforeEach } from 'vitest';
 import {
   lactationStatusOn,
   DEPARTED_OFFSPRING_COUNTS_AS_WEANED,
@@ -19,6 +19,13 @@ import {
 import { getCalcByName } from '../../src/utils/calc-registry.js';
 import '../../src/calcs/feed-forage.js';
 import '../../src/calcs/lactation.js';
+import { dailyDmiForAnimal, farmWideActiveDmiKg } from '../../src/features/feed/feed-day-goal.js';
+import { _reset, add } from '../../src/data/store.js';
+import * as OperationEntity from '../../src/entities/operation.js';
+import * as AnimalEntity from '../../src/entities/animal.js';
+import * as AnimalClassEntity from '../../src/entities/animal-class.js';
+import * as WeightEntity from '../../src/entities/animal-weight-record.js';
+import * as CalvingEntity from '../../src/entities/animal-calving-record.js';
 
 const COW = { id: 'c-cow', species: 'beef_cattle', role: 'cow', dmiPct: 2.5, dmiPctLactating: 3.0, defaultWeightKg: 545, excretionNRate: 0.145, excretionPRate: 0.041, excretionKRate: 0.136 };
 const CALF_CLS = { id: 'c-calf', species: 'beef_cattle', role: 'calf', dmiPct: 3.0, dmiPctLactating: null, defaultWeightKg: 113, weaningAgeDays: 205 };
@@ -300,5 +307,46 @@ describe('OI-0293 groupDayDmi mix and R7 empty ctx', () => {
   it('calendarDateOf reads a date-only or noon-UTC stamp as that calendar day', () => {
     expect(calendarDateOf('2026-05-01')).toBe('2026-05-01');
     expect(calendarDateOf('2026-05-01T12:00:00.000Z')).toBe('2026-05-01');
+  });
+});
+
+
+describe('OI-0293 test 19 — farmWideActiveDmiKg and dailyDmiForAnimal', () => {
+  const OP = '00000000-0000-0000-0000-000000000601';
+  const COW_ID = '00000000-0000-0000-0000-000000000602';
+  const CALF_ID = '00000000-0000-0000-0000-000000000603';
+  const CLASS_ID = '00000000-0000-0000-0000-000000000604';
+
+  beforeEach(() => {
+    _reset();
+    add('operations', OperationEntity.create({ id: OP, name: 'Op 612', unitSystem: 'metric' }),
+      OperationEntity.validate, OperationEntity.toSupabaseShape, 'operations');
+    add('animalClasses', AnimalClassEntity.create({
+      id: CLASS_ID, operationId: OP, name: 'Cow', species: 'beef_cattle', role: 'cow',
+      defaultWeightKg: 545, dmiPct: 2.5, dmiPctLactating: 3.0,
+    }), AnimalClassEntity.validate, AnimalClassEntity.toSupabaseShape, 'animal_classes');
+    add('animals', AnimalEntity.create({
+      id: COW_ID, operationId: OP, sex: 'female', tagNum: 'C-01', classId: CLASS_ID, active: true,
+    }), AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
+    add('animals', AnimalEntity.create({
+      id: CALF_ID, operationId: OP, sex: 'female', tagNum: 'CF-01', active: false, weaned: false,
+    }), AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
+    add('animalWeightRecords', WeightEntity.create({
+      operationId: OP, animalId: COW_ID, recordedAt: '2026-04-01T12:00:00.000Z', weightKg: 545, source: 'manual',
+    }), WeightEntity.validate, WeightEntity.toSupabaseShape, 'animal_weight_records');
+    add('animalCalvingRecords', CalvingEntity.create({
+      operationId: OP, damId: COW_ID, calfId: CALF_ID, calvedAt: '2026-05-01T12:00:00.000Z',
+    }), CalvingEntity.validate, CalvingEntity.toSupabaseShape, 'animal_calving_records');
+  });
+
+  it('dailyDmiForAnimal(weight, cls, true) uses the lactating %', () => {
+    const cls = { dmiPct: 2.5, dmiPctLactating: 3.0 };
+    expect(dailyDmiForAnimal(545, cls, true)).toBeCloseTo(16.35, 6);
+    expect(dailyDmiForAnimal(545, cls, false)).toBeCloseTo(13.625, 6);
+    expect(dailyDmiForAnimal(545, { dmiPct: 2.5, dmiPctLactating: null }, true)).toBeCloseTo(13.625, 6);
+  });
+
+  it('farmWideActiveDmiKg includes the lactation uplift', () => {
+    expect(farmWideActiveDmiKg()).toBeCloseTo(16.35, 6);
   });
 });

@@ -419,6 +419,7 @@ function renderGroupWindowSubBlock(parent, gw, eventId, groupWindowResultsByGwId
   const allAnimals = getAll('animals');
   const allClasses = getAll('animalClasses');
   const allWeights = getAll('animalWeightRecords');
+  const allCalvings = getAll('animalCalvingRecords');
 
   const liveHead = getLiveWindowHeadCount(gw, { memberships: allMemberships, animals: allAnimals, now: isoToday });
   const liveAvg = getLiveWindowAvgWeight(gw, {
@@ -466,6 +467,7 @@ function renderGroupWindowSubBlock(parent, gw, eventId, groupWindowResultsByGwId
   const mix = groupDayDmi(gw, gw.dateLeft || isoToday, {
     memberships: allMemberships, animals: allAnimals,
     animalClasses: allClasses, animalWeightRecords: allWeights,
+    calvingRecords: allCalvings,
   });
   const mixNote = dmiBasisNote(mix);
   const classCard = el('div', {

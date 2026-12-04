@@ -165,13 +165,14 @@ export function renderFeedScreen(container) {
   unsubs.push(subscribe('animals', () => refreshFeedDayGoalBanner(container)));
   unsubs.push(subscribe('animalWeightRecords', () => refreshFeedDayGoalBanner(container)));
   unsubs.push(subscribe('animalClasses', () => refreshFeedDayGoalBanner(container)));
+  unsubs.push(subscribe('animalCalvingRecords', () => refreshFeedDayGoalBanner(container)));
   for (const key of ['events', 'eventFeedChecks', 'eventFeedCheckItems', 'eventGroupWindows', 'animalGroupMemberships']) {
     unsubs.push(subscribe(key, () => refreshFeedDayGoalBanner(container)));
   }
   const refreshPlan = () => refreshFeedPlanSection(container);
   for (const key of [
     'storedFeedPlans', 'storedFeedPlanRows', 'farmSettings', 'animals', 'animalWeightRecords',
-    'animalClasses', 'events', 'eventFeedChecks', 'eventFeedCheckItems', 'eventGroupWindows',
+    'animalClasses', 'animalCalvingRecords', 'events', 'eventFeedChecks', 'eventFeedCheckItems', 'eventGroupWindows',
     'animalGroupMemberships', 'eventFeedEntries', 'eventPaddockWindows', 'batches', 'feedTypes', 'locations',
     // #377 forecast: a recount (adjustment) or relocated stock changes staleness / the location check.
     'batchAdjustments', 'batchLocationBalances',

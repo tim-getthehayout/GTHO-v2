@@ -43,6 +43,7 @@ export function winterHistoryClipFn(ctx = {}) {
   })).filter(e => e.dateIn);
   const everSpecies = groupSpeciesEver(ctx);
   const demandOpts = {
+    calvingRecords: ctx.calvingRecords || [],
     groupWindows,
     memberships: ctx.memberships || [],
     animals: ctx.animals || [],
@@ -76,7 +77,7 @@ export function winterHistoryClipFn(ctx = {}) {
 
 let lastDeps = null;
 let lastHistory = null;
-const DEP_KEYS = ['historicalAnimalBasis', 'historicalFeedings', 'events', 'paddockWindows', 'groupWindows', 'memberships', 'animals', 'animalClasses', 'animalWeightRecords'];
+const DEP_KEYS = ['historicalAnimalBasis', 'historicalFeedings', 'events', 'paddockWindows', 'groupWindows', 'memberships', 'animals', 'animalClasses', 'animalWeightRecords', 'calvingRecords'];
 
 /** Window-independent history for this ctx (re-used while the ctx arrays are unchanged). */
 export function winterHistoryFor(ctx = {}) {

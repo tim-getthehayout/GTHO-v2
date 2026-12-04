@@ -21,7 +21,7 @@
 
 import { getAll, getById } from '../../data/store.js';
 import { getCalcByName } from '../../utils/calc-registry.js';
-import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi, groupDayExcretionRates, dmiBasisNote } from '../../calcs/window-helpers.js';
+import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi, groupDayMembers, groupDayExcretionRates, dmiBasisNote } from '../../calcs/window-helpers.js';
 import { buildDmi8ChartContext } from '../events/dmi-chart-context.js';
 import { getEventStartDate } from '../events/event-start.js';
 import { daysBetweenInclusive, getLocalTodayStr } from '../../utils/date-utils.js';
@@ -66,6 +66,7 @@ function computeNpk1PerWindow(ctx) {
   const animals = getAll('animals');
   const animalClasses = getAll('animalClasses');
   const animalWeightRecords = getAll('animalWeightRecords');
+  const calvingRecords = getAll('animalCalvingRecords');
   const today = getLocalTodayStr();
   const eventStart = getEventStartDate(ctx.eventId) || today;
   const event = getById('events', ctx.eventId);
@@ -83,7 +84,7 @@ function computeNpk1PerWindow(ctx) {
       throughDate: today,
     }), 0);
     // OI-0279: class rates from the group's member mix today (NRC defaults per unclassed member).
-    const exc = groupDayExcretionRates(gw, today, { memberships, animals, animalClasses, animalWeightRecords }, NRC_DEFAULT_EXCRETION);
+    const exc = groupDayExcretionRates(gw, today, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords }, NRC_DEFAULT_EXCRETION);
     const nRate = exc.n;
     const pRate = exc.p;
     const kRate = exc.k;
@@ -131,6 +132,7 @@ function resolveDMI2(ctx) {
   const animals = getAll('animals');
   const animalClasses = getAll('animalClasses');
   const animalWeightRecords = getAll('animalWeightRecords');
+  const calvingRecords = getAll('animalCalvingRecords');
   const today = getLocalTodayStr();
 
   const instances = [];
@@ -150,18 +152,26 @@ function resolveDMI2(ctx) {
       ? `eventGroupWindows.${gw.id}.avgWeightKg (live)`
       : `eventGroupWindows.${gw.id}.avgWeightKg (stored fallback)`;
     // OI-0279: effective per-class DMI % from the group's member mix today.
-    const mix = groupDayDmi(gw, today, { memberships, animals, animalClasses, animalWeightRecords, head: liveHead, avgWeightKg: liveAvg });
+    const mix = groupDayDmi(gw, today, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords, head: liveHead, avgWeightKg: liveAvg });
     const dmiPct = mix.dmiPct;
-    const dmiPctLactating = null; // L0: lactating % unused.
-    const isLactating = false; // OI-0144 placeholder.
+    const lactatingHeads = groupDayMembers(gw, today, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords })
+      .filter(m => m.lactating);
+    const isLactating = lactatingHeads.length > 0;
+    const lactatingPcts = [...new Set(lactatingHeads
+      .map(m => m.cls?.dmiPctLactating)
+      .filter(v => typeof v === 'number' && v > 0))];
+    const dmiPctLactating = lactatingPcts.length === 1 ? lactatingPcts[0] : (lactatingPcts.length ? lactatingPcts : null);
     const note = dmiBasisNote(mix);
+    const lactNote = isLactating
+      ? `${lactatingHeads.reduce((n, m) => n + m.heads, 0)} lactating head`
+      : 'dry';
 
     const inputs = [
       input('headCount', liveHead, headSource),
       input('avgWeightKg', liveAvg, avgSource, 'weight'),
       input('dmiPct', dmiPct, `member class mix (basis ${mix.basis})${note ? `; ${note}` : ''}`, null, mix.basis !== 'members'),
-      input('dmiPctLactating', dmiPctLactating, 'n/a (L0)'),
-      input('isLactating', isLactating, 'placeholder (OI-0144 follow-on)'),
+      input('dmiPctLactating', dmiPctLactating, lactNote),
+      input('isLactating', isLactating, lactNote),
     ];
 
     let output, gateStatus = 'ok';
@@ -344,6 +354,7 @@ function resolveDMI8(ctx) {
         memberships: dmi8Ctx.memberships,
         animals: dmi8Ctx.animals,
         animalWeightRecords: dmi8Ctx.animalWeightRecords,
+        calvingRecords: dmi8Ctx.calvingRecords,
         feedEntries: dmi8Ctx.feedEntries,
         feedChecks: dmi8Ctx.feedChecks,
         feedCheckItems: dmi8Ctx.feedCheckItems,

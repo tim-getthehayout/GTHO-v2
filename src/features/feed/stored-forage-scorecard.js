@@ -34,6 +34,7 @@ function demandOptsOf(ctx) {
   return {
     groupWindows: ctx.groupWindows, memberships: ctx.memberships, animals: ctx.animals,
     animalClasses: ctx.animalClasses, animalWeightRecords: ctx.animalWeightRecords,
+    calvingRecords: ctx.calvingRecords,
     events: eventsWithStart(ctx), groups: ctx.groups,
   };
 }

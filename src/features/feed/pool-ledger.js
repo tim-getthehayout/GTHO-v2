@@ -71,6 +71,7 @@ function demandFromStore(eventId) {
     animals:getAll('animals'),
     animalClasses:Object.fromEntries(getAll('animalClasses').map(row=>[row.id,row])),
     animalWeightRecords:getAll('animalWeightRecords'),
+    calvingRecords:getAll('animalCalvingRecords'),
   };
 }
 

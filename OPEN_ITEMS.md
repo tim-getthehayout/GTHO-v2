@@ -270,7 +270,7 @@ OI-0210 — Assistant entry across the whole app (schema-driven). Status: being 
 
 **Added:** 2026-12-04 | **Area:** animals / calcs (DMI-2, DMI-8, DMI-9, FED-6, forecast) / Home | **Priority:** Tim t1991u; Part 1 after #579
 
-**Status:** **PART 1 BUILD IN PROGRESS** (feat/612-dry-lactating, stacked on #579). **PART 2 SPECCED**, waits on Tim Q-B1 (dated history or current count for a bulk lot) and held migration **063**. Issue **#612** (labels `locked`, `build queue`; `needs Tim` only while Q-B1 is open).
+**Status:** **PART 1 BUILD IN PROGRESS** (feat/612-dry-lactating, stacked on #579; demand call sites pass calvingRecords). **PART 2 SPECCED**, waits on Tim Q-B1 (dated history or current count for a bulk lot) and held migration **063**. Issue **#612** (labels `locked`, `build queue`; `needs Tim` only while Q-B1 is open).
 
 **Ask (Tim t1991u, 12:31 PM ET):** "I just realized that i forgot something regarding beef cows, dairy cows, ewes and nanny goats.  They need to have a status as to being dry or lactating. ... Then the DMI calculation would universally looook at status and calculate using the correct DMI for each animal or group of animals?" Follow-up **t1992u**: "I think this may be contributing to my daily intakes being off on stored feed".
 

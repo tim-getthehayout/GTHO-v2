@@ -9,6 +9,8 @@ import { getUnitSystem } from '../../utils/preferences.js';
 import { display } from '../../utils/units.js';
 import { getCalcByName } from '../../utils/calc-registry.js';
 import '../../calcs/feed-forage.js';
+import { classDmiPctFor } from '../../calcs/window-helpers.js';
+import { lactationStatusOn } from '../../calcs/lactation.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { renderRunRatePanel } from './run-rate-panel.js';
 import { scorecardHostsRunRate } from './stored-feed-plan-card.js';
@@ -38,34 +40,35 @@ export function latestWeightKgOnOrBefore(animalId, weightRecords, today) {
 }
 
 /**
- * One animal's daily DMI via DMI-2. Lactation is ignored (isLactating false),
- * matching the dashboard group calls this banner follows.
+ * One animal's daily DMI via DMI-2. `lactating` selects the class lactating %
+ * when it is set (classDmiPctFor); a blank lactating % stays at the dry %.
  */
-export function dailyDmiForAnimal(weightKg, animalClass) {
-  const dmiPct = typeof animalClass?.dmiPct === 'number' ? animalClass.dmiPct : 2.5;
-  const dmiPctLactating = typeof animalClass?.dmiPctLactating === 'number'
-    ? animalClass.dmiPctLactating
-    : 2.5;
+export function dailyDmiForAnimal(weightKg, animalClass, lactating = false) {
+  const { pct } = classDmiPctFor(animalClass, lactating);
   const dmi2 = getCalcByName('DMI-2');
   if (dmi2) {
     return dmi2.fn({
       headCount: 1,
       avgWeightKg: weightKg,
-      dmiPct,
-      dmiPctLactating,
+      dmiPct: pct,
+      dmiPctLactating: pct,
       isLactating: false,
     });
   }
-  return weightKg * (dmiPct / 100);
+  return weightKg * (pct / 100);
 }
 
 /** Sum of DMI for every animal with active !== false. Not limited to open events. */
 export function farmWideActiveDmiKg() {
   const today = getLocalTodayStr();
-  const classes = new Map(getAll('animalClasses').map(c => [c.id, c]));
+  const classList = getAll('animalClasses');
+  const classes = new Map(classList.map(c => [c.id, c]));
   const weights = getAll('animalWeightRecords');
+  const animals = getAll('animals');
+  const calvingRecords = getAll('animalCalvingRecords');
+  const statusCtx = { calvingRecords, animals, animalClasses: classList };
   let total = 0;
-  for (const animal of getAll('animals')) {
+  for (const animal of animals) {
     if (animal.active === false) continue;
     const cls = animal.classId ? classes.get(animal.classId) : null;
     const weighed = latestWeightKgOnOrBefore(animal.id, weights, today);
@@ -75,7 +78,8 @@ export function farmWideActiveDmiKg() {
     const weightKg = weighed != null
       ? weighed
       : perHeadDefault * heads;
-    total += dailyDmiForAnimal(weightKg, cls);
+    const lactating = lactationStatusOn(animal, today, statusCtx).lactating;
+    total += dailyDmiForAnimal(weightKg, cls, lactating);
   }
   return total;
 }

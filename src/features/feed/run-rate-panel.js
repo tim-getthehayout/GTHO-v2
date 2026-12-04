@@ -43,7 +43,8 @@ export function feedRunRateInput(days, today = getLocalTodayStr()) {
     entries: getAll('eventFeedEntries'), checks: getAll('eventFeedChecks'), items: getAll('eventFeedCheckItems'),
     batches: getAll('batches'), feedTypes: getAll('feedTypes'),
     groupWindows: getAll('eventGroupWindows'), memberships: getAll('animalGroupMemberships'),
-    animals: getAll('animals'), animalWeightRecords: getAll('animalWeightRecords'), animalClasses: classes,
+    animals: getAll('animals'), animalWeightRecords: getAll('animalWeightRecords'),
+    animalClasses: classes, calvingRecords: getAll('animalCalvingRecords'),
     paddockWindows: getAll('eventPaddockWindows'), locations,
     groups: getAll('groups').map(group => ({ id: group.id, name: group.name })),
   };

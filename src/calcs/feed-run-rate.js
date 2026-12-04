@@ -77,7 +77,7 @@ function finishCost(total) {
  * Farm-measured day: at least one active pool and every active pool measured.
  */
 export function computeFeedRunRate({ today, days = DEFAULT_RUN_RATE_DAYS, periodStart = null, events = [], entries = [], checks = [], items = [],
-  batches = {}, feedTypes = {}, groupWindows = [], memberships = null, animals = [], animalWeightRecords = [], animalClasses = {}, groups = [],
+  batches = {}, feedTypes = {}, groupWindows = [], memberships = null, animals = [], animalWeightRecords = [], animalClasses = {}, calvingRecords = [], groups = [],
   paddockWindows = [], locations = {} }) {
   let start = shiftDate(today, -(days - 1));
   if (periodStart && periodStart > start) start = periodStart > today ? today : periodStart;
@@ -151,14 +151,14 @@ export function computeFeedRunRate({ today, days = DEFAULT_RUN_RATE_DAYS, period
       measuredDm += day.dmKg;
       for (const [unit, value] of Object.entries(day.units)) addUnits(units, unit, value);
       // Farm demand: only windows on events open that day, once per group (orphans excluded).
-      forecast += groupWindowsDailyDmiKg(date, { groupWindows, memberships, animals, animalClasses, animalWeightRecords, events, groups });
+      forecast += groupWindowsDailyDmiKg(date, { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords, events, groups });
     }
     rate.dmKgPerDay = measuredDm / measuredDays;
     rate.unitsPerDay = Object.fromEntries(Object.entries(units).map(([unit, value]) => [unit, value / measuredDays]));
     rate.forecastDmKgPerDay = forecast / measuredDays;
     rate.pctOfForecast = rate.forecastDmKgPerDay > 0 ? rate.dmKgPerDay / rate.forecastDmKgPerDay * 100 : null;
   }
-  const demandOpts = { groupWindows, memberships, animals, animalClasses, animalWeightRecords, events, groups };
+  const demandOpts = { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords, events, groups };
   const impliedPasture = impliedPastureWindow({ dates, perDate, events: relevant, demandOpts, paddockWindows, locations });
   return {
     days, windowDays: dates.length, start, end: today, measuredDays, lastMeasuredDate: measuredDates.at(-1) ?? null,

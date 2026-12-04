@@ -136,6 +136,7 @@ function renderFeedDmiTab() {
   const memberships = getAll('animalGroupMemberships');
   const animals = getAll('animals');
   const animalWeightRecords = getAll('animalWeightRecords');
+  const calvingRecords = getAll('animalCalvingRecords');
   const todayStr = getLocalTodayStr();
   const unitSys = getUnitSystem();
 
@@ -210,7 +211,7 @@ function renderFeedDmiTab() {
       let groupDmi = 0;
       if (dmi2) {
         // OI-0279: per-class DMI % from the group's member mix.
-        groupDmi = groupDayDmi(gw, now, { memberships, animals, animalClasses, animalWeightRecords, head: liveHead, avgWeightKg: liveAvg }).kg;
+        groupDmi = groupDayDmi(gw, now, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords, head: liveHead, avgWeightKg: liveAvg }).kg;
       }
 
       const existing = groupsWithEntries.get(gw.groupId);
@@ -252,6 +253,7 @@ function renderNpkTab() {
   const memberships = getAll('animalGroupMemberships');
   const animals = getAll('animals');
   const animalWeightRecords = getAll('animalWeightRecords');
+  const calvingRecords = getAll('animalCalvingRecords');
   const todayStr = getLocalTodayStr();
 
   const npk1 = getCalcByName('NPK-1');
@@ -284,7 +286,7 @@ function renderNpkTab() {
         throughDate: todayStr,
       });
       // OI-0279: class rates from the group's member mix (defaults as before).
-      const exc = groupDayExcretionRates(gw, now, { memberships, animals, animalClasses, animalWeightRecords }, DEFAULT_EXCRETION_RATES);
+      const exc = groupDayExcretionRates(gw, now, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords }, DEFAULT_EXCRETION_RATES);
       const npkResult = npk1.fn({
         headCount: liveHead,
         avgWeightKg: liveAvg,

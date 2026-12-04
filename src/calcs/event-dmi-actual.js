@@ -102,6 +102,7 @@ export function computeEventDmiActual(ctx, { today } = {}) {
   const demandOpts = {
     groupWindows, memberships: ctx.memberships, animals: ctx.animals,
     animalClasses: ctx.animalClasses, animalWeightRecords: ctx.animalWeightRecords,
+    calvingRecords: ctx.calvingRecords,
   };
   const dailyDemand = (dt) => {
     if (event.dateOut && dt === event.dateOut) {

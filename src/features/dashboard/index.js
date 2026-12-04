@@ -151,6 +151,10 @@ function renderDashboardNow(container) {
   unsubs.push(subscribe('eventPaddockWindows', rerender));
   unsubs.push(subscribe('eventGroupWindows', rerender));
   unsubs.push(subscribe('animalGroupMemberships', rerender));
+  unsubs.push(subscribe('animals', rerender));
+  unsubs.push(subscribe('animalClasses', rerender));
+  unsubs.push(subscribe('animalWeightRecords', rerender));
+  unsubs.push(subscribe('animalCalvingRecords', rerender));
   unsubs.push(subscribe('eventFeedEntries', rerender));
   unsubs.push(subscribe('eventFeedChecks', rerender));
   unsubs.push(subscribe('eventFeedCheckItems', rerender));
@@ -364,6 +368,7 @@ function groupDmiCtx() {
     animals: getAll('animals'),
     animalClasses: getAll('animalClasses'),
     animalWeightRecords: getAll('animalWeightRecords'),
+    calvingRecords: getAll('animalCalvingRecords'),
   };
 }
 

@@ -75,13 +75,14 @@ describe('#462 conversion constants (shared module)', () => {
   it('every deposited N/P/K surface imports the shared module instead of repeating the numbers', () => {
     const files = [
       'src/features/events/rotation-calendar/calendar-grid.js',
-      'src/features/events/detail.js',
+      // OI-0291: event detail and the calendar event sheet format NPK via this helper.
+      'src/calcs/event-npk.js',
       'src/features/dashboard/index.js',
       'src/features/reports/index.js',
     ];
     for (const f of files) {
       const src = readFileSync(f, 'utf8');
-      expect(src, f).toMatch(/calcs\/fertilizer-equivalents\.js/);
+      expect(src, f).toMatch(/(?:calcs\/|\.\/)fertilizer-equivalents\.js/);
       expect(src, f).toMatch(/fertilizer(Cell)?Hover\(/);
       expect(src, f).not.toMatch(/2\.291|1\.205/);
     }
@@ -90,7 +91,11 @@ describe('#462 conversion constants (shared module)', () => {
   it('event detail and reports N/P/K no longer use the raw-kg / toMetric path (OI-0278 rows 34, 43)', () => {
     const detail = readFileSync('src/features/events/detail.js', 'utf8');
     expect(detail).not.toMatch(/toDisplay\(totalN\)/);
-    expect(detail).toMatch(/NPK \$\{ELEMENTAL_SUFFIX\}: N/);
+    expect(detail).toMatch(/calcs\/event-npk\.js/);
+    const eventNpk = readFileSync('src/calcs/event-npk.js', 'utf8');
+    expect(eventNpk).toMatch(/formatMeasure\(/);
+    expect(eventNpk).toMatch(/fertilizerHover\(/);
+    expect(eventNpk).not.toMatch(/toDisplay\(totalN\)/);
     const reports = readFileSync('src/features/reports/index.js', 'utf8');
     expect(reports).not.toMatch(/info\.nKg\.toFixed\(1\)\} kg/);
     const dash = readFileSync('src/features/dashboard/index.js', 'utf8');

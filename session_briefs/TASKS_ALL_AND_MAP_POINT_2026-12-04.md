@@ -1,11 +1,12 @@
 # Tasks: All assignee, map point (Select Location toggle), and Use current location (OI-0292 / #600)
 
-**Status:** Slice **1 is SPEC LOCKED / READY FOR BUILD** 2026-12-04 7:47 AM ET. Slice 2 (the **All** assignee) is specced and waits on Tim Q1 plus held migration **062**.
+**Status:** Slice **1 is on main** (PR #608, `35363eca`, 2026-12-04). Slice **2 is SPEC LOCKED / READY FOR BUILD** 2026-12-04 12:41 PM ET, after Tim **t1996s7943**.
 **Authority:** Tim, t1983u (7:41 AM ET, via Orchestrator): "In tasks when enetering a task we need an "All" option that allows every user to see those items oon teh list.  On the location selector right now it lets a paddock to be picked oon teh map, would also like the option to place apoint on the map for a specific task. For example: "fix the fence post right here". When creating a task it should have a button to "Use current Location" but not default to the current locatioon, simply put teh farm on teh screen as it does now. That way when doing from a desk somewhere else it doesnt show where teh desk is which is not useful."
 Addition, t1984u (7:42 AM ET): "so when on teh map for tasks we will need to add a button to swicth to "Select Location" versus teh paddock choice."
+**Q1 locked**, Tim t1996s7943 (12:41 PM ET, via Orchestrator, answering card t1994s7936): "Yes, new people who join later should see tasks marked All (Design's recommendation)". All is a flag on the todo, so a member who is accepted later sees existing All tasks on their personal filter with no backfill and no extra `todo_assignments` rows.
 **Issue:** #600 (labels `locked`, `build queue`). **OI:** OI-0292 (OI-0289 is #583; OI-0290 is #594; OI-0291 is #597).
-**Size:** S–M. Slice 1 has **no SQL, no migration**. Slice 2 is a later PR with held migration **062**. Independent of #437 PR B (061 stays reserved for the connector member-names switch). Schema stays at 60 until 062 is applied (Tim card + verified backup + schema release).
-**Queue:** after #597 in #441. Slice 1 can be built in parallel with #437 PR B and the other locked items.
+**Size:** S–M. Slice 1 has **no SQL, no migration** and is on main. Slice 2 is its own PR with held migration **062**. Independent of #437 PR B for the product work (061 stays reserved for the connector member-names switch). `RELEASED` stays 60 until 062 is applied (Tim card + verified backup + schema release). If 061 is present and still unapplied, apply 061 first (its own card + backup), then 062.
+**Queue:** Slice 2 is ready for Build now. It can be built in parallel with #437 PR B and #579. 062 stays held in the PR; the apply is a later, gated step.
 
 ---
 
@@ -112,26 +113,43 @@ All assignee (slice 2); farm map "Where am I?" / `startDropTodoPin` changes; map
 
 ---
 
-## 3. Slice 2: All assignee (gated on Q1 + 062)
+## 3. Slice 2: All assignee (SPEC LOCKED / READY FOR BUILD)
+
+**Authority for this slice:** Tim t1983u (the All option) and Tim **t1996s7943** (Q1 yes, Design's recommendation).
 
 ### 3.1 Behaviour
 
 | Case | Result |
 |---|---|
 | **All** chip on the assignee row (`todos.assigneeAll` = "All"), first in the row | Exclusive: turning All on clears individual member chips; turning a member on clears All. |
-| Saved All task | `assign_to_all = true` and **no** `todo_assignments` rows (clear any existing). |
+| Saved All task | `assign_to_all = true` and **no** `todo_assignments` rows (clear any existing in the same `runDurableWrite`). |
 | Personal user filter (a named member) | Shows tasks assigned to that member **or** `assign_to_all`. |
 | Default All filter and dashboard open-tasks list | Unchanged set: every open task still appears. Do not retitle or re-filter the dashboard in this work. |
-| Unassigned (no chips, flag false) | Keep today's meaning: visible on the default All list and dashboard; hidden on a personal filter. Do not backfill existing unassigned tasks as All. |
+| Unassigned (no chips, flag false) | Keep today's meaning: visible on the default All list and dashboard; hidden on a personal filter. Do **not** backfill existing unassigned tasks as All. |
 | Card avatars | All tasks show a single **All** mark, not one avatar per member. |
-| New accepted member | Sees existing All tasks on their personal filter automatically (Q1 rec). Invited-but-not-accepted people stay out of the chip list, as today. |
-| RLS | **No change.** Visibility stays operation-scoped for accepted members. All is an app list/filter rule, not a tighter policy. |
+| New accepted member | Sees existing All tasks on their personal filter automatically, with no extra row and no edit of old tasks (Q1 locked). Invited-but-not-accepted people stay out of the chip list, as today. |
+| Departed member | All tasks have no assignment rows to go stale. Personal assignments of other tasks are unchanged in this work. |
+| RLS | **No change.** Visibility stays operation-scoped for accepted members. All is an app list/filter rule, not a tighter policy. Every accepted member can already read every task. |
+| Until 062 is released | The All chip, the All card mark, and the personal-filter `assign_to_all` path stay hidden or inert (same held-column pattern as other staged fields). Slice 1 behaviour is unchanged until then. |
 
-Stamp-every-current-member is **not** the design, unless Tim answers no to Q1: it would need no migration, but a member who joins later would miss those tasks, and departed members would leave stale rows.
+Stamp-every-current-member is **not** the design. Tim answered yes to Q1, so All is a flag on the todo, not a row per current member.
 
-### 3.2 Schema (held migration 062)
+### 3.2 How All resolves for members who join later (Q1)
 
-061 is reserved for #437 PR B (`farm_settings.connector_share_member_names`). This work does **not** depend on PR B or on 061 being applied. Next free number is **062**.
+A task marked All is identified only by `todos.assign_to_all = true`. The save path writes that flag and deletes any `todo_assignments` rows for that todo, in one `runDurableWrite` (keep the slice 1 per-sheet-open execution key). It does **not** insert one assignment row per accepted member.
+
+The personal filter is computed at read time:
+
+- Include the todo if there is a `todo_assignments` row for that member's `user_id`, **or** if `assign_to_all` is true.
+- Unassigned tasks (`assign_to_all` false and no assignment rows) stay hidden on a personal filter.
+
+When a person is later accepted as a member, they immediately see every existing All task on their personal filter. No backfill job, no new `todo_assignments` rows, and no one has to open and re-save those tasks. An invited person who has not been accepted still does not appear in the chip list and does not get a personal filter of their own, as today.
+
+That is why 062 is required, and why a stamp-every-member design was rejected: stamping would miss people who join later and would leave stale rows for people who leave.
+
+### 3.3 Schema (held migration 062)
+
+061 is reserved for #437 PR B (`farm_settings.connector_share_member_names`). This work does **not** depend on PR B being merged or on 061 being applied for the product behaviour. It must **not** amend 060 or 061. The next reserved number is **062**. File name: `supabase/migrations/062_todo_assign_to_all.sql`. Header comment: written only, not applied.
 
 ```sql
 ALTER TABLE todos
@@ -140,17 +158,36 @@ ALTER TABLE todos
 UPDATE operations SET schema_version = 62;  -- only when the apply runs; the file is held until then
 ```
 
-Column: `todos.assign_to_all boolean NOT NULL DEFAULT false`. No JSONB. No extra point columns (already present). No RLS policy change. An index is not required (small table). Existing rows stay `false`.
+Column: `todos.assign_to_all boolean NOT NULL DEFAULT false`. No JSONB. No extra point columns (already present from 034). **No RLS policy change** (no new policy, no rewrite of existing `todos` or `todo_assignments` policies, no assignee check added). An index is not required (small table).
 
-Apply: Tim card + verified backup, then apply, then a schema-60→62 release (`RELEASED=62`; do not apply under the t1928u / t1929u waiver, which covered 060 and batch 4 only). The migration file may ship in the slice 2 PR as **held** (same pattern as 061).
+**Backfill effects:** none. The `NOT NULL DEFAULT false` is enough. Existing rows stay `false`. Do not convert unassigned tasks to All. Do not stamp `todo_assignments`. The apply is additive only.
 
-Entity: add `assignToAll` to `src/entities/todo.js` (`FIELDS`, `create`, `toSupabaseShape`, `fromSupabaseShape`).
+**Client / release markers (held, same pattern as 061 / 050 / 060):**
 
-### 3.3 Files and tests (slice 2, after Q1)
+- `RELEASED_SCHEMA_VERSION` stays **60**.
+- `HELD_SCHEMA_VERSIONS` includes **62**. If #437 PR B has already landed, `HELD` is `[61, 62]`; if not, `HELD` is `[62]`. Do not clear 61.
+- `STAGED_COLUMNS[62] = { todos: ['assign_to_all'] }` (`todos` is already in farm backups; this is a real shape change).
+- Backup migrator: when a restored backup is missing the column, add `assign_to_all = false`. If 061 is already held on main, add the 61→62 step; if not, add the 60→62 step. Once 061 lands, Build must not leave a restore path that drops either held column.
+- Entity: add `assignToAll` to `src/entities/todo.js` (`FIELDS`, `create`, `toSupabaseShape`, `fromSupabaseShape`). The field is sent and the All UI is shown only once 62 is released.
 
-Files: `todo-sheet.js` (All chip, exclusive save), `todo-card.js` / `todos/index.js` (filter + All mark), `entities/todo.js`, `supabase/migrations/062_todo_assign_to_all.sql` (held), `en.json`, entity tests.
+**Apply / release (not this PR, not covered by t1928u / t1929u):** 062 stays held until a **Tim card plus a verified backup**, then apply, then a schema release that raises `RELEASED` to include 62 and clears 62 from `HELD` (the rel59/rel60 pattern). If 061 is present and still unapplied, apply 061 first under its own card and backup, then 062. Build does not apply 062 in the slice 2 PR.
 
-Tests: All exclusive with a member chip; save writes `assign_to_all` true and zero assignment rows; personal filter includes All tasks and excludes unassigned; default All filter still lists unassigned; a newly added accepted member would see the All task with no extra row; existing unassigned fixtures do not flip to All; 062 adds the column with default false (SQL test / fixture only, not a prod apply).
+### 3.4 Files and tests
+
+Files: `todo-sheet.js` (All chip, exclusive save, same per-sheet-open durable key as slice 1), `todo-card.js` / `todos/index.js` (filter + All mark), `entities/todo.js`, `src/data/schema-release.js` and the backup migrator, `supabase/migrations/062_todo_assign_to_all.sql` (held), `en.json` (`todos.assigneeAll`), entity and list tests.
+
+Tests (slice 2 acceptance):
+
+1. All is exclusive with a member chip (on and off in both directions).
+2. Save of an All task writes `assign_to_all` true and zero assignment rows, in one `runDurableWrite`.
+3. Turning All off and choosing a member writes `assign_to_all` false and the member's assignment row, in one durable write.
+4. The personal filter includes All tasks and excludes unassigned tasks.
+5. The default All filter still lists unassigned tasks. The dashboard open-tasks list is unchanged.
+6. After a new accepted member is added, that member's personal filter includes an existing All task with no extra `todo_assignments` row and with no edit of the todo.
+7. Existing unassigned fixtures do not flip to All (default false).
+8. The All chip, All card mark, and personal-filter All path are hidden or inert while 62 is held / unreleased.
+9. 062 adds the column with default false (SQL / fixture only, not a prod apply). `RELEASED` stays 60; `STAGED_COLUMNS[62]` and the backup migrator are present. No RLS files change.
+10. Card detail of an All task shows the All mark, not one avatar per member.
 
 ---
 
@@ -158,27 +195,38 @@ Tests: All exclusive with a member chip; save writes `assign_to_all` true and ze
 
 | Part | Migration? |
 |---|---|
-| Slice 1 — Paddock / Select Location toggle, drop a point, Use current location, persist pin, card cue | **No.** Uses existing `todos.location_id`, `point_lat`, `point_lng` (034). |
-| Slice 2 — All assignee | **Yes, 062:** `todos.assign_to_all boolean NOT NULL DEFAULT false`. No RLS change. Held until Tim's card + verified backup + schema release. |
+| Slice 1 — Paddock / Select Location toggle, drop a point, Use current location, persist pin, card cue | **No.** Uses existing `todos.location_id`, `point_lat`, `point_lng` (034). On main (PR #608). |
+| Slice 2 — All assignee | **Yes, 062:** `todos.assign_to_all boolean NOT NULL DEFAULT false`. No RLS change. No backfill. Held until a Tim card + verified backup + schema release. |
 | Device GPS | **No.** |
-
-Build ships slice 1 first, without waiting on Q1 or 062. If Q1 is yes, slice 2 follows as its own PR (or the same PR only if 062 stays held). If Q1 is no, Design will revise slice 2 to stamp current members and drop 062.
 
 ---
 
 ## 5. Tim-only question
 
-**Q1 (open).** When a new person joins the farm, should they automatically see tasks that were marked All?
+**Q1 (locked, t1996s7943, 12:41 PM ET).** When a new person joins the farm, should they automatically see tasks that were marked All?
 
-- **Design recommendation: yes.** That is why All is a flag on the todo, not a row per current member, and why 062 is needed.
-- If no: stamp `todo_assignments` for every accepted member at save time, no migration; new members would not see older All tasks unless someone edited and saved again.
+- Tim: "Yes, new people who join later should see tasks marked All (Design's recommendation)".
+- **Locked design:** All is a flag on the todo (`assign_to_all`), not a row per current member. A later accepted member sees those tasks on their personal filter with no backfill. This is why 062 is required.
 
-Everything else is decided here: All is exclusive with individual assignees; unassigned stays unassigned; a task may have both a paddock and a point; the map default is Paddock (farm view, no GPS); Use current location exists only in Select Location; mode switches do not clear the other value; slice 1 needs no migration.
+Everything else was already decided: All is exclusive with individual assignees; unassigned stays unassigned; a task may have both a paddock and a point; the map default is Paddock (farm view, no GPS); Use current location exists only in Select Location; mode switches do not clear the other value; slice 1 needed no migration.
 
 ---
 
 ## 6. Review (Design S1–S8) and PR block
 
-Design reviews S1–S8 strictly. For a **slice 1** PR, pay particular attention to: task-only picker (test 10), default farm view and no GPS on open (tests 1, 6), mode-switch non-clearing (tests 2–4), GPS failure and low-accuracy paths (tests 7–8), one `runDurableWrite` on Save with no mid-picker write (test 9), and no files under `supabase/`. For a **slice 2** PR: exclusivity, filter behaviour, default false on existing rows, no RLS rewrite, and 062 held (not applied in the PR).
+Design reviews S1–S8 strictly.
 
-Code PRs merge on Design PASS (Tim t1927u). Slice 1 PR body: `Closes #600` only if slice 2 is also in that PR and Q1 is locked; otherwise `Refs #600` and leave the issue open for slice 2. Link this brief (`session_briefs/TASKS_ALL_AND_MAP_POINT_2026-12-04.md`). Docs block line for slice 1: **"No SQL, no migration; persists existing `todos.point_lat` / `point_lng`; task-picker toggle only; `runDurableWrite`; no GPS on open."** Docs block line for slice 2 (when it ships): **"Held migration 062 `todos.assign_to_all boolean NOT NULL DEFAULT false`; no RLS change; apply needs a Tim card + verified backup + schema release."**
+For the **slice 2** PR, pay particular attention to:
+
+| Gate | What to check | Pass when |
+|---|---|---|
+| **S1 Behaviour** | All chip, exclusivity, filters, card mark, later member, hidden until 62 is released. | Tests 1, 4–8, and 10. Q1 dynamic resolve (section 3.2) is implemented; no stamp-every-member path. |
+| **S2 Migration 062** | Held additive file + release markers + backup migrator. No RLS change. | Default false; no backfill; 060 and 061 files (if present) are byte-unchanged; `STAGED_COLUMNS[62]` and the backup migrator are correct; `RELEASED` stays 60; `HELD` includes 62 and does not drop 61. |
+| **S3 Entity** | `assignToAll` mapping. | Field round-trips; it is not sent while 62 is unreleased. |
+| **S4 Durable write** | One `runDurableWrite` per Save; per-sheet-open key from slice 1 is kept. | All save clears assignment rows inside the same write; a second edit still persists; rollback leaves no receipt that blocks a retry. |
+| **S5 Filters** | Personal vs default All vs dashboard. | Tests 4–6. Dashboard membership is unchanged. |
+| **S6 i18n** | `todos.assigneeAll` = "All". | Key present and used; no hard-coded label for the chip. |
+| **S7 Docs** | Brief link, docs block, OPEN_ITEMS / changelog. | Docs block line below. `Refs` or `Closes` as specified. |
+| **S8 Tests** | The ten acceptance tests above. | All present; 062 is not applied in the PR. |
+
+Code PRs merge on Design PASS (Tim t1927u). Slice 2 PR body: **`Closes #600`** (slice 1 is on main and Q1 is locked). Link this brief (`session_briefs/TASKS_ALL_AND_MAP_POINT_2026-12-04.md`). Docs block line for slice 2: **"Held migration 062 `todos.assign_to_all boolean NOT NULL DEFAULT false`; no RLS change; no backfill; apply needs a Tim card + verified backup + schema release."**

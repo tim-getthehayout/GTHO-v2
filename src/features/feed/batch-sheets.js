@@ -19,9 +19,10 @@ import {
   balancesFor,
   positiveBalances,
   locationName,
-  placeInitialBalance,
   commitBatchMove,
   batchMoveExecutionKey,
+  commitInitialPlacement,
+  batchPlaceExecutionKey,
   applyRemainingDelta,
 } from './batch-balances.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
@@ -520,6 +521,8 @@ export function openBatchSheet(existingBatch, operationId) {
   panel.appendChild(inputs.notes);
 
   const locationSelection = { locationId: null };
+  // #604: one key per sheet open so a repeat first-placement save replays.
+  const placeKey = batchPlaceExecutionKey(operationId);
   const needsLocation = !existingBatch || balancesFor(existingBatch.id).length === 0;
   if (needsLocation) {
     panel.appendChild(el('label', { className: 'form-label' }, [t('feed.location')]));
@@ -535,7 +538,7 @@ export function openBatchSheet(existingBatch, operationId) {
     el('button', {
       className: 'btn btn-green',
       'data-testid': 'batch-sheet-save',
-      onClick: () => saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locationSelection),
+      onClick: () => saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locationSelection, placeKey),
     }, [t('action.save')]),
     el('button', {
       className: 'btn btn-outline',
@@ -547,7 +550,7 @@ export function openBatchSheet(existingBatch, operationId) {
   batchSheet.open();
 }
 
-function saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locationSelection) {
+function saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locationSelection, placeKey) {
   clear(statusEl);
   statusEl.className = 'auth-error';
 
@@ -594,28 +597,30 @@ function saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locati
     if (existingBatch) {
       update('batches', existingBatch.id, data, BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
       if (balancesFor(existingBatch.id).length === 0 && locationSelection?.locationId) {
-        placeInitialBalance({
+        commitInitialPlacement({
           operationId,
           batchId: existingBatch.id,
           locationId: locationSelection.locationId,
           quantity: Number(existingBatch.remaining),
           movedAt: data.purchaseDate || getLocalTodayStr(),
-        });
+        }, placeKey);
       }
     } else {
       const record = BatchEntity.create(data);
       add('batches', record, BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
-      placeInitialBalance({
+      commitInitialPlacement({
         operationId,
         batchId: record.id,
         locationId: locationSelection.locationId,
         quantity,
         movedAt: data.purchaseDate || getLocalTodayStr(),
-      });
+      }, placeKey);
     }
     batchSheet.close();
   } catch (err) {
-    statusEl.appendChild(el('span', {}, [err.message]));
+    const key = err?.code === 'location' ? 'feed.locationRequired' : null;
+    if (!key && err?.code) logger.warn('feed', 'Batch first placement not saved', { error: err.message });
+    statusEl.appendChild(el('span', {}, [key ? t(key) : (err.message || t('error.generic'))]));
   }
 }
 

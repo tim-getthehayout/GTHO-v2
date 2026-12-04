@@ -768,6 +768,7 @@ Tim's exact answers, card t1966s7823:
 ## 15. Related
 
 - Updated brief: `session_briefs/FARM_CONNECTOR_2026-11-23.md` (see its 2026-12-03 note).
+- PR B Connect brief: `session_briefs/BOT_CONNECTOR_PR_B_2026-12-04.md` (2026-12-04). P2a–c, P5a, and Q-T3 migration 061. P1c is already done.
 - `SYNC_SERVER_GUARDS_2026-11-18.md` I.7 (057).
 - `MEMBER_RLS_056_2026-12-01.md`.
 - `INDEXES_487_2026-12-02.md`.

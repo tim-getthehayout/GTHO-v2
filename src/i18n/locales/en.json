@@ -425,6 +425,9 @@
     "feedTransferResidualCaption": "Records to fertility ledger",
     "feedTransferResidualAmountLabel": "Amount remaining at {loc}",
     "feedTransferResidualAmountBlocked": "Record remaining for every leftover stored-feed line before saving.",
+    "move": {
+      "feedNothingToCarry": "Nothing to carry, choose Leave as residual"
+    },
     "feedTransferNone": "No feed to transfer.",
     "feedTransferAllZero": "Source has no feed remaining — nothing to move or leave behind.",
     "feedStaysWithRemainingGroups": "Feed stays with groups remaining on this event.",

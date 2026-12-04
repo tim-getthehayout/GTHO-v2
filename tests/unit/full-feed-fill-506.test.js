@@ -279,6 +279,7 @@ describe('FED-8 regression: demandOptsFromCtx leaves computeFarmPlanSummary unch
     expect(demandOptsFromCtx(ctx)).toEqual({
       groupWindows: ctx.groupWindows, memberships: ctx.memberships, animals: ctx.animals,
       animalClasses: ctx.animalClasses, animalWeightRecords: ctx.animalWeightRecords,
+      calvingRecords: ctx.calvingRecords,
       events: ctx.events, groups: ctx.groups,
     });
   });
@@ -290,6 +291,7 @@ describe('FED-8 regression: demandOptsFromCtx leaves computeFarmPlanSummary unch
     const inline = {
       groupWindows: ctx.groupWindows, memberships: ctx.memberships, animals: ctx.animals,
       animalClasses: ctx.animalClasses, animalWeightRecords: ctx.animalWeightRecords,
+      calvingRecords: ctx.calvingRecords,
       events: ctx.events, groups: ctx.groups,
     };
     const rebuilt = summarizeStoredFeedPlan({

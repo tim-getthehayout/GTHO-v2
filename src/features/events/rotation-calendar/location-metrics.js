@@ -482,7 +482,7 @@ export function eventDayDemandRows(eventId, date, ctx = {}, { isClose = false } 
   if (!eventId || !date) return [];
   const {
     paddockWindows = [], groupWindows = [], memberships = [], animals = [],
-    animalClasses = [], animalWeightRecords = [], calvingRecords = [],
+    animalClasses = [], animalWeightRecords = [], calvingRecords = EMPTY_CALVING_RECORDS,
   } = ctx;
   const event = ctx.event?.id === eventId
     ? ctx.event
@@ -524,10 +524,14 @@ function eventDayDemandShare(event, date, groupId, ctx, { isClose = false } = {}
   return total > 0 ? mine / total : 0;
 }
 
+
+/** Stable empty default so omitted ctx.calvingRecords does not bust pass-memo identity. */
+const EMPTY_CALVING_RECORDS = Object.freeze([]);
+
 function baseAllocKey(event, ctx) {
   const {
     today = getLocalTodayStr(), paddockWindows = [], groupWindows = [], memberships = [], animals = [],
-    animalClasses = [], animalWeightRecords = [], calvingRecords = [], locationsById = null, locations = [],
+    animalClasses = [], animalWeightRecords = [], calvingRecords = EMPTY_CALVING_RECORDS, locationsById = null, locations = [],
     feedEntries = [], feedChecks = [], feedCheckItems = [], batches = [], feedTypes = [],
   } = ctx;
   return [
@@ -756,7 +760,7 @@ export function computeLocationMetrics(location, ctx) {
     animals = [],
     animalClasses = [],
     animalWeightRecords = [],
-    calvingRecords = [],
+    calvingRecords = EMPTY_CALVING_RECORDS,
     locations = [],
     observations = [],
     feedEntries = [],

@@ -6,7 +6,7 @@ import { registerCalc } from '../utils/calc-registry.js';
 import { groupWindowsDailyDmiKg } from './window-helpers.js';
 import { isConfinementLocation } from './location-type.js';
 import { estimatedDemandFraction } from './partial-day-demand.js';
-import { al1EventDayAllocation, f1HaySpans, deriveEventCloseTime, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK } from './f1-close-allocation.js';
+import { al1EventDayAllocation, f1HaySpans, deriveEventCloseTime, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK, isGrazingPaddockWindow } from './f1-close-allocation.js';
 import { deriveEventStartDate, deriveEventStartTime } from '../features/events/rotation-calendar/location-metrics.js';
 
 /**
@@ -706,7 +706,9 @@ registerCalc({
       const ft = forageTypes?.[pw.locationId];
       const loc = locations?.[pw.locationId];
       // OI-0209: confinement contributes zero pasture, even with stale forage/area.
-      if (isConfinementLocation(loc)) return { dm: 0, hint: null };
+      // #613 / Mt1: no_pasture windows also contribute zero and must not borrow
+      // another event's same-paddock pre-graze via pickPreGraze.
+      if (isConfinementLocation(loc) || !isGrazingPaddockWindow(pw)) return { dm: 0, hint: null };
       const obs = pickPreGrazeLocal(pw);
       if (!obs || !obs.forageHeightCm || !ft?.dmKgPerCmPerHa || !loc?.areaHa) {
         return { dm: 0, hint: null };
@@ -781,7 +783,7 @@ registerCalc({
     const totalDmiKg = dailyDemand(date);
     if (totalDmiKg <= 0) return { status: 'no_animals' };
 
-    // ---- Step 1 — gate: forage type + pre-graze per non-confinement window --
+    // ---- Step 1 — gate: forage type + pre-graze per grazable land window ----
 
     const eventPws = (paddockWindows || []).filter(pw => pw.eventId === event.id);
     const openOnTarget = eventPws.filter(pw =>
@@ -793,12 +795,16 @@ registerCalc({
     // close on dateOut still count so the last-day fraction can apply.
     if (openOnTarget.length === 0) return { status: 'no_animals' };
 
-    const landOpenOnTarget = openOnTarget.filter(pw => !isConfinementLocation(locations?.[pw.locationId]));
+    const landOpenOnTarget = openOnTarget.filter(pw =>
+      !isConfinementLocation(locations?.[pw.locationId]) && isGrazingPaddockWindow(pw));
+    // OI-0209 / #613: true when every open window is confinement or no_pasture,
+    // so a shortfall is deficit or stored feed, never estimated pasture.
     const pureConfinement = landOpenOnTarget.length === 0;
 
     let aggregateHint = null;
-    // OI-0209: confinement windows skip forage/area/pre-graze gates and never
-    // trigger no_pasture_data. Land windows in a mixed event still validate.
+    // OI-0209 / #613: confinement and no_pasture windows skip forage/area/
+    // pre-graze gates and never trigger no_pasture_data. Grazing land windows
+    // in a mixed event still validate.
     for (const pw of landOpenOnTarget) {
       const loc = locations?.[pw.locationId];
       const ft = forageTypes?.[pw.locationId];

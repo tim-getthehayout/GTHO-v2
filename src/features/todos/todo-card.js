@@ -1,6 +1,7 @@
 /** @file Todo card component — §17.11. Used in both dashboard (compact) and todos screen (full). */
 
 import { el } from '../../ui/dom.js';
+import { t } from '../../i18n/i18n.js';
 import { getAll } from '../../data/store.js';
 import { openTodoSheet } from './todo-sheet.js';
 
@@ -59,6 +60,9 @@ export function renderTodoCard(todo, compact = false) {
     if (todo.locationId) {
       const loc = getAll('locations').find(l => l.id === todo.locationId);
       if (loc) detailParts.push(`\uD83D\uDCCD ${loc.name}`);
+    }
+    if (todo.pointLat != null && todo.pointLng != null) {
+      detailParts.push(t('todos.pointOnMap'));
     }
     if (todo.animalId) {
       const animal = getAll('animals').find(a => a.id === todo.animalId);

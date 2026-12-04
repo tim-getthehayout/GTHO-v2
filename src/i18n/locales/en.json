@@ -689,6 +689,7 @@
     "tapToPin": "Tap the map to place the pin first.",
     "noGps": "This device can't share its location.",
     "gpsDenied": "Couldn't get your location. Check that location access is allowed.",
+    "usePaddock": "Use paddock",
     "youAreIn": "You're in {name}.",
     "youAreOutside": "You're outside all mapped paddocks.",
     "heat": {
@@ -1863,7 +1864,19 @@
     "titleRequired": "Title is required",
     "openTasks": "My open tasks",
     "allTasks": "All tasks",
-    "noOpenTasks": "No open tasks"
+    "noOpenTasks": "No open tasks",
+    "mapModePaddock": "Paddock",
+    "mapModeSelectLocation": "Select Location",
+    "useCurrentLocation": "Use current location",
+    "clearPin": "Clear pin",
+    "pointOnMap": "Point on map",
+    "gpsApproximate": "Location is approximate (±{meters} m). You can tap the map to adjust.",
+    "pickTaskLocation": "Pick a task location",
+    "operationRequired": "An operation is required",
+    "usePoint": "Use point",
+    "mapMode": "Map mode",
+    "mapHintSelectLocation": "Tap the map to drop a pin. If you tap inside a paddock it will also attach that location.",
+    "mapHintPaddock": "Tap a paddock outline to select it."
   },
   "sync": {
     "lastRefreshAt": "Synced · last refresh {time}",

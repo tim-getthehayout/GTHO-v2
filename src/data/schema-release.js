@@ -57,11 +57,18 @@ export const STORED_FEED_LOCK_SCHEMA_VERSION = 55;
 // ledger 20261203133734 bot_connector; Tim card t1928u; backup
 // gtho-v2-prod-2026-12-03-pre-060). This release PR raises the ceiling to 60
 // and clears the held set.
-export const HELD_SCHEMA_VERSIONS = [];
+// #600 / OI-0292 slice 2 (062, held): todos.assign_to_all. The All assignee chip,
+// card mark and personal-filter path stay hidden until a Tim card, verified
+// backup and schema release raise the ceiling. 061 is reserved for #437 PR B
+// and is not on this branch; if it is held when this merges, keep both.
+export const ASSIGN_TO_ALL_SCHEMA_VERSION = 62;
+export const HELD_SCHEMA_VERSIONS = [62];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 062 (#600 / OI-0292 slice 2, held): All assignee flag. Proven on restore once the ceiling is 62.
+  62: { todos: ['assign_to_all'] },
   // 060 (#437 / #552): the 11 new tables are not in backups or the sync registry,
   // so no columns to prove. Kept so a ceiling of 60 can pass serverHasStagedColumns.
   60: {},
@@ -168,3 +175,8 @@ export function isBatchBudgetFlagReleased(ceiling = RELEASED_SCHEMA_VERSION) {
 export function isTableReleased(table, ceiling = RELEASED_SCHEMA_VERSION) {
   return !Object.entries(STAGED_TABLES).some(([version, tables]) => Number(version) > ceiling && tables.includes(table));
 }
+/** #600 slice 2: true once todos.assign_to_all (062) is released in this build. */
+export function isAssignToAllReleased(ceiling = RELEASED_SCHEMA_VERSION) {
+  return ceiling >= ASSIGN_TO_ALL_SCHEMA_VERSION;
+}
+

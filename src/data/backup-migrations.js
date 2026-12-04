@@ -425,4 +425,26 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 60;
     return b;
   },
+  // 060 → 062 (#600 / OI-0292 slice 2, held): todos.assign_to_all defaults to
+  // false (absent-only; a supplied value is kept). 061 is not on this branch
+  // (reserved for #437 PR B). When 061 lands, replace this 60→62 jump with
+  // 060→061 (PR B's column) and keep the 61→62 step below, so neither held
+  // column is dropped on restore.
+  60: (b) => {
+    for (const row of b.tables.todos || []) {
+      if (!Object.hasOwn(row, 'assign_to_all')) row.assign_to_all = false;
+    }
+    b.schema_version = 62;
+    for (const op of b.tables.operations || []) op.schema_version = 62;
+    return b;
+  },
+  // 061 → 062: same column add, for a backup already at 61 or after 061 lands.
+  61: (b) => {
+    for (const row of b.tables.todos || []) {
+      if (!Object.hasOwn(row, 'assign_to_all')) row.assign_to_all = false;
+    }
+    b.schema_version = 62;
+    for (const op of b.tables.operations || []) op.schema_version = 62;
+    return b;
+  },
 };

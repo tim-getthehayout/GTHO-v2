@@ -19,9 +19,11 @@ import {
   balancesFor,
   positiveBalances,
   locationName,
-  placeInitialBalance,
   commitBatchMove,
   batchMoveExecutionKey,
+  commitInitialPlacement,
+  batchPlaceExecutionKey,
+  planInitialPlacement,
   applyRemainingDelta,
 } from './batch-balances.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
@@ -180,6 +182,20 @@ const MOVE_ERROR_KEYS = {
   location: 'feed.locationRequired',
   rest: 'feed.locationRequired',
 };
+
+/** #604 / PR #606: coded first-placement errors never render as `batch-move-<code>`. */
+const PLACE_ERROR_KEYS = {
+  location: 'feed.locationRequired',
+  rest: 'feed.locationRequired',
+  quantity: 'error.generic',
+  placed: 'error.generic',
+  missing: 'error.generic',
+  nothing: 'error.generic',
+};
+
+function messageForBatchWriteError(err) {
+  return t(PLACE_ERROR_KEYS[err?.code] || 'error.generic');
+}
 
 /**
  * Move sheet: Move all / Move part (#594 / OI-0290). The whole save is one
@@ -520,6 +536,9 @@ export function openBatchSheet(existingBatch, operationId) {
   panel.appendChild(inputs.notes);
 
   const locationSelection = { locationId: null };
+  // #604: one key per sheet open so a repeat first-placement save replays.
+  const placeKey = batchPlaceExecutionKey(operationId);
+  const saveState = { done: false };
   const needsLocation = !existingBatch || balancesFor(existingBatch.id).length === 0;
   if (needsLocation) {
     panel.appendChild(el('label', { className: 'form-label' }, [t('feed.location')]));
@@ -535,7 +554,7 @@ export function openBatchSheet(existingBatch, operationId) {
     el('button', {
       className: 'btn btn-green',
       'data-testid': 'batch-sheet-save',
-      onClick: () => saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locationSelection),
+      onClick: () => saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locationSelection, placeKey, saveState),
     }, [t('action.save')]),
     el('button', {
       className: 'btn btn-outline',
@@ -547,9 +566,11 @@ export function openBatchSheet(existingBatch, operationId) {
   batchSheet.open();
 }
 
-function saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locationSelection) {
+function saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locationSelection, placeKey, saveState) {
   clear(statusEl);
   statusEl.className = 'auth-error';
+  // A successful Save closes the sheet; a second click must not create another batch.
+  if (saveState?.done) return;
 
   const parseNum = (input) => {
     const v = input.value;
@@ -590,32 +611,64 @@ function saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locati
   // #377 Bf1: only written once 055 is released (the form hides the box until then).
   if (inputs.includeInBudget) data.includeInBudget = inputs.includeInBudget.checked;
 
+  // #604 / PR #606: a zero or blank quantity (or a 0 remaining on edit) saves
+  // the batch unplaced and skips placement, with no error. Validate first so
+  // a rejected placement cannot leave an orphan or show a raw code.
+  const placeQuantity = existingBatch ? Number(existingBatch.remaining) : quantity;
+  const shouldPlace = placeQuantity > 0
+    && Boolean(locationSelection?.locationId)
+    && (!existingBatch || balancesFor(existingBatch.id).length === 0);
+
+  if (shouldPlace) {
+    let blocked = null;
+    if (existingBatch) {
+      blocked = planInitialPlacement({
+        operationId,
+        batchId: existingBatch.id,
+        locationId: locationSelection.locationId,
+        quantity: placeQuantity,
+      }).error || null;
+    } else {
+      const loc = getById('locations', locationSelection.locationId);
+      if (!loc || loc.operationId !== operationId) blocked = 'location';
+    }
+    if (blocked) {
+      statusEl.appendChild(el('span', {}, [t(PLACE_ERROR_KEYS[blocked] || 'error.generic')]));
+      return;
+    }
+  }
+
+  const preview = existingBatch ? { ...existingBatch, ...data } : BatchEntity.create(data);
+  const precheck = BatchEntity.validate(preview);
+  if (!precheck.valid) {
+    logger.warn('feed', 'Batch not saved', { error: (precheck.errors || []).join(', ') });
+    statusEl.appendChild(el('span', {}, [t('error.generic')]));
+    return;
+  }
+
   try {
+    let batchId = existingBatch?.id;
     if (existingBatch) {
       update('batches', existingBatch.id, data, BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
-      if (balancesFor(existingBatch.id).length === 0 && locationSelection?.locationId) {
-        placeInitialBalance({
-          operationId,
-          batchId: existingBatch.id,
-          locationId: locationSelection.locationId,
-          quantity: Number(existingBatch.remaining),
-          movedAt: data.purchaseDate || getLocalTodayStr(),
-        });
-      }
     } else {
       const record = BatchEntity.create(data);
       add('batches', record, BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
-      placeInitialBalance({
-        operationId,
-        batchId: record.id,
-        locationId: locationSelection.locationId,
-        quantity,
-        movedAt: data.purchaseDate || getLocalTodayStr(),
-      });
+      batchId = record.id;
     }
+    if (shouldPlace) {
+      commitInitialPlacement({
+        operationId,
+        batchId,
+        locationId: locationSelection.locationId,
+        quantity: placeQuantity,
+        movedAt: data.purchaseDate || getLocalTodayStr(),
+      }, placeKey);
+    }
+    if (saveState) saveState.done = true;
     batchSheet.close();
   } catch (err) {
-    statusEl.appendChild(el('span', {}, [err.message]));
+    logger.warn('feed', 'Batch not saved', { error: err?.message, code: err?.code });
+    statusEl.appendChild(el('span', {}, [messageForBatchWriteError(err)]));
   }
 }
 

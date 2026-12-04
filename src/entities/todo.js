@@ -1,5 +1,8 @@
 /** @file Entity: todos — V2_SCHEMA_DESIGN.md §11.3 */
 
+import { releasedColumns } from '../data/schema-columns.js';
+import { isAssignToAllReleased, ASSIGN_TO_ALL_SCHEMA_VERSION } from '../data/schema-release.js';
+
 export const FIELDS = {
   id:          { type: 'uuid',        required: false, sbColumn: 'id' },
   operationId: { type: 'uuid',        required: true,  sbColumn: 'operation_id' },
@@ -13,6 +16,7 @@ export const FIELDS = {
   animalId:    { type: 'uuid',        required: false, sbColumn: 'animal_id' },
   dueDate:     { type: 'date',        required: false, sbColumn: 'due_date' },
   createdBy:   { type: 'uuid',        required: false, sbColumn: 'created_by' },
+  assignToAll: { type: 'boolean',     required: false, sbColumn: 'assign_to_all' },
   createdAt:   { type: 'timestamptz', required: false, sbColumn: 'created_at' },
   updatedAt:   { type: 'timestamptz', required: false, sbColumn: 'updated_at' },
 };
@@ -31,6 +35,7 @@ export function create(data = {}) {
     animalId:    data.animalId    ?? null,
     dueDate:     data.dueDate     ?? null,
     createdBy:   data.createdBy   ?? null,
+    assignToAll: data.assignToAll ?? (isAssignToAllReleased() ? false : null),
     createdAt:   data.createdAt   ?? new Date().toISOString(),
     updatedAt:   data.updatedAt   ?? new Date().toISOString(),
   };
@@ -61,6 +66,9 @@ export function toSupabaseShape(record) {
     created_by:   record.createdBy,
     created_at:   record.createdAt,
     updated_at:   record.updatedAt,
+    ...releasedColumns(ASSIGN_TO_ALL_SCHEMA_VERSION, {
+      assign_to_all: record.assignToAll ?? (isAssignToAllReleased() ? false : null),
+    }),
   };
 }
 
@@ -80,5 +88,8 @@ export function fromSupabaseShape(row) {
     createdBy:   row.created_by,
     createdAt:   row.created_at,
     updatedAt:   row.updated_at,
+    assignToAll: isAssignToAllReleased()
+      ? row.assign_to_all === true || row.assign_to_all === 'true'
+      : null,
   };
 }

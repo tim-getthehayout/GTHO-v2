@@ -1578,9 +1578,25 @@
     "calvingReassignPrompt": "Reassign dam class? (e.g., heifer → cow)",
     "calvingReassignYes": "Reassign",
     "calvingReassignNo": "Keep current",
-    "calvingNewborn": { "calf": "calf", "lamb": "lamb", "kid": "kid", "offspring": "offspring" },
-    "calvingNewbornTitle": { "calf": "Calf", "lamb": "Lamb", "kid": "Kid", "offspring": "Offspring" },
-    "calvingSpeciesPlural": { "beef_cattle": "beef cattle", "dairy_cattle": "dairy cattle", "sheep": "sheep", "goat": "goats", "other": "this species" },
+    "calvingNewborn": {
+      "calf": "calf",
+      "lamb": "lamb",
+      "kid": "kid",
+      "offspring": "offspring"
+    },
+    "calvingNewbornTitle": {
+      "calf": "Calf",
+      "lamb": "Lamb",
+      "kid": "Kid",
+      "offspring": "Offspring"
+    },
+    "calvingSpeciesPlural": {
+      "beef_cattle": "beef cattle",
+      "dairy_cattle": "dairy cattle",
+      "sheep": "sheep",
+      "goat": "goats",
+      "other": "this species"
+    },
     "calvingNoNewbornClass": "No {newborn} class set up for {species}. Add one in Animals → Classes, or leave blank.",
     "calvingGroupBanner": "{newborn} will be added to {group}",
     "calvingGroupSeveral": "Dam is in several groups, pick one",
@@ -1855,6 +1871,7 @@
     "fieldTitle": "Title",
     "titlePlaceholder": "e.g. Check water trough in North paddock",
     "fieldAssignees": "Assignees",
+    "assigneeAll": "All",
     "fieldStatus": "Status",
     "fieldLocation": "Location",
     "fieldAnimal": "Animal",

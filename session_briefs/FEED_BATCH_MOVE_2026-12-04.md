@@ -1,6 +1,6 @@
 # Feed batch: Move all / Move part to a new location (OI-0290 / #594)
 
-**Status:** **SLICE 1a READY FOR BUILD** 2026-12-04. Slice 1b (separate batch row) is fully specced below but **waits on one Tim answer (Q1)**. No migration in either slice.
+**Status:** **SPEC LOCKED / READY FOR BUILD** 2026-12-04 7:31 AM ET. Slice **1a is locked** as specced. Slice 1b is **not planned** (Tim declined a separate batch row for now; kept below as a deferred note only). No migration.
 **Authority:** Tim, t1977u (7:20 AM ET, via Orchestrator): "I would like the ability to move feed from a batch to a new location as that is what typically happens. it is unloaded from the truck and in one pile an dthen it is moved to different spots.  So we would add a move button to the batch listing and then move all, or move partial. On move all its just a location change, on move partial its moving some number of feed, to a new location and adding a new batch entry to represent that feed. it should inherit the properties of teh original record on move."
 Priority, t1978u (7:21 AM ET): "if we could slip this in somehwer quickly that would be helpful as it will help me get teh on hand right for testing the feed budget".
 **Issue:** #594 (labels `build queue`; Build's parallel item, ahead of #583, beside #437 PR B). **OI:** OI-0290 (OI-0289 is #583's).
@@ -19,7 +19,7 @@ Moving feed between locations is **already built**, one tap too deep, and it alr
 - Deliveries already draw from one location of a batch (`availableDeliveryStock(batchId, sourceLocationId)`), so a batch spread over piles feeds correctly.
 - Gaps: (1) no Move on the listing; (2) the sheet has no "Move all" shortcut, and a batch with **no balance rows** (never placed) cannot be moved at all; (3) `moveBatchQuantity` writes with bare `update`/`add`, **not** `runDurableWrite` (breaks the queue-first rule); (4) the sheet rounds nothing and shows the raw quantity, no `step`.
 
-So Tim's "move partial" for on-hand purposes needs **no new batch row**: the on-hand total, cost, DM, lot, received date and budget flags stay on the one batch by construction, and the per-pile quantities are exact. His literal wording asks for a **new batch entry** for the moved part. That is slice 1b; it adds real budget risk (section 5), so it is gated on Q1 and defaults OFF.
+So Tim's "move partial" for on-hand purposes needs **no new batch row**: the on-hand total, cost, DM, lot, received date and budget flags stay on the one batch by construction, and the per-pile quantities are exact. His literal wording asks for a **new batch entry** for the moved part. That would have been slice 1b. Tim declined it for now (Q1, t1981s7887): keep one batch that shows where each pile sits. Section 3 is a deferred note only; Build does not implement it.
 
 ## 2. Slice 1a (build now): Move on the listing, Move all / Move part, durable
 
@@ -75,11 +75,11 @@ Wrap the save in `runDurableWrite(JSON.stringify([operationId, 'batch-move', cry
 
 ### 2.7 Out of scope for 1a
 
-A new batch row for the moved part (slice 1b), editing or deleting a move, time of day, moving between farms, bulk move of several batches, a map picker for To beyond what `mountLocationChoice` already offers, any change to the Adjust sheet or deliveries.
+A new batch row for the moved part (slice 1b, **not planned**; Tim t1981s7887), editing or deleting a move, time of day, moving between farms, bulk move of several batches, a map picker for To beyond what `mountLocationChoice` already offers, any change to the Adjust sheet or deliveries.
 
-## 3. Slice 1b (only if Tim answers Q1 = "yes, separate batch"): Move part creates a new batch
+## 3. Slice 1b — deferred note only (not planned)
 
-**Default OFF.** Build does not start 1b until Design records Tim's answer here. Shown as a checkbox "Make this its own batch" in Move part only (never in Move all), default unchecked, name field (default "<original name> — <To location name>"), editable.
+**Locked out.** Tim, card **t1981s7887** (7:31 AM ET): "Keep it one batch that shows where each pile sits (Design's recommendation)". Build does **not** implement 1b. The rest of this section is kept only so a later reopen does not have to be redesigned from scratch.
 
 ### 3.1 Fields on the new batch
 
@@ -109,12 +109,12 @@ Child copy table matches; farm on-hand DM and FED-9 price unchanged after a spli
 
 **No migration for 1a. No migration for 1b.** Everything uses existing columns: `batch_location_balances.quantity`, `batch_moves.moved_at` (date) and `notes`, and for 1b `batches.source` (free text) plus `notes`. A real lineage column (`batches.split_from_batch_id`) or a move time of day would each need a migration plus a verified backup and Tim's card; both are optional and deliberately left out so this ships without one.
 
-## 5. Tim-only question (one)
+## 5. Tim-only question (locked)
 
-**Q1.** When you move part of a pile, do you want it to stay **one batch that shows where each part is** ("Pile A 40 · Pile B 60"), or do you want the moved part to become **its own separate batch** in the list? Design recommendation: **one batch with pile locations** (already how the app works, so the on-hand counts, cost and budget stay exactly right and you can have it today). A separate batch is possible but is riskier for the feed budget and adds clutter; we would only add it if you want to name or track each pile on its own.
+**Q1 (locked, t1981s7887, 7:31 AM ET).** Tim: "Keep it one batch that shows where each pile sits (Design's recommendation)". The moved part stays on the same batch; the card shows where each pile sits. Slice 1b is not planned.
 
 Everything else is decided here: unit = the batch's own unit (bales stay bales; fractions allowed; weight is derived from the batch's weight per unit), the move **date** is recorded (date only, defaults to today, can be back-dated), and a move never changes on-hand totals.
 
 ## 6. Review (Design S1–S8) and PR block
 
-Design reviews S1–S8 strictly. Pay particular attention to: 2.1 unplaced-batch path (no unplaced remainder), 2.2 (no change to `batches` totals, so FED-8/9/19–23 golden numbers), 2.3 (single durable write, sync callback, throws, returns the move id, no nesting), and tests 3, 7, 9, 11. Code PRs merge on Design PASS (Tim t1927u). PR body: `Closes #594` (1a; if 1b is not built, leave the issue open with 1b noted, or split 1b to its own issue), link this brief (`session_briefs/FEED_BATCH_MOVE_2026-12-04.md`), and the docs block line: **"No SQL, no migration; no schema change; `runDurableWrite`; FED totals unchanged (test 9)."**
+Design reviews S1–S8 strictly. Pay particular attention to: 2.1 unplaced-batch path (no unplaced remainder), 2.2 (no change to `batches` totals, so FED-8/9/19–23 golden numbers), 2.3 (single durable write, sync callback, throws, returns the move id, no nesting), and tests 3, 7, 9, 11. Code PRs merge on Design PASS (Tim t1927u). PR body: `Closes #594`, link this brief (`session_briefs/FEED_BATCH_MOVE_2026-12-04.md`), and the docs block line: **"No SQL, no migration; no schema change; `runDurableWrite`; FED totals unchanged (test 9)."**

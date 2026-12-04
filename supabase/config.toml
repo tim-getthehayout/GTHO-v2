@@ -14,3 +14,9 @@ verify_jwt = true
 [functions.gtho-assistant-transcribe]
 entrypoint = './functions/gtho-assistant-transcribe/index.js'
 verify_jwt = true
+
+# #437 PR B: the farm connector. gtho-mcp checks the bot JWT itself (401 + OAuth
+# protected-resource hint) and every read is authorised again at PostgREST.
+[functions.gtho-mcp]
+entrypoint = './functions/gtho-mcp/index.js'
+verify_jwt = false

@@ -1,0 +1,108 @@
+/**
+ * @file #437 PR B P2a — what `list_tables` / `describe` report, and which columns `list` / `get`
+ * may read. Brief: BOT_CONNECTOR_PR_B_2026-12-04.md §4, 060 §10.
+ *
+ * Columns come from the migration catalog (table-catalog.js, checked against 001–061 by the
+ * PGlite harness), joined to the entity FIELDS (entity-fields.js, checked against src/entities).
+ * A column or table added by a migration above the farm's schema stamp is not shown, so a read
+ * never names a column the farm's database does not have yet (061 is held).
+ */
+import { TABLE_COLUMNS } from '../table-catalog.js';
+import { ENTITY_FIELDS } from '../entity-fields.js';
+import {
+  READ_ONLY_TABLES, ARCHIVE_COLUMNS, HIDDEN_COLUMNS, SERVER_SET_COLUMNS, OWNER_ONLY_COLUMNS,
+} from '../table-rules.js';
+import { STAGED_COLUMNS, STAGED_TABLES } from '../../../data/schema-release.js';
+
+/** Plain unit from a column-name suffix (GTHO stores metric). Longest suffix first. */
+const UNIT_SUFFIXES = [
+  ['_kg_per_day', 'kg per day'], ['_kg_per_l', 'kg per litre'], ['_per_kg', 'currency per kg'],
+  ['_kg_dm', 'kg dry matter'], ['_kg', 'kg'], ['_cm', 'cm'], ['_mm', 'mm'], ['_pct', 'percent'],
+  ['_days', 'days'], ['_hours', 'hours'], ['_ha', 'hectares'], ['_m2', 'square metres'],
+  ['_l', 'litres'], ['_au', 'animal units'],
+];
+
+function unitOf(column) {
+  for (const [suffix, unit] of UNIT_SUFFIXES) if (column.endsWith(suffix)) return unit;
+  return null;
+}
+
+function meaningOf(column, type) {
+  if (column === 'id') return 'Row id (set by the server).';
+  if (column === 'operation_id') return 'The farm operation (set by the server).';
+  if (column === 'farm_id') return 'The farm (set by the server).';
+  if (column === 'created_at') return 'When the row was created.';
+  if (column === 'updated_at') return 'When the row was last changed (used to detect conflicts).';
+  if (column === 'archived') return 'Archived rows are hidden in the app but kept.';
+  const words = column.replace(/_id$/, '').replace(/_/g, ' ');
+  if (column.endsWith('_id')) return `Id of the related ${words}.`;
+  if (type === 'bool') return `Whether ${words}.`;
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
+}
+
+const versionsAbove = (stamp, map) => Object.keys(map).map(Number).filter((v) => v > stamp);
+
+function hiddenByStamp(table, stamp) {
+  const hidden = new Set();
+  for (const v of versionsAbove(stamp, STAGED_COLUMNS)) for (const c of STAGED_COLUMNS[v][table] || []) hidden.add(c);
+  return hidden;
+}
+
+function tableHiddenByStamp(table, stamp) {
+  return versionsAbove(stamp, STAGED_TABLES).some((v) => STAGED_TABLES[v].includes(table));
+}
+
+/** Offered table names at this farm stamp, sorted. */
+export function offeredTables(stamp) {
+  return Object.keys(TABLE_COLUMNS).filter((t) => !tableHiddenByStamp(t, stamp)).sort();
+}
+
+export function isOffered(table, stamp) {
+  return typeof table === 'string' && Object.hasOwn(TABLE_COLUMNS, table) && !tableHiddenByStamp(table, stamp);
+}
+
+/** [{column, type, nullable, hasDefault}] the bot may read at this stamp. */
+export function readableColumns(table, stamp) {
+  const hidden = new Set([...(HIDDEN_COLUMNS[table] || []), ...hiddenByStamp(table, stamp)]);
+  return TABLE_COLUMNS[table]
+    .filter(([c]) => !hidden.has(c))
+    .map(([column, type, nullable, hasDefault]) => ({ column, type, nullable, hasDefault }));
+}
+
+const hasColumn = (table, column) => TABLE_COLUMNS[table].some(([c]) => c === column);
+
+/**
+ * `writable` marks what PR C's write tools will accept, so `list_tables` stays stable into PR C.
+ * PR B registers no write tool. `operations` is never writable (Q-T1 A); pull-only tables
+ * (no client create/push) are not writable.
+ */
+export function tableInfo(table) {
+  return {
+    table,
+    writable: !READ_ONLY_TABLES.includes(table) && ENTITY_FIELDS[table]?.pushed === true,
+    archivable: !READ_ONLY_TABLES.includes(table) && ARCHIVE_COLUMNS.some((c) => hasColumn(table, c)),
+    has_entity_module: Boolean(ENTITY_FIELDS[table]),
+  };
+}
+
+export function describeTable(table, stamp) {
+  const info = tableInfo(table);
+  const fields = new Map((ENTITY_FIELDS[table]?.fields || []).map(([key, column, type, required]) => [column, { key, type, required }]));
+  const ownerOnly = OWNER_ONLY_COLUMNS[table] || [];
+  const columns = readableColumns(table, stamp).map(({ column, type, nullable, hasDefault }) => {
+    const field = fields.get(column);
+    return {
+      column,
+      field: field?.key ?? null,
+      type,
+      nullable,
+      has_default: hasDefault,
+      required: field ? field.required : !nullable && !hasDefault,
+      unit: unitOf(column),
+      meaning: meaningOf(column, type),
+      // Never supplied by the assistant: server-set ids/stamps, owner-only switches, read-only tables.
+      read_only: !info.writable || SERVER_SET_COLUMNS.includes(column) || ownerOnly.includes(column),
+    };
+  });
+  return { ...info, read_only: !info.writable, columns };
+}

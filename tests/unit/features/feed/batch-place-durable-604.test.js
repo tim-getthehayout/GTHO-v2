@@ -22,6 +22,7 @@ import { _reset, add, getAll, getById, setSyncAdapter } from '../../../../src/da
 import { getDurableWriteReceipt } from '../../../../src/data/local-storage.js';
 import { renderFeedScreen } from '../../../../src/features/feed/index.js';
 import { openBatchDetails } from '../../../../src/features/feed/batch-detail.js';
+import { openBatchSheet } from '../../../../src/features/feed/batch-sheets.js';
 import {
   commitInitialPlacement, planInitialPlacement, batchPlaceExecutionKey, balancesFor,
   placeInitialBalance,
@@ -223,6 +224,65 @@ describe('durable first placement and unique Move test ids (#604)', () => {
     // the placement write); Set location on the unplaced row is the recovery path.
   });
 
+  it('create with quantity 0 saves the batch unplaced, shows no error, and a second Save does not duplicate', async () => {
+    mount();
+    document.querySelector('[data-testid="feed-add-batch-btn"]').click();
+    document.querySelector('[data-testid="batch-sheet-name"]').value = 'Zero hay';
+    document.querySelector('[data-testid="batch-sheet-quantity"]').value = '0';
+    document.querySelector('[data-testid="batch-sheet-unit"]').value = 'bale';
+    document.querySelector(`[data-testid="batch-location-item-${BARN}"]`).click();
+    document.querySelector('[data-testid="batch-sheet-save"]').click();
+    await flush();
+
+    expect(document.querySelector('[data-testid="batch-sheet-status"]')?.textContent ?? '').toBe('');
+    expect(getAll('batches')).toHaveLength(1);
+    expect(getAll('batches')[0]).toMatchObject({ name: 'Zero hay', quantity: 0, remaining: 0 });
+    expect(getAll('batchLocationBalances')).toHaveLength(0);
+    expect(getAll('batchMoves')).toHaveLength(0);
+
+    document.querySelector('[data-testid="batch-sheet-save"]')?.click();
+    await flush();
+    expect(getAll('batches')).toHaveLength(1);
+    expect(getAll('batchLocationBalances')).toHaveLength(0);
+  });
+
+  it('create with a blank quantity saves the batch unplaced, shows no error, and a second Save does not duplicate', async () => {
+    mount();
+    document.querySelector('[data-testid="feed-add-batch-btn"]').click();
+    document.querySelector('[data-testid="batch-sheet-name"]').value = 'Blank hay';
+    document.querySelector('[data-testid="batch-sheet-quantity"]').value = '';
+    document.querySelector('[data-testid="batch-sheet-unit"]').value = 'bale';
+    document.querySelector(`[data-testid="batch-location-item-${BARN}"]`).click();
+    document.querySelector('[data-testid="batch-sheet-save"]').click();
+    await flush();
+
+    expect(document.querySelector('[data-testid="batch-sheet-status"]')?.textContent ?? '').toBe('');
+    expect(getAll('batches')).toHaveLength(1);
+    expect(getAll('batches')[0]).toMatchObject({ name: 'Blank hay', quantity: 0, remaining: 0 });
+    expect(getAll('batchLocationBalances')).toHaveLength(0);
+    expect(getAll('batchMoves')).toHaveLength(0);
+
+    document.querySelector('[data-testid="batch-sheet-save"]')?.click();
+    await flush();
+    expect(getAll('batches')).toHaveLength(1);
+    expect(getAll('batchLocationBalances')).toHaveLength(0);
+  });
+
+  it('edit of an unplaced batch with 0 remaining and a location chosen skips placement and does not throw', async () => {
+    addUnplaced(BATCH, { remaining: 0, quantity: 5, name: 'Empty hay' });
+    mount();
+    openBatchSheet(getById('batches', BATCH), OP);
+    document.querySelector(`[data-testid="batch-location-item-${BARN}"]`).click();
+    document.querySelector('[data-testid="batch-sheet-save"]').click();
+    await flush();
+
+    expect(document.querySelector('[data-testid="batch-sheet-status"]')?.textContent ?? '').toBe('');
+    expect(getAll('batches')).toHaveLength(1);
+    expect(getById('batches', BATCH)).toMatchObject({ remaining: 0, quantity: 5 });
+    expect(getAll('batchLocationBalances')).toHaveLength(0);
+    expect(getAll('batchMoves')).toHaveLength(0);
+  });
+
   it('rejects a missing or foreign location, a non-positive quantity, and a batch that already has balances', () => {
     addUnplaced(BATCH);
     expect(planInitialPlacement({ operationId: OP, batchId: BATCH, locationId: null, quantity: 10 }))
@@ -269,7 +329,9 @@ describe('durable first placement and unique Move test ids (#604)', () => {
     expect(detail).not.toBeNull();
     expect(document.querySelectorAll(`[data-testid="${cardId}"]`)).toHaveLength(1);
     expect(document.querySelectorAll(`[data-testid="${detailId}"]`)).toHaveLength(1);
-    // An unplaced, empty, or archived card still has no card Move? BATCH_B remaining 0, unplaced: card still shows Move (#594).
-    // Distinct ids remain unique even if both were present.
+    // BATCH_B (remaining 0, unplaced) still has a card Move per #594; its id stays unique.
+    const otherCardId = `feed-batch-card-move-${BATCH_B}`;
+    expect(document.querySelector(`[data-testid="feed-batch-${BATCH_B}"] [data-testid="${otherCardId}"]`)).not.toBeNull();
+    expect(document.querySelectorAll(`[data-testid="${otherCardId}"]`)).toHaveLength(1);
   });
 });

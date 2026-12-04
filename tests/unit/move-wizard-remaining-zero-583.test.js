@@ -1,9 +1,10 @@
-/** @file #583 — Move wizard Feed Transfer: remaining 0 (or negative) under
- * Move shows a residual hint instead of `pool.unavailable`.
+/** @file OI-0289 / #583 — Move wizard Feed Transfer: remaining 0 under
+ * Move shows `event.feedTransferNothingToCarry` instead of `pool.unavailable`.
  *
- * PROVISIONAL copy/key: `event.move.feedNothingToCarry` /
- * "Nothing to carry, choose Leave as residual" pending the Design brief.
- * The non-pool dry-run path is out of scope until that brief rules it.
+ * Locked copy: "Nothing to carry — choose Leave as residual."
+ * Hint only when remaining is numeric 0 and the conversion is usable.
+ * Negative / blank / non-numeric stay `event.feedTransferResidualAmountBlocked`
+ * (OI-0259). The non-pool dry-run path is out of scope.
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { _reset, add, getAll } from '../../src/data/store.js';
@@ -44,7 +45,7 @@ const GW = '00000000-0000-0000-0000-000000005101';
 const FEED_TYPE = '00000000-0000-0000-0000-000000005f21';
 const BATCH = '00000000-0000-0000-0000-000000005f22';
 
-const HINT = 'Nothing to carry, choose Leave as residual';
+const HINT = 'Nothing to carry — choose Leave as residual.';
 const UNAVAILABLE = 'This pool needs a usable conversion and an available positive quantity before carrying it.';
 const BLOCKED = 'Record remaining for every leftover stored-feed line before saving.';
 
@@ -146,22 +147,36 @@ function destEvents() {
   return getAll('events').filter((e) => e.id !== EVT);
 }
 
-describe('poolMoveCarryPreflightMessage (#583, provisional copy)', () => {
+function closeReadings() {
+  return getAll('eventFeedChecks').filter((c) => c.eventId === EVT && c.isCloseReading);
+}
+
+function destCarryEntries() {
+  return getAll('eventFeedEntries').filter((e) => e.eventId !== EVT && (e.kind === 'pool_carry' || e.sourceEventId === EVT));
+}
+
+describe('poolMoveCarryPreflightMessage (OI-0289 / #583)', () => {
   const conversion = { unitSnapshot: 'bale', weightPerUnitKgSnapshot: 500, dmPctSnapshot: 90 };
 
-  it('uses the provisional key and copy', () => {
-    expect(MOVE_NOTHING_TO_CARRY_KEY).toBe('event.move.feedNothingToCarry');
+  it('uses the locked key and copy', () => {
+    expect(MOVE_NOTHING_TO_CARRY_KEY).toBe('event.feedTransferNothingToCarry');
     expect(t(MOVE_NOTHING_TO_CARRY_KEY)).toBe(HINT);
+    expect(enLocale.event.feedTransferNothingToCarry).toBe(HINT);
   });
 
-  it('shows the residual hint when remaining is 0 or negative and conversion is usable', () => {
+  it('shows the residual hint only when remaining is 0 and conversion is usable', () => {
     expect(poolMoveCarryPreflightMessage({ conversion, qty: 0, availableQty: 7 })).toBe(HINT);
-    expect(poolMoveCarryPreflightMessage({ conversion, qty: -2, availableQty: 7 })).toBe(HINT);
+    expect(poolMoveCarryPreflightMessage({ conversion, qty: -0, availableQty: 7 })).toBe(HINT);
+    expect(poolMoveCarryPreflightMessage({ conversion, qty: 0.0, availableQty: 7 })).toBe(HINT);
+  });
+
+  it('does not show the hint for a negative remaining (OI-0259 handles that)', () => {
+    expect(poolMoveCarryPreflightMessage({ conversion, qty: -2, availableQty: 7 })).not.toBe(HINT);
+    expect(poolMoveCarryPreflightMessage({ conversion, qty: -1, availableQty: 7 })).not.toBe(UNAVAILABLE);
   });
 
   it('keeps pool.unavailable when conversion is missing, even at remaining 0', () => {
     expect(poolMoveCarryPreflightMessage({ conversion: null, qty: 0, availableQty: 7 })).toBe(UNAVAILABLE);
-    expect(poolMoveCarryPreflightMessage({ conversion: null, qty: -2, availableQty: 7 })).toBe(UNAVAILABLE);
     expect(poolMoveCarryPreflightMessage({ conversion: null, qty: 3, availableQty: 7 })).toBe(UNAVAILABLE);
   });
 
@@ -175,31 +190,46 @@ describe('poolMoveCarryPreflightMessage (#583, provisional copy)', () => {
   });
 });
 
-describe('#583 Move remaining 0 hint (schema 48 pools)', () => {
+describe('OI-0289 Move remaining 0 hint (schema 48 pools)', () => {
   beforeEach(() => {
     expect(RELEASED_SCHEMA_VERSION).toBeGreaterThanOrEqual(48);
     seedBase();
   });
 
-  it('Move with remaining 0 shows the residual hint and writes nothing', () => {
+  it('Move with remaining 0 and a usable conversion shows the residual hint and writes nothing', () => {
     seedFeed({ delivered: 10, checkRemaining: 7 });
     driveToStep3();
     inputEl().value = '0';
     save();
     expect(statusText()).toBe(HINT);
+    expect(statusText()).toMatch(/nothing to carry/i);
+    expect(statusText()).toMatch(/leave as residual/i);
     expect(statusText()).not.toMatch(/unavailable/i);
     expect(destEvents()).toHaveLength(0);
+    expect(closeReadings()).toHaveLength(0);
+    expect(destCarryEntries()).toHaveLength(0);
   });
 
-  it('Move with negative remaining shows the same hint and writes nothing', () => {
+  it('Move with remaining 0.0 shows the same hint and writes nothing', () => {
+    seedFeed({ delivered: 10, checkRemaining: 7 });
+    driveToStep3();
+    inputEl().value = '0.0';
+    save();
+    expect(statusText()).toBe(HINT);
+    expect(destEvents()).toHaveLength(0);
+    expect(closeReadings()).toHaveLength(0);
+  });
+
+  it('Move with negative remaining stays the leftover blocked-save error', () => {
     seedFeed({ delivered: 10, checkRemaining: 7 });
     driveToStep3();
     inputEl().value = '-2';
     save();
-    expect(statusText()).toBe(HINT);
+    expect(statusText()).toBe(BLOCKED);
+    expect(statusText()).not.toBe(HINT);
     expect(statusText()).not.toMatch(/unavailable/i);
-    expect(statusText()).not.toBe(BLOCKED);
     expect(destEvents()).toHaveLength(0);
+    expect(closeReadings()).toHaveLength(0);
   });
 
   it('Move with blank remaining stays the leftover blocked-save error', () => {
@@ -218,8 +248,10 @@ describe('#583 Move remaining 0 hint (schema 48 pools)', () => {
     inputEl().value = '0';
     save();
     expect(statusText()).toBe(UNAVAILABLE);
+    expect(statusText()).toMatch(/usable conversion|unavailable/i);
     expect(statusText()).not.toBe(HINT);
     expect(destEvents()).toHaveLength(0);
+    expect(closeReadings()).toHaveLength(0);
   });
 
   it('Move with remaining above the live pool stays pool.unavailable', () => {
@@ -240,12 +272,11 @@ describe('#583 Move remaining 0 hint (schema 48 pools)', () => {
     expect(statusText()).not.toBe(HINT);
     expect(statusText()).not.toMatch(/unavailable/i);
     expect(destEvents()).toHaveLength(1);
-    const closeReading = getAll('eventFeedChecks').find((c) => c.eventId === EVT && c.isCloseReading);
-    expect(closeReading).toBeTruthy();
-    const items = getAll('eventFeedCheckItems').filter((i) => i.feedCheckId === closeReading.id);
+    const readings = closeReadings();
+    expect(readings).toHaveLength(1);
+    const items = getAll('eventFeedCheckItems').filter((i) => i.feedCheckId === readings[0].id);
     expect(Number(items[0].remainingQuantity)).toBe(0);
-    const destCarry = getAll('eventFeedEntries').filter((e) => e.eventId !== EVT && (e.kind === 'pool_carry' || e.sourceEventId === EVT));
-    expect(destCarry).toHaveLength(0);
+    expect(destCarryEntries()).toHaveLength(0);
   });
 
   it('Residual with negative remaining stays the leftover blocked-save error', () => {
@@ -255,6 +286,7 @@ describe('#583 Move remaining 0 hint (schema 48 pools)', () => {
     inputEl().value = '-2';
     save();
     expect(statusText()).toBe(BLOCKED);
+    expect(statusText()).not.toBe(HINT);
     expect(destEvents()).toHaveLength(0);
   });
 });

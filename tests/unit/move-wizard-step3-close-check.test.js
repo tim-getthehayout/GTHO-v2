@@ -2,8 +2,7 @@
  *
  *   - Remaining input is visible for both Move and Residual and starts blank
  *   - Live remaining appears only as a Delivered/Started hint (OI-0119 style)
- *   - Blank / NaN remaining blocks Save on both choices; #583 covers
- *     Move with 0 or negative remaining (residual hint, not pool.unavailable)
+ *   - Blank / NaN / neg remaining blocks Save on both choices
  *   - Move stamps close-reading remaining = entered and dest pool_carry qty = entered
  *   - Residual stamps close-reading remaining = entered and writes no dest carry
  *   - Pasture-only / leftover 0: no radios (D N/A)
@@ -167,7 +166,7 @@ describe('OI-0259 Move Step 3 close feed check (schema 48 pools)', () => {
     expect(hint.parentElement.style.display).not.toBe('none');
   });
 
-  it('blocks Save on Move when remaining is blank or NaN', () => {
+  it('blocks Save on Move when remaining is blank, NaN, or negative', () => {
     seedFeed({ delivered: 10, checkRemaining: 7 });
     const eventsBefore = getAll('events').length;
     driveToStep3();
@@ -181,6 +180,11 @@ describe('OI-0259 Move Step 3 close feed check (schema 48 pools)', () => {
     expect(getAll('events')).toHaveLength(eventsBefore);
 
     input.value = 'nope';
+    save();
+    expect(status()).toMatch(/remaining for every leftover stored-feed/i);
+    expect(getAll('events')).toHaveLength(eventsBefore);
+
+    input.value = '-2';
     save();
     expect(status()).toMatch(/remaining for every leftover stored-feed/i);
     expect(getAll('events')).toHaveLength(eventsBefore);

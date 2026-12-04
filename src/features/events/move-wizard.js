@@ -141,24 +141,22 @@ function enteredRemainingQty(toggle) {
   return Number(v);
 }
 
-// #583 PROVISIONAL: i18n key and copy pending the Design brief. Swap this
-// constant and src/i18n/locales/en.json (`event.move.feedNothingToCarry`).
-export const MOVE_NOTHING_TO_CARRY_KEY = 'event.move.feedNothingToCarry';
+// OI-0289 / #583: locked key and copy in en.json (`event.feedTransferNothingToCarry`).
+export const MOVE_NOTHING_TO_CARRY_KEY = 'event.feedTransferNothingToCarry';
 
 /**
- * #583 — pool-path preflight for a Move-choice leftover.
- * Conversion is checked first: a missing or unusable conversion still
- * shows `pool.unavailable`, even when remaining is 0 or negative.
- * Numeric remaining <= 0 with a usable conversion shows the residual hint.
- * Quantity above the live pool still shows `pool.unavailable`.
- * The legacy non-pool dry-run path is unchanged pending the brief.
+ * OI-0289 / #583 — pool-path preflight for a Move-choice leftover.
+ * Check order (brief §2.3): missing/unusable conversion or quantity above
+ * the live pool → `pool.unavailable`; numeric 0 (`-0` counts as 0) with a
+ * usable conversion → residual hint; otherwise the carry may proceed.
+ * Negatives never reach this helper: the OI-0259 gate runs first.
+ * The legacy non-pool dry-run path is out of scope and unchanged.
  *
  * @returns {string|null} a status message, or null if the carry may proceed
  */
 export function poolMoveCarryPreflightMessage({ conversion, qty, availableQty }) {
-  if (!conversion) return t('pool.unavailable');
-  if (!Number.isFinite(qty) || qty <= 0) return t(MOVE_NOTHING_TO_CARRY_KEY);
-  if (availableQty == null || qty > availableQty + 1e-8) return t('pool.unavailable');
+  if (!conversion || qty > availableQty + 1e-8) return t('pool.unavailable');
+  if (qty === 0) return t(MOVE_NOTHING_TO_CARRY_KEY);
   return null;
 }
 
@@ -760,18 +758,10 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
   // OI-0259: block Save when any leftover stored-feed line's remaining input
   // is blank, non-numeric, or negative. Extends the OI-0136 Residual-only
   // gate to both Move and Residual (parity with OI-0119 sub-move close).
-  // #583: on the pool path, numeric remaining < 0 under Move is not this
-  // blocked-save error; the pool preflight shows the residual hint (or
-  // pool.unavailable if the conversion is unusable). Residual choice and
-  // the legacy non-pool path still treat negative as blocked. Blank /
-  // non-numeric stay blocked for every path.
   if (transferToggles && transferToggles.length) {
     for (const toggle of transferToggles) {
       const v = toggle.residualInput ? toggle.residualInput.value.trim() : '';
-      const qty = Number(v);
-      const isNumeric = v !== '' && !Number.isNaN(qty);
-      const skipNegForPoolMove = poolWritesEnabled() && toggle.choice === 'move' && isNumeric && qty < 0;
-      if (v === '' || Number.isNaN(qty) || (qty < 0 && !skipNegForPoolMove)) {
+      if (v === '' || Number.isNaN(Number(v)) || Number(v) < 0) {
         statusEl.appendChild(el('span', {}, [t('event.feedTransferResidualAmountBlocked')]));
         return;
       }
@@ -799,8 +789,6 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
         if(state.destType==='new' && rowInstant(dateInPreview,timeInPreview)<rowInstant(dateOut,timeOut)){statusEl.textContent=t('pool.arrival');return;}
         continue;
       }
-      // #583: the legacy non-pool dry-run path below is unchanged pending
-      // the Design brief ruling.
       const dryRun = FeedEntryEntity.create({
         operationId,
         eventId: '00000000-0000-0000-0000-000000000000', // placeholder; only shape matters here

@@ -470,7 +470,7 @@ export function deriveEventCloseTime(eventId, dateOut, timeOut, { paddockWindows
  * windows that close then at or after the close time — they graze the close
  * day up to the close. Mid-event sub-moves stay day-granular (R6).
  */
-function eventWindowsOnDate(paddockWindows, { eventId, date, dateOut, closeTime }) {
+export function eventWindowsOnDate(paddockWindows, { eventId, date, dateOut, closeTime }) {
   const open = openPaddockWindowsOnDate(paddockWindows, { eventId, date });
   if (!dateOut || date !== dateOut) return open;
   const ids = new Set(open.map(pw => pw.id));
@@ -481,6 +481,28 @@ function eventWindowsOnDate(paddockWindows, { eventId, date, dateOut, closeTime 
     open.push(pw);
   }
   return open;
+}
+
+/**
+ * #579 / OI-0287: pasture kg to carry from a closing event's hay-over-need on
+ * the move day to the new event's pasture, for one moved group. Pure; never
+ * mutates the day records. 0 when the surplus or the deficit is missing, hay
+ * is unknown, the destination day is not counted, or the destination is
+ * no_pasture-only.
+ */
+export function moveDayCarryKg({ fromDay, toDay, fromShare, toShare, toEventOpen } = {}) {
+  if (!fromDay || !toDay) return 0;
+  if (fromDay.kind === 'unknown') return 0;
+  const toCounted = !(toDay.kind === 'unknown' && !(toDay.pendingCheck && toEventOpen));
+  if (!toCounted) return 0;
+  if (toDay.noPastureOnly || !(toDay.grazing && toDay.grazing.length)) return 0;
+  const hayOver = Number(fromDay.hayOver) || 0;
+  const pasture = Number(toDay.pasture) || 0;
+  const fs = Number(fromShare) || 0;
+  const ts = Number(toShare) || 0;
+  if (!(hayOver > 0) || !(pasture > 0) || !(fs > 0) || !(ts > 0)) return 0;
+  const carry = Math.min(hayOver * fs, pasture * ts);
+  return carry > 0 ? carry : 0;
 }
 
 const allocCache = new WeakMap();

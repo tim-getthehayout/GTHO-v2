@@ -370,6 +370,8 @@ function runWindowMetrics(pw, location, event, span, ctx) {
     windowStart: span.start,
     windowEnd: span.end,
     events: [event],
+    // #579: keep the caller's full event list so a past block sees its move-day link.
+    linkEvents: ctx.linkEvents ?? ctx.events,
     onlyPaddockWindowId: pw.id,
   });
 }

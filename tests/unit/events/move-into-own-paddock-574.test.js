@@ -238,6 +238,7 @@ function j33Totals() {
     hayCost: fed.cost,
     hayDmKg: fed.dmKg,
     countedDays: m.countedDays,
+    eventHayOverNeedKg: m.eventHayOverNeedKg,
   };
 }
 
@@ -298,6 +299,7 @@ function runMoveTotalsFixture() {
     hayCost: continuousFed.cost,
     hayDmKg: continuousFed.dmKg,
     countedDays: continuousMetrics.countedDays,
+    eventHayOverNeedKg: continuousMetrics.eventHayOverNeedKg,
   };
   const continuousCtx = metricsCtx({
     feedChecks: [...getAll('eventFeedChecks'), check],
@@ -777,7 +779,7 @@ describe('#574 OI-0286 — Move into the paddock the closing event holds', () =>
       expect(split).toBe(day('2026-12-10') - day(oldGw.dateJoined));
     });
 
-    it('test 15: stored DMI, hay, cost, countedDays and allocation are conserved; AUD/NPK/pasture pinned at the observed split', () => {
+    it('test 15: stored DMI, hay, cost, countedDays and allocation are conserved; AUD/NPK/pasture equal one uninterrupted window', () => {
       const { split, continuous, splitDemand, continuousDemand } = runMoveTotalsFixture();
       expect(continuous.auds).toBeCloseTo(18, 4);
       expect(continuous.pastureDmiKg).toBeCloseTo(102.06, 5);
@@ -792,21 +794,17 @@ describe('#574 OI-0286 — Move into the paddock the closing event holds', () =>
       expect(splitDemand.hay).toBeCloseTo(continuousDemand.hay, 6);
       expect(splitDemand.need).toBeCloseTo(continuousDemand.need, 6);
       expect(splitDemand.frac).toBeCloseTo(continuousDemand.frac, 6);
-      // Observed split values: a regression in either direction fails.
-      // Continuous is the correct answer (Design 4:46 AM ET, P1; P3 rejected).
-      // Equality is pinned in the it.fails tests below (#579).
-      expect(split.auds).toBeCloseTo(17.3958, 4);
-      expect(split.nKg).toBeCloseTo(1.1441565576, 6);
-      expect(split.pKg).toBeCloseTo(0.32352013008, 6);
-      expect(split.kKg).toBeCloseTo(1.07313994368, 6);
-      expect(split.pastureDmiKg).toBeCloseTo(106.54875, 5);
+      // #579: close-day AUD/NPK and move-day pasture now equal the continuous window.
+      expect(split.auds).toBeCloseTo(continuous.auds, 6);
+      expect(split.nKg).toBeCloseTo(continuous.nKg, 6);
+      expect(split.pKg).toBeCloseTo(continuous.pKg, 6);
+      expect(split.kKg).toBeCloseTo(continuous.kKg, 6);
+      expect(split.pastureDmiKg).toBeCloseTo(continuous.pastureDmiKg, 6);
+      expect(split.eventHayOverNeedKg).toBeCloseTo(continuous.eventHayOverNeedKg, 6);
     });
 
-    // #579 (https://git.sarnford.com/Homelab/GTHO-v2/issues/579, comment 2761):
-    // Ch1 is missing from the computeLocationMetrics AUD/NPK loop (#541 gap),
-    // so the source close-day morning (14.5/24) is dropped. it.fails so this
-    // flips loudly once #579 lands. Do not touch the calc in #574.
-    it.fails('test 15: split AUD and NPK equal one uninterrupted window (#579 Ch1 morning gap)', () => {
+    // #579: Locations close-day AUD/NPK now count midnight → the Ch1 close instant.
+    it('test 15: split AUD and NPK equal one uninterrupted window (#579 Ch1 morning gap)', () => {
       const { split, continuous } = runMoveTotalsFixture();
       expect(continuous.auds).toBeCloseTo(18, 4);
       expect(continuous.nKg).toBeCloseTo(1.183896, 6);
@@ -818,12 +816,8 @@ describe('#574 OI-0286 — Move into the paddock the closing event holds', () =>
       expect(split.kKg).toBeCloseTo(continuous.kKg, 6);
     });
 
-    // #579 (https://git.sarnford.com/Homelab/GTHO-v2/issues/579#issuecomment-2761):
-    // Tim's implied-pasture rule is per day and per group, so a moved group's
-    // day is one unit across the closing and new event spans. Per-span
-    // allocation treats the new-event afternoon as a separate day with no hay
-    // eaten (pasture = need, +4.48875). Continuous is the correct answer.
-    it.fails('test 15: split pasture DMI equals one uninterrupted window (#579 per-span pasture)', () => {
+    // #579: a moved group's move day is one pasture day (carry from A's hay over need).
+    it('test 15: split pasture DMI equals one uninterrupted window (#579 per-span pasture)', () => {
       const { split, continuous } = runMoveTotalsFixture();
       expect(continuous.pastureDmiKg).toBeCloseTo(102.06, 5);
       expect(split.pastureDmiKg).toBeCloseTo(continuous.pastureDmiKg, 6);

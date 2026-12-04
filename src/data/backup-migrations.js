@@ -425,4 +425,14 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 60;
     return b;
   },
+  // 060 → 061 (#437 PR B / §14 Q-T3, held): farm_settings.connector_share_member_names,
+  // default false (absent-only; an explicit value in the backup is kept).
+  60: (b) => {
+    for (const row of b.tables.farm_settings || []) {
+      if (!Object.hasOwn(row, 'connector_share_member_names')) row.connector_share_member_names = false;
+    }
+    b.schema_version = 61;
+    for (const op of b.tables.operations || []) op.schema_version = 61;
+    return b;
+  },
 };

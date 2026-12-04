@@ -1,0 +1,48 @@
+/** @file #437 PR B — browser client for the two owner connector functions. Sends the caller's
+ * own Supabase session JWT; never a bot token. */
+export class ConnectorApiError extends Error {
+  constructor(status, code) { super(code); this.status = status; this.code = code; }
+}
+
+export function createConnectorApi({ supabaseUrl, anonKey, getAccessToken, fetch = (...args) => globalThis.fetch(...args) }) {
+  if (!supabaseUrl || !anonKey || typeof getAccessToken !== 'function') throw new Error('connector-api-config-required');
+  const base = `${supabaseUrl.replace(/\/$/, '')}/functions/v1`;
+  async function post(name, body) {
+    const token = await getAccessToken();
+    if (!token) throw new ConnectorApiError(401, 'unauthenticated');
+    const response = await fetch(`${base}/${name}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, apikey: anonKey, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    let json = null;
+    try { json = await response.json(); } catch { /* empty body */ }
+    if (!response.ok) throw new ConnectorApiError(response.status, json?.error ?? 'request-failed');
+    return json;
+  }
+  return {
+    /** GO-A′ connect step: the server claims and approves as the new bot login. */
+    connect({ operationId, authorizationId, label }) {
+      return post('gtho-connector-provision', { operation_id: operationId, authorization_id: authorizationId, label });
+    },
+    list(operationId) { return post('gtho-connector-connections', { action: 'list', operation_id: operationId }); },
+    disconnect(operationId, connectionId) {
+      return post('gtho-connector-connections', { action: 'disconnect', operation_id: operationId, connection_id: connectionId });
+    },
+  };
+}
+
+let defaultApi = null;
+/** The app's API instance (lazy, so tests can pass their own). */
+export async function getConnectorApi() {
+  if (defaultApi) return defaultApi;
+  const { supabase } = await import('../../../data/supabase-client.js');
+  if (!supabase) return null;
+  defaultApi = createConnectorApi({
+    supabaseUrl: import.meta.env.VITE_SUPABASE_URL,
+    anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+    getAccessToken: async () => (await supabase.auth.getSession()).data.session?.access_token,
+  });
+  return defaultApi;
+}
+export function _setConnectorApi(api) { defaultApi = api; }

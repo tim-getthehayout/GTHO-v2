@@ -20,3 +20,7 @@ verify_jwt = true
 [functions.gtho-mcp]
 entrypoint = './functions/gtho-mcp/index.js'
 verify_jwt = false
+
+[functions.gtho-connector-provision]
+entrypoint = './functions/gtho-connector-provision/index.js'
+verify_jwt = true

@@ -2003,6 +2003,25 @@
   },
   "connector": {
     "shareMemberNames": "Share member names and ids with connected assistants",
-    "shareMemberNamesHint": "Off by default. When on, connected assistants can see each member's name, id and role on this farm. Never email or phone."
+    "shareMemberNamesHint": "Off by default. When on, connected assistants can see each member's name, id and role on this farm. Never email or phone.",
+    "approveTitle": "Connect an assistant",
+    "approveMissing": "This connect link is missing or has expired. Start again from your assistant.",
+    "approveIntro": "An assistant is asking to connect to {farm}.",
+    "approvePoint1": "GTHO creates a separate login for it that can only use this farm.",
+    "approvePoint2": "It shows you a preview and asks before it saves anything.",
+    "approvePoint3": "You can disconnect it any time in Settings → Connected assistants.",
+    "labelField": "Name for this assistant",
+    "approve": "Approve",
+    "deny": "Deny",
+    "connecting": "Connecting…",
+    "connected": "Connected. Returning to your assistant…",
+    "denied": "Not connected. You can close this window.",
+    "errOwnerRequired": "Only the farm owner can connect an assistant.",
+    "errAlreadyConnected": "This farm already has a connected Farm Assistant. Disconnect it in Settings first.",
+    "errLabelTaken": "Another connected assistant already uses that name.",
+    "errLabelInvalid": "Enter a name of 1 to 60 characters.",
+    "errExpired": "This connect request has expired or was already used. Start again from your assistant.",
+    "errClient": "This assistant is not one GTHO accepts.",
+    "errGeneric": "Could not connect. Try again from your assistant."
   }
 }

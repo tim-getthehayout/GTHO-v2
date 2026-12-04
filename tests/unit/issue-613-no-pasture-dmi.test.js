@@ -100,10 +100,16 @@ function run(date, overrides = {}) {
   return getCalcByName('DMI-8').fn({ ...baleCtx(overrides), date });
 }
 
+// jsdom serializes #A5C56B / #C2DB9B to rgb(), so a hex-only query never
+// matches a real segment. Scope to day columns: the always-on "grazing"
+// legend swatch is a span with the same solid color and a non-zero height.
+const PASTURE_BG = /#A5C56B|#C2DB9B|rgb\(\s*165,\s*197,\s*107\s*\)|rgb\(\s*194,\s*219,\s*155\s*\)/i;
+
 function pastureSegmentHeights(chartEl) {
-  return [...chartEl.querySelectorAll('div')]
-    .filter((d) => (d.style?.background || '').includes('#A5C56B'))
-    .map((d) => Number.parseFloat(d.style.height) || 0);
+  return [...chartEl.querySelectorAll('[data-dmi-date] div')]
+    .filter((d) => PASTURE_BG.test(d.style?.background || d.style?.backgroundImage || ''))
+    .map((d) => Number.parseFloat(d.style.height) || 0)
+    .filter((h) => h > 0);
 }
 
 describe('#613 no_pasture DMI-8 estimated cascade', () => {
@@ -141,8 +147,29 @@ describe('#613 no_pasture DMI-8 estimated cascade', () => {
       }));
       expect(days[0].result.status).toBe('actual');
       expect(days[0].result.pastureDmiKg).toBe(0);
+      // Last-check and following days are the estimated cascade (#620). Pinning
+      // pastureDmiKg here is what fails on pre-#620 main; the measured day was
+      // already 0 via Al1, and [].every() would also pass if the hatch query
+      // found no elements.
+      expect(days[1].result.pastureDmiKg).toBe(0);
+      expect(days[2].result.pastureDmiKg).toBe(0);
       const chart = renderDmiChart(days, 'metric');
-      expect(pastureSegmentHeights(chart).every((h) => h === 0)).toBe(true);
+      expect(pastureSegmentHeights(chart)).toEqual([]);
+
+      const grazingDays = [MEASURED_DATE, CHECK_DATE, AFTER_DATE].map((date, i) => ({
+        date,
+        label: ['Wed', 'Thu', 'Fri'][i],
+        result: run(date, {
+          paddockWindows: [{
+            id: PW, eventId: EVT, locationId: LOC,
+            dateOpened: DATE_IN, dateClosed: null, areaPct: 100, noPasture: false,
+          }],
+        }),
+      }));
+      expect(grazingDays[1].result.pastureDmiKg).toBeGreaterThan(0);
+      expect(grazingDays[2].result.pastureDmiKg).toBeGreaterThan(0);
+      const grazingChart = renderDmiChart(grazingDays, 'metric');
+      expect(pastureSegmentHeights(grazingChart).length).toBeGreaterThan(0);
     });
 
     it('measured days stay stored-only with no pasture (Al1 / Mt1 unchanged)', () => {

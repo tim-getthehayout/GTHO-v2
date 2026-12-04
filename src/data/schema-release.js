@@ -16,6 +16,8 @@ export const RELEASED_SCHEMA_VERSION = 60;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
+// #437 PR B / §14 Q-T3 (061, held): farm_settings.connector_share_member_names.
+export const CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION = 61;
 // #449 dairy milk (051): milk_pickups, calf_milk_feedings, farm_settings dairy
 // columns and groups.is_milking. Released after verified apply on v2 prod
 // (2026-11-25 11:56:53 ET, ledger 20261125165653 dairy_milk; Tim card t1652s6519).
@@ -57,11 +59,16 @@ export const STORED_FEED_LOCK_SCHEMA_VERSION = 55;
 // ledger 20261203133734 bot_connector; Tim card t1928u; backup
 // gtho-v2-prod-2026-12-03-pre-060). This release PR raises the ceiling to 60
 // and clears the held set.
-export const HELD_SCHEMA_VERSIONS = [];
+// #437 PR B (061, held): farm_settings.connector_share_member_names, the §14 Q-T3
+// owner switch (off by default) for member names in the connector's begin_call /
+// context reply. Written only, not applied; the ceiling stays 60 until a verified apply.
+export const HELD_SCHEMA_VERSIONS = [61];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 061 (#437 PR B, held): the Q-T3 switch. Proven on restore once the ceiling is 61.
+  61: { farm_settings: ['connector_share_member_names'] },
   // 060 (#437 / #552): the 11 new tables are not in backups or the sync registry,
   // so no columns to prove. Kept so a ceiling of 60 can pass serverHasStagedColumns.
   60: {},

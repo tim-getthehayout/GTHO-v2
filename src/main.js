@@ -39,6 +39,7 @@ import { renderMilkScreen } from './features/milk/index.js';
 import { renderAnimalsScreen } from './features/animals/index.js';
 import { renderReportsScreen } from './features/reports/index.js';
 import { renderSettingsScreen } from './features/settings/index.js';
+import { renderApprovePage } from './features/connector/approve-page.js';
 import { renderTodosScreen } from './features/todos/index.js';
 import { renderSurveysScreen } from './features/surveys/index.js';
 import { renderFieldModeHome } from './features/field-mode/index.js';
@@ -425,6 +426,8 @@ function paintApp(app, syncAdapter) {
   route('#/animals', renderAnimalsScreen);
   route('#/reports', renderReportsScreen);
   route('#/settings', renderSettingsScreen);
+  // #437 PR B P2b: the OAuth approve page (owner only; GO-A′ claim-first on the server).
+  route('#/oauth/consent', renderApprovePage);
   route('#/todos', renderTodosScreen);
   route('#/surveys', renderSurveysScreen);
   route('#/soil-tests', renderSoilTestsScreen);

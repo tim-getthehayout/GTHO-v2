@@ -139,6 +139,10 @@ Existing farms stay off without a backfill (the default is enough). Header comme
 - When the flag is **false**, **omit** the `members` key (today's shape).
 - Still **no** `operation_members` policy for the bot. The bot must not be able to `SELECT` or write that table through PostgREST or the tools.
 
+**Design ruling 2026-12-04 (Build Q1):** the connection is operation-scoped while farm_settings is per farm; the switch counts as on only when every farm_settings row in the operation is on (no rows = off, fail-closed), and the single writer setShareMemberNames sets every row. Test: a two-farm operation with mixed values reads off.
+
+**Design ruling 2026-12-04 (review of #605, implements Tim t1979s7875 “a farm can have more than one”):** held 061 also runs `DROP INDEX IF EXISTS public.connector_connections_farm_assistant_unique` (from 060). Its rollback refuses while any farm has more than one active Farm Assistant, then recreates the index. `provision.js` no longer refuses a second assistant (`farm-assistant-exists` / `errAlreadyConnected` removed); labels stay unique per farm. Tests: two active assistants on one farm (SQL and unit). 061 still needs a Tim card plus a verified backup to apply.
+
 The `context` tool returns that `members` array from the begin_call reply (or omits it). It does not query `operation_members` itself.
 
 **Client / release markers (held, same pattern as 050 / 060):**
@@ -169,6 +173,8 @@ Rules already locked: templates carry **no credentials and no farm data**; no pr
 **Design default for timing:** v0 includes those write-flow skills so the template is complete at go-live (#563 is after PR C). PR B acceptance must not require calling write tools that are not registered yet. The onboarding template is **PR D** (#568).
 
 If this docs tip lands without the `bots/` files, Design owes that commit on this PR (or a docs follow-up folded before PASS). Absence of `bots/` is not a Build defect.
+
+**As written (2026-12-04, Design):** `bots/templates/README.md`, `bots/templates/gtho-farm-assistant/` (`INSTRUCTIONS.md`, `skills/*.md`, `VERSION` 0.1.0, `CHANGELOG.md`) and `bots/FARM_SETUP_GUIDE.md`, on docs branch `docs/437-p5a-farm-assistant`. The instructions are correct for PR B: read tools only; the save, gap and feedback skills are marked as arriving with PR C, and the assistant never claims a save until `commit` exists and returns `committed`.
 
 ## 8. Out of scope (PR C, PR D, go-live)
 
@@ -208,7 +214,7 @@ Design will review the PR head against this rubric (same seriousness as #586 / #
 | **S4 Read tools** | 060 §10 contract for the five read tools. | Envelope, intent, begin/finish, hidden tables, operations read-only, limits, membership recheck. |
 | **S5 Client / humans** | Approve page, Connected assistants, Q-T3 switch, bot UI refusal. | Owner/admin only for provision, list, Disconnect, and the switch; bot login still cannot open the app. |
 | **S6 Tests** | §9 matrix, Design can re-run. | Harness/unit/edge tests are not weakened; counts follow T1 (privileged `count(*)`, not RETURNING) where they touch SQL. |
-| **S7 Docs** | Docs block in the PR body; P5a when present. | Brief followed; no prod UUIDs or project ref; `Docs unaffected because` only if a mapped area truly did not change — otherwise update the mapped docs (DOCS_MAP: `supabase/functions/`, this brief, FARM_CONNECTOR / 060 pointers). |
+| **S7 Docs** | Docs block in the PR body; P5a when present. | Brief followed; no prod UUIDs or project ref; `Docs unaffected because` only if a mapped area truly did not change — otherwise update the mapped docs (DOCS_MAP: `supabase/functions/`, this brief, FARM_CONNECTOR / 060 pointers). **INFRA §8 (Design ruling 2026-12-04, Build Q2):** Build is adding a `gtho-mcp` subsection to INFRA §8 (DOCS_MAP's base doc for `supabase/functions/`); the brief link alone does not satisfy S7. |
 | **S8 Residual** | Nothing left half-in. | Fallback token not built; onboarding kind not provisioned here; scheduled revoke cron not registered on prod; any leftover listed and assigned to C, D, or #563 — not silently shipped. |
 
 ## 11. Open questions — **none remaining for PR B product scope**

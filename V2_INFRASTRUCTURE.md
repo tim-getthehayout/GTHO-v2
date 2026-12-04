@@ -660,6 +660,20 @@ The testing slice ships without these; each is listed with what still ships in �
 
 Spec: `session_briefs/SESSION_BRIEF_2026-11-08_oi-0195-voice-ai-foundation.md`.
 
+### 8.5 Farm connector (`gtho-mcp`) — #437 PR B, Connect
+
+The farm-scoped GTHO connector is three Supabase Edge Functions, written in this repo and tested on a local or non-prod stack. They are not deployed to production until go-live (#563).
+
+- **`gtho-mcp`** serves the farm assistant. A farm owner approves a bot login for that farm; the bot then reads farm data under RLS as that login, never with the service role. PR B registers five read tools: `context`, `list_tables`, `describe`, `list`, and `get`. Every tool call runs `connector_begin_call`, then the tool as the bot (with the connector gate key), then `connector_finish_call`. Write tools, named calc reads, capture review, retention, and onboarding are later PRs (C and D). `verify_jwt` is off for this function because it checks the bot JWT itself.
+- **`gtho-connector-provision`** is the owner-only connect step (GO-A′ claim-first). It uses the service role only to create the bot login, membership, and connection row, and is audited. `verify_jwt` is on.
+- **`gtho-connector-connections`** is the owner/admin Connected assistants list and Disconnect. It uses the service role only for that list/Disconnect path, and is audited. `verify_jwt` is on. Disconnect bans the bot login with `ban_duration` (never `banned_until`) and retries any unfinished Auth revoke the next time the list loads. The scheduled retry is registered at go-live (#563).
+
+Until each function is configured, it returns 503 and reports only the missing setting *name* (never a value). Setting names, applied at #563: `GTHO_CONNECTOR_ENABLED`, `GTHO_CONNECTOR_GATE_KEY`, `GTHO_CONNECTOR_CLIENTS`, `GTHO_CONNECTOR_ORIGINS`, and optionally `GTHO_CONNECTOR_RESOURCE_URL`, plus the platform `SUPABASE_URL` and `SUPABASE_ANON_KEY`. The two owner functions also need the service key.
+
+The Auth server's authorization path `/oauth/consent?authorization_id=…` is forwarded to the app approve page at `#/oauth/consent`.
+
+Spec: `session_briefs/BOT_CONNECTOR_PR_B_2026-12-04.md`. The schema, RPCs, envelope, and tool contract are in `session_briefs/BOT_CONNECTOR_060_2026-12-03.md`.
+
 ---
 
 ## 9. Sync Indicator (Honest Push + Pull State)
@@ -701,6 +715,7 @@ The 15-minute stale threshold is a balance between honesty and noise — short e
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-04 | GTHO Build — #437 PR B Connect (`gtho-mcp`) | **NEW §8.5:** farm-scoped connector: `gtho-mcp` read tools (`context`, `list_tables`, `describe`, `list`, `get`; begin/finish on every call); owner-only `gtho-connector-provision` and owner/admin `gtho-connector-connections` (list/Disconnect, both audited, service role only for those paths); `verify_jwt` on for the two owner functions and off for `gtho-mcp`; 503 until each is configured (setting names only); `/oauth/consent` forward; `ban_duration` revoke and retry on list load; not deployed to prod until #563. Pointer to `session_briefs/BOT_CONNECTOR_PR_B_2026-12-04.md`. |
 | 2026-12-02 | GTHO Design — batch 4 docs (#388, #487) | §5.1: OI-0233 re-slotted to migration 057 with refreshed prod counts and the I.7 locks; #487 additive indexes brief (migration 059). No schema or behaviour change; applies need a verified backup and Tim's yes. |
 | 2026-12-01 | GTHO Design — monthly docs drift pass (milk / auth / CI) | §5.2: sign-out local-data wipe and (user, operation) cache-scope guard (#478, `c2c1244`). §6.3 rewritten to the as-built `deploy.yml` (push to main; lint, unit, disposable SQL tests, build, Pages deploy) and the deploy-pages retry from `5a600d6`. §1.4: families live in `units-core.js`; added `pricePerWeight`, `nutrientPerDm` (OI-0278) and `milkDensity` (#449). |
 | 2026-12-01 | GTHO Design — OI-0231 follow-up | §1.4 `dmYieldDensity`: the canonical `DM_LBS_IN_AC_TO_KG_CM_HA` constant lives in `units-core.js`, not `v1-migration.js`. |

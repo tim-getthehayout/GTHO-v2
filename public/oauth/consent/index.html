@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>GTHO — connect an assistant</title>
+<!-- #437 PR B: the Supabase Auth OAuth server sends the owner to /oauth/consent?authorization_id=…
+     (authorization_url_path, set at go-live #563). The app uses hash routes, so forward to the
+     approve page. The id is passed through unchanged and never logged. -->
+<script>
+  location.replace('/#/oauth/consent' + location.search);
+</script>
+</head>
+<body>
+<noscript>GTHO needs JavaScript to connect an assistant.</noscript>
+</body>
+</html>

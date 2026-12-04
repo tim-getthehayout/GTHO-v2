@@ -362,6 +362,7 @@ Moving leftover feed from a closing event to the next event.
 - User sees remaining feed per batch per paddock (from last feed check or estimate)
 - For each batch: "Move to new event?" toggle, quantity to move
 - Remainder = recorded as feed residual (baked-in close reading)
+- **OI-0289 / #583:** if the choice is **Move to new paddock** and the entered remaining is numeric **0** with a usable pool conversion, Save shows `event.feedTransferNothingToCarry` ("Nothing to carry — choose Leave as residual.") and writes nothing. `pool.unavailable` stays only for a missing or unusable conversion, or a quantity above what's available. Blank, non-numeric, or negative remaining stay `event.feedTransferResidualAmountBlocked` (OI-0259). The remaining input has `min="0"`, but a typed negative can still reach Save; OI-0259 already blocks it. Brief: `session_briefs/MOVE_RESIDUAL_HINT_583_2026-12-04.md`.
 
 ### 6.2 Data Created
 
@@ -2685,6 +2686,7 @@ Added by #533 after #526 (now on `main`). Build starts it only with #526 landed.
 | Date | Session | Changes |
 |------|---------|---------|
 
+| 2026-12-04 | GTHO Design — OI-0289 / #583 lock | §6 Feed Transfer: remaining 0 under Move shows `event.feedTransferNothingToCarry` ("Nothing to carry — choose Leave as residual.") instead of `pool.unavailable`. Negatives stay OI-0259 blocked-save. Brief `session_briefs/MOVE_RESIDUAL_HINT_583_2026-12-04.md`. |
 | 2026-12-03 | GTHO Design — OI-0288 / #582 lock | §17.15.1 event-level dates: **Edit move time** (option B, Tim t1964s7814). Out date/time on a linked source, and dest start when tied, open one confirm that moves both ends together (source close, paddock closes, group leaves, close hay reading, dest start). Reopen unchanged. Brief `session_briefs/EDIT_MOVE_TIME_582_2026-12-03.md`. |
 | 2026-12-03 | GTHO Design — docs backlog (#437 PR A docs tip) | OI-0286 note flipped to live (PR #580 `06f027b4`); §19.10 bale summary position corrected to match code (directly above the rows, after the period bar, totals strip and legend); §23.8 popup partial suffix cites `locations.partial` via `partialSuffix`. #569 live (PR #578 `8564bcfd`). |
 | 2026-12-02 | GTHO Design — #453 / #569: Locations counts hay on 100%-stored paddocks (docs only) | §19.8 Period totals strip and §19.10 intro: stored-feed totals include hay eaten on flagged-only (bale-grazed) days, pasture 0; unknown-hay flagged days are partial and add nothing. Pairs with CALC §4.2 / §4.13 and brief `LOCATIONS_FLAGGED_ONLY_453_2026-12-02.md`. No schema change. |

@@ -7,9 +7,8 @@ import { Sheet, ensureSheetDOM } from '../../ui/sheet.js';
 import { getAll, getById, subscribe, update, remove, isCurrentUserDev } from '../../data/store.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { convert, display, formatMeasure, shortUnit } from '../../utils/units.js';
-import { fertilizerHover, ELEMENTAL_SUFFIX } from '../../calcs/fertilizer-equivalents.js';
+import { computeEventNpkToDate, formatEventNpkValue } from '../../calcs/event-npk.js';
 import { daysBetweenInclusive, getLocalTodayStr } from '../../utils/date-utils.js';
-import { groupWindowPresenceDays } from '../../calcs/partial-day-demand.js';
 import { formatShortDate } from '../../utils/date-format.js';
 import { getCalcByName } from '../../utils/calc-registry.js';
 import { logger } from '../../utils/logger.js';
@@ -24,7 +23,7 @@ import { openEditGroupWindowDialog } from './edit-group-window.js';
 import { openMoveFeedOutSheet } from './move-feed-out.js';
 import { openEditPaddockWindowDialog } from './edit-paddock-window.js';
 import { reopenEvent } from './reopen-event.js';
-import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi, groupDayExcretionRates, dmiBasisNote } from '../../calcs/window-helpers.js';
+import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi, dmiBasisNote } from '../../calcs/window-helpers.js';
 import { openEditFeedCheckDialog } from './edit-feed-check.js';
 import { getEventStart, setEventStart } from './event-start.js';
 import { getMoveLinks, resolveDestForSource } from './edit-move-time.js';
@@ -46,12 +45,6 @@ import {
   isFormOpen as isFeedFormOpen,
 } from './feed-entry-inline-form.js';
 
-// OI-0279 Q1: Event detail NPK uses the group's member-mix class excretion
-// rates (as the calendar, Reports and the dev audit); a member without class
-// rates takes these defaults (was 0.34 / 0.092 / 0.24 for every group).
-import { DEFAULT_EXCRETION_RATES } from '../../calcs/excretion-defaults.js';
-
-const NPK_DEFAULT_EXC = DEFAULT_EXCRETION_RATES;
 
 /** Active subscriptions for this view */
 let unsubs = [];
@@ -1107,61 +1100,20 @@ function renderDmiNpk(ctx) {
     }
   }
 
-  // NPK line
+  // NPK line — OI-0291: shared helper (all group windows; card spacing).
   if (npk1) {
-    let totalN = 0, totalP = 0, totalK = 0;
-    for (const gw of gws) {
-      const days = groupWindowPresenceDays(gw, {
-        eventStartDate: getEventStart(event.id)?.date || todayStr,
-        eventDateOut: event.dateOut,
-        eventTimeOut: event.timeOut,
-        throughDate: todayStr,
-      });
-      const live = liveByGwId.get(gw.id) || { head: 0, avg: 0 };
-      const exc = groupDayExcretionRates(gw, now, { memberships, animals, animalClasses, animalWeightRecords }, NPK_DEFAULT_EXC);
-      const result = npk1.fn({
-        headCount: live.head,
-        avgWeightKg: live.avg,
-        days,
-        excretionNRate: exc.n,
-        excretionPRate: exc.p,
-        excretionKRate: exc.k,
-      });
-      totalN += result.nKg || result.n || 0;
-      totalP += result.pKg || result.p || 0;
-      totalK += result.kKg || result.k || 0;
+    const totals = computeEventNpkToDate(event, { today: todayStr });
+    if (totals.hasGroups) {
+      const fmt = formatEventNpkValue(totals, unitSys);
+      card.appendChild(el('div', {
+        style: { fontSize: '13px', padding: '4px 0' },
+        'data-testid': 'detail-npk-line',
+        ...(fmt.hover ? { title: fmt.hover } : {}),
+      }, [fmt.line]));
     }
-
-    // OI-0278 S3 row 34 (pulled forward by #462): farm unit via the shared
-    // helper. The old metric path ran toMetric on kg (value ÷ 2.2 labelled kg).
-    const nv = (kg) => formatMeasure(kg, 'npk', { unitSystem: unitSys, unitInHeader: true });
-    const unit = shortUnit('npk', unitSys);
-
-    // #462: elemental label + P₂O₅ / K₂O hover.
-    let valueLine = `NPK ${ELEMENTAL_SUFFIX}: N ${nv(totalN)} / P ${nv(totalP)} / K ${nv(totalK)} ${unit}`;
-    const fertNote = fertilizerHover(totalP, totalK, { unitSystem: unitSys });
-
-    if (npk2) {
-      const prices = getAll('npkPriceHistory');
-      const latest = prices.sort((a, b) => (b.effectiveDate || '').localeCompare(a.effectiveDate || ''))[0];
-      if (latest) {
-        const value = npk2.fn({
-          nKg: totalN, pKg: totalP, kKg: totalK,
-          nPricePerKg: latest.nPricePerKg ?? 0,
-          pPricePerKg: latest.pPricePerKg ?? 0,
-          kPricePerKg: latest.kPricePerKg ?? 0,
-        });
-        valueLine += ` \u00B7 $${value.toFixed(2)} value`;
-      }
-    }
-
-    card.appendChild(el('div', {
-      style: { fontSize: '13px', padding: '4px 0' },
-      'data-testid': 'detail-npk-line',
-      ...(fertNote ? { title: fertNote } : {}),
-    }, [valueLine]));
     renderBaleNpkBlock(card, event, unitSys, npk2);
   }
+
 
   el2.appendChild(card);
 }

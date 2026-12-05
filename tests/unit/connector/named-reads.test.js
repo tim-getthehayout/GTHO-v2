@@ -32,6 +32,7 @@ import { getCalcByName } from '../../../src/utils/calc-registry.js';
 import * as store from '../../../src/data/store.js';
 import { buildDmi8ChartContext } from '../../../src/features/events/dmi-chart-context.js';
 import { isLactationPeriodsReleased } from '../../../src/data/schema-release.js';
+import * as Period from '../../../src/entities/animal-lactation-period.js';
 
 // 2026-12-05 12:00 PM ET
 const NOW_MS = Date.parse('2026-12-05T17:00:00Z');
@@ -52,7 +53,7 @@ function buildWorld(f, { metric = false, timezone = 'America/New_York', withUnkn
   };
   const operation = Operation.create({ id: op, name: `Farm ${f}`, unitSystem: metric ? 'metric' : 'imperial', timezone });
   world.records.operations = [operation];
-  world.tables.operations = [{ ...Operation.toSupabaseShape(operation), schema_version: 62 }];
+  world.tables.operations = [{ ...Operation.toSupabaseShape(operation), schema_version: 64 }];
   const farm = put('farms', 'farms', Farm, { id: uid(f, 2), name: 'Home' });
   const base = { farmId: farm.id };
   world.north = put('locations', 'locations', Location, { id: uid(f, 10), ...base, name: 'North', type: 'land', landUse: 'pasture', areaHectares: 4 });
@@ -97,7 +98,7 @@ function buildWorld(f, { metric = false, timezone = 'America/New_York', withUnkn
 }
 
 /** A PostgREST stand-in. `leaky` ignores the operation filter, to prove the second fence. */
-function createDb(world, { leaky = false, level = 'can_save', extraTables = {}, connection = uid(world.op.at(-6), 90), others = [] } = {}) {
+function createDb(world, { leaky = false, level = 'can_save', extraTables = {}, connection = uid(world.op.at(-6), 90), others = [], failTables = {} } = {}) {
   const tables = { ...world.tables, ...extraTables };
   for (const other of others) for (const [t, rows] of Object.entries(other.tables)) tables[t] = [...(tables[t] ?? []), ...rows];
   const calls = { rpc: [], select: [] };
@@ -105,7 +106,7 @@ function createDb(world, { leaky = false, level = 'can_save', extraTables = {}, 
     call_id: uid(0, 77), allowed: true, refusal: null,
     farm: { operation_id: world.op, operation_name: 'Test Farm', farms: [] },
     connection: { id: connection, kind: 'farm_assistant', label: 'Farm Assistant', client: 'grok_bot', access_level: level },
-    onboarding_session: null, schema_version: 62,
+    onboarding_session: null, schema_version: 64,
   };
   return {
     actorUserId: uid(0, 66),
@@ -117,6 +118,7 @@ function createDb(world, { leaky = false, level = 'can_save', extraTables = {}, 
     },
     async select(table, params) {
       calls.select.push({ table, params: params.toString() });
+      if (failTables[table]) throw failTables[table];
       let rows = tables[table] ?? [];
       const filter = params.get('operation_id') ?? params.get('id');
       if (!leaky && filter?.startsWith('eq.')) {
@@ -180,8 +182,11 @@ describe('T11 the six named reads: shape', () => {
     expect(db.calls.rpc[1].args.p_status).toBe('ok');
   });
 
-  it('the row loader reads only tables the connector offers, each with an operation_id fence', () => {
+  it('the row loader reads offered tables, plus released animal_lactation_periods which the catalog does not offer', () => {
+    expect(READ_TABLES.animalLactationPeriods).toBe('animal_lactation_periods');
+    expect(TABLE_COLUMNS).not.toHaveProperty('animal_lactation_periods');
     for (const [entity, table] of Object.entries(READ_TABLES)) {
+      if (table === 'animal_lactation_periods') continue;
       expect(TABLE_COLUMNS[table], entity).toBeTruthy();
       if (table !== 'operations') expect(TABLE_COLUMNS[table].some(([c]) => c === 'operation_id'), table).toBe(true);
     }
@@ -318,25 +323,48 @@ describe('T11 agrees with the calc called directly on the same rows', () => {
     expect(r.run_rate).toMatchObject({ window_days: 30, measured_days: 0 });
     expect(r.unknown).toContain('no-measured-feed-days');
     expect(r.unknown).not.toContain('lactation-periods-not-included');
-    expect(isLactationPeriodsReleased()).toBe(false);
+    expect(isLactationPeriodsReleased()).toBe(true);
   });
 
-  it('event_feed_outlook omits lactation periods while 063 is held and flags them once released', async () => {
-    const db = createDb(A);
-    const held = await resultOf(db, 'event_feed_outlook', { event_id: A.openEvent.id });
-    expect(isLactationPeriodsReleased()).toBe(false);
-    expect(held.unknown).not.toContain('lactation-periods-not-included');
-    vi.resetModules();
-    vi.doMock('../../../src/data/schema-release.js', async (orig) => {
-      const real = await orig();
-      return { ...real, isLactationPeriodsReleased: () => true };
+  it('event_feed_outlook loads lactation periods when 063 is released and does not flag an empty or populated success', async () => {
+    expect(isLactationPeriodsReleased()).toBe(true);
+    const empty = await resultOf(createDb(A), 'event_feed_outlook', { event_id: A.openEvent.id });
+    expect(empty.unknown).not.toContain('lactation-periods-not-included');
+    const period = Period.create({
+      operationId: A.op, animalId: A.records.animals.find((a) => a.isBulk).id,
+      headCount: 10, startDate: '2026-03-01', calvedOn: '2026-03-01',
     });
-    const { runToolCall: runReleased } = await import('../../../src/features/connector/server/tools.js');
-    const out = await runReleased({ name: 'event_feed_outlook', args: { intent: 'test', event_id: A.openEvent.id }, db, now: () => NOW_MS });
-    expect(out.isError, JSON.stringify(out.envelope.error)).toBe(false);
-    expect(out.envelope.result.unknown).toContain('lactation-periods-not-included');
-    vi.doUnmock('../../../src/data/schema-release.js');
-    vi.resetModules();
+    const db = createDb(A, { extraTables: { animal_lactation_periods: [Period.toSupabaseShape(period)] } });
+    const r = await resultOf(db, 'event_feed_outlook', { event_id: A.openEvent.id });
+    expect(r.unknown).not.toContain('lactation-periods-not-included');
+    expect(db.calls.select.some((c) => c.table === 'animal_lactation_periods')).toBe(true);
+    const ctx = buildEventOutlookContext(A.openEvent, { animalLactationPeriods: [period],
+      eventPaddockWindows: A.records.eventPaddockWindows, eventGroupWindows: A.records.eventGroupWindows,
+      eventFeedEntries: A.records.eventFeedEntries, eventFeedChecks: [], eventFeedCheckItems: [],
+      locations: A.records.locations, forageTypes: [], batches: A.records.batches, animalClasses: A.records.animalClasses,
+      animalGroupMemberships: A.records.animalGroupMemberships, animals: A.records.animals, animalWeightRecords: [], animalCalvingRecords: [],
+      paddockObservations: [], feedTypes: A.records.feedTypes,
+    });
+    expect(ctx.animalLactationPeriods).toEqual([period]);
+  });
+
+  it('event_feed_outlook flags lactation-periods-not-included when the load fails', async () => {
+    const db = createDb(A, { failTables: { animal_lactation_periods: new Error('relation does not exist') } });
+    const r = await resultOf(db, 'event_feed_outlook', { event_id: A.openEvent.id });
+    expect(r.unknown).toContain('lactation-periods-not-included');
+  });
+
+  it('event_feed_outlook flags lactation-periods-not-included when the farm stamp is still below 63', async () => {
+    const db = createDb(A);
+    const origRpc = db.rpc.bind(db);
+    db.rpc = async (name, args) => {
+      const out = await origRpc(name, args);
+      if (name === 'connector_begin_call' && out) out.schema_version = 62;
+      return out;
+    };
+    const r = await resultOf(db, 'event_feed_outlook', { event_id: A.openEvent.id });
+    expect(r.unknown).toContain('lactation-periods-not-included');
+    expect(db.calls.select.some((c) => c.table === 'animal_lactation_periods')).toBe(false);
   });
 
   it('event_feed_outlook\'s copy of buildDmi8ChartContext matches the store version for a fixture event with windows', () => {
@@ -360,6 +388,11 @@ describe('T11 agrees with the calc called directly on the same rows', () => {
     seed('animals', A.records.animals);
     seed('animalWeightRecords', A.records.animalWeightRecords);
     seed('animalCalvingRecords', A.records.animalCalvingRecords);
+    const period = Period.create({
+      operationId: A.op, animalId: A.records.animals.find((a) => a.isBulk).id,
+      headCount: 10, startDate: '2026-03-01', calvedOn: '2026-03-01',
+    });
+    seed('animalLactationPeriods', [period]);
     seed('paddockObservations', A.records.paddockObservations);
     seed('feedTypes', A.records.feedTypes);
     seed('groups', A.records.groups);
@@ -377,6 +410,7 @@ describe('T11 agrees with the calc called directly on the same rows', () => {
       animals: A.records.animals ?? [],
       animalWeightRecords: A.records.animalWeightRecords ?? [],
       animalCalvingRecords: A.records.animalCalvingRecords ?? [],
+      animalLactationPeriods: [period],
       paddockObservations: A.records.paddockObservations ?? [],
       feedTypes: A.records.feedTypes ?? [],
     };
@@ -385,14 +419,14 @@ describe('T11 agrees with the calc called directly on the same rows', () => {
     expect(fromStore).not.toBeNull();
     const keys = [
       'eventStart', 'groupWindows', 'memberships', 'animals', 'animalWeightRecords', 'calvingRecords',
+      'animalLactationPeriods',
       'feedEntries', 'feedChecks', 'feedCheckItems', 'batches', 'feedTypes', 'paddockWindows',
       'observations', 'forageTypes', 'locations', 'animalClasses',
     ];
     for (const key of keys) expect(copy[key]).toEqual(fromStore[key]);
     expect(copy.event).toEqual(fromStore.event);
-    // Held 063: the copy stays empty even if the store later has periods.
-    expect(copy.animalLactationPeriods).toEqual([]);
-    expect(fromStore.animalLactationPeriods).toEqual([]);
+    expect(copy.animalLactationPeriods).toEqual([period]);
+    expect(fromStore.animalLactationPeriods).toEqual([period]);
   });
 
   it('event_feed_outlook reports a hidden estimate with its reason (unknown weight)', async () => {

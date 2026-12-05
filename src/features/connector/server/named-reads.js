@@ -14,7 +14,7 @@ import {
   attachReadiness, readyChipKind, READY_CHIP_TEXT,
 } from '../../events/rotation-calendar/readiness.js';
 import { deriveEventStartDate, isManagementLocation } from '../../events/rotation-calendar/location-metrics.js';
-import { isLactationPeriodsReleased } from '../../../data/schema-release.js';
+import { isLactationPeriodsReleased, LACTATION_PERIODS_SCHEMA_VERSION } from '../../../data/schema-release.js';
 import { liveBatches, batchDmFacts, computeOnHandDm, batchRemaining } from '../../../calcs/stored-forage-forecast.js';
 import { projectEventFeedDays, formatFeedRemainingLabel, FEED_REMAINING_ESTIMATE_CAPTION } from '../../../calcs/event-feed-days.js';
 import { computeFeedRunRate, DEFAULT_RUN_RATE_DAYS } from '../../../calcs/feed-run-rate.js';
@@ -336,14 +336,26 @@ export function buildEventOutlookContext(event, r) {
     event: { ...event, dateIn: eventStart }, eventStart,
     groupWindows, memberships: r.animalGroupMemberships, animals: r.animals, animalWeightRecords: r.animalWeightRecords,
     calvingRecords: r.animalCalvingRecords,
-    // 063 is held; do not load the table yet. Keep [] while held. Once released, still omit
-    // the rows (not in the connector catalog) and flag it so outlook never silently disagrees
-    // with in-app DMI.
-    animalLactationPeriods: [],
+    animalLactationPeriods: r.animalLactationPeriods ?? [],
     feedEntries, feedChecks, feedCheckItems, batches, feedTypes: r.feedTypes,
     paddockWindows, observations: r.paddockObservations.filter((o) => o.type === 'open' && o.source === 'event'),
     forageTypes, locations, animalClasses,
   };
+}
+
+
+/** Load 063 rows for outlook when released. Empty success is real data (no flag).
+ * Flag only when the farm stamp is still below 63 or the select fails. */
+async function loadOutlookLactationPeriods(rowsOf, stamp) {
+  if (!isLactationPeriodsReleased()) return { rows: [], unknown: false };
+  if (!Number.isInteger(stamp) || stamp < LACTATION_PERIODS_SCHEMA_VERSION) {
+    return { rows: [], unknown: true };
+  }
+  try {
+    return { rows: await rowsOf('animalLactationPeriods'), unknown: false };
+  } catch {
+    return { rows: [], unknown: true };
+  }
 }
 
 const OUTLOOK_ENTITIES = [
@@ -359,6 +371,9 @@ async function eventFeedOutlook(args, ctx) {
   const facts = await farmFacts({ rows: rowsOf, now: ctx.now });
   const loaded = await Promise.all(OUTLOOK_ENTITIES.map((e) => rowsOf(e)));
   const r = Object.fromEntries(OUTLOOK_ENTITIES.map((e, i) => [e, loaded[i]]));
+  const stamp = Number(ctx.begin?.schema_version);
+  const lactation = await loadOutlookLactationPeriods(rowsOf, stamp);
+  r.animalLactationPeriods = lactation.rows;
   const dmi8 = getCalcByName('DMI-8');
   const for4 = getCalcByName('FOR-4');
   if (!dmi8?.fn || !for4?.fn) throw new ToolError('internal', 'The read failed. Try again.');
@@ -398,12 +413,12 @@ async function eventFeedOutlook(args, ctx) {
     batches: r.batches, feedTypes: r.feedTypes,
     groupWindows: r.eventGroupWindows, memberships: r.animalGroupMemberships,
     animals: r.animals, animalWeightRecords: r.animalWeightRecords, animalClasses: classes,
-    calvingRecords: r.animalCalvingRecords, animalLactationPeriods: [],
+    calvingRecords: r.animalCalvingRecords, animalLactationPeriods: r.animalLactationPeriods,
     paddockWindows: r.eventPaddockWindows, locations,
     groups: r.groups.map((g) => ({ id: g.id, name: g.name })),
   });
   if (!run.measuredDays) unknown.push('no-measured-feed-days');
-  if (isLactationPeriodsReleased()) unknown.push('lactation-periods-not-included');
+  if (lactation.unknown) unknown.push('lactation-periods-not-included');
   return finish(facts, {
     calcIds: ['DMI-8', 'FOR-4', 'FED-6'], unknown, rows: events.length, table: 'events',
     events,

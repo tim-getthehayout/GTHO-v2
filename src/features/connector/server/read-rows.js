@@ -9,6 +9,8 @@ import { LIMITS } from './config.js';
 import { ToolError } from './tools-errors.js';
 import { isOffered, readableColumns } from './catalog.js';
 import { ENTITY_MODULES } from './entity-modules.js';
+import * as lactationPeriod from '../../../entities/animal-lactation-period.js';
+import { isLactationPeriodsReleased, LACTATION_PERIODS_SCHEMA_VERSION } from '../../../data/schema-release.js';
 
 /** Design default (§5): at most this many rows per table per call, otherwise `too_large`. */
 export const MAX_READ_ROWS = 10000;
@@ -21,6 +23,7 @@ export const READ_TABLES = Object.freeze({
   animalBreedingRecords: 'animal_breeding_records',
   animalHeatRecords: 'animal_heat_records',
   animalCalvingRecords: 'animal_calving_records',
+  animalLactationPeriods: 'animal_lactation_periods',
   animalGroupMemberships: 'animal_group_memberships',
   groups: 'groups',
   locations: 'locations',
@@ -68,9 +71,23 @@ export function createRowLoader({ db, begin, tool }) {
   async function load(entity) {
     const table = READ_TABLES[entity];
     if (!table) throw new ToolError('internal', 'The read failed. Try again.');
+    // 063 is released but not in the connector catalog (CATALOG stays 62; the 061
+    // harness still generates TABLE_COLUMNS from migrations 001–062). Load it
+    // from the entity fields when the compiled ceiling and the farm stamp are 63+.
+    if (table === 'animal_lactation_periods') {
+      if (!isLactationPeriodsReleased() || !Number.isInteger(stamp) || stamp < LACTATION_PERIODS_SCHEMA_VERSION) {
+        return [];
+      }
+      const cols = Object.values(lactationPeriod.FIELDS).map((f) => ({ column: f.sbColumn }));
+      return loadPages(table, cols, lactationPeriod);
+    }
     if (!isOffered(table, stamp)) return [];
     const cols = readableColumns(table, stamp);
     const mod = ENTITY_MODULES[table];
+    return loadPages(table, cols, mod);
+  }
+
+  async function loadPages(table, cols, mod) {
     const select = cols.map((c) => c.column).join(',');
     const scoped = table === 'operations' ? 'id' : 'operation_id';
     const out = [];

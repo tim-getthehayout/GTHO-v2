@@ -27,7 +27,7 @@ import * as AnimalClassEntity from '../../src/entities/animal-class.js';
 import * as WeightEntity from '../../src/entities/animal-weight-record.js';
 import * as PeriodEntity from '../../src/entities/animal-lactation-period.js';
 import { startLotLactation, weanOrDryOffLot } from '../../src/features/animals/lactation-actions.js';
-import { renderLambingButton, renderLotLactationChip, renderLotWeanButton } from '../../src/features/animals/lactation-ui.js';
+import { renderLambingButton, renderLotLactationChip, renderLotWeanButton, renderOverdueWeaningCard } from '../../src/features/animals/lactation-ui.js';
 import { setLocale, t } from '../../src/i18n/i18n.js';
 import en from '../../src/i18n/locales/en.json';
 
@@ -288,7 +288,7 @@ describe('OI-0293 tests 28, 29, 32 — lot writers and lambing button', () => {
     const before = getAll('animalLactationPeriods').map(r => ({ id: r.id, endDate: r.endDate, headCount: r.headCount, startDate: r.startDate }));
     expect(() => weanOrDryOffLot(LOT_ID, { date: '2026-05-01', headCount: 5 }, {
       executionKey: JSON.stringify([OP_LOT, 'lot-wean', '00000000-0000-0000-0000-000000000755', 1]),
-    })).toThrow('Weaning date must be after the lambing date (2026-05-01).');
+    })).toThrow('Weaning date must be after the start date (2026-05-01).');
     expect(getAll('animalLactationPeriods').map(r => ({ id: r.id, endDate: r.endDate, headCount: r.headCount, startDate: r.startDate }))).toEqual(before);
 
     expect(() => weanOrDryOffLot(LOT_ID, { date: '2026-04-30', headCount: 2 }, {
@@ -300,7 +300,7 @@ describe('OI-0293 tests 28, 29, 32 — lot writers and lambing button', () => {
     const openId = before.find(r => r.startDate === '2026-05-01' && r.endDate == null).id;
     expect(() => weanOrDryOffLot(LOT_ID, { date: '2026-05-01', headCount: 2 }, {
       executionKey: JSON.stringify([OP_LOT, 'lot-wean', '00000000-0000-0000-0000-000000000758', 1]),
-    })).toThrow('Weaning date must be after the lambing date (2026-05-01).');
+    })).toThrow('Weaning date must be after the start date (2026-05-01).');
     expect(getById('animalLactationPeriods', openId).endDate).toBeNull();
     expect(getById('animalLactationPeriods', openId).headCount).toBe(5);
     expect(getAll('animalLactationPeriods')).toHaveLength(before.length);
@@ -406,5 +406,25 @@ describe('OI-0293 tests 28, 29, 32 — lot writers and lambing button', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('Home overdue card shows the lot name with the lactation meta', () => {
+    seedLotFarm({ heads: 50 });
+    add('animalClasses', AnimalClassEntity.create({
+      id: 'c-lamb', operationId: OP_LOT, name: 'Lamb', species: 'sheep', role: 'lamb',
+      defaultWeightKg: 30, dmiPct: 3.0, weaningAgeDays: 90,
+    }), AnimalClassEntity.validate, AnimalClassEntity.toSupabaseShape, 'animal_classes');
+    add('animalLactationPeriods', PeriodEntity.create({
+      id: P_OPEN, operationId: OP_LOT, animalId: LOT_ID, headCount: 20,
+      startDate: '2026-01-01', endDate: null, calvedOn: '2026-01-01',
+    }), PeriodEntity.validate, PeriodEntity.toSupabaseShape, 'animal_lactation_periods');
+    const host = document.createElement('div');
+    host.setAttribute('data-testid', 'dashboard-weaning-overdue');
+    document.body.appendChild(host);
+    renderOverdueWeaningCard(host, '2026-04-05');
+    expect(host.querySelector('[data-testid="dashboard-weaning-overdue-card"]')).toBeTruthy();
+    expect(host.textContent).toContain('EWE-LOT');
+    expect(host.textContent).toContain('20 lactating of 50');
+    expect(host.textContent).toContain('oldest calved 2026-01-01');
   });
 });

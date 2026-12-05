@@ -53,6 +53,9 @@ describe('063 held markers', () => {
     expect(sha('supabase/migrations/062_todo_assign_to_all.sql')).toBe(
       '0793306c2e12c538d6a9016035c32deb44556906a1470fef43cd2dacdb7ab1cf',
     );
+    expect(sha('supabase/migrations/063_animal_lactation_periods.sql')).toBe(
+      'df7543a3a121c1c38540171881b4b601d47fc4c466b17f7a9e843735a18a45f7',
+    );
   });
 
   it('063 SQL is written-only, stamps 63, has the 060 gate and a conditional look-only trio', () => {

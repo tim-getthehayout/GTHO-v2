@@ -419,11 +419,14 @@ function mixDay(gw, dt) {
 }
 
 /**
- * OI-0279: members of the window's group live on `dt` (open or closed window;
- * membership dates decide), each with heads, weight (latest record on or
- * before the day, a composite's record is the lot total; else class default ×
- * heads; else null), class, and `lactating` (OI-0293; individuals only, bulk
- * lots stay dry until Part 2). Empty when no member is live that day.
+ * OI-0279 / OI-0293: members of the window's group live on `dt` (open or
+ * closed window; membership dates decide), each with heads, weight (latest
+ * record on or before the day; a composite's record is the lot total; else
+ * class default × heads; else null), class, and `lactating`. Individuals use
+ * `lactationStatusOn` (`ctx.calvingRecords`). Female bulk lots are split into
+ * lactating and dry members from `ctx.animalLactationPeriods` (Part 2); male
+ * lots stay a single member and periods on them are ignored. Empty when no
+ * member is live that day.
  */
 export function groupDayMembers(gw, dt, ctx = {}) {
   const { memberships, animals, animalClasses, animalWeightRecords, calvingRecords } = ctx;

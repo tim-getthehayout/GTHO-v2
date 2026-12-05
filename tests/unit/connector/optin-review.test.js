@@ -168,7 +168,7 @@ describe('T14 the reviewer window and parameters', () => {
     expect(w.pFrom).toBe(localMidnightIso('2026-11-05', TZ));
     expect(w.pTo).toBe(localMidnightIso('2026-12-05', TZ, 1));
     expect(w.pFrom).toBe('2026-11-05T05:00:00.000Z'); // EST, UTC-5
-    expect(w.pTo).toBe('2026-12-06T05:00:00.000Z');   // next local midnight after EST->EST? Dec 6 is still EST
+    expect(w.pTo).toBe('2026-12-06T05:00:00.000Z');   // next local midnight after 5 Dec (6 Dec 00:00 EST), as a UTC instant; 6 Dec is still Eastern Standard Time
     // Design verified: a 9:30 PM ET call on `to` must stay inside the window (UTC midnight would drop it).
     const lateEveningEt = Date.parse('2026-12-05T21:30:00-05:00');
     expect(lateEveningEt).toBeGreaterThanOrEqual(Date.parse(w.pFrom));

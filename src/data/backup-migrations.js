@@ -448,10 +448,18 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 62;
     return b;
   },
+  // 062 → 063 (reserved for #612 Part 2). Stamp only so the backup chain stays
+  // contiguous while 064 is held and 063 has not landed. Part 2 replaces this
+  // hop when animal_lactation_periods has a backup shape. 064 may apply on a
+  // stamp-62 database (rollback restamps 62 when that table is absent).
+  62: (b) => {
+    /* 063 reserved: no backup shape change in C1 */
+    b.schema_version = 63;
+    for (const op of b.tables.operations || []) op.schema_version = 63;
+    return b;
+  },
   // 063 → 064 (#437 PR C1, held): write-tool RPCs, access levels and the member
-  // link. None of the connector tables is in BACKUP_TABLES. Stamp only. The 062
-  // → 063 step is added with 063 (#612 Part 2); 064 stays held until that file
-  // has landed and 064 is applied.
+  // link. None of the connector tables is in BACKUP_TABLES. Stamp only.
   63: (b) => {
     /* 064 connector writes: no backup shape change */
     b.schema_version = 64;

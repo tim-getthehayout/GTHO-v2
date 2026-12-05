@@ -201,12 +201,16 @@ export function renderOverdueWeaningCard(rootContainer, dateStr = getLocalTodayS
     days: info.days,
   }));
 
-  const lotLines = lotRows.map(row => t('dashboard.overdueWeaningLotMeta', {
-    lactating: row.lactatingHeads,
-    total: row.totalHeads,
-    calved: row.calvedDate,
-    days: row.daysSince,
-  }));
+  const lotLines = lotRows.map(row => {
+    const name = animalLabel(row.lot) || row.lot.id;
+    const meta = t('dashboard.overdueWeaningLotMeta', {
+      lactating: row.lactatingHeads,
+      total: row.totalHeads,
+      calved: row.calvedDate,
+      days: row.daysSince,
+    });
+    return `${name} \u00B7 ${meta}`;
+  });
 
   host.appendChild(el('div', { className: 'card ban-amber', 'data-testid': 'dashboard-weaning-overdue-card' }, [
     el('div', { style: { fontSize: '14px', fontWeight: '600', marginBottom: 'var(--space-2)' } }, [

@@ -477,6 +477,7 @@ export function eventDayDemandRows(eventId, date, ctx = {}, { isClose = false } 
   const {
     paddockWindows = [], groupWindows = [], memberships = [], animals = [],
     animalClasses = [], animalWeightRecords = [], calvingRecords = EMPTY_CALVING_RECORDS,
+    animalLactationPeriods = EMPTY_LACTATION_PERIODS,
   } = ctx;
   const event = ctx.event?.id === eventId
     ? ctx.event
@@ -496,6 +497,7 @@ export function eventDayDemandRows(eventId, date, ctx = {}, { isClose = false } 
   for (const row of groupWindowsDailyDemand(date, {
     groupWindows: gws, memberships, animals, animalClasses: classes, animalWeightRecords,
     calvingRecords,
+    animalLactationPeriods,
     events: [decorated], groups: [],
   })) {
     if (row.eventId !== eventId || !(row.head > 0)) continue;
@@ -521,16 +523,17 @@ function eventDayDemandShare(event, date, groupId, ctx, { isClose = false } = {}
 
 /** Stable empty default so omitted ctx.calvingRecords does not bust pass-memo identity. */
 const EMPTY_CALVING_RECORDS = Object.freeze([]);
+const EMPTY_LACTATION_PERIODS = Object.freeze([]);
 
 function baseAllocKey(event, ctx) {
   const {
     today = getLocalTodayStr(), paddockWindows = [], groupWindows = [], memberships = [], animals = [],
-    animalClasses = [], animalWeightRecords = [], calvingRecords = EMPTY_CALVING_RECORDS, locationsById = null, locations = [],
+    animalClasses = [], animalWeightRecords = [], calvingRecords = EMPTY_CALVING_RECORDS, animalLactationPeriods = EMPTY_LACTATION_PERIODS, locationsById = null, locations = [],
     feedEntries = [], feedChecks = [], feedCheckItems = [], batches = [], feedTypes = [],
   } = ctx;
   return [
     ref(event), today, ref(paddockWindows), ref(groupWindows), ref(memberships), ref(animals),
-    ref(animalClasses), ref(animalWeightRecords), ref(calvingRecords), ref(locationsById || locations), ref(feedEntries),
+    ref(animalClasses), ref(animalWeightRecords), ref(calvingRecords), ref(animalLactationPeriods), ref(locationsById || locations), ref(feedEntries),
     ref(feedChecks), ref(feedCheckItems), ref(batches), ref(feedTypes),
     NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
   ].join('|');
@@ -755,6 +758,7 @@ export function computeLocationMetrics(location, ctx) {
     animalClasses = [],
     animalWeightRecords = [],
     calvingRecords = EMPTY_CALVING_RECORDS,
+    animalLactationPeriods = EMPTY_LACTATION_PERIODS,
     locations = [],
     observations = [],
     feedEntries = [],
@@ -890,6 +894,7 @@ export function computeLocationMetrics(location, ctx) {
     animalClasses: classMap,
     animalWeightRecords,
     calvingRecords,
+    animalLactationPeriods,
     events: eventsForDemand,
     groups: [],
   };
@@ -1040,7 +1045,7 @@ export function computeLocationMetrics(location, ctx) {
     if (!event) continue;
     const alloc = eventAllocationForMetrics(event, {
       today, paddockWindows, groupWindows, memberships, animals, animalClasses: classMap,
-      animalWeightRecords, calvingRecords, locationsById, feedEntries, feedChecks, feedCheckItems, batches, feedTypes,
+      animalWeightRecords, calvingRecords, animalLactationPeriods, locationsById, feedEntries, feedChecks, feedCheckItems, batches, feedTypes,
       events, linkEvents: linkEvents ?? events,
     });
     if (!alloc.dates.length) continue;

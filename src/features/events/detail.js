@@ -261,6 +261,7 @@ function renderSummary(ctx) {
   const animalClasses = getAll('animalClasses');
   const animalWeightRecords = getAll('animalWeightRecords');
   const calvingRecords = getAll('animalCalvingRecords');
+  const animalLactationPeriods = getAll('animalLactationPeriods');
   const now = event.dateOut || todayStr;
   const gws = getAll('eventGroupWindows').filter(gw => gw.eventId === ctx.eventId && !gw.dateLeft);
   const liveByGwId = new Map();
@@ -290,7 +291,7 @@ function renderSummary(ctx) {
     for (const gw of gws) {
       const live = liveByGwId.get(gw.id) || { head: 0, avg: 0 };
       // OI-0279: per-class DMI % from the group's member mix.
-      const d = groupDayDmi(gw, now, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords, head: live.head, avgWeightKg: live.avg });
+      const d = groupDayDmi(gw, now, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods, head: live.head, avgWeightKg: live.avg });
       dmiResults.push({ ...d, groupWindow: gw });
       dailyDmi += d.kg;
     }
@@ -1071,6 +1072,7 @@ function renderDmiNpk(ctx) {
   const animalClasses = getAll('animalClasses');
   const animalWeightRecords = getAll('animalWeightRecords');
   const calvingRecords = getAll('animalCalvingRecords');
+  const animalLactationPeriods = getAll('animalLactationPeriods');
   const gws = getAll('eventGroupWindows').filter(gw => gw.eventId === ctx.eventId && !gw.dateLeft);
   const liveByGwId = new Map();
   for (const gw of gws) {
@@ -1096,7 +1098,7 @@ function renderDmiNpk(ctx) {
     for (const gw of gws) {
       const live = liveByGwId.get(gw.id) || { head: 0, avg: 0 };
       // OI-0279: per-class DMI % from the group's member mix.
-      const d = groupDayDmi(gw, now, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords, head: live.head, avgWeightKg: live.avg });
+      const d = groupDayDmi(gw, now, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods, head: live.head, avgWeightKg: live.avg });
       dmiResults.push({ ...d, groupWindow: gw });
       dailyDmi += d.kg;
     }

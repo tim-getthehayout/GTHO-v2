@@ -1,6 +1,7 @@
 /**
  * @file Lactation status (OI-0293 / #612 Part 1).
- * Derived on read from calving and weaning records. Nothing is stored.
+ * Individuals: derived on read from calving and weaning records (Part 1).
+ * Bulk lots: dated animal_lactation_periods (Part 2, #612).
  */
 import { registerCalc } from '../utils/calc-registry.js';
 import { addDays } from '../utils/date-utils.js';
@@ -247,6 +248,103 @@ export function overdueWeaningDams(dateStr, ctx = {}) {
       weaningAgeDays: age,
       species: species || null,
       offspring,
+    });
+  }
+  return rows;
+}
+
+/**
+ * Lot head count used to cap lactating heads. Same rule as animalHeadCount
+ * for a bulk animal; 0 when the row is not a bulk lot.
+ */
+export function lotHeadCount(animal) {
+  if (!animal || animal.isBulk !== true) return 0;
+  const n = Number(animal.bulkHeadCount);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.floor(n);
+}
+
+/** A period covers day d when start_date ≤ d < end_date (or end_date is null). */
+export function periodCoversDay(period, dateStr) {
+  const start = calendarDateOf(period?.startDate);
+  if (!start || !dateStr || start > dateStr) return false;
+  const end = calendarDateOf(period?.endDate);
+  if (end && dateStr >= end) return false;
+  return true;
+}
+
+/**
+ * Lactating heads of a bulk lot on day d: the sum of covering period
+ * head_count, capped at today's lot head count. Male lots and non-bulk
+ * animals are 0 (periods on a male lot are ignored).
+ */
+export function lactatingHeadsOnLot(animal, dateStr, periods = []) {
+  if (!animal || animal.isBulk !== true || animal.sex !== 'female' || !dateStr) return 0;
+  const cap = lotHeadCount(animal);
+  if (cap <= 0) return 0;
+  let sum = 0;
+  for (const p of periods || []) {
+    if (p.animalId !== animal.id) continue;
+    if (!periodCoversDay(p, dateStr)) continue;
+    const n = Number(p.headCount);
+    if (Number.isInteger(n) && n > 0) sum += n;
+  }
+  return Math.min(sum, cap);
+}
+
+/**
+ * Two-member (or one-member) split of a lot for groupDayMembers.
+ * Total heads and weight are unchanged. Zero-head members are skipped.
+ */
+export function splitLotDayMembers({ animal, heads, weightKg, cls, dateStr, periods }) {
+  const L = lactatingHeadsOnLot(animal, dateStr, periods);
+  const H = heads;
+  const members = [];
+  const weightFor = (h) => {
+    if (weightKg == null || !(H > 0)) return weightKg;
+    return weightKg * (h / H);
+  };
+  if (L > 0) members.push({ animalId: animal.id, heads: L, weightKg: weightFor(L), cls, lactating: true });
+  if (H - L > 0) members.push({ animalId: animal.id, heads: H - L, weightKg: weightFor(H - L), cls, lactating: false });
+  return members;
+}
+
+/**
+ * Female bulk lots with an open period whose calved_on + weaning age ≤ today.
+ * Dairy lots are skipped (same threshold rule as individuals).
+ */
+export function overdueWeaningLots(dateStr, ctx = {}) {
+  const { animals, animalLactationPeriods } = ctx;
+  if (!animals || !dateStr) return [];
+  const rows = [];
+  for (const lot of animals) {
+    if (lot.isBulk !== true || lot.sex !== 'female') continue;
+    const species = classOf(lot, ctx.animalClasses)?.species;
+    if (species === 'dairy_cattle') continue;
+    const open = (animalLactationPeriods || []).filter(p => p.animalId === lot.id && periodCoversDay(p, dateStr));
+    if (!open.length) continue;
+    const oldest = [...open].sort((a, b) => {
+      const ca = calendarDateOf(a.calvedOn) || '';
+      const cb = calendarDateOf(b.calvedOn) || '';
+      if (ca !== cb) return ca < cb ? -1 : 1;
+      const sa = calendarDateOf(a.startDate) || '';
+      const sb = calendarDateOf(b.startDate) || '';
+      return sa < sb ? -1 : sa > sb ? 1 : 0;
+    })[0];
+    const calvedOn = calendarDateOf(oldest.calvedOn);
+    const age = offspringWeaningAgeDays({ calfId: null }, lot, ctx);
+    if (age == null || !calvedOn || dateStr < addDays(calvedOn, age)) continue;
+    rows.push({
+      kind: 'lot',
+      dam: lot,
+      lot,
+      record: oldest,
+      calvedDate: calvedOn,
+      daysSince: calendarDaysSince(calvedOn, dateStr),
+      weaningAgeDays: age,
+      species: species || null,
+      lactatingHeads: lactatingHeadsOnLot(lot, dateStr, animalLactationPeriods),
+      offspring: [],
     });
   }
   return rows;

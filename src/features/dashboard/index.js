@@ -375,6 +375,7 @@ function groupDmiCtx() {
     animalClasses: getAll('animalClasses'),
     animalWeightRecords: getAll('animalWeightRecords'),
     calvingRecords: getAll('animalCalvingRecords'),
+    animalLactationPeriods: getAll('animalLactationPeriods'),
   };
 }
 
@@ -1325,6 +1326,7 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
         animals: chartCtx.animals,
         animalWeightRecords: chartCtx.animalWeightRecords,
         calvingRecords: chartCtx.calvingRecords,
+        animalLactationPeriods: chartCtx.animalLactationPeriods,
         feedEntries: chartCtx.feedEntries,
         feedChecks: chartCtx.feedChecks,
         feedCheckItems: chartCtx.feedCheckItems,

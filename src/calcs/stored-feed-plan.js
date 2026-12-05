@@ -99,6 +99,7 @@ export function farmStoredDmiByDate({
   farmId, from, to, today,
   events = [], groupWindows = [], memberships, animals, animalClasses, animalWeightRecords,
   calvingRecords,
+  animalLactationPeriods,
   paddockWindows = [], locations = [], groups = [],
   feedEntries = [], feedChecks = [], feedCheckItems = [], batches = {}, feedTypes = {},
 } = {}) {
@@ -115,6 +116,7 @@ export function farmStoredDmiByDate({
   const demandOpts = {
     groupWindows, memberships, animals, animalClasses, animalWeightRecords,
     calvingRecords,
+    animalLactationPeriods,
     events: farmEvents, groups,
   };
   const demandByDate = new Map(dates.map(d => [d, needOnDate(d, { today, demandOpts })]));

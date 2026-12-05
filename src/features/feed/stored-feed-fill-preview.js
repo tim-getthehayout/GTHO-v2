@@ -54,6 +54,7 @@ export function demandOptsFromCtx(ctx) {
     groupWindows: ctx.groupWindows, memberships: ctx.memberships, animals: ctx.animals,
     animalClasses: ctx.animalClasses, animalWeightRecords: ctx.animalWeightRecords,
     calvingRecords: ctx.calvingRecords,
+    animalLactationPeriods: ctx.animalLactationPeriods,
     events: eventsWithStart(ctx), groups: ctx.groups,
   };
 }

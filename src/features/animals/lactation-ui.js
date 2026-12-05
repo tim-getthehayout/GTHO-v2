@@ -18,6 +18,7 @@ import {
 function lactationCtx() {
   return {
     calvingRecords: getAll('animalCalvingRecords'),
+    animalLactationPeriods: getAll('animalLactationPeriods'),
     animals: getAll('animals'),
     animalClasses: getAll('animalClasses'),
   };

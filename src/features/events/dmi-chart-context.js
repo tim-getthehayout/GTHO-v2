@@ -35,6 +35,7 @@ export function buildDmi8ChartContext(eventId) {
   const animals = getAll('animals');
   const animalWeightRecords = getAll('animalWeightRecords');
   const calvingRecords = getAll('animalCalvingRecords');
+  const animalLactationPeriods = getAll('animalLactationPeriods');
   const feedEntries = getAll('eventFeedEntries').filter(fe => fe.eventId === eventId);
   const feedChecks = getAll('eventFeedChecks').filter(fc => fc.eventId === eventId);
   const feedCheckItems = getAll('eventFeedCheckItems').filter(fci =>
@@ -111,7 +112,7 @@ export function buildDmi8ChartContext(eventId) {
   return {
     event: { ...event, dateIn: eventStart }, // OI-0117 derived decoration
     eventStart,
-    groupWindows, memberships, animals, animalWeightRecords, calvingRecords,
+    groupWindows, memberships, animals, animalWeightRecords, calvingRecords, animalLactationPeriods,
     feedEntries, feedChecks, feedCheckItems, batches,
     feedTypes: getAll('feedTypes'),
     paddockWindows, observations,
@@ -170,6 +171,7 @@ export function computeDmi8Days(event, dmi8, opts = {}) {
       animals: ctx.animals,
       animalWeightRecords: ctx.animalWeightRecords,
       calvingRecords: ctx.calvingRecords,
+      animalLactationPeriods: ctx.animalLactationPeriods,
       feedEntries: ctx.feedEntries,
       feedChecks: ctx.feedChecks,
       feedCheckItems: ctx.feedCheckItems,
@@ -191,6 +193,7 @@ export function computeDmi8Days(event, dmi8, opts = {}) {
       groupWindows: ctx.groupWindows, memberships: ctx.memberships, animals: ctx.animals,
       animalClasses: ctx.animalClasses, animalWeightRecords: ctx.animalWeightRecords,
       calvingRecords: ctx.calvingRecords,
+      animalLactationPeriods: ctx.animalLactationPeriods,
     }));
     days.push({ date: dateStr, label, result, fromPriorEvent, basisNote });
   }

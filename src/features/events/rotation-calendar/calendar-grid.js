@@ -363,6 +363,7 @@ function renderCalendarGridNow(container, { onViewChange } = {}) {
   const allClasses = getAll('animalClasses');
   const allWeights = getAll('animalWeightRecords');
   const allCalvings = getAll('animalCalvingRecords');
+  const allLactationPeriods = getAll('animalLactationPeriods');
   const allObservations = getAll('paddockObservations');
   const allFeedEntries = getAll('eventFeedEntries');
   const allFeedChecks = getAll('eventFeedChecks');
@@ -438,6 +439,7 @@ function renderCalendarGridNow(container, { onViewChange } = {}) {
     animalClasses: allClasses,
     animalWeightRecords: allWeights,
     calvingRecords: allCalvings,
+    animalLactationPeriods: allLactationPeriods,
     locations: allLocations,
     observations: allObservations,
     feedEntries: allFeedEntries,

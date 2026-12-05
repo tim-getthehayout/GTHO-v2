@@ -708,7 +708,8 @@ export function renderAnimalsScreen(container) {
     const allMembershipsHistory = getAll('animalGroupMemberships');
     const eventGroupWindows = getAll('eventGroupWindows');
     const calvingRecords = getAll('animalCalvingRecords');
-    const lactCtx = { calvingRecords, animals: getAll('animals'), animalClasses: classes };
+    const animalLactationPeriods = getAll('animalLactationPeriods');
+    const lactCtx = { calvingRecords, animalLactationPeriods, animals: getAll('animals'), animalClasses: classes };
     const breedingRecords = getAll('animalBreedingRecords');
     const farmSettings = getAll('farmSettings')[0] || null;
     const exposureIntervals = deriveBullExposureIntervals({

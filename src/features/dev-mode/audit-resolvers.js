@@ -67,6 +67,7 @@ function computeNpk1PerWindow(ctx) {
   const animalClasses = getAll('animalClasses');
   const animalWeightRecords = getAll('animalWeightRecords');
   const calvingRecords = getAll('animalCalvingRecords');
+  const animalLactationPeriods = getAll('animalLactationPeriods');
   const today = getLocalTodayStr();
   const eventStart = getEventStartDate(ctx.eventId) || today;
   const event = getById('events', ctx.eventId);
@@ -84,7 +85,7 @@ function computeNpk1PerWindow(ctx) {
       throughDate: today,
     }), 0);
     // OI-0279: class rates from the group's member mix today (NRC defaults per unclassed member).
-    const exc = groupDayExcretionRates(gw, today, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords }, NRC_DEFAULT_EXCRETION);
+    const exc = groupDayExcretionRates(gw, today, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods }, NRC_DEFAULT_EXCRETION);
     const nRate = exc.n;
     const pRate = exc.p;
     const kRate = exc.k;
@@ -133,6 +134,7 @@ function resolveDMI2(ctx) {
   const animalClasses = getAll('animalClasses');
   const animalWeightRecords = getAll('animalWeightRecords');
   const calvingRecords = getAll('animalCalvingRecords');
+  const animalLactationPeriods = getAll('animalLactationPeriods');
   const today = getLocalTodayStr();
 
   const instances = [];
@@ -152,9 +154,9 @@ function resolveDMI2(ctx) {
       ? `eventGroupWindows.${gw.id}.avgWeightKg (live)`
       : `eventGroupWindows.${gw.id}.avgWeightKg (stored fallback)`;
     // OI-0279: effective per-class DMI % from the group's member mix today.
-    const mix = groupDayDmi(gw, today, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords, head: liveHead, avgWeightKg: liveAvg });
+    const mix = groupDayDmi(gw, today, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods, head: liveHead, avgWeightKg: liveAvg });
     const dmiPct = mix.dmiPct;
-    const lactatingHeads = groupDayMembers(gw, today, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords })
+    const lactatingHeads = groupDayMembers(gw, today, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods })
       .filter(m => m.lactating);
     const isLactating = lactatingHeads.length > 0;
     const lactatingPcts = [...new Set(lactatingHeads
@@ -355,6 +357,7 @@ function resolveDMI8(ctx) {
         animals: dmi8Ctx.animals,
         animalWeightRecords: dmi8Ctx.animalWeightRecords,
         calvingRecords: dmi8Ctx.calvingRecords,
+        animalLactationPeriods: dmi8Ctx.animalLactationPeriods,
         feedEntries: dmi8Ctx.feedEntries,
         feedChecks: dmi8Ctx.feedChecks,
         feedCheckItems: dmi8Ctx.feedCheckItems,

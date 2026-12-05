@@ -1,19 +1,28 @@
 /* global btoa, atob */
 /**
- * @file #437 PR B P2a (#554) — the five read tools and the per-call capture.
- * Brief: BOT_CONNECTOR_PR_B_2026-12-04.md §4; 060 §7.1 (begin/finish) and §10 (contract).
+ * @file #437 PR B P2a + PR C1 P3a — read tools, write previews, and commit.
+ * Brief: BOT_CONNECTOR_PR_B_2026-12-04.md §4; BOT_CONNECTOR_PR_C_2026-12-04.md §4;
+ * 060 §7.1 (begin/finish) and §10 (contract).
  *
  * Every tool call: connector_begin_call → (refused? return it) → run as the bot under RLS with the
- * gate key → connector_finish_call. Every response is the §10 envelope. No write tool exists here:
- * insert / update / archive / commit / report_gap / file_feedback / named reads are PR C.
+ * gate key → connector_finish_call. Every response is the §10 envelope.
+ * report_gap / file_feedback land in a later C1 commit; named reads are PR C2.
  */
 import { LIMITS, CONNECTOR_VERSION, TOOL_VERSION } from './config.js';
 import { redactIntent } from './redact.js';
 import { offeredTables, isOffered, readableColumns, tableInfo, describeTable } from './catalog.js';
 import { RestError } from './rest.js';
 import { RELEASED_SCHEMA_VERSION } from '../../../data/schema-release.js';
+import { ToolError, UnknownToolError } from './tools-errors.js';
+import { previewInsert, previewUpdate, previewArchive, commitPreview } from './writes.js';
 
-export const TOOL_NAMES = Object.freeze(['context', 'list_tables', 'describe', 'list', 'get']);
+export { ToolError, UnknownToolError };
+
+export const TOOL_NAMES = Object.freeze([
+  'context', 'list_tables', 'describe', 'list', 'get',
+  'insert', 'update', 'archive', 'commit',
+]);
+const WRITE_TOOLS = Object.freeze(['insert', 'update', 'archive', 'commit']);
 export const FILTER_OPS = Object.freeze(['eq', 'in', 'gte', 'lte', 'is_null']);
 export const DEFAULT_PAGE_ROWS = 100;
 const MAX_FILTERS = 20;
@@ -40,7 +49,7 @@ export const TOOL_DEFS = Object.freeze([
   },
   {
     name: 'list_tables', title: 'List tables',
-    description: 'The farm tables you may read, with whether later write tools will accept them and whether rows are archived rather than deleted.',
+    description: 'The farm tables you may read, and write when this farm allows, with whether rows are archived rather than deleted.',
     inputSchema: schema({}, []), annotations: readOnly,
   },
   {
@@ -82,11 +91,55 @@ export const TOOL_DEFS = Object.freeze([
     inputSchema: schema({ table: tableProp, id: { type: 'string', description: 'The row id (a UUID).' } }, ['table', 'id']),
     annotations: readOnly,
   },
+  {
+    name: 'insert', title: 'Insert rows',
+    description: 'Preview inserting 1–200 rows into one table. Nothing is saved until you call commit with the returned token.',
+    inputSchema: schema({
+      table: tableProp,
+      rows: { type: 'array', minItems: 1, maxItems: 200, items: { type: 'object' }, description: 'New rows as column-name objects. Do not set id, operation_id, created_at or updated_at.' },
+    }, ['table', 'rows']),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'update', title: 'Update rows',
+    description: 'Preview changes to 1–200 existing rows of one table. Nothing is saved until you call commit with the returned token.',
+    inputSchema: schema({
+      table: tableProp,
+      rows: {
+        type: 'array', minItems: 1, maxItems: 200,
+        items: {
+          type: 'object', additionalProperties: false, required: ['id', 'changes'],
+          properties: { id: { type: 'string', description: 'The row id (a UUID).' }, changes: { type: 'object', description: 'Columns to change.' } },
+        },
+      },
+    }, ['table', 'rows']),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'archive', title: 'Archive rows',
+    description: 'Preview archiving 1–200 rows of one archivable table. Nothing is saved until you call commit with the returned token.',
+    inputSchema: schema({
+      table: tableProp,
+      rows: {
+        type: 'array', minItems: 1, maxItems: 200,
+        items: {
+          type: 'object', additionalProperties: false, required: ['id'],
+          properties: { id: { type: 'string', description: 'The row id (a UUID).' } },
+        },
+      },
+    }, ['table', 'rows']),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'commit', title: 'Commit a preview',
+    description: 'Save the preview that issued this token. The stored payload is applied as-is; pass a unique idempotency_key so a retry does not write twice.',
+    inputSchema: schema({
+      token: { type: 'string', description: 'The token returned by insert, update or archive.' },
+      idempotency_key: { type: 'string', minLength: 8, maxLength: 128, description: '8–128 characters; reuse the same key to replay a successful commit.' },
+    }, ['token', 'idempotency_key']),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
 ]);
-
-export class ToolError extends Error {
-  constructor(code, message) { super(message || code); this.code = code; }
-}
 
 /** 060 §7.0: connector_caller() messages → §10 error codes. */
 const CALLER_CODES = Object.freeze({
@@ -290,10 +343,11 @@ const TOOLS = {
     if (!rows.length) throw new ToolError('not_found', 'No such row on this farm.');
     return { result: { row: rows[0] }, rows: 1, table };
   },
+  insert: (args, ctx) => previewInsert(args, ctx),
+  update: (args, ctx) => previewUpdate(args, ctx),
+  archive: (args, ctx) => previewArchive(args, ctx),
+  commit: (args, ctx) => commitPreview(args, ctx),
 };
-
-/** Thrown for a tool name that is not registered (MCP: JSON-RPC -32602). */
-export class UnknownToolError extends Error {}
 
 /**
  * Runs one tools/call. Returns {envelope, isError} or {authFailure: true}.
@@ -344,13 +398,20 @@ export async function runToolCall({ name, args, db, now = () => Date.now() }) {
     };
   } catch (err) {
     if (isAuthFailure(err)) return { authFailure: true };
+    const writing = WRITE_TOOLS.includes(name);
     let code;
     let message;
-    if (err instanceof ToolError) { code = err.code; message = err.message; }
+    let extra = {};
+    if (err instanceof ToolError) { code = err.code; message = err.message; extra = err.extra || {}; }
     else if ((code = callerErrorCode(err))) message = CALLER_MESSAGES[code];
-    else if (err instanceof RestError && err.status >= 400 && err.status < 500) { code = 'validation'; message = 'The database refused that read.'; }
-    else { code = 'internal'; message = 'The read failed. Try again.'; }
-    outcome = { status: 'error', payload: errorPayload(code, message), rows: 0, code, message, summary: { tool: name } };
+    else if (err instanceof RestError && err.status >= 400 && err.status < 500) {
+      code = 'validation';
+      message = writing ? 'The database refused that write.' : 'The database refused that read.';
+    } else {
+      code = 'internal';
+      message = writing ? 'The call failed. Try again.' : 'The read failed. Try again.';
+    }
+    outcome = { status: 'error', payload: errorPayload(code, message, extra), rows: 0, code, message, summary: { tool: name } };
   }
 
   // A call that cannot be closed is not returned (Cp=A: every answered call is captured).

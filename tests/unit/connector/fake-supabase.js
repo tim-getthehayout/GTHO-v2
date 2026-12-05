@@ -11,6 +11,32 @@ export const SUPABASE_URL = 'https://local-stack.test';
 export const ANON = 'anon-test-key';
 export const GATE = 'gate-test-key';
 export const SERVICE = 'service-test-key';
+export const TOKEN_A = '00000000-0000-4000-8000-00000000a601';
+export const BOT_USER_A = '00000000-0000-4000-8000-00000000a501';
+export const LOC_A = '00000000-0000-4000-8000-00000000a701';
+export const FARM_B = '00000000-0000-4000-8000-00000000b101';
+
+export function botJwt(sub = BOT_USER_A) {
+  const enc = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+  return `${enc({ alg: 'none', typ: 'JWT' })}.${enc({ sub, role: 'authenticated' })}.sig`;
+}
+
+export function canSaveConnection(overrides = {}) {
+  return { id: CONN_A, kind: 'farm_assistant', label: 'Farm Assistant', client: 'grok_bot', created_at: '2026-12-04T12:00:00Z', access_level: 'can_save', ...overrides };
+}
+
+export function writeBegin(overrides = {}) {
+  const base = beginReply({
+    schema_version: 64,
+    connection: canSaveConnection(),
+  });
+  return {
+    ...base,
+    ...overrides,
+    connection: overrides.connection ?? base.connection,
+    farm: overrides.farm ?? base.farm,
+  };
+}
 
 export function beginReply(overrides = {}) {
   return {
@@ -56,6 +82,27 @@ export function createFakeSupabase(opts = {}) {
     }
     if (url.pathname === '/rest/v1/rpc/connector_finish_call') {
       const out = opts.finish?.(body);
+      return out instanceof Response ? out : res(204);
+    }
+    if (url.pathname === '/rest/v1/rpc/connector_issue_confirm_token') {
+      const out = opts.issue ? opts.issue(body) : { token: 'tok-preview-1', token_hint: 'tok-…ew-1', expires_at: '2026-12-04T12:10:00Z', token_id: TOKEN_A };
+      return out instanceof Response ? out : res(200, out);
+    }
+    if (url.pathname === '/rest/v1/rpc/connector_consume_confirm_token') {
+      const out = opts.consume ? opts.consume(body) : { status: 'not_found' };
+      return out instanceof Response ? out : res(200, out);
+    }
+    if (url.pathname === '/rest/v1/rpc/connector_restore_in_progress') {
+      if (opts.restoreMissing) return res(404, { message: 'Could not find the function' });
+      const out = opts.restore ? opts.restore(body) : false;
+      return out instanceof Response ? out : res(200, out);
+    }
+    if (url.pathname === '/rest/v1/rpc/connector_apply_rows') {
+      const out = opts.apply ? opts.apply(body) : { ids: (body?.p_rows ?? []).map((r) => r.id), row_count: (body?.p_rows ?? []).length };
+      return out instanceof Response ? out : res(200, out);
+    }
+    if (url.pathname === '/rest/v1/rpc/connector_finish_commit') {
+      const out = opts.finishCommit?.(body);
       return out instanceof Response ? out : res(204);
     }
     const m = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname);

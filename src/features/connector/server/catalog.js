@@ -10,7 +10,7 @@
 import { TABLE_COLUMNS } from '../table-catalog.js';
 import { ENTITY_FIELDS } from '../entity-fields.js';
 import {
-  READ_ONLY_TABLES, ARCHIVE_COLUMNS, HIDDEN_COLUMNS, SERVER_SET_COLUMNS, OWNER_ONLY_COLUMNS,
+  READ_ONLY_TABLES, PULL_ONLY_TABLES, ARCHIVE_COLUMNS, HIDDEN_COLUMNS, SERVER_SET_COLUMNS, OWNER_ONLY_COLUMNS,
 } from '../table-rules.js';
 import { STAGED_COLUMNS, STAGED_TABLES } from '../../../data/schema-release.js';
 import { unitLabel } from '../../../utils/units-core.js';
@@ -34,7 +34,7 @@ function unitOf(column) {
 function meaningOf(column, type) {
   if (column === 'id') return 'Row id (set by the server).';
   if (column === 'operation_id') return 'The farm operation (set by the server).';
-  if (column === 'farm_id') return 'The farm (set by the server).';
+  if (column === 'farm_id') return 'The farm. With one farm the server fills this; with more than one, pass the id from context.';
   if (column === 'created_at') return 'When the row was created.';
   if (column === 'updated_at') return 'When the row was last changed (used to detect conflicts).';
   if (column === 'archived') return 'Archived rows are hidden in the app but kept.';
@@ -76,15 +76,21 @@ export function readableColumns(table, stamp) {
 const hasColumn = (table, column) => TABLE_COLUMNS[table].some(([c]) => c === column);
 
 /**
- * `writable` marks what PR C's write tools will accept, so `list_tables` stays stable into PR C.
- * PR B registers no write tool. `operations` is never writable (Q-T1 A); pull-only tables
- * (no client create/push) are not writable.
+ * `writable` is true for every offered table except `operations` (Q-T1 A) and the two
+ * pull-only historical tables. This replaces PR B's `pushed === true` rule so Tim's
+ * "every table" lock (Q1 B, Q2 A) holds. farm_id is not a describe-time read_only column:
+ * the server fills it when the operation has one farm, and the model must pass it when
+ * there are several (§4.5).
  */
+export function isWritableTable(table) {
+  return !READ_ONLY_TABLES.includes(table) && !PULL_ONLY_TABLES.includes(table);
+}
+
 export function tableInfo(table) {
   return {
     table,
-    writable: !READ_ONLY_TABLES.includes(table) && ENTITY_FIELDS[table]?.pushed === true,
-    archivable: !READ_ONLY_TABLES.includes(table) && ARCHIVE_COLUMNS.some((c) => hasColumn(table, c)),
+    writable: isWritableTable(table),
+    archivable: isWritableTable(table) && ARCHIVE_COLUMNS.some((c) => hasColumn(table, c)),
     has_entity_module: Boolean(ENTITY_FIELDS[table]),
   };
 }
@@ -104,8 +110,9 @@ export function describeTable(table, stamp) {
       required: field ? field.required : !nullable && !hasDefault,
       unit: unitOf(column),
       meaning: meaningOf(column, type),
-      // Never supplied by the assistant: server-set ids/stamps, owner-only switches, read-only tables.
-      read_only: !info.writable || SERVER_SET_COLUMNS.includes(column) || ownerOnly.includes(column),
+      // Never supplied by the assistant: id/operation_id/timestamps, owner-only switches, read-only tables.
+      // farm_id is excluded: §4.5 lets the model pass it when the operation has more than one farm.
+      read_only: !info.writable || (SERVER_SET_COLUMNS.includes(column) && column !== 'farm_id') || ownerOnly.includes(column),
     };
   });
   return { ...info, read_only: !info.writable, columns };

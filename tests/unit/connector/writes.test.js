@@ -1,0 +1,346 @@
+/**
+ * @file #437 PR C1 P3a (#557) — insert / update / archive / commit tool tests.
+ * Brief: session_briefs/BOT_CONNECTOR_PR_C_2026-12-04.md §4 and §8 T1–T3, T5–T9.
+ *
+ * Success paths mock the compiled ceiling to 64 so a farm at stamp 64 is not
+ * schema_ahead (the held 064 release has not raised RELEASED yet).
+ */
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('../../../src/data/schema-release.js', async (orig) => {
+  const actual = await orig();
+  return { ...actual, RELEASED_SCHEMA_VERSION: 64 };
+});
+
+import { runToolCall } from '../../../src/features/connector/server/tools.js';
+import { createBotDb } from '../../../src/features/connector/server/rest.js';
+import { describeTable } from '../../../src/features/connector/server/catalog.js';
+import { canonicalJson, sha256Hex } from '../../../src/features/connector/server/writes.js';
+import {
+  createFakeSupabase, writeBegin, botJwt, callerError,
+  OP_A, FARM_A, FARM_B, LOC_A, TOKEN_A, BOT_USER_A, SUPABASE_URL, ANON, GATE,
+} from './fake-supabase.js';
+
+const INTENT = 'test write';
+
+function dbFor(fake, token = botJwt()) {
+  return createBotDb({ fetch: fake.fetch, supabaseUrl: SUPABASE_URL, anonKey: ANON, gateKey: GATE, token });
+}
+
+async function tool(fake, name, args, token = botJwt()) {
+  return runToolCall({ name, args: { intent: INTENT, ...args }, db: dbFor(fake, token), now: () => 1_000 });
+}
+
+const rpcNames = (fake) => fake.requests
+  .filter((r) => r.path.startsWith('/rest/v1/rpc/'))
+  .map((r) => r.path.split('/').pop());
+
+const errorOf = (out) => out.envelope.error;
+
+describe('describe farm_id (§4.5)', () => {
+  it('is not read_only on a writable farm-scoped table, and is read_only on operations', () => {
+    const loc = describeTable('locations', 64).columns.find((c) => c.column === 'farm_id');
+    expect(loc.read_only).toBe(false);
+    const op = describeTable('operations', 64).columns.find((c) => c.column === 'farm_id');
+    // operations has no farm_id column
+    expect(op).toBeUndefined();
+  });
+});
+
+describe('T5 writes_not_enabled / T2 look_only / T6 schema_ahead (before a token)', () => {
+  it('T5: stamp below 64 is writes_not_enabled and never calls a write RPC', async () => {
+    const fake = createFakeSupabase({ begin: () => writeBegin({ schema_version: 62 }) });
+    const out = await tool(fake, 'insert', { table: 'locations', rows: [{ name: 'North paddock' }] });
+    expect(out.isError).toBe(true);
+    expect(errorOf(out)).toMatchObject({ code: 'writes_not_enabled' });
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+  });
+
+  it('T2: look_only is refused before issue or consume', async () => {
+    const look = writeBegin({ connection: { ...writeBegin().connection, access_level: 'look_only' } });
+    const previewFake = createFakeSupabase({ begin: () => look });
+    const preview = await tool(previewFake, 'insert', { table: 'locations', rows: [{ name: 'North paddock' }] });
+    expect(errorOf(preview).code).toBe('look_only');
+    expect(rpcNames(previewFake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+
+    const commitFake = createFakeSupabase({ begin: () => look });
+    const committed = await tool(commitFake, 'commit', { token: 'tok-preview-1', idempotency_key: 'idem-key-01' });
+    expect(errorOf(committed).code).toBe('look_only');
+    expect(rpcNames(commitFake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+  });
+
+  it('T6: farm stamp above the compiled ceiling is schema_ahead', async () => {
+    const fake = createFakeSupabase({ begin: () => writeBegin({ schema_version: 65 }) });
+    const out = await tool(fake, 'insert', { table: 'locations', rows: [{ name: 'North paddock' }] });
+    expect(errorOf(out).code).toBe('schema_ahead');
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+  });
+});
+
+describe('T7 not_writable / not_archivable and T3 farm choice', () => {
+  it('refuses operations and the two historical pull-only tables', async () => {
+    for (const table of ['operations', 'historical_feedings', 'historical_animal_basis']) {
+      const fake = createFakeSupabase({ begin: () => writeBegin() });
+      const out = await tool(fake, 'insert', { table, rows: [{ name: 'x' }] });
+      expect(errorOf(out).code).toBe('not_writable');
+      expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+    }
+  });
+
+  it('refuses server-set and owner-only columns the model names', async () => {
+    const created = await tool(createFakeSupabase({ begin: () => writeBegin() }), 'insert', {
+      table: 'locations', rows: [{ name: 'North', created_at: '2026-01-01T00:00:00Z' }],
+    });
+    expect(errorOf(created).code).toBe('not_writable');
+
+    const owner = await tool(createFakeSupabase({ begin: () => writeBegin({ schema_version: 64 }) }), 'insert', {
+      table: 'farm_settings', rows: [{ connector_share_member_names: true }],
+    });
+    expect(errorOf(owner).code).toBe('not_writable');
+  });
+
+  it('refuses archive on a table with no archive column', async () => {
+    const fake = createFakeSupabase({ begin: () => writeBegin() });
+    const out = await tool(fake, 'archive', { table: 'animals', rows: [{ id: LOC_A }] });
+    expect(errorOf(out).code).toBe('not_archivable');
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+  });
+
+  it('T3: one farm defaults farm_id; several farms require a valid farm_id', async () => {
+    let issued;
+    const single = createFakeSupabase({
+      begin: () => writeBegin(),
+      issue: (body) => { issued = body; return { token: 'tok-1', token_hint: 'tok-…', expires_at: '2026-12-04T12:10:00Z', token_id: TOKEN_A }; },
+    });
+    const out = await tool(single, 'insert', { table: 'locations', rows: [{ name: 'North paddock' }] });
+    expect(out.isError).toBe(false);
+    const row = out.envelope.result.rows[0];
+    expect(row.after.farm_id).toBe(FARM_A);
+    expect(row.defaulted).toEqual(expect.arrayContaining([expect.objectContaining({ column: 'farm_id', value: FARM_A, source: 'farm' })]));
+    expect(issued.p_payload.rows[0].after.farm_id).toBe(FARM_A);
+    expect(issued.p_payload.actor_user_id).toBe(BOT_USER_A);
+
+    const manyFarms = {
+      operation_id: OP_A, operation_name: 'Test Farm A',
+      farms: [{ id: FARM_A, name: 'Home' }, { id: FARM_B, name: 'East' }],
+    };
+    const missing = await tool(createFakeSupabase({ begin: () => writeBegin({ farm: manyFarms }) }), 'insert', {
+      table: 'locations', rows: [{ name: 'North paddock' }],
+    });
+    expect(errorOf(missing).code).toBe('farm_required');
+
+    const bad = await tool(createFakeSupabase({ begin: () => writeBegin({ farm: manyFarms }) }), 'insert', {
+      table: 'locations', rows: [{ name: 'North paddock', farm_id: '00000000-0000-4000-8000-00000000ffff' }],
+    });
+    expect(errorOf(bad).code).toBe('validation');
+
+    const ok = await tool(createFakeSupabase({ begin: () => writeBegin({ farm: manyFarms }) }), 'insert', {
+      table: 'locations', rows: [{ name: 'North paddock', farm_id: FARM_B }],
+    });
+    expect(ok.isError).toBe(false);
+    expect(ok.envelope.result.rows[0].after.farm_id).toBe(FARM_B);
+    expect(ok.envelope.result.rows[0].defaulted.find((d) => d.column === 'farm_id')).toBeUndefined();
+  });
+});
+
+describe('T8 too_large and entity validation', () => {
+  it('refuses more than 200 rows', async () => {
+    const rows = Array.from({ length: 201 }, (_, i) => ({ name: `Paddock ${i}` }));
+    const out = await tool(createFakeSupabase({ begin: () => writeBegin() }), 'insert', { table: 'locations', rows });
+    expect(errorOf(out).code).toBe('too_large');
+  });
+
+  it('blocking entity validation issues no token', async () => {
+    const fake = createFakeSupabase({ begin: () => writeBegin() });
+    const out = await tool(fake, 'insert', { table: 'locations', rows: [{ type: 'land' }] });
+    expect(errorOf(out).code).toBe('validation');
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+    expect(errorOf(out).rows[0].validation.some((v) => /name/i.test(v.message))).toBe(true);
+  });
+});
+
+describe('T1 preview then commit (locations insert / update / archive)', () => {
+  it('inserts a location with entity defaults, then commits the stored payload only', async () => {
+    let issued;
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      issue: (body) => {
+        issued = body;
+        return { token: 'tok-1', token_hint: 'tok-…', expires_at: '2026-12-04T12:10:00Z', token_id: TOKEN_A };
+      },
+      consume: () => ({
+        status: 'ok',
+        token_id: TOKEN_A,
+        payload: issued.p_payload,
+        payload_hash: issued.p_payload_hash,
+        tool: issued.p_tool,
+        target_table: issued.p_target_table,
+      }),
+    });
+    const preview = await tool(fake, 'insert', { table: 'locations', rows: [{ name: 'North paddock' }] });
+    expect(preview.isError).toBe(false);
+    expect(preview.envelope.result).toMatchObject({
+      tool: 'insert', table: 'locations', row_count: 1, token: 'tok-1',
+    });
+    const row = preview.envelope.result.rows[0];
+    expect(row.after.name).toBe('North paddock');
+    expect(row.after.type).toBe('land');
+    expect(row.after.operation_id).toBe(OP_A);
+    expect(row.after.farm_id).toBe(FARM_A);
+    expect(row.before).toBeNull();
+    expect(row.defaulted).toEqual(expect.arrayContaining([
+      expect.objectContaining({ column: 'type', source: 'entity.create' }),
+      expect.objectContaining({ column: 'farm_id', source: 'farm' }),
+    ]));
+    expect(issued.p_tool).toBe('insert');
+    expect(issued.p_target_table).toBe('locations');
+    expect(issued.p_payload_hash).toBe(await sha256Hex(canonicalJson(issued.p_payload)));
+    expect(issued.p_payload.operation_id).toBe(OP_A);
+    expect(issued.p_payload.actor_user_id).toBe(BOT_USER_A);
+
+    const committed = await tool(fake, 'commit', { token: 'tok-1', idempotency_key: 'idem-key-01' });
+    expect(committed.isError).toBe(false);
+    expect(committed.envelope.result).toMatchObject({
+      status: 'committed', tool: 'insert', table: 'locations', row_count: 1,
+    });
+    const apply = fake.requests.find((r) => r.path.endsWith('/connector_apply_rows'));
+    expect(apply.body.p_rows).toEqual(issued.p_payload.rows);
+    expect(apply.body.p_op).toBe('insert');
+    expect(rpcNames(fake)).toEqual([
+      'connector_begin_call', 'connector_issue_confirm_token', 'connector_finish_call',
+      'connector_begin_call', 'connector_consume_confirm_token', 'connector_restore_in_progress',
+      'connector_apply_rows', 'connector_finish_commit', 'connector_finish_call',
+    ]);
+  });
+
+  it('updates an existing location from the stored before/after', async () => {
+    const before = {
+      id: LOC_A, operation_id: OP_A, farm_id: FARM_A, name: 'North paddock', type: 'land',
+      land_use: null, area_hectares: null, field_code: null, soil_type: null, forage_type_id: null,
+      capture_percent: null, geojson: null, centroid_lat: null, centroid_lng: null, map_source: null,
+      archived: false, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z',
+    };
+    let issued;
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      tables: { locations: [before] },
+      issue: (body) => { issued = body; return { token: 'tok-u', token_hint: 'tok-…', expires_at: '2026-12-04T12:10:00Z', token_id: TOKEN_A }; },
+      consume: () => ({
+        status: 'ok', token_id: TOKEN_A, payload: issued.p_payload, payload_hash: issued.p_payload_hash,
+        tool: 'update', target_table: 'locations',
+      }),
+    });
+    const preview = await tool(fake, 'update', { table: 'locations', rows: [{ id: LOC_A, changes: { name: 'South paddock' } }] });
+    expect(preview.isError).toBe(false);
+    expect(preview.envelope.result.rows[0].before.name).toBe('North paddock');
+    expect(preview.envelope.result.rows[0].after.name).toBe('South paddock');
+    expect(issued.p_read_versions[LOC_A]).toBe('2026-12-01T00:00:00Z');
+    const committed = await tool(fake, 'commit', { token: 'tok-u', idempotency_key: 'idem-key-02' });
+    expect(committed.envelope.result.status).toBe('committed');
+  });
+
+  it('archives a location; already-archived is a non-blocking note and still issues a token', async () => {
+    const before = {
+      id: LOC_A, operation_id: OP_A, farm_id: FARM_A, name: 'North paddock', type: 'land',
+      archived: true, archived_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z',
+    };
+    const fake = createFakeSupabase({ begin: () => writeBegin(), tables: { locations: [before] } });
+    const preview = await tool(fake, 'archive', { table: 'locations', rows: [{ id: LOC_A }] });
+    expect(preview.isError).toBe(false);
+    expect(preview.envelope.result.token).toBeTruthy();
+    expect(preview.envelope.result.rows[0].validation.some((v) => /already archived/i.test(v.message))).toBe(true);
+    expect(preview.envelope.result.rows[0].after.archived).toBe(true);
+  });
+});
+
+describe('T9 commit token and fence failures', () => {
+  it('token_expired, token_used and not_found never apply rows', async () => {
+    for (const [status, code] of [['expired', 'token_expired'], ['used', 'token_used'], ['not_found', 'not_found']]) {
+      const fake = createFakeSupabase({ begin: () => writeBegin(), consume: () => ({ status }) });
+      const out = await tool(fake, 'commit', { token: 'tok-x', idempotency_key: 'idem-key-03' });
+      expect(errorOf(out).code).toBe(code);
+      expect(rpcNames(fake)).not.toContain('connector_apply_rows');
+    }
+  });
+
+  it('token_mismatch when the stored hash does not match, and finish_commit is failed', async () => {
+    const payload = { operation_id: OP_A, actor_user_id: BOT_USER_A, tool: 'insert', table: 'locations', rows: [], read_versions: {} };
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      consume: () => ({
+        status: 'ok', token_id: TOKEN_A, payload, payload_hash: '0'.repeat(64),
+        tool: 'insert', target_table: 'locations',
+      }),
+    });
+    const out = await tool(fake, 'commit', { token: 'tok-x', idempotency_key: 'idem-key-04' });
+    expect(errorOf(out).code).toBe('token_mismatch');
+    const finish = fake.requests.find((r) => r.path.endsWith('/connector_finish_commit'));
+    expect(finish.body.p_status).toBe('failed');
+    expect(rpcNames(fake)).not.toContain('connector_apply_rows');
+  });
+
+  it('schema_ahead after consume finishes the token as failed', async () => {
+    const payload = { operation_id: OP_A, actor_user_id: BOT_USER_A, tool: 'insert', table: 'locations', rows: [], read_versions: {} };
+    const hash = await sha256Hex(canonicalJson(payload));
+    const fake = createFakeSupabase({
+      begin: () => writeBegin({ schema_version: 65 }),
+      consume: () => ({ status: 'ok', token_id: TOKEN_A, payload, payload_hash: hash, tool: 'insert', target_table: 'locations' }),
+    });
+    const out = await tool(fake, 'commit', { token: 'tok-x', idempotency_key: 'idem-key-05' });
+    expect(errorOf(out).code).toBe('schema_ahead');
+    expect(fake.requests.find((r) => r.path.endsWith('/connector_finish_commit')).body.p_status).toBe('failed');
+  });
+
+  it('restore_in_progress after consume, and a missing restore helper is internal (never restore_in_progress)', async () => {
+    const payload = { operation_id: OP_A, actor_user_id: BOT_USER_A, tool: 'insert', table: 'locations', rows: [], read_versions: {} };
+    const hash = await sha256Hex(canonicalJson(payload));
+    const inProgress = createFakeSupabase({
+      begin: () => writeBegin(),
+      consume: () => ({ status: 'ok', token_id: TOKEN_A, payload, payload_hash: hash, tool: 'insert', target_table: 'locations' }),
+      restore: () => true,
+    });
+    const blocked = await tool(inProgress, 'commit', { token: 'tok-x', idempotency_key: 'idem-key-06' });
+    expect(errorOf(blocked).code).toBe('restore_in_progress');
+
+    const missing = createFakeSupabase({
+      begin: () => writeBegin(),
+      consume: () => ({ status: 'ok', token_id: TOKEN_A, payload, payload_hash: hash, tool: 'insert', target_table: 'locations' }),
+      restoreMissing: true,
+    });
+    const out = await tool(missing, 'commit', { token: 'tok-x', idempotency_key: 'idem-key-07' });
+    expect(errorOf(out).code).toBe('internal');
+    expect(errorOf(out).code).not.toBe('restore_in_progress');
+  });
+
+  it('conflict from apply_rows finishes the token as failed', async () => {
+    const payload = {
+      operation_id: OP_A, actor_user_id: BOT_USER_A, tool: 'update', table: 'locations',
+      rows: [{ id: LOC_A, before: { name: 'North' }, after: { name: 'South' } }], read_versions: { [LOC_A]: '2026-12-01T00:00:00Z' },
+    };
+    const hash = await sha256Hex(canonicalJson(payload));
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      consume: () => ({ status: 'ok', token_id: TOKEN_A, payload, payload_hash: hash, tool: 'update', target_table: 'locations' }),
+      apply: () => callerError('connector-conflict'),
+    });
+    const out = await tool(fake, 'commit', { token: 'tok-x', idempotency_key: 'idem-key-08' });
+    expect(errorOf(out).code).toBe('conflict');
+    expect(fake.requests.find((r) => r.path.endsWith('/connector_finish_commit')).body.p_status).toBe('failed');
+  });
+
+  it('replays a successful commit from the stored result and does not apply again', async () => {
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      consume: () => ({
+        status: 'replay',
+        target_table: 'locations',
+        tool: 'insert',
+        commit_result: { table: 'locations', tool: 'insert', row_count: 1, ids: [LOC_A], label: 'Insert 1 locations' },
+      }),
+    });
+    const out = await tool(fake, 'commit', { token: 'tok-1', idempotency_key: 'idem-key-01' });
+    expect(out.isError).toBe(false);
+    expect(out.envelope.result).toMatchObject({ status: 'committed', replayed: true, row_count: 1, table: 'locations' });
+    expect(rpcNames(fake)).not.toContain('connector_apply_rows');
+  });
+});

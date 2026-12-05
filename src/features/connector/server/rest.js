@@ -1,3 +1,4 @@
+/* global atob */
 /**
  * @file #437 PR B — small fetch wrappers for PostgREST and Supabase Auth. No supabase-js, so the
  * functions are testable with an injected fetch and every header is explicit.
@@ -32,6 +33,19 @@ async function call(fetchFn, url, init) {
  * The bot's own PostgREST client: bot JWT + anon key + the connector gate key on every request.
  * RLS (and the connector_gate policy) decide what it sees; this client adds no privilege.
  */
+/** The bot user id from the JWT `sub` claim (payload only; PostgREST already verified the token). */
+export function actorUserIdFromToken(token) {
+  try {
+    const part = String(token || '').split('.')[1];
+    if (!part) return null;
+    const padded = part.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((part.length + 3) % 4);
+    const sub = JSON.parse(atob(padded)).sub;
+    return typeof sub === 'string' && sub ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createBotDb({ fetch: fetchFn, supabaseUrl, anonKey, gateKey, token }) {
   const headers = (extra = {}) => ({
     apikey: anonKey,
@@ -41,6 +55,7 @@ export function createBotDb({ fetch: fetchFn, supabaseUrl, anonKey, gateKey, tok
     ...extra,
   });
   return {
+    actorUserId: actorUserIdFromToken(token),
     async rpc(name, args) {
       const { body } = await call(fetchFn, `${supabaseUrl}/rest/v1/rpc/${name}`, {
         method: 'POST', headers: headers({ 'Content-Type': 'application/json' }), body: JSON.stringify(args),

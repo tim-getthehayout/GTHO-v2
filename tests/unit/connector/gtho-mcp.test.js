@@ -93,23 +93,28 @@ describe('transport', () => {
 });
 
 describe('tools/list', () => {
-  it('registers exactly the five read tools; each requires intent; no write tool', async () => {
+  it('registers the five read tools and four write tools; each requires intent; capture tools are later', async () => {
     const fake = createFakeSupabase();
     const { body } = await run(fake, post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }));
     const names = body.result.tools.map((t) => t.name);
-    expect(names).toEqual(['context', 'list_tables', 'describe', 'list', 'get']);
+    expect(names).toEqual(['context', 'list_tables', 'describe', 'list', 'get', 'insert', 'update', 'archive', 'commit']);
     expect(TOOL_NAMES).toEqual(names);
     for (const tool of TOOL_DEFS) {
       expect(tool.inputSchema.required[0]).toBe('intent');
       expect(tool.inputSchema.properties.intent).toMatchObject({ type: 'string', minLength: 1, maxLength: 500 });
-      expect(tool.annotations.readOnlyHint).toBe(true);
     }
-    for (const write of ['insert', 'update', 'archive', 'commit', 'report_gap', 'file_feedback']) expect(names).not.toContain(write);
+    for (const name of ['context', 'list_tables', 'describe', 'list', 'get']) {
+      expect(TOOL_DEFS.find((t) => t.name === name).annotations.readOnlyHint).toBe(true);
+    }
+    for (const name of ['insert', 'update', 'archive', 'commit']) {
+      expect(TOOL_DEFS.find((t) => t.name === name).annotations.readOnlyHint).toBe(false);
+    }
+    for (const later of ['report_gap', 'file_feedback']) expect(names).not.toContain(later);
   });
 
-  it('refuses an unregistered tool (a write) as unknown, with no database call', async () => {
+  it('refuses an unregistered tool as unknown, with no database call', async () => {
     const fake = createFakeSupabase();
-    const { body } = await run(fake, call('insert', { intent: 'add a cow', table: 'animals', rows: [{}] }));
+    const { body } = await run(fake, call('report_gap', { intent: 'file a gap', title: 'x' }));
     expect(body.error).toMatchObject({ code: -32602 });
     expect(rest(fake)).toHaveLength(0);
   });
@@ -223,8 +228,10 @@ describe('hidden tables (Q-T1 / Q-T2)', () => {
     for (const t of NEVER_OFFERED) expect(names).not.toContain(t);
     expect(list.find((t) => t.table === 'operations')).toEqual({ table: 'operations', writable: false, archivable: false, has_entity_module: true });
     expect(list.find((t) => t.table === 'historical_feedings').writable).toBe(false);
+    expect(list.find((t) => t.table === 'historical_animal_basis').writable).toBe(false);
     expect(list.find((t) => t.table === 'animals')).toMatchObject({ writable: true, archivable: false });
     expect(list.find((t) => t.table === 'locations')).toMatchObject({ writable: true, archivable: true });
+    expect(list.filter((t) => t.writable).length).toBe(list.length - 3);
     expect(rest(fake)[1].body.p_row_count).toBe(list.length);
   });
 

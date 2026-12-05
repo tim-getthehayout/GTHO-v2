@@ -33,6 +33,9 @@ export const NEVER_OFFERED = Object.freeze([
 /** Q-T1 A: the farm record is read-only for the bot. */
 export const READ_ONLY_TABLES = Object.freeze(['operations']);
 
+/** Pull-only historical tables: the bot may read them, never write them (Q1 B / Q-T1). */
+export const PULL_ONLY_TABLES = Object.freeze(['historical_animal_basis', 'historical_feedings']);
+
 /** Dl=A: archive or soft-delete only. A table is archivable when it has one of these columns. */
 export const ARCHIVE_COLUMNS = Object.freeze(['archived', 'archived_at', 'deleted_at']);
 

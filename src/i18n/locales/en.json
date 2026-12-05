@@ -985,7 +985,6 @@
     "lambingSheep": "Lambing",
     "lambingGoat": "Kidding",
     "lambingCattle": "Calving",
-    "lambingTitle": "Lambing / kidding",
     "lambingDate": "Date",
     "lambingHeads": "How many",
     "lambingNeedsFemaleLot": "Lambing / kidding is only for a female lot.",
@@ -996,9 +995,8 @@
     "lotWeanHeads": "How many",
     "lotWeanNothing": "No lactating heads on this date to wean or dry off.",
     "lotWeanHeadsRange": "Enter a whole number of heads, up to the lactating count on this date.",
-    "lotWeanAfterStart": "Weaning date must be after the lambing date ({date}).",
-    "lotWeanAll": "All lactating",
-    "lambingHeldHint": "Lot lactation entries will be available after the schema update is applied."
+    "lotWeanAfterStart": "Weaning date must be after the start date ({date}).",
+    "lotWeanAll": "All lactating"
   },
   "group": {
     "placeEmptyGroupWarning": "This group has no animals — add animals before placing it",

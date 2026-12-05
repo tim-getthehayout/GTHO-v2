@@ -288,7 +288,7 @@ describe('OI-0293 tests 28, 29, 32 — lot writers and lambing button', () => {
     const before = getAll('animalLactationPeriods').map(r => ({ id: r.id, endDate: r.endDate, headCount: r.headCount, startDate: r.startDate }));
     expect(() => weanOrDryOffLot(LOT_ID, { date: '2026-05-01', headCount: 5 }, {
       executionKey: JSON.stringify([OP_LOT, 'lot-wean', '00000000-0000-0000-0000-000000000755', 1]),
-    })).toThrow('Weaning date must be after the lambing date (2026-05-01).');
+    })).toThrow('Weaning date must be after the start date (2026-05-01).');
     expect(getAll('animalLactationPeriods').map(r => ({ id: r.id, endDate: r.endDate, headCount: r.headCount, startDate: r.startDate }))).toEqual(before);
 
     expect(() => weanOrDryOffLot(LOT_ID, { date: '2026-04-30', headCount: 2 }, {
@@ -300,7 +300,7 @@ describe('OI-0293 tests 28, 29, 32 — lot writers and lambing button', () => {
     const openId = before.find(r => r.startDate === '2026-05-01' && r.endDate == null).id;
     expect(() => weanOrDryOffLot(LOT_ID, { date: '2026-05-01', headCount: 2 }, {
       executionKey: JSON.stringify([OP_LOT, 'lot-wean', '00000000-0000-0000-0000-000000000758', 1]),
-    })).toThrow('Weaning date must be after the lambing date (2026-05-01).');
+    })).toThrow('Weaning date must be after the start date (2026-05-01).');
     expect(getById('animalLactationPeriods', openId).endDate).toBeNull();
     expect(getById('animalLactationPeriods', openId).headCount).toBe(5);
     expect(getAll('animalLactationPeriods')).toHaveLength(before.length);

@@ -6,6 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { createMcpHandler, PRM_PATH } from '../../../src/features/connector/server/mcp.js';
+import { NAMED_READ_NAMES } from '../../../src/features/connector/server/named-reads.js';
 import { TOOL_NAMES, TOOL_DEFS, encodeCursor } from '../../../src/features/connector/server/tools.js';
 import { readMcpConfig, CONNECTOR_VERSION, TOOL_VERSION, LIMITS } from '../../../src/features/connector/server/config.js';
 import { RELEASED_SCHEMA_VERSION } from '../../../src/data/schema-release.js';
@@ -93,23 +94,24 @@ describe('transport', () => {
 });
 
 describe('tools/list', () => {
-  it('registers the five read tools, four write tools and two capture tools; each requires intent', async () => {
+  it('registers the five read tools, four write tools, two capture tools and six named reads; each requires intent', async () => {
     const fake = createFakeSupabase();
     const { body } = await run(fake, post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }));
     const names = body.result.tools.map((t) => t.name);
-    expect(names).toEqual(['context', 'list_tables', 'describe', 'list', 'get', 'insert', 'update', 'archive', 'commit', 'report_gap', 'file_feedback']);
+    expect(names).toEqual(['context', 'list_tables', 'describe', 'list', 'get', 'insert', 'update', 'archive', 'commit', 'report_gap', 'file_feedback',
+      'animal_reproductive_evidence', 'open_animal_set', 'paddock_grazing_evidence', 'paddock_readiness', 'feed_inventory', 'event_feed_outlook']);
     expect(TOOL_NAMES).toEqual(names);
     for (const tool of TOOL_DEFS) {
       expect(tool.inputSchema.required[0]).toBe('intent');
       expect(tool.inputSchema.properties.intent).toMatchObject({ type: 'string', minLength: 1, maxLength: 500 });
     }
-    for (const name of ['context', 'list_tables', 'describe', 'list', 'get']) {
+    for (const name of ['context', 'list_tables', 'describe', 'list', 'get', ...NAMED_READ_NAMES]) {
       expect(TOOL_DEFS.find((t) => t.name === name).annotations.readOnlyHint).toBe(true);
     }
     for (const name of ['insert', 'update', 'archive', 'commit', 'report_gap', 'file_feedback']) {
       expect(TOOL_DEFS.find((t) => t.name === name).annotations.readOnlyHint).toBe(false);
     }
-    for (const later of ['bulk_insert', 'feed_inventory']) expect(names).not.toContain(later);
+    for (const later of ['bulk_insert', 'undo', 'delete']) expect(names).not.toContain(later);
   });
 
   it('refuses an unregistered tool as unknown, with no database call', async () => {

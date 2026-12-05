@@ -348,6 +348,35 @@ describe('T9 commit token and fence failures', () => {
     expect(rpcNames(fake)).not.toContain('connector_apply_rows');
   });
 
+  it('retries finish_commit as committed when mark-committed throws after apply, and never marks failed', async () => {
+    const payload = {
+      operation_id: OP_A, actor_user_id: BOT_USER_A, tool: 'insert', table: 'locations',
+      rows: [{ id: LOC_A, before: null, after: { name: 'North' } }], read_versions: {},
+    };
+    const hash = await sha256Hex(canonicalJson(payload));
+    let finishCalls = 0;
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      consume: () => ({ status: 'ok', token_id: TOKEN_A, payload, payload_hash: hash, tool: 'insert', target_table: 'locations' }),
+      apply: () => ({ ids: [LOC_A], row_count: 1 }),
+      finishCommit: () => {
+        finishCalls += 1;
+        if (finishCalls === 1) {
+          return new Response(JSON.stringify({ message: 'finish blew up' }), {
+            status: 500, headers: { 'Content-Type': 'application/json' },
+          });
+        }
+      },
+    });
+    const out = await tool(fake, 'commit', { token: 'tok-x', idempotency_key: 'idem-key-10' });
+    expect(out.isError).toBe(false);
+    expect(out.envelope.result).toMatchObject({ status: 'committed', row_count: 1, table: 'locations' });
+    const finishes = fake.requests.filter((r) => r.path.endsWith('/connector_finish_commit'));
+    expect(finishes).toHaveLength(2);
+    expect(finishes.every((r) => r.body.p_status === 'committed')).toBe(true);
+    expect(rpcNames(fake).filter((n) => n === 'connector_apply_rows')).toHaveLength(1);
+  });
+
   it('an unexpected apply_rows error finishes the token as failed', async () => {
     const payload = {
       operation_id: OP_A, actor_user_id: BOT_USER_A, tool: 'insert', table: 'locations',
@@ -366,8 +395,11 @@ describe('T9 commit token and fence failures', () => {
 });
 
 describe('window bounds on connector writes', () => {
-  it('rejects a paddock window that outlives its event and issues no token', async () => {
-    const EVT = '00000000-0000-4000-8000-00000000e001';
+  const EVT = '00000000-0000-4000-8000-00000000e001';
+  const PW = '00000000-0000-4000-8000-00000000e011';
+  const LOC_B = '00000000-0000-4000-8000-00000000b001';
+
+  it('rejects a paddock window that starts after the event closed and issues no token', async () => {
     const fake = createFakeSupabase({
       begin: () => writeBegin(),
       tables: {
@@ -382,6 +414,125 @@ describe('window bounds on connector writes', () => {
     expect(errorOf(out).code).toBe('validation');
     expect(errorOf(out).rows[0].validation).toEqual([
       expect.objectContaining({ column: 'date_opened', message: "Paddock can't open after the event closed" }),
+    ]);
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+  });
+
+  it('rejects a stay that starts before the event started and issues no token', async () => {
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      tables: {
+        events: [{ id: EVT, operation_id: OP_A, date_out: null }],
+        event_paddock_windows: [{
+          id: PW, operation_id: OP_A, event_id: EVT, location_id: LOC_A,
+          date_opened: '2026-05-10', date_closed: '2026-05-20',
+        }],
+        event_group_windows: [],
+      },
+    });
+    const out = await tool(fake, 'insert', {
+      table: 'event_paddock_windows',
+      rows: [{ event_id: EVT, location_id: LOC_B, date_opened: '2026-05-01', date_closed: '2026-05-05' }],
+    });
+    expect(out.isError).toBe(true);
+    expect(errorOf(out).code).toBe('validation');
+    expect(errorOf(out).rows[0].validation).toEqual([
+      expect.objectContaining({ column: 'date_opened', message: "Paddock can't open before the event started" }),
+    ]);
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+  });
+
+  it('rejects a stay that runs past the event close date and issues no token', async () => {
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      tables: {
+        events: [{ id: EVT, operation_id: OP_A, date_out: '2026-06-01' }],
+        event_group_windows: [],
+        event_paddock_windows: [],
+      },
+    });
+    const out = await tool(fake, 'insert', {
+      table: 'event_paddock_windows',
+      rows: [{ event_id: EVT, location_id: LOC_A, date_opened: '2026-05-20', date_closed: '2026-06-05' }],
+    });
+    expect(out.isError).toBe(true);
+    expect(errorOf(out).code).toBe('validation');
+    expect(errorOf(out).rows[0].validation).toEqual([
+      expect.objectContaining({ column: 'date_closed', message: "Paddock can't stay open after the event closed" }),
+    ]);
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+  });
+
+  it('rejects an open-ended stay insert under a closed event and issues no token', async () => {
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      tables: {
+        events: [{ id: EVT, operation_id: OP_A, date_out: '2026-06-01' }],
+        event_group_windows: [],
+        event_paddock_windows: [],
+      },
+    });
+    const out = await tool(fake, 'insert', {
+      table: 'event_paddock_windows',
+      rows: [{ event_id: EVT, location_id: LOC_A, date_opened: '2026-05-20' }],
+    });
+    expect(out.isError).toBe(true);
+    expect(errorOf(out).code).toBe('validation');
+    expect(errorOf(out).rows[0].validation).toEqual([
+      expect.objectContaining({ column: 'date_closed', message: "Paddock can't stay open after the event closed" }),
+    ]);
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+  });
+
+  it('rejects an update that clears a stay end date on a closed event and issues no token', async () => {
+    const existing = {
+      id: PW, operation_id: OP_A, event_id: EVT, location_id: LOC_A,
+      date_opened: '2026-05-20', date_closed: '2026-06-01',
+    };
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      tables: {
+        events: [{ id: EVT, operation_id: OP_A, farm_id: FARM_A, date_out: '2026-06-01' }],
+        event_group_windows: [],
+        event_paddock_windows: [existing],
+      },
+    });
+    const out = await tool(fake, 'update', {
+      table: 'event_paddock_windows',
+      rows: [{ id: PW, changes: { date_closed: null } }],
+    });
+    expect(out.isError).toBe(true);
+    expect(errorOf(out).code).toBe('validation');
+    expect(errorOf(out).rows[0].validation).toEqual([
+      expect.objectContaining({ column: 'date_closed', message: "Paddock can't stay open after the event closed" }),
+    ]);
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+  });
+
+  it('rejects a second overlapping stay on the same paddock in one event and issues no token', async () => {
+    const existing = {
+      id: PW, operation_id: OP_A, event_id: EVT, location_id: LOC_A,
+      date_opened: '2026-05-01', date_closed: '2026-05-20',
+    };
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      tables: {
+        events: [{ id: EVT, operation_id: OP_A, date_out: null }],
+        event_group_windows: [],
+        event_paddock_windows: [existing],
+      },
+    });
+    const out = await tool(fake, 'insert', {
+      table: 'event_paddock_windows',
+      rows: [{ event_id: EVT, location_id: LOC_A, date_opened: '2026-05-10', date_closed: '2026-05-25' }],
+    });
+    expect(out.isError).toBe(true);
+    expect(errorOf(out).code).toBe('validation');
+    expect(errorOf(out).rows[0].validation).toEqual([
+      expect.objectContaining({
+        column: 'date_opened',
+        message: 'This paddock already has a window during that range',
+      }),
     ]);
     expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
   });

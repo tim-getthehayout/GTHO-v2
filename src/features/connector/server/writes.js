@@ -18,7 +18,13 @@ import {
 } from './catalog.js';
 import { RestError } from './rest.js';
 import { RELEASED_SCHEMA_VERSION, CONNECTOR_WRITES_SCHEMA_VERSION } from '../../../data/schema-release.js';
-import { windowOutlivesEvent } from '../../../calcs/window-bounds.js';
+import {
+  windowOutlivesEvent,
+  windowStartsBeforeEvent,
+  eventStartFloorDate,
+  findSamePaddockOverlaps,
+  PADDOCK_ALREADY_HAS_WINDOW_IN_RANGE,
+} from '../../../calcs/window-bounds.js';
 import { eventCloseValidation, findGroupDayOverlapsFromWindows } from '../../../calcs/window-close-rules.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -420,10 +426,33 @@ async function appendWindowWriteValidation(table, begin, db, after, validation, 
       if (!(err instanceof ToolError && err.code === 'not_found')) throw err;
       event = null;
     }
+    const [groupWindows, paddockWindows] = await Promise.all([
+      selectScoped(db, begin, 'event_group_windows', { event_id: eventId }),
+      selectScoped(db, begin, 'event_paddock_windows', { event_id: eventId }),
+    ]);
+    const kind = table === 'event_group_windows' ? 'group' : 'paddock';
     if (event) {
-      const kind = table === 'event_group_windows' ? 'group' : 'paddock';
       const bound = windowOutlivesEvent(event, after, { kind });
       if (!bound.ok) validation.push({ column: bound.column, message: bound.message });
+      const floor = eventStartFloorDate({
+        groupWindows,
+        paddockWindows,
+        excludeWindowId: after.id ?? null,
+      });
+      const startBound = windowStartsBeforeEvent(floor, after, { kind });
+      if (!startBound.ok) validation.push({ column: startBound.column, message: startBound.message });
+    }
+    if (table === 'event_paddock_windows') {
+      const overlaps = findSamePaddockOverlaps(after, {
+        ignoreWindowIds: after.id ? [after.id] : [],
+        windows: paddockWindows,
+      });
+      if (overlaps.length) {
+        validation.push({
+          column: PADDOCK_ALREADY_HAS_WINDOW_IN_RANGE.column,
+          message: PADDOCK_ALREADY_HAS_WINDOW_IN_RANGE.message,
+        });
+      }
     }
   }
   if (table === 'event_group_windows' && after.group_id && after.date_joined) {
@@ -634,10 +663,13 @@ export async function commitPreview(args, { begin, db }) {
   }
   if (status !== 'ok') throw new ToolError('internal', 'The confirm token could not be used.');
 
-  // After consume the token is pending until finish_commit. Any failure in
-  // steps 3–5 (hash, ceiling, restore fence, apply, finish) must mark it failed.
+  // After consume the token is pending until finish_commit. Failures before
+  // rows are applied must mark it failed. Once apply succeeds, never mark
+  // failed: retry finish_commit('committed') so the farmer is not told the
+  // save failed and invited to insert the same rows again.
   const payload = consumed.payload;
   let finished = false;
+  let committedResult = null;
   const finishFailed = async (code, message) => {
     if (finished) return;
     finished = true;
@@ -649,6 +681,22 @@ export async function commitPreview(args, { begin, db }) {
     await finishFailed(code, message);
     throw new ToolError(code, message);
   };
+  const markCommitted = async (result) => {
+    await db.rpc('connector_finish_commit', { p_token_id: consumed.token_id, p_status: 'committed', p_result: result });
+    finished = true;
+  };
+  const committedReply = (result) => ({
+    result: {
+      status: 'committed',
+      table: result.table,
+      tool: result.tool,
+      row_count: result.row_count,
+      rows: (result.ids || []).map((id) => ({ id })),
+      label: result.label,
+    },
+    rows: result.row_count,
+    table: result.table,
+  });
 
   try {
     const recomputed = await sha256Hex(canonicalJson(payload));
@@ -700,21 +748,20 @@ export async function commitPreview(args, { begin, db }) {
       ids: (applied?.ids || []),
       label: previewLabel(consumed.tool, consumed.target_table, applied?.row_count ?? ids.length),
     };
-    await db.rpc('connector_finish_commit', { p_token_id: consumed.token_id, p_status: 'committed', p_result: result });
-    finished = true;
-    return {
-      result: {
-        status: 'committed',
-        table: result.table,
-        tool: result.tool,
-        row_count: result.row_count,
-        rows: ids,
-        label: result.label,
-      },
-      rows: result.row_count,
-      table: result.table,
-    };
+    committedResult = result;
+    try {
+      await markCommitted(result);
+    } catch {
+      await markCommitted(result);
+    }
+    return committedReply(result);
   } catch (err) {
+    if (committedResult) {
+      if (!finished) {
+        try { await markCommitted(committedResult); } catch { /* never mark failed after a commit */ }
+      }
+      return committedReply(committedResult);
+    }
     if (!finished) {
       const code = err instanceof ToolError ? err.code : 'internal';
       const message = err instanceof ToolError ? err.message : 'The save could not be completed.';

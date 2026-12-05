@@ -53,6 +53,11 @@ export function getPullProgress() {
   return pullProgress;
 }
 
+/** Drop the last run's counts so a Retry / new pull does not flash "N of N tables". */
+export function resetPullProgress() {
+  pullProgress = null;
+}
+
 /**
  * Subscribe to per-table progress of the current (or next) full pull.
  * @param {(progress: { done: number, total: number }) => void} cb
@@ -80,6 +85,7 @@ export function invalidateRemotePulls() {
  */
 export function pullAllRemote() {
   if (inFlight) return inFlight;
+  resetPullProgress();
   const pull = _doPullAllRemote().finally(() => { if (inFlight === pull) inFlight = null; });
   inFlight = pull;
   return pull;
@@ -194,7 +200,7 @@ async function _doPullAllRemote() {
     for (const [entityType, reg] of entries) {
       try {
         // #485: the adapter pages past the 1,000-row cap and stops between pages once superseded.
-        const rows = await adapter.pullAll(reg.table, { isCurrent: () => gen === pullGeneration });
+        const rows = await adapter.pullAll(reg.table, { isCurrent: () => gen === pullGeneration, strict: true });
         if (gen !== pullGeneration) return { pulled, errors, discarded: true };
         if (rows.length > 0) {
           const records = rows.map(row => reg.from(row));

@@ -38,6 +38,7 @@ import {
   _resetFirstLoadGateForTests,
   renderFirstLoadPanel,
   startFirstLoadGate,
+  disposeFirstLoadGate,
   isFirstLoadOffline,
 } from '../../src/features/auth/first-load.js';
 import { clearLocalUserData, USER_LOCAL_KEYS } from '../../src/data/cache-scope.js';
@@ -303,5 +304,42 @@ describe('startFirstLoadGate', () => {
     expect(pull.pullAllRemote).toHaveBeenCalledTimes(2);
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(isInitialPullComplete()).toBe(true);
+  });
+
+  it('dispose() / disposeFirstLoadGate() clears the 10 s timer so it does not fire on a detached node', async () => {
+    vi.useFakeTimers();
+    try {
+      pull.pullAllRemote.mockImplementation(() => new Promise(() => {}));
+      startFirstLoadGate(document.getElementById('main'), adapter());
+      await flush();
+      const slow = document.querySelector('[data-testid="first-load-slow"]');
+      expect(slow.style.display).toBe('none');
+      disposeFirstLoadGate();
+      vi.advanceTimersByTime(FIRST_LOAD_SLOW_MS + 100);
+      expect(slow.style.display).toBe('none');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('first-load panel dispose', () => {
+  beforeEach(() => {
+    setLocale('en', en);
+    document.body.innerHTML = '<main id="main"></main>';
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('panel.dispose() prevents the slow line from appearing after 10 s', () => {
+    const main = document.getElementById('main');
+    const panel = renderFirstLoadPanel(main);
+    panel.showLoading();
+    const slow = main.querySelector('[data-testid="first-load-slow"]');
+    panel.dispose();
+    vi.advanceTimersByTime(FIRST_LOAD_SLOW_MS + 100);
+    expect(slow.style.display).toBe('none');
   });
 });

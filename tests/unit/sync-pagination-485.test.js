@@ -133,6 +133,15 @@ describe('#485 CustomSync.pullAll / pull', () => {
     expect(spy).toHaveBeenCalledWith('sync', 'pullAll failed for animals', expect.objectContaining({ error: expect.stringMatching(/pagination cap reached/) }));
   });
 
+  it('pullAll({ strict: true }) throws on a page error, still returns [] when superseded', async () => {
+    srv.tables.animals = rows(1500); srv.fail = { table: 'animals', page: 2 };
+    await expect(new CustomSync().pullAll('animals', { strict: true })).rejects.toThrow('page 2 failed');
+    srv.fail = null; srv.ranges = [];
+    let current = true;
+    srv.onPage = (_t, page) => { if (page === 2) current = false; };
+    expect(await new CustomSync().pullAll('animals', { isCurrent: () => current, strict: true })).toEqual([]);
+  });
+
   it('pull(since) pages the filtered rows: <1,000, exactly 1,000 and 2,350', async () => {
     const sync = new CustomSync();
     srv.tables.small = rows(10).map(r => ({ ...r, updated_at: '2026-11-28T00:00:00Z' }));

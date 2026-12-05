@@ -56,6 +56,7 @@ function setupMocks() {
     pullEntitiesStrict: () => Promise.resolve({ ok: true, error: null, byType: {} }),
     getLastPulledAt: () => mockLastPulledAt,
     subscribePullProgress: () => () => {},
+    resetPullProgress: () => {},
   }));
 
   // CustomSync — its flush() is awaited inside the `.then(() => pullAllRemote())`
@@ -325,5 +326,15 @@ describe('main.js boot ordering — OI-0149', () => {
     expect(document.querySelector('[data-testid="first-load-retry"]')).toBeTruthy();
     // Offline is detected before pullAllRemote is awaited.
     resolvePull({ pulled: 0, errors: 0, offline: true });
+  });
+
+  it('#648 showApp disposes any previous first-load gate', async () => {
+    const firstLoad = await import('../../src/features/auth/first-load.js');
+    const spy = vi.spyOn(firstLoad, 'disposeFirstLoadGate');
+    await import('../../src/main.js');
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+    expect(spy).toHaveBeenCalled();
+    resolvePull({ pulled: 0, errors: 0 });
+    spy.mockRestore();
   });
 });

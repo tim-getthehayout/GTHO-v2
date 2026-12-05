@@ -6,7 +6,7 @@
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { getAll, getSyncAdapter } from '../../data/store.js';
-import { getLastPulledAt, pullAllRemote, subscribePullProgress } from '../../data/pull-remote.js';
+import { getLastPulledAt, pullAllRemote, subscribePullProgress, resetPullProgress } from '../../data/pull-remote.js';
 import {
   FIRST_LOAD_SLOW_MS,
   readFirstLoadInput,
@@ -132,6 +132,7 @@ export function renderFirstLoadPanel(container, options = {}) {
     },
     showLoading() {
       hideError();
+      progressEl.style.display = 'none';
       startSlowTimer();
     },
     showError(kind) {
@@ -161,7 +162,18 @@ export function renderFirstLoadPanel(container, options = {}) {
  *   onSyncChange?: () => void,
  * }} [hooks]
  */
+let activeFirstLoadGate = null;
+
+/** Clear the active first-load gate (10 s timer and progress subscription) so it cannot fire on a detached node. */
+export function disposeFirstLoadGate() {
+  if (!activeFirstLoadGate) return;
+  const gate = activeFirstLoadGate;
+  activeFirstLoadGate = null;
+  gate.dispose();
+}
+
 export function startFirstLoadGate(container, syncAdapter, hooks = {}) {
+  disposeFirstLoadGate();
   const isCurrent = hooks.isCurrent || (() => true);
 
   setInitialPullStarted();
@@ -189,6 +201,7 @@ export function startFirstLoadGate(container, syncAdapter, hooks = {}) {
     hooks.onSyncChange?.();
     stopProgress();
     panel.dispose();
+    activeFirstLoadGate = null;
     hooks.onComplete?.();
   }
 
@@ -213,6 +226,7 @@ export function startFirstLoadGate(container, syncAdapter, hooks = {}) {
       if (!isCurrent()) return;
 
       stopProgress();
+      resetPullProgress();
       unsubProgress = subscribePullProgress(({ done, total }) => {
         panel.setProgress(done, total);
       });
@@ -247,12 +261,15 @@ export function startFirstLoadGate(container, syncAdapter, hooks = {}) {
     }
   }
 
-  runPull();
-  return {
+  const gate = {
     retry: runPull,
     dispose() {
       stopProgress();
       panel.dispose();
+      if (activeFirstLoadGate === gate) activeFirstLoadGate = null;
     },
   };
+  activeFirstLoadGate = gate;
+  runPull();
+  return gate;
 }

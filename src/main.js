@@ -31,7 +31,7 @@ import {
   claimPendingInviteByEmail, lookupOperationMembership,
 } from './features/auth/invite-claim.js';
 import { decideBootGate } from './features/auth/boot-gate.js';
-import { decideFirstLoad, currentFirstLoadInput, startFirstLoadGate, setFirstLoadGateActive } from './features/auth/first-load.js';
+import { decideFirstLoad, currentFirstLoadInput, startFirstLoadGate, setFirstLoadGateActive, disposeFirstLoadGate } from './features/auth/first-load.js';
 import { t } from './i18n/i18n.js';
 import { renderDashboard } from './features/dashboard/index.js';
 import { renderEventsScreen } from './features/events/index.js';
@@ -268,6 +268,7 @@ function memberOperationId(membership) {
  * @param {string|null} [activeOperationId] operation confirmed for the user, when known
  */
 function showApp(app, activeOperationId = null) {
+  disposeFirstLoadGate();
   const gen = ++showAppGen;
   // #478: the cache must belong to this user (and operation, when known)
   // before the store hydrates from it or onboarding is decided.

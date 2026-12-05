@@ -349,4 +349,31 @@ describe('pullAllRemote() — #648 progress and first-load stamp', () => {
     expect(result.errors).toBe(1);
     expect(getLastPulledAt()).toBeGreaterThan(0);
   });
+
+  it('resetPullProgress() and a new pull do not replay the last run\'s N of N', async () => {
+    mockAdapter.pullAll.mockResolvedValue([]);
+    const { subscribePullProgress, getPullProgress, resetPullProgress } = await import('../../src/data/pull-remote.js');
+    await pullAllRemote();
+    expect(getPullProgress()).toEqual({ done: 2, total: 2 });
+
+    const seen = [];
+    resetPullProgress();
+    expect(getPullProgress()).toBeNull();
+    const unsub = subscribePullProgress((p) => { seen.push({ ...p }); });
+    expect(seen).toEqual([]); // no flash of the previous 2 of 2
+
+    await pullAllRemote();
+    unsub();
+    expect(seen[0]).toEqual({ done: 0, total: 2 });
+    expect(seen.at(-1)).toEqual({ done: 2, total: 2 });
+  });
+
+  it('passes strict: true to adapter.pullAll', async () => {
+    mockAdapter.pullAll.mockResolvedValue([]);
+    await pullAllRemote();
+    expect(mockAdapter.pullAll).toHaveBeenCalled();
+    for (const [, options] of mockAdapter.pullAll.mock.calls) {
+      expect(options).toEqual(expect.objectContaining({ strict: true }));
+    }
+  });
 });

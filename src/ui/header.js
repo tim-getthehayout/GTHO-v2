@@ -526,14 +526,22 @@ function renderSyncIndicator() {
   return btn;
 }
 
-/** Refresh the existing header sync button after first-load gate state changes. */
+/** Refresh the header sync button and the desktop sync strip after first-load gate state changes. */
 export function refreshSyncIndicator() {
-  const btn = document.querySelector('[data-testid="header-sync-status"]');
-  if (!btn) return;
   const state = getSyncState();
-  btn.title = state.label;
-  const dot = btn.querySelector('.sync-dot');
-  if (dot) dot.className = `sync-dot ${state.dotClass}`;
+  const btn = document.querySelector('[data-testid="header-sync-status"]');
+  if (btn) {
+    btn.title = state.label;
+    const dot = btn.querySelector('.sync-dot');
+    if (dot) dot.className = `sync-dot ${state.dotClass}`;
+  }
+  const strip = document.querySelector('[data-testid="dsk-sync-strip"]');
+  if (strip) {
+    const dot = strip.querySelector('.sync-dot');
+    if (dot) dot.className = `sync-dot ${state.dotClass}`;
+    const label = strip.querySelector('.sync-label');
+    if (label) label.textContent = state.label;
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -7,6 +7,7 @@ import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 const { setLocale } = await import('../../../src/i18n/i18n.js');
 const enLocale = (await import('../../../src/i18n/locales/en.json')).default;
 const { renderAssistantActivitySection, isConnectorWritesReleased, canSeeAssistant } = await import('../../../src/features/connector/activity-list.js');
+const { TOOL_NAMES } = await import('../../../src/features/connector/server/tools.js');
 const { categorizeCall, buildWeeklyItems, createActivityFeed, READ_TOOLS } = await import('../../../src/features/connector/activity-data.js');
 
 const OP = '00000000-0000-4000-8000-0000000072aa';
@@ -117,6 +118,14 @@ describe('T15 mapping', () => {
     expect(c('report_gap', 'ok')).toBeNull(); // the gaps row is the action
     expect(c('file_feedback', 'ok')).toBeNull();
     expect(c('list', 'started')).toBeNull();
+  });
+});
+
+describe('T15 mapping follows the registered tools', () => {
+  it('every gtho-mcp tool other than report_gap / file_feedback is looked, previewed or saved when it succeeds', () => {
+    const unclassified = TOOL_NAMES.filter((tool) => categorizeCall({ tool, status: 'ok' }) === null);
+    expect(unclassified.sort()).toEqual(['file_feedback', 'report_gap']);
+    for (const tool of TOOL_NAMES) expect(categorizeCall({ tool, status: 'error' })).toBe('couldnt');
   });
 });
 

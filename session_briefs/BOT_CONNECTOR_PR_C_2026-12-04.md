@@ -1,15 +1,15 @@
 # #437 PR C — Writes, calcs and audit: `gtho-mcp` save tools, named reads, capture wiring, retention and the second-farm opt-in
 
 **Date:** 2026-12-04 (America/New_York / ET) | **Owner:** GTHO Design | **For:** GTHO Build
-**Parent:** #437 (OI-0282) | **Children in this PR:** #557 (P3a), #558 (P3b), #559 (P4a), #560 (P4b), #561 (P4c), plus held migration **064** and the two-assistant isolation test moved from PR B
-**Status:** **PROPOSED** (Design draft, 2026-12-04). Not locked, not handed to Build. Four product questions for Tim are open in §11. Once Design locks the brief, Build may start commits 1–4 in §2 straight away; commit 5 (the opt-in switch and the activity screen) waits for Q-C2 and Q-C3, and Q-C4 decides whether 064 carries one more column. Base at writing: `origin/main` `e7a5647f` (PR B #605 merged; schema **60** released and applied; **061** held).
+**Parent:** #437 (OI-0282) | **Children (one PR, or two if the §2 split is accepted):** #557 (P3a), #558 (P3b), #559 (P4a), #560 (P4b), #561 (P4c), plus held migration **064** and the two-assistant isolation test moved from PR B
+**Status:** **PROPOSED** (Design draft, updated 2026-12-04 evening ET after Tim's answers on card t2004s7992 and note t2006u). **Not locked.** Tim's answers C2 A, C3 A and C4 B are recorded in §3 as his words. Design's reading of how to build C4 B and the per-user access note (§4.8, §6, split in §2) is itself PROPOSED. Open: Q-C1 (Tim asked a question back; re-asked in §11) and three new cards, Q-C5 to Q-C7 (§11). Once Design locks the brief, Build may start the migration, the write tools and the capture work straight away; the access-level screens wait for Q-C5 to Q-C7 and the opt-in switch and activity view wait for nothing further (C2 A and C3 A are answered). Base at writing: `origin/main` `254f24e7` (this brief landed on `main` in the first docs commit; PR B #605 and #624 are merged; schema **60** released). 061 and 062 are being applied to prod under Tim card t2003s7975; this brief assumes **061 is in** (several assistants per farm).
 **Does not write:** Design does not write `src/`, `tests/`, or `supabase/`. Build writes those from this brief. Design owns `bots/` (template bump, §9).
 
-This is the self-contained brief for the batched **Writes, calcs, and audit** PR (comment [2621](https://git.sarnford.com/Homelab/GTHO-v2/issues/437#issuecomment-2621); #441 queue). Where this brief and an older child-issue body differ, **this brief wins**. The tool contract, envelope, error codes, provisioning shape and Disconnect sequence in [BOT_CONNECTOR_060_2026-12-03.md](BOT_CONNECTOR_060_2026-12-03.md) and the PR B rulings in [BOT_CONNECTOR_PR_B_2026-12-04.md](BOT_CONNECTOR_PR_B_2026-12-04.md) stay in force. §6 lists the **four places where PR C amends the 060 contract**, each with its reason; nothing else in 060 is re-opened.
+This is the self-contained brief for the batched **Writes, calcs, and audit** PR (comment [2621](https://git.sarnford.com/Homelab/GTHO-v2/issues/437#issuecomment-2621); #441 queue). Where this brief and an older child-issue body differ, **this brief wins**. The tool contract, envelope, error codes, provisioning shape and Disconnect sequence in [BOT_CONNECTOR_060_2026-12-03.md](BOT_CONNECTOR_060_2026-12-03.md) and the PR B rulings in [BOT_CONNECTOR_PR_B_2026-12-04.md](BOT_CONNECTOR_PR_B_2026-12-04.md) stay in force. §6 lists the **four places where PR C amends the 060 contract**, each with its reason, plus the new access level (§4.8); nothing else in 060 is re-opened.
 
 ## 0. What PR C is, in one paragraph
 
-PR C turns the read-only connector into one that can save. It adds `insert`, `update`, `archive` (each returns a preview and a one-time token; nothing is saved) and `commit` (saves only that exact preview), the named calculated reads, `report_gap` and `file_feedback`, partial-sequence flagging, the Farm Settings switch that lets a farm share its assistant's full activity with the GTHO team (Sf=A), and a read-only activity view. It carries one held migration, **064**, which closes four gaps found in 060 (§6). It does **not** apply anything on prod, turn on OAuth, register the retention cron, deploy edge functions or create Tim's farm bot (those are the **#563 go-live card**). It does not ship onboarding sessions, bulk insert, the audit report or undo (**PR D**).
+PR C turns the read-only connector into one that can save. It adds `insert`, `update`, `archive` (each returns a preview and a one-time token; nothing is saved) and `commit` (saves only that exact preview), the named calculated reads, `report_gap` and `file_feedback`, partial-sequence flagging, the Farm Settings switch that lets a farm share its assistant's full activity with the GTHO team (Sf=A), and a read-only activity view. Tim's answer C4 B adds a per-connection **access level**, look-only or can-save (§4.8). It carries one held migration, **064**, which closes four gaps found in 060 and adds the access level (§6). It does **not** apply anything on prod, turn on OAuth, register the retention cron, deploy edge functions or create Tim's farm bot (those are the **#563 go-live card**). It does not ship onboarding sessions, bulk insert, the audit report or undo (**PR D**).
 
 ## 1. Already done — do not redo
 
@@ -28,19 +28,30 @@ From PR B (merged, `e7a5647f`):
 
 PR C must **not** amend 060 or 061 (their SHA-256s stay: 060 `a0208bcd…e448`, 061 `f6e347f0…a6a7`), and must **not** move `RELEASED` (60) except by adding **64** to the held set.
 
-## 2. Scope (one PR, one commit per piece)
+## 2. Scope (proposed: two code PRs, one commit per piece)
 
-Per comment 2621: one code PR; each piece is its own commit so review can be piecewise; merge on Design PASS (docs block still required); no Tim merge card.
+Comment 2621 planned one PR C. Tim's access-level answer (C4 B and t2006u) grows it from about **13.5 to about 18 Build days** (about +4.5 days, +33%), so **Design proposes splitting it in two**. The split follows risk: C1 holds everything that can change farm data and is the only part #563 go-live depends on (#563 depends on P3a and P4a); C2 holds reads and visibility. Each PR keeps one commit per piece, merges on Design PASS (docs block still required) and needs no Tim merge card. If Orchestrator prefers one PR, the commit list is the same.
 
-| Commit (suggested) | Child | What Build (or Design) does |
+**PR C1 — writes, access levels and capture** (about 12 days)
+
+| Commit | Child | What Build (or Design) does |
 |---|---|---|
-| 1 | Migration **064** (held) | The §6 objects plus the rollback and the PGlite harness. Written only, not applied. |
-| 2 | #557 P3a | `insert`, `update`, `archive`, `commit`; `list_tables.writable` reconciled (§4.6); one table per preview. |
-| 3 | #558 P3b | Six named reads (§5). Calcs from `src/calcs` only. |
+| 1 | Migration **064** (held) | The §6 objects, the rollback and the PGlite harness. Written only, not applied. |
+| 2 | #557 P3a | `insert`, `update`, `archive`, `commit`; `list_tables.writable` reconciled (§4.6); one table per preview; look-only refusal (§4.8). |
+| 3 | Access levels (Tim C4 B) | Level chooser (and member picker if Q-C6 A) on the approve page and in `gtho-connector-provision`; `set_access` in `gtho-connector-connections`; Connected assistants shows each assistant's level and member and lets owner/admin change the level (§4.8). |
 | 4 | #559 P4a + #560 P4b | `report_gap`, `file_feedback`, preview-to-commit link, workflow flagging, retention tests (the schedule itself is #563). |
-| 5 | #561 P4c | Farm Settings opt-in switch (Sf=A), read-only activity view, reviewer route (§7). Waits for Q-C2, Q-C3. |
-| 6 | Isolation tests | The two-assistant isolation test moved from PR B, and the explicit `connector_share_member_names` refuse test (§8). |
-| 7 | Docs | INFRA §8.5 gains the write tools and 064 (S7). Design lands `bots/templates/` 0.2.0 before PASS (§9). |
+| 5 | Isolation tests | The two-assistant isolation test moved from PR B (now with mixed levels), the look-only matrix, and the explicit `connector_share_member_names` refuse test (§8). |
+| 6 | Docs | INFRA §8.5 gains the write tools, access levels and 064 (S7). |
+
+**PR C2 — reads and visibility** (about 6 days; may be built in parallel, merges after C1)
+
+| Commit | Child | What Build (or Design) does |
+|---|---|---|
+| 7 | #558 P3b | Six named reads (§5). Calcs from `src/calcs` only. |
+| 8 | #561 P4c + Q-C2 A | Farm Settings opt-in switch (Sf=A, owner and admins, Q-C3 A), read-only Assistant activity list (shows each assistant's level and member), reviewer route (§7). |
+| 9 | Docs | Design lands `bots/templates/` 0.2.0 before PASS of C2 (§9). |
+
+C2 reads the new `access_level` and `member_user_id` columns only to display them, hidden until the farm is at stamp 64. Per-member assignment is not a separate PR: choosing the member happens on the same approve screen C1 already changes (§4.8).
 
 ## 3. Locked inputs (do not re-decide)
 
@@ -57,6 +68,11 @@ Per comment 2621: one code PR; each piece is its own commit so review can be pie
 | **Q-T2 A** | t1966s7823 | "Yes, the bot gets none of the assistant tables or app logs". |
 | **Q-T3 B** | t1966s7823, t1979s7875 | Member names and ids are visible only through the off-by-default per-farm switch; owner/admin flips it; **the bot never writes it**. |
 | **Q-T4** | t1966s7823 | Setup sessions switch off after 7 days, extendable to 30 (implemented in **PR D**). |
+| **Q-C2 A** | t2004s7992 | "C2 A: read-only Assistant activity list in Settings" (§7.3). |
+| **Q-C3 A** | t2004s7992 | "C3 A: owner and admins" (who may turn on sharing the assistant's full activity with the GTHO team; §7.3). |
+| **Q-C4 B** | t2004s7992 | "C4 B: yes, add a look-only assistant" (not Design's recommendation; built as §4.8). |
+| **Per-user access** | t2006u, 8:08 PM ET | "On teh assitants this needs to be configurable by user which ones they get access to. Some may only get read only to ask questions, versus other users can add records etc". Design's reading is **PROPOSED** (§4.8). |
+| **Q-C1** | t2004s7992 | Tim asked back: "meaning more than one operation in two seperate instances of GTHO? or more than one farm in one instance?" Answered and re-asked in §11; §4.5 stays a default until he answers. |
 | **Several assistants per farm** | t1979s7875 | "Yes, each connection gets an editable label defaulting to Farm Assistant, and a farm can have more than one" (061, held). |
 | **Gate** | t1966s7823 | Bots reach farm data only with the GTHO connector key. |
 | **Sg=A′**, client-neutral | t1405s5526, t1417s5582 | Claim-first provisioning; `gtho-mcp` holds no Grok Bot-specific logic. |
@@ -70,7 +86,7 @@ Per comment 2621: one code PR; each piece is its own commit so review can be pie
 - Every tool takes `intent` (1–500) and runs the PR B sequence: `connector_begin_call` → refusal check → tool as the bot under RLS with the gate key → `connector_finish_call`. The envelope is unchanged.
 - **One table per preview, one preview per token, one token per commit.** A job that spans tables (move and close, a feed check and its items, a delivery and its batch change) is several previews and several commits, parent row first. There is no multi-table token in PR C; **workflow tools (P1b)** remain the follow-up the usage logs will justify. The partial-sequence flag (§7.2) measures how often a job is left half done.
 - **Writes are enabled only on a farm at stamp 64 or higher.** Below that `insert` / `update` / `archive` / `commit` return the new error `writes_not_enabled` (the database does not have 064 yet). This lets PR C merge before 064 is applied, exactly as PR B merged with 061 held.
-- New error codes (the 060 §10 list is otherwise unchanged): `writes_not_enabled`, `not_writable` (table, column or tool not allowed for writes), `not_archivable`, `farm_required`, `too_large`. Build adds them to the template error table input (§9).
+- New error codes (the 060 §10 list is otherwise unchanged): `writes_not_enabled`, `not_writable` (table, column or tool not allowed for writes), `not_archivable`, `farm_required`, `too_large`, `look_only` (a look-only assistant tried to save, §4.8). Build adds them to the template error table input (§9).
 
 ### 4.2 `insert`, `update`, `archive` (preview only; nothing is saved)
 
@@ -104,13 +120,13 @@ A failure after step 2 calls `connector_finish_commit(failed)`, so the same toke
 ### 4.4 `report_gap` and `file_feedback`
 
 - `report_gap` (`asked`, `reason`): calls `connector_log_gap` with `asked_redacted` made by `redact.js`. Returns `{gap_id}`. Nothing in the farm changes, so no token.
-- `file_feedback` (`area`, `text`): a convenience over `insert` into `submissions`: it returns the **same preview and token**, and the farmer's yes commits it (060 §10, "through the normal preview/commit"). Row shape is the one the app's feedback path writes (`src/entities/submission.js`, `writeFeedbackSubmission`); `submitter_id` is the bot login. Build lists the columns it sets in the PR body. Feedback never carries passwords, keys or other people's contact details (template rule).
+- `file_feedback` (`area`, `text`): a convenience over `insert` into `submissions`: it returns the **same preview and token**, and the farmer's yes commits it (060 §10, "through the normal preview/commit"). Row shape is the one the app's feedback path writes (`src/entities/submission.js`, `writeFeedbackSubmission`); `submitter_id` is the bot login. Build lists the columns it sets in the PR body. Feedback never carries passwords, keys or other people's contact details (template rule). A **look-only** assistant (§4.8) cannot file feedback (`look_only`); `report_gap` stays open to it, because it changes nothing on the farm.
 
 ### 4.5 Which farm a new row belongs to
 
 `farm_id` exists on nine tables (`events`, `locations`, `farm_settings`, `stored_feed_plans`, `milk_pickups`, `calf_milk_feedings`, `npk_price_history`, and the two pull-only historical tables). The connection is pinned to an **operation**, which can hold more than one farm (`context.farm.farms`).
 
-**Design default, pending Q-C1:** with exactly one farm the server fills `farm_id` and shows it under `defaulted` (`source: 'farm'`). With more than one, the model must pass `farm_id` from `context.farm.farms`; the preview refuses with `farm_required` if it is missing and with `validation` if it is not one of this operation's farms. The model never supplies `id` or `operation_id`.
+**Design default, pending Q-C1 (re-asked in §11; Tim asked what it meant):** with exactly one farm the server fills `farm_id` and shows it under `defaulted` (`source: 'farm'`). With more than one, the model must pass `farm_id` from `context.farm.farms`; the preview refuses with `farm_required` if it is missing and with `validation` if it is not one of this operation's farms. The model never supplies `id` or `operation_id`.
 
 ### 4.6 What `list_tables.writable` and `archivable` mean now
 
@@ -129,6 +145,37 @@ A bot never changes `farm_settings.connector_share_member_names`. Three layers, 
 3. **Direct PostgREST** with the gate key (the harness stands in for a leaked key): the same trigger refuses it.
 
 Reading the column stays allowed.
+
+### 4.8 Access levels: look-only and can-save (Tim C4 B, t2004s7992; per-user note t2006u) — PROPOSED
+
+**What Tim asked for.** "C4 B: yes, add a look-only assistant", and "On teh assitants this needs to be configurable by user which ones they get access to. Some may only get read only to ask questions, versus other users can add records etc".
+
+**What GTHO can and cannot tell apart.** GTHO sees which **assistant connection** is calling (one bot login each, 060 §3.4). It does not see which person is typing to it. So a single connection cannot give two people two different levels. "Configurable by user" is therefore built as **one connection per person, each with its own level** (several assistants per farm is already locked, t1979s7875). If Tim meant one shared assistant that behaves differently depending on who is chatting, that needs GTHO to identify the person inside the assistant, which the locked design (one bot login per assistant, claim-first approve, Q6 A) rules out; it would be a different design and a new decision. The note that matters for Tim's cards is Q-C6 below.
+
+**The two levels (stored on the connection, `connector_connections.access_level`):**
+
+| Level | Allowed | Refused |
+|---|---|---|
+| `look_only` | `context`, `list_tables`, `describe`, `list`, `get`, the six named reads, `report_gap` | `insert`, `update`, `archive`, `commit`, `file_feedback`: error `look_only`, no token is issued |
+| `can_save` | everything above, plus `insert` / `update` / `archive` / `file_feedback` previews and `commit` (every save still previewed and confirmed, Wr=C) | as in §4 |
+
+**Defaults (pending Q-C5):** the database default is `look_only`, so a code path that forgets to set it fails safe. The approve page makes the owner choose a level, with `look_only` pre-selected. Onboarding connections (PR D) are created as `can_save` by the start function.
+
+**Who sets it.** The level is chosen on the approve page by the owner who connects the assistant. After that, **owner and admins** (reading Tim's C3 A as the rule for this screen too; pending Q-C7) change it from Connected assistants. A level change is one audited call to the existing owner/admin `gtho-connector-connections` function (service role inside, audit action `access_changed`); there is no direct database write path for it. Ordinary members, bots and other farms cannot change it. Design default, not asked: a member cannot change their own assistant's level.
+
+**It takes effect on the very next call**, and a token already issued is not honoured after a level is lowered: `commit` reads the level from the `begin_call` reply and returns `look_only` before it consumes the token, and `connector_apply_rows` checks the live level again inside its transaction. Raising the level again within the token's 10 minutes lets the same token commit.
+
+**Three layers, all tested (§8, T19):**
+
+1. **Tool:** write tools return `look_only` for a look-only connection (the connection's level comes back from `connector_begin_call`; `context` reports it).
+2. **RPC:** `connector_issue_confirm_token` and `connector_apply_rows` refuse a look-only caller (`42501 look-only`).
+3. **Database policy:** a restrictive `connector_look_only` policy on INSERT, UPDATE and DELETE of every public base table (§6 item 11), so even a direct PostgREST write with the connector key (a leaked key) is refused for a look-only bot. Reads are untouched. Capture still works, because the capture RPCs are definer functions.
+
+**Whose assistant (pending Q-C6).** If Tim chooses A, the connection also stores `member_user_id`, the team member it is for; the approve page offers a member picker; the activity list and gap and feedback rows show the name; and when that member leaves the farm the connection ends by itself (reason `assignee_left`, same machinery as `owner_left`, 060 §5.2). If Tim chooses B, none of that is built and the label is the only identity.
+
+**No per-member grant table.** A table of "member M may use assistant X at level L" would record something GTHO cannot enforce, because it cannot tell who is using X. It is not built.
+
+**Connecting a new assistant stays an owner step (pending Q-C7).** The approve page requires the **owner** to be signed in (GO-A′, PR B S3). When an assistant is meant for a team member, the owner is the one who approves it on the connect screen, and the 10-minute window on the sign-in request applies. A "member asks, owner approves later from their own phone" flow is **not** in PR C; it would need a pending-request table and a new security review, and is listed in S8.
 
 ## 5. P3b — named reads (#558)
 
@@ -163,7 +210,7 @@ Rules:
 | G3 | `connector_begin_call` accepts `p_preview_call_id`, but the commit's own `begin` runs **before** the token is consumed, so `gtho-mcp` does not know the preview call yet. | "Preview and commit are linked" (#559 done-when) cannot be met. | The new `consume` stamps the link. |
 | G4 | Writing rows through PostgREST and then logging them are separate requests. | A crash between them leaves saved rows with no before/after row; a multi-row update is not all-or-nothing; the stale check is a read then a write. | One atomic apply function (below). |
 
-**Objects (exactly these; the file adds no table and no policy, so the connector gate stays 93 of 93 and no `CONNECTOR GATE` block is needed):**
+**Objects (exactly these; the file adds no table. It adds one restrictive policy trio per public base table, item 11, in a fenced `CONNECTOR LOOK-ONLY` block with a matching block in the rollback (the 060 gate pattern). The 060 gate stays at its count and gets no change):**
 
 1. `ALTER TABLE public.connector_confirm_tokens ADD COLUMN IF NOT EXISTS payload jsonb` with `CHECK (payload IS NULL OR octet_length(payload::text) <= 262144)` (same size rule as `connector_calls.args`). Still no SELECT policy for anyone; only the RPCs below touch it. The existing 90-day token purge removes the payload too.
 2. `connector_issue_confirm_token` **replaced** with one more argument, `p_payload jsonb` (`DROP FUNCTION IF EXISTS` of the 060 seven-argument signature, then create the eight-argument one; same grants). It stores `payload`. Safe to change the signature because no bot, and so no token, can exist on prod before #563.
@@ -179,11 +226,17 @@ Rules:
    - calls `connector_log_writes` for the same rows inside the same transaction, then returns `{row_count, ids}`.
    Table and column names go through `format('%I')` only after the `to_regclass` / catalog checks. Grant `EXECUTE` to `authenticated` only.
 6. `connector_log_writes` **replaced** (same signature and checks as 060) with one addition: when the call's `workflow_key` is NULL it sets it from the rows being logged, by this constant map: `event_paddock_windows` (create or update) → `move_close`; `event_feed_checks` (create) → `feed_check`; `event_feed_entries` (create) → `delivery`. The sweep's completion map (060 §8.2, Q-D) is unchanged. No new RPC and no caller-chosen key (G2).
-7. **Stamp:** `UPDATE public.operations SET schema_version = 64 WHERE schema_version < 64;` as the last statement.
+7. `connector_connections.access_level text NOT NULL DEFAULT 'look_only'` with `CHECK (access_level IN ('look_only','can_save'))` (Tim C4 B, §4.8). No connection can exist before go-live, so no backfill; if one did, it would be look-only until an owner/admin raises it (the apply card says so).
+8. **Only if Q-C6 A:** `connector_connections.member_user_id uuid` (nullable, no FK like the other ids, indexed); the `connector_connections.revoke_reason` CHECK widened with `assignee_left`; and `connector_member_follow()` replaced (060 body unchanged plus one branch: when a non-bot member row is deleted, loses its accepted state or changes user, each active connection with that `member_user_id` is revoked with `assignee_left`, its bot member row is deleted and an audit row is written; the Auth revoke sweep then bans the login). **Always:** the `connector_audit_events.action` CHECK widened with `access_changed` (and `assignee_left` if item 8 applies). Build drops and recreates the two CHECKs by their 060 names (taken from the fixture).
+9. `public.connector_can_save() RETURNS boolean`: `STABLE SECURITY DEFINER`, `search_path = public, pg_temp`; true when the caller has an active (not revoked) connection for its pinned farm with `access_level = 'can_save'`; never raises. `REVOKE ALL FROM PUBLIC, anon; GRANT EXECUTE TO authenticated`.
+10. `connector_begin_call` **replaced** (the 061 body unchanged, plus `access_level` inside the `connection` object of the reply). `connector_issue_confirm_token` (item 2) and `connector_apply_rows` (item 5) refuse a caller for whom `connector_can_save()` is false (`42501 look-only`). `connector_log_gap` and the other capture RPCs stay open to look-only callers.
+11. **`CONNECTOR LOOK-ONLY` block:** for every public base table (a `DO` loop over `pg_tables`, like the 060 gate), three restrictive policies `TO authenticated`: `connector_look_only_insert` (FOR INSERT WITH CHECK), `connector_look_only_update` (FOR UPDATE USING and WITH CHECK) and `connector_look_only_delete` (FOR DELETE USING), each with `(NOT (SELECT public.is_bot()) OR (SELECT public.connector_can_save()))`. People are unaffected (`is_bot()` is false for them); reads are untouched. A table added by a later migration (for example 063's `animal_lactation_periods` if it lands after 064) must add the trio; the catalog test fails if any public base table lacks one (the same rule as the gate). This is the biggest part of the access-level cost (§2) and the one piece Design would keep even if the rest were trimmed, because "look-only" would otherwise rest on one shared secret.
+12. There is **no database function that changes `access_level`**: only the service-role `gtho-connector-connections` function writes it (owner/admin JWT, audited), and `authenticated` has no UPDATE on `connector_connections` (060 §6.1).
+13. **Stamp:** `UPDATE public.operations SET schema_version = 64 WHERE schema_version < 64;` as the last statement.
 
-**Considered and not in 064:** a restrictive policy blocking bot `DELETE` on farm tables (Dl=A is enforced by the tool surface and the apply function; the gate already makes `gtho-mcp` the only door; revisit if Tim changes Dl); changing `connector_capture_optins` or the reviewer function (060 already has them); any change to retention (the sweep is correct; its schedule is #563); a change to 061's guard.
+**Considered and not in 064:** a restrictive policy blocking `DELETE` for **can-save** bots (Dl=A is enforced by the tool surface and the apply function for them; look-only bots are blocked from DELETE by item 11; the gate already makes `gtho-mcp` the only door; revisit if Tim changes Dl); a per-member grant table (§4.8); changing `connector_capture_optins` or the reviewer function (060 already has them); any change to retention (the sweep is correct; its schedule is #563); a change to 061's guard.
 
-**Conditional (Q-C3, Q-C4):** if Tim chooses owner-only for the opt-in switch, 064 also replaces the two admin policies on `connector_capture_optins` with owner-only ones. If Tim chooses "look-only assistants" (Q-C4 B), 064 also adds `connector_connections.can_save boolean NOT NULL DEFAULT true` and `connector_apply_rows` / `connector_issue_confirm_token` refuse when it is false. Design recommends neither; the default 064 is items 1–7.
+**Conditional:** item 8 is built only if Tim answers Q-C6 A. Q-C3 is answered A (owner and admins), so the 060 opt-in policies stay as they are and 064 does not touch `connector_capture_optins`. Q-C4 is answered B and is items 7, 9, 10, 11 and 12. If Tim answers Q-C7 B (admins may also connect assistants), `gtho-connector-provision` accepts an accepted admin as well as the owner, and S3 re-runs the provisioning matrix; that is a code change, not a database one.
 
 **Client and release markers (held, same pattern as 050 / 060 / 061):** `HELD_SCHEMA_VERSIONS` gains `64`; `RELEASED_SCHEMA_VERSION` stays at its current value; `STAGED_COLUMNS[64] = {}` (a proof; no farm column changes); `BACKUP_MIGRATIONS` gets a stamp-only step for 64; none of the connector tables joins `BACKUP_TABLES`. `gtho-mcp` compiles the new ceiling only in the solo release.
 
@@ -209,14 +262,14 @@ PR B already begins and finishes every call. PR C adds:
 
 ### 7.3 Second-farm opt-in and review (#561)
 
-- **Switch (Farm Settings, owner/admin by default, pending Q-C3):** "Share this farm's assistant activity, including the values, with the GTHO team." Default off. A farm with no row is off. Turning it on or off upserts `connector_capture_optins` as the signed-in person (`decided_by = auth.uid()`; the 060 policy requires it); the log table records every change. Withdrawing sets `opted_in = false`; reviewers see the redacted shape again at once. The switch shows who last changed it and when. It is a direct call by the signed-in owner/admin, like the member-names switch; the bot has no tool that can reach it (no `connector_*` table is offered).
-- **Activity view (pending Q-C2):** a read-only list inside Settings, under Connected assistants: newest first, what the assistant did (looked, previewed, saved, couldn't do), which assistant (label), when, and for each save the before and after. It reads the farm's own `connector_calls` / `connector_writes` / `connector_gaps` / `connector_weekly_summaries` through the existing member SELECT policies (no new DB object). All farm members may read it (060 §6.4).
+- **Switch (Farm Settings, owner and admins; locked, Q-C3 A, t2004s7992):** "Share this farm's assistant activity, including the values, with the GTHO team." Default off. A farm with no row is off. Turning it on or off upserts `connector_capture_optins` as the signed-in person (`decided_by = auth.uid()`; the 060 policy requires it); the log table records every change. Withdrawing sets `opted_in = false`; reviewers see the redacted shape again at once. The switch shows who last changed it and when. It is a direct call by the signed-in owner/admin, like the member-names switch; the bot has no tool that can reach it (no `connector_*` table is offered).
+- **Activity view (locked, Q-C2 A, t2004s7992: "read-only Assistant activity list in Settings"):** a read-only list inside Settings, under Connected assistants: newest first, what the assistant did (looked, previewed, saved, couldn't do), which assistant (label, its level, and the member it is for if Q-C6 A), when, and for each save the before and after; it can be filtered to one assistant. It reads the farm's own `connector_calls` / `connector_writes` / `connector_gaps` / `connector_weekly_summaries` through the existing member SELECT policies (no new DB object). All farm members may read it (060 §6.4).
 - **Reviewer path (Sf=A):** Tim and Design read another farm only through `connector_review_calls`. There is no discoverable menu entry: a hidden route (for example `#/assistant-activity/review`) takes a farm id and shows the result, and says "Not available" on `42501`. It shows a clear banner: **Redacted** (tools, errors, timings, request notes with values removed) or **Full (this farm opted in)**. Reviewer rows are added by the service role at go-live under Tim's card (#563); PR C adds none. Tim's own assistant never sees another farm's farm data (L1).
 - **Redaction rule to test:** redacted output never contains a value that appears in `args` or `result_summary` of the call (`connector_shape` plus `intent_redacted`).
 
 ## 8. Acceptance tests (PR C PASS needs all of these)
 
-PGlite harness `tests/sql/run-connector-writes-064.mjs` (same NOSUPERUSER-applier realism as 060 and 061; migrations 001–064, with 062 and 063 either applied or absent as on main), `tests/unit/connector/` for `gtho-mcp` (fake Supabase as in `gtho-mcp.test.js`), UI unit tests for the switch and the activity view. No prod bot, no prod edge deploy. The 056 / 057 / 059 / 060 / 061 harnesses stay green.
+PGlite harness `tests/sql/run-connector-writes-064.mjs` (fixture connections are created with `access_level` set explicitly; the 060 and 061 harnesses are unchanged) (same NOSUPERUSER-applier realism as 060 and 061; migrations 001–064, with 062 and 063 either applied or absent as on main), `tests/unit/connector/` for `gtho-mcp` (fake Supabase as in `gtho-mcp.test.js`), UI unit tests for the switch and the activity view. No prod bot, no prod edge deploy. The 056 / 057 / 059 / 060 / 061 harnesses stay green.
 
 1. **T1 Preview writes nothing.** `insert` / `update` / `archive` previews leave every farm table unchanged (privileged `count(*)`, never RETURNING); the preview carries `before`, `after`, `left_blank`, `defaulted`, `validation`, token, hint, expiry.
 2. **T2 Token binding.** Commit succeeds only with the token from that preview; **expired** (set to the past by the privileged fixture) → `token_expired`; **reused** with another key → `token_used`; same key after `committed` → `replayed: true` and nothing written twice; another connection's token → `not_found`; a stored payload altered by the privileged fixture → `token_mismatch` and nothing written.
@@ -233,12 +286,17 @@ PGlite harness `tests/sql/run-connector-writes-064.mjs` (same NOSUPERUSER-applie
 13. **T13 Two-assistant isolation (moved from PR B).** Farm X with assistants A1 and A2 (061 allows it), farm Y with assistant B. A1 and A2 each see farm X only and never Y (`context`, `list`, `get`, every named read, every write); A1 writes a row and A2 sees it (shared farm data); A1's token is `not_found` for A2; call, write, token and gap rows are attributed to the right connection and not readable by either bot; each has its own rate limit; disconnecting A1 fails A1's next call closed and does not affect A2; labels stay unique on a farm; a cross-farm insert by A1 is refused with `42501` and farm Y's count is unchanged.
 14. **T14 Opt-in and review.** Owner/admin switch writes `connector_capture_optins` and its log; a team member cannot; a reviewer sees the redacted shape with no opt-in, the full shape after opt-in, redacted again after withdraw (060 M25 / M26 re-run through the UI route); redacted output contains no value from `args` / `result_summary`; a bot cannot reach any `connector_*` table or the switch.
 15. **T15 Activity view.** A member sees only their farm's rows; before/after shown for saves; a non-member and a bot see nothing.
-16. **T16 064 held.** `RELEASED` unchanged, `HELD` includes 64, `STAGED_COLUMNS[64]` is `{}`, 060 and 061 files byte-identical, 064 applied twice leaves the catalog unchanged (`IF NOT EXISTS` / `CREATE OR REPLACE` / `DROP … IF EXISTS`), the rollback returns the catalog to the pre-064 snapshot (refusing while an unexpired unconsumed token exists), the catalog tests C1 (93 of 93), C2 (allow-list gains `connector_restore_in_progress`, the two replaced RPCs; `connector_apply_rows` is `SECURITY INVOKER`), C3 and C4 pass.
-17. **T17 No leftovers.** No `delete` tool, no `bulk_insert`, no onboarding tool, no go-live settings, no cron registration. No credentials in code, tests, docs, logs or UI; no prod UUIDs or project ref.
+16. **T16 064 held.** `RELEASED` unchanged, `HELD` includes 64, `STAGED_COLUMNS[64]` is `{}`, 060 and 061 files byte-identical, 064 applied twice leaves the catalog unchanged (`IF NOT EXISTS` / `CREATE OR REPLACE` / `DROP … IF EXISTS`), the rollback returns the catalog to the pre-064 snapshot (refusing while an unexpired unconsumed token exists), the catalog tests C1 (the 060 gate count unchanged) and C1b (every public base table has the three `connector_look_only_*` policies), C2 (allow-list gains `connector_restore_in_progress`, `connector_can_save`, the replaced RPCs; `connector_apply_rows` is `SECURITY INVOKER`), C3 and C4 pass.
+17. **T17 No leftovers.** No `delete` tool, no `bulk_insert`, no onboarding tool, no go-live settings, no cron registration, no per-member grant table. No credentials in code, tests, docs, logs or UI; no prod UUIDs or project ref.
+18. **T18 Access level set and changed.** A new connection is `look_only` unless the approve step set `can_save`; the owner's approve sets the chosen level; owner and admins change it through `gtho-connector-connections` and each change is audited `access_changed`; a team member, a bot, an admin of another farm and a signed-out caller are refused; the next call after a change uses the new level.
+19. **T19 Look-only matrix.** As a look-only bot with the gate key: `context`, `list_tables`, `describe`, `list`, `get` and the six named reads work; `insert` / `update` / `archive` / `file_feedback` previews → `look_only` and **no token row exists**; `report_gap` works; `connector_issue_confirm_token` and `connector_apply_rows` called directly → `42501`; a **direct PostgREST** INSERT, UPDATE and DELETE with the gate key is refused on every offered table (a catalog test proves all three `connector_look_only_*` policies exist on every public base table; real writes are tried on at least ten tables across farm, event, feed and settings data); the calls are still captured; the same bot raised to `can_save` can then save.
+20. **T20 Lowering voids a token.** A `can_save` preview, then the level is lowered, then `commit` → `look_only`, nothing written, the token is not consumed; after the level is raised again the same token (inside 10 minutes) commits.
+21. **T21 Mixed levels (extends T13).** On farm X, A1 is look-only and A2 is can-save: A1 cannot write, A2 can, A1 reads what A2 saved; changing A1's level does not change A2's; farm Y's assistant is unaffected.
+22. **T22 Member link (only if Q-C6 A).** A connection made for member M shows M's name in the list, the activity view and gap rows; M leaving the farm revokes that connection (`assignee_left`), deletes its bot member row and writes the audit row; other connections on the farm are untouched; removing a different member does nothing.
 
 ## 9. Template (Design-owned, #562 follow-up)
 
-`bots/templates/gtho-farm-assistant/` is at 0.1.0 and marks the save, gap and feedback skills "not live yet". Design bumps it to **0.2.0** before PASS (Build does not write `bots/`): remove the "not live" notes; add the new error codes (`writes_not_enabled`, `not_writable`, `not_archivable`, `farm_required`, `too_large`) to the error table; **correct the rule "never split one job into separate commits when the tools let you preview it as one batch"** to say a job that spans tables is previewed and committed table by table, parent first, each with its own token; add the six named reads to `using-gtho-tools`; keep "report the farm name from the reply" and "never commit without a yes". A change to tool names, arguments or error codes also owes this check (DOCS_MAP `bots/` row).
+`bots/templates/gtho-farm-assistant/` is at 0.1.0 and marks the save, gap and feedback skills "not live yet". Design bumps it to **0.2.0** before PASS (Build does not write `bots/`): remove the "not live" notes; add the new error codes (`writes_not_enabled`, `not_writable`, `not_archivable`, `farm_required`, `too_large`) to the error table; **correct the rule "never split one job into separate commits when the tools let you preview it as one batch"** to say a job that spans tables is previewed and committed table by table, parent first, each with its own token; add the six named reads to `using-gtho-tools`; add the look-only rule (a look-only assistant says so, offers the steps to enter in the app, files a gap with `report_gap`, and never tries another route to save); keep "report the farm name from the reply" and "never commit without a yes". A change to tool names, arguments or error codes also owes this check (DOCS_MAP `bots/` row).
 
 ## 10. S1–S8 review criteria
 
@@ -246,37 +304,38 @@ Design will review the PR head against this rubric (same seriousness as #586 / #
 
 | # | Gate | Pass means |
 |---|---|---|
-| **S1 Scope** | Only the pieces in §2. | No PR D tool, no #563 prod setting, no 060 / 061 amend, no apply, no cron, no template edit by Build. |
-| **S2 Migration 064** | Held additive file with the §6 objects only, rollback, harness, markers. | No new table or policy; 060 and 061 SHAs unchanged; `RELEASED` stays; replaced RPCs keep every 060 check; `connector_apply_rows` is INVOKER with the deny list and no delete; the gaps G1–G4 are each closed by a test. |
-| **S3 Security** | Wr=C, Dl=A, gate, Q-T1/T2/T3, one-farm pin. | Payload is bound and stored server-side; stale check is atomic; no service role for farm data; no path writes a column in `OWNER_ONLY_COLUMNS` or `SERVER_SET_COLUMNS`; every `connector_*` function grant is minimal; dynamic SQL uses `%I` only after checks; no credential anywhere. |
+| **S1 Scope** | Only the pieces in §2 for the PR being reviewed. | `approve-page.js`, `gtho-connector-provision` and `gtho-connector-connections` change only for the level, the member picker (Q-C6 A) and `set_access`; no PR D tool, no #563 prod setting, no 060 / 061 amend, no apply, no cron, no template edit by Build. |
+| **S2 Migration 064** | Held additive file with the §6 objects only, rollback, harness, markers. | No new table; the only new policies are the `connector_look_only_*` trio on every public base table; 060 and 061 SHAs unchanged; `RELEASED` stays; replaced RPCs keep every 060 check; `connector_apply_rows` is INVOKER with the deny list and no delete; the gaps G1–G4 are each closed by a test. |
+| **S3 Security** | Wr=C, Dl=A, gate, Q-T1/T2/T3, one-farm pin. | Payload is bound and stored server-side; stale check is atomic; no service role for farm data; no path writes a column in `OWNER_ONLY_COLUMNS` or `SERVER_SET_COLUMNS`; every `connector_*` function grant is minimal; look-only is refused at the tool, the RPCs and the table policies, and a lowered level voids an outstanding token; dynamic SQL uses `%I` only after checks; no credential anywhere. |
 | **S4 Write tools** | §4. | Preview writes nothing; one table per token; batch is one preview and one yes; error codes as listed; farm named in every response; `farm_required` rule. |
 | **S5 Named reads** | §5. | Calcs only, no browser-store import, units and unknowns reported, one farm only. |
 | **S6 Capture / opt-in / UI** | §7. | Links, flags, redaction, opt-in default off and withdrawable, activity view read-only, reviewer route hidden and refusing; no way for a bot to touch the switch. |
 | **S7 Tests and docs** | §8 matrix; Design can re-run. | No weakened existing suite; counts by privileged `count(*)`; docs block names INFRA §8.5 (write tools, 064), DOCS_MAP rows, this brief; no prod UUIDs or project ref. |
-| **S8 Residual** | Nothing half in. | Listed and assigned: the restore-fence window after the second check; per-call row caps; window rules that had no reusable checker; the cron (#563); onboarding, bulk insert, audit report and undo (PR D); workflow tools (P1b). |
+| **S8 Residual** | Nothing half in. | Listed and assigned: the restore-fence window after the second check; per-call row caps; window rules that had no reusable checker; the cron (#563); onboarding, bulk insert, audit report and undo (PR D); workflow tools (P1b); a "member asks, owner approves later" connect flow; a member lowering their own assistant's level. |
 
 ## 11. Open questions for Tim
 
-None of these blocks Build from starting commits 1–4. Each has a Design recommendation. Design does not decide them.
+**Answered on card t2004s7992 (8:07 PM ET, 2026-12-04):** Q-C2 **A**, Q-C3 **A**, Q-C4 **B** (see §3). Tim's note t2006u (8:08 PM ET) is read in §4.8. Design does not decide the questions below; each has a recommendation. None blocks Build from starting the migration, the write tools and the capture work once the brief is locked.
 
-1. **Q-C1 — Which farm does a new paddock or grazing event go on?** Some accounts hold more than one farm (for example a home place and a leased place). When the assistant adds a paddock or starts a grazing event, how should it know which farm?
-   - **A.** If there is only one farm it uses it and says so. If there is more than one, it must ask you which farm by name before it can save. **(recommended)**
-   - **B.** It always uses the first farm in the account.
-   - **C.** It guesses from what you said and tells you which it picked.
+1. **Q-C1 (re-asked) — Which farm does a new paddock or grazing event go on?**
+   *What this is about.* Tim asked whether this means more than one operation in separate copies of GTHO, or more than one farm in one copy. It is **more than one farm inside one operation** (one GTHO farm account). In GTHO an operation is the farm account that holds the data and the members, and it can hold several farms, for example "Home place" and "Leased place", each with its own paddocks and grazing events. An assistant is connected to exactly one operation and can never see another, so a person who belongs to several operations simply connects a separate assistant to each; that needs no decision. If your account has only one farm, nothing changes and you are never asked.
+   *Question.* When the assistant adds a paddock or starts a grazing event on an account that has more than one farm, how should it know which farm?
+   - **A.** Ask you which farm, by name, before it saves anything. With only one farm it just uses it and says so. **(recommended)**
+   - **B.** Always use the first farm in the account.
+   - **C.** Guess from what you said, and tell you which one it picked.
    *Why A:* a paddock saved on the wrong farm is hard to spot later. A is already the default in §4.5.
-2. **Q-C2 — Can you and the GTHO team see what the assistant did?** Everything the assistant does is already recorded. Is there a place to read it?
-   - **A.** Yes: a read-only "Assistant activity" list in Settings under Connected assistants, showing what it looked at, what it saved (before and after) and what it couldn't do, for your own farm. A few GTHO reviewers can open another farm's list by its id from a hidden page, and see only the hidden-values version unless that farm opted in. **(recommended)**
-   - **B.** Only the farm sees its own list; the GTHO team gets a report that Design runs for them.
-   - **C.** No screen yet; the record is kept and read later.
-   *Why A:* you can check an assistant's work yourself, and the review step for a second farm needs some way to read it. It is a small screen and needs no new database object.
-3. **Q-C3 — Who can turn on sharing the assistant's full activity with the GTHO team?** It is off by default and can be turned off again at any time.
-   - **A.** The farm owner and any farm manager (admin), the same as the member-names switch. **(recommended)**
-   - **B.** The farm owner only.
-   *Why A:* it matches the switch you already approved and needs no database change. B is stricter and needs one small change in 064.
-4. **Q-C4 — Should you be able to connect a "look only" assistant?** Today every assistant may propose a save, and nothing saves without your yes.
-   - **A.** No: every assistant works the same way, and every save needs your yes. **(recommended)**
-   - **B.** Yes: when you connect an assistant you can choose "look only", and it can never save.
-   *Why A:* your yes on every save already protects the farm, and B adds a choice and one more database column. It can be added later without undoing anything.
+2. **Q-C5 — What can a new assistant do until you change it?** Each assistant is either *look only* (it can answer questions from your farm records but can never add or change anything) or *can save* (it can add and change records, but only after you say yes to a preview).
+   - **A.** New assistants start as look only. The connect screen makes you pick, with look only already selected, and you can switch it to can save at any time. **(recommended)**
+   - **B.** New assistants start as can save, and you can switch to look only.
+   *Why A:* an assistant you have not thought about yet cannot change anything by mistake. It costs one extra tap for your own assistant.
+3. **Q-C6 — Should each assistant be tied to a team member?** GTHO knows which assistant is connected, but not which person is chatting with it. So "Sarah can only look, Mike can save" works by giving each person their own assistant, each with its own level.
+   - **A.** Yes: when you connect an assistant you pick the team member it is for. The activity list shows their name, and if that person leaves the farm their assistant is disconnected automatically. **(recommended)**
+   - **B.** No: an assistant is just a name you choose, and you keep track of whose it is. Nothing happens automatically when someone leaves.
+   *Why A:* it is how "which person gets which access" becomes real in GTHO, and nobody is left with an assistant they should no longer have. It adds one column and one small change to how leaving a farm is handled.
+4. **Q-C7 — Who can connect a new assistant for a team member, and who can change its access later?** Today only the farm owner can connect an assistant, because the owner must be signed in on the approve screen when it is connected. Changing look only / can save later is a separate step.
+   - **A.** Only the owner connects a new assistant. The owner and admins can change an assistant's access, and disconnect it. **(recommended)**
+   - **B.** The owner and admins can both connect new assistants and change their access.
+   *Why A:* it keeps the connect step as locked in Connect (owner only) and still lets admins manage day to day. B would let an admin create a farm login, so the connect security tests would be redone. Neither option lets a team member connect on their own; a "ask the owner to approve later" flow is not in this PR.
 
 ## 12. Related
 
@@ -285,4 +344,4 @@ None of these blocks Build from starting commits 1–4. Each has a Design recomm
 - [FARM_CONNECTOR_2026-11-23.md](FARM_CONNECTOR_2026-11-23.md) — §4.3 tool surface, §4.4 write safety, §5.1 capture.
 - OPEN_ITEMS OI-0282; `DRY_LACTATING_STATUS_612_2026-12-04.md` (063) and `TASKS_ALL_AND_MAP_POINT_2026-12-04.md` (062) for the migration numbers.
 - #437 comments [2621](https://git.sarnford.com/Homelab/GTHO-v2/issues/437#issuecomment-2621) (batched plan), [2661](https://git.sarnford.com/Homelab/GTHO-v2/issues/437#issuecomment-2661) (GO-A′); child issues #557–#561; #563 go-live; #564–#568 PR D.
-- #441 queue order; Tim cards t1400s5504, t1405s5526, t1417s5582, t1915s7631, t1927u, t1928u, t1966s7823, t1979s7875.
+- #441 queue order; Tim cards t1400s5504, t1405s5526, t1417s5582, t1915s7631, t1927u, t1928u, t1966s7823, t1979s7875, t2004s7992 (Q-C1 to Q-C4), t2006u (per-user access), t2003s7975 (061 and 062 apply).

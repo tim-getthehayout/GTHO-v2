@@ -75,13 +75,18 @@ function seedShell({ secondLoc = false } = {}) {
   }), AnimalClassEntity.validate, AnimalClassEntity.toSupabaseShape, 'animal_classes');
   add('groups', GroupEntity.create({ id: GROUP, operationId: OP, name: 'Herd' }),
     GroupEntity.validate, GroupEntity.toSupabaseShape, 'groups');
-  add('animals', AnimalEntity.create({
-    id: ANIMAL, operationId: OP, classId: CLASS, sex: 'female', active: true,
-  }), AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
   const { dateIn } = dates();
-  add('animalGroupMemberships', MembershipEntity.create({
-    operationId: OP, animalId: ANIMAL, groupId: GROUP, dateJoined: dateIn,
-  }), MembershipEntity.validate, MembershipEntity.toSupabaseShape, 'animal_group_memberships');
+  // headCount on the group window is 20; seed 20 members so the card's
+  // head and hay-eaten % stay consistent (1 member / 20 head showed 11346%).
+  for (let i = 0; i < 20; i += 1) {
+    const id = `00000000-0000-4621-8000-000000000${String(201 + i).padStart(3, '0')}`;
+    add('animals', AnimalEntity.create({
+      id, operationId: OP, classId: CLASS, sex: 'female', active: true,
+    }), AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
+    add('animalGroupMemberships', MembershipEntity.create({
+      operationId: OP, animalId: id, groupId: GROUP, dateJoined: dateIn,
+    }), MembershipEntity.validate, MembershipEntity.toSupabaseShape, 'animal_group_memberships');
+  }
   add('locations', LocationEntity.create({
     id: LOC, operationId: OP, farmId: FARM, name: 'J3-3',
     type: 'land', landUse: 'pasture', areaHectares: 4, forageTypeId: FORAGE,
@@ -254,6 +259,14 @@ describe('#621 Home card (buildLocationCard)', () => {
     // Stale 20.3 cm is about 8.0 in — must not appear as a height prompt.
     expect(text).not.toMatch(/20\.3/);
     expect(text).not.toMatch(/8\.0\s*in/);
+    // 20 members match headCount 20; the 1-member fixture showed "hay eaten 11346%".
+    expect(text).not.toMatch(/11346\s*%/);
+    const eaten = text.match(/hay eaten\s+([\d,]+)\s*%/i);
+    if (eaten) {
+      const pct = Number(eaten[1].replace(/,/g, ''));
+      expect(pct).toBeGreaterThan(0);
+      expect(pct).toBeLessThan(2000);
+    }
   });
 
   it('mixed grazing + no_pasture: pasture % comes from the grazing window only', () => {

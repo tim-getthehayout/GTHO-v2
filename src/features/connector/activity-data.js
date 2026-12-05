@@ -58,23 +58,27 @@ function gapItem(row) {
 
 const newerFirst = (a, b) => (a.created_at === b.created_at ? (a.id < b.id ? 1 : -1) : (a.created_at < b.created_at ? 1 : -1));
 
-/** Newest-first source with its own look-ahead buffer. Keyset on created_at; ids already read are
- * skipped so rows that share the cursor timestamp are neither lost nor repeated. */
+/** Newest-first source with its own look-ahead buffer. Keyset on (created_at, id), so rows that share
+ * a timestamp are neither lost nor repeated across pages. */
 function makeSource(db, table, columns, { operationId, connectionId }) {
   const src = { buf: [], seen: new Set(), cursor: null, exhausted: false };
   src.fetchMore = async () => {
     if (src.exhausted) return;
     let q = db.from(table).select(columns).eq('operation_id', operationId);
     if (connectionId) q = q.eq('connection_id', connectionId);
-    if (src.cursor) q = q.lte('created_at', src.cursor);
+    if (src.cursor) {
+      const { at, id } = src.cursor;
+      q = q.or(`created_at.lt.${at},and(created_at.eq.${at},id.lt.${id})`);
+    }
     q = q.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(PAGE_SIZE);
     const { data, error } = await q;
     if (error) throw new Error(error.message || 'activity-read-failed');
     const rows = (data ?? []).filter((r) => !src.seen.has(r.id));
     for (const r of rows) src.seen.add(r.id);
     src.buf.push(...rows);
-    if (!rows.length || (data ?? []).length < PAGE_SIZE) src.exhausted = true;
-    else src.cursor = rows[rows.length - 1].created_at;
+    const last = rows[rows.length - 1];
+    if (!last || (data ?? []).length < PAGE_SIZE) src.exhausted = true;
+    else src.cursor = { at: last.created_at, id: last.id };
   };
   src.peek = async () => {
     while (!src.buf.length && !src.exhausted) await src.fetchMore();

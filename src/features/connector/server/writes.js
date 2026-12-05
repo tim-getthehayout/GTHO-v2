@@ -188,6 +188,37 @@ export function setAfterApplyRowsForTest(fn) {
   afterApplyRowsForTest = typeof fn === 'function' ? fn : null;
 }
 
+/** Attempts to mark a token committed after apply_rows succeeds. */
+export const COMMITTED_FINISH_ATTEMPTS = 3;
+/** Linear delay (ms) between those finish_commit retries. */
+export const COMMITTED_FINISH_RETRY_DELAY_MS = 100;
+
+const defaultCommittedFinishSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let committedFinishSleep = defaultCommittedFinishSleep;
+let committedFinishRetryDelayMs = COMMITTED_FINISH_RETRY_DELAY_MS;
+
+/** Test-only: inject sleep and/or delay so retry tests stay fast. */
+export function setCommittedFinishRetryForTest({ sleep, delayMs } = {}) {
+  committedFinishSleep = typeof sleep === 'function' ? sleep : defaultCommittedFinishSleep;
+  committedFinishRetryDelayMs = Number.isFinite(delayMs) ? delayMs : COMMITTED_FINISH_RETRY_DELAY_MS;
+}
+
+async function markCommittedWithRetry(markCommitted, result) {
+  let lastErr;
+  for (let attempt = 1; attempt <= COMMITTED_FINISH_ATTEMPTS; attempt += 1) {
+    try {
+      await markCommitted(result);
+      return;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < COMMITTED_FINISH_ATTEMPTS) {
+        await committedFinishSleep(committedFinishRetryDelayMs);
+      }
+    }
+  }
+  throw lastErr;
+}
+
 function requireRowList(rows) {
   if (!Array.isArray(rows) || rows.length < 1) throw new ToolError('validation', 'rows must be a list of 1–200 items.');
   if (rows.length > MAX_ROWS) throw new ToolError('too_large', `rows must be at most ${MAX_ROWS}.`);
@@ -333,8 +364,6 @@ export async function previewInsert(args, { begin, db }) {
       }
     }
 
-    await appendWindowWriteValidation(table, begin, db, after, validation);
-
     const leftBlank = readableColumns(table, begin.schema_version)
       .filter((c) => !ALWAYS_SERVER_SET.includes(c.column) && c.column !== 'farm_id')
       .filter((c) => after[c.column] == null && !defaulted.some((d) => d.column === c.column))
@@ -342,6 +371,11 @@ export async function previewInsert(args, { begin, db }) {
 
     const changed = Object.keys(raw).filter((c) => !ALWAYS_SERVER_SET.includes(c) && c !== 'farm_id');
     previews.push({ id, before: null, after, changed, left_blank: leftBlank, defaulted, validation });
+  }
+
+  const batchAfters = previews.map((p) => p.after);
+  for (const preview of previews) {
+    await appendWindowWriteValidation(table, begin, db, preview.after, preview.validation, null, batchAfters);
   }
 
   if (blockingValidation(previews)) {
@@ -408,7 +442,37 @@ async function selectScoped(db, begin, table, filters) {
   return db.select(table, params);
 }
 
-async function appendWindowWriteValidation(table, begin, db, after, validation, before = null) {
+/**
+ * Overlay this preview's after-rows onto a DB sibling list. Ids present in the
+ * batch replace the stored row so a multi-row update is checked against the
+ * post-change ranges, not the stale ones. New insert rows are included only
+ * when includeNew is true (overlap / group-overlap). They are left out of the
+ * start-floor list so two first windows in one insert do not reject the earlier
+ * start as "before the event started."
+ */
+function mergeSiblingWindows(dbWindows, batchAfters, { excludeId = null, includeNew = true } = {}) {
+  const dbIds = new Set();
+  for (const row of dbWindows) {
+    if (row?.id) dbIds.add(row.id);
+  }
+  const batchIds = new Set();
+  for (const row of batchAfters) {
+    if (row?.id) batchIds.add(row.id);
+  }
+  const out = [];
+  for (const row of dbWindows) {
+    if (row?.id && (row.id === excludeId || batchIds.has(row.id))) continue;
+    out.push(row);
+  }
+  for (const row of batchAfters) {
+    if (row?.id && row.id === excludeId) continue;
+    if (!includeNew && row?.id && !dbIds.has(row.id)) continue;
+    out.push(row);
+  }
+  return out;
+}
+
+async function appendWindowWriteValidation(table, begin, db, after, validation, before = null, batchAfters = []) {
   if (table === 'events') {
     if (!after.date_out) return;
     if (before && before.date_out === after.date_out && (before.time_out ?? null) === (after.time_out ?? null)) return;
@@ -441,8 +505,12 @@ async function appendWindowWriteValidation(table, begin, db, after, validation, 
       const bound = windowOutlivesEvent(event, after, { kind });
       if (!bound.ok) validation.push({ column: bound.column, message: bound.message });
       const floor = eventStartFloorDate({
-        groupWindows,
-        paddockWindows,
+        groupWindows: table === 'event_group_windows'
+          ? mergeSiblingWindows(groupWindows, batchAfters, { excludeId: after.id ?? null, includeNew: false })
+          : groupWindows,
+        paddockWindows: table === 'event_paddock_windows'
+          ? mergeSiblingWindows(paddockWindows, batchAfters, { excludeId: after.id ?? null, includeNew: false })
+          : paddockWindows,
         excludeWindowId: after.id ?? null,
       });
       const startBound = windowStartsBeforeEvent(floor, after, { kind });
@@ -451,7 +519,7 @@ async function appendWindowWriteValidation(table, begin, db, after, validation, 
     if (table === 'event_paddock_windows') {
       const overlaps = findSamePaddockOverlaps(after, {
         ignoreWindowIds: after.id ? [after.id] : [],
-        windows: paddockWindows,
+        windows: mergeSiblingWindows(paddockWindows, batchAfters, { excludeId: after.id ?? null, includeNew: true }),
       });
       if (overlaps.length) {
         validation.push({
@@ -465,7 +533,7 @@ async function appendWindowWriteValidation(table, begin, db, after, validation, 
     const siblings = await selectScoped(db, begin, 'event_group_windows', { group_id: after.group_id });
     const overlaps = findGroupDayOverlapsFromWindows(after, {
       ignoreWindowIds: after.id ? [after.id] : [],
-      windows: siblings,
+      windows: mergeSiblingWindows(siblings, batchAfters, { excludeId: after.id ?? null, includeNew: true }),
     });
     for (const overlap of overlaps) {
       validation.push({
@@ -540,12 +608,16 @@ export async function previewUpdate(args, { begin, db, now }) {
         if (msg) validation.push({ column: col, message: msg });
       }
     }
-    await appendWindowWriteValidation(table, begin, db, after, validation, before);
     stampUpdatedAt(table, begin.schema_version, after, nowIsoFrom(now));
     const changed = diffChanged(before, after);
     previews.push({
       id: raw.id, before, after, changed, left_blank: [], defaulted: [], validation,
     });
+  }
+
+  const batchAfters = previews.map((p) => p.after);
+  for (const preview of previews) {
+    await appendWindowWriteValidation(table, begin, db, preview.after, preview.validation, preview.before, batchAfters);
   }
 
   if (blockingValidation(previews)) {
@@ -675,6 +747,7 @@ export async function commitPreview(args, { begin, db }) {
   // save failed and invited to insert the same rows again.
   const payload = consumed.payload;
   let finished = false;
+  let finishStarted = false;
   let committedResult = null;
   const finishFailed = async (code, message) => {
     if (finished) return;
@@ -759,15 +832,14 @@ export async function commitPreview(args, { begin, db }) {
     afterApplyRowsForTest?.(applied);
     committedResult.label = previewLabel(consumed.tool, consumed.target_table, committedResult.row_count);
     try {
-      await markCommitted(committedResult);
-    } catch {
-      await markCommitted(committedResult);
-    }
+      finishStarted = true;
+      await markCommittedWithRetry(markCommitted, committedResult);
+    } catch { /* all retries failed; still report committed, never mark failed */ }
     return committedReply(committedResult);
   } catch (err) {
     if (committedResult) {
-      if (!finished) {
-        try { await markCommitted(committedResult); } catch { /* never mark failed after a commit */ }
+      if (!finished && !finishStarted) {
+        try { await markCommittedWithRetry(markCommitted, committedResult); } catch { /* never mark failed after a commit */ }
       }
       return committedReply(committedResult);
     }

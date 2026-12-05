@@ -15,7 +15,10 @@ vi.mock('../../../src/data/schema-release.js', async (orig) => {
 import { runToolCall } from '../../../src/features/connector/server/tools.js';
 import { createBotDb } from '../../../src/features/connector/server/rest.js';
 import { describeTable } from '../../../src/features/connector/server/catalog.js';
-import { canonicalJson, sha256Hex, setAfterApplyRowsForTest } from '../../../src/features/connector/server/writes.js';
+import {
+  canonicalJson, sha256Hex, setAfterApplyRowsForTest,
+  setCommittedFinishRetryForTest, COMMITTED_FINISH_RETRY_DELAY_MS, COMMITTED_FINISH_ATTEMPTS,
+} from '../../../src/features/connector/server/writes.js';
 import {
   createFakeSupabase, writeBegin, botJwt, callerError,
   OP_A, FARM_A, FARM_B, LOC_A, TOKEN_A, BOT_USER_A, SUPABASE_URL, ANON, GATE,
@@ -258,7 +261,10 @@ describe('T1 preview then commit (locations insert / update / archive)', () => {
 });
 
 describe('T9 commit token and fence failures', () => {
-  afterEach(() => setAfterApplyRowsForTest(null));
+  afterEach(() => {
+    setAfterApplyRowsForTest(null);
+    setCommittedFinishRetryForTest();
+  });
 
   it('token_expired, token_used and not_found never apply rows', async () => {
     for (const [status, code] of [['expired', 'token_expired'], ['used', 'token_used'], ['not_found', 'not_found']]) {
@@ -351,6 +357,8 @@ describe('T9 commit token and fence failures', () => {
   });
 
   it('retries finish_commit as committed when mark-committed throws after apply, and never marks failed', async () => {
+    const sleep = vi.fn().mockResolvedValue();
+    setCommittedFinishRetryForTest({ sleep });
     const payload = {
       operation_id: OP_A, actor_user_id: BOT_USER_A, tool: 'insert', table: 'locations',
       rows: [{ id: LOC_A, before: null, after: { name: 'North' } }], read_versions: {},
@@ -377,6 +385,36 @@ describe('T9 commit token and fence failures', () => {
     expect(finishes).toHaveLength(2);
     expect(finishes.every((r) => r.body.p_status === 'committed')).toBe(true);
     expect(rpcNames(fake).filter((n) => n === 'connector_apply_rows')).toHaveLength(1);
+    expect(sleep).toHaveBeenCalledTimes(1);
+    expect(sleep).toHaveBeenCalledWith(COMMITTED_FINISH_RETRY_DELAY_MS);
+  });
+
+  it('returns committed and never marks failed when all finish_commit attempts fail after apply', async () => {
+    const sleep = vi.fn().mockResolvedValue();
+    setCommittedFinishRetryForTest({ sleep });
+    const payload = {
+      operation_id: OP_A, actor_user_id: BOT_USER_A, tool: 'insert', table: 'locations',
+      rows: [{ id: LOC_A, before: null, after: { name: 'North' } }], read_versions: {},
+    };
+    const hash = await sha256Hex(canonicalJson(payload));
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      consume: () => ({ status: 'ok', token_id: TOKEN_A, payload, payload_hash: hash, tool: 'insert', target_table: 'locations' }),
+      apply: () => ({ ids: [LOC_A], row_count: 1 }),
+      finishCommit: () => new Response(JSON.stringify({ message: 'finish blew up' }), {
+        status: 500, headers: { 'Content-Type': 'application/json' },
+      }),
+    });
+    const out = await tool(fake, 'commit', { token: 'tok-x', idempotency_key: 'idem-key-12' });
+    expect(out.isError).toBe(false);
+    expect(out.envelope.result).toMatchObject({ status: 'committed', row_count: 1, table: 'locations' });
+    const finishes = fake.requests.filter((r) => r.path.endsWith('/connector_finish_commit'));
+    expect(finishes).toHaveLength(COMMITTED_FINISH_ATTEMPTS);
+    expect(finishes.every((r) => r.body.p_status === 'committed')).toBe(true);
+    expect(finishes.some((r) => r.body.p_status === 'failed')).toBe(false);
+    expect(rpcNames(fake).filter((n) => n === 'connector_apply_rows')).toHaveLength(1);
+    expect(sleep).toHaveBeenCalledTimes(COMMITTED_FINISH_ATTEMPTS - 1);
+    expect(sleep.mock.calls.every((c) => c[0] === COMMITTED_FINISH_RETRY_DELAY_MS)).toBe(true);
   });
 
   it('returns committed, not failed, if work right after apply throws', async () => {
@@ -560,6 +598,137 @@ describe('window bounds on connector writes', () => {
     ]);
     expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
   });
+
+  it('rejects two overlapping stays in one insert batch and issues no token', async () => {
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      tables: {
+        events: [{ id: EVT, operation_id: OP_A, date_out: null }],
+        event_group_windows: [],
+        event_paddock_windows: [],
+      },
+    });
+    const out = await tool(fake, 'insert', {
+      table: 'event_paddock_windows',
+      rows: [
+        { event_id: EVT, location_id: LOC_A, date_opened: '2026-05-01', date_closed: '2026-05-20' },
+        { event_id: EVT, location_id: LOC_A, date_opened: '2026-05-10', date_closed: '2026-05-25' },
+      ],
+    });
+    expect(out.isError).toBe(true);
+    expect(errorOf(out).code).toBe('validation');
+    expect(errorOf(out).rows).toHaveLength(2);
+    expect(errorOf(out).rows.every((r) => r.validation.some((v) => (
+      v.column === 'date_opened' && v.message === 'This paddock already has a window during that range'
+    )))).toBe(true);
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+  });
+
+  it('still issues a token for two first windows in one insert that start on different days', async () => {
+    let issued;
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      tables: {
+        events: [{ id: EVT, operation_id: OP_A, date_out: null }],
+        event_group_windows: [],
+        event_paddock_windows: [],
+      },
+      issue: (body) => {
+        issued = body;
+        return { token: 'tok-firsts', token_hint: 'tok-…', expires_at: '2026-12-04T12:10:00Z', token_id: TOKEN_A };
+      },
+    });
+    const out = await tool(fake, 'insert', {
+      table: 'event_paddock_windows',
+      rows: [
+        { event_id: EVT, location_id: LOC_A, date_opened: '2026-05-01', date_closed: '2026-05-05' },
+        { event_id: EVT, location_id: LOC_B, date_opened: '2026-05-10', date_closed: '2026-05-15' },
+      ],
+    });
+    expect(out.isError).toBe(false);
+    expect(issued?.p_payload).toBeTruthy();
+    expect(out.envelope.result.rows.every((r) => (r.validation || []).length === 0)).toBe(true);
+  });
+
+  it('still issues a token when two same-paddock stays in one batch only touch at an endpoint', async () => {
+    let issued;
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      tables: {
+        events: [{ id: EVT, operation_id: OP_A, date_out: null }],
+        event_group_windows: [],
+        event_paddock_windows: [],
+      },
+      issue: (body) => {
+        issued = body;
+        return { token: 'tok-touch', token_hint: 'tok-…', expires_at: '2026-12-04T12:10:00Z', token_id: TOKEN_A };
+      },
+    });
+    const out = await tool(fake, 'insert', {
+      table: 'event_paddock_windows',
+      rows: [
+        { event_id: EVT, location_id: LOC_A, date_opened: '2026-05-01', date_closed: '2026-05-10' },
+        { event_id: EVT, location_id: LOC_A, date_opened: '2026-05-10', date_closed: '2026-05-20' },
+      ],
+    });
+    expect(out.isError).toBe(false);
+    expect(issued?.p_payload).toBeTruthy();
+    expect(out.envelope.result.rows.every((r) => (r.validation || []).length === 0)).toBe(true);
+  });
+
+  it('rejects a same-batch update that makes two stays overlap, and allows one that only retouches an endpoint', async () => {
+    const pw2 = '00000000-0000-4000-8000-00000000e012';
+    const floor = {
+      id: '00000000-0000-4000-8000-00000000e013', operation_id: OP_A, event_id: EVT, location_id: LOC_B,
+      date_opened: '2026-05-01', date_closed: '2026-05-03',
+    };
+    const first = {
+      id: PW, operation_id: OP_A, event_id: EVT, location_id: LOC_A,
+      date_opened: '2026-05-05', date_closed: '2026-05-10',
+    };
+    const second = {
+      id: pw2, operation_id: OP_A, event_id: EVT, location_id: LOC_A,
+      date_opened: '2026-05-10', date_closed: '2026-05-20',
+    };
+    const tables = {
+      events: [{ id: EVT, operation_id: OP_A, date_out: null }],
+      event_group_windows: [],
+      event_paddock_windows: [floor, first, second],
+    };
+    const overlapFake = createFakeSupabase({ begin: () => writeBegin(), tables });
+    const overlapOut = await tool(overlapFake, 'update', {
+      table: 'event_paddock_windows',
+      rows: [
+        { id: PW, changes: { date_closed: '2026-05-15' } },
+        { id: pw2, changes: { date_opened: '2026-05-12' } },
+      ],
+    });
+    expect(overlapOut.isError).toBe(true);
+    expect(errorOf(overlapOut).code).toBe('validation');
+    expect(errorOf(overlapOut).rows.every((r) => r.validation.some((v) => (
+      v.column === 'date_opened' && v.message === 'This paddock already has a window during that range'
+    )))).toBe(true);
+    expect(rpcNames(overlapFake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+
+    let issued;
+    const touchFake = createFakeSupabase({
+      begin: () => writeBegin(),
+      tables,
+      issue: (body) => {
+        issued = body;
+        return { token: 'tok-retouch', token_hint: 'tok-…', expires_at: '2026-12-04T12:10:00Z', token_id: TOKEN_A };
+      },
+    });
+    const touch = await tool(touchFake, 'update', {
+      table: 'event_paddock_windows',
+      rows: [
+        { id: PW, changes: { date_closed: '2026-05-08' } },
+        { id: pw2, changes: { date_opened: '2026-05-08' } },
+      ],
+    });
+    expect(touch.isError).toBe(false);
+    expect(issued?.p_payload).toBeTruthy();
+  });
 });
 
 describe('event close and group-overlap rules on connector writes', () => {
@@ -619,5 +788,31 @@ describe('event close and group-overlap rules on connector writes', () => {
         message: expect.stringMatching(/two places from 2026-05-10/),
       }),
     ]);
+  });
+
+  it('records a non-blocking overlap warning when two group windows in one insert batch overlap, and still issues a token', async () => {
+    const event = { id: EVT, operation_id: OP_A, date_in: '2026-05-01', date_out: null };
+    let issued;
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      tables: { events: [event], event_group_windows: [] },
+      issue: (body) => {
+        issued = body;
+        return { token: 'tok-batch-ov', token_hint: 'tok-…', expires_at: '2026-12-04T12:10:00Z', token_id: TOKEN_A };
+      },
+    });
+    const out = await tool(fake, 'insert', {
+      table: 'event_group_windows',
+      rows: [
+        { event_id: EVT, group_id: GRP, date_joined: '2026-05-01', date_left: '2026-05-20', head_count: 4, avg_weight_kg: 40 },
+        { event_id: EVT, group_id: GRP, date_joined: '2026-05-10', date_left: '2026-05-25', head_count: 4, avg_weight_kg: 40 },
+      ],
+    });
+    expect(out.isError).toBe(false);
+    expect(issued?.p_payload).toBeTruthy();
+    expect(out.envelope.result.rows).toHaveLength(2);
+    expect(out.envelope.result.rows.every((r) => r.validation.some((v) => (
+      v.column === 'date_joined' && /two places from 2026-05-10/.test(v.message)
+    )))).toBe(true);
   });
 });

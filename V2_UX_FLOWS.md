@@ -1214,6 +1214,24 @@ Position the card after the existing "Home view" preference card.
 
 The home screen is the default view (`#/`) and the most-visited screen. It provides a real-time overview of the operation: farm performance stats, group/location cards, open tasks, survey prompts, and weaning alerts. V1 reference: `renderHome()` (index.html line 5533).
 
+### 17.0 First load on a new device
+
+When a signed-in member of an existing operation opens the app on a device that has never completed a full pull (empty local cache, or only the boot-gate `operations` / `operationMembers` rows), do **not** paint Home — or any other farm screen — as an empty farm while `pullAllRemote()` is still running. That state is confusing: Home would show "No active events. Place a group to start grazing.", "No groups set up yet", or `0 head · 0 groups · 0 active`, and Calendar / Animals / Feed would offer "add your first…" empty states.
+
+After the header is drawn, `<main>` shows a first-load panel (`data-testid="first-load-status"`):
+
+- Title: "Downloading your farm data…" (`firstLoad.title`)
+- Subline: "This happens once on a new device." (`firstLoad.subline`)
+- Optional quiet progress from the real table loop: "{done} of {total} tables" (`firstLoad.progress`). No fake percent bar.
+- After 10 seconds, if the pull is still running: "Still working. A first download can take a minute on a slow connection." (`firstLoad.slow`)
+- Offline or failed pull: an error line (`firstLoad.offline` or `firstLoad.failed`) and a Retry button. The empty farm stays hidden. Retry runs the pull again.
+
+The panel is an app-level gate, not a per-screen empty-state variant, so a deep link (`#/animals`, `#/events`) waits on the same panel and then opens the requested screen. Header chrome stays visible; the sync indicator reads as syncing, not stale. A later open that already has a completed first pull or a real domain cache (including a farm just created in onboarding) paints immediately from the store; a background refresh must not show this panel.
+
+Genuine empty states on Home and the other screens still apply after a successful first pull of a farm that really has no groups, events, or locations.
+
+See session brief `session_briefs/FIRST_LOAD_MESSAGE_2026-12-05.md`.
+
 ### 17.1 Screen Layout
 
 **Desktop (≥900px):**
@@ -2687,6 +2705,7 @@ Added by #533 after #526 (now on `main`). Build starts it only with #526 landed.
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-05 | GTHO Design — first-load loading message on a new device (docs only; Tim t2033u) | New §17.0: on a device that has never completed a full pull, `<main>` shows "Downloading your farm data…" (once-per-device subline, optional table progress, 10 s slow line, error + Retry) instead of a misleading empty Home or other farm screens. App-level gate; cached opens and background refresh stay paint-first (OI-0149). Brief `session_briefs/FIRST_LOAD_MESSAGE_2026-12-05.md`. No schema change. |
 
 | 2026-12-04 | GTHO Design — OI-0289 / #583 lock | §6 Feed Transfer: remaining 0 under Move shows `event.feedTransferNothingToCarry` ("Nothing to carry — choose Leave as residual.") instead of `pool.unavailable`. Negatives stay OI-0259 blocked-save. Brief `session_briefs/MOVE_RESIDUAL_HINT_583_2026-12-04.md`. |
 | 2026-12-03 | GTHO Design — OI-0288 / #582 lock | §17.15.1 event-level dates: **Edit move time** (option B, Tim t1964s7814). Out date/time on a linked source, and dest start when tied, open one confirm that moves both ends together (source close, paddock closes, group leaves, close hay reading, dest start). Reopen unchanged. Brief `session_briefs/EDIT_MOVE_TIME_582_2026-12-03.md`. |

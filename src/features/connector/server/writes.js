@@ -7,6 +7,7 @@
  * least the farm stamp. A look-only connection is refused before a token is issued or consumed.
  */
 import { ToolError } from './tools-errors.js';
+import { redactIntent } from './redact.js';
 import { ENTITY_FIELDS } from '../entity-fields.js';
 import { ENTITY_MODULES } from './entity-modules.js';
 import {
@@ -158,7 +159,9 @@ function applyColumnsToRecord(mod, record, row) {
 
 function columnMapFromMod(mod) {
   const fields = Object.entries(mod.FIELDS || {}).map(([key, v]) => [key, v.sbColumn]);
-  return { toKey: new Map(fields), toColumn: new Map(fields.map(([k, c]) => [c, k])) };
+  const keyToColumn = new Map(fields);
+  const columnToKey = new Map(fields.map(([k, c]) => [c, k]));
+  return { toKey: columnToKey, toColumn: keyToColumn, columnToKey, keyToColumn };
 }
 
 function stripOwnerOnly(table, after) {
@@ -287,8 +290,8 @@ export async function previewInsert(args, { begin, db }) {
       withUser.id = id;
       withUser.operationId = operationId;
       if (farmId) withUser.farmId = farmId;
-      const { toColumn } = columnMapFromMod(mod);
-      for (const [column, key] of toColumn) {
+      const { columnToKey } = columnMapFromMod(mod);
+      for (const [column, key] of columnToKey) {
         if (ALWAYS_SERVER_SET.includes(column)) continue;
         if (column === 'farm_id' && farmDefaulted) {
           defaulted.push({ column: 'farm_id', value: farmId, source: 'farm' });
@@ -626,7 +629,47 @@ export async function commitPreview(args, { begin, db }) {
   };
 }
 
-/** Used by runToolCall to attach extra preview rows to a validation envelope. */
-export function toolErrorExtra(err) {
-  return err instanceof ToolError && err.extra ? err.extra : {};
+
+export async function reportGap(args, { begin, db }) {
+  const asked = args?.asked;
+  const reason = args?.reason;
+  if (typeof asked !== 'string' || !asked.trim()) throw new ToolError('validation', 'asked is required.');
+  if (typeof reason !== 'string' || !reason.trim()) throw new ToolError('validation', 'reason is required.');
+  if (asked.length > 2000 || reason.length > 2000) throw new ToolError('too_large', 'asked and reason must each be at most 2,000 characters.');
+  const gapId = await db.rpc('connector_log_gap', {
+    p_call_id: begin.call_id,
+    p_asked: asked,
+    p_asked_redacted: redactIntent(asked, { asked, reason }),
+    p_reason: reason,
+  });
+  return { result: { gap_id: gapId }, rows: 0 };
 }
+
+/**
+ * Convenience over insert into submissions. The preview and token are the same as insert;
+ * commit applies the stored payload (tool = insert). submitter_id is the bot login.
+ * Columns set: id, operation_id, submitter_id, app, type, area, note, first_note, title,
+ * status, priority, thread, filed_at, created_at, updated_at (plus entity.create defaults
+ * that are left blank when unused).
+ */
+export async function fileFeedback(args, { begin, db }) {
+  const area = args?.area;
+  const text = args?.text;
+  if (typeof area !== 'string' || !area.trim()) throw new ToolError('validation', 'area is required.');
+  if (typeof text !== 'string' || !text.trim()) throw new ToolError('validation', 'text is required.');
+  if (area.length > 200 || text.length > 4000) throw new ToolError('too_large', 'That feedback is too long.');
+  const nowIso = new Date().toISOString();
+  const title = text.trim().length <= 80 ? text.trim() : `${text.trim().slice(0, 77)}...`;
+  const row = {
+    type: 'feedback',
+    area: area.trim(),
+    note: text.trim(),
+    first_note: text.trim(),
+    title,
+    filed_at: nowIso,
+  };
+  if (db.actorUserId) row.submitter_id = db.actorUserId;
+  const preview = await previewInsert({ table: 'submissions', rows: [row] }, { begin, db });
+  return preview;
+}
+

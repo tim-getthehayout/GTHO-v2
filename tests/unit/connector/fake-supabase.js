@@ -105,6 +105,10 @@ export function createFakeSupabase(opts = {}) {
       const out = opts.finishCommit?.(body);
       return out instanceof Response ? out : res(204);
     }
+    if (url.pathname === '/rest/v1/rpc/connector_log_gap') {
+      const out = opts.logGap ? opts.logGap(body) : '00000000-0000-4000-8000-00000000a801';
+      return out instanceof Response ? out : res(200, out);
+    }
     const m = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname);
     if (m && entry.method === 'GET') {
       let rows = tables[m[1]] ?? [];

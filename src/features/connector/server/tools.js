@@ -6,7 +6,7 @@
  *
  * Every tool call: connector_begin_call → (refused? return it) → run as the bot under RLS with the
  * gate key → connector_finish_call. Every response is the §10 envelope.
- * report_gap / file_feedback land in a later C1 commit; named reads are PR C2.
+ * Named reads are PR C2.
  */
 import { LIMITS, CONNECTOR_VERSION, TOOL_VERSION } from './config.js';
 import { redactIntent } from './redact.js';
@@ -14,15 +14,16 @@ import { offeredTables, isOffered, readableColumns, tableInfo, describeTable } f
 import { RestError } from './rest.js';
 import { RELEASED_SCHEMA_VERSION } from '../../../data/schema-release.js';
 import { ToolError, UnknownToolError } from './tools-errors.js';
-import { previewInsert, previewUpdate, previewArchive, commitPreview } from './writes.js';
+import { previewInsert, previewUpdate, previewArchive, commitPreview, reportGap, fileFeedback } from './writes.js';
 
 export { ToolError, UnknownToolError };
 
 export const TOOL_NAMES = Object.freeze([
   'context', 'list_tables', 'describe', 'list', 'get',
   'insert', 'update', 'archive', 'commit',
+  'report_gap', 'file_feedback',
 ]);
-const WRITE_TOOLS = Object.freeze(['insert', 'update', 'archive', 'commit']);
+const WRITE_TOOLS = Object.freeze(['insert', 'update', 'archive', 'commit', 'file_feedback']);
 export const FILTER_OPS = Object.freeze(['eq', 'in', 'gte', 'lte', 'is_null']);
 export const DEFAULT_PAGE_ROWS = 100;
 const MAX_FILTERS = 20;
@@ -138,6 +139,24 @@ export const TOOL_DEFS = Object.freeze([
       idempotency_key: { type: 'string', minLength: 8, maxLength: 128, description: '8–128 characters; reuse the same key to replay a successful commit.' },
     }, ['token', 'idempotency_key']),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'report_gap', title: 'Report a gap',
+    description: 'Tell GTHO about something you cannot do yet. Nothing on the farm is changed and no confirm token is issued.',
+    inputSchema: schema({
+      asked: { type: 'string', minLength: 1, maxLength: 2000, description: 'What the farmer asked for.' },
+      reason: { type: 'string', minLength: 1, maxLength: 2000, description: 'Why this assistant cannot do it.' },
+    }, ['asked', 'reason']),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'file_feedback', title: 'File feedback',
+    description: 'Preview a feedback submission. Nothing is saved until you call commit with the returned token. Look-only assistants cannot file feedback.',
+    inputSchema: schema({
+      area: { type: 'string', minLength: 1, maxLength: 200, description: 'The part of the farm or app this is about.' },
+      text: { type: 'string', minLength: 1, maxLength: 4000, description: 'The feedback in the farmer\'s words.' },
+    }, ['area', 'text']),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
 ]);
 
@@ -347,6 +366,8 @@ const TOOLS = {
   update: (args, ctx) => previewUpdate(args, ctx),
   archive: (args, ctx) => previewArchive(args, ctx),
   commit: (args, ctx) => commitPreview(args, ctx),
+  report_gap: (args, ctx) => reportGap(args, ctx),
+  file_feedback: (args, ctx) => fileFeedback(args, ctx),
 };
 
 /**

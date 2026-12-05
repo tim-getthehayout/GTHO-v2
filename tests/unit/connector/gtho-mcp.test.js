@@ -93,11 +93,11 @@ describe('transport', () => {
 });
 
 describe('tools/list', () => {
-  it('registers the five read tools and four write tools; each requires intent; capture tools are later', async () => {
+  it('registers the five read tools, four write tools and two capture tools; each requires intent', async () => {
     const fake = createFakeSupabase();
     const { body } = await run(fake, post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }));
     const names = body.result.tools.map((t) => t.name);
-    expect(names).toEqual(['context', 'list_tables', 'describe', 'list', 'get', 'insert', 'update', 'archive', 'commit']);
+    expect(names).toEqual(['context', 'list_tables', 'describe', 'list', 'get', 'insert', 'update', 'archive', 'commit', 'report_gap', 'file_feedback']);
     expect(TOOL_NAMES).toEqual(names);
     for (const tool of TOOL_DEFS) {
       expect(tool.inputSchema.required[0]).toBe('intent');
@@ -106,15 +106,15 @@ describe('tools/list', () => {
     for (const name of ['context', 'list_tables', 'describe', 'list', 'get']) {
       expect(TOOL_DEFS.find((t) => t.name === name).annotations.readOnlyHint).toBe(true);
     }
-    for (const name of ['insert', 'update', 'archive', 'commit']) {
+    for (const name of ['insert', 'update', 'archive', 'commit', 'report_gap', 'file_feedback']) {
       expect(TOOL_DEFS.find((t) => t.name === name).annotations.readOnlyHint).toBe(false);
     }
-    for (const later of ['report_gap', 'file_feedback']) expect(names).not.toContain(later);
+    for (const later of ['bulk_insert', 'feed_inventory']) expect(names).not.toContain(later);
   });
 
   it('refuses an unregistered tool as unknown, with no database call', async () => {
     const fake = createFakeSupabase();
-    const { body } = await run(fake, call('report_gap', { intent: 'file a gap', title: 'x' }));
+    const { body } = await run(fake, call('bulk_insert', { intent: 'add many rows', table: 'animals', rows: [{}] }));
     expect(body.error).toMatchObject({ code: -32602 });
     expect(rest(fake)).toHaveLength(0);
   });

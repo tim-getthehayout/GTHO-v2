@@ -2120,7 +2120,8 @@
     "setTo": "{field}: {after}",
     "changedFrom": "{field}: {before} → {after}",
     "moreRows": "and {count} more rows",
-    "weekly": "Week of {date}: {looked} looked, {previewed} previewed, {saved} saved, {couldnt} couldn't do"
+    "weekly": "Week of {date}: {looked} looked, {previewed} previewed, {saved} saved, {couldnt} couldn't do",
+    "weeklyFilterNote": "Weekly summaries can't be filtered by assistant."
   },
   "connector": {
     "title": "Connected assistants",

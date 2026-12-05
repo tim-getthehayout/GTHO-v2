@@ -5,7 +5,7 @@
  * Success paths mock the compiled ceiling to 64 so a farm at stamp 64 is not
  * schema_ahead (the held 064 release has not raised RELEASED yet).
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 
 vi.mock('../../../src/data/schema-release.js', async (orig) => {
   const actual = await orig();
@@ -15,7 +15,7 @@ vi.mock('../../../src/data/schema-release.js', async (orig) => {
 import { runToolCall } from '../../../src/features/connector/server/tools.js';
 import { createBotDb } from '../../../src/features/connector/server/rest.js';
 import { describeTable } from '../../../src/features/connector/server/catalog.js';
-import { canonicalJson, sha256Hex } from '../../../src/features/connector/server/writes.js';
+import { canonicalJson, sha256Hex, setAfterApplyRowsForTest } from '../../../src/features/connector/server/writes.js';
 import {
   createFakeSupabase, writeBegin, botJwt, callerError,
   OP_A, FARM_A, FARM_B, LOC_A, TOKEN_A, BOT_USER_A, SUPABASE_URL, ANON, GATE,
@@ -258,6 +258,8 @@ describe('T1 preview then commit (locations insert / update / archive)', () => {
 });
 
 describe('T9 commit token and fence failures', () => {
+  afterEach(() => setAfterApplyRowsForTest(null));
+
   it('token_expired, token_used and not_found never apply rows', async () => {
     for (const [status, code] of [['expired', 'token_expired'], ['used', 'token_used'], ['not_found', 'not_found']]) {
       const fake = createFakeSupabase({ begin: () => writeBegin(), consume: () => ({ status }) });
@@ -374,6 +376,28 @@ describe('T9 commit token and fence failures', () => {
     const finishes = fake.requests.filter((r) => r.path.endsWith('/connector_finish_commit'));
     expect(finishes).toHaveLength(2);
     expect(finishes.every((r) => r.body.p_status === 'committed')).toBe(true);
+    expect(rpcNames(fake).filter((n) => n === 'connector_apply_rows')).toHaveLength(1);
+  });
+
+  it('returns committed, not failed, if work right after apply throws', async () => {
+    const payload = {
+      operation_id: OP_A, actor_user_id: BOT_USER_A, tool: 'insert', table: 'locations',
+      rows: [{ id: LOC_A, before: null, after: { name: 'North' } }], read_versions: {},
+    };
+    const hash = await sha256Hex(canonicalJson(payload));
+    setAfterApplyRowsForTest(() => { throw new Error('threw after apply, before the old result assignment'); });
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      consume: () => ({ status: 'ok', token_id: TOKEN_A, payload, payload_hash: hash, tool: 'insert', target_table: 'locations' }),
+      apply: () => ({ ids: [LOC_A], row_count: 1 }),
+    });
+    const out = await tool(fake, 'commit', { token: 'tok-x', idempotency_key: 'idem-key-11' });
+    expect(out.isError).toBe(false);
+    expect(out.envelope.result).toMatchObject({ status: 'committed', row_count: 1, table: 'locations' });
+    const finishes = fake.requests.filter((r) => r.path.endsWith('/connector_finish_commit'));
+    expect(finishes.length).toBeGreaterThanOrEqual(1);
+    expect(finishes.every((r) => r.body.p_status === 'committed')).toBe(true);
+    expect(finishes.some((r) => r.body.p_status === 'failed')).toBe(false);
     expect(rpcNames(fake).filter((n) => n === 'connector_apply_rows')).toHaveLength(1);
   });
 

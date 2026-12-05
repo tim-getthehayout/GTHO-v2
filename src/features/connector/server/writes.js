@@ -182,6 +182,12 @@ function previewLabel(tool, table, count) {
   return text.length <= 120 ? text : text.slice(0, 120);
 }
 
+/** Test-only: run after apply_rows returns and committedResult is set. */
+let afterApplyRowsForTest = null;
+export function setAfterApplyRowsForTest(fn) {
+  afterApplyRowsForTest = typeof fn === 'function' ? fn : null;
+}
+
 function requireRowList(rows) {
   if (!Array.isArray(rows) || rows.length < 1) throw new ToolError('validation', 'rows must be a list of 1–200 items.');
   if (rows.length > MAX_ROWS) throw new ToolError('too_large', `rows must be at most ${MAX_ROWS}.`);
@@ -740,21 +746,24 @@ export async function commitPreview(args, { begin, db }) {
       throw err;
     }
 
-    const ids = (applied?.ids || []).map((id) => ({ id }));
-    const result = {
+    // Set this first so a throw while finishing the label or reply cannot
+    // mark the token failed after the rows have already been applied.
+    const appliedIds = applied?.ids || [];
+    committedResult = {
       table: consumed.target_table,
       tool: consumed.tool,
-      row_count: applied?.row_count ?? ids.length,
-      ids: (applied?.ids || []),
-      label: previewLabel(consumed.tool, consumed.target_table, applied?.row_count ?? ids.length),
+      row_count: applied?.row_count ?? appliedIds.length,
+      ids: appliedIds,
+      label: 'Saved',
     };
-    committedResult = result;
+    afterApplyRowsForTest?.(applied);
+    committedResult.label = previewLabel(consumed.tool, consumed.target_table, committedResult.row_count);
     try {
-      await markCommitted(result);
+      await markCommitted(committedResult);
     } catch {
-      await markCommitted(result);
+      await markCommitted(committedResult);
     }
-    return committedReply(result);
+    return committedReply(committedResult);
   } catch (err) {
     if (committedResult) {
       if (!finished) {

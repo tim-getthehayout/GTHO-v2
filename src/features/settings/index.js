@@ -53,6 +53,7 @@ import { openMemberManagementSheet, getCurrentUserRole, getMemberCount, renderMe
 import { renderConnectedAssistantsSection } from '../connector/connected-assistants.js';
 import { renderAssistantActivitySection } from '../connector/activity-list.js';
 import { renderShareMemberNamesToggle } from '../connector/share-toggle.js';
+import { renderCaptureOptInSwitch } from '../connector/optin-switch.js';
 import { isShareMemberNamesReleased } from '../connector/client/share-member-names.js';
 
 /**
@@ -261,6 +262,18 @@ function renderFarmSection(fs, _rootContainer) {
     }
   }
 
+  // #437 PR C2 (#561): opt-in to share assistant activity with the GTHO team; owner/admin only, default off.
+  const optInSlot = el('div', { 'data-testid': 'settings-farm-capture-optin-slot' });
+  {
+    const operationId = getOperation()?.id;
+    if (operationId) {
+      getCurrentUserRole(operationId).then((role) => {
+        const optIn = renderCaptureOptInSwitch(role, operationId, { testid: 'settings-farm-connectorCaptureOptIn' });
+        if (optIn) optInSlot.appendChild(optIn);
+      }).catch(() => {});
+    }
+  }
+
   return el('div', { className: 'card settings-card' }, [
     el('h3', { className: 'settings-section-title' }, [t('settings.farmSettings')]),
     recoveryToggle,
@@ -268,6 +281,7 @@ function renderFarmSection(fs, _rootContainer) {
     ...(season ? [season.el] : []),
     archivedToggle,
     shareSlot,
+    optInSlot,
     el('button', {
       className: 'btn btn-green btn-sm',
       'data-testid': 'settings-farm-save',

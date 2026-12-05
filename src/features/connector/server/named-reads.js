@@ -1,0 +1,426 @@
+/**
+ * @file #437 PR C2 P3b (#558) — the six named reads: calculated answers for the farm's own
+ * data. Brief: BOT_CONNECTOR_PR_C_2026-12-04.md §5 and Design ruling 2026-12-05 4:17 AM ET.
+ *
+ * Every result comes from the shared pure calcs or the farm-read port (never computed here),
+ * for the bot's farm only, and carries as_of, calc_ids, an `unknown` reason list, the farm's
+ * unit_system, canonical metric values and display strings in the farm's units. The farm is
+ * named by the tool envelope that wraps every result. Rows are read through the bot's own
+ * PostgREST client (read-rows.js); the browser store is never loaded. Allowed for look-only
+ * connections (§4.8), so none of these is in tools.js WRITE_TOOLS.
+ */
+import { createFarmReadPort } from '../../assistant/farm-reads.js';
+import {
+  attachReadiness, readyChipKind, READY_CHIP_TEXT,
+} from '../../events/rotation-calendar/readiness.js';
+import { deriveEventStartDate, isManagementLocation } from '../../events/rotation-calendar/location-metrics.js';
+import { isLactationPeriodsReleased } from '../../../data/schema-release.js';
+import { liveBatches, batchDmFacts, computeOnHandDm, batchRemaining } from '../../../calcs/stored-forage-forecast.js';
+import { projectEventFeedDays, formatFeedRemainingLabel, FEED_REMAINING_ESTIMATE_CAPTION } from '../../../calcs/event-feed-days.js';
+import { computeFeedRunRate, DEFAULT_RUN_RATE_DAYS } from '../../../calcs/feed-run-rate.js';
+import { getCalcByName } from '../../../utils/calc-registry.js';
+import { formatMeasure } from '../../../utils/units-core.js';
+// Imported for their registerCalc side effects (REC-1, DMI-8, FOR-4); none touches the store.
+import '../../../calcs/advanced.js';
+import '../../../calcs/feed-forage.js';
+import { ToolError } from './tools-errors.js';
+import { createRowLoader } from './read-rows.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export const NAMED_READ_NAMES = Object.freeze([
+  'animal_reproductive_evidence', 'open_animal_set', 'paddock_grazing_evidence',
+  'paddock_readiness', 'feed_inventory', 'event_feed_outlook',
+]);
+
+const intentProp = {
+  type: 'string', minLength: 1, maxLength: 500,
+  description: 'Required on every call: one short line saying what the farmer asked for.',
+};
+const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const schema = (properties, required) => ({
+  type: 'object', properties: { intent: intentProp, ...properties }, required: ['intent', ...required], additionalProperties: false,
+});
+const COMMON = ' Result carries as_of, calc_ids, an unknown list (reasons a value could not be known), the farm unit_system, metric values and display strings in the farm\'s units: quote display and never convert units yourself.';
+
+export const NAMED_READ_DEFS = Object.freeze([
+  {
+    name: 'animal_reproductive_evidence', title: 'Animal reproductive evidence',
+    description: `One animal: its open/bred assessment plus breeding, heat and calving records.${COMMON}`,
+    inputSchema: schema({ animal_id: { type: 'string', description: 'The animal id (a UUID).' } }, ['animal_id']), annotations: readOnly,
+  },
+  {
+    name: 'open_animal_set', title: 'Open animal set',
+    description: `The active female cow, heifer, ewe and doe set that is not confirmed bred, with head count and animals whose evidence is incomplete.${COMMON}`,
+    inputSchema: schema({}, []), annotations: readOnly,
+  },
+  {
+    name: 'paddock_grazing_evidence', title: 'Paddock grazing evidence',
+    description: `One paddock: its latest closed grazing window and its current windows.${COMMON}`,
+    inputSchema: schema({ location_id: { type: 'string', description: 'The location id (a UUID).' } }, ['location_id']), annotations: readOnly,
+  },
+  {
+    name: 'paddock_readiness', title: 'Paddock readiness',
+    description: `When paddocks are ready to graze again ("Ready (est.)" is an estimate). One location_id, or every active paddock by default. as_of defaults to the farm's local today.${COMMON}`,
+    inputSchema: schema({
+      location_id: { type: 'string', description: 'Optional location id (a UUID). Default: every active paddock.' },
+      as_of: { type: 'string', description: 'Optional date, YYYY-MM-DD. Default: the farm\'s local today.' },
+    }, []), annotations: readOnly,
+  },
+  {
+    name: 'feed_inventory', title: 'Feed inventory',
+    description: `Stored feed on hand (dry matter) over live batches. A batch with an unknown weight or dry-matter percent stays unknown; it is never filled in.${COMMON}`,
+    inputSchema: schema({}, []), annotations: readOnly,
+  },
+  {
+    name: 'event_feed_outlook', title: 'Event feed outlook',
+    description: `End-of-today estimate of feed days left for one open event (or every open event), with the reason when it cannot be shown, plus the farm's measured feed run rate.${COMMON}`,
+    inputSchema: schema({ event_id: { type: 'string', description: 'Optional event id (a UUID). Default: every open event.' } }, []), annotations: readOnly,
+  },
+]);
+
+// ---------------------------------------------------------------- small helpers
+
+const camelToSnake = (key) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+/** Plain deep key rename so results match the snake_case `list` / `get` output. Drops `geojson` (map shape, never an answer). */
+function snake(value) {
+  if (Array.isArray(value)) return value.map(snake);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) if (k !== 'geojson') out[camelToSnake(k)] = snake(v);
+    return out;
+  }
+  return value;
+}
+
+function onlyArgs(args, allowed) {
+  for (const key of Object.keys(args || {})) {
+    if (!allowed.includes(key)) throw new ToolError('validation', `Unknown argument ${key.slice(0, 40)}.`);
+  }
+}
+function uuidArg(args, name, { optional = false } = {}) {
+  const value = args?.[name];
+  if (value === undefined || value === null) {
+    if (optional) return null;
+    throw new ToolError('validation', `${name} is required (a UUID).`);
+  }
+  if (typeof value !== 'string' || !UUID.test(value)) throw new ToolError('validation', `${name} must be a UUID.`);
+  return value;
+}
+function validDate(value) {
+  if (typeof value !== 'string' || !DATE.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+/** The farm's local calendar day. A missing or invalid timezone falls back to UTC and is reported. */
+function farmToday(timezone, nowMs) {
+  if (timezone) {
+    try {
+      const text = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(nowMs));
+      if (DATE.test(text)) return { date: text, tzKnown: true };
+    } catch { /* fall through to UTC */ }
+  }
+  return { date: new Date(nowMs).toISOString().slice(0, 10), tzKnown: false };
+}
+
+async function farmFacts({ rows, now, args }) {
+  const operation = (await rows('operations'))[0] ?? null;
+  const unitSystem = operation?.unitSystem === 'metric' ? 'metric' : 'imperial';
+  const today = farmToday(operation?.timezone, now());
+  let asOf = today.date;
+  if (args && args.as_of !== undefined) {
+    if (!validDate(args.as_of)) throw new ToolError('validation', 'as_of must be a date, YYYY-MM-DD.');
+    asOf = args.as_of;
+  }
+  const unknown = today.tzKnown || args?.as_of !== undefined ? [] : ['farm-timezone-not-set'];
+  return { operation, unitSystem, asOf, unknown };
+}
+
+const uniq = (list) => [...new Set(list.filter(Boolean))];
+
+function finish(facts, { calcIds, unknown = [], rows = 0, table, ...data }) {
+  return {
+    result: {
+      as_of: facts.asOf,
+      calc_ids: calcIds,
+      unknown: uniq([...facts.unknown, ...unknown]),
+      unit_system: facts.unitSystem,
+      ...data,
+    },
+    rows,
+    ...(table ? { table } : {}),
+  };
+}
+
+function portFor(rows, begin, db) {
+  const actorId = db.actorUserId ?? begin.connection?.id;
+  return {
+    scope: { operationId: begin.farm.operation_id, actorId },
+    // The bot's session was already verified as a member-bound assistant by connector_begin_call
+    // (the gate, the one-farm pin and RLS); the port only needs the trusted yes.
+    port: createFarmReadPort({ authorize: async () => true, getAll: (entity) => rows(entity) }),
+  };
+}
+
+// ---------------------------------------------------------------- the three farm-read tools
+
+async function animalReproductiveEvidence(args, ctx) {
+  onlyArgs(args, ['animal_id']);
+  const animalId = uuidArg(args, 'animal_id');
+  const rows = createRowLoader({ ...ctx, tool: 'animal_reproductive_evidence' });
+  const facts = await farmFacts({ rows, now: ctx.now });
+  const { scope, port } = portFor(rows, ctx.begin, ctx.db);
+  const r = await port(scope, 'animal-reproductive-evidence', { animalId });
+  if (r?.state === 'unknown') return finish(facts, { calcIds: [], unknown: [r.reason], animal: null });
+  const unknown = r.open?.state === 'unknown' ? [r.open.reason] : [];
+  return finish(facts, {
+    calcIds: [], unknown, rows: 1,
+    ...snake({
+      animal: r.animal, animalClass: r.animalClass, open: r.open,
+      breedingRecords: r.breedingRecords, heatRecords: r.heatRecords, calvingRecords: r.calvingRecords, display: r.display,
+    }),
+  });
+}
+
+async function openAnimalSet(args, ctx) {
+  onlyArgs(args, []);
+  const rows = createRowLoader({ ...ctx, tool: 'open_animal_set' });
+  const facts = await farmFacts({ rows, now: ctx.now });
+  const { scope, port } = portFor(rows, ctx.begin, ctx.db);
+  const r = await port(scope, 'open-animal-set', {});
+  const unknown = r.unresolvedAnimalIds.length ? ['incomplete-open-set-evidence'] : [];
+  return finish(facts, {
+    calcIds: [], unknown, rows: r.animals.length,
+    ...snake({ animals: r.animals, headCount: r.headCount, unresolvedAnimalIds: r.unresolvedAnimalIds, display: r.display }),
+  });
+}
+
+async function paddockGrazingEvidence(args, ctx) {
+  onlyArgs(args, ['location_id']);
+  const locationId = uuidArg(args, 'location_id');
+  const rows = createRowLoader({ ...ctx, tool: 'paddock_grazing_evidence' });
+  const facts = await farmFacts({ rows, now: ctx.now });
+  const { scope, port } = portFor(rows, ctx.begin, ctx.db);
+  const r = await port(scope, 'paddock-grazing-evidence', { locationId });
+  if (r?.state === 'unknown') return finish(facts, { calcIds: [], unknown: [r.reason], location: null });
+  const unknown = r.lastClosed?.state === 'unknown' ? [r.lastClosed.reason] : [];
+  return finish(facts, {
+    calcIds: [], unknown, rows: 1,
+    ...snake({ location: r.location, lastClosed: r.lastClosed, currentWindows: r.currentWindows, display: r.display }),
+  });
+}
+
+// ---------------------------------------------------------------- paddock_readiness
+
+async function paddockReadiness(args, ctx) {
+  onlyArgs(args, ['location_id', 'as_of']);
+  const wanted = uuidArg(args, 'location_id', { optional: true });
+  const rows = createRowLoader({ ...ctx, tool: 'paddock_readiness' });
+  const facts = await farmFacts({ rows, now: ctx.now, args });
+  const [locations, events, paddockWindows, observations, settings] = await Promise.all([
+    rows('locations'), rows('events'), rows('eventPaddockWindows'), rows('paddockObservations'), rows('farmSettings'),
+  ]);
+  const requested = wanted ? locations.find((l) => l.id === wanted) : null;
+  if (wanted && !requested) throw new ToolError('not_found', 'No such location on this farm.');
+  const active = locations.filter((l) => isManagementLocation(l));
+  const list = requested && !active.some((l) => l.id === requested.id) ? [...active, requested] : active;
+  const farmSettings = settings[0] ?? {};
+  const minRest = farmSettings.defaultRecoveryMinDays ?? 21;
+  const attached = attachReadiness(list, {
+    today: facts.asOf, paddockWindows, events, observations,
+    defaultRecoveryMinDays: minRest,
+    defaultRecoveryMaxDays: farmSettings.defaultRecoveryMaxDays ?? 35,
+  });
+  const byId = new Map(list.map((l) => [l.id, l]));
+  const picked = wanted ? attached.filter((a) => a.locationId === wanted) : attached;
+  const unknown = [];
+  const paddocks = picked.map(({ locationId, readiness }) => {
+    if (readiness.mode === 'never') unknown.push('never-grazed');
+    if (readiness.mode === 'relative') unknown.push('no-recovery-window');
+    const kind = readyChipKind(readiness, { today: facts.asOf, minRestDays: minRest, isActive: readiness.mode === 'active' });
+    return snake({
+      locationId, name: byId.get(locationId)?.name ?? null,
+      readiness: {
+        mode: readiness.mode, label: readiness.label, confidence: readiness.confidence,
+        earliestReturn: readiness.earliestReturn, windowCloses: readiness.windowCloses,
+        daysSinceLastGraze: readiness.daysSinceLastGraze,
+        relativeRank: readiness.relativeRank, peerCount: readiness.peerCount,
+      },
+      readyChip: kind ? READY_CHIP_TEXT[kind] : null,
+      display: { label: readiness.label, readyChip: kind ? READY_CHIP_TEXT[kind] : null },
+    });
+  });
+  return finish(facts, { calcIds: ['REC-1'], unknown, rows: paddocks.length, table: 'locations', paddocks });
+}
+
+// ---------------------------------------------------------------- feed_inventory
+
+async function feedInventory(args, ctx) {
+  onlyArgs(args, []);
+  const rows = createRowLoader({ ...ctx, tool: 'feed_inventory' });
+  const facts = await farmFacts({ rows, now: ctx.now });
+  const [batches, feedTypes] = await Promise.all([rows('batches'), rows('feedTypes')]);
+  const fmt = (kg) => formatMeasure(kg, 'weight', { unitSystem: facts.unitSystem });
+  const onHand = computeOnHandDm({ batches, feedTypes });
+  const typeName = new Map(feedTypes.map((f) => [f.id, f.name]));
+  const stocked = liveBatches(batches).filter((b) => batchRemaining(b) > 0);
+  const unknown = [];
+  const list = stocked.map((b) => {
+    const f = batchDmFacts(b, feedTypes);
+    if (f.unknownWeight) unknown.push('unknown-batch-weight');
+    if (f.unknownDm) unknown.push('unknown-batch-dm-pct');
+    return {
+      batch_id: b.id, name: b.name, feed_type_id: b.feedTypeId, feed_type: typeName.get(b.feedTypeId) ?? null,
+      unit: b.unit, remaining: f.remaining,
+      weight_per_unit_kg: f.weightKg, dm_pct: f.dmPct, dm_kg: f.dmKg,
+      unknown_weight: f.unknownWeight, unknown_dm_pct: f.unknownDm,
+      display: { dm: f.dmKg == null ? null : fmt(f.dmKg), weight_per_unit: f.weightKg == null ? null : fmt(f.weightKg) },
+    };
+  });
+  const partial = onHand.unknown.length > 0;
+  return finish(facts, {
+    calcIds: ['FED-8'], unknown, rows: list.length, table: 'batches',
+    on_hand_dm_kg: onHand.dmKg, on_hand_is_partial: partial, batches: list,
+    display: { on_hand_dm: fmt(onHand.dmKg) },
+  });
+}
+
+// ---------------------------------------------------------------- event_feed_outlook
+
+/** Pure twin of buildDmi8ChartContext (src/features/events/dmi-chart-context.js) over loaded rows. */
+export function buildEventOutlookContext(event, r) {
+  const eventId = event.id;
+  const paddockWindows = r.eventPaddockWindows.filter((pw) => pw.eventId === eventId);
+  const groupWindows = r.eventGroupWindows.filter((gw) => gw.eventId === eventId);
+  const feedEntries = r.eventFeedEntries.filter((fe) => fe.eventId === eventId);
+  const feedChecks = r.eventFeedChecks.filter((fc) => fc.eventId === eventId);
+  const feedCheckItems = r.eventFeedCheckItems.filter((fci) => feedChecks.some((fc) => fc.id === fci.feedCheckId));
+  const byId = (list) => new Map(list.map((row) => [row.id, row]));
+  const locationById = byId(r.locations);
+  const forageById = byId(r.forageTypes);
+  const batchById = byId(r.batches);
+
+  const locations = {};
+  const forageTypes = {};
+  for (const pw of paddockWindows) {
+    const loc = locationById.get(pw.locationId);
+    if (!loc) continue;
+    locations[pw.locationId] = {
+      areaHa: loc.areaHectares ?? loc.areaHa, forageTypeId: loc.forageTypeId ?? null, name: loc.name, type: loc.type ?? null,
+    };
+    const ft = loc.forageTypeId ? forageById.get(loc.forageTypeId) : null;
+    if (ft) {
+      forageTypes[pw.locationId] = {
+        dmKgPerCmPerHa: ft.dmKgPerCmPerHa, minResidualHeightCm: ft.minResidualHeightCm, utilizationPct: ft.utilizationPct,
+      };
+    }
+  }
+  const batches = {};
+  for (const row of [...feedEntries, ...feedCheckItems]) {
+    if (batches[row.batchId]) continue;
+    const b = batchById.get(row.batchId);
+    if (b) batches[row.batchId] = { weightPerUnitKg: b.weightPerUnitKg, dmPct: b.dmPct, feedTypeId: b.feedTypeId, unit: b.unit };
+  }
+  const animalClasses = {};
+  for (const cls of r.animalClasses) {
+    animalClasses[cls.id] = {
+      id: cls.id, species: cls.species, role: cls.role, defaultWeightKg: cls.defaultWeightKg,
+      dmiPct: cls.dmiPct, dmiPctLactating: cls.dmiPctLactating,
+      excretionNRate: cls.excretionNRate, excretionPRate: cls.excretionPRate, excretionKRate: cls.excretionKRate,
+    };
+  }
+  const eventStart = deriveEventStartDate(eventId, { paddockWindows, groupWindows, event });
+  return {
+    event: { ...event, dateIn: eventStart }, eventStart,
+    groupWindows, memberships: r.animalGroupMemberships, animals: r.animals, animalWeightRecords: r.animalWeightRecords,
+    calvingRecords: r.animalCalvingRecords,
+    // 063 is held; do not load the table yet. Keep [] while held. Once released, still omit
+    // the rows (not in the connector catalog) and flag it so outlook never silently disagrees
+    // with in-app DMI.
+    animalLactationPeriods: [],
+    feedEntries, feedChecks, feedCheckItems, batches, feedTypes: r.feedTypes,
+    paddockWindows, observations: r.paddockObservations.filter((o) => o.type === 'open' && o.source === 'event'),
+    forageTypes, locations, animalClasses,
+  };
+}
+
+const OUTLOOK_ENTITIES = [
+  'events', 'eventPaddockWindows', 'eventGroupWindows', 'eventFeedEntries', 'eventFeedChecks', 'eventFeedCheckItems',
+  'batches', 'feedTypes', 'forageTypes', 'locations', 'animals', 'animalClasses', 'animalWeightRecords',
+  'animalCalvingRecords', 'animalGroupMemberships', 'paddockObservations', 'groups',
+];
+
+async function eventFeedOutlook(args, ctx) {
+  onlyArgs(args, ['event_id']);
+  const wanted = uuidArg(args, 'event_id', { optional: true });
+  const rowsOf = createRowLoader({ ...ctx, tool: 'event_feed_outlook' });
+  const facts = await farmFacts({ rows: rowsOf, now: ctx.now });
+  const loaded = await Promise.all(OUTLOOK_ENTITIES.map((e) => rowsOf(e)));
+  const r = Object.fromEntries(OUTLOOK_ENTITIES.map((e, i) => [e, loaded[i]]));
+  const dmi8 = getCalcByName('DMI-8');
+  const for4 = getCalcByName('FOR-4');
+  if (!dmi8?.fn || !for4?.fn) throw new ToolError('internal', 'The read failed. Try again.');
+
+  const requested = wanted ? r.events.find((e) => e.id === wanted) : null;
+  if (wanted && !requested) throw new ToolError('not_found', 'No such event on this farm.');
+  const open = wanted ? [requested] : r.events.filter((e) => !e.dateOut);
+  const fmt = (kg) => formatMeasure(kg, 'weight', { unitSystem: facts.unitSystem });
+  const unknown = [];
+  const events = open.map((event) => {
+    const ctxRows = buildEventOutlookContext(event, r);
+    const p = projectEventFeedDays({ dmi8Fn: dmi8.fn, for4Fn: for4.fn, ctx: ctxRows, today: facts.asOf });
+    if (!p.visible) unknown.push(p.reason);
+    return {
+      event_id: event.id, visible: p.visible, reason: p.reason, is_pure_confinement: p.isPureConfinement,
+      days: p.days, remaining_stored_dm_kg: p.remainingStoredDmKg, remaining_pasture_dm_kg: p.remainingPastureDmKg,
+      demand_kg_per_day: p.demandKg,
+      caption: FEED_REMAINING_ESTIMATE_CAPTION,
+      display: p.visible ? {
+        label: formatFeedRemainingLabel(p.days),
+        remaining_stored_dm: fmt(p.remainingStoredDmKg), remaining_pasture_dm: fmt(p.remainingPastureDmKg), demand_per_day: fmt(p.demandKg),
+      } : null,
+    };
+  });
+
+  const classes = {};
+  for (const cls of r.animalClasses) classes[cls.id] = cls;
+  const locations = {};
+  for (const loc of r.locations) locations[loc.id] = loc;
+  const run = computeFeedRunRate({
+    today: facts.asOf, days: DEFAULT_RUN_RATE_DAYS, periodStart: null,
+    events: r.events.map((e) => ({
+      id: e.id, dateOut: e.dateOut ?? null,
+      dateIn: deriveEventStartDate(e.id, { paddockWindows: r.eventPaddockWindows, groupWindows: r.eventGroupWindows, event: e }),
+    })),
+    entries: r.eventFeedEntries, checks: r.eventFeedChecks, items: r.eventFeedCheckItems,
+    batches: r.batches, feedTypes: r.feedTypes,
+    groupWindows: r.eventGroupWindows, memberships: r.animalGroupMemberships,
+    animals: r.animals, animalWeightRecords: r.animalWeightRecords, animalClasses: classes,
+    calvingRecords: r.animalCalvingRecords, animalLactationPeriods: [],
+    paddockWindows: r.eventPaddockWindows, locations,
+    groups: r.groups.map((g) => ({ id: g.id, name: g.name })),
+  });
+  if (!run.measuredDays) unknown.push('no-measured-feed-days');
+  if (isLactationPeriodsReleased()) unknown.push('lactation-periods-not-included');
+  return finish(facts, {
+    calcIds: ['DMI-8', 'FOR-4', 'FED-6'], unknown, rows: events.length, table: 'events',
+    events,
+    run_rate: {
+      window_days: run.windowDays, measured_days: run.measuredDays, last_measured_date: run.lastMeasuredDate,
+      dm_kg_per_day: run.rate.dmKgPerDay, units_per_day: run.rate.unitsPerDay,
+      forecast_dm_kg_per_day: run.rate.forecastDmKgPerDay, pct_of_forecast: run.rate.pctOfForecast,
+      display: { dm_per_day: run.rate.dmKgPerDay == null ? null : fmt(run.rate.dmKgPerDay) },
+    },
+  });
+}
+
+export const NAMED_READ_HANDLERS = Object.freeze({
+  animal_reproductive_evidence: animalReproductiveEvidence,
+  open_animal_set: openAnimalSet,
+  paddock_grazing_evidence: paddockGrazingEvidence,
+  paddock_readiness: paddockReadiness,
+  feed_inventory: feedInventory,
+  event_feed_outlook: eventFeedOutlook,
+});

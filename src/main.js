@@ -40,6 +40,7 @@ import { renderAnimalsScreen } from './features/animals/index.js';
 import { renderReportsScreen } from './features/reports/index.js';
 import { renderSettingsScreen } from './features/settings/index.js';
 import { renderApprovePage } from './features/connector/approve-page.js';
+import { renderAssistantReviewPage } from './features/connector/review-page.js';
 import { renderTodosScreen } from './features/todos/index.js';
 import { renderSurveysScreen } from './features/surveys/index.js';
 import { renderFieldModeHome } from './features/field-mode/index.js';
@@ -429,6 +430,8 @@ function paintApp(app, syncAdapter) {
   route('#/settings', renderSettingsScreen);
   // #437 PR B P2b: the OAuth approve page (owner only; GO-A′ claim-first on the server).
   route('#/oauth/consent', renderApprovePage);
+  // #437 PR C2 (#561): hidden reviewer route, no menu entry; answers "Not available" unless the RPC allows it.
+  route('#/assistant-activity/review', renderAssistantReviewPage);
   route('#/todos', renderTodosScreen);
   route('#/surveys', renderSurveysScreen);
   route('#/soil-tests', renderSoilTestsScreen);

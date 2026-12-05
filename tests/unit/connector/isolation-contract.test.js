@@ -33,11 +33,10 @@ describe('T8 writable list (§4.6)', () => {
 });
 
 describe('T17 no leftovers', () => {
-  it('registers no delete, bulk_insert, undo or named-read tool; 064 and deploy register no cron', () => {
+  it('registers no delete, bulk_insert or undo tool (the six named reads are C2); 064 and deploy register no cron', () => {
     expect(TOOL_NAMES).not.toContain('delete');
     expect(TOOL_NAMES).not.toContain('bulk_insert');
     expect(TOOL_NAMES).not.toContain('undo');
-    expect(TOOL_NAMES).not.toContain('feed_inventory');
     expect(RELEASED_SCHEMA_VERSION).toBe(62);
     expect(HELD_SCHEMA_VERSIONS).toEqual([63, 64]);
     expect(CONNECTOR_WRITES_SCHEMA_VERSION).toBe(64);

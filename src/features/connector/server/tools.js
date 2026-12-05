@@ -6,7 +6,7 @@
  *
  * Every tool call: connector_begin_call → (refused? return it) → run as the bot under RLS with the
  * gate key → connector_finish_call. Every response is the §10 envelope.
- * Named reads are PR C2.
+ * Named reads (PR C2, #558) are in named-reads.js and registered below.
  */
 import { LIMITS, CONNECTOR_VERSION, TOOL_VERSION } from './config.js';
 import { redactIntent } from './redact.js';
@@ -14,6 +14,7 @@ import { offeredTables, isOffered, readableColumns, tableInfo, describeTable } f
 import { RestError } from './rest.js';
 import { RELEASED_SCHEMA_VERSION } from '../../../data/schema-release.js';
 import { ToolError, UnknownToolError } from './tools-errors.js';
+import { NAMED_READ_NAMES, NAMED_READ_DEFS, NAMED_READ_HANDLERS } from './named-reads.js';
 import { previewInsert, previewUpdate, previewArchive, commitPreview, reportGap, fileFeedback } from './writes.js';
 
 export { ToolError, UnknownToolError };
@@ -22,6 +23,7 @@ export const TOOL_NAMES = Object.freeze([
   'context', 'list_tables', 'describe', 'list', 'get',
   'insert', 'update', 'archive', 'commit',
   'report_gap', 'file_feedback',
+  ...NAMED_READ_NAMES,
 ]);
 const WRITE_TOOLS = Object.freeze(['insert', 'update', 'archive', 'commit', 'file_feedback']);
 export const FILTER_OPS = Object.freeze(['eq', 'in', 'gte', 'lte', 'is_null']);
@@ -158,6 +160,7 @@ export const TOOL_DEFS = Object.freeze([
     }, ['area', 'text']),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
+  ...NAMED_READ_DEFS,
 ]);
 
 /** 060 §7.0: connector_caller() messages → §10 error codes. */
@@ -368,6 +371,7 @@ const TOOLS = {
   commit: (args, ctx) => commitPreview(args, ctx),
   report_gap: (args, ctx) => reportGap(args, ctx),
   file_feedback: (args, ctx) => fileFeedback(args, ctx),
+  ...NAMED_READ_HANDLERS,
 };
 
 /**

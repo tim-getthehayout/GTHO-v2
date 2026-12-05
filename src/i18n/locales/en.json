@@ -2146,6 +2146,28 @@
     "disconnectFailed": "Disconnect did not finish. Try again.",
     "shareMemberNames": "Share member names and ids with connected assistants",
     "shareMemberNamesHint": "Off by default. When on, connected assistants can see each member's name, id and role on this farm. Never email or phone.",
+    "optIn": {
+      "label": "Share this farm's assistant activity, including the values, with the GTHO team.",
+      "hint": "Off by default. When off, the GTHO team can only see what assistants did with the values removed. Turn it off at any time and they see the redacted view again at once.",
+      "neverChanged": "Never changed. Sharing is off.",
+      "lastOn": "Sharing turned on by {who} on {when}.",
+      "lastOff": "Sharing turned off by {who} on {when}.",
+      "you": "you",
+      "aFarmAdmin": "a farm owner or admin",
+      "loadFailed": "Could not load this setting.",
+      "saveFailed": "Could not save. Nothing changed."
+    },
+    "review": {
+      "title": "Assistant activity review",
+      "notAvailable": "Not available",
+      "loadFailed": "Could not load the activity.",
+      "empty": "No assistant calls in this window.",
+      "window": "Showing {from} to {to}, up to {limit} calls, newest first.",
+      "rowDetail": "{client} · {status} · {ms} ms · {rows} rows",
+      "bannerRedacted": "Redacted: tools, errors and timings, with values removed.",
+      "bannerFull": "Full (this farm opted in).",
+      "bannerFullMember": "Full (you are a member of this farm)."
+    },
     "approveTitle": "Connect an assistant",
     "approveMissing": "This connect link is missing or has expired. Start again from your assistant.",
     "approveIntro": "An assistant is asking to connect to {farm}.",

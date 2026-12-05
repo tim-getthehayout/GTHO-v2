@@ -19,6 +19,7 @@ const NEW_BOT = '00000000-0000-4000-8000-0000000f0002';
 const CLIENT_ID = 'client-grok-test';
 const AUTH_ID = 'authz_test_0001';
 const ORIGIN = 'https://app.example.test';
+const forOwner = (extra = {}) => ({ operation_id: OP_A, authorization_id: AUTH_ID, member_user_id: OWNER, ...extra });
 
 const config = readAdminConfig({
   GTHO_CONNECTOR_ENABLED: 'true', SUPABASE_URL, SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICE,
@@ -118,7 +119,7 @@ describe('config', () => {
 describe('provisioning (GO-A′ claim-first, owner only)', () => {
   it('owner of farm A connects: login shape, rows in 060 §3.4 order, only the bot session claims/approves, mint signed out', async () => {
     const world = createWorld();
-    const { status, body } = await send(provisionWith(world), 'owner-jwt', { operation_id: OP_A, authorization_id: AUTH_ID, label: 'Barn Helper' });
+    const { status, body } = await send(provisionWith(world), 'owner-jwt', forOwner({ label: 'Barn Helper', access_level: 'can_save' }));
     expect(status).toBe(200);
     expect(body).toEqual({ redirect_url: 'https://client.example.test/cb?code=abc', label: 'Barn Helper' });
 
@@ -145,6 +146,7 @@ describe('provisioning (GO-A′ claim-first, owner only)', () => {
     expect(world.db.connector_connections).toEqual([{
       id: NEW_CONN, operation_id: OP_A, kind: 'farm_assistant', bot_user_id: NEW_BOT, oauth_client_id: CLIENT_ID,
       client: 'grok_bot', label: 'Barn Helper', created_by: OWNER,
+      access_level: 'can_save', member_user_id: OWNER,
     }]);
     expect(world.db.operation_members.find((m) => m.user_id === NEW_BOT)).toEqual({
       operation_id: OP_A, user_id: NEW_BOT, role: 'bot', display_name: 'Barn Helper', email: `bot-${NEW_CONN}@gtho-bot.invalid`, accepted_at: '2026-12-04T13:00:00.000Z',
@@ -177,10 +179,10 @@ describe('provisioning (GO-A′ claim-first, owner only)', () => {
   it('refuses a taken label before creating a login; a second Farm Assistant with its own label is allowed', async () => {
     const existing = [{ id: '00000000-0000-4000-8000-0000000f0009', operation_id: OP_A, kind: 'farm_assistant', label: 'Farm Assistant', revoked_at: null }];
     let world = createWorld({ connections: existing });
-    expect((await send(provisionWith(world), 'owner-jwt', { operation_id: OP_A, authorization_id: AUTH_ID, label: 'farm assistant ' })).body.error).toBe('label-taken');
+    expect((await send(provisionWith(world), 'owner-jwt', forOwner({ label: 'farm assistant ' }))).body.error).toBe('label-taken');
     expect(world.requests.some((r) => r.path === '/auth/v1/admin/users')).toBe(false);
     world = createWorld({ connections: existing });
-    const { status, body } = await send(provisionWith(world), 'owner-jwt', { operation_id: OP_A, authorization_id: AUTH_ID, label: 'Second' });
+    const { status, body } = await send(provisionWith(world), 'owner-jwt', forOwner({ label: 'Second' }));
     expect(status).toBe(200);
     expect(body).toEqual({ redirect_url: 'https://client.example.test/cb?code=abc', label: 'Second' });
     expect(world.db.connector_connections).toHaveLength(2);
@@ -189,7 +191,7 @@ describe('provisioning (GO-A′ claim-first, owner only)', () => {
 
   it('an unlisted OAuth client is denied as the bot, the login banned, nothing left connected', async () => {
     const world = createWorld({ clientId: 'someone-else' });
-    const { status, body } = await send(provisionWith(world), 'owner-jwt', { operation_id: OP_A, authorization_id: AUTH_ID });
+    const { status, body } = await send(provisionWith(world), 'owner-jwt', forOwner());
     expect([status, body.error]).toEqual([403, 'client-not-allowed']);
     expect(authPaths(world).map((r) => r.body?.action ?? 'get')).toEqual(['get', 'deny']);
     expect(world.db.connector_connections).toHaveLength(0);
@@ -201,7 +203,7 @@ describe('provisioning (GO-A′ claim-first, owner only)', () => {
 
   it('an approve failure after the rows exist ends the connection, drops the member row and bans the login', async () => {
     const world = createWorld({ fail: ({ path, body }) => (path.endsWith('/consent') && body?.action === 'approve' ? new Response('{"msg":"expired"}', { status: 400 }) : null) });
-    const { status } = await send(provisionWith(world), 'owner-jwt', { operation_id: OP_A, authorization_id: AUTH_ID });
+    const { status } = await send(provisionWith(world), 'owner-jwt', forOwner());
     expect(status).toBe(502);
     const conn = world.db.connector_connections[0];
     expect(conn).toMatchObject({ revoke_reason: 'disconnect', revoked_by: OWNER, revoked_at: '2026-12-04T13:00:00.000Z', auth_revoked_at: '2026-12-04T13:00:00.000Z' });
@@ -212,7 +214,7 @@ describe('provisioning (GO-A′ claim-first, owner only)', () => {
 
   it('a claim that fails (authorization gone or already bound) is 409 and leaves a banned, unconnected login', async () => {
     const world = createWorld({ fail: ({ path, method }) => (path === `/auth/v1/oauth/authorizations/${AUTH_ID}` && method === 'GET' ? new Response('{"msg":"not found"}', { status: 404 }) : null) });
-    const { status, body } = await send(provisionWith(world), 'owner-jwt', { operation_id: OP_A, authorization_id: AUTH_ID });
+    const { status, body } = await send(provisionWith(world), 'owner-jwt', forOwner());
     expect([status, body.error]).toEqual([409, 'authorization-unavailable']);
     expect(world.db.connector_connections).toHaveLength(0);
     expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
@@ -224,6 +226,34 @@ describe('provisioning (GO-A′ claim-first, owner only)', () => {
     expect((await send(provisionWith(world), 'owner-jwt', { operation_id: OP_A, authorization_id: AUTH_ID, label: ' ' })).body.error).toBe('label-invalid');
   });
 });
+
+
+  it('refuses a farm-assistant connect with no member, a bot member, or a member of another farm; creates nothing', async () => {
+    for (const body of [
+      { operation_id: OP_A, authorization_id: AUTH_ID, label: 'Barn Helper' },
+      forOwner({ member_user_id: BOT }),
+      forOwner({ member_user_id: OWNER_B }),
+    ]) {
+      const world = createWorld();
+      const { status, body: reply } = await send(provisionWith(world), 'owner-jwt', body);
+      expect(status).toBe(400);
+      expect(['member-required', 'member-invalid']).toContain(reply.error);
+      expect(world.requests.some((r) => r.path === '/auth/v1/admin/users')).toBe(false);
+      expect(world.db.connector_connections).toHaveLength(0);
+    }
+  });
+
+  it('an omitted access_level fails safe to look_only; an invalid level is refused', async () => {
+    const world = createWorld();
+    const ok = await send(provisionWith(world), 'owner-jwt', forOwner({ label: 'Safe' }));
+    expect(ok.status).toBe(200);
+    expect(world.db.connector_connections[0].access_level).toBe('look_only');
+    expect(world.db.connector_connections[0].member_user_id).toBe(OWNER);
+
+    const bad = await send(provisionWith(createWorld()), 'owner-jwt', forOwner({ access_level: 'admin' }));
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toBe('access-invalid');
+  });
 
 describe('Connected assistants and Disconnect (060 §8.3)', () => {
   const C1 = '00000000-0000-4000-8000-0000000f0101';
@@ -305,5 +335,48 @@ describe('Connected assistants and Disconnect (060 §8.3)', () => {
     const again = await send(connectionsWith(world), 'owner-jwt', { action: 'disconnect', operation_id: OP_A, connection_id: C1 });
     expect(again.body).toEqual({ disconnected: true, auth_revoked: true });
     expect(world.db.connector_audit_events.filter((a) => a.action === 'disconnect')).toHaveLength(1);
+  });
+
+  it('owner and admin set_access and audit access_changed; team members cannot; revoked rows are not found', async () => {
+    const base = () => [{
+      id: C1, operation_id: OP_A, kind: 'farm_assistant', label: 'Old Assistant', client: 'grok_bot',
+      oauth_client_id: CLIENT_ID, bot_user_id: BOT, created_by: OWNER, created_at: '2026-12-01T00:00:00Z',
+      last_used_at: null, revoked_at: null, revoke_reason: null, auth_revoked_at: null,
+      access_level: 'look_only', member_user_id: TEAM,
+    }];
+    for (const token of ['owner-jwt', 'admin-jwt']) {
+      const world = createWorld({ connections: base() });
+      const { status, body } = await send(connectionsWith(world), token, {
+        action: 'set_access', operation_id: OP_A, connection_id: C1, access_level: 'can_save',
+      });
+      expect(status).toBe(200);
+      expect(body).toEqual({ access_level: 'can_save' });
+      expect(world.db.connector_connections[0].access_level).toBe('can_save');
+      expect(world.db.connector_audit_events.map((a) => a.action)).toEqual(['access_changed']);
+      expect(world.db.connector_audit_events[0].detail).toEqual({ from: 'look_only', to: 'can_save' });
+    }
+    const team = createWorld({ connections: base() });
+    expect((await send(connectionsWith(team), 'team-jwt', {
+      action: 'set_access', operation_id: OP_A, connection_id: C1, access_level: 'can_save',
+    })).status).toBe(403);
+    expect(team.db.connector_connections[0].access_level).toBe('look_only');
+
+    const bad = await send(connectionsWith(createWorld({ connections: base() })), 'owner-jwt', {
+      action: 'set_access', operation_id: OP_A, connection_id: C1, access_level: 'admin',
+    });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toBe('access-invalid');
+
+    const listed = await send(connectionsWith(createWorld({ connections: base() })), 'owner-jwt', { action: 'list', operation_id: OP_A });
+    expect(listed.body.connections[0]).toMatchObject({
+      access_level: 'look_only', member_user_id: TEAM, member_name: 'Tay Team',
+    });
+
+    const revoked = base();
+    revoked[0].revoked_at = 't';
+    const gone = await send(connectionsWith(createWorld({ connections: revoked })), 'owner-jwt', {
+      action: 'set_access', operation_id: OP_A, connection_id: C1, access_level: 'can_save',
+    });
+    expect(gone.status).toBe(404);
   });
 });

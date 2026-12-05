@@ -2111,6 +2111,18 @@
     "errLabelInvalid": "Enter a name of 1 to 60 characters.",
     "errExpired": "This connect request has expired or was already used. Start again from your assistant.",
     "errClient": "This assistant is not one GTHO accepts.",
-    "errGeneric": "Could not connect. Try again from your assistant."
+    "errGeneric": "Could not connect. Try again from your assistant.",
+    "accessLevelField": "What this assistant may do",
+    "accessLookOnly": "Look only — answer questions, no saving",
+    "accessCanSave": "Can save — show a preview and ask before each save",
+    "memberField": "Who this assistant is for",
+    "memberPlaceholder": "Choose a team member",
+    "errMemberRequired": "Choose the team member this assistant is for.",
+    "errMemberInvalid": "That person is not an accepted member of this farm.",
+    "errAccessInvalid": "Choose Look only or Can save.",
+    "assignedTo": "For {name}",
+    "changeAccess": "Change access",
+    "changeAccessConfirm": "Change {label} to {level}?",
+    "accessChangeFailed": "Could not change access. Try again."
   }
 }

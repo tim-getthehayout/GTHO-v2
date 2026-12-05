@@ -22,12 +22,20 @@ export function createConnectorApi({ supabaseUrl, anonKey, getAccessToken, fetch
   }
   return {
     /** GO-A′ connect step: the server claims and approves as the new bot login. */
-    connect({ operationId, authorizationId, label }) {
-      return post('gtho-connector-provision', { operation_id: operationId, authorization_id: authorizationId, label });
+    connect({ operationId, authorizationId, label, accessLevel, memberUserId }) {
+      return post('gtho-connector-provision', {
+        operation_id: operationId, authorization_id: authorizationId, label,
+        access_level: accessLevel, member_user_id: memberUserId,
+      });
     },
     list(operationId) { return post('gtho-connector-connections', { action: 'list', operation_id: operationId }); },
     disconnect(operationId, connectionId) {
       return post('gtho-connector-connections', { action: 'disconnect', operation_id: operationId, connection_id: connectionId });
+    },
+    setAccess(operationId, connectionId, accessLevel) {
+      return post('gtho-connector-connections', {
+        action: 'set_access', operation_id: operationId, connection_id: connectionId, access_level: accessLevel,
+      });
     },
   };
 }

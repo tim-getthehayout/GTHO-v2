@@ -15,18 +15,40 @@ function stateOf(c) {
   return t('connector.stateDisconnected');
 }
 
-function renderRow(c, onDisconnect) {
+function levelLabel(level) {
+  return level === 'can_save' ? t('connector.accessCanSave') : t('connector.accessLookOnly');
+}
+
+function renderRow(c, { onDisconnect, onSetAccess }) {
   const kind = c.kind === 'onboarding' ? t('connector.kindOnboarding') : t('connector.kindFarmAssistant');
+  const level = c.access_level === 'can_save' ? 'can_save' : 'look_only';
+  const levelSelect = c.revoked_at ? null : el('select', {
+    className: 'auth-input settings-input', 'data-testid': 'connector-access-level',
+  }, [
+    el('option', { value: 'look_only', ...(level === 'look_only' ? { selected: 'true' } : {}) }, [t('connector.accessLookOnly')]),
+    el('option', { value: 'can_save', ...(level === 'can_save' ? { selected: 'true' } : {}) }, [t('connector.accessCanSave')]),
+  ]);
   return el('div', { className: 'connector-row', 'data-testid': 'connector-row', dataset: { state: c.revoked_at ? 'revoked' : 'active' }, style: { padding: '8px 0', borderBottom: '0.5px solid var(--border)' } }, [
     el('div', { style: { fontWeight: '600' } }, [c.label]),
     el('div', { className: 'form-hint' }, [
       t('connector.rowDetail', { kind, client: t(`connector.client.${c.client}`), by: c.created_by_name ?? '—', created: fmt(c.created_at) }),
     ]),
+    el('div', { className: 'form-hint', 'data-testid': 'connector-row-access' }, [
+      levelLabel(level),
+      c.member_name ? ` · ${t('connector.assignedTo', { name: c.member_name })}` : '',
+    ]),
     el('div', { className: 'form-hint' }, [t('connector.lastUsed', { when: fmt(c.last_used_at) }), ' · ', stateOf(c)]),
-    c.revoked_at ? null : el('button', {
-      className: 'btn btn-red btn-sm', type: 'button', 'data-testid': 'connector-disconnect',
-      onClick: () => onDisconnect(c),
-    }, [t('connector.disconnect')]),
+    c.revoked_at ? null : el('div', { style: { display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap', marginTop: '6px' } }, [
+      levelSelect,
+      el('button', {
+        className: 'btn btn-outline btn-sm', type: 'button', 'data-testid': 'connector-change-access',
+        onClick: () => onSetAccess(c, levelSelect.value),
+      }, [t('connector.changeAccess')]),
+      el('button', {
+        className: 'btn btn-red btn-sm', type: 'button', 'data-testid': 'connector-disconnect',
+        onClick: () => onDisconnect(c),
+      }, [t('connector.disconnect')]),
+    ]),
   ]);
 }
 
@@ -57,15 +79,29 @@ export function renderConnectedAssistantsSection(operationId, getRole, deps = {}
       clear(list);
       if (!connections.length) list.appendChild(el('div', { className: 'form-hint', 'data-testid': 'connector-empty' }, [t('connector.empty')]));
       for (const c of connections) {
-        list.appendChild(renderRow(c, async (conn) => {
-          if (!confirmFn(t('connector.disconnectConfirm', { label: conn.label }))) return;
-          try {
-            await api.disconnect(operationId, conn.id);
-          } catch {
-            list.prepend(el('div', { className: 'auth-error' }, [t('connector.disconnectFailed')]));
-            return;
-          }
-          await load();
+        list.appendChild(renderRow(c, {
+          onDisconnect: async (conn) => {
+            if (!confirmFn(t('connector.disconnectConfirm', { label: conn.label }))) return;
+            try {
+              await api.disconnect(operationId, conn.id);
+            } catch {
+              list.prepend(el('div', { className: 'auth-error' }, [t('connector.disconnectFailed')]));
+              return;
+            }
+            await load();
+          },
+          onSetAccess: async (conn, accessLevel) => {
+            if (accessLevel === (conn.access_level === 'can_save' ? 'can_save' : 'look_only')) return;
+            const levelText = accessLevel === 'can_save' ? t('connector.accessCanSave') : t('connector.accessLookOnly');
+            if (!confirmFn(t('connector.changeAccessConfirm', { label: conn.label, level: levelText }))) return;
+            try {
+              await api.setAccess(operationId, conn.id, accessLevel);
+            } catch {
+              list.prepend(el('div', { className: 'auth-error' }, [t('connector.accessChangeFailed')]));
+              return;
+            }
+            await load();
+          },
         }));
       }
     } catch {

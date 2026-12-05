@@ -7,11 +7,31 @@
  * authorization simply expires. The id is never logged or shown. */
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
-import { getOperation } from '../../data/store.js';
+import { getAll, getOperation } from '../../data/store.js';
 import { getCurrentUserRole } from '../settings/member-management.js';
 import { getConnectorApi } from './client/api.js';
 
 export const DEFAULT_LABEL = 'Farm Assistant';
+export const DEFAULT_ACCESS_LEVEL = 'look_only';
+
+/** Accepted human members of this farm, for the required "who is this assistant for" picker. */
+export function acceptedHumanMembers(operationId, members) {
+  return (members || []).filter((m) => (
+    m
+    && (m.operationId === operationId || m.operation_id === operationId)
+    && m.role !== 'bot'
+    && (m.acceptedAt || m.accepted_at)
+    && (m.userId || m.user_id)
+  )).map((m) => ({
+    user_id: m.userId || m.user_id,
+    display_name: m.displayName || m.display_name || '',
+    role: m.role,
+  }));
+}
+
+function membersFromStore(operationId) {
+  return acceptedHumanMembers(operationId, getAll('operationMembers'));
+}
 
 /** The authorization id from the hash query (or the page query, before forwarding). */
 export function readAuthorizationId(loc = window.location) {
@@ -25,6 +45,9 @@ const ERROR_KEYS = {
   'label-invalid': 'connector.errLabelInvalid',
   'authorization-unavailable': 'connector.errExpired',
   'client-not-allowed': 'connector.errClient',
+  'member-required': 'connector.errMemberRequired',
+  'member-invalid': 'connector.errMemberInvalid',
+  'access-invalid': 'connector.errAccessInvalid',
 };
 
 /**
@@ -54,16 +77,33 @@ export function renderApprovePage(container, deps = {}) {
       card.appendChild(el('p', { 'data-testid': 'connector-approve-not-owner' }, [t('connector.errOwnerRequired')]));
       return;
     }
+    const members = await (deps.getMembers ?? membersFromStore)(operation.id);
     const label = el('input', { type: 'text', className: 'auth-input settings-input', value: DEFAULT_LABEL, maxlength: '60', 'data-testid': 'connector-approve-label' });
+    const member = el('select', { className: 'auth-input settings-input', 'data-testid': 'connector-approve-member' }, [
+      el('option', { value: '' }, [t('connector.memberPlaceholder')]),
+      ...members.map((m) => el('option', { value: m.user_id }, [m.display_name || m.user_id])),
+    ]);
+    const lookOnly = el('input', { type: 'radio', name: 'connector-access-level', value: 'look_only', checked: 'true', 'data-testid': 'connector-approve-look-only' });
+    const canSave = el('input', { type: 'radio', name: 'connector-access-level', value: 'can_save', 'data-testid': 'connector-approve-can-save' });
+    lookOnly.checked = true;
     const status = el('div', { className: 'auth-info', 'data-testid': 'connector-approve-status' });
     const approve = el('button', { className: 'btn btn-green btn-sm', type: 'button', 'data-testid': 'connector-approve-btn' }, [t('connector.approve')]);
     const deny = el('button', { className: 'btn btn-outline btn-sm', type: 'button', 'data-testid': 'connector-deny-btn' }, [t('connector.deny')]);
     approve.addEventListener('click', async () => {
+      const memberUserId = member.value;
+      const accessLevel = canSave.checked ? 'can_save' : 'look_only';
+      if (!memberUserId) {
+        status.className = 'auth-error';
+        status.textContent = t('connector.errMemberRequired');
+        return;
+      }
       approve.disabled = true; deny.disabled = true;
       status.className = 'auth-info'; status.textContent = t('connector.connecting');
       try {
         const api = deps.api ?? await getConnectorApi();
-        const reply = await api.connect({ operationId: operation.id, authorizationId, label: label.value });
+        const reply = await api.connect({
+          operationId: operation.id, authorizationId, label: label.value, accessLevel, memberUserId,
+        });
         status.textContent = t('connector.connected');
         redirect(reply.redirect_url);
       } catch (err) {
@@ -85,6 +125,13 @@ export function renderApprovePage(container, deps = {}) {
       ]),
       el('label', { className: 'form-label' }, [t('connector.labelField')]),
       label,
+      el('label', { className: 'form-label', style: { marginTop: 'var(--space-3)' } }, [t('connector.memberField')]),
+      member,
+      el('fieldset', { style: { border: '0', padding: '0', marginTop: 'var(--space-3)' }, 'data-testid': 'connector-approve-access' }, [
+        el('legend', { className: 'form-label' }, [t('connector.accessLevelField')]),
+        el('label', { className: 'form-hint', style: { display: 'block' } }, [lookOnly, ' ', t('connector.accessLookOnly')]),
+        el('label', { className: 'form-hint', style: { display: 'block' } }, [canSave, ' ', t('connector.accessCanSave')]),
+      ]),
       el('div', { style: { display: 'flex', gap: 'var(--space-2)', marginTop: 'var(--space-3)' } }, [approve, deny]),
       status,
     );

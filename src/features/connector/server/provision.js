@@ -10,17 +10,39 @@
  */
 import { json, readJson, httpError } from '../../assistant/server/http.js';
 import { createAdminClient, RestError } from './rest.js';
-import { resolveCaller } from './owner-auth.js';
+import { resolveCaller, UUID } from './owner-auth.js';
 import { revokeBotAuth } from './auth-revoke.js';
 import { BOT_EMAIL_DOMAIN, DEFAULT_LABEL } from './config.js';
 
 const AUTHORIZATION_ID = /^[A-Za-z0-9_-]{8,128}$/;
 const KIND = 'farm_assistant'; // the onboarding kind is created in PR D
+const ACCESS_LEVELS = Object.freeze(['look_only', 'can_save']);
+const HUMAN_ROLES = Object.freeze(['owner', 'admin', 'team_member']);
 
 export function normalizeLabel(value) {
   const label = (value === undefined || value === null ? DEFAULT_LABEL : String(value)).replace(/\s+/g, ' ').trim();
   if (label.length < 1 || label.length > 60) throw httpError(400, 'label-invalid');
   return label;
+}
+
+/** Missing or empty fails safe to look_only (Q-C5 A). An explicit bad value is refused. */
+export function normalizeAccessLevel(value) {
+  if (value === undefined || value === null || value === '') return 'look_only';
+  if (!ACCESS_LEVELS.includes(value)) throw httpError(400, 'access-invalid');
+  return value;
+}
+
+/** Farm-assistant connections must name an accepted human member of this farm (Q-C6 A). */
+export async function requireFarmMember(admin, operationId, memberUserId) {
+  if (typeof memberUserId !== 'string' || !UUID.test(memberUserId)) throw httpError(400, 'member-required');
+  const [row] = await admin.select('operation_members', new URLSearchParams({
+    select: 'user_id,role,accepted_at',
+    operation_id: `eq.${operationId}`,
+    user_id: `eq.${memberUserId}`,
+    accepted_at: 'not.is.null',
+  }));
+  if (!row || !HUMAN_ROLES.includes(row.role)) throw httpError(400, 'member-invalid');
+  return row;
 }
 
 const clientIdOf = (details) => details?.client?.client_id ?? details?.client?.id ?? details?.client_id ?? null;
@@ -49,6 +71,8 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
     const authorizationId = body?.authorization_id;
     if (typeof authorizationId !== 'string' || !AUTHORIZATION_ID.test(authorizationId)) throw httpError(400, 'authorization-required');
     const label = normalizeLabel(body?.label);
+    const accessLevel = normalizeAccessLevel(body?.access_level);
+    const member = await requireFarmMember(admin, operationId, body?.member_user_id);
 
     const active = await admin.select('connector_connections', new URLSearchParams({
       select: 'id,kind,label', operation_id: `eq.${operationId}`, revoked_at: 'is.null',
@@ -93,6 +117,7 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
       await admin.insert('connector_connections', {
         id: connectionId, operation_id: operationId, kind: KIND, bot_user_id: botUserId,
         oauth_client_id: oauthClientId, client, label, created_by: caller.user.id,
+        access_level: accessLevel, member_user_id: member.user_id,
       });
       connectionRow = true;
       stage = 'member';
@@ -102,7 +127,7 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
       });
       memberRow = true;
       stage = 'audit';
-      await audit({ operation_id: operationId, connection_id: connectionId, actor_user_id: caller.user.id, action: 'provision', client, oauth_client_id: oauthClientId, detail: { kind: KIND, label } });
+      await audit({ operation_id: operationId, connection_id: connectionId, actor_user_id: caller.user.id, action: 'provision', client, oauth_client_id: oauthClientId, detail: { kind: KIND, label, access_level: accessLevel, member_user_id: member.user_id } });
       stage = 'approve';
       const approved = await admin.consent(botToken, authorizationId, 'approve');
       const redirectUrl = redirectOf(approved);

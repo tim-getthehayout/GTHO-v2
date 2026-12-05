@@ -17,8 +17,11 @@ export const READ_TOOLS = Object.freeze([
 ]);
 export const PREVIEW_TOOLS = Object.freeze(['insert', 'update', 'archive']);
 
-const CALL_COLUMNS = 'id,connection_id,tool,intent,status,error_code,result_summary,created_at';
-const GAP_COLUMNS = 'id,connection_id,call_id,asked,reason,created_at';
+const CALL_COLUMNS = 'id,tool,intent,status,error_code,result_summary,created_at';
+const GAP_COLUMNS = 'id,call_id,asked,reason,created_at';
+// Owner/admin only: members never request connection_id (defense in depth; Design 3729).
+const CALL_COLUMNS_WITH_CONNECTION = 'id,connection_id,tool,intent,status,error_code,result_summary,created_at';
+const GAP_COLUMNS_WITH_CONNECTION = 'id,connection_id,call_id,asked,reason,created_at';
 const WRITE_COLUMNS = 'id,call_id,entity,row_id,op,before,after,created_at';
 const WEEKLY_COLUMNS = 'week_start,tool,client,ok,errors,refused,commits,gaps';
 
@@ -123,11 +126,16 @@ export function buildWeeklyItems(rows, { perClient, oldestRawAt }) {
  * Newest-first merged feed: raw call rows and gap rows by time, then weekly summaries by week start.
  * `pull(n)` returns up to n rows and `done` once nothing is left.
  * @param {{db: object, operationId: string, connectionId?: string|null, perClient?: boolean}} deps
+ *   perClient is true only for owners and admins: weekly rows stay per client, and the call and
+ *   gap selects include connection_id. Members omit that column.
  */
 export function createActivityFeed({ db, operationId, connectionId = null, perClient = false }) {
   const scope = { operationId, connectionId };
-  const calls = makeSource(db, 'connector_calls', CALL_COLUMNS, scope);
-  const gaps = makeSource(db, 'connector_gaps', GAP_COLUMNS, scope);
+  // perClient is true only for owners and admins, who also get the assistant column.
+  const callCols = perClient ? CALL_COLUMNS_WITH_CONNECTION : CALL_COLUMNS;
+  const gapCols = perClient ? GAP_COLUMNS_WITH_CONNECTION : GAP_COLUMNS;
+  const calls = makeSource(db, 'connector_calls', callCols, scope);
+  const gaps = makeSource(db, 'connector_gaps', gapCols, scope);
   let oldestRawAt = null;
   let weekly = null; // null until the raw phase ends
   let weeklyOmitted = false;

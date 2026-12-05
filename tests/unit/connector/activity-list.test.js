@@ -26,9 +26,9 @@ function fakeDb(tables) {
   return {
     log,
     from(table) {
-      const filters = []; const ins = []; let lte = null; let orStr = null; let orderCols = []; let lim = null; let rng = null;
+      const filters = []; const ins = []; let lte = null; let orStr = null; let orderCols = []; let lim = null; let rng = null; let columns = null;
       const q = {
-        select() { return q; },
+        select(cols) { columns = cols; return q; },
         eq(col, val) { filters.push([col, val]); return q; },
         in(col, vals) { ins.push([col, vals]); return q; },
         lte(col, val) { lte = [col, val]; return q; },
@@ -37,7 +37,7 @@ function fakeDb(tables) {
         limit(n) { lim = n; return q; },
         range(a, b) { rng = [a, b]; return q; },
         then(resolve, reject) {
-          log.push({ table, filters: [...filters], ins: [...ins] });
+          log.push({ table, columns, filters: [...filters], ins: [...ins] });
           let rows = (tables[table] ?? []).filter((r) => filters.every(([c, v]) => r[c] === v) && ins.every(([c, vs]) => vs.includes(r[c])));
           if (orStr) {
             const m = /^created_at\.lt\.(.+),and\(created_at\.eq\.(.+),id\.lt\.(.+)\)$/.exec(orStr);
@@ -332,6 +332,25 @@ describe('T15 paging', () => {
     document.body.appendChild(section);
     await flush();
     expect(section.textContent).toContain('Could not load assistant activity.');
+  });
+
+  it('the member path leaves connection_id out of the call and gap selects; the owner path keeps it', async () => {
+    const tables = { connector_calls: [call()], connector_gaps: [], connector_writes: [], connector_weekly_summaries: [] };
+    const memberDb = fakeDb(tables);
+    await createActivityFeed({ db: memberDb, operationId: OP, perClient: false }).pull();
+    const ownerDb = fakeDb(tables);
+    await createActivityFeed({ db: ownerDb, operationId: OP, perClient: true }).pull();
+    const rawSelects = (db) => db.log.filter((l) => l.table === 'connector_calls' || l.table === 'connector_gaps');
+    const memberCols = rawSelects(memberDb);
+    const ownerCols = rawSelects(ownerDb);
+    expect(memberCols.length).toBeGreaterThan(0);
+    expect(ownerCols.length).toBeGreaterThan(0);
+    for (const l of memberCols) {
+      expect(String(l.columns).split(',')).not.toContain('connection_id');
+    }
+    for (const l of ownerCols) {
+      expect(String(l.columns).split(',')).toContain('connection_id');
+    }
   });
 });
 

@@ -18,6 +18,7 @@ import {
 } from './catalog.js';
 import { RestError } from './rest.js';
 import { RELEASED_SCHEMA_VERSION, CONNECTOR_WRITES_SCHEMA_VERSION } from '../../../data/schema-release.js';
+import { windowOutlivesEvent } from '../../../calcs/window-bounds.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_ROWS = 200;
@@ -322,6 +323,8 @@ export async function previewInsert(args, { begin, db }) {
       }
     }
 
+    await appendWindowBoundsValidation(table, begin, db, after, validation);
+
     const leftBlank = readableColumns(table, begin.schema_version)
       .filter((c) => !ALWAYS_SERVER_SET.includes(c.column) && c.column !== 'farm_id')
       .filter((c) => after[c.column] == null && !defaulted.some((d) => d.column === c.column))
@@ -364,6 +367,22 @@ async function loadRow(db, begin, table, id) {
   const rows = await db.select(table, params);
   if (!rows.length) throw new ToolError('not_found', 'No such row on this farm.');
   return rows[0];
+}
+
+async function appendWindowBoundsValidation(table, begin, db, after, validation) {
+  if (table !== 'event_group_windows' && table !== 'event_paddock_windows') return;
+  const eventId = after.event_id;
+  if (typeof eventId !== 'string') return;
+  let event;
+  try {
+    event = await loadRow(db, begin, 'events', eventId);
+  } catch (err) {
+    if (err instanceof ToolError && err.code === 'not_found') return;
+    throw err;
+  }
+  const kind = table === 'event_group_windows' ? 'group' : 'paddock';
+  const bound = windowOutlivesEvent(event, after, { kind });
+  if (!bound.ok) validation.push({ column: bound.column, message: bound.message });
 }
 
 function isArchivedRow(_table, row) {
@@ -429,6 +448,7 @@ export async function previewUpdate(args, { begin, db }) {
         if (msg) validation.push({ column: col, message: msg });
       }
     }
+    await appendWindowBoundsValidation(table, begin, db, after, validation);
     const changed = Object.keys(changes).filter((c) => JSON.stringify(after[c]) !== JSON.stringify(before[c]));
     previews.push({
       id: raw.id, before, after, changed, left_blank: [], defaulted: [], validation,

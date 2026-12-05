@@ -8,6 +8,7 @@ import { getUnitSystem } from '../../utils/preferences.js';
 import { convert, display, unitLabel } from '../../utils/units.js';
 import * as GroupWindowEntity from '../../entities/event-group-window.js';
 import { getLiveWindowHeadCount, getLiveWindowAvgWeight } from '../../calcs/window-helpers.js';
+import { windowOutlivesEvent } from '../../calcs/window-bounds.js';
 import { getEventStartFloorExcluding } from './event-start.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import {
@@ -147,9 +148,10 @@ export function openEditGroupWindowDialog(gw, event, _operationId) {
     // OI-0187: compare against `floorDate.date`, not the object — see same note.
     const floorDate = getEventStartFloorExcluding(event.id, gw.id, 'group');
     if (floorDate && newDateJoined < floorDate.date) { statusEl.appendChild(el('span', {}, ['Group can\'t join before the event started'])); return; }
-    if (event.dateOut && newDateJoined > event.dateOut) { statusEl.appendChild(el('span', {}, ['Group can\'t join after the event closed'])); return; }
+    const bound = windowOutlivesEvent(event, { dateJoined: newDateJoined, dateLeft: newDateLeft }, { kind: 'group' });
+    if (!bound.ok && bound.column === 'date_joined') { statusEl.appendChild(el('span', {}, [t(bound.key)])); return; }
     if (newDateLeft && newDateLeft < newDateJoined) { statusEl.appendChild(el('span', {}, ['Leave date must be after join date'])); return; }
-    if (event.dateOut && newDateLeft && newDateLeft > event.dateOut) { statusEl.appendChild(el('span', {}, ['Group can\'t stay after the event closed'])); return; }
+    if (!bound.ok) { statusEl.appendChild(el('span', {}, [t(bound.key)])); return; }
 
     const changes = {
       dateJoined: newDateJoined,

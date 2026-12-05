@@ -344,3 +344,25 @@ describe('T9 commit token and fence failures', () => {
     expect(rpcNames(fake)).not.toContain('connector_apply_rows');
   });
 });
+
+describe('window bounds on connector writes', () => {
+  it('rejects a paddock window that outlives its event and issues no token', async () => {
+    const EVT = '00000000-0000-4000-8000-00000000e001';
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      tables: {
+        events: [{ id: EVT, operation_id: OP_A, date_in: '2026-05-01', date_out: '2026-06-01' }],
+      },
+    });
+    const out = await tool(fake, 'insert', {
+      table: 'event_paddock_windows',
+      rows: [{ event_id: EVT, location_id: LOC_A, date_opened: '2026-06-10' }],
+    });
+    expect(out.isError).toBe(true);
+    expect(errorOf(out).code).toBe('validation');
+    expect(errorOf(out).rows[0].validation).toEqual([
+      expect.objectContaining({ column: 'date_opened', message: "Paddock can't open after the event closed" }),
+    ]);
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+  });
+});

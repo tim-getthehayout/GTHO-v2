@@ -4,7 +4,7 @@
  * Brief: BOT_CONNECTOR_PR_C_2026-12-04.md §5 and §8. Synthetic ids only; DB rows are the entities'
  * own toSupabaseShape output, so the reads run the same fromSupabaseShape the app uses.
  */
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { runToolCall } from '../../../src/features/connector/server/tools.js';
@@ -29,6 +29,9 @@ import { computeOnHandDm } from '../../../src/calcs/stored-forage-forecast.js';
 import { computeReadiness } from '../../../src/features/events/rotation-calendar/readiness.js';
 import { projectEventFeedDays } from '../../../src/calcs/event-feed-days.js';
 import { getCalcByName } from '../../../src/utils/calc-registry.js';
+import * as store from '../../../src/data/store.js';
+import { buildDmi8ChartContext } from '../../../src/features/events/dmi-chart-context.js';
+import { isLactationPeriodsReleased } from '../../../src/data/schema-release.js';
 
 // 2026-12-05 12:00 PM ET
 const NOW_MS = Date.parse('2026-12-05T17:00:00Z');
@@ -314,6 +317,82 @@ describe('T11 agrees with the calc called directly on the same rows', () => {
     expect(r.calc_ids).toEqual(['DMI-8', 'FOR-4', 'FED-6']);
     expect(r.run_rate).toMatchObject({ window_days: 30, measured_days: 0 });
     expect(r.unknown).toContain('no-measured-feed-days');
+    expect(r.unknown).not.toContain('lactation-periods-not-included');
+    expect(isLactationPeriodsReleased()).toBe(false);
+  });
+
+  it('event_feed_outlook omits lactation periods while 063 is held and flags them once released', async () => {
+    const db = createDb(A);
+    const held = await resultOf(db, 'event_feed_outlook', { event_id: A.openEvent.id });
+    expect(isLactationPeriodsReleased()).toBe(false);
+    expect(held.unknown).not.toContain('lactation-periods-not-included');
+    vi.resetModules();
+    vi.doMock('../../../src/data/schema-release.js', async (orig) => {
+      const real = await orig();
+      return { ...real, isLactationPeriodsReleased: () => true };
+    });
+    const { runToolCall: runReleased } = await import('../../../src/features/connector/server/tools.js');
+    const out = await runReleased({ name: 'event_feed_outlook', args: { intent: 'test', event_id: A.openEvent.id }, db, now: () => NOW_MS });
+    expect(out.isError, JSON.stringify(out.envelope.error)).toBe(false);
+    expect(out.envelope.result.unknown).toContain('lactation-periods-not-included');
+    vi.doUnmock('../../../src/data/schema-release.js');
+    vi.resetModules();
+  });
+
+  it('event_feed_outlook\'s copy of buildDmi8ChartContext matches the store version for a fixture event with windows', () => {
+    store._reset();
+    const ok = () => ({ valid: true, errors: [] });
+    const passthrough = (r) => r;
+    const seed = (type, rows) => {
+      for (const row of rows ?? []) store.add(type, row, ok, passthrough, type);
+    };
+    seed('events', A.records.events);
+    seed('eventPaddockWindows', A.records.eventPaddockWindows);
+    seed('eventGroupWindows', A.records.eventGroupWindows);
+    seed('eventFeedEntries', A.records.eventFeedEntries);
+    seed('eventFeedChecks', A.records.eventFeedChecks);
+    seed('eventFeedCheckItems', A.records.eventFeedCheckItems);
+    seed('locations', A.records.locations);
+    seed('forageTypes', A.records.forageTypes);
+    seed('batches', A.records.batches);
+    seed('animalClasses', A.records.animalClasses);
+    seed('animalGroupMemberships', A.records.animalGroupMemberships);
+    seed('animals', A.records.animals);
+    seed('animalWeightRecords', A.records.animalWeightRecords);
+    seed('animalCalvingRecords', A.records.animalCalvingRecords);
+    seed('paddockObservations', A.records.paddockObservations);
+    seed('feedTypes', A.records.feedTypes);
+    seed('groups', A.records.groups);
+    const rows = {
+      eventPaddockWindows: A.records.eventPaddockWindows ?? [],
+      eventGroupWindows: A.records.eventGroupWindows ?? [],
+      eventFeedEntries: A.records.eventFeedEntries ?? [],
+      eventFeedChecks: A.records.eventFeedChecks ?? [],
+      eventFeedCheckItems: A.records.eventFeedCheckItems ?? [],
+      locations: A.records.locations ?? [],
+      forageTypes: A.records.forageTypes ?? [],
+      batches: A.records.batches ?? [],
+      animalClasses: A.records.animalClasses ?? [],
+      animalGroupMemberships: A.records.animalGroupMemberships ?? [],
+      animals: A.records.animals ?? [],
+      animalWeightRecords: A.records.animalWeightRecords ?? [],
+      animalCalvingRecords: A.records.animalCalvingRecords ?? [],
+      paddockObservations: A.records.paddockObservations ?? [],
+      feedTypes: A.records.feedTypes ?? [],
+    };
+    const copy = buildEventOutlookContext(A.openEvent, rows);
+    const fromStore = buildDmi8ChartContext(A.openEvent.id);
+    expect(fromStore).not.toBeNull();
+    const keys = [
+      'eventStart', 'groupWindows', 'memberships', 'animals', 'animalWeightRecords', 'calvingRecords',
+      'feedEntries', 'feedChecks', 'feedCheckItems', 'batches', 'feedTypes', 'paddockWindows',
+      'observations', 'forageTypes', 'locations', 'animalClasses',
+    ];
+    for (const key of keys) expect(copy[key]).toEqual(fromStore[key]);
+    expect(copy.event).toEqual(fromStore.event);
+    // Held 063: the copy stays empty even if the store later has periods.
+    expect(copy.animalLactationPeriods).toEqual([]);
+    expect(fromStore.animalLactationPeriods).toEqual([]);
   });
 
   it('event_feed_outlook reports a hidden estimate with its reason (unknown weight)', async () => {

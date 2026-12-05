@@ -14,6 +14,7 @@ import {
   attachReadiness, readyChipKind, READY_CHIP_TEXT,
 } from '../../events/rotation-calendar/readiness.js';
 import { deriveEventStartDate, isManagementLocation } from '../../events/rotation-calendar/location-metrics.js';
+import { isLactationPeriodsReleased } from '../../../data/schema-release.js';
 import { liveBatches, batchDmFacts, computeOnHandDm, batchRemaining } from '../../../calcs/stored-forage-forecast.js';
 import { projectEventFeedDays, formatFeedRemainingLabel, FEED_REMAINING_ESTIMATE_CAPTION } from '../../../calcs/event-feed-days.js';
 import { computeFeedRunRate, DEFAULT_RUN_RATE_DAYS } from '../../../calcs/feed-run-rate.js';
@@ -335,7 +336,9 @@ export function buildEventOutlookContext(event, r) {
     event: { ...event, dateIn: eventStart }, eventStart,
     groupWindows, memberships: r.animalGroupMemberships, animals: r.animals, animalWeightRecords: r.animalWeightRecords,
     calvingRecords: r.animalCalvingRecords,
-    // animal_lactation_periods is held (063) and not in the connector catalog yet.
+    // 063 is held; do not load the table yet. Keep [] while held. Once released, still omit
+    // the rows (not in the connector catalog) and flag it so outlook never silently disagrees
+    // with in-app DMI.
     animalLactationPeriods: [],
     feedEntries, feedChecks, feedCheckItems, batches, feedTypes: r.feedTypes,
     paddockWindows, observations: r.paddockObservations.filter((o) => o.type === 'open' && o.source === 'event'),
@@ -400,6 +403,7 @@ async function eventFeedOutlook(args, ctx) {
     groups: r.groups.map((g) => ({ id: g.id, name: g.name })),
   });
   if (!run.measuredDays) unknown.push('no-measured-feed-days');
+  if (isLactationPeriodsReleased()) unknown.push('lactation-periods-not-included');
   return finish(facts, {
     calcIds: ['DMI-8', 'FOR-4', 'FED-6'], unknown, rows: events.length, table: 'events',
     events,

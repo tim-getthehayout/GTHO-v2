@@ -344,6 +344,7 @@ export function overdueWeaningLots(dateStr, ctx = {}) {
       weaningAgeDays: age,
       species: species || null,
       lactatingHeads: lactatingHeadsOnLot(lot, dateStr, animalLactationPeriods),
+      totalHeads: lotHeadCount(lot),
       offspring: [],
     });
   }

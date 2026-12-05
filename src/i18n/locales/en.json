@@ -120,7 +120,8 @@
       "sheep": "ewes",
       "goat": "does",
       "other": "females"
-    }
+    },
+    "overdueWeaningLotMeta": "{lactating} lactating of {total} · oldest calved {calved} · {days} days"
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -969,7 +970,22 @@
     "weanDate": "Weaning date",
     "markWeaned": "Mark weaned",
     "markAllWeaned": "Mark all weaned",
-    "calfGone": "calf gone"
+    "calfGone": "calf gone",
+    "chipLotLactating": "{lactating} lactating of {total}",
+    "lambingKidding": "Lambing / kidding",
+    "lambingTitle": "Lambing / kidding",
+    "lambingDate": "Date",
+    "lambingHeads": "How many",
+    "lambingNeedsFemaleLot": "Lambing / kidding is only for a female lot.",
+    "lambingHeadsRange": "Enter a whole number of heads between 1 and the lot count.",
+    "weanDryOffLot": "Wean / Dry off",
+    "weanDryOffLotTitle": "Wean / Dry off",
+    "lotWeanDate": "Date",
+    "lotWeanHeads": "How many",
+    "lotWeanNothing": "No lactating heads on this date to wean or dry off.",
+    "lotWeanHeadsRange": "Enter a whole number of heads, up to the lactating count on this date.",
+    "lotWeanAll": "All lactating",
+    "lambingHeldHint": "Lot lactation entries will be available after the schema update is applied."
   },
   "group": {
     "placeEmptyGroupWarning": "This group has no animals — add animals before placing it",

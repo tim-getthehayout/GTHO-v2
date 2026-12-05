@@ -22,7 +22,7 @@ import { openTreatmentSheet, renderTreatmentSheetMarkup } from '../health/treatm
 import { openBreedingSheet, renderBreedingSheetMarkup } from '../health/breeding.js';
 import { openHeatSheet, renderHeatSheetMarkup } from '../health/heat.js';
 import { openCalvingSheet, renderCalvingSheetMarkup } from '../health/calving.js';
-import { renderLactationChip, renderDryOffButton } from './lactation-ui.js';
+import { renderLactationChip, renderDryOffButton, renderLotLactationChip, renderLambingButton, renderLotWeanButton } from './lactation-ui.js';
 import { openCullSheet, buildCulledBanner, openCullFromGroupCard, livingCompositesInGroup } from './cull-sheet.js';
 import { syncCalvingRecordForAnimal } from './calving-sync.js';
 import { attachClassSpeciesFilter } from './class-species-filter.js';
@@ -838,6 +838,7 @@ export function renderAnimalsScreen(container) {
               animal.isBulk ? el('span', { style: { fontSize: '11px', color: 'var(--text2)', fontWeight: '400' } }, [` ${animalHeadCount(animal)} head`]) : null,
               locBadge ? [' ', locBadge] : null,
               renderLactationChip(animal, todayStr, lactCtx),
+              renderLotLactationChip(animal, todayStr, lactCtx),
             ].flat().filter(Boolean)),
             el('div', { style: { fontSize: '11px', color: 'var(--text2)' } }, [
               `${animal.isBulk ? 'Group composite \u00B7 ' : ''}${cls?.name || 'No class'} \u00B7 ${grp?.name || 'No group'}`,
@@ -907,6 +908,8 @@ export function renderAnimalsScreen(container) {
           animal.isBulk ? null : el('button', { className: 'btn btn-outline btn-xs', onClick: () => openTreatmentSheet(animal, operationId) }, ['\uD83D\uDC89 Treatment']),
           !animal.isBulk && animal.sex === 'female' ? el('button', { className: 'btn btn-outline btn-xs', onClick: () => openBreedingSheet(animal, operationId) }, ['\u2640 Breeding']) : null,
           renderDryOffButton(animal, todayStr, lactCtx),
+          renderLambingButton(animal, todayStr),
+          renderLotWeanButton(animal, todayStr, lactCtx),
           animal.isBulk ? null : el('button', { className: 'btn btn-outline btn-xs', onClick: () => openBcsSheet(animal, operationId) }, ['\uD83D\uDCCA BCS']),
         ].filter(Boolean)),
       ]);
@@ -2628,6 +2631,9 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
         el('div', { className: 'sec', style: { margin: '0' } }, ['Calving history']),
         el('button', { className: 'btn btn-teal btn-xs', onClick: () => { animalSheet.close(); openCalvingSheet(existingAnimal, operationId); } }, ['+ Record calving']),
         renderDryOffButton(existingAnimal),
+        renderLotLactationChip(existingAnimal),
+        renderLambingButton(existingAnimal),
+        renderLotWeanButton(existingAnimal),
       ].filter(Boolean)));
       if (calvingRecords.length) {
         for (const cr of calvingRecords.sort((a, b) => (b.calvedAt || '').localeCompare(a.calvedAt || ''))) {

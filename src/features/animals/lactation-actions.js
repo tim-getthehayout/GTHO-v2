@@ -2,12 +2,13 @@
  * @file OI-0293 / #612 Part 1 writers: Dry off and Mark weaned.
  * Each action uses one runDurableWrite and rolls back on throw.
  */
-import { getAll, getById, update, runDurableWrite } from '../../data/store.js';
+import { getAll, getById, add, update, remove, runDurableWrite } from '../../data/store.js';
 import * as CalvingEntity from '../../entities/animal-calving-record.js';
 import * as AnimalEntity from '../../entities/animal.js';
+import * as PeriodEntity from '../../entities/animal-lactation-period.js';
 import { isCalendarDate } from '../../utils/form-values.js';
 import { t } from '../../i18n/i18n.js';
-import { calendarDateOf, lactationStatusOn } from '../../calcs/lactation.js';
+import { calendarDateOf, lactationStatusOn, lactatingHeadsOnLot, lotHeadCount, periodCoversDay } from '../../calcs/lactation.js';
 
 function latestCalvingForDam(damId, { asOf = null } = {}) {
   const records = getAll('animalCalvingRecords').filter(r => r.damId === damId);
@@ -131,4 +132,123 @@ export function canShowDryOff(animal, dateStr, ctx) {
   if (!latest) return false;
   if (latest.record.driedOffDate) return true;
   return lactationStatusOn(animal, dateStr, ctx).lactating;
+}
+
+function coveringLotPeriods(animalId, date) {
+  return getAll('animalLactationPeriods')
+    .filter(p => p.animalId === animalId && periodCoversDay(p, date))
+    .sort((a, b) => {
+      const ca = calendarDateOf(a.calvedOn) || '';
+      const cb = calendarDateOf(b.calvedOn) || '';
+      if (ca !== cb) return ca < cb ? -1 : 1;
+      const sa = calendarDateOf(a.startDate) || '';
+      const sb = calendarDateOf(b.startDate) || '';
+      if (sa !== sb) return sa < sb ? -1 : 1;
+      return String(a.id).localeCompare(String(b.id));
+    });
+}
+
+function endPeriodOn(period, date) {
+  const start = calendarDateOf(period.startDate);
+  if (start && date <= start) {
+    remove('animalLactationPeriods', period.id, 'animal_lactation_periods');
+    return { removed: true };
+  }
+  return update(
+    'animalLactationPeriods',
+    period.id,
+    { endDate: date },
+    PeriodEntity.validate,
+    PeriodEntity.toSupabaseShape,
+    'animal_lactation_periods',
+  );
+}
+
+/**
+ * Lambing / kidding on a female lot: write one open period
+ * (start_date = calved_on = date, end_date null). One runDurableWrite.
+ */
+export function startLotLactation(animalId, { date, headCount }, opts = {}) {
+  const animal = getById('animals', animalId);
+  if (!animal || animal.isBulk !== true || animal.sex !== 'female') {
+    throw new Error(t('animal.lambingNeedsFemaleLot'));
+  }
+  if (!isCalendarDate(date)) throw new Error(t('manualEntry.invalidDate'));
+  const cap = lotHeadCount(animal);
+  const n = Number(headCount);
+  if (!Number.isInteger(n) || n < 1 || n > cap) throw new Error(t('animal.lambingHeadsRange'));
+  const key = opts.executionKey || durableKey(animal.operationId, 'lot-lambing', crypto.randomUUID());
+  let saved;
+  runDurableWrite(key, () => {
+    saved = add(
+      'animalLactationPeriods',
+      PeriodEntity.create({
+        operationId: animal.operationId,
+        animalId: animal.id,
+        headCount: n,
+        startDate: date,
+        endDate: null,
+        calvedOn: date,
+      }),
+      PeriodEntity.validate,
+      PeriodEntity.toSupabaseShape,
+      'animal_lactation_periods',
+    );
+    return saved.id;
+  });
+  return saved;
+}
+
+/**
+ * Wean / Dry off on a lot. `headCount` defaults to all lactating heads
+ * covering `date`, oldest cohort first. All ends covering rows; a partial
+ * wean ends the row and writes a remainder with the same calved_on and
+ * start_date = the date. One runDurableWrite.
+ */
+export function weanOrDryOffLot(animalId, { date, headCount } = {}, opts = {}) {
+  const animal = getById('animals', animalId);
+  if (!animal || animal.isBulk !== true || animal.sex !== 'female') {
+    throw new Error(t('animal.lambingNeedsFemaleLot'));
+  }
+  if (!isCalendarDate(date)) throw new Error(t('manualEntry.invalidDate'));
+  const covering = coveringLotPeriods(animalId, date);
+  const available = covering.reduce((sum, p) => sum + (Number(p.headCount) || 0), 0);
+  if (!covering.length || available <= 0) throw new Error(t('animal.lotWeanNothing'));
+  const n = headCount == null ? available : Number(headCount);
+  if (!Number.isInteger(n) || n < 1 || n > available) throw new Error(t('animal.lotWeanHeadsRange'));
+  const key = opts.executionKey || durableKey(animal.operationId, 'lot-wean', crypto.randomUUID());
+  let lastId = covering[0].id;
+  runDurableWrite(key, () => {
+    let remaining = n;
+    for (const period of covering) {
+      if (remaining <= 0) break;
+      const heads = Number(period.headCount) || 0;
+      if (remaining >= heads) {
+        endPeriodOn(period, date);
+        remaining -= heads;
+        lastId = period.id;
+        continue;
+      }
+      endPeriodOn(period, date);
+      const leftover = PeriodEntity.create({
+        operationId: period.operationId || animal.operationId,
+        animalId: animal.id,
+        headCount: heads - remaining,
+        startDate: date,
+        endDate: period.endDate || null,
+        calvedOn: period.calvedOn,
+      });
+      const saved = add(
+        'animalLactationPeriods',
+        leftover,
+        PeriodEntity.validate,
+        PeriodEntity.toSupabaseShape,
+        'animal_lactation_periods',
+      );
+      lastId = saved.id;
+      remaining = 0;
+    }
+    return lastId;
+  });
+  return getById('animalLactationPeriods', lastId) || { id: lastId };
 }

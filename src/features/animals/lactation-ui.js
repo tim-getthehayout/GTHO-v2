@@ -6,13 +6,23 @@ import { ensureSheetDOM, Sheet } from '../../ui/sheet.js';
 import { t } from '../../i18n/i18n.js';
 import { getAll } from '../../data/store.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
-import { lactationStatusOn, overdueWeaningDams, calendarDateOf } from '../../calcs/lactation.js';
+import { isLactationPeriodsReleased } from '../../data/schema-release.js';
+import {
+  lactationStatusOn,
+  overdueWeaningDams,
+  overdueWeaningLots,
+  calendarDateOf,
+  lactatingHeadsOnLot,
+  lotHeadCount,
+} from '../../calcs/lactation.js';
 import {
   setDryOffDate,
   markOffspringWeaned,
   markAllOffspringWeaned,
   latestCalvingRecord,
   canShowDryOff,
+  startLotLactation,
+  weanOrDryOffLot,
 } from './lactation-actions.js';
 
 function lactationCtx() {
@@ -175,7 +185,8 @@ export function renderOverdueWeaningCard(rootContainer, dateStr = getLocalTodayS
   clear(host);
   const ctx = lactationCtx();
   const rows = overdueWeaningDams(dateStr, ctx);
-  if (!rows.length) return rows;
+  const lotRows = overdueWeaningLots(dateStr, ctx);
+  if (!rows.length && !lotRows.length) return rows;
 
   const bySpecies = new Map();
   for (const row of rows) {
@@ -190,11 +201,19 @@ export function renderOverdueWeaningCard(rootContainer, dateStr = getLocalTodayS
     days: info.days,
   }));
 
+  const lotLines = lotRows.map(row => t('dashboard.overdueWeaningLotMeta', {
+    lactating: row.lactatingHeads,
+    total: row.totalHeads,
+    calved: row.calvedDate,
+    days: row.daysSince,
+  }));
+
   host.appendChild(el('div', { className: 'card ban-amber', 'data-testid': 'dashboard-weaning-overdue-card' }, [
     el('div', { style: { fontSize: '14px', fontWeight: '600', marginBottom: 'var(--space-2)' } }, [
       t('dashboard.weaningOverdueTitle'),
     ]),
     ...lines.map(line => el('div', { style: { fontSize: '13px' } }, [line])),
+    ...lotLines.map(line => el('div', { style: { fontSize: '13px' } }, [line])),
     el('button', {
       className: 'btn btn-outline btn-xs',
       style: { marginTop: 'var(--space-2)' },
@@ -211,6 +230,7 @@ export function openOverdueWeaningSheet(dateStr = getLocalTodayStr()) {
     clear(panel);
     const ctx = lactationCtx();
     const rows = overdueWeaningDams(dateStr, ctx);
+    const lotRows = overdueWeaningLots(dateStr, ctx);
     const statusEl = el('div', { className: 'auth-error', 'data-testid': 'overdue-weaning-status' });
     const dateInput = el('input', {
       type: 'date',
@@ -227,20 +247,20 @@ export function openOverdueWeaningSheet(dateStr = getLocalTodayStr()) {
       dateInput,
     ]));
 
-    if (!rows.length) {
+    if (!rows.length && !lotRows.length) {
       panel.appendChild(el('p', { 'data-testid': 'overdue-weaning-empty' }, [t('dashboard.overdueWeaningEmpty')]));
       panel.appendChild(statusEl);
       return;
     }
 
     const list = el('div', { 'data-testid': 'overdue-weaning-list' });
+    const weanDateInputs = [];
     for (const row of rows) {
-      const calf = row.offspring[0];
-      const calfGone = !calf || calf.gone;
-      const calfLabel = calfGone
-        ? t('animal.calfGone')
-        : (animalLabel(calf?.calf) || t('animal.calfGone'));
-      const cullOffer = calf?.calf?.cullDate;
+      const offspring = row.offspring.length ? row.offspring : [{ calfId: null, calf: null, gone: true }];
+      const calfNames = offspring.map((o) => {
+        if (!o.calfId || o.gone) return t('animal.calfGone');
+        return animalLabel(o.calf) || t('animal.calfGone');
+      }).join(', ');
       const item = el('div', {
         className: 'overdue-weaning-row',
         'data-testid': `overdue-weaning-row-${row.dam.id}`,
@@ -251,39 +271,74 @@ export function openOverdueWeaningSheet(dateStr = getLocalTodayStr()) {
           t('dashboard.overdueWeaningRowMeta', {
             calved: row.calvedDate,
             days: row.daysSince,
-            calf: calfLabel,
+            calf: calfNames,
           }),
         ]),
-        el('div', { style: { display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap' } }, [
+      ]);
+      offspring.forEach((o, idx) => {
+        const cullDate = calendarDateOf(o.calf?.cullDate);
+        const rowDate = (o.gone && cullDate) ? cullDate : dateStr;
+        const dateField = el('input', {
+          type: 'date',
+          value: rowDate,
+          'data-testid': o.calfId
+            ? `overdue-wean-date-${o.calfId}`
+            : `overdue-wean-date-${row.dam.id}`,
+        });
+        if (o.calfId) weanDateInputs.push({ calfId: o.calfId, input: dateField });
+        const markId = idx === 0
+          ? `overdue-mark-weaned-${row.dam.id}`
+          : `overdue-mark-weaned-calf-${o.calfId}`;
+        item.appendChild(el('div', {
+          style: { display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap', alignItems: 'center' },
+        }, [
+          dateField,
           el('button', {
             className: 'btn btn-outline btn-xs',
-            'data-testid': `overdue-mark-weaned-${row.dam.id}`,
-            disabled: !calf?.calfId,
+            'data-testid': markId,
+            disabled: !o.calfId,
             onClick: () => {
               clear(statusEl);
               try {
-                const when = (calfGone && cullOffer) ? (dateInput.value || cullOffer) : dateInput.value;
-                markOffspringWeaned(calf.calfId, when);
+                markOffspringWeaned(o.calfId, dateField.value || dateInput.value);
                 paint();
               } catch (err) {
                 statusEl.appendChild(el('span', {}, [err.message]));
               }
             },
           }, [t('animal.markWeaned')]),
-          canShowDryOff(row.dam, dateStr, ctx)
+          idx === 0 && canShowDryOff(row.dam, dateStr, ctx)
             ? el('button', {
               className: 'btn btn-outline btn-xs',
               'data-testid': `dry-off-${row.dam.id}`,
               onClick: () => openDryOffSheet(row.dam, dateStr),
             }, [t('animal.dryOff')])
             : null,
-        ].filter(Boolean)),
-      ]);
+        ].filter(Boolean)));
+      });
       list.appendChild(item);
+    }
+    for (const lot of lotRows) {
+      list.appendChild(el('div', {
+        className: 'overdue-weaning-row',
+        'data-testid': `overdue-weaning-lot-${lot.lot.id}`,
+        style: { padding: '8px 0', borderBottom: '0.5px solid var(--border)' },
+      }, [
+        el('div', { style: { fontWeight: '600' } }, [animalLabel(lot.lot) || lot.lot.id]),
+        el('div', { style: { fontSize: '12px', color: 'var(--text2)' } }, [
+          t('dashboard.overdueWeaningLotMeta', {
+            lactating: lot.lactatingHeads,
+            total: lot.totalHeads,
+            calved: lot.calvedDate,
+            days: lot.daysSince,
+          }),
+        ]),
+        renderLotWeanButton(lot.lot, dateStr, ctx),
+      ].filter(Boolean)));
     }
     panel.appendChild(list);
     panel.appendChild(statusEl);
-    const withCalf = rows.flatMap(r => r.offspring.map(o => o.calfId).filter(Boolean));
+    const withCalf = weanDateInputs.map(r => r.calfId);
     panel.appendChild(el('button', {
       className: 'btn btn-primary',
       style: { marginTop: '12px' },
@@ -292,7 +347,9 @@ export function openOverdueWeaningSheet(dateStr = getLocalTodayStr()) {
       onClick: () => {
         clear(statusEl);
         try {
-          markAllOffspringWeaned(withCalf, dateInput.value);
+          for (const row of weanDateInputs) {
+            markOffspringWeaned(row.calfId, row.input.value || dateInput.value);
+          }
           paint();
         } catch (err) {
           statusEl.appendChild(el('span', {}, [err.message]));
@@ -303,4 +360,181 @@ export function openOverdueWeaningSheet(dateStr = getLocalTodayStr()) {
   paint();
   overdueSheet.open();
   return overdueSheet;
+}
+
+/**
+ * Lot chip: "L lactating of H". Female bulk lots only. Part 1's
+ * renderLactationChip stays null on bulk so existing tests keep passing.
+ */
+export function renderLotLactationChip(animal, dateStr = getLocalTodayStr(), ctx = lactationCtx()) {
+  if (!animal || animal.isBulk !== true || animal.sex !== 'female') return null;
+  const total = lotHeadCount(animal);
+  const lactating = lactatingHeadsOnLot(animal, dateStr, ctx.animalLactationPeriods);
+  return el('span', {
+    className: lactating > 0 ? 'badge badge-teal' : 'badge',
+    style: { fontSize: '10px', ...(lactating > 0 ? {} : { color: 'var(--text2)' }) },
+    'data-testid': `animal-lactation-chip-${animal.id}`,
+  }, [t('animal.chipLotLactating', { lactating, total })]);
+}
+
+export function renderLambingButton(animal, dateStr = getLocalTodayStr()) {
+  if (!animal || animal.isBulk !== true || animal.sex !== 'female') return null;
+  if (!isLactationPeriodsReleased()) return null;
+  return el('button', {
+    className: 'btn btn-outline btn-xs',
+    'data-testid': `lot-lambing-${animal.id}`,
+    onClick: (ev) => { ev.stopPropagation(); openLambingSheet(animal, dateStr); },
+  }, [t('animal.lambingKidding')]);
+}
+
+export function renderLotWeanButton(animal, dateStr = getLocalTodayStr(), ctx = lactationCtx()) {
+  if (!animal || animal.isBulk !== true || animal.sex !== 'female') return null;
+  if (!isLactationPeriodsReleased()) return null;
+  const lactating = lactatingHeadsOnLot(animal, dateStr, ctx.animalLactationPeriods);
+  if (lactating <= 0) return null;
+  return el('button', {
+    className: 'btn btn-outline btn-xs',
+    'data-testid': `lot-wean-${animal.id}`,
+    onClick: (ev) => { ev.stopPropagation(); openLotWeanSheet(animal, dateStr); },
+  }, [t('animal.weanDryOffLot')]);
+}
+
+let lambingSheet = null;
+
+function ensureLambingSheet() {
+  ensureSheetDOM({
+    wrapId: 'lot-lambing-sheet-wrap',
+    panelId: 'lot-lambing-sheet-panel',
+    zIndex: 220,
+    wrapTestId: 'lot-lambing-sheet-wrap',
+    panelTestId: 'lot-lambing-sheet-panel',
+    onBackdropClick: () => lambingSheet?.close(),
+  });
+  if (!lambingSheet) lambingSheet = new Sheet('lot-lambing-sheet-wrap');
+  return document.getElementById('lot-lambing-sheet-panel');
+}
+
+export function openLambingSheet(animal, dateStr = getLocalTodayStr()) {
+  const panel = ensureLambingSheet();
+  clear(panel);
+  const statusEl = el('div', { className: 'auth-error', 'data-testid': 'lot-lambing-status' });
+  const cap = lotHeadCount(animal);
+  const dateInput = el('input', { type: 'date', value: dateStr, 'data-testid': 'lot-lambing-date' });
+  const headsInput = el('input', {
+    type: 'number',
+    min: '1',
+    max: String(cap),
+    value: String(cap),
+    'data-testid': 'lot-lambing-heads',
+  });
+  panel.appendChild(el('div', { className: 'sheet-header' }, [
+    el('h2', {}, [t('animal.lambingTitle')]),
+    el('button', { className: 'btn btn-outline btn-xs', onClick: () => lambingSheet.close() }, [t('action.close')]),
+  ]));
+  panel.appendChild(el('div', { className: 'field' }, [
+    el('label', {}, [t('animal.lambingDate')]),
+    dateInput,
+  ]));
+  panel.appendChild(el('div', { className: 'field' }, [
+    el('label', {}, [t('animal.lambingHeads')]),
+    headsInput,
+  ]));
+  panel.appendChild(statusEl);
+  panel.appendChild(el('div', { className: 'sheet-actions', style: { display: 'flex', gap: '8px', marginTop: '12px' } }, [
+    el('button', {
+      className: 'btn btn-primary',
+      'data-testid': 'lot-lambing-save',
+      onClick: () => {
+        clear(statusEl);
+        try {
+          startLotLactation(animal.id, {
+            date: dateInput.value,
+            headCount: Number(headsInput.value),
+          });
+          lambingSheet.close();
+        } catch (err) {
+          statusEl.appendChild(el('span', {}, [err.message]));
+        }
+      },
+    }, [t('action.save')]),
+  ]));
+  lambingSheet.open();
+  return lambingSheet;
+}
+
+let lotWeanSheet = null;
+
+function ensureLotWeanSheet() {
+  ensureSheetDOM({
+    wrapId: 'lot-wean-sheet-wrap',
+    panelId: 'lot-wean-sheet-panel',
+    zIndex: 220,
+    wrapTestId: 'lot-wean-sheet-wrap',
+    panelTestId: 'lot-wean-sheet-panel',
+    onBackdropClick: () => lotWeanSheet?.close(),
+  });
+  if (!lotWeanSheet) lotWeanSheet = new Sheet('lot-wean-sheet-wrap');
+  return document.getElementById('lot-wean-sheet-panel');
+}
+
+export function openLotWeanSheet(animal, dateStr = getLocalTodayStr()) {
+  const panel = ensureLotWeanSheet();
+  clear(panel);
+  const ctx = lactationCtx();
+  const statusEl = el('div', { className: 'auth-error', 'data-testid': 'lot-wean-status' });
+  const available = lactatingHeadsOnLot(animal, dateStr, ctx.animalLactationPeriods);
+  const dateInput = el('input', { type: 'date', value: dateStr, 'data-testid': 'lot-wean-date' });
+  const headsInput = el('input', {
+    type: 'number',
+    min: '1',
+    max: String(Math.max(available, 1)),
+    value: String(available || ''),
+    'data-testid': 'lot-wean-heads',
+  });
+  panel.appendChild(el('div', { className: 'sheet-header' }, [
+    el('h2', {}, [t('animal.weanDryOffLotTitle')]),
+    el('button', { className: 'btn btn-outline btn-xs', onClick: () => lotWeanSheet.close() }, [t('action.close')]),
+  ]));
+  panel.appendChild(el('div', { className: 'field' }, [
+    el('label', {}, [t('animal.lotWeanDate')]),
+    dateInput,
+  ]));
+  panel.appendChild(el('div', { className: 'field' }, [
+    el('label', {}, [t('animal.lotWeanHeads')]),
+    headsInput,
+  ]));
+  panel.appendChild(statusEl);
+  panel.appendChild(el('div', { className: 'sheet-actions', style: { display: 'flex', gap: '8px', marginTop: '12px' } }, [
+    el('button', {
+      className: 'btn btn-primary',
+      'data-testid': 'lot-wean-save',
+      onClick: () => {
+        clear(statusEl);
+        try {
+          weanOrDryOffLot(animal.id, {
+            date: dateInput.value,
+            headCount: Number(headsInput.value),
+          });
+          lotWeanSheet.close();
+        } catch (err) {
+          statusEl.appendChild(el('span', {}, [err.message]));
+        }
+      },
+    }, [t('action.save')]),
+    el('button', {
+      className: 'btn btn-outline',
+      'data-testid': 'lot-wean-all',
+      onClick: () => {
+        clear(statusEl);
+        try {
+          weanOrDryOffLot(animal.id, { date: dateInput.value });
+          lotWeanSheet.close();
+        } catch (err) {
+          statusEl.appendChild(el('span', {}, [err.message]));
+        }
+      },
+    }, [t('animal.lotWeanAll')]),
+  ]));
+  lotWeanSheet.open();
+  return lotWeanSheet;
 }

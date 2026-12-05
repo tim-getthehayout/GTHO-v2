@@ -164,6 +164,8 @@ describe('OI-0293 tests 20–23 — Dry off, overdue card, chips', () => {
     const sheet = document.getElementById('overdue-weaning-sheet-panel');
     expect(sheet).toBeTruthy();
     expect(sheet.textContent).toContain('calf gone');
+    expect(sheet.querySelector('[data-testid="overdue-weaning-date"]').value).toBe(day);
+    expect(sheet.querySelector(`[data-testid="overdue-wean-date-${calf2}"]`).value).toBe('2026-06-01');
     const markNull = sheet.querySelector(`[data-testid="overdue-mark-weaned-${dam3}"]`);
     expect(markNull.disabled).toBe(true);
     expect(sheet.querySelector(`[data-testid="dry-off-${dam3}"]`)).toBeTruthy();
@@ -172,12 +174,31 @@ describe('OI-0293 tests 20–23 — Dry off, overdue card, chips', () => {
     expect(getById('animals', CALF_ID).weaned).toBe(true);
     expect(getById('animals', CALF_ID).weanedDate).toBe(day);
 
-    // Re-open list still has the gone-calf dam; Mark all weans remaining calves
+    // Re-open list still has the gone-calf dam; Mark all uses each row's date (cull_date pre-fill)
     openOverdueWeaningSheet(day);
     const panel = document.getElementById('overdue-weaning-sheet-panel');
+    expect(panel.querySelector(`[data-testid="overdue-wean-date-${calf2}"]`).value).toBe('2026-06-01');
     panel.querySelector('[data-testid="overdue-mark-all-weaned"]').click();
     expect(getById('animals', calf2).weaned).toBe(true);
-    expect(getById('animals', calf2).weanedDate).toBe(day);
+    expect(getById('animals', calf2).weanedDate).toBe('2026-06-01');
+  });
+
+  it('22b. overdue sheet lists every same-day offspring', () => {
+    seedBase();
+    const twin = '00000000-0000-0000-0000-000000000634';
+    add('animals', AnimalEntity.create({
+      id: twin, operationId: OP, sex: 'female', tagNum: 'CF-T', classId: CLASS_CALF, active: true, weaned: false,
+    }), AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
+    add('animalCalvingRecords', CalvingEntity.create({
+      operationId: OP, damId: COW_ID, calfId: twin, calvedAt: '2026-05-01T15:00:00.000Z',
+    }), CalvingEntity.validate, CalvingEntity.toSupabaseShape, 'animal_calving_records');
+    const day = addDays('2026-05-01', 206);
+    openOverdueWeaningSheet(day);
+    const sheet = document.getElementById('overdue-weaning-sheet-panel');
+    expect(sheet.textContent).toContain('CF-01');
+    expect(sheet.textContent).toContain('CF-T');
+    expect(sheet.querySelector(`[data-testid="overdue-mark-weaned-${COW_ID}"]`)).toBeTruthy();
+    expect(sheet.querySelector(`[data-testid="overdue-mark-weaned-calf-${twin}"]`)).toBeTruthy();
   });
 
   it('23. chip: Lactating on a lactating female; Dry only when the class has a lactating %; never on males or bulk', () => {

@@ -1,5 +1,14 @@
 /** @file #612 Part 2 — lot lactation split and periods. Tests 25–27, 29, 31. */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+vi.mock('../../src/data/schema-release.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    RELEASED_SCHEMA_VERSION: 63,
+    isLactationPeriodsReleased: () => true,
+  };
+});
 import {
   lactatingHeadsOnLot,
   periodCoversDay,
@@ -11,11 +20,16 @@ import {
   groupDayExcretionRates,
 } from '../../src/calcs/window-helpers.js';
 import { dailyDmiForAnimal, farmWideActiveDmiKg } from '../../src/features/feed/feed-day-goal.js';
-import { _reset, add, mergeRemote } from '../../src/data/store.js';
+import { _reset, add, getAll, getById, mergeRemote, setSyncAdapter } from '../../src/data/store.js';
 import * as OperationEntity from '../../src/entities/operation.js';
 import * as AnimalEntity from '../../src/entities/animal.js';
 import * as AnimalClassEntity from '../../src/entities/animal-class.js';
 import * as WeightEntity from '../../src/entities/animal-weight-record.js';
+import * as PeriodEntity from '../../src/entities/animal-lactation-period.js';
+import { startLotLactation, weanOrDryOffLot } from '../../src/features/animals/lactation-actions.js';
+import { renderLambingButton, renderLotLactationChip, renderLotWeanButton } from '../../src/features/animals/lactation-ui.js';
+import { setLocale, t } from '../../src/i18n/i18n.js';
+import en from '../../src/i18n/locales/en.json';
 
 const EWE = {
   id: 'c-ewe', species: 'sheep', role: 'ewe',
@@ -172,6 +186,7 @@ describe('OI-0293 Part 2 overdue lots and farm-wide (test 30 setup + farmWide)',
   });
 
   it('farmWideActiveDmiKg splits a lactating lot the same way', () => {
+    localStorage.clear();
     _reset();
     const OP = '00000000-0000-0000-0000-000000000701';
     add('operations', OperationEntity.create({ id: OP, name: 'Op' }), OperationEntity.validate, OperationEntity.toSupabaseShape, 'operations');
@@ -192,5 +207,170 @@ describe('OI-0293 Part 2 overdue lots and farm-wide (test 30 setup + farmWide)',
     const expected = dailyDmiForAnimal(1400, EWE, true) + dailyDmiForAnimal(2100, EWE, false);
     expect(farmWideActiveDmiKg()).toBeCloseTo(expected, 6);
     expect(expected).toBeCloseTo(3500 * 0.036, 6);
+  });
+});
+
+const LOT_ID = '00000000-0000-0000-0000-000000000741';
+const MALE_LOT = '00000000-0000-0000-0000-000000000742';
+const P_OPEN = '00000000-0000-0000-0000-000000000743';
+const OP_LOT = '00000000-0000-0000-0000-000000000740';
+
+function idleAdapter() {
+  return {
+    push: () => {}, pushBatch: () => {}, pull: () => {}, pullAll: () => {}, delete: () => {},
+    isOnline: () => true, getStatus: () => 'idle', onStatusChange: () => {},
+  };
+}
+
+function seedLotFarm({ heads = 50, sex = 'female', id = LOT_ID } = {}) {
+  add('operations', OperationEntity.create({ id: OP_LOT, name: 'Lot farm' }),
+    OperationEntity.validate, OperationEntity.toSupabaseShape, 'operations');
+  add('animalClasses', AnimalClassEntity.create({
+    id: 'c-ewe', operationId: OP_LOT, name: 'Ewe', species: 'sheep', role: 'ewe',
+    defaultWeightKg: 70, dmiPct: 3.0, dmiPctLactating: 4.5,
+  }), AnimalClassEntity.validate, AnimalClassEntity.toSupabaseShape, 'animal_classes');
+  add('animals', AnimalEntity.create({
+    id, operationId: OP_LOT, sex, tagNum: 'EWE-LOT', classId: 'c-ewe',
+    isBulk: true, bulkHeadCount: heads, active: true,
+  }), AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
+}
+
+describe('OI-0293 tests 28, 29, 32 — lot writers and lambing button', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    _reset();
+    document.body.innerHTML = '';
+    setLocale('en', en);
+    setSyncAdapter(idleAdapter());
+  });
+
+  it('28. Lambing writes an open period; partial wean ends the row and starts a remainder with the same calved_on', () => {
+    seedLotFarm({ heads: 50 });
+    const lambKey = JSON.stringify([OP_LOT, 'lot-lambing', '00000000-0000-0000-0000-000000000751', 1]);
+    const saved = startLotLactation(LOT_ID, { date: '2026-03-01', headCount: 20 }, { executionKey: lambKey });
+    expect(saved.startDate).toBe('2026-03-01');
+    expect(saved.calvedOn).toBe('2026-03-01');
+    expect(saved.endDate).toBeNull();
+    expect(saved.headCount).toBe(20);
+    expect(getAll('animalLactationPeriods')).toHaveLength(1);
+
+
+    const weanKey = JSON.stringify([OP_LOT, 'lot-wean', '00000000-0000-0000-0000-000000000752', 1]);
+    weanOrDryOffLot(LOT_ID, { date: '2026-04-01', headCount: 10 }, { executionKey: weanKey });
+    const rows = getAll('animalLactationPeriods').sort((a, b) => a.startDate.localeCompare(b.startDate) || String(a.id).localeCompare(String(b.id)));
+    const ended = rows.find(r => r.id === saved.id);
+    const remainder = rows.find(r => r.id !== saved.id);
+    expect(ended.endDate).toBe('2026-04-01');
+    expect(ended.headCount).toBe(20);
+    expect(remainder).toBeTruthy();
+    expect(remainder.headCount).toBe(10);
+    expect(remainder.startDate).toBe('2026-04-01');
+    expect(remainder.calvedOn).toBe('2026-03-01');
+    expect(remainder.endDate).toBeNull();
+  });
+
+  it('28b. Wean of All ends covering rows; same-day wean of a new cohort removes the row', () => {
+    seedLotFarm({ heads: 20 });
+    const p = PeriodEntity.create({
+      id: P_OPEN, operationId: OP_LOT, animalId: LOT_ID, headCount: 20,
+      startDate: '2026-03-01', endDate: null, calvedOn: '2026-03-01',
+    });
+    add('animalLactationPeriods', p, PeriodEntity.validate, PeriodEntity.toSupabaseShape, 'animal_lactation_periods');
+    weanOrDryOffLot(LOT_ID, { date: '2026-04-15' }, {
+      executionKey: JSON.stringify([OP_LOT, 'lot-wean', '00000000-0000-0000-0000-000000000753', 1]),
+    });
+    expect(getById('animalLactationPeriods', P_OPEN).endDate).toBe('2026-04-15');
+    expect(getAll('animalLactationPeriods')).toHaveLength(1);
+
+    // New cohort starting 2026-05-01, weaned the same day: row is removed (end_date > start_date).
+    startLotLactation(LOT_ID, { date: '2026-05-01', headCount: 5 }, {
+      executionKey: JSON.stringify([OP_LOT, 'lot-lambing', '00000000-0000-0000-0000-000000000754', 1]),
+    });
+    expect(getAll('animalLactationPeriods').filter(r => !r.endDate)).toHaveLength(1);
+    weanOrDryOffLot(LOT_ID, { date: '2026-05-01', headCount: 5 }, {
+      executionKey: JSON.stringify([OP_LOT, 'lot-wean', '00000000-0000-0000-0000-000000000755', 1]),
+    });
+    const open = getAll('animalLactationPeriods').filter(r => r.startDate === '2026-05-01' && !r.endDate);
+    expect(open).toHaveLength(0);
+  });
+
+  it('29. Male lot: lambing is not offered; periods on a male lot are ignored', () => {
+    seedLotFarm({ sex: 'male', id: MALE_LOT, heads: 20 });
+    const animal = getById('animals', MALE_LOT);
+    expect(renderLambingButton(animal, '2026-03-01')).toBeNull();
+    expect(renderLotWeanButton(animal, '2026-03-01')).toBeNull();
+    expect(renderLotLactationChip(animal, '2026-03-01')).toBeNull();
+    expect(() => startLotLactation(MALE_LOT, { date: '2026-03-01', headCount: 5 })).toThrow();
+    const members = groupDayMembers(
+      { groupId: 'g' },
+      '2026-03-15',
+      {
+        memberships: [{ animalId: MALE_LOT, groupId: 'g', dateJoined: '2026-01-01', dateLeft: null }],
+        animals: [animal],
+        animalClasses: [{ ...RAM, id: 'c-ewe' }],
+        animalWeightRecords: [{ animalId: MALE_LOT, weightKg: 1800, recordedAt: '2026-02-01T08:00:00Z' }],
+        calvingRecords: [],
+        animalLactationPeriods: [period({ animalId: MALE_LOT, headCount: 10 })],
+      },
+    );
+    expect(members).toHaveLength(1);
+    expect(members[0].lactating).toBe(false);
+    expect(members[0].heads).toBe(20);
+  });
+
+  it('29b. Female lot chip and Lambing / kidding button; Wean / Dry off when lactating', () => {
+    seedLotFarm({ heads: 50 });
+    const animal = getById('animals', LOT_ID);
+    const chip = renderLotLactationChip(animal, '2026-03-15', {
+      animalLactationPeriods: [],
+    });
+    expect(chip.textContent).toBe('0 lactating of 50');
+    const lambing = renderLambingButton(animal, '2026-03-01');
+    expect(lambing).toBeTruthy();
+    expect(lambing.textContent).toBe('Lambing / kidding');
+    expect(renderLotWeanButton(animal, '2026-03-15', { animalLactationPeriods: [] })).toBeNull();
+    const weanBtn = renderLotWeanButton(animal, '2026-03-15', {
+      animalLactationPeriods: [period({ animalId: LOT_ID, headCount: 20 })],
+    });
+    expect(weanBtn).toBeTruthy();
+    expect(weanBtn.textContent).toBe('Wean / Dry off');
+  });
+
+  it('32. Lot writes run in one runDurableWrite and roll back on throw', () => {
+    seedLotFarm({ heads: 20 });
+    const p = PeriodEntity.create({
+      id: P_OPEN, operationId: OP_LOT, animalId: LOT_ID, headCount: 20,
+      startDate: '2026-03-01', endDate: null, calvedOn: '2026-03-01',
+    });
+    add('animalLactationPeriods', p, PeriodEntity.validate, PeriodEntity.toSupabaseShape, 'animal_lactation_periods');
+    let calls = 0;
+    const spy = vi.spyOn(PeriodEntity, 'toSupabaseShape').mockImplementation((record) => {
+      calls += 1;
+      if (calls >= 2) throw new Error('forced-write-failure');
+      return {
+        id: record.id,
+        operation_id: record.operationId,
+        animal_id: record.animalId,
+        head_count: record.headCount,
+        start_date: record.startDate,
+        end_date: record.endDate ?? null,
+        calved_on: record.calvedOn,
+        notes: record.notes ?? null,
+        created_at: record.createdAt,
+        updated_at: record.updatedAt,
+      };
+    });
+    try {
+      expect(() => weanOrDryOffLot(LOT_ID, { date: '2026-04-01', headCount: 10 }, {
+        executionKey: JSON.stringify([OP_LOT, 'lot-wean', '00000000-0000-0000-0000-000000000756', 1]),
+      })).toThrow('forced-write-failure');
+      const rows = getAll('animalLactationPeriods');
+      expect(rows).toHaveLength(1);
+      expect(rows[0].id).toBe(P_OPEN);
+      expect(rows[0].endDate).toBeNull();
+      expect(rows[0].headCount).toBe(20);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

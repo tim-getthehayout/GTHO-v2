@@ -276,3 +276,77 @@ describe('pullAllRemote() — OI-0151 multi-entity batch drain (integration)', (
     expect(cb).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('pullAllRemote() — #648 progress and first-load stamp', () => {
+  beforeEach(async () => {
+    localStorage.clear();
+    mockAdapter.isOnline.mockReset();
+    mockAdapter.pullAll.mockReset();
+    mergeRemote.mockReset();
+    beginBatch.mockReset();
+    endBatch.mockReset();
+    mockAdapter.isOnline.mockResolvedValue(true);
+    // The OI-0151 describe above doMocks the real store; re-pin the mock adapter.
+    vi.resetModules();
+    vi.doMock('../../src/data/store.js', () => ({
+      getSyncAdapter: () => mockAdapter,
+      mergeRemote: (...args) => mergeRemote(...args),
+      beginBatch: (...args) => beginBatch(...args),
+      endBatch: (...args) => endBatch(...args),
+    }));
+    vi.doMock('../../src/data/sync-registry.js', () => ({
+      SYNC_REGISTRY: {
+        things: { table: 'things', from: (r) => r },
+        widgets: { table: 'widgets', from: (r) => r },
+      },
+    }));
+    const mod = await import('../../src/data/pull-remote.js');
+    pullAllRemote = mod.pullAllRemote;
+    getLastPulledAt = mod.getLastPulledAt;
+  });
+
+  it('emits table-count progress, counting a failed table as done', async () => {
+    const { subscribePullProgress, getPullProgress } = await import('../../src/data/pull-remote.js');
+    const seen = [];
+    const unsub = subscribePullProgress((p) => { seen.push({ ...p }); });
+    mockAdapter.pullAll
+      .mockResolvedValueOnce([{ id: '1' }])
+      .mockRejectedValueOnce(new Error('boom'));
+
+    const result = await pullAllRemote();
+    unsub();
+    expect(result.errors).toBe(1);
+    expect(seen[0]).toEqual({ done: 0, total: 2 });
+    expect(seen.at(-1)).toEqual({ done: 2, total: 2 });
+    expect(getPullProgress()).toEqual({ done: 2, total: 2 });
+  });
+
+  it('returns offline: true and does not stamp last-pulled when the adapter is offline', async () => {
+    mockAdapter.isOnline.mockResolvedValue(false);
+    const result = await pullAllRemote();
+    expect(result).toEqual({ pulled: 0, errors: 0, offline: true });
+    expect(getLastPulledAt()).toBeNull();
+  });
+
+  it('does not stamp last-pulled on a partial first pull (started, not complete)', async () => {
+    localStorage.setItem('gtho_initial_pull_started', '1');
+    mockAdapter.pullAll
+      .mockResolvedValueOnce([{ id: '1' }])
+      .mockRejectedValueOnce(new Error('boom'));
+    const result = await pullAllRemote();
+    expect(result.errors).toBe(1);
+    expect(result.pulled).toBeGreaterThan(0);
+    expect(getLastPulledAt()).toBeNull();
+  });
+
+  it('still stamps a partial pull after the first load has completed', async () => {
+    localStorage.setItem('gtho_initial_pull_started', '1');
+    localStorage.setItem('gtho_initial_pull_complete', '1');
+    mockAdapter.pullAll
+      .mockResolvedValueOnce([{ id: '1' }])
+      .mockRejectedValueOnce(new Error('boom'));
+    const result = await pullAllRemote();
+    expect(result.errors).toBe(1);
+    expect(getLastPulledAt()).toBeGreaterThan(0);
+  });
+});

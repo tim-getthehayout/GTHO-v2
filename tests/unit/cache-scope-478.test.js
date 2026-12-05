@@ -35,6 +35,8 @@ function seedAccountA({ scope = true } = {}) {
   for (const key of ['_sync_queue', '_dead_letter_queue', '_resync_skipped', '_sync_unacked', '_onboarding_held_sync']) localStorage.setItem(key, QUEUE);
   localStorage.setItem('_log_buffer', '[{"msg":"x"}]');
   localStorage.setItem('gtho_last_pulled_at', '123');
+  localStorage.setItem('gtho_initial_pull_started', '1');
+  localStorage.setItem('gtho_initial_pull_complete', '1');
   localStorage.setItem('gtho_rollback_in_progress', 'true');
   localStorage.setItem('gtho.oneTimeFix.paddockOrphanCleanupDone', 'true');
   localStorage.setItem('gtho-assistant-feedback-draft:conv-1', '{"text":"hi"}');
@@ -69,6 +71,8 @@ describe('#478 sign-out wipe', () => {
     expect(leaked()).toBe(0);
     expect(localKeys()).toEqual(Object.keys(KEPT_LOCAL).sort());
     expect(localStorage.getItem(CACHE_SCOPE_KEY)).toBeNull();
+    expect(localStorage.getItem('gtho_initial_pull_started')).toBeNull();
+    expect(localStorage.getItem('gtho_initial_pull_complete')).toBeNull();
     for (const [k, v] of Object.entries(KEPT_SESSION)) expect(sessionStorage.getItem(k)).toBe(v);
     for (const k of ['gtho_session_id', 'gtho_field_mode_return', 'gtho_dev_audit_search', 'dev-audit-event-search']) expect(sessionStorage.getItem(k)).toBeNull();
     expect(adapter.dispose).toHaveBeenCalledTimes(1);

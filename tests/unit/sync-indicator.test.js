@@ -127,6 +127,23 @@ describe('sync indicator', () => {
     });
   });
 
+  describe('#648 first-load gate', () => {
+    it('forces refreshing, not stale, while the gate is up', async () => {
+      const { setFirstLoadGateActive, _resetFirstLoadGateForTests } = await import('../../src/features/auth/first-load-state.js');
+      const { getSyncState } = await import('../../src/ui/header.js');
+      mockLastPulledAt = null;
+      mockAdapter.getStatus.mockReturnValue('idle');
+      mockAdapter.getSyncHealth = () => ({ status: 'idle', queueLength: 0, deadLetterCount: 0 });
+      setFirstLoadGateActive(true);
+      try {
+        expect(getSyncState()).toEqual({ status: 'syncing', dotClass: 'sync-pending', label: 'sync.refreshing' });
+      } finally {
+        _resetFirstLoadGateForTests();
+        delete mockAdapter.getSyncHealth;
+      }
+    });
+  });
+
   describe('signed out (queue waiting for a session)', () => {
     it('shows "Signed out · N changes waiting" from the health snapshot', async () => {
       const { getSyncState } = await import('../../src/ui/header.js');

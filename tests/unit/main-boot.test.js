@@ -16,12 +16,19 @@ function record(name, payload) {
 // assert that `route('#/', ...)` and `initRouter(content)` happened before
 // the pull actually completed.
 let resolvePull;
-const pullPending = new Promise((resolve) => { resolvePull = resolve; });
+let pullPending;
+function resetPullDeferred() {
+  pullPending = new Promise((resolve) => { resolvePull = resolve; });
+}
 
 const fakeUser = { id: 'user-1', email: 'tim@example.com' };
 // Auth-change listener registered by main.js, and the adapter the store hands out.
 let authListener = null;
 let currentAdapter = null;
+// #648: OI-0149 paint-first tests use a completed first pull (cached open).
+// First-load-gate tests set this to null.
+let mockLastPulledAt = Date.now();
+let mockOnline = true;
 
 function setupMocks() {
   // Router — capture route(...) registrations and the initRouter(content) call.
@@ -47,7 +54,8 @@ function setupMocks() {
       });
     },
     pullEntitiesStrict: () => Promise.resolve({ ok: true, error: null, byType: {} }),
-    getLastPulledAt: () => null,
+    getLastPulledAt: () => mockLastPulledAt,
+    subscribePullProgress: () => () => {},
   }));
 
   // CustomSync — its flush() is awaited inside the `.then(() => pullAllRemote())`
@@ -55,7 +63,7 @@ function setupMocks() {
   vi.doMock('../../src/data/custom-sync.js', () => ({
     CustomSync: class {
       flush() { record('syncAdapter.flush'); return Promise.resolve(); }
-      isOnline() { return Promise.resolve(true); }
+      isOnline() { return Promise.resolve(mockOnline); }
       getStatus() { return 'sync-ok'; }
     },
   }));
@@ -117,6 +125,7 @@ function setupMocks() {
 
   vi.doMock('../../src/ui/header.js', () => ({
     renderHeader: () => record('renderHeader'),
+    refreshSyncIndicator: () => record('refreshSyncIndicator'),
   }));
 
   vi.doMock('../../src/utils/preferences.js', () => ({
@@ -161,11 +170,15 @@ function setupMocks() {
 describe('main.js boot ordering — OI-0149', () => {
   beforeEach(() => {
     events.length = 0;
+    mockLastPulledAt = Date.now();
+    mockOnline = true;
+    resetPullDeferred();
     vi.resetModules();
     setupMocks();
     // Fresh #app element so renderHeader/initRouter have somewhere to write.
     document.body.innerHTML = '<div id="app"></div>';
     window.location.hash = '#/';
+    try { localStorage.clear(); } catch { /* jsdom */ }
   });
 
   it('registers route("#/", renderDashboard) and calls initRouter(content) BEFORE adapter.pullAll(...) resolves', async () => {
@@ -260,5 +273,57 @@ describe('main.js boot ordering — OI-0149', () => {
     expect(events.filter(e => e.name === 'pullAllRemote.invoked').length).toBeGreaterThanOrEqual(1);
     currentAdapter = null;
     resolvePull({ pulled: 0, errors: 0 });
+  });
+
+  it('#648: a cached open (lastPulledAt set) still paints the router before the pull resolves', async () => {
+    mockLastPulledAt = Date.now();
+    await import('../../src/main.js');
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+    expect(events.find(e => e.name === 'initRouter')).toBeTruthy();
+    expect(events.find(e => e.name === 'pullAllRemote.invoked')).toBeTruthy();
+    expect(events.find(e => e.name === 'pullAllRemote.resolved')).toBeFalsy();
+    expect(document.querySelector('[data-testid="first-load-status"]')).toBeNull();
+    resolvePull({ pulled: 0, errors: 0 });
+  });
+
+  it('#648: a new device shows the first-load gate and does not initRouter until the pull succeeds', async () => {
+    mockLastPulledAt = null;
+    await import('../../src/main.js');
+    for (let i = 0; i < 40; i++) await Promise.resolve();
+
+    expect(events.find(e => e.name === 'renderHeader')).toBeTruthy();
+    expect(events.find(e => e.name === 'initRouter')).toBeFalsy();
+    expect(events.find(e => e.name === 'route')).toBeFalsy();
+    expect(document.querySelector('[data-testid="first-load-status"]')).toBeTruthy();
+    expect(events.find(e => e.name === 'pullAllRemote.invoked')).toBeTruthy();
+    expect(events.find(e => e.name === 'pullAllRemote.resolved')).toBeFalsy();
+
+    resolvePull({ pulled: 10, errors: 0 });
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(events.find(e => e.name === 'pullAllRemote.resolved')).toBeTruthy();
+    expect(events.find(e => e.name === 'initRouter')).toBeTruthy();
+    expect(events.filter(e => e.name === 'route').map(e => e.payload.hash)).toContain('#/');
+  });
+
+  it('#648: a failed first pull stays on the gate with Retry and never mounts the router', async () => {
+    mockLastPulledAt = null;
+    await import('../../src/main.js');
+    for (let i = 0; i < 40; i++) await Promise.resolve();
+    resolvePull({ pulled: 2, errors: 3 });
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(events.find(e => e.name === 'initRouter')).toBeFalsy();
+    expect(document.querySelector('[data-testid="first-load-retry"]')).toBeTruthy();
+  });
+
+  it('#648: offline before the first pull shows the offline error, not an empty farm', async () => {
+    mockLastPulledAt = null;
+    mockOnline = false;
+    await import('../../src/main.js');
+    for (let i = 0; i < 40; i++) await Promise.resolve();
+    expect(events.find(e => e.name === 'initRouter')).toBeFalsy();
+    expect(document.querySelector('[data-testid="first-load-status"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid="first-load-retry"]')).toBeTruthy();
+    // Offline is detected before pullAllRemote is awaited.
+    resolvePull({ pulled: 0, errors: 0, offline: true });
   });
 });

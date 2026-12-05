@@ -8,7 +8,7 @@ import { flushLoggerBuffer } from './data/log-flush.js';
 import { enforceCacheScope, noteHydratedOperation } from './data/cache-scope.js';
 import { loadLocale } from './i18n/i18n.js';
 import { route, initRouter, requireDev } from './ui/router.js';
-import { renderHeader } from './ui/header.js';
+import { renderHeader, refreshSyncIndicator } from './ui/header.js';
 import { el, clear } from './ui/dom.js';
 import { showExportToast } from './ui/toast.js';
 import {
@@ -31,6 +31,7 @@ import {
   claimPendingInviteByEmail, lookupOperationMembership,
 } from './features/auth/invite-claim.js';
 import { decideBootGate } from './features/auth/boot-gate.js';
+import { decideFirstLoad, currentFirstLoadInput, startFirstLoadGate, setFirstLoadGateActive } from './features/auth/first-load.js';
 import { t } from './i18n/i18n.js';
 import { renderDashboard } from './features/dashboard/index.js';
 import { renderEventsScreen } from './features/events/index.js';
@@ -288,14 +289,15 @@ function showApp(app, activeOperationId = null) {
 
   // Populated cache paints immediately. An empty cache is not "new user" —
   // confirm membership and hydrate operations before the wizard (OI-0191).
-  // The full pull stays fire-and-forget after paint (OI-0149).
+  // The full pull stays fire-and-forget after paint once a first pull has
+  // completed (OI-0149). A new device waits on the first-load gate (#648).
   if (needsOnboarding()) {
     resolveEmptyStore(app, syncAdapter, gen);
     return;
   }
 
   if (gen !== showAppGen) return;
-  paintApp(app, syncAdapter);
+  paintApp(app, syncAdapter, gen);
 }
 
 async function claimIfNoMembership(user) {
@@ -369,7 +371,7 @@ async function resolveEmptyStore(app, syncAdapter, gen) {
     return;
   }
 
-  paintApp(app, syncAdapter);
+  paintApp(app, syncAdapter, gen);
 }
 
 function renderBootStatus(app, message) {
@@ -402,19 +404,7 @@ function renderBootBlocked(app, onRetry) {
   ]));
 }
 
-function paintApp(app, syncAdapter) {
-  clear(app);
-  const urlParams = new window.URLSearchParams(window.location.search);
-  if (urlParams.has('field')) {
-    setFieldMode(true);
-  } else if (getFieldMode()) {
-    document.body.classList.add('field-mode');
-  }
-
-  renderHeader(app);
-  const content = el('main', { className: 'app-content' });
-  app.appendChild(content);
-
+function registerAppRoutes() {
   route('#/', renderDashboard);
   route('#/field', renderFieldModeHome);
   route('#/events', renderEventsScreen);
@@ -445,33 +435,68 @@ function paintApp(app, syncAdapter) {
   route('#/dev/audit', requireDev(renderEventAudit));
   route('#/dev/logs', requireDev(renderLogsViewer));
   route('#/dev/schema', requireDev(renderSchemaReadout));
+}
 
-  initRouter(content);
-
-  if (typeof window !== 'undefined' && !appListenersBound) {
-    appListenersBound = true;
-    // #478: listeners are bound once, so they use the current adapter, not the
-    // first session's (a sign-out retires that one).
-    window.addEventListener('online', () => {
-      flushThenPull();
-    });
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') {
-        flushLoggerBuffer({ unloading: true }).catch(() => {});
-        return;
-      }
-      if (document.visibilityState !== 'visible') return;
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      flushThenPull();
-    });
-    window.addEventListener('pagehide', () => {
+function bindAppListeners() {
+  if (typeof window === 'undefined' || appListenersBound) return;
+  appListenersBound = true;
+  // #478: listeners are bound once, so they use the current adapter, not the
+  // first session's (a sign-out retires that one).
+  window.addEventListener('online', () => {
+    flushThenPull();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
       flushLoggerBuffer({ unloading: true }).catch(() => {});
-    });
+      return;
+    }
+    if (document.visibilityState !== 'visible') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    flushThenPull();
+  });
+  window.addEventListener('pagehide', () => {
+    flushLoggerBuffer({ unloading: true }).catch(() => {});
+  });
+}
+
+function paintApp(app, syncAdapter, gen) {
+  clear(app);
+  const urlParams = new window.URLSearchParams(window.location.search);
+  if (urlParams.has('field')) {
+    setFieldMode(true);
+  } else if (getFieldMode()) {
+    document.body.classList.add('field-mode');
   }
-  // #478: every paint (also after an account switch) hydrates the full store,
-  // not only the first one.
-  syncAdapter.flush().then(() => pullAllRemote());
+
+  const firstLoad = decideFirstLoad(currentFirstLoadInput());
+  if (firstLoad === 'gate') setFirstLoadGateActive(true);
+  renderHeader(app);
+  const content = el('main', { className: 'app-content' });
+  app.appendChild(content);
+
+  bindAppListeners();
   initPwa();
+
+  if (firstLoad === 'gate') {
+    // #648: header stays up; do not mount the router until the first pull
+    // succeeds, so nav has nowhere to go and empty-farm states cannot flash.
+    startFirstLoadGate(content, syncAdapter, {
+      isCurrent: () => gen === showAppGen,
+      onSyncChange: refreshSyncIndicator,
+      onComplete: () => {
+        if (gen !== showAppGen) return;
+        registerAppRoutes();
+        initRouter(content);
+      },
+    });
+    return;
+  }
+
+  registerAppRoutes();
+  initRouter(content);
+  // #478: every paint (also after an account switch) hydrates the full store,
+  // not only the first one. Fire-and-forget once a cache / first pull exists.
+  syncAdapter.flush().then(() => pullAllRemote());
 }
 
 function flushThenPull() {

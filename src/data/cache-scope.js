@@ -7,6 +7,11 @@ import { ENTITY_TYPES, clearEntities, beginBatch, endBatch, getSyncAdapter, setS
 import { clearStorage, loadFromStorage } from './local-storage.js';
 import { invalidateRemotePulls } from './pull-remote.js';
 import { logger } from '../utils/logger.js';
+import {
+  INITIAL_PULL_STARTED_KEY,
+  INITIAL_PULL_COMPLETE_KEY,
+  setFirstLoadGateActive,
+} from '../features/auth/first-load-state.js';
 
 export const CACHE_SCOPE_KEY = 'gtho_v2_cache_scope';
 
@@ -14,6 +19,7 @@ export const CACHE_SCOPE_KEY = 'gtho_v2_cache_scope';
 export const USER_LOCAL_KEYS = Object.freeze([
   '_sync_queue', '_dead_letter_queue', '_resync_skipped', '_sync_unacked', '_onboarding_held_sync', '_log_buffer',
   'gtho_last_pulled_at', 'gtho_rollback_in_progress', 'gtho.oneTimeFix.paddockOrphanCleanupDone',
+  INITIAL_PULL_STARTED_KEY, INITIAL_PULL_COMPLETE_KEY,
 ]);
 export const USER_LOCAL_PREFIXES = Object.freeze(['gtho-assistant-feedback-draft:', 'gtho-voice-log:']);
 /** Per-tab session keys. `gtho_invite_token`, the password-recovery flag and
@@ -33,6 +39,7 @@ function safe(fn) { try { fn(); } catch { /* storage unavailable */ } }
  * adapter is retired so nothing queued for this account can flush later.
  */
 export function clearLocalUserData() {
+  setFirstLoadGateActive(false);
   invalidateRemotePulls();
   const adapter = getSyncAdapter();
   safe(() => adapter?.dispose?.());

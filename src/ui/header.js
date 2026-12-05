@@ -13,6 +13,7 @@ import { Sheet } from './sheet.js';
 import * as SubmissionEntity from '../entities/submission.js';
 import { getFeedbackBadgeCount } from '../features/feedback/index.js';
 import { pullAllRemote, getLastPulledAt } from '../data/pull-remote.js';
+import { isFirstLoadGateActive } from '../features/auth/first-load-state.js';
 import { buildStampLabel } from './build-stamp.js';
 import { MAP_VIEW_HASH, isMapViewHash } from '../features/events/calendar-state.js';
 import { isDairyVisibleNow } from '../features/milk/visibility.js';
@@ -348,6 +349,12 @@ export function getSyncState() {
     return { status: health.status, dotClass, label };
   }
 
+  // #648: the first-load gate must not look "Stale" while the first pull is
+  // running or waiting on Retry. last-pulled is still unset then.
+  if (isFirstLoadGateActive()) {
+    return { status: 'syncing', dotClass: 'sync-pending', label: t('sync.refreshing') };
+  }
+
   const lastPulled = getLastPulledAt();
   const isStale = !lastPulled || (Date.now() - lastPulled > STALE_THRESHOLD_MS);
   if (isStale) {
@@ -517,6 +524,16 @@ function renderSyncIndicator() {
     onClick: () => triggerManualPull(btn),
   }, [el('span', { className: `sync-dot ${state.dotClass}` })]);
   return btn;
+}
+
+/** Refresh the existing header sync button after first-load gate state changes. */
+export function refreshSyncIndicator() {
+  const btn = document.querySelector('[data-testid="header-sync-status"]');
+  if (!btn) return;
+  const state = getSyncState();
+  btn.title = state.label;
+  const dot = btn.querySelector('.sync-dot');
+  if (dot) dot.className = `sync-dot ${state.dotClass}`;
 }
 
 // ---------------------------------------------------------------------------

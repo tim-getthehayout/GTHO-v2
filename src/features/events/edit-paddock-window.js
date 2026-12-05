@@ -9,7 +9,7 @@ import * as PaddockWindowEntity from '../../entities/event-paddock-window.js';
 import * as PaddockObsEntity from '../../entities/paddock-observation.js';
 import { renderPreGrazeCard } from '../observations/pre-graze-card.js';
 import { renderPostGrazeCard } from '../observations/post-graze-card.js';
-import { windowOutlivesEvent } from '../../calcs/window-bounds.js';
+import { windowOutlivesEvent, windowStartsBeforeEvent, findSamePaddockOverlaps } from '../../calcs/window-bounds.js';
 import { getEventStartFloorExcluding } from './event-start.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { isConfinementLocation, wrapInactiveForage } from './confinement-forage-ui.js';
@@ -314,22 +314,21 @@ export function openEditPaddockWindowDialog(pw, event, operationId) {
     // `"[object Object]"` which sorts AFTER any "2026-…" string, so the guard
     // fired unconditionally on every multi-window event.
     const floorDate = getEventStartFloorExcluding(event.id, pw.id, 'paddock');
-    if (floorDate && newDateOpened < floorDate.date) { statusEl.appendChild(el('span', {}, ["Paddock can't open before the event started"])); return false; }
+    const startBound = windowStartsBeforeEvent(floorDate?.date, { dateOpened: newDateOpened }, { kind: 'paddock' });
+    if (!startBound.ok) { statusEl.appendChild(el('span', {}, [t(startBound.key)])); return false; }
     const bound = windowOutlivesEvent(event, { dateOpened: newDateOpened, dateClosed: newDateClosed }, { kind: 'paddock' });
     if (!bound.ok && bound.column === 'date_opened') { statusEl.appendChild(el('span', {}, [t(bound.key)])); return false; }
     if (newDateClosed && newDateClosed < newDateOpened) { statusEl.appendChild(el('span', {}, ['Close date must be after open date'])); return false; }
     if (!bound.ok) { statusEl.appendChild(el('span', {}, [t(bound.key)])); return false; }
 
-    // Same-paddock overlap check
-    const siblings = getAll('eventPaddockWindows').filter(w => w.eventId === event.id && w.locationId === pw.locationId && w.id !== pw.id);
-    for (const sib of siblings) {
-      const sibStart = sib.dateOpened;
-      const sibEnd = sib.dateClosed || '9999-12-31';
-      const newEnd = newDateClosed || '9999-12-31';
-      if (newDateOpened < sibEnd && newEnd > sibStart) {
-        statusEl.appendChild(el('span', {}, ['This paddock already has a window during that range']));
-        return false;
-      }
+    // Same-paddock overlap check (shared helper; same rule as the assistant path)
+    const overlaps = findSamePaddockOverlaps(
+      { id: pw.id, eventId: event.id, locationId: pw.locationId, dateOpened: newDateOpened, dateClosed: newDateClosed },
+      { ignoreWindowIds: [pw.id], windows: getAll('eventPaddockWindows') },
+    );
+    if (overlaps.length) {
+      statusEl.appendChild(el('span', {}, [t('event.paddockAlreadyHasWindowInRange')]));
+      return false;
     }
 
     try {

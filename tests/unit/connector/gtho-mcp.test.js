@@ -237,6 +237,36 @@ describe('hidden tables (Q-T1 / Q-T2)', () => {
     expect(rest(fake)[1].body.p_row_count).toBe(list.length);
   });
 
+  it('list_tables offers animal_lactation_periods at stamp 63 and 64 (writable, not archivable) and not at 62', async () => {
+    for (const stamp of [63, 64]) {
+      const fake = createFakeSupabase({ begin: () => beginReply({ schema_version: stamp }) });
+      const { body } = await run(fake, call('list_tables', { intent: 'what can I see' }));
+      expect(envelopeOf(body).result.find((t) => t.table === 'animal_lactation_periods'), `stamp ${stamp}`)
+        .toEqual({ table: 'animal_lactation_periods', writable: true, archivable: false, has_entity_module: true });
+    }
+    const old = createFakeSupabase({ begin: () => beginReply({ schema_version: 62 }) });
+    const { body } = await run(old, call('list_tables', { intent: 'what can I see' }));
+    expect(envelopeOf(body).result.map((t) => t.table)).not.toContain('animal_lactation_periods');
+  });
+
+  it('describe animal_lactation_periods gives ten columns with the cohort meanings; server-set columns are read-only', async () => {
+    const fake = createFakeSupabase({ begin: () => beginReply({ schema_version: 64 }) });
+    const { body } = await run(fake, call('describe', { intent: 'lactation cohorts', table: 'animal_lactation_periods' }));
+    const cols = envelopeOf(body).result.columns;
+    expect(cols.map((c) => c.column)).toEqual([
+      'id', 'operation_id', 'animal_id', 'head_count', 'start_date', 'end_date', 'calved_on', 'notes', 'created_at', 'updated_at',
+    ]);
+    const by = Object.fromEntries(cols.map((c) => [c.column, c]));
+    for (const c of ['id', 'operation_id', 'created_at', 'updated_at']) expect(by[c].read_only, c).toBe(true);
+    for (const c of ['animal_id', 'head_count', 'start_date', 'end_date', 'calved_on', 'notes']) expect(by[c].read_only, c).toBe(false);
+    expect(by.end_date.meaning).toMatch(/First dry day \(exclusive\)\. Empty means still lactating/);
+    expect(by.start_date.meaning).toMatch(/inclusive/);
+    expect(by.animal_id.meaning).toMatch(/female bulk lot/);
+    expect(by.calved_on.meaning).toMatch(/on or before start_date/);
+    expect(by.head_count.meaning).toMatch(/capped at the lot's head count/);
+    expect(by.end_date).toMatchObject({ required: false, nullable: true });
+  });
+
   for (const tool of ['describe', 'list', 'get']) {
     it(`${tool} refuses hidden tables with table_not_allowed (captured, no read)`, async () => {
       for (const table of hidden) {

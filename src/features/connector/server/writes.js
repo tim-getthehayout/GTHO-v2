@@ -376,6 +376,7 @@ export async function previewInsert(args, { begin, db }) {
   const batchAfters = previews.map((p) => p.after);
   for (const preview of previews) {
     await appendWindowWriteValidation(table, begin, db, preview.after, preview.validation, null, batchAfters);
+    await appendLactationWriteValidation(table, begin, db, preview.after, preview.validation);
   }
 
   if (blockingValidation(previews)) {
@@ -470,6 +471,36 @@ function mergeSiblingWindows(dbWindows, batchAfters, { excludeId = null, include
     out.push(row);
   }
   return out;
+}
+
+/**
+ * Lactation cohorts (063, catalog 63) belong to a female bulk lot. The 063 SQL cannot check that
+ * (the in-app writer only offers the actions on female bulk lots), so the preview does.
+ * A head count above the lot's is a warning only: reads cap the sum at the lot's head count.
+ */
+async function appendLactationWriteValidation(table, begin, db, after, validation) {
+  if (table !== 'animal_lactation_periods') return;
+  const message = 'Lactation cohorts belong to a female bulk lot.';
+  let animal = null;
+  if (typeof after.animal_id === 'string' && UUID.test(after.animal_id)) {
+    try {
+      animal = await loadRow(db, begin, 'animals', after.animal_id);
+    } catch (err) {
+      if (!(err instanceof ToolError && err.code === 'not_found')) throw err;
+    }
+  }
+  if (!animal || animal.is_bulk !== true || animal.sex !== 'female') {
+    validation.push({ column: 'animal_id', message });
+    return;
+  }
+  const lotHeads = Number(animal.bulk_head_count);
+  if (Number.isFinite(lotHeads) && Number(after.head_count) > lotHeads) {
+    validation.push({
+      column: 'head_count',
+      message: `This cohort has more heads than the lot (${lotHeads}). Reads cap the lactating heads at the lot's head count.`,
+      blocking: false,
+    });
+  }
 }
 
 async function appendWindowWriteValidation(table, begin, db, after, validation, before = null, batchAfters = []) {
@@ -618,6 +649,7 @@ export async function previewUpdate(args, { begin, db, now }) {
   const batchAfters = previews.map((p) => p.after);
   for (const preview of previews) {
     await appendWindowWriteValidation(table, begin, db, preview.after, preview.validation, preview.before, batchAfters);
+    await appendLactationWriteValidation(table, begin, db, preview.after, preview.validation);
   }
 
   if (blockingValidation(previews)) {

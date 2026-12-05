@@ -456,6 +456,127 @@ describe('T9 commit token and fence failures', () => {
   });
 });
 
+describe('lactation cohorts (catalog 63)', () => {
+  const LOT = '00000000-0000-4000-8000-00000000f001';
+  const lot = (over = {}) => ({
+    id: LOT, operation_id: OP_A, is_bulk: true, sex: 'female', bulk_head_count: 20, ...over,
+  });
+  const cohort = (over = {}) => ({
+    animal_id: LOT, head_count: 8, start_date: '2026-04-01', calved_on: '2026-03-20', ...over,
+  });
+  const issuer = () => {
+    const seen = {};
+    return {
+      seen,
+      issue: (body) => {
+        seen.body = body;
+        return { token: 'tok-lac', token_hint: 'tok-…', expires_at: '2026-12-04T12:10:00Z', token_id: TOKEN_A };
+      },
+    };
+  };
+
+  it('Look only is refused before any token (insert)', async () => {
+    const look = writeBegin({ connection: { ...writeBegin().connection, access_level: 'look_only' } });
+    const fake = createFakeSupabase({ begin: () => look, tables: { animals: [lot()] } });
+    const out = await tool(fake, 'insert', { table: 'animal_lactation_periods', rows: [cohort()] });
+    expect(errorOf(out).code).toBe('look_only');
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+  });
+
+  it('previews a valid cohort on a female bulk lot and issues a token', async () => {
+    const { seen, issue } = issuer();
+    const fake = createFakeSupabase({ begin: () => writeBegin(), tables: { animals: [lot()] }, issue });
+    const out = await tool(fake, 'insert', { table: 'animal_lactation_periods', rows: [cohort({ notes: 'spring ewes' })] });
+    expect(out.isError).toBe(false);
+    expect(seen.body.p_payload).toBeTruthy();
+    const row = out.envelope.result.rows[0];
+    expect(row.validation).toEqual([]);
+    expect(row.after).toMatchObject({
+      operation_id: OP_A, animal_id: LOT, head_count: 8, start_date: '2026-04-01', end_date: null, calved_on: '2026-03-20', notes: 'spring ewes',
+    });
+    expect(row.defaulted).toEqual([]);
+    expect(out.envelope.result.token).toBe('tok-lac');
+  });
+
+  it.each([
+    ['a male bulk lot', [lot({ sex: 'male' })], LOT],
+    ['a single animal (not a bulk lot)', [lot({ is_bulk: false, bulk_head_count: null })], LOT],
+    ['an animal from another farm', [lot({ operation_id: '00000000-0000-4000-8000-00000000b001' })], LOT],
+    ['a missing animal', [], LOT],
+    ['no animal id', [lot()], undefined],
+    ['a non-uuid animal id', [lot()], 'not-a-uuid'],
+  ])('blocks %s with a validation on animal_id and issues no token', async (_name, animals, animalId) => {
+    const fake = createFakeSupabase({ begin: () => writeBegin(), tables: { animals } });
+    const row = cohort({ animal_id: animalId });
+    if (animalId === undefined) delete row.animal_id;
+    const out = await tool(fake, 'insert', { table: 'animal_lactation_periods', rows: [row] });
+    expect(out.isError).toBe(true);
+    expect(errorOf(out).code).toBe('validation');
+    expect(errorOf(out).rows[0].validation).toEqual(expect.arrayContaining([
+      expect.objectContaining({ column: 'animal_id', message: 'Lactation cohorts belong to a female bulk lot.' }),
+    ]));
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+  });
+
+  it('warns without blocking when head_count is more than the lot', async () => {
+    const { seen, issue } = issuer();
+    const fake = createFakeSupabase({ begin: () => writeBegin(), tables: { animals: [lot({ bulk_head_count: 5 })] }, issue });
+    const out = await tool(fake, 'insert', { table: 'animal_lactation_periods', rows: [cohort({ head_count: 8 })] });
+    expect(out.isError).toBe(false);
+    expect(seen.body.p_payload).toBeTruthy();
+    expect(out.envelope.result.rows[0].validation).toEqual([
+      expect.objectContaining({ column: 'head_count', message: expect.stringMatching(/more heads than the lot \(5\)/) }),
+    ]);
+  });
+
+  it('the entity rules still block bad dates and head counts', async () => {
+    const fake = createFakeSupabase({ begin: () => writeBegin(), tables: { animals: [lot()] } });
+    const out = await tool(fake, 'insert', {
+      table: 'animal_lactation_periods',
+      rows: [cohort({ head_count: 0, calved_on: '2026-05-01', end_date: '2026-03-01' })],
+    });
+    expect(errorOf(out).code).toBe('validation');
+    expect(errorOf(out).rows[0].validation.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('an update that ends a cohort (end_date) previews with the lot check applied', async () => {
+    const ID = '00000000-0000-4000-8000-00000000f101';
+    const existing = {
+      id: ID, operation_id: OP_A, animal_id: LOT, head_count: 8, start_date: '2026-04-01', end_date: null,
+      calved_on: '2026-03-20', notes: null, created_at: '2026-04-01T00:00:00Z', updated_at: '2026-04-01T00:00:00Z',
+    };
+    const { seen, issue } = issuer();
+    const fake = createFakeSupabase({ begin: () => writeBegin(), tables: { animals: [lot()], animal_lactation_periods: [existing] }, issue });
+    const out = await tool(fake, 'update', { table: 'animal_lactation_periods', rows: [{ id: ID, changes: { end_date: '2026-09-01' } }] });
+    expect(out.isError).toBe(false);
+    expect(seen.body.p_payload).toBeTruthy();
+    expect(out.envelope.result.rows[0].after).toMatchObject({ id: ID, animal_id: LOT, end_date: '2026-09-01' });
+    expect(out.envelope.result.rows[0].changed).toContain('end_date');
+
+    const male = createFakeSupabase({
+      begin: () => writeBegin(), tables: { animals: [lot({ sex: 'male' })], animal_lactation_periods: [existing] },
+    });
+    const bad = await tool(male, 'update', { table: 'animal_lactation_periods', rows: [{ id: ID, changes: { end_date: '2026-09-01' } }] });
+    expect(errorOf(bad).code).toBe('validation');
+  });
+
+  it('refuses archive (no archive column) before any token', async () => {
+    const fake = createFakeSupabase({ begin: () => writeBegin(), tables: { animals: [lot()] } });
+    const out = await tool(fake, 'archive', { table: 'animal_lactation_periods', rows: [{ id: LOT }] });
+    expect(errorOf(out).code).toBe('not_archivable');
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+  });
+
+  it('a farm stamped 62 gets no write (writes_not_enabled, stamp below 64) and no read (table_not_allowed)', async () => {
+    const fake = createFakeSupabase({ begin: () => writeBegin({ schema_version: 62 }), tables: { animals: [lot()] } });
+    const out = await tool(fake, 'insert', { table: 'animal_lactation_periods', rows: [cohort()] });
+    expect(errorOf(out).code).toBe('writes_not_enabled');
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+    const read = await tool(createFakeSupabase({ begin: () => writeBegin({ schema_version: 62 }) }), 'list', { table: 'animal_lactation_periods' });
+    expect(errorOf(read).code).toBe('table_not_allowed');
+  });
+});
+
 describe('window bounds on connector writes', () => {
   const EVT = '00000000-0000-4000-8000-00000000e001';
   const PW = '00000000-0000-4000-8000-00000000e011';

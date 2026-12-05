@@ -16,12 +16,12 @@ const ARCHIVABLE = [
 ];
 
 describe('T8 writable list (§4.6)', () => {
-  it('is true for exactly 58 offered tables and false for operations and the two historical tables', () => {
+  it('is true for exactly 59 offered tables and false for operations and the two historical tables', () => {
     const tables = offeredTables(64);
-    expect(tables).toHaveLength(61);
+    expect(tables).toHaveLength(62);
     const info = tables.map(tableInfo);
     expect(info.filter((t) => t.table === 'operations' || t.table.startsWith('historical_')).every((t) => t.writable === false)).toBe(true);
-    expect(info.filter((t) => t.writable).map((t) => t.table).sort()).toHaveLength(58);
+    expect(info.filter((t) => t.writable).map((t) => t.table).sort()).toHaveLength(59);
     expect(info.find((t) => t.table === 'operations')).toMatchObject({ writable: false, archivable: false });
     expect(info.find((t) => t.table === 'historical_feedings').writable).toBe(false);
     expect(info.find((t) => t.table === 'historical_animal_basis').writable).toBe(false);
@@ -29,6 +29,8 @@ describe('T8 writable list (§4.6)', () => {
       expect(info.find((t) => t.table === table), table).toMatchObject({ writable: true, archivable: true });
     }
     expect(info.filter((t) => t.archivable)).toHaveLength(16);
+    // 063 / catalog 63: writable through insert and update, never archivable (no archive column).
+    expect(info.find((t) => t.table === 'animal_lactation_periods')).toMatchObject({ writable: true, archivable: false, has_entity_module: true });
   });
 });
 

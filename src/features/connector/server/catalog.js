@@ -44,6 +44,23 @@ function meaningOf(column, type) {
   return `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
 }
 
+/**
+ * Column meanings that replace the generic text for one table (catalog 63). The generic
+ * "Start date." / "End date." would mislead on lactation cohorts: the end is exclusive and an
+ * empty end means the cohort is still lactating. Kept here, not in table-rules.js, which the
+ * PGlite catalog harness also loads.
+ */
+const COLUMN_MEANINGS = {
+  animal_lactation_periods: {
+    animal_id: 'The female bulk lot (a lot of ewes, does, cows or heifers counted as a group) this cohort belongs to.',
+    head_count: "Heads in this lactating cohort. Always above zero. The lot's lactating heads on a day are the sum of covering cohorts, capped at the lot's head count.",
+    start_date: 'First lactating day of this cohort (inclusive).',
+    end_date: 'First dry day (exclusive). Empty means still lactating. Must be after start_date.',
+    calved_on: 'Original lambing, kidding or calving date of this cohort. Kept when part of the cohort is weaned. Must be on or before start_date.',
+    notes: 'Free text.',
+  },
+};
+
 const versionsAbove = (stamp, map) => Object.keys(map).map(Number).filter((v) => v > stamp);
 
 function hiddenByStamp(table, stamp) {
@@ -109,7 +126,7 @@ export function describeTable(table, stamp) {
       has_default: hasDefault,
       required: field ? field.required : !nullable && !hasDefault,
       unit: unitOf(column),
-      meaning: meaningOf(column, type),
+      meaning: COLUMN_MEANINGS[table]?.[column] ?? meaningOf(column, type),
       // Never supplied by the assistant: id/operation_id/timestamps, owner-only switches, read-only tables.
       // farm_id is excluded: §4.5 lets the model pass it when the operation has more than one farm.
       read_only: !info.writable || (SERVER_SET_COLUMNS.includes(column) && column !== 'farm_id') || ownerOnly.includes(column),

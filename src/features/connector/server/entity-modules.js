@@ -13,6 +13,7 @@ import * as ent_animal_calving_record from '../../../entities/animal-calving-rec
 import * as ent_animal_class from '../../../entities/animal-class.js';
 import * as ent_animal_group_membership from '../../../entities/animal-group-membership.js';
 import * as ent_animal_heat_record from '../../../entities/animal-heat-record.js';
+import * as ent_animal_lactation_period from '../../../entities/animal-lactation-period.js';
 import * as ent_animal_note from '../../../entities/animal-note.js';
 import * as ent_animal_treatment from '../../../entities/animal-treatment.js';
 import * as ent_animal_weight_record from '../../../entities/animal-weight-record.js';
@@ -77,6 +78,7 @@ export const ENTITY_MODULES = Object.freeze({
   animal_classes: ent_animal_class,
   animal_group_memberships: ent_animal_group_membership,
   animal_heat_records: ent_animal_heat_record,
+  animal_lactation_periods: ent_animal_lactation_period,
   animal_notes: ent_animal_note,
   animal_treatments: ent_animal_treatment,
   animal_weight_records: ent_animal_weight_record,

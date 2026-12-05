@@ -182,11 +182,10 @@ describe('T11 the six named reads: shape', () => {
     expect(db.calls.rpc[1].args.p_status).toBe('ok');
   });
 
-  it('the row loader reads offered tables, plus released animal_lactation_periods which the catalog does not offer', () => {
+  it('the row loader reads only offered tables, animal_lactation_periods included (catalog 63)', () => {
     expect(READ_TABLES.animalLactationPeriods).toBe('animal_lactation_periods');
-    expect(TABLE_COLUMNS).not.toHaveProperty('animal_lactation_periods');
+    expect(TABLE_COLUMNS).toHaveProperty('animal_lactation_periods');
     for (const [entity, table] of Object.entries(READ_TABLES)) {
-      if (table === 'animal_lactation_periods') continue;
       expect(TABLE_COLUMNS[table], entity).toBeTruthy();
       if (table !== 'operations') expect(TABLE_COLUMNS[table].some(([c]) => c === 'operation_id'), table).toBe(true);
     }

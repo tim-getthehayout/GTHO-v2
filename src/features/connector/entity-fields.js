@@ -135,6 +135,18 @@ export const ENTITY_FIELDS = {
     ["createdAt","created_at","timestamptz",false],
     ["updatedAt","updated_at","timestamptz",false],
   ] },
+  animal_lactation_periods: { entity: "animal-lactation-period", pushed: true, fields: [
+    ["id","id","uuid",false],
+    ["operationId","operation_id","uuid",true],
+    ["animalId","animal_id","uuid",true],
+    ["headCount","head_count","integer",true],
+    ["startDate","start_date","date",true],
+    ["endDate","end_date","date",false],
+    ["calvedOn","calved_on","date",true],
+    ["notes","notes","text",false],
+    ["createdAt","created_at","timestamptz",false],
+    ["updatedAt","updated_at","timestamptz",false],
+  ] },
   animal_notes: { entity: "animal-note", pushed: true, fields: [
     ["id","id","uuid",false],
     ["operationId","operation_id","uuid",true],

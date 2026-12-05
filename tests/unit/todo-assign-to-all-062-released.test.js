@@ -1,12 +1,14 @@
 /**
- * @file #600 / OI-0292 slice 2 — migration 062 (todos.assign_to_all) is held.
+ * @file #600 slice 2 — migration 062 (todos.assign_to_all) is RELEASED.
+ * Applied to v2 prod 2026-12-04 8:13:03 PM ET (ledger 20261205011303 todo_assign_to_all;
+ * backup gtho-v2-prod-2026-12-04-pre-061, restore PASS). The schema-62 release PR raises
+ * the ceiling to 62 and clears the held set. STAGED_COLUMNS[62] stays as the proof.
  * Brief session_briefs/TASKS_ALL_AND_MAP_POINT_2026-12-04.md §3 and tests 8–9.
- * RELEASED stays 60, HELD [61, 62], STAGED_COLUMNS[62] names the column,
- * BACKUP_MIGRATIONS[60] is the 061 step; [61] adds assign_to_all as false when absent. 060 is
- * byte-unchanged, 060 and 061 are byte-unchanged.
+ * All-assignee UI behaviour is covered by
+ * tests/unit/features/todos/todo-assign-to-all-062-released.test.js.
  * The SQL is covered by tests/sql/run-todo-assign-to-all-062.mjs (PGlite).
  */
-import { beforeAll, beforeEach, afterEach, describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -16,34 +18,24 @@ import {
 } from '../../src/data/schema-release.js';
 import { BACKUP_MIGRATIONS } from '../../src/data/backup-migrations.js';
 import { BACKUP_TABLES } from '../../src/data/backup-export.js';
-import * as store from '../../src/data/store.js';
+import { CURRENT_SCHEMA_VERSION, validateBackup, migrateBackupForward } from '../../src/data/backup-import.js';
 import * as Todo from '../../src/entities/todo.js';
-import * as OperationMember from '../../src/entities/operation-member.js';
-import { renderTodoCard } from '../../src/features/todos/todo-card.js';
-import { openTodoSheet } from '../../src/features/todos/todo-sheet.js';
-import { renderTodosScreen } from '../../src/features/todos/index.js';
-import { todoMatchesUserFilter } from '../../src/features/todos/todo-visibility.js';
-import { resetForms, seed, OP } from './manual-entry-helpers.js';
-import { t, setLocale } from '../../src/i18n/i18n.js';
-import enLocale from '../../src/i18n/locales/en.json';
+import { OP } from './manual-entry-helpers.js';
 
 const repo = (rel) => readFileSync(resolve(process.cwd(), rel), 'utf8');
 const sha = (rel) => createHash('sha256').update(readFileSync(resolve(process.cwd(), rel))).digest('hex');
-const USER_A = '11111111-1111-4111-8111-111111111111';
-const q = (root, id) => (root || document).querySelector(`[data-testid="${id}"]`);
 
-beforeAll(() => setLocale('en', enLocale));
-beforeEach(() => { resetForms(); });
-afterEach(() => { document.body.replaceChildren(); });
-
-describe('062 held markers', () => {
-  it('RELEASED stays 60; 62 is held; the staged proof names the one column', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(60);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([61, 62]);
+describe('062 released markers', () => {
+  it('raises the compiled ceiling to 62 and clears the held set; the staged proof names the one column', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(62);
+    expect(CURRENT_SCHEMA_VERSION).toBe(62);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(ASSIGN_TO_ALL_SCHEMA_VERSION).toBe(62);
-    expect(isAssignToAllReleased()).toBe(false);
+    expect(isAssignToAllReleased()).toBe(true);
+    expect(isAssignToAllReleased(61)).toBe(false);
     expect(isAssignToAllReleased(62)).toBe(true);
     expect(STAGED_COLUMNS[62]).toEqual({ todos: ['assign_to_all'] });
+    expect(STAGED_COLUMNS[61]).toEqual({ farm_settings: ['connector_share_member_names'] });
     expect(STAGED_COLUMNS[60]).toEqual({});
     expect(Object.values(STAGED_TABLES).flat()).not.toContain('todos');
   });
@@ -100,52 +92,26 @@ describe('062 held markers', () => {
     expect(from61.tables.todos.map((r) => r.assign_to_all)).toEqual([false, true]);
   });
 
-  it('the entity has the field but neither sends nor reads it below 62', () => {
+  it('a 60 backup migrates forward to 62; 61 and 62 stamps are accepted, 63 is not', () => {
+    const b60 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 60, operation_id: OP, tables: { operations: [{ schema_version: 60 }] } };
+    expect(validateBackup(b60).valid).toBe(true);
+    expect(migrateBackupForward(structuredClone(b60))).toMatchObject({ migrated: true, from: 60, to: 62 });
+    expect(validateBackup({ ...b60, schema_version: 61 }).valid).toBe(true);
+    expect(validateBackup({ ...b60, schema_version: 62 }).valid).toBe(true);
+    expect(validateBackup({ ...b60, schema_version: 63 }).valid).toBe(false);
+  });
+
+  it('the entity sends and reads the field now that 62 is released', () => {
     expect(Todo.FIELDS.assignToAll).toMatchObject({ type: 'boolean', sbColumn: 'assign_to_all' });
     const record = Todo.create({ operationId: OP, title: 'Unassigned fixture' });
-    expect(record.assignToAll).toBeNull();
-    expect(Todo.toSupabaseShape(record)).not.toHaveProperty('assign_to_all');
-    expect(() => Todo.toSupabaseShape({ ...record, assignToAll: true })).toThrow(/62/);
+    expect(record.assignToAll).toBe(false);
+    expect(Todo.toSupabaseShape(record).assign_to_all).toBe(false);
+    expect(Todo.toSupabaseShape({ ...record, assignToAll: true }).assign_to_all).toBe(true);
     expect(Todo.fromSupabaseShape({
       id: record.id, operation_id: OP, title: 'Unassigned fixture', assign_to_all: true,
-    }).assignToAll).toBeNull();
-  });
-});
-
-describe('062 held UI and filters (test 8)', () => {
-  it('hides the All chip, All card mark, and personal-filter All path while 62 is unreleased', () => {
-    seed('operationMembers', OperationMember, {
-      id: 'member-alex', userId: USER_A, displayName: 'Alex', email: 'alex@example.test', role: 'team_member',
-    });
-    seed('todos', Todo, { id: 'todo-all', title: 'Check every trough' });
-    seed('todos', Todo, { id: 'todo-unassigned', title: 'Unassigned fixture' });
-    // The column is held, so toSupabaseShape refuses assignToAll. Stamp the
-    // in-memory record only, to prove the UI and filter ignore the flag.
-    const allTodo = store.getById('todos', 'todo-all');
-    allTodo.assignToAll = true;
-
-    openTodoSheet();
-    const sheet = q(document, 'todo-sheet');
-    expect(q(sheet, 'todo-assignee-all')).toBeNull();
-    expect(q(sheet, `todo-assignee-${USER_A}`)).toBeTruthy();
-
-    const card = renderTodoCard(allTodo, false);
-    expect(q(card, 'todo-card-assignee-all')).toBeNull();
-    expect(card.textContent).not.toContain(t('todos.assigneeAll'));
-
-    const assignments = store.getAll('todoAssignments');
-    expect(todoMatchesUserFilter(allTodo, USER_A, assignments)).toBe(false);
-    expect(todoMatchesUserFilter(store.getById('todos', 'todo-unassigned'), USER_A, assignments)).toBe(false);
-    expect(todoMatchesUserFilter(allTodo, null, assignments)).toBe(true);
-
-    const root = document.createElement('div');
-    document.body.appendChild(root);
-    renderTodosScreen(root);
-    q(root, `todos-filter-user-${USER_A}`).click();
-    expect(q(root, 'todo-card-todo-all')).toBeNull();
-    expect(q(root, 'todo-card-todo-unassigned')).toBeNull();
-    q(root, 'todos-filter-user-all').click();
-    expect(q(root, 'todo-card-todo-all')).toBeTruthy();
-    expect(q(root, 'todo-card-todo-unassigned')).toBeTruthy();
+    }).assignToAll).toBe(true);
+    expect(Todo.fromSupabaseShape({
+      id: record.id, operation_id: OP, title: 'Unassigned fixture', assign_to_all: false,
+    }).assignToAll).toBe(false);
   });
 });

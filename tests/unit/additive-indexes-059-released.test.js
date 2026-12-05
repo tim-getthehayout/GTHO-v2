@@ -1,6 +1,6 @@
 /**
  * @file #487 additive indexes — migration 059 is RELEASED. Applied to v2 prod
- * (ledger 20261202233747 additive_indexes). The schema-60 release PR raises the ceiling to 60.
+ * (ledger 20261202233747 additive_indexes). The schema-62 release PR raises the ceiling to 62.
  * Release wiring and file-shape proofs. Index behaviour is covered on a disposable
  * PGlite database by tests/sql/run-additive-indexes.mjs (brief §6).
  * Brief: session_briefs/INDEXES_487_2026-12-02.md (docs/batch4-388-487 @ da43735).
@@ -18,11 +18,11 @@ import { BACKUP_MIGRATIONS } from '../../src/data/backup-migrations.js';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const sql = readFileSync(resolve(root, 'supabase/migrations/059_additive_indexes.sql'), 'utf8');
 
-describe('059 additive indexes (#487) stay released at ceiling 60', () => {
-  it('the compiled ceiling is 60 and the held set is empty', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(60);
-    expect(CURRENT_SCHEMA_VERSION).toBe(60);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([61, 62]);
+describe('059 additive indexes (#487) stay released at ceiling 62', () => {
+  it('the compiled ceiling is 62 and the held set is empty', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(62);
+    expect(CURRENT_SCHEMA_VERSION).toBe(62);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
   });
 
   it('has an empty staged-column proof and no staged table (indexes only)', () => {
@@ -63,11 +63,13 @@ describe('059 additive indexes (#487) stay released at ceiling 60', () => {
   it('a 56 backup migrates forward to 60 and 57/58/59/60 stamps are accepted', () => {
     const b56 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 56, operation_id: 'op', tables: { operations: [{ schema_version: 56 }] } };
     expect(validateBackup(b56).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b56))).toMatchObject({ migrated: true, from: 56, to: 60 });
+    expect(migrateBackupForward(structuredClone(b56))).toMatchObject({ migrated: true, from: 56, to: 62 });
     expect(validateBackup({ ...b56, schema_version: 57 }).valid).toBe(true);
     expect(validateBackup({ ...b56, schema_version: 58 }).valid).toBe(true);
     expect(validateBackup({ ...b56, schema_version: 59 }).valid).toBe(true);
     expect(validateBackup({ ...b56, schema_version: 60 }).valid).toBe(true);
-    expect(validateBackup({ ...b56, schema_version: 61 }).valid).toBe(false);
+    expect(validateBackup({ ...b56, schema_version: 61 }).valid).toBe(true);
+    expect(validateBackup({ ...b56, schema_version: 62 }).valid).toBe(true);
+    expect(validateBackup({ ...b56, schema_version: 63 }).valid).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 /** @file #437 PR B §6 Q-T3 — "share member names with connected assistants"
- * (farm_settings.connector_share_member_names, schema 61, held). One write path shared by the
+ * (farm_settings.connector_share_member_names, schema 61, released). One write path shared by the
  * Connected assistants screen and the Farm Settings card. Owner/admin only (the 061 trigger also
  * enforces it: a team member's change is not kept, a bot's is refused). Off by default.
  * The bot never writes this column; PR C's update tool must refuse it (table-rules OWNER_ONLY_COLUMNS).

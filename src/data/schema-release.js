@@ -9,14 +9,18 @@
  * amount_source; #377 slice 3 plan locks and batches.include_in_budget),
  * schema 56 (#536 operation_members owner/admin RLS), schema 57 (#388
  * member-scoped INSERT RLS, anon write revoke, claim-RPC hardening) and
- * schema 59 (#487 additive indexes) and schema 60 (#437 / #552 bot
- * connector) are released after verified apply.
+ * schema 59 (#487 additive indexes), schema 60 (#437 / #552 bot
+ * connector), schema 61 (#437 PR B, connector share member names) and
+ * schema 62 (#600 All assignee) are released after verified apply.
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 60;
+export const RELEASED_SCHEMA_VERSION = 62;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
-// #437 PR B / §14 Q-T3 (061, held): farm_settings.connector_share_member_names.
+// #437 PR B / §14 Q-T3 (061): farm_settings.connector_share_member_names.
+// Released after the verified apply of 061 on v2 prod (2026-12-04 8:12:17 PM ET,
+// ledger 20261205011217 connector_share_member_names; backup
+// gtho-v2-prod-2026-12-04-pre-061, restore PASS).
 export const CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION = 61;
 // #449 dairy milk (051): milk_pickups, calf_milk_feedings, farm_settings dairy
 // columns and groups.is_milking. Released after verified apply on v2 prod
@@ -59,22 +63,25 @@ export const STORED_FEED_LOCK_SCHEMA_VERSION = 55;
 // ledger 20261203133734 bot_connector; Tim card t1928u; backup
 // gtho-v2-prod-2026-12-03-pre-060). This release PR raises the ceiling to 60
 // and clears the held set.
-// #437 PR B (061, held): farm_settings.connector_share_member_names, the §14 Q-T3
+// #437 PR B (061): farm_settings.connector_share_member_names, the §14 Q-T3
 // owner switch (off by default) for member names in the connector's begin_call /
-// context reply. Written only, not applied; the ceiling stays 60 until a verified apply.
-// #600 / OI-0292 slice 2 (062, held): todos.assign_to_all. The All assignee chip,
-// card mark and personal-filter path stay hidden until a Tim card, verified
-// backup and schema release raise the ceiling. If 061 is present and still
-// unapplied, apply 061 first under its own card, then 062.
+// context reply. Released after the verified apply of 061 on v2 prod
+// (2026-12-04 8:12:17 PM ET, ledger 20261205011217 connector_share_member_names;
+// backup gtho-v2-prod-2026-12-04-pre-061, restore PASS).
+// #600 slice 2 (062): todos.assign_to_all. The All assignee chip, card mark and
+// personal-filter path are visible at this ceiling. Released after the verified
+// apply of 062 on v2 prod (2026-12-04 8:13:03 PM ET, ledger 20261205011303
+// todo_assign_to_all; same backup). This release PR raises the ceiling to 62
+// and clears the held set.
 export const ASSIGN_TO_ALL_SCHEMA_VERSION = 62;
-export const HELD_SCHEMA_VERSIONS = [61, 62];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 062 (#600 / OI-0292 slice 2, held): All assignee flag. Proven on restore once the ceiling is 62.
+  // 062 (#600 slice 2, released): All assignee flag. Proven on restore at ceiling 62.
   62: { todos: ['assign_to_all'] },
-  // 061 (#437 PR B, held): the Q-T3 switch. Proven on restore once the ceiling is 61.
+  // 061 (#437 PR B, released): the Q-T3 switch. Proven on restore at ceiling 61.
   61: { farm_settings: ['connector_share_member_names'] },
   // 060 (#437 / #552): the 11 new tables are not in backups or the sync registry,
   // so no columns to prove. Kept so a ceiling of 60 can pass serverHasStagedColumns.

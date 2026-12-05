@@ -425,8 +425,10 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 60;
     return b;
   },
-  // 060 → 061 (#437 PR B / §14 Q-T3, held): farm_settings.connector_share_member_names,
+  // 060 → 061 (#437 PR B / §14 Q-T3, released): farm_settings.connector_share_member_names,
   // default false (absent-only; an explicit value in the backup is kept).
+  // Applied 2026-12-04 8:12:17 PM ET, ledger 20261205011217 connector_share_member_names;
+  // backup gtho-v2-prod-2026-12-04-pre-061.
   60: (b) => {
     for (const row of b.tables.farm_settings || []) {
       if (!Object.hasOwn(row, 'connector_share_member_names')) row.connector_share_member_names = false;
@@ -435,8 +437,9 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 61;
     return b;
   },
-  // 061 → 062 (#600 / OI-0292 slice 2, held): todos.assign_to_all defaults to
+  // 061 → 062 (#600 slice 2, released): todos.assign_to_all defaults to
   // false (absent-only; a supplied value is kept).
+  // Applied 2026-12-04 8:13:03 PM ET, ledger 20261205011303 todo_assign_to_all.
   61: (b) => {
     for (const row of b.tables.todos || []) {
       if (!Object.hasOwn(row, 'assign_to_all')) row.assign_to_all = false;

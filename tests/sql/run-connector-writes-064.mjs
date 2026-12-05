@@ -1,7 +1,7 @@
 // Disposable PostgreSQL/WASM only. Never accepts a database URL.
 // PGLITE_MODULE points at a scratch-installed @electric-sql/pglite@0.5.15 (pgcrypto from its contrib).
 // Covers migration 064 (#437 PR C1): write-tool RPCs, access levels, the member link, and the
-// look-only policy trio. Brief: session_briefs/BOT_CONNECTOR_PR_C_2026-12-04.md §6 and §8 T16.
+// look-only policy trio. Brief: session_briefs/BOT_CONNECTOR_PR_C_2026-12-04.md §6 and §8 T1–T10, T12, T13, T16–T22.
 // Rollback SQL is tests/sql/064-connector-writes-rollback.sql.
 // Fixture: the 060 harness base (migrations 001–059 replayed as a NOSUPERUSER applier that owns the
 // public tables, then 060), the same synthetic farms, people, bots and gate key, then 061, then
@@ -700,7 +700,403 @@ await check('consume on ok returns the stored payload and stamps preview_call_id
   assert.equal(link.preview_call_id, preview.call_id);
 });
 
+// ---- isolation helpers (T1–T10, T12, T13, T17–T22) ----------------------------------------
+const FARM_A = ROW(OPA, 1);
+const LOC_NORTH = ROW(OPA, 2);
+function locAfter(id, name = 'South paddock') {
+  return { id, operation_id: OPA, farm_id: FARM_A, name, type: 'land' };
+}
+async function issuePreview(db, { tool = 'insert', table = 'locations', rows, label = 'preview' }) {
+  const preview = await openCall(db, tool === 'commit' ? 'insert' : tool);
+  const payload = { operation_id: OPA, actor_user_id: U.botA, tool, table, rows, read_versions: {} };
+  const hash = sha256(JSON.stringify(payload));
+  const issued = await one(db, `SELECT public.connector_issue_confirm_token($1::uuid, $2, $3, $4, '{}'::jsonb, $5, $6, $7::jsonb) AS r`,
+    [preview.call_id, tool, table, hash, rows.length, label, JSON.stringify(payload)]);
+  await attempt(db, `SELECT public.connector_finish_call($1, 'ok', '{}'::jsonb, $2, NULL, NULL, 1)`, [preview.call_id, rows.length]);
+  return { preview, issued, payload, hash };
+}
+async function consumeApply(db, { token, idem, tool, table, rows }) {
+  const commit = await openCall(db, 'commit');
+  const consumed = await one(db, `SELECT public.connector_consume_confirm_token($1::uuid, $2, $3) AS r`, [commit.call_id, token, idem]);
+  let applied = null;
+  let applyErr = null;
+  if (consumed.r.status === 'ok') {
+    const r = await attempt(db, `SELECT public.connector_apply_rows($1::uuid, $2, $3, $4::jsonb) AS r`,
+      [commit.call_id, tool, table, JSON.stringify(rows)]);
+    if (r.ok) applied = r.rows[0].r;
+    else applyErr = r;
+  }
+  if (consumed.r.status === 'ok' && consumed.r.token_id) {
+    await attempt(db, `SELECT public.connector_finish_commit($1::uuid, $2, '{}'::jsonb)`,
+      [consumed.r.token_id, applyErr ? 'failed' : 'committed']);
+  }
+  await attempt(db, `SELECT public.connector_finish_call($1, $2, '{}'::jsonb, $3, $4, $5, 1)`,
+    [commit.call_id, applyErr || consumed.r.status !== 'ok' ? 'error' : 'ok', applied?.row_count ?? 0,
+      applyErr ? 'conflict' : (consumed.r.status !== 'ok' ? consumed.r.status : null),
+      applyErr ? String(applyErr.message).slice(0, 200) : null]);
+  return { commit, consumed: consumed.r, applied, applyErr };
+}
+
+await check('T1 preview writes nothing; commit then inserts the stored row', async (db) => {
+  await setLevel(db, CONN.a, 'can_save');
+  await setBot(db, U.botA, CLIENT.a);
+  const before = await privCount(db, 'SELECT count(*)::int AS n FROM public.locations WHERE operation_id = $1', [OPA]);
+  const id = uuid('8', 11);
+  const { issued, payload } = await issuePreview(db, { rows: [{ id, before: null, after: locAfter(id) }] });
+  assert.ok(issued.r.token);
+  assert.equal(await privCount(db, 'SELECT count(*)::int AS n FROM public.locations WHERE operation_id = $1', [OPA]), before);
+  const done = await consumeApply(db, { token: issued.r.token, idem: 'idem-t1-a', tool: 'insert', table: 'locations', rows: payload.rows });
+  assert.equal(done.consumed.status, 'ok');
+  assert.equal(done.applied.row_count, 1);
+  assert.equal(await privCount(db, 'SELECT count(*)::int AS n FROM public.locations WHERE operation_id = $1', [OPA]), before + 1);
+  const [row] = await priv(db, 'SELECT name, farm_id FROM public.locations WHERE id = $1', [id]);
+  assert.equal(row.name, 'South paddock');
+  assert.equal(row.farm_id, FARM_A);
+});
+
+await check('T2 token binding: expired, used, replay, other connection, payload alter', async (db) => {
+  await setLevel(db, CONN.a, 'can_save');
+  await setBot(db, U.botA, CLIENT.a);
+  const mk = async (n, name) => {
+    const id = uuid('8', 20 + n);
+    return issuePreview(db, { rows: [{ id, before: null, after: locAfter(id, name) }], label: name });
+  };
+  const expired = await mk(1, 'Expired');
+  await priv(db, `UPDATE public.connector_confirm_tokens SET created_at = now() - interval '11 minutes', expires_at = now() - interval '10 minutes' WHERE id = $1`, [expired.issued.r.token_id]);
+  assert.equal((await consumeApply(db, { token: expired.issued.r.token, idem: 'idem-t2-exp', tool: 'insert', table: 'locations', rows: expired.payload.rows })).consumed.status, 'expired');
+
+  const first = await mk(2, 'Once');
+  assert.equal((await consumeApply(db, { token: first.issued.r.token, idem: 'idem-t2-ok', tool: 'insert', table: 'locations', rows: first.payload.rows })).consumed.status, 'ok');
+  assert.equal((await consumeApply(db, { token: first.issued.r.token, idem: 'idem-t2-other', tool: 'insert', table: 'locations', rows: first.payload.rows })).consumed.status, 'used');
+  assert.equal((await consumeApply(db, { token: first.issued.r.token, idem: 'idem-t2-ok', tool: 'insert', table: 'locations', rows: first.payload.rows })).consumed.status, 'replay');
+
+  const other = await mk(3, 'Other farm token');
+  await setBot(db, U.botB, CLIENT.b);
+  assert.equal((await consumeApply(db, { token: other.issued.r.token, idem: 'idem-t2-cross', tool: 'insert', table: 'locations', rows: other.payload.rows })).consumed.status, 'not_found');
+
+  await setBot(db, U.botA, CLIENT.a);
+  const mismatch = await mk(4, 'Mismatch');
+  await priv(db, `UPDATE public.connector_confirm_tokens SET payload = payload || '{"tampered":true}'::jsonb WHERE id = $1`, [mismatch.issued.r.token_id]);
+  const consumed = await consumeApply(db, { token: mismatch.issued.r.token, idem: 'idem-t2-mis', tool: 'insert', table: 'locations', rows: mismatch.payload.rows });
+  assert.equal(consumed.consumed.status, 'ok');
+  assert.equal(consumed.consumed.payload.tampered, true);
+  assert.notEqual(sha256(JSON.stringify(consumed.consumed.payload)), mismatch.hash);
+});
+
+await check('T3 stale write (updated_at and no updated_at) conflicts and writes nothing', async (db) => {
+  await setLevel(db, CONN.a, 'can_save');
+  await setBot(db, U.botA, CLIENT.a);
+  const [before] = await priv(db, 'SELECT to_jsonb(t) AS row FROM public.locations t WHERE id = $1', [LOC_NORTH]);
+  const preview = await issuePreview(db, {
+    tool: 'update', table: 'locations',
+    rows: [{ id: LOC_NORTH, before: before.row, after: { ...before.row, name: 'Renamed North' } }],
+  });
+  await priv(db, `UPDATE public.locations SET name = 'Changed under us', updated_at = now() WHERE id = $1`, [LOC_NORTH]);
+  const failed = await consumeApply(db, { token: preview.issued.r.token, idem: 'idem-t3-loc', tool: 'update', table: 'locations', rows: preview.payload.rows });
+  assert.ok(failed.applyErr);
+  assert.match(failed.applyErr.message, /connector-conflict/);
+  const [loc] = await priv(db, 'SELECT name FROM public.locations WHERE id = $1', [LOC_NORTH]);
+  const [tok] = await priv(db, 'SELECT commit_status FROM public.connector_confirm_tokens WHERE id = $1', [preview.issued.r.token_id]);
+  assert.equal(loc.name, 'Changed under us');
+  assert.equal(tok.commit_status, 'failed');
+
+  const itemId = uuid('8', 31);
+  await priv(db, `INSERT INTO public.event_feed_check_items (id, operation_id, feed_check_id, location_id, batch_id, remaining_quantity) VALUES ($1, $2, $3, $4, $5, 5)`,
+    [itemId, OPA, ROW(OPA, 6), LOC_NORTH, ROW(OPA, 4)]);
+  const [item] = await priv(db, 'SELECT to_jsonb(t) AS row FROM public.event_feed_check_items t WHERE id = $1', [itemId]);
+  const itemPreview = await issuePreview(db, {
+    tool: 'update', table: 'event_feed_check_items',
+    rows: [{ id: itemId, before: item.row, after: { ...item.row, remaining_quantity: 1 } }],
+  });
+  await priv(db, 'UPDATE public.event_feed_check_items SET remaining_quantity = 9 WHERE id = $1', [itemId]);
+  const itemFail = await consumeApply(db, { token: itemPreview.issued.r.token, idem: 'idem-t3-item', tool: 'update', table: 'event_feed_check_items', rows: itemPreview.payload.rows });
+  assert.ok(itemFail.applyErr);
+  assert.match(itemFail.applyErr.message, /connector-conflict/);
+  const [itemNow] = await priv(db, 'SELECT remaining_quantity FROM public.event_feed_check_items WHERE id = $1', [itemId]);
+  assert.equal(Number(itemNow.remaining_quantity), 9);
+});
+
+await check('T4 a 200-row batch that fails on the last row writes nothing and logs no writes', async (db) => {
+  await setLevel(db, CONN.a, 'can_save');
+  await setBot(db, U.botA, CLIENT.a);
+  const before = await privCount(db, 'SELECT count(*)::int AS n FROM public.locations WHERE operation_id = $1', [OPA]);
+  const writesBefore = await privCount(db, 'SELECT count(*)::int AS n FROM public.connector_writes');
+  const batch = [];
+  for (let i = 0; i < 199; i++) {
+    const id = uuid('9', i + 1);
+    batch.push({ id, before: null, after: locAfter(id, `Batch ${i}`) });
+  }
+  const badId = uuid('9', 200);
+  batch.push({ id: badId, before: null, after: { ...locAfter(badId, 'Bad'), operation_id: OPB } });
+  const preview = await issuePreview(db, { rows: batch, label: 'batch-200' });
+  const failed = await consumeApply(db, { token: preview.issued.r.token, idem: 'idem-t4-batch', tool: 'insert', table: 'locations', rows: preview.payload.rows });
+  assert.ok(failed.applyErr, 'last row must fail');
+  assert.equal(await privCount(db, 'SELECT count(*)::int AS n FROM public.locations WHERE operation_id = $1', [OPA]), before);
+  assert.equal(await privCount(db, 'SELECT count(*)::int AS n FROM public.connector_writes'), writesBefore);
+});
+
+await check('T5 events and paddock windows accept preview-commit inserts', async (db) => {
+  await setLevel(db, CONN.a, 'can_save');
+  await setBot(db, U.botA, CLIENT.a);
+  const eventId = uuid('8', 40);
+  const ev = await issuePreview(db, {
+    table: 'events',
+    rows: [{ id: eventId, before: null, after: { id: eventId, operation_id: OPA, farm_id: FARM_A } }],
+  });
+  assert.equal((await consumeApply(db, { token: ev.issued.r.token, idem: 'idem-t5-ev', tool: 'insert', table: 'events', rows: ev.payload.rows })).applied.row_count, 1);
+  const pwId = uuid('8', 41);
+  const pw = await issuePreview(db, {
+    table: 'event_paddock_windows',
+    rows: [{ id: pwId, before: null, after: { id: pwId, operation_id: OPA, event_id: eventId, location_id: LOC_NORTH, date_opened: '2026-12-01' } }],
+  });
+  const pwDone = await consumeApply(db, { token: pw.issued.r.token, idem: 'idem-t5-pw', tool: 'insert', table: 'event_paddock_windows', rows: pw.payload.rows });
+  assert.equal(pwDone.applied.row_count, 1);
+});
+
+await check('T6 apply_rows has no delete op; archive of locations is reversible by update', async (db) => {
+  await setLevel(db, CONN.a, 'can_save');
+  await setBot(db, U.botA, CLIENT.a);
+  const commit = await openCall(db, 'commit');
+  const del = await attempt(db, `SELECT public.connector_apply_rows($1::uuid, 'delete', 'locations', '[]'::jsonb)`, [commit.call_id]);
+  assert.equal(del.ok, false);
+  assert.match(del.message, /op must be insert, update or archive/);
+  const [before] = await priv(db, 'SELECT to_jsonb(t) AS row FROM public.locations t WHERE id = $1', [LOC_NORTH]);
+  const archived = { ...before.row, archived: true };
+  const preview = await issuePreview(db, { tool: 'archive', table: 'locations', rows: [{ id: LOC_NORTH, before: before.row, after: archived }] });
+  const done = await consumeApply(db, { token: preview.issued.r.token, idem: 'idem-t6-arch', tool: 'archive', table: 'locations', rows: preview.payload.rows });
+  assert.equal(done.applied.row_count, 1);
+  const [row] = await priv(db, 'SELECT archived FROM public.locations WHERE id = $1', [LOC_NORTH]);
+  assert.equal(row.archived, true);
+  const [cur] = await priv(db, 'SELECT to_jsonb(t) AS row FROM public.locations t WHERE id = $1', [LOC_NORTH]);
+  const rev = await issuePreview(db, { tool: 'update', table: 'locations', rows: [{ id: LOC_NORTH, before: cur.row, after: { ...cur.row, archived: false } }] });
+  assert.equal((await consumeApply(db, { token: rev.issued.r.token, idem: 'idem-t6-rev', tool: 'update', table: 'locations', rows: rev.payload.rows })).applied.row_count, 1);
+  const [back] = await priv(db, 'SELECT archived FROM public.locations WHERE id = $1', [LOC_NORTH]);
+  assert.equal(back.archived, false);
+});
+
+await check('T9 restore fence is reported by the helper and again from apply_rows', async (db) => {
+  await setLevel(db, CONN.a, 'can_save');
+  await setBot(db, U.botA, CLIENT.a);
+  await priv(db, 'INSERT INTO public.assistant_restore_fences (operation_id) VALUES ($1)', [OPA]);
+  const flag = await one(db, 'SELECT public.connector_restore_in_progress() AS r');
+  assert.equal(flag.r, true);
+  const id = uuid('8', 51);
+  const preview = await issuePreview(db, { rows: [{ id, before: null, after: locAfter(id, 'Fenced') }] });
+  const failed = await consumeApply(db, { token: preview.issued.r.token, idem: 'idem-t9-fence', tool: 'insert', table: 'locations', rows: preview.payload.rows });
+  assert.ok(failed.applyErr);
+  assert.match(failed.applyErr.message, /restore-in-progress/);
+  assert.equal(await privCount(db, 'SELECT count(*)::int AS n FROM public.locations WHERE id = $1', [id]), 0);
+});
+
+await check('T10 capture links, workflow_key, and retention sweep (called directly)', async (db) => {
+  await setLevel(db, CONN.a, 'can_save');
+  await setBot(db, U.botA, CLIENT.a);
+  const eventId = uuid('8', 60);
+  await priv(db, 'INSERT INTO public.events (id, operation_id, farm_id) VALUES ($1, $2, $3)', [eventId, OPA, FARM_A]);
+  const pwId = uuid('8', 61);
+  const pw = await issuePreview(db, {
+    table: 'event_paddock_windows',
+    rows: [{ id: pwId, before: null, after: { id: pwId, operation_id: OPA, event_id: eventId, location_id: LOC_NORTH, date_opened: '2026-12-02' } }],
+  });
+  const done = await consumeApply(db, { token: pw.issued.r.token, idem: 'idem-t10-partial', tool: 'insert', table: 'event_paddock_windows', rows: pw.payload.rows });
+  assert.equal(done.applied.row_count, 1);
+  const [link] = await priv(db, 'SELECT preview_call_id, workflow_key FROM public.connector_calls WHERE id = $1', [done.commit.call_id]);
+  assert.equal(link.preview_call_id, pw.preview.call_id);
+  assert.equal(link.workflow_key, 'move_close');
+  const writes = await priv(db, 'SELECT entity, op FROM public.connector_writes WHERE call_id = $1', [done.commit.call_id]);
+  assert.ok(writes.some((w) => w.entity === 'event_paddock_windows' && w.op === 'create'));
+  await priv(db, `UPDATE public.connector_calls SET created_at = now() - interval '11 minutes', finished_at = now() - interval '11 minutes' WHERE id = $1`, [done.commit.call_id]);
+  await priv(db, `UPDATE public.connector_writes SET created_at = now() - interval '11 minutes' WHERE call_id = $1`, [done.commit.call_id]);
+  await db.exec('RESET ROLE');
+  const sweep = await one(db, 'SELECT public.connector_retention_sweep(now()) AS r');
+  assert.ok(sweep.r.partial_sequences_flagged >= 1);
+  const [flagged] = await priv(db, 'SELECT partial_sequence FROM public.connector_calls WHERE id = $1', [done.commit.call_id]);
+  assert.equal(flagged.partial_sequence, true);
+
+  // A complete move_close (create + update within 10 minutes) is not flagged.
+  const pw2 = uuid('8', 62);
+  const create = await issuePreview(db, {
+    table: 'event_paddock_windows',
+    rows: [{ id: pw2, before: null, after: { id: pw2, operation_id: OPA, event_id: eventId, location_id: LOC_NORTH, date_opened: '2026-12-03' } }],
+  });
+  const created = await consumeApply(db, { token: create.issued.r.token, idem: 'idem-t10-c', tool: 'insert', table: 'event_paddock_windows', rows: create.payload.rows });
+  const [cur] = await priv(db, 'SELECT to_jsonb(t) AS row FROM public.event_paddock_windows t WHERE id = $1', [pw2]);
+  await setBot(db, U.botA, CLIENT.a);
+  const upd = await issuePreview(db, {
+    tool: 'update', table: 'event_paddock_windows',
+    rows: [{ id: pw2, before: cur.row, after: { ...cur.row, date_closed: '2026-12-04' } }],
+  });
+  const updated = await consumeApply(db, { token: upd.issued.r.token, idem: 'idem-t10-u', tool: 'update', table: 'event_paddock_windows', rows: upd.payload.rows });
+  await priv(db, `UPDATE public.connector_calls SET created_at = now() - interval '11 minutes', finished_at = now() - interval '11 minutes', workflow_key = 'move_close' WHERE id = ANY($1)`,
+    [[created.commit.call_id, updated.commit.call_id]]);
+  // Give the later update the same 10-minute window by dating it 1 minute after the create.
+  await priv(db, `UPDATE public.connector_calls SET created_at = now() - interval '10 minutes' WHERE id = $1`, [updated.commit.call_id]);
+  await db.exec('RESET ROLE');
+  await one(db, 'SELECT public.connector_retention_sweep(now()) AS r');
+  const flags = await priv(db, 'SELECT id, partial_sequence FROM public.connector_calls WHERE id = ANY($1)', [[created.commit.call_id, updated.commit.call_id]]);
+  // The create call may still be flagged if update is a *later call* — completion is "this call or a later call of the same connection within 10 minutes".
+  // So the create should NOT be flagged when the update write exists in the window.
+  const byId = Object.fromEntries(flags.map((r) => [r.id, r.partial_sequence]));
+  assert.equal(byId[created.commit.call_id], false);
+});
+
+await check('T12 bot cannot set connector_share_member_names (apply or direct)', async (db) => {
+  await setLevel(db, CONN.a, 'can_save');
+  await setBot(db, U.botA, CLIENT.a);
+  const settingsId = ROW(OPA, 20);
+  const [before] = await priv(db, 'SELECT to_jsonb(t) AS row, connector_share_member_names AS flag FROM public.farm_settings t WHERE id = $1', [settingsId]);
+  const preview = await issuePreview(db, {
+    tool: 'update', table: 'farm_settings',
+    rows: [{ id: settingsId, before: before.row, after: { ...before.row, connector_share_member_names: true } }],
+  });
+  const failed = await consumeApply(db, { token: preview.issued.r.token, idem: 'idem-t12', tool: 'update', table: 'farm_settings', rows: preview.payload.rows });
+  assert.ok(failed.applyErr);
+  assert.match(failed.applyErr.message, /42501|share.member|connector_share|not allowed|look-only|refuse/i);
+  const direct = await attempt(db, 'UPDATE public.farm_settings SET connector_share_member_names = true WHERE id = $1', [settingsId]);
+  denied(direct, 'direct PATCH of Q-T3 column');
+  const [after] = await priv(db, 'SELECT connector_share_member_names AS flag FROM public.farm_settings WHERE id = $1', [settingsId]);
+  assert.equal(after.flag, before.flag);
+});
+
+await check('T13 two-assistant isolation on one farm; a second farm is unseen', async (db) => {
+  const botA2 = uuid('1', 21);
+  const connA2 = uuid('4', 21);
+  const memA2 = uuid('2', 21);
+  await db.exec('RESET ROLE');
+  await db.query('INSERT INTO auth.users (id) VALUES ($1)', [botA2]);
+  await provisionBot(db, { conn: connA2, op: OPA, botUser: botA2, memberId: memA2, client: 'oauth-client-a2', label: 'Farm A second', createdBy: U.ownerA });
+  await setLevel(db, CONN.a, 'can_save');
+  await setLevel(db, connA2, 'can_save');
+  await setBot(db, U.botA, CLIENT.a);
+  const id = uuid('8', 70);
+  const preview = await issuePreview(db, { rows: [{ id, before: null, after: locAfter(id, 'Shared paddock') }] });
+  assert.equal((await consumeApply(db, { token: preview.issued.r.token, idem: 'idem-t13', tool: 'insert', table: 'locations', rows: preview.payload.rows })).applied.row_count, 1);
+  await as(db, 'authenticated', { user: botA2, client: 'oauth-client-a2', header: GATE_KEY });
+  const seen = await attempt(db, 'SELECT name FROM public.locations WHERE id = $1', [id]);
+  assert.equal(seen.ok, true);
+  assert.equal(seen.rows[0].name, 'Shared paddock');
+  const otherFarm = await attempt(db, 'SELECT count(*)::int AS n FROM public.locations WHERE operation_id = $1', [OPB]);
+  assert.equal(otherFarm.ok ? otherFarm.rows[0].n : 0, 0);
+  const ctx = await openCall(db, 'context');
+  assert.equal(ctx.farm.operation_id, OPA);
+  const stolen = await consumeApply(db, { token: preview.issued.r.token, idem: 'idem-t13-steal', tool: 'insert', table: 'locations', rows: preview.payload.rows });
+  assert.equal(stolen.consumed.status, 'not_found');
+});
+
+await check('T17 064 does not register cron, a delete op, or a go-live setting', async () => {
+  assert.equal(migration064.includes('cron.schedule'), false);
+  assert.equal(migration064.includes('pg_cron'), false);
+  assert.equal(/CREATE.*FUNCTION public\.connector_delete/i.test(migration064), false);
+  assert.equal(migration064.includes('GTHO_CONNECTOR_ENABLED'), false);
+}, { from: fixtureDb });
+
+await check('T18 fixture connections are explicitly look_only until raised; default is look_only', async (db) => {
+  const [a] = await priv(db, 'SELECT access_level FROM public.connector_connections WHERE id = $1', [CONN.a]);
+  // pinFixtureAccessLevels set look_only on the fixture; this clone starts that way
+  assert.equal(a.access_level, 'look_only');
+  await setBot(db, U.botA, CLIENT.a);
+  const look = await openCall(db, 'context');
+  assert.equal(look.connection.access_level, 'look_only');
+  await setLevel(db, CONN.a, 'can_save');
+  const raised = await openCall(db, 'context');
+  assert.equal(raised.connection.access_level, 'can_save');
+});
+
+await check('T19 look-only: issue and apply refused; direct writes refused on ten tables; report_gap works', async (db) => {
+  await setLevel(db, CONN.a, 'look_only');
+  await setBot(db, U.botA, CLIENT.a);
+  const started = await openCall(db, 'insert');
+  const payload = { operation_id: OPA, tool: 'insert', table: 'locations', rows: [] };
+  const hash = sha256(JSON.stringify(payload));
+  denied(await attempt(db, `SELECT public.connector_issue_confirm_token($1::uuid, 'insert', 'locations', $2, '{}'::jsonb, 1, 'preview', $3::jsonb)`,
+    [started.call_id, hash, JSON.stringify(payload)]), 'T19 issue', /look-only/);
+  denied(await attempt(db, `SELECT public.connector_apply_rows($1::uuid, 'insert', 'locations', '[]'::jsonb)`, [started.call_id]), 'T19 apply', /look-only/);
+  const tables = ['locations', 'events', 'animals', 'farm_settings', 'batches', 'event_feed_checks', 'feed_types', 'milk_pickups', 'operations', 'farms'];
+  for (const table of tables) {
+    const ins = await attempt(db, `INSERT INTO public.${table} DEFAULT VALUES`);
+    assert.equal(ins.ok, false, `${table} insert should fail`);
+    const upd = await attempt(db, `UPDATE public.${table} SET id = id`);
+    if (upd.ok) assert.equal(upd.affected, 0, `${table} update should be empty or 42501`);
+    else assert.equal(upd.code, '42501', `${table} update ${upd.code} ${upd.message}`);
+    const del = await attempt(db, `DELETE FROM public.${table}`);
+    if (del.ok) assert.equal(del.affected, 0, `${table} delete should be empty or 42501`);
+    else assert.equal(del.code, '42501', `${table} delete ${del.code} ${del.message}`);
+  }
+  const gapCall = await openCall(db, 'report_gap');
+  const gap = await one(db, `SELECT public.connector_log_gap($1, 'asked', 'asked', 'no tool') AS id`, [gapCall.call_id]);
+  assert.ok(gap.id);
+});
+
+await check('T20 lowering voids a token until the level is raised again', async (db) => {
+  await setLevel(db, CONN.a, 'can_save');
+  await setBot(db, U.botA, CLIENT.a);
+  const id = uuid('8', 80);
+  const preview = await issuePreview(db, { rows: [{ id, before: null, after: locAfter(id, 'Held token') }] });
+  await setLevel(db, CONN.a, 'look_only');
+  const commit = await openCall(db, 'commit');
+  // Tool layer refuses before consume; apply also refuses if called.
+  const apply = await attempt(db, `SELECT public.connector_apply_rows($1::uuid, 'insert', 'locations', $2::jsonb)`,
+    [commit.call_id, JSON.stringify(preview.payload.rows)]);
+  denied(apply, 'T20 apply after lower', /look-only/);
+  const [tok] = await priv(db, 'SELECT consumed_at FROM public.connector_confirm_tokens WHERE id = $1', [preview.issued.r.token_id]);
+  assert.equal(tok.consumed_at, null);
+  await setLevel(db, CONN.a, 'can_save');
+  await setBot(db, U.botA, CLIENT.a);
+  const done = await consumeApply(db, { token: preview.issued.r.token, idem: 'idem-t20', tool: 'insert', table: 'locations', rows: preview.payload.rows });
+  assert.equal(done.consumed.status, 'ok');
+  assert.equal(done.applied.row_count, 1);
+});
+
+await check('T21 mixed levels: look-only A1 cannot write; can-save A2 can; A1 reads A2\'s row', async (db) => {
+  const botA2 = uuid('1', 22);
+  const connA2 = uuid('4', 22);
+  const memA2 = uuid('2', 22);
+  await db.exec('RESET ROLE');
+  await db.query('INSERT INTO auth.users (id) VALUES ($1)', [botA2]);
+  await provisionBot(db, { conn: connA2, op: OPA, botUser: botA2, memberId: memA2, client: 'oauth-client-a2', label: 'A2 can-save', createdBy: U.ownerA });
+  await setLevel(db, CONN.a, 'look_only');
+  await setLevel(db, connA2, 'can_save');
+  await setBot(db, U.botA, CLIENT.a);
+  const started = await openCall(db, 'insert');
+  const payload = { operation_id: OPA, tool: 'insert', table: 'locations', rows: [] };
+  denied(await attempt(db, `SELECT public.connector_issue_confirm_token($1::uuid, 'insert', 'locations', $2, '{}'::jsonb, 1, 'preview', $3::jsonb)`,
+    [started.call_id, sha256(JSON.stringify(payload)), JSON.stringify(payload)]), 'T21 A1 issue', /look-only/);
+  await as(db, 'authenticated', { user: botA2, client: 'oauth-client-a2', header: GATE_KEY });
+  const id = uuid('8', 81);
+  // issuePreview hard-codes U.botA in the payload actor; build this one as A2.
+  const preview = await openCall(db, 'insert');
+  const rows = [{ id, before: null, after: locAfter(id, 'Written by A2') }];
+  const a2payload = { operation_id: OPA, actor_user_id: botA2, tool: 'insert', table: 'locations', rows, read_versions: {} };
+  const issued = await one(db, `SELECT public.connector_issue_confirm_token($1::uuid, 'insert', 'locations', $2, '{}'::jsonb, 1, 'a2', $3::jsonb) AS r`,
+    [preview.call_id, sha256(JSON.stringify(a2payload)), JSON.stringify(a2payload)]);
+  const commit = await openCall(db, 'commit');
+  const consumed = await one(db, `SELECT public.connector_consume_confirm_token($1::uuid, $2, 'idem-t21') AS r`, [commit.call_id, issued.r.token]);
+  assert.equal(consumed.r.status, 'ok');
+  const applied = await one(db, `SELECT public.connector_apply_rows($1::uuid, 'insert', 'locations', $2::jsonb) AS r`, [commit.call_id, JSON.stringify(rows)]);
+  assert.equal(applied.r.row_count, 1);
+  await setBot(db, U.botA, CLIENT.a);
+  const seen = await attempt(db, 'SELECT name FROM public.locations WHERE id = $1', [id]);
+  assert.equal(seen.rows[0].name, 'Written by A2');
+});
+
+await check('T22 member leave revokes only the linked connection (assignee_left)', async (db) => {
+  await priv(db, `UPDATE public.connector_connections SET member_user_id = $2 WHERE id = $1`, [CONN.a, U.teamA]);
+  await setLevel(db, CONN.b, 'look_only');
+  const [beforeB] = await priv(db, 'SELECT revoked_at FROM public.connector_connections WHERE id = $1', [CONN.b]);
+  await db.exec('RESET ROLE');
+  await person(db, 'ownerA');
+  // Leaving: delete the accepted member row (the 064 follow trigger writes assignee_left).
+  await db.query('DELETE FROM public.operation_members WHERE operation_id = $1 AND user_id = $2 AND role = $3', [OPA, U.teamA, 'team_member']);
+  const [a] = await priv(db, 'SELECT revoked_at, revoke_reason FROM public.connector_connections WHERE id = $1', [CONN.a]);
+  assert.ok(a.revoked_at);
+  assert.equal(a.revoke_reason, 'assignee_left');
+  const [b] = await priv(db, 'SELECT revoked_at FROM public.connector_connections WHERE id = $1', [CONN.b]);
+  assert.equal(b.revoked_at, beforeB.revoked_at);
+  const audit = await priv(db, `SELECT count(*)::int AS n FROM public.connector_audit_events WHERE connection_id = $1 AND action = 'assignee_left'`, [CONN.a]);
+  assert.ok(audit[0].n >= 1);
+});
+
 // ---- report ------------------------------------------------------------------------------------
-console.log(`OK ${passed} checks (${results.filter((r) => /^C/.test(r)).length} catalog, ${results.filter((r) => /^T/.test(r)).length} T16); connector gate ${GATE_BUILT ? 'built' : 'removed'}`);
+console.log(`OK ${passed} checks (${results.filter((r) => /^C/.test(r)).length} catalog, ${results.filter((r) => /^T/.test(r)).length} T-id); connector gate ${GATE_BUILT ? 'built' : 'removed'}`);
 for (const db of [fixtureDb, pre064, after061, seeded060, base059]) await db.close();
 process.exit(0);

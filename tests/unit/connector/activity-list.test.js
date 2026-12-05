@@ -206,7 +206,8 @@ describe('T15 owner and admin view', () => {
     filter.dispatchEvent(new Event('change'));
     await flush();
     expect(section.querySelector('[data-testid="activity-empty"]').textContent).toBe('No activity for this assistant.');
-    expect(db.log.filter((l) => l.table === 'connector_calls').at(-1).filters).toContainEqual(['connection_id', C2]);
+    expect(section.querySelector('[data-testid="activity-weekly-filter-note"]')).toBeNull();
+    expect(db.log.filter((l) => l.table === 'connector_calls').some((l) => l.filters.some(([c, v]) => c === 'connection_id' && v === C2))).toBe(true);
     filter.value = C1;
     filter.dispatchEvent(new Event('change'));
     await flush();
@@ -258,7 +259,45 @@ describe('T15 weekly summaries', () => {
   it('buildWeeklyItems lists every week when there are no raw rows, and none under an assistant filter', async () => {
     expect(buildWeeklyItems(weekly(), { perClient: false, oldestRawAt: null })).toHaveLength(3);
     const feed = createActivityFeed({ db: fakeDb({ connector_calls: [], connector_gaps: [], connector_writes: [], connector_weekly_summaries: weekly() }), operationId: OP, connectionId: C1 });
-    expect((await feed.pull(50)).items).toEqual([]);
+    const pulled = await feed.pull(50);
+    expect(pulled.items).toEqual([]);
+    expect(pulled.weeklyOmitted).toBe(true);
+  });
+
+  it('shows a muted note when the assistant filter hides weekly rows that would have appeared, and not otherwise', async () => {
+    const tables = { ...baseTables(), connector_weekly_summaries: weekly() };
+    const owner = await mount('owner', tables);
+    const note = () => owner.section.querySelector('[data-testid="activity-weekly-filter-note"]');
+    expect(note()).toBeNull();
+    expect(owner.section.querySelectorAll('[data-testid="activity-week"]').length).toBeGreaterThan(0);
+
+    const filter = owner.section.querySelector('[data-testid="activity-filter"]');
+    filter.value = C1;
+    filter.dispatchEvent(new Event('change'));
+    await flush();
+    expect(note()).not.toBeNull();
+    expect(note().textContent).toBe("Weekly summaries can't be filtered by assistant.");
+    expect(owner.section.querySelectorAll('[data-testid="activity-week"]')).toHaveLength(0);
+    expect(rows(owner.section).length).toBeGreaterThan(0);
+
+    filter.value = '';
+    filter.dispatchEvent(new Event('change'));
+    await flush();
+    expect(note()).toBeNull();
+
+    document.body.innerHTML = '';
+    const member = await mount('team_member', tables);
+    expect(member.section.querySelector('[data-testid="activity-weekly-filter-note"]')).toBeNull();
+    expect(member.section.querySelectorAll('[data-testid="activity-week"]').length).toBeGreaterThan(0);
+
+    document.body.innerHTML = '';
+    const inWindowOnly = { ...baseTables(), connector_weekly_summaries: [W('2026-12-01', 'list', 'grok_bot', { ok: 99 })] };
+    const filteredInWindow = await mount('owner', inWindowOnly);
+    const f = filteredInWindow.section.querySelector('[data-testid="activity-filter"]');
+    f.value = C1;
+    f.dispatchEvent(new Event('change'));
+    await flush();
+    expect(filteredInWindow.section.querySelector('[data-testid="activity-weekly-filter-note"]')).toBeNull();
   });
 });
 

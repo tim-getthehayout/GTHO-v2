@@ -145,13 +145,16 @@ export function renderAssistantActivitySection(operationId, getRole, deps = {}) 
       busy = true;
       moreBtn.disabled = true;
       try {
-        const { items, done } = await feed.pull(PAGE_SIZE);
+        const { items, done, weeklyOmitted } = await feed.pull(PAGE_SIZE);
         if (!shown) clear(listEl);
         shown += items.length;
         if (!shown) {
           listEl.appendChild(el('div', { className: 'form-hint', 'data-testid': 'activity-empty' }, [t(filtered() ? 'assistantActivity.emptyFiltered' : 'assistantActivity.empty')]));
         }
         for (const item of items) listEl.appendChild(renderItem(item, { connections, canSee, showLevel }));
+        if (done && weeklyOmitted && !listEl.querySelector('[data-testid="activity-weekly-filter-note"]')) {
+          listEl.appendChild(el('div', { className: 'form-hint', 'data-testid': 'activity-weekly-filter-note' }, [t('assistantActivity.weeklyFilterNote')]));
+        }
         moreBtn.style.display = done ? 'none' : '';
       } catch {
         if (!shown) clear(listEl);

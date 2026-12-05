@@ -130,6 +130,7 @@ export function createActivityFeed({ db, operationId, connectionId = null, perCl
   const gaps = makeSource(db, 'connector_gaps', GAP_COLUMNS, scope);
   let oldestRawAt = null;
   let weekly = null; // null until the raw phase ends
+  let weeklyOmitted = false;
   const ahead = [];
 
   async function nextRaw() {
@@ -145,8 +146,22 @@ export function createActivityFeed({ db, operationId, connectionId = null, perCl
     }
   }
 
+  // Farm-wide oldest raw row. Used when a filter is on, so "would these weekly rows have
+  // shown without the filter?" is not skewed by this assistant's shorter raw window.
+  async function farmOldestRawAt() {
+    const oldest = async (table) => {
+      const { data, error } = await db.from(table).select('created_at')
+        .eq('operation_id', operationId).order('created_at', { ascending: true }).limit(1);
+      if (error) throw new Error(error.message || 'activity-read-failed');
+      return data?.[0]?.created_at ?? null;
+    };
+    const [c, g] = await Promise.all([oldest('connector_calls'), oldest('connector_gaps')]);
+    if (!c) return g;
+    if (!g) return c;
+    return c < g ? c : g;
+  }
+
   async function loadWeekly() {
-    if (connectionId) return []; // weekly rows carry no assistant id, so they cannot follow the filter
     const out = [];
     for (let page = 0; page < WEEKLY_MAX_PAGES; page += 1) {
       const { data, error } = await db.from('connector_weekly_summaries').select(WEEKLY_COLUMNS)
@@ -156,7 +171,12 @@ export function createActivityFeed({ db, operationId, connectionId = null, perCl
       out.push(...(data ?? []));
       if ((data ?? []).length < WEEKLY_PAGE) break;
     }
-    return buildWeeklyItems(out, { perClient, oldestRawAt });
+    const cutoff = connectionId ? await farmOldestRawAt() : oldestRawAt;
+    const items = buildWeeklyItems(out, { perClient, oldestRawAt: cutoff });
+    // Weekly rows have no connection_id, so they are omitted under a filter; the UI
+    // shows one muted note when any of those rows would have appeared without it.
+    weeklyOmitted = Boolean(connectionId) && items.length > 0;
+    return connectionId ? [] : items;
   }
 
   async function nextItem() {
@@ -190,7 +210,7 @@ export function createActivityFeed({ db, operationId, connectionId = null, perCl
       const extra = await nextItem(); // look ahead so Show more appears only when rows remain
       if (extra) ahead.push(extra);
       await attachWrites(items);
-      return { items, done: !extra };
+      return { items, done: !extra, weeklyOmitted };
     },
   };
 }

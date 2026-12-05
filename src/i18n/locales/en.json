@@ -2101,6 +2101,27 @@
     "archived": "Archived",
     "restoreInvalid": "Unit references or names are invalid; nothing was changed."
   },
+  "assistantActivity": {
+    "title": "Assistant activity",
+    "intro": "What your connected assistants looked at, previewed, saved, or could not do. Read only.",
+    "empty": "No assistant activity yet.",
+    "emptyFiltered": "No activity for this assistant.",
+    "loadFailed": "Could not load assistant activity.",
+    "showMore": "Show more",
+    "filterLabel": "Assistant",
+    "filterAll": "All assistants",
+    "assistant": "Assistant",
+    "looked": "Assistant looked",
+    "previewed": "Assistant previewed a change",
+    "saved": "Assistant saved a change",
+    "couldnt": "Assistant couldn't do this",
+    "errorCode": "Error: {code}",
+    "beforeAfter": "Before and after ({count})",
+    "setTo": "{field}: {after}",
+    "changedFrom": "{field}: {before} → {after}",
+    "moreRows": "and {count} more rows",
+    "weekly": "Week of {date}: {looked} looked, {previewed} previewed, {saved} saved, {couldnt} couldn't do"
+  },
   "connector": {
     "title": "Connected assistants",
     "intro": "AI assistants you connected to this farm. Each has its own login that can only see this farm. Disconnect ends its access at once.",

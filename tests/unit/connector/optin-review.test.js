@@ -13,7 +13,7 @@ import { renderCaptureOptInSwitch } from '../../../src/features/connector/optin-
 import { readOptIn, writeOptIn, canChangeOptIn, OptInError } from '../../../src/features/connector/client/optin.js';
 import {
   resolveReviewWindow, parseReviewParams, classifyRow, classifyRows, fetchReviewCalls, isReviewFarmId,
-  DEFAULT_REVIEW_LIMIT, MAX_REVIEW_LIMIT,
+  localMidnightIso, DEFAULT_REVIEW_LIMIT, MAX_REVIEW_LIMIT,
 } from '../../../src/features/connector/client/review.js';
 import { renderAssistantReviewPage } from '../../../src/features/connector/review-page.js';
 
@@ -161,26 +161,38 @@ describe('T14 the opt-in switch', () => {
 });
 
 describe('T14 the reviewer window and parameters', () => {
-  it('defaults: from = today minus 30 days, to = today (whole day), limit 200', () => {
-    const w = resolveReviewWindow({}, '2026-12-05');
-    expect(w).toMatchObject({ from: '2026-11-05', to: '2026-12-05', limit: DEFAULT_REVIEW_LIMIT });
-    expect(w.pTo).toBe('2026-12-06T00:00:00.000Z'); // p_to is exclusive, so today's calls are included
+  const TZ = 'America/New_York';
+  it('defaults: from = today minus 30 days, to = today (whole day, local midnights), limit 200', () => {
+    const w = resolveReviewWindow({}, '2026-12-05', { timeZone: TZ });
+    expect(w).toMatchObject({ from: '2026-11-05', to: '2026-12-05', limit: DEFAULT_REVIEW_LIMIT, timeZone: TZ });
+    expect(w.pFrom).toBe(localMidnightIso('2026-11-05', TZ));
+    expect(w.pTo).toBe(localMidnightIso('2026-12-05', TZ, 1));
+    expect(w.pFrom).toBe('2026-11-05T05:00:00.000Z'); // EST, UTC-5
+    expect(w.pTo).toBe('2026-12-06T05:00:00.000Z');   // next local midnight after EST->EST? Dec 6 is still EST
+    // Design verified: a 9:30 PM ET call on `to` must stay inside the window (UTC midnight would drop it).
+    const lateEveningEt = Date.parse('2026-12-05T21:30:00-05:00');
+    expect(lateEveningEt).toBeGreaterThanOrEqual(Date.parse(w.pFrom));
+    expect(lateEveningEt).toBeLessThan(Date.parse(w.pTo));
     expect(DEFAULT_REVIEW_LIMIT).toBe(200);
   });
   it('URL overrides win, the limit is capped at 500, and junk falls back to the defaults', () => {
-    expect(resolveReviewWindow({ from: '2026-12-01', to: '2026-12-03', limit: '50' }, '2026-12-05')).toMatchObject({ from: '2026-12-01', to: '2026-12-03', limit: 50 });
-    expect(resolveReviewWindow({ limit: '9999' }, '2026-12-05').limit).toBe(MAX_REVIEW_LIMIT);
-    expect(resolveReviewWindow({ limit: 'abc', from: 'nope', to: '2026-02-31' }, '2026-12-05')).toMatchObject({ from: '2026-11-05', to: '2026-12-05', limit: 200 });
-    expect(resolveReviewWindow({ from: '2026-12-09' }, '2026-12-05').from).toBe('2026-12-05');
+    const w = resolveReviewWindow({ from: '2026-12-01', to: '2026-12-03', limit: '50' }, '2026-12-05', { timeZone: TZ });
+    expect(w).toMatchObject({ from: '2026-12-01', to: '2026-12-03', limit: 50 });
+    expect(w.pFrom).toBe(localMidnightIso('2026-12-01', TZ));
+    expect(w.pTo).toBe(localMidnightIso('2026-12-03', TZ, 1));
+    expect(resolveReviewWindow({ limit: '9999' }, '2026-12-05', { timeZone: TZ }).limit).toBe(MAX_REVIEW_LIMIT);
+    expect(resolveReviewWindow({ limit: 'abc', from: 'nope', to: '2026-02-31' }, '2026-12-05', { timeZone: TZ })).toMatchObject({ from: '2026-11-05', to: '2026-12-05', limit: 200 });
+    expect(resolveReviewWindow({ from: '2026-12-09' }, '2026-12-05', { timeZone: TZ }).from).toBe('2026-12-05');
     expect(parseReviewParams(`#/assistant-activity/review?farm=${OP}&limit=7`)).toMatchObject({ farm: OP, limit: '7' });
     expect(isReviewFarmId(OP)).toBe(true);
     expect(isReviewFarmId('x')).toBe(false);
   });
-  it('the RPC gets the signature of 060: p_operation_id, p_from, p_to, p_limit', async () => {
+  it('the RPC gets the signature of 060: p_operation_id, p_from, p_to, p_limit (local midnights)', async () => {
     const db = createDb({ user: ADMIN, memberOf: [OP] });
-    await fetchReviewCalls(OP, resolveReviewWindow({}, '2026-12-05'), { client: db });
+    const w = resolveReviewWindow({}, '2026-12-05', { timeZone: TZ });
+    await fetchReviewCalls(OP, w, { client: db });
     expect(db.state.rpcCalls[0]).toEqual({ name: 'connector_review_calls', args: {
-      p_operation_id: OP, p_from: '2026-11-05T00:00:00.000Z', p_to: '2026-12-06T00:00:00.000Z', p_limit: 200 } });
+      p_operation_id: OP, p_from: '2026-11-05T05:00:00.000Z', p_to: '2026-12-06T05:00:00.000Z', p_limit: 200 } });
     const sql = readFileSync(join(ROOT, 'supabase/migrations', readdirSync(join(ROOT, 'supabase/migrations')).find((f) => f.startsWith('060'))), 'utf8');
     expect(sql).toContain('p_operation_id uuid, p_from timestamptz, p_to timestamptz, p_limit integer DEFAULT 500');
   });
@@ -190,7 +202,7 @@ describe('T14 the reviewer route', () => {
   const page = async (db, hash, extra = {}) => {
     const container = document.createElement('div');
     document.body.appendChild(container);
-    await renderAssistantReviewPage(container, { client: db, hash, today: '2026-12-05', ...extra });
+    await renderAssistantReviewPage(container, { client: db, hash, today: '2026-12-05', timeZone: 'America/New_York', ...extra });
     return container;
   };
   const review = (farm) => `#/assistant-activity/review?farm=${farm}&from=2026-12-01`;
@@ -230,12 +242,15 @@ describe('T14 the reviewer route', () => {
     for (const v of values.filter((x) => x.length > 2)) expect(out).not.toContain(v);
     expect(c.querySelectorAll('[data-testid="review-call"]')).toHaveLength(2);
     expect(c.textContent).toContain('not_found');
+    expect(c.textContent).toContain('<text>'); // 060 connector_shape of error_message
+    expect(c.textContent).not.toContain('No such pasture Home Place');
   });
 
   it("a member's own farm is shown in full with its own label", async () => {
     store.add('operations', { id: OP, name: 'Mine' }, () => ({ valid: true, errors: [] }), (r) => r, 'operations');
     const c = await page(createDb({ user: ADMIN, memberOf: [OP] }), review(OP));
     expect(c.querySelector('[data-testid="review-banner"]').textContent).toBe('Full (you are a member of this farm).');
+    expect(c.textContent).toContain('No such pasture Home Place');
   });
 
   it('empty window: no banner and an empty note; the window line shows the defaults', async () => {

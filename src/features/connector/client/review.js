@@ -26,6 +26,43 @@ function shiftDays(dateStr, days) {
   return d.toISOString().slice(0, 10);
 }
 
+/**
+ * Instant of local midnight for a YYYY-MM-DD calendar day in `timeZone`.
+ * The reviewer's device timezone is the default (Intl), because this route
+ * cannot read another farm's operations.timezone.
+ */
+export function localMidnightIso(dateStr, timeZone, offsetDays = 0) {
+  const ymd = offsetDays ? shiftDays(dateStr, offsetDays) : dateStr;
+  const [y, m, d] = ymd.split('-').map(Number);
+  // Walk a UTC guess until the zoned calendar day and clock are midnight of ymd.
+  // Noon UTC of that date is always on the intended civil day in real timezones.
+  let ms = Date.UTC(y, m - 1, d, 12, 0, 0);
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
+  const partsOf = (t) => {
+    const o = {};
+    for (const p of fmt.formatToParts(new Date(t))) if (p.type !== 'literal') o[p.type] = p.value;
+    return o;
+  };
+  for (let i = 0; i < 8; i++) {
+    const p = partsOf(ms);
+    const got = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+    const want = Date.UTC(y, m - 1, d, 0, 0, 0);
+    const next = ms + (want - got);
+    if (next === ms) break;
+    ms = next;
+  }
+  return new Date(ms).toISOString();
+}
+
+function reviewerTimeZone(override) {
+  if (override) return override;
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; }
+  catch { return 'UTC'; }
+}
+
 /** Parse the hash query of #/assistant-activity/review?farm=<id>&from=&to=&limit= */
 export function parseReviewParams(hash) {
   const q = String(hash ?? '').split('?')[1] ?? '';
@@ -36,20 +73,24 @@ export function parseReviewParams(hash) {
 /**
  * Defaults: from = today minus 30 days, to = today, limit 200. Overrides must be valid or they fall
  * back to the default. `to` is a calendar day and includes that whole day (the RPC's p_to is
- * exclusive, so the bound sent is the start of the next day). Day bounds are UTC midnights.
+ * exclusive, so the bound sent is local midnight at the start of the day after `to`).
+ * Bounds are local-midnight instants in the reviewer's timezone (not UTC midnights), so a late
+ * evening call on `to` stays inside the window.
  * @param {{from?: string|null, to?: string|null, limit?: string|number|null}} params
- * @param {string} today YYYY-MM-DD (the caller's farm-local date)
+ * @param {string} today YYYY-MM-DD (the reviewer's local date)
+ * @param {{timeZone?: string}} [opts]
  */
-export function resolveReviewWindow(params, today) {
+export function resolveReviewWindow(params, today, opts = {}) {
   const to = params?.to && validDate(params.to) ? params.to : today;
   let from = params?.from && validDate(params.from) ? params.from : shiftDays(today, -DEFAULT_REVIEW_DAYS);
   if (from > to) from = to;
   const asked = Number.parseInt(params?.limit ?? '', 10);
   const limit = Number.isFinite(asked) && asked > 0 ? Math.min(asked, MAX_REVIEW_LIMIT) : DEFAULT_REVIEW_LIMIT;
+  const timeZone = reviewerTimeZone(opts.timeZone);
   return {
-    from, to, limit,
-    pFrom: `${from}T00:00:00.000Z`,
-    pTo: `${shiftDays(to, 1)}T00:00:00.000Z`,
+    from, to, limit, timeZone,
+    pFrom: localMidnightIso(from, timeZone),
+    pTo: localMidnightIso(to, timeZone, 1),
   };
 }
 

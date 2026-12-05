@@ -18,6 +18,11 @@ function callRow(row) {
     client: row.client ?? '—', status: row.status ?? '—', ms: row.latency_ms ?? '—', rows: row.row_count ?? '—',
   })];
   if (row.error_code) detail.push(` · ${row.error_code}`);
+  // 060 redacts error_message through connector_shape ('<text>' when redacted; the real text when full).
+  if (row.error_message != null && row.error_message !== '') {
+    const msg = typeof row.error_message === 'string' ? row.error_message : JSON.stringify(row.error_message);
+    detail.push(` · ${msg}`);
+  }
   return el('div', { className: 'connector-row', 'data-testid': 'review-call', dataset: { shape: kind }, style: { padding: '8px 0', borderBottom: '0.5px solid var(--border)' } }, [
     el('div', { style: { fontWeight: '600' } }, [`${row.tool ?? '—'} · ${when(row.created_at)}`]),
     el('div', { className: 'form-hint' }, [row.intent ?? '']),
@@ -40,7 +45,7 @@ export async function renderAssistantReviewPage(container, deps = {}) {
   const unavailable = () => body.appendChild(el('p', { 'data-testid': 'review-unavailable' }, [t('connector.review.notAvailable')]));
   if (!isReviewFarmId(farm)) { unavailable(); return; }
 
-  const window_ = resolveReviewWindow(params, deps.today ?? getLocalTodayStr());
+  const window_ = resolveReviewWindow(params, deps.today ?? getLocalTodayStr(), { timeZone: deps.timeZone });
   let result;
   try {
     result = await fetchReviewCalls(farm, window_, deps);

@@ -209,15 +209,22 @@ async function renderMemberList(panel, operationId) {
       }
     }
 
+    const infoChildren = [
+      el('div', { className: 'member-row-name' }, [nameText]),
+      el('div', { className: 'member-row-detail' }, [detailText]),
+      el('div', { className: 'member-row-badges' }, badges),
+    ];
+    // #630: show the full invite URL to the admin on every pending row.
+    // The token is a credential — team members do not see it.
+    if (isAdminOrOwner && isPending && member.invite_token) {
+      infoChildren.push(renderInviteLinkField(member.invite_token, member.id));
+    }
+
     listEl.appendChild(el('div', {
       className: 'member-row',
       'data-testid': `member-row-${member.id}`,
     }, [
-      el('div', { className: 'member-row-info' }, [
-        el('div', { className: 'member-row-name' }, [nameText]),
-        el('div', { className: 'member-row-detail' }, [detailText]),
-        el('div', { className: 'member-row-badges' }, badges),
-      ]),
+      el('div', { className: 'member-row-info' }, infoChildren),
       actions.length > 0 ? el('div', { className: 'member-row-actions' }, actions) : null,
     ].filter(Boolean)));
   }
@@ -256,6 +263,11 @@ function showInviteForm(panel, operationId) {
     'data-testid': 'member-invite-form',
   }, [
     el('h3', { style: { marginBottom: 'var(--space-3)' } }, [t('members.inviteMember')]),
+    el('p', {
+      className: 'member-row-detail',
+      style: { marginBottom: 'var(--space-3)' },
+      'data-testid': 'member-invite-no-email-hint',
+    }, [t('members.inviteNoEmailHint')]),
     el('label', { className: 'form-label' }, [t('members.displayName')]),
     inputs.name = el('input', {
       type: 'text', className: 'auth-input', placeholder: t('members.displayName'),
@@ -350,15 +362,12 @@ async function createInvite(inputs, operationId, panel, statusEl) {
     return;
   }
 
-  // Copy link to clipboard
-  const link = generateInviteUrl(inviteToken);
-  await copyToClipboard(link);
-
-  showMemberToast(t('members.inviteCreated'));
   logger.info('members', 'invite created', { operationId, email, role });
 
-  // Re-render member list
+  // Re-render first so the new pending row's link is visible, then copy.
+  // Toast success only when the clipboard write resolves (#630).
   await renderMemberList(panel, operationId);
+  await copyInviteUrl(generateInviteUrl(inviteToken), t('members.inviteCreated'));
 }
 
 // ── Edit form (OI-0120) ─────────────────────────────────────────────
@@ -589,15 +598,13 @@ async function regenerateLink(member, operationId, panel) {
     return;
   }
 
-  await copyToClipboard(generateInviteUrl(newToken));
-  showMemberToast(t('members.linkRegenerated'));
   await renderMemberList(panel, operationId);
+  await copyInviteUrl(generateInviteUrl(newToken), t('members.linkRegenerated'));
 }
 
 function copyInviteLink(token) {
-  if (!token) return;
-  copyToClipboard(generateInviteUrl(token));
-  showMemberToast(t('members.linkCopied'));
+  if (!token) return Promise.resolve(false);
+  return copyInviteUrl(generateInviteUrl(token), t('members.linkCopied'));
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────
@@ -612,13 +619,70 @@ export function generateInviteUrl(token) {
   return `${base}#invite=${token}`;
 }
 
-async function copyToClipboard(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch (err) {
-    // Unchanged UI (the toast still shows); logged so a failed copy is visible.
-    logger.warn('members', 'Clipboard write failed', { error: err?.message });
+/**
+ * Copy an invite URL and toast the true result.
+ * Used by Create Invite, the pending-row Copy buttons, and Regenerate.
+ * Success toast only when `navigator.clipboard.writeText` resolves. On a
+ * missing clipboard API or a rejected write, toast the failure string so
+ * the admin can select the visible link instead. Never logs the URL.
+ * @param {string} url
+ * @param {string} successMessage
+ * @returns {Promise<boolean>}
+ */
+async function copyInviteUrl(url, successMessage) {
+  const writeText = navigator.clipboard?.writeText;
+  if (typeof writeText !== 'function') {
+    logger.warn('members', 'Clipboard write failed', { error: 'clipboard unavailable' });
+    showMemberToast(t('members.copyFailed'));
+    return false;
   }
+  try {
+    await writeText.call(navigator.clipboard, url);
+    showMemberToast(successMessage);
+    return true;
+  } catch (err) {
+    logger.warn('members', 'Clipboard write failed', { error: err?.message });
+    showMemberToast(t('members.copyFailed'));
+    return false;
+  }
+}
+
+/**
+ * Selectable read-only invite URL plus a Copy button, used on pending rows.
+ * @param {string} token
+ * @param {string} id — member id, used in testids
+ * @returns {HTMLElement}
+ */
+function renderInviteLinkField(token, id) {
+  const url = generateInviteUrl(token);
+  const input = el('input', {
+    type: 'text',
+    className: 'auth-input',
+    readonly: '',
+    value: url,
+    'aria-label': t('members.inviteLinkLabel'),
+    'data-testid': `member-invite-link-${id}`,
+    style: { flex: '1', minWidth: '0', fontSize: '12px' },
+    onFocus: (e) => e.target.select(),
+  });
+  const copyBtn = el('button', {
+    type: 'button',
+    className: 'btn btn-outline btn-xs',
+    'data-testid': `member-invite-link-copy-${id}`,
+    onClick: () => copyInviteLink(token),
+  }, [t('members.copy')]);
+  return el('div', {
+    className: 'member-invite-link',
+    style: { marginTop: 'var(--space-2)' },
+  }, [
+    el('div', {
+      style: { display: 'flex', gap: 'var(--space-2)', alignItems: 'center' },
+    }, [input, copyBtn]),
+    el('div', {
+      className: 'member-row-detail',
+      'data-testid': `member-invite-link-hint-${id}`,
+    }, [t('members.inviteNoEmailHint')]),
+  ]);
 }
 
 function roleBadgeColor(role) {

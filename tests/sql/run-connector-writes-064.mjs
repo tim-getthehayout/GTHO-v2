@@ -28,8 +28,8 @@ const migration061 = readFileSync(new URL('061_connector_share_member_names.sql'
 const rollback061 = readFileSync(new URL('./061-connector-share-member-names-rollback.sql', import.meta.url), 'utf8');
 const migration062Path = new URL('062_todo_assign_to_all.sql', MIGRATIONS);
 const migration062 = existsSync(fileURLToPath(migration062Path)) ? readFileSync(migration062Path, 'utf8') : null;
-const migration063Path = new URL('063_animal_lactation_periods.sql', MIGRATIONS);
-const migration063 = existsSync(fileURLToPath(migration063Path)) ? readFileSync(migration063Path, 'utf8') : null;
+const migration063File = process.env.GTHO_063_SQL || fileURLToPath(new URL('063_animal_lactation_periods.sql', MIGRATIONS));
+const migration063 = existsSync(migration063File) ? readFileSync(migration063File, 'utf8') : null;
 const migration064 = readFileSync(new URL('064_connector_writes.sql', MIGRATIONS), 'utf8');
 const rollback064 = readFileSync(new URL('./064-connector-writes-rollback.sql', import.meta.url), 'utf8');
 const priorFiles = readdirSync(MIGRATIONS).filter((f) => /^\d{3}_.*\.sql$/.test(f) && Number(f.slice(0, 3)) < 60).sort();
@@ -38,6 +38,9 @@ assert.ok(!priorFiles.some((f) => f.startsWith('058')), '058 stays an empty rese
 // The connector gate is a separable block (pending Tim's ack). With the blocks removed, the gate
 // checks below assert it is fully absent instead.
 const GATE_BUILT = migration060.includes('>>> CONNECTOR GATE');
+// 063 (Part 2) adds public.animal_lactation_periods when the file is present or
+// supplied via GTHO_063_SQL. 064 itself still adds no table.
+const PUBLIC_TABLE_COUNT = 93 + (migration063 ? 1 : 0);
 
 const NEW_TABLES = [
   'connector_connections', 'connector_audit_events', 'onboarding_sessions', 'connector_calls',
@@ -517,9 +520,9 @@ async function openCall(db, tool = 'insert') {
 // ---- C1 / C1b / C2 / C3 / C4 and T16 SQL ----------------------------------------------------
 await check('C1 connector_gate restrictive count is unchanged (93 of 93); 064 adds no table', async (db) => {
   const [t] = await priv(db, "SELECT count(*)::int AS n FROM pg_tables WHERE schemaname = 'public'");
-  assert.equal(t.n, 93);
+  assert.equal(t.n, PUBLIC_TABLE_COUNT);
   const [g] = await priv(db, "SELECT count(*)::int AS n FROM pg_policies WHERE schemaname = 'public' AND policyname = 'connector_gate' AND permissive = 'RESTRICTIVE'");
-  assert.equal(g.n, GATE_BUILT ? 93 : 0);
+  assert.equal(g.n, GATE_BUILT ? PUBLIC_TABLE_COUNT : 0);
 });
 
 await check('C1b every public base table has the three connector_look_only_* restrictive policies', async (db) => {
@@ -530,7 +533,7 @@ await check('C1b every public base table has the three connector_look_only_* res
     ORDER BY tablename, policyname`);
   const byTable = {};
   for (const p of policies) (byTable[p.tablename] ??= []).push(p);
-  assert.equal(tables.length, 93);
+  assert.equal(tables.length, PUBLIC_TABLE_COUNT);
   for (const t of tables) {
     const list = byTable[t] || [];
     const names = list.map((p) => p.policyname).sort();
@@ -814,6 +817,22 @@ await check('T3 stale write (updated_at and no updated_at) conflicts and writes 
   assert.match(itemFail.applyErr.message, /connector-conflict/);
   const [itemNow] = await priv(db, 'SELECT remaining_quantity FROM public.event_feed_check_items WHERE id = $1', [itemId]);
   assert.equal(Number(itemNow.remaining_quantity), 9);
+
+  // jsonb per-key compare: a later key under geojson must conflict. `@>` would
+  // miss this because the locked value still contains the preview subset.
+  await priv(db, `UPDATE public.locations SET geojson = '{"type":"Point"}'::jsonb, name = 'Geo North' WHERE id = $1`, [LOC_NORTH]);
+  const [geoBefore] = await priv(db, 'SELECT to_jsonb(t) AS row FROM public.locations t WHERE id = $1', [LOC_NORTH]);
+  const geoPreview = await issuePreview(db, {
+    tool: 'update', table: 'locations',
+    rows: [{ id: LOC_NORTH, before: geoBefore.row, after: { ...geoBefore.row, name: 'Geo Renamed' } }],
+  });
+  await priv(db, `UPDATE public.locations SET geojson = '{"type":"Point","coordinates":[0,0]}'::jsonb WHERE id = $1`, [LOC_NORTH]);
+  const geoFail = await consumeApply(db, { token: geoPreview.issued.r.token, idem: 'idem-t3-geo', tool: 'update', table: 'locations', rows: geoPreview.payload.rows });
+  assert.ok(geoFail.applyErr);
+  assert.match(geoFail.applyErr.message, /connector-conflict/);
+  const [geoNow] = await priv(db, 'SELECT name, geojson FROM public.locations WHERE id = $1', [LOC_NORTH]);
+  assert.equal(geoNow.name, 'Geo North');
+  assert.deepEqual(geoNow.geojson, { type: 'Point', coordinates: [0, 0] });
 });
 
 await check('T4 a 200-row batch that fails on the last row writes nothing and logs no writes', async (db) => {

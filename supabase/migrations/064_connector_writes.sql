@@ -316,6 +316,7 @@ DECLARE
   v_log_op  text;
   v_ins     text;
   v_sel     text;
+  v_touched integer;
 BEGIN
   IF NOT public.connector_can_save() THEN
     RAISE EXCEPTION 'look-only' USING ERRCODE = '42501';
@@ -408,7 +409,15 @@ BEGIN
       IF (v_locked ->> 'operation_id') IS DISTINCT FROM v_op_id::text THEN
         RAISE EXCEPTION 'connector_apply_rows: operation_id is not this farm''s' USING ERRCODE = '42501';
       END IF;
-      IF NOT (v_locked @> v_before) THEN
+      -- Per-key compare (not jsonb @>, which is a subset test and misses
+      -- extra keys inside jsonb columns such as locations.geojson).
+      -- Only keys present in the preview snapshot are compared, so columns
+      -- the preview did not load do not false-conflict with to_jsonb(row).
+      IF EXISTS (
+        SELECT 1
+          FROM jsonb_object_keys(v_before) k
+         WHERE (v_locked -> k) IS DISTINCT FROM (v_before -> k)
+      ) THEN
         RAISE EXCEPTION 'connector-conflict' USING ERRCODE = 'P0001';
       END IF;
 
@@ -429,7 +438,7 @@ BEGIN
 
       IF p_op = 'archive' THEN
         FOREACH v_col IN ARRAY COALESCE(v_changed, ARRAY[]::text[]) LOOP
-          IF v_col NOT IN ('archived', 'archived_at', 'deleted_at') THEN
+          IF v_col NOT IN ('archived', 'archived_at', 'deleted_at', 'updated_at') THEN
             RAISE EXCEPTION 'connector_apply_rows: archive may only change archive columns' USING ERRCODE = '22023';
           END IF;
         END LOOP;
@@ -444,6 +453,10 @@ BEGIN
           'UPDATE public.%I t SET %s FROM jsonb_populate_record(NULL::public.%I, $1) r WHERE t.id = $2 AND t.operation_id = $3',
           v_table, v_set, v_table)
           USING v_after, v_id, v_op_id;
+        GET DIAGNOSTICS v_touched = ROW_COUNT;
+        IF v_touched = 0 THEN
+          RAISE EXCEPTION 'connector-conflict' USING ERRCODE = 'P0001';
+        END IF;
       END IF;
       v_log := v_log || jsonb_build_array(jsonb_build_object(
         'entity', v_table, 'row_id', v_id, 'op', v_log_op, 'before', v_before, 'after', v_after));

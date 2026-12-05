@@ -34,6 +34,7 @@ import {
   computeLocationMetrics,
   eventAllocationForMetrics,
   baseEventAllocationForMetrics,
+  groupPresenceFractionOnDate,
 } from '../../../src/features/events/rotation-calendar/location-metrics.js';
 import {
   computePaddockWindowMetrics, pastWindowSpan,
@@ -425,8 +426,8 @@ describe('#579 / OI-0287 move-day calc (brief §5)', () => {
     const adjA = eventAllocationForMetrics(evA, ctx);
     expect(adjB.byDate.get('2026-12-18').pasture).toBeCloseTo(expectedPasture, 6);
     expect(adjC.byDate.get('2026-12-18').pasture).toBeCloseTo(expectedPasture, 6);
-    const sumCarry = (baseA.byDate.get('2026-12-18').pasture ? 0 : 0)
-      + (baseEventAllocationForMetrics(evB, ctx).byDate.get('2026-12-18').pasture
+    const sumCarry =
+      (baseEventAllocationForMetrics(evB, ctx).byDate.get('2026-12-18').pasture
         - adjB.byDate.get('2026-12-18').pasture)
       + (baseEventAllocationForMetrics(evC, ctx).byDate.get('2026-12-18').pasture
         - adjC.byDate.get('2026-12-18').pasture);
@@ -435,12 +436,137 @@ describe('#579 / OI-0287 move-day calc (brief §5)', () => {
     expect(adjA.byDate.get('2026-12-18').hayOver).toBeCloseTo(aHayOver - sumCarry, 6);
   });
 
+  it('13b. integration: hay-over below afternoon need does not cap the carry at B\'s need', () => {
+    seedOp();
+    addLoc(P1, 'P1', 4);
+    addLoc(P2, 'P-B', 4);
+    const pC = '00000000-0000-4000-8000-000000057914';
+    addLoc(pC, 'P-C', 4);
+    put('groups', GroupEntity, 'groups', { id: G, operationId: OP, farmId: FARM, name: 'G' });
+    put('groups', GroupEntity, 'groups', { id: G2, operationId: OP, farmId: FARM, name: 'G2' });
+    addAnimal(A1, G, 'C1');
+    addAnimal(A2, G, 'C2');
+    addAnimal(A3, G2, 'C3');
+    addAnimal(A4, G2, 'C4');
+    put('events', EventEntity, 'events', {
+      id: EV, operationId: OP, farmId: FARM, type: 'graze',
+      dateIn: '2026-12-14', dateOut: '2026-12-18', timeOut: '12:00',
+    });
+    put('eventPaddockWindows', PaddockWindowEntity, 'event_paddock_windows', {
+      id: PW1, operationId: OP, eventId: EV, locationId: P1,
+      dateOpened: '2026-12-14', timeOpened: '00:00',
+      dateClosed: '2026-12-18', timeClosed: '12:00', areaPct: 100,
+    });
+    put('eventGroupWindows', GroupWindowEntity, 'event_group_windows', {
+      id: GW, operationId: OP, eventId: EV, groupId: G,
+      dateJoined: '2026-12-14', timeJoined: '00:00',
+      dateLeft: '2026-12-18', timeLeft: '12:00', headCount: 2, avgWeightKg: 453.6,
+    });
+    put('eventGroupWindows', GroupWindowEntity, 'event_group_windows', {
+      id: GW2ID, operationId: OP, eventId: EV, groupId: G2,
+      dateJoined: '2026-12-14', timeJoined: '00:00',
+      dateLeft: '2026-12-18', timeLeft: '12:00', headCount: 2, avgWeightKg: 453.6,
+    });
+    // 1 bale × 300 kg × 90% DM = 270 kg DM, between total need (~204) and
+    // 2× close-day need (~408), so close-day hay-over × 0.5 is below B's 11.34 need.
+    put('feedTypes', FeedTypeEntity, 'feed_types', {
+      id: FT, operationId: OP, name: 'Hay', category: 'hay', unit: 'bale',
+    });
+    put('batches', BatchEntity, 'batches', {
+      id: BATCH, operationId: OP, feedTypeId: FT, name: 'Hay batch',
+      quantity: 1, remaining: 0, unit: 'bale', weightPerUnitKg: 300, dmPct: 90,
+    });
+    put('eventFeedEntries', FeedEntryEntity, 'event_feed_entries', {
+      operationId: OP, eventId: EV, batchId: BATCH, locationId: P1,
+      date: '2026-12-14', time: '00:00', quantity: 1,
+    });
+    const check = FeedCheckEntity.create({
+      operationId: OP, eventId: EV, date: '2026-12-18', time: '12:00', isCloseReading: true,
+    });
+    add('eventFeedChecks', check, FeedCheckEntity.validate, FeedCheckEntity.toSupabaseShape, 'event_feed_checks');
+    put('eventFeedCheckItems', FeedCheckItemEntity, 'event_feed_check_items', {
+      operationId: OP, feedCheckId: check.id, batchId: BATCH, locationId: P1, remainingQuantity: 0,
+    });
+    put('events', EventEntity, 'events', {
+      id: EVB, operationId: OP, farmId: FARM, type: 'graze',
+      dateIn: '2026-12-18', timeIn: '12:00', dateOut: null,
+    });
+    put('events', EventEntity, 'events', {
+      id: EVC, operationId: OP, farmId: FARM, type: 'graze',
+      dateIn: '2026-12-18', timeIn: '12:00', dateOut: null,
+    });
+    put('eventPaddockWindows', PaddockWindowEntity, 'event_paddock_windows', {
+      id: PWB, operationId: OP, eventId: EVB, locationId: P2,
+      dateOpened: '2026-12-18', timeOpened: '12:00', areaPct: 100,
+    });
+    put('eventPaddockWindows', PaddockWindowEntity, 'event_paddock_windows', {
+      id: PWC, operationId: OP, eventId: EVC, locationId: pC,
+      dateOpened: '2026-12-18', timeOpened: '12:00', areaPct: 100,
+    });
+    put('eventGroupWindows', GroupWindowEntity, 'event_group_windows', {
+      id: GWB, operationId: OP, eventId: EVB, groupId: G,
+      dateJoined: '2026-12-18', timeJoined: '12:00', headCount: 2, avgWeightKg: 453.6,
+    });
+    put('eventGroupWindows', GroupWindowEntity, 'event_group_windows', {
+      id: GWC, operationId: OP, eventId: EVC, groupId: G2,
+      dateJoined: '2026-12-18', timeJoined: '12:00', headCount: 2, avgWeightKg: 453.6,
+    });
+
+    const ctx = metricsCtx();
+    const evA = ctx.events.find(e => e.id === EV);
+    const evB = ctx.events.find(e => e.id === EVB);
+    const evC = ctx.events.find(e => e.id === EVC);
+    const aHayOver = baseEventAllocationForMetrics(evA, ctx).byDate.get('2026-12-18').hayOver;
+    const fromShare = 0.5;
+    const toPasture = 11.34;
+    expect(aHayOver).toBeGreaterThan(0);
+    expect(aHayOver * fromShare).toBeLessThan(toPasture);
+    const carry = aHayOver * fromShare;
+    const expectedPasture = toPasture - carry;
+    expect(expectedPasture).toBeGreaterThan(0);
+    const adjB = eventAllocationForMetrics(evB, ctx);
+    const adjC = eventAllocationForMetrics(evC, ctx);
+    const adjA = eventAllocationForMetrics(evA, ctx);
+    expect(adjB.byDate.get('2026-12-18').pasture).toBeCloseTo(expectedPasture, 6);
+    expect(adjC.byDate.get('2026-12-18').pasture).toBeCloseTo(expectedPasture, 6);
+    const sumCarry =
+      (baseEventAllocationForMetrics(evB, ctx).byDate.get('2026-12-18').pasture
+        - adjB.byDate.get('2026-12-18').pasture)
+      + (baseEventAllocationForMetrics(evC, ctx).byDate.get('2026-12-18').pasture
+        - adjC.byDate.get('2026-12-18').pasture);
+    expect(sumCarry).toBeCloseTo(carry * 2, 6);
+    expect(sumCarry).toBeCloseTo(aHayOver, 6);
+    expect(adjA.byDate.get('2026-12-18').hayOver).toBeCloseTo(0, 6);
+  });
+
   it('14. no link: eventAllocationForMetrics returns the same object as the base', () => {
     const ctx = seedFixtureF();
     const ev = ctx.events[0];
     inMetricsPass(() => {
       expect(eventAllocationForMetrics(ev, ctx)).toBe(baseEventAllocationForMetrics(ev, ctx));
     });
+  });
+
+  it('close-day fraction is 0.52 on a fall-back day (America/New_York)', () => {
+    const date = '2026-11-01';
+    const gw = {
+      dateJoined: '2026-10-31', timeJoined: '00:00',
+      dateLeft: date, timeLeft: '12:00',
+    };
+    expect(groupPresenceFractionOnDate(gw, date, {
+      eventDateOut: date, closeTime: '12:00',
+    })).toBe(0.52);
+  });
+
+  it('close-day fraction is 0.4783 on a spring-forward day (America/New_York)', () => {
+    const date = '2026-03-08';
+    const gw = {
+      dateJoined: '2026-03-07', timeJoined: '00:00',
+      dateLeft: date, timeLeft: '12:00',
+    };
+    expect(groupPresenceFractionOnDate(gw, date, {
+      eventDateOut: date, closeTime: '12:00',
+    })).toBe(0.4783);
   });
 });
 
@@ -601,16 +727,11 @@ describe('#579 / OI-0287 — #574 fixture and consumers (brief §5 tests 7, 15�
       closeTime,
       through: '2026-12-10',
     });
-    // Per-span: B's afternoon is still pasture = need when the day is measured.
-    // An open event waiting on a check stays kind 'unknown' (unchanged by #579).
-    if (al1.kind === 'measured') {
-      expect(al1.pastureDmiKg).toBeCloseTo(4.48875, 6);
-    } else {
-      expect(al1.kind).toBe('unknown');
-      expect(al1.pastureDmiKg).toBeNull();
-    }
+    // This fixture's B day (open, pool_carry, no check) takes kind 'unknown'.
+    expect(al1.kind).toBe('unknown');
+    expect(al1.pastureDmiKg).toBeNull();
 
-    const run = computeFeedRunRate({
+    const dmi9Args = {
       today: '2026-12-10',
       days: 18,
       events: ctx.events.map(e => ({ ...e, dateIn: e.dateIn || (e.id === SRC ? '2026-11-23' : '2026-12-02') })),
@@ -627,17 +748,29 @@ describe('#579 / OI-0287 — #574 fixture and consumers (brief §5 tests 7, 15�
       groups: getAll('groups'),
       paddockWindows: ctx.paddockWindows,
       locations: ctx.locations,
-    });
-    // DMI-9 does not read computeLocationMetrics or the event allocation.
-    const ip = run.impliedPasture;
-    expect(ip).toEqual(expect.any(Object));
-    expect(ip.status).toBe('ok');
-    // Snapshot of DMI-9 on this fixture (FED-6 measured-day filter). #579 must
-    // not change these: DMI-9 does not read computeLocationMetrics or the
-    // event allocation. Only one no-hay day is counted here (stored 0).
-    expect(ip.demandDmKg).toBeCloseTo(11.34, 6);
-    expect(ip.storedDmKg).toBeCloseTo(0, 6);
-    expect(ip.pastureDmKgPerDay).toBeCloseTo(11.34, 6);
-    expect(ip.signedPct).toBeCloseTo(100, 6);
+    };
+    // DMI-9 before the move-day allocation, then after. DMI-9 does not read
+    // computeLocationMetrics or the event allocation, so the pin is identical.
+    const before = computeFeedRunRate(dmi9Args).impliedPasture;
+    expect(before).toEqual(expect.any(Object));
+    expect(before.status).toBe('ok');
+    expect(before.demandDmKg).toBeCloseTo(11.34, 6);
+    expect(before.storedDmKg).toBeCloseTo(0, 6);
+    expect(before.pastureDmKgPerDay).toBeCloseTo(11.34, 6);
+    expect(before.signedPct).toBeCloseTo(100, 6);
+
+    eventAllocationForMetrics(evA, ctx);
+    eventAllocationForMetrics(evB, ctx);
+
+    const after = computeFeedRunRate(dmi9Args).impliedPasture;
+    expect(after.status).toBe(before.status);
+    expect(after.demandDmKg).toBeCloseTo(before.demandDmKg, 6);
+    expect(after.storedDmKg).toBeCloseTo(before.storedDmKg, 6);
+    expect(after.pastureDmKgPerDay).toBeCloseTo(before.pastureDmKgPerDay, 6);
+    expect(after.signedPct).toBeCloseTo(before.signedPct, 6);
+    expect(after.demandDmKg).toBeCloseTo(11.34, 6);
+    expect(after.storedDmKg).toBeCloseTo(0, 6);
+    expect(after.pastureDmKgPerDay).toBeCloseTo(11.34, 6);
+    expect(after.signedPct).toBeCloseTo(100, 6);
   });
 });

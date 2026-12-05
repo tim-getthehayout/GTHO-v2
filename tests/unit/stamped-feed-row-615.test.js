@@ -121,6 +121,23 @@ describe('feedSnapshot (#615 F1)', () => {
     expect(snap.weight).toBe(500);
     expect(snap.dmPct).toBeNull();
   });
+
+  it('a 0 weight or 0 DM snapshot is used as 0, not the live lot', () => {
+    const zeroDm = feedSnapshot({
+      kind: 'inventory_feeding',
+      batchId: 'batch-615-live',
+      weightPerUnitKgSnapshot: 500,
+      dmPctSnapshot: 0,
+    }, BATCHES);
+    expect(zeroDm).toMatchObject({ weight: 500, dmPct: 0 });
+    const zeroWeight = feedSnapshot({
+      kind: 'inventory_feeding',
+      batchId: 'batch-615-live',
+      weightPerUnitKgSnapshot: 0,
+      dmPctSnapshot: 80,
+    }, BATCHES);
+    expect(zeroWeight).toMatchObject({ weight: 0, dmPct: 80 });
+  });
 });
 
 describe('rowSnapshot via storedFedByDate (#615 F1)', () => {
@@ -172,6 +189,22 @@ describe('rowSnapshot via storedFedByDate (#615 F1)', () => {
     expect(total.dmKg).toBeNull();
     expect(total.unknownRows).toBe(1);
   });
+
+  it('a 0-DM snapshot yields 0 kg DM, not the live lot', () => {
+    const entries = [{
+      id: 'entry-615-zero-dm',
+      kind: 'inventory_feeding',
+      entryType: 'delivery',
+      batchId: 'batch-615-live',
+      date: '2026-10-10',
+      quantity: 2,
+      weightPerUnitKgSnapshot: 500,
+      dmPctSnapshot: 0,
+    }];
+    const total = sumFed(storedFedByDate({ entries, batches: BATCHES, from, to, today }), from, to);
+    expect(total.dmKg).toBeCloseTo(0, 6);
+    expect(total.unknownRows).toBe(0);
+  });
 });
 
 describe('residualFeedNpkForLocation (#615 F1)', () => {
@@ -197,10 +230,22 @@ describe('residualFeedNpkForLocation (#615 F1)', () => {
 
   it('does not fall back to the live lot for a stamped item with a blank snapshot', () => {
     const r = residualOf({
+      batchId: 'batch-615-live',
       feedTypeId: 'ft-615-hay',
       weightPerUnitKgSnapshot: 500,
       dmPctSnapshot: null,
     });
+    expect(r).toMatchObject({ nKg: 0, pKg: 0, kKg: 0, known: true, skippedNoWeightDm: 1 });
+  });
+
+  it('a 0-DM snapshot stays stamped and yields 0 NPK, not the live lot', () => {
+    const r = residualOf({
+      batchId: 'batch-615-live',
+      feedTypeId: 'ft-615-hay',
+      weightPerUnitKgSnapshot: 500,
+      dmPctSnapshot: 0,
+    });
+    // 0 DM is skipped (adds 0); the live lot would be 14.4 / 7.2 / 21.6.
     expect(r).toMatchObject({ nKg: 0, pKg: 0, kKg: 0, known: true, skippedNoWeightDm: 1 });
   });
 });
@@ -232,6 +277,18 @@ describe('feedEntryDmConversion at the detail.js caller (#615 F1)', () => {
     const conv = feedEntryDmConversion(row, feedSnapshot(row, BATCHES), LIVE);
     expect(conv).toEqual({ weightPerUnitKg: 500, dmPct: null });
     expect(computeFeedEntryDm(2, conv, 'metric').missing).toBe(true);
+  });
+
+  it('a 0-DM snapshot stays the stamped conversion, not the live lot', () => {
+    const row = { kind: 'inventory_feeding', batchId: 'batch-615-live', weightPerUnitKgSnapshot: 500, dmPctSnapshot: 0 };
+    const conv = feedEntryDmConversion(row, feedSnapshot(row, BATCHES), LIVE);
+    expect(conv).toEqual({ weightPerUnitKg: 500, dmPct: 0 });
+    expect(conv).not.toBe(LIVE);
+    // computeFeedEntryDm treats dmPct > 0 as required, so the line is missing
+    // rather than "0 kg DM" — and it must not show the live lot 720 kg DM.
+    const dm = computeFeedEntryDm(2, conv, 'metric');
+    expect(dm.missing).toBe(true);
+    expect(dm.text).not.toBe('720 kg DM');
   });
 });
 
@@ -292,5 +349,31 @@ describe('reportFeedEntryTotals (#615 F1)', () => {
     expect(r.totalDmKg).toBeCloseTo(-400, 6);
     expect(r.unknownPoolDm).toBe(true);
     expect(r.costEntries).toEqual([{ qtyUnits: 1, costPerUnit: 40 }]);
+  });
+
+  it('a 0-DM or 0-weight snapshot yields 0 kg DM, not the live lot', () => {
+    const zeroDm = reportFeedEntryTotals([{
+      id: 'entry-615-rep-zero-dm',
+      kind: 'inventory_feeding',
+      batchId: 'batch-615-live',
+      quantity: 2,
+      unitSnapshot: 'bale',
+      weightPerUnitKgSnapshot: 500,
+      dmPctSnapshot: 0,
+    }], BATCHES);
+    expect(zeroDm.totalDmKg).toBeCloseTo(0, 6);
+    expect(zeroDm.unknownPoolDm).toBe(false);
+
+    const zeroWeight = reportFeedEntryTotals([{
+      id: 'entry-615-rep-zero-wt',
+      kind: 'inventory_feeding',
+      batchId: 'batch-615-live',
+      quantity: 2,
+      unitSnapshot: 'bale',
+      weightPerUnitKgSnapshot: 0,
+      dmPctSnapshot: 80,
+    }], BATCHES);
+    expect(zeroWeight.totalDmKg).toBeCloseTo(0, 6);
+    expect(zeroWeight.unknownPoolDm).toBe(false);
   });
 });

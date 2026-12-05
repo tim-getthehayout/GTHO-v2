@@ -1,8 +1,8 @@
 /**
- * @file #600 / OI-0292 slice 2 — All assignee behaviour once 062 is released.
+ * @file #600 slice 2 — All assignee behaviour once 062 is released.
  * Brief session_briefs/TASKS_ALL_AND_MAP_POINT_2026-12-04.md §3 tests 1–7 and 10.
- * This file raises the compiled ceiling to 62; the held build is covered by
- * tests/unit/todo-assign-to-all-062-held.test.js. Synthetic ids only.
+ * The compiled ceiling is 62; this file still pins it via mock. Schema markers
+ * live in tests/unit/todo-assign-to-all-062-released.test.js. Synthetic ids only.
  */
 import { beforeAll, beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 

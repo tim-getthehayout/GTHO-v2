@@ -26,7 +26,7 @@ const { files, tables } = loadMigrationNotNull(root);
 const modules = import.meta.glob('../../../src/entities/*.js', { eager: true });
 const OP = '00000000-0000-4000-8000-000000000488';
 const FARM = '00000000-0000-4000-8000-000000000489';
-/** farm_settings columns of a held migration: omitted from the push until released (061 held test). */
+/** farm_settings columns of a held migration: omitted from the push until released. */
 const HELD_FARM_SETTINGS = new Set(HELD_SCHEMA_VERSIONS.flatMap(v => STAGED_COLUMNS[v]?.farm_settings ?? []));
 
 /** table → entity module, matched by the registry's own fromSupabaseShape. */

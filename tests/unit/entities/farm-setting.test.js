@@ -32,7 +32,7 @@ describe('entity: farm-setting', () => {
     expect(keys).toContain('includeArchivedLocationsInMetrics');
     // #449 schema 51 (held): dairy settings
     for (const k of ['dairyMode', 'milkKgPerL', 'milkGrazingOffsetDays', 'milkTotalsMode']) expect(keys).toContain(k);
-    // #437 Q-T3 schema 61 (held): share member names with connected assistants
+    // #437 Q-T3 schema 61 (released): share member names with connected assistants
     expect(keys).toContain('connectorShareMemberNames');
     expect(keys).toHaveLength(45);
   });
@@ -85,7 +85,7 @@ describe('entity: farm-setting', () => {
       // OI-0251 null-push: unset include_archived pushes the locked default true.
       // #449 (schema 51 released): unset dairy values push DAIRY_DEFAULTS.
       // #488: unset 047–049 values push their NOT NULL column defaults (never null).
-      // A held migration's field (061) is omitted on push and read back as null until released.
+      // A still-held migration's field is omitted on push and read back as null until released.
       const pushedDefaults = Object.fromEntries(Object.entries(FARM_SETTINGS_COLUMN_DEFAULTS)
         .map(([k, v]) => [k, HELD_FIELDS.has(k) ? null : record[k] ?? v]));
       expect(roundTripped).toEqual({ ...record, ...pushedDefaults, includeArchivedLocationsInMetrics: true, ...DAIRY_DEFAULTS });

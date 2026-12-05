@@ -1,8 +1,9 @@
 /**
- * @file #437 PR B §6 Q-T3 — migration 061 (farm_settings.connector_share_member_names) is held.
- * Brief BOT_CONNECTOR_PR_B_2026-12-04.md §6 and §9 test 10. RELEASED stays 60, HELD [61, 62],
- * STAGED_COLUMNS[61] names the column, BACKUP_MIGRATIONS[60] adds it as false when absent, the
- * entity neither sends nor reads it below 61, and the switch is hidden until release.
+ * @file #437 PR B §6 Q-T3 — migration 061 (farm_settings.connector_share_member_names) is RELEASED.
+ * Applied to v2 prod 2026-12-04 8:12:17 PM ET (ledger 20261205011217 connector_share_member_names;
+ * backup gtho-v2-prod-2026-12-04-pre-061, restore PASS). The schema-62 release PR raises the
+ * ceiling to 62 and clears the held set. STAGED_COLUMNS[61] stays as the proof.
+ * Brief BOT_CONNECTOR_PR_B_2026-12-04.md §6 and §9 test 10.
  * The SQL is covered by tests/sql/run-connector-share-members-061.mjs (PGlite).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -16,6 +17,7 @@ import {
 } from '../../src/data/schema-release.js';
 import { BACKUP_MIGRATIONS } from '../../src/data/backup-migrations.js';
 import { BACKUP_TABLES } from '../../src/data/backup-export.js';
+import { CURRENT_SCHEMA_VERSION, validateBackup, migrateBackupForward } from '../../src/data/backup-import.js';
 import * as FarmSetting from '../../src/entities/farm-setting.js';
 import { isShareMemberNamesReleased, setShareMemberNames, getShareMemberNames, canChangeShareMemberNames } from '../../src/features/connector/client/share-member-names.js';
 import { renderShareMemberNamesToggle } from '../../src/features/connector/share-toggle.js';
@@ -27,10 +29,11 @@ const FARM = '00000000-0000-4000-8000-0000000061bb';
 
 beforeAll(() => setLocale('en', enLocale));
 
-describe('061 held markers', () => {
-  it('RELEASED stays 60; 61 is held; the staged proof names the one column', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(60);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([61, 62]);
+describe('061 released markers', () => {
+  it('raises the compiled ceiling to 62 and clears the held set; the staged proof names the one column', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(62);
+    expect(CURRENT_SCHEMA_VERSION).toBe(62);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION).toBe(61);
     expect(STAGED_COLUMNS[61]).toEqual({ farm_settings: ['connector_share_member_names'] });
     expect(STAGED_COLUMNS[60]).toEqual({});
@@ -71,22 +74,33 @@ describe('061 held markers', () => {
     expect(BACKUP_TABLES).not.toContain('connector_connections');
   });
 
-  it('the entity has the field but neither sends nor reads it below 61', () => {
+  it('a 60 backup migrates forward to 62; 61 and 62 stamps are accepted, 63 is not', () => {
+    const b60 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 60, operation_id: OP, tables: { operations: [{ schema_version: 60 }] } };
+    expect(validateBackup(b60).valid).toBe(true);
+    expect(migrateBackupForward(structuredClone(b60))).toMatchObject({ migrated: true, from: 60, to: 62 });
+    expect(validateBackup({ ...b60, schema_version: 61 }).valid).toBe(true);
+    expect(validateBackup({ ...b60, schema_version: 62 }).valid).toBe(true);
+    expect(validateBackup({ ...b60, schema_version: 63 }).valid).toBe(false);
+  });
+
+  it('the entity sends and reads the field now that 61 is released', () => {
     expect(FarmSetting.FIELDS.connectorShareMemberNames).toMatchObject({ type: 'boolean', sbColumn: 'connector_share_member_names' });
     const record = FarmSetting.create({ farmId: FARM, operationId: OP });
     expect(record.connectorShareMemberNames).toBeNull();
-    expect(FarmSetting.toSupabaseShape(record)).not.toHaveProperty('connector_share_member_names');
-    // A value for the held column is refused (input kept), never sent.
-    expect(() => FarmSetting.toSupabaseShape({ ...record, connectorShareMemberNames: true })).toThrow(/61/);
-    expect(FarmSetting.fromSupabaseShape({ id: 'fs', farm_id: FARM, operation_id: OP, connector_share_member_names: true }).connectorShareMemberNames).toBeNull();
+    expect(FarmSetting.toSupabaseShape(record).connector_share_member_names).toBe(false);
+    expect(FarmSetting.toSupabaseShape({ ...record, connectorShareMemberNames: true }).connector_share_member_names).toBe(true);
+    expect(FarmSetting.fromSupabaseShape({ id: 'fs', farm_id: FARM, operation_id: OP, connector_share_member_names: true }).connectorShareMemberNames).toBe(true);
     expect(FarmSetting.FARM_SETTINGS_COLUMN_DEFAULTS.connectorShareMemberNames).toBe(false);
   });
 
-  it('the switch is hidden and unwritable while held; only owner/admin may ever change it', () => {
-    expect(isShareMemberNamesReleased()).toBe(false);
+  it('the switch is shown to owner/admin and stays hidden from others; only owner/admin may change it', () => {
+    expect(isShareMemberNamesReleased()).toBe(true);
+    expect(isShareMemberNamesReleased(60)).toBe(false);
     expect(isShareMemberNamesReleased(61)).toBe(true);
-    expect(renderShareMemberNamesToggle('owner')).toBeNull();
-    expect(() => setShareMemberNames(true, 'owner', [])).toThrow(/schema 61/);
+    expect(renderShareMemberNamesToggle('owner')).not.toBeNull();
+    expect(renderShareMemberNamesToggle('admin')).not.toBeNull();
+    expect(renderShareMemberNamesToggle('team_member')).toBeNull();
+    expect(() => setShareMemberNames(true, 'owner', [])).not.toThrow();
     expect(canChangeShareMemberNames('owner')).toBe(true);
     expect(canChangeShareMemberNames('admin')).toBe(true);
     for (const role of ['team_member', 'bot', null]) expect(canChangeShareMemberNames(role)).toBe(false);

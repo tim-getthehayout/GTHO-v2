@@ -1,16 +1,16 @@
 # Dry / lactating status drives DMI (OI-0293 / #612)
 
-**Status:** **PART 1 SPEC LOCKED / READY FOR BUILD (after #579)** and **PART 2 SPECCED, waits on one Tim card (Q-B1) plus held migration 063**, 2026-12-04 (GTHO Design).
+**Status:** **PART 1 LIVE** on main (`254f24e7`, PR #624) and **PART 2 SPEC LOCKED / READY FOR BUILD**, 2026-12-04 8:24 PM ET (GTHO Design).
 **Authority:** Tim **t1991u** (12:31 PM ET): "I just realized that i forgot something regarding beef cows, dairy cows, ewes and nanny goats.  They need to have a status as to being dry or lactating. ... Wondering if implimenting this universally would make the most sense from a simplicity standpoint? ... Then the DMI calculation would universally looook at status and calculate using the correct DMI for each animal or group of animals?" Answers on card **t1996s7943** (12:41 PM ET), exact words:
 - **Q1:** "Q1 C: stays lactating until weaning is entered, and Home reminds me when weaning is overdue"
 - **Q2:** "add a dry and lactating split on a bulk group as well as the split between males and females?"
 - **Q3:** "Q3 A: yes, a Dry off button on any breeding female (Design's recommendation)"
 - **Q4:** "Q4 A: no, use actual calvings only for now and add forecasting later with preg-check due dates (Design's recommendation)"
-Context, **t1992u**: "I think this may be contributing to my daily intakes being off on stored feed". Design's prod check (issue #612): lactation explains about 5% of the day-to-day gap; it is worth building, but it is not the main cause.
+Context, **t1992u**: "I think this may be contributing to my daily intakes being off on stored feed". Design's prod check (issue #612): lactation explains about 5% of the day-to-day gap; it is worth building, but it is not the main cause. Later cards: **t2000s7963** (answered 8:03 PM ET Dec 4) locked **Q-B2 A** — "Q2 A: a Lambing / kidding button on the lot where I enter the date and how many (Design's recommendation)". **t2008s8015** (8:13 PM ET Dec 4) locked **Q-B1 A** — "Q1 A: yes, dated lactation entries; head-count history later" — and **Q-A1 / Q3 B** — "Q3 B: Design writes the weanings after a backup".
 **Issue:** #612. **OI:** OI-0293 (OI-0292 is #600).
-**Size:** Part 1 M (one session). Part 2 M (one session, after Q-B1).
+**Size:** Part 1 is live. Part 2 M (one session).
 **Related:** OI-0279 (per-class DMI %, "L0: lactating % unused"), A38 (V2_BUILD_INDEX; lactation derived from calving and weaning), V2_CALCULATION_SPEC DMI-2, OI-0280 / DMI-8 / DMI-9 / FED-6, OI-0221 / #516 forecast, #449 (dairy milk; `groups.is_milking` is unrelated), OI-0243 (preg check; Q4 defers its due windows), #579 (same allocation seam), #610.
-**Queue:** Part 1 is a #441 item **after #579**, in parallel with #437 PR C. It does not touch #605, #608 or the connector. Part 2 follows Part 1 and Q-B1.
+**Queue:** Part 2 is a #441 item now that Part 1 is live. Held migration **063** is file-only in the PR; apply needs a Tim card plus a verified backup. **064 is reserved for #437 PR C.** If 064 is already on prod when 063 is applied, 063 must add PR C's `connector_look_only_*` policy trio on the new table.
 
 ---
 
@@ -98,7 +98,9 @@ Edit Class: relabel the DMI field "DMI % (dry)" and the lactating field "DMI % w
 
 ## 3. Part 2 — bulk lots and migration 063 (held)
 
-Waits on **Q-B1** (dated history or current count). Everything below is the recommended shape (**Q-B1 A**).
+**Locked.** Tim **t2008s8015** (8:13 PM ET Dec 4): "Q1 A: yes, dated lactation entries; head-count history later." Tim **t2000s7963**: "Q2 A: a Lambing / kidding button on the lot where I enter the date and how many (Design's recommendation)."
+
+Everything below is that locked shape (**Q-B1 A** + **Q-B2 A**). A female bulk lot gets a dated lactation log: each lambing or kidding, weaning, or dry-off is a dated row with a head count. DMI-8 / `groupDayMembers` splits the lot into lactating and dry members as of each day. **Total head stays at today's lot count** (`animalHeadCount` / current `bulk_head_count`). Dated head-count history (so past days use that day's lot size) is a later follow-up, OI-0294, not in this session.
 
 ### 3.1 How it sits beside the male/female split
 
@@ -127,7 +129,7 @@ animal_lactation_periods
   check (calved_on <= start_date)
 ```
 
-RLS, indexes, `updated_at` trigger and the **060 bot guard** follow the latest table migrations (051 / 052 for the member-scoped policies and `updated_at`; 057 member-scoped INSERT and anon revoke; 060 gate "on every table", Tim t1966s7823). Design reviews the SQL at S2. Client side, mirroring the 051 / 052 pattern: entity `animal-lactation-period.js`, store key `animalLactationPeriods`, `STAGED_TABLES[63] = ['animal_lactation_periods']`, `STAGED_COLUMNS[63]` with the table's columns as proof, backup export / restore and `backup-migrations.js`, push / sync lists, `schema-columns.js`. **RELEASED stays 60** until the apply. Apply = **Tim card + verified backup**, then a schema 60 → 63 release PR (061 and 062 are held earlier and may apply first or later; the three files are independent, so the release ceiling only rises when each is applied; follow the existing held-set pattern in `schema-release.js`).
+RLS, indexes, `updated_at` trigger and the **060 bot guard** follow the latest table migrations (051 / 052 for the member-scoped policies and `updated_at`; 057 member-scoped INSERT and anon revoke; 060 gate "on every table", Tim t1966s7823). Design reviews the SQL at S2. Client side, mirroring the 051 / 052 pattern: entity `animal-lactation-period.js`, store key `animalLactationPeriods`, `STAGED_TABLES[63] = ['animal_lactation_periods']`, `STAGED_COLUMNS[63]` with the table's columns as proof, backup export / restore and `backup-migrations.js`, push / sync lists, `schema-columns.js`. Prod is **RELEASED-pending 62** (061 and 062 applied 2026-12-04; the schema-release PR is separate). The Part 2 code PR **does not apply 063** and does not bump `RELEASED`. Apply = **Tim card + verified backup**, then a schema-release PR that raises the ceiling to include 63 (62 → 63, or 64 → 65 if 064 has already been applied). Follow the existing held-set pattern in `schema-release.js`. **064 is reserved for #437 PR C** and must not be reused. If 063 adds `animal_lactation_periods` after 064 is on prod, it **must** add PR C's restrictive `connector_look_only_insert` / `_update` / `_delete` trio on that table (`TO authenticated`, `(NOT (SELECT public.is_bot()) OR (SELECT public.connector_can_save()))`), the same rule as BOT_CONNECTOR_PR_C §6 item 11. Write 063 so either order is safe: add the trio when `connector_can_save()` already exists; if 064 has not been applied yet, 064's `DO` loop over `pg_tables` will add the trio when it runs. The 064 catalog test fails if any public base table lacks the trio.
 
 **Why not a single count column on `animals`?** One current number can't give past days the right count, and past DMI must be as-of-a-day. See Q-B1 option B.
 
@@ -150,7 +152,7 @@ RLS, indexes, `updated_at` trigger and the **060 bot guard** follow the latest t
 | # | Gate | Part 1 pass means | Part 2 pass means |
 |---|---|---|---|
 | **S1 Scope** | §2 only. | `lactation.js`, the call sites in §2.2, the Dry off sheet and writer, the chip, the overdue card and sheet, the class labels. No bulk, no forecasting from expected calving (Q4), no connector, #579, #610 or #600 files. | §3 only, after Part 1 is live. |
-| **S2 Data / schema** | D0. | **No** `supabase/` change, no migration, no schema-release change, no prod write. RELEASED stays 60. Dry off writes the existing `dried_off_date`. | Migration `063_animal_lactation_periods.sql` **held**, SHA-256 in the PR body, not applied, RELEASED 60. STAGED_TABLES / STAGED_COLUMNS / backup / sync lists per §3.2. 060 bot guard on the table. |
+| **S2 Data / schema** | D0. | **No** `supabase/` change, no migration, no schema-release change, no prod write. RELEASED stays 60. Dry off writes the existing `dried_off_date`. | Migration `063_animal_lactation_periods.sql` **held** (file only; SHA-256 in the PR body), not applied. Do not bump `RELEASED`. STAGED_TABLES / STAGED_COLUMNS / backup / sync lists per §3.2. 060 bot guard on the table. Look-only policy trio per §3.2 if 064 objects exist (064 is reserved for #437 PR C). |
 | **S3 Calc** | R1–R7 exactly. | Per-species end rules, dairy ignores weaning, stillbirth rule, calf-gone does not end lactation, back-dated edits, forecast uses the same function, blank lactating % falls back to dry with a counted fallback, males always dry. Mix weighting, W0 and byHeads unchanged. Excretion unchanged. | Cap at head count, overlapping rows add, two-member split keeps total heads and weight, partial wean keeps `calved_on`. |
 | **S4 Writes** | One writer per action. | `setDryOffDate` and the Mark weaned writer each use one `runDurableWrite`, roll back on throw, never write a raw error code to the UI. | Lambing, wean and dry-off on a lot, each one `runDurableWrite`. |
 | **S5 Copy / i18n** | All new strings through `t()`. | Class labels, helper line, chip, Dry off sheet, overdue card and sheet, empty states. Plain words, no jargon. | Lot actions and chip. |
@@ -200,7 +202,7 @@ Tolerance `toBeCloseTo(x, 6)` unless stated. Fixture family: one beef cow 545 kg
 31. Past day before any period: dry; back-dated period changes past demand.
 32. Lot writes in one `runDurableWrite`; rollback on throw.
 33. Restore / backup round trip with and without the table (STAGED_TABLES).
-34. 063 SQL runner: constraints, RLS shape, bot guard, idempotent re-run.
+34. 063 SQL runner: constraints, RLS shape, 060 bot guard, idempotent re-run; the `connector_look_only_*` trio is present when `connector_can_save()` exists, and a re-run does not duplicate it.
 
 ---
 
@@ -208,27 +210,34 @@ Tolerance `toBeCloseTo(x, 6)` unless stated. Fixture family: one beef cow 545 kg
 
 **Settled by Tim (cards t1991u / t1996s7943):** one universal rule for every animal, males always dry and hidden (derived, nothing stored); Q1 C; Q3 A; Q4 A; a dry / lactating split on a bulk group beside the sex split (Q2, fit in §3).
 
-**Open for Tim (cards sent via Orchestrator):**
-- **Q-B1 (blocks Part 2 only): a lot's lactating count: dated history or current count?** A (recommended): dated, each lambing / kidding is a dated entry with a count and weaning ends it, so past intake uses the right count (063, §3.2). B: one current number on the lot, no history, past intake uses today's number (a single column on `animals`, still a migration). C: lots stay dry for now.
-- **Q-B2 (low stakes, Design default A): how a lot starts lactating.** A (recommended): a "Lambing / kidding" button on the lot (date and how many). B: automatic when a lamb / kid group is added (needs a lamb-to-ewe link that does not exist today).
-- **Q-A1 (does not block Part 1; Design default A): calves that are already gone.** Under Q1 C, on go-live, about half of today's beef cows would read lactating only because no weaning was ever entered and the calf left. A (recommended, and what Tim's words say): nothing is auto-written; the overdue card and sheet list them (calf gone) and one tap clears all. B: for the calculation only, a calf that left the farm counts as weaned on the day it left (a change from Q1 C). C: leave it and rely on the reminder only.
+**Settled later:**
+- **Q-B1 A** (t2008s8015, 8:13 PM ET Dec 4), exact words: "Q1 A: yes, dated lactation entries; head-count history later." Part 2 is the dated lactation log in §3. Dated bulk-lot head-count history is the follow-up OI-0294, not this session.
+- **Q-B2 A** (t2000s7963, 8:03 PM ET Dec 4), exact words: "Q2 A: a Lambing / kidding button on the lot where I enter the date and how many (Design's recommendation)."
+- **Q-A1 A**, standing rule unchanged: `DEPARTED_OFFSPRING_COUNTS_AS_WEANED=false` (a sold or dead calf does not end lactation). Tim's Q3 on t2000s7963 said only 2026 calvers (cow 70 onward) should be lactating, earlier calvers and the Shenk group dry, and he had not weaned any this year. He then chose **Q3 B** on t2008s8015: "Q3 B: Design writes the weanings after a backup." Design wrote `weaned=true` and `weaned_date` = each calf's sale date on **7 calf rows** (dams 7, 99, 44, 9, 6, 31, and 65) after verified backup `gtho-v2-prod-2026-12-04-pre-612-wean`. Those dams now read dry. The 14 cows with a 2026 calving, including 207, stay lactating. The Shenk groups were already dry (no calving records). No constant change.
 
-Build proceeds on Part 1 with the A defaults; a different answer is a small change to R4.
+**Open for Tim:** none for Part 2. Apply of 063 still needs its own Tim card plus a verified backup after the code PR merges.
 
 ## 7. Out of scope
 
-Forecast from expected calving (Tim Q4); calf milk intake and calf DMI changes; per-cow milk production or a DMI link to `is_milking` / #449; nutrient (NPK) changes with lactation (excretion rates stay class-level); a "Mark lactating" action with no calving record; a farm-wide lactation report; new class roles (Heifer-class lactating % stays blank until the farmer sets one); dry-period (steam-up) DMI.
+Forecast from expected calving (Tim Q4); calf milk intake and calf DMI changes; per-cow milk production or a DMI link to `is_milking` / #449; nutrient (NPK) changes with lactation (excretion rates stay class-level); a "Mark lactating" action with no calving record; a farm-wide lactation report; new class roles (Heifer-class lactating % stays blank until the farmer sets one); dry-period (steam-up) DMI; **dated bulk-lot head-count history** (Tim: "head-count history later") — follow-up OI-0294.
 
-## 8. Docs block (for the code PR bodies)
+### 7.1 Part 1 residuals, tidy in Part 2 (not blocking)
+
+- **Overdue sheet date / `cull_date`:** the brief already says the sheet offers a gone calf's `cull_date`. Part 1 defaults the date to today and only uses `cull_date` if that field is cleared. Part 2 should offer (pre-fill) `cull_date` when the calf is gone, still editable.
+- **Twins on the overdue sheet:** Part 1 lists `offspring[0]` only. List every same-day offspring.
+- **`V2_BUILD_INDEX.md` A38:** the old "calf still in calf-role class" wording is updated on this docs tip to match §2 / DMI-2. No further Build work.
+
+## 8. Docs block (for the Part 2 code PR body)
 
 ```
 Docs:
-- session_briefs/DRY_LACTATING_STATUS_612_2026-12-04.md (followed; OI-0293 / #612, Part 1)
-- V2_CALCULATION_SPEC.md DMI-2 + Change Log (on the docs tip; edit only if the build differs)
-- OPEN_ITEMS.md (OI-0293), DOCS_MAP.md (calc + animals rows already point at this brief)
-- PROJECT_CHANGELOG.md: past DMI, DMI-9 and forecast numbers change on read for lactating females
-- Part 1: No SQL. No migration. Part 2: held migration 063 (SHA-256 in the PR body), not applied, RELEASED 60
-- Refs #612 (Part 1), Closes #612 (Part 2)
+- session_briefs/DRY_LACTATING_STATUS_612_2026-12-04.md (followed; OI-0293 / #612, Part 2 locked Q-B1 A and Q-B2 A)
+- V2_CALCULATION_SPEC.md and V2_SCHEMA_DESIGN.md (063 / animal_lactation_periods; edit if the build differs)
+- OPEN_ITEMS.md (OI-0293; head-count history is OI-0294), DOCS_MAP.md
+- PROJECT_CHANGELOG.md: past DMI for female lots changes on read once periods exist
+- Held migration 063_animal_lactation_periods.sql (SHA-256 in the PR body), file only, not applied; do not bump RELEASED
+- 060 bot guard on the new table; connector look-only policy trio if 064 objects exist (064 is reserved for #437 PR C)
+- Refs #612
 ```
 
-Code PRs merge on Design PASS plus this docs block (Tim t1927u). **063 applies only on a Tim card plus a verified backup** (not under the t1928u / t1929u waiver, which covered 060 and batch 4 only).
+Code PRs merge on Design PASS plus this docs block (Tim t1927u). Use **Refs #612** only in the PR body (no close or fix keyword next to the issue number). **063 applies only on a Tim card plus a verified backup** (not under the t1928u / t1929u waiver, which covered 060 and batch 4 only). Head-count history is OI-0294, not this PR.

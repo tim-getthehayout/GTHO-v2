@@ -973,6 +973,9 @@
     "calfGone": "calf gone",
     "chipLotLactating": "{lactating} lactating of {total}",
     "lambingKidding": "Lambing / kidding",
+    "lambingSheep": "Lambing",
+    "lambingGoat": "Kidding",
+    "lambingCattle": "Calving",
     "lambingTitle": "Lambing / kidding",
     "lambingDate": "Date",
     "lambingHeads": "How many",
@@ -984,6 +987,7 @@
     "lotWeanHeads": "How many",
     "lotWeanNothing": "No lactating heads on this date to wean or dry off.",
     "lotWeanHeadsRange": "Enter a whole number of heads, up to the lactating count on this date.",
+    "lotWeanAfterStart": "Weaning date must be after the lambing date ({date}).",
     "lotWeanAll": "All lactating",
     "lambingHeldHint": "Lot lactation entries will be available after the schema update is applied."
   },

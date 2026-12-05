@@ -2,7 +2,7 @@
  * @file OI-0293 / #612 Part 1 writers: Dry off and Mark weaned.
  * Each action uses one runDurableWrite and rolls back on throw.
  */
-import { getAll, getById, add, update, remove, runDurableWrite } from '../../data/store.js';
+import { getAll, getById, add, update, runDurableWrite } from '../../data/store.js';
 import * as CalvingEntity from '../../entities/animal-calving-record.js';
 import * as AnimalEntity from '../../entities/animal.js';
 import * as PeriodEntity from '../../entities/animal-lactation-period.js';
@@ -149,11 +149,6 @@ function coveringLotPeriods(animalId, date) {
 }
 
 function endPeriodOn(period, date) {
-  const start = calendarDateOf(period.startDate);
-  if (start && date <= start) {
-    remove('animalLactationPeriods', period.id, 'animal_lactation_periods');
-    return { removed: true };
-  }
   return update(
     'animalLactationPeriods',
     period.id,
@@ -162,6 +157,26 @@ function endPeriodOn(period, date) {
     PeriodEntity.toSupabaseShape,
     'animal_lactation_periods',
   );
+}
+
+function periodsTouchedByWean(covering, headCount) {
+  const touched = [];
+  let remaining = headCount;
+  for (const period of covering) {
+    if (remaining <= 0) break;
+    touched.push(period);
+    remaining -= Number(period.headCount) || 0;
+  }
+  return touched;
+}
+
+function assertWeanAfterStart(periods, date) {
+  for (const period of periods) {
+    const start = calendarDateOf(period.startDate);
+    if (start && date <= start) {
+      throw new Error(t('animal.lotWeanAfterStart', { date: start }));
+    }
+  }
 }
 
 /**
@@ -216,6 +231,7 @@ export function weanOrDryOffLot(animalId, { date, headCount } = {}, opts = {}) {
   if (!covering.length || available <= 0) throw new Error(t('animal.lotWeanNothing'));
   const n = headCount == null ? available : Number(headCount);
   if (!Number.isInteger(n) || n < 1 || n > available) throw new Error(t('animal.lotWeanHeadsRange'));
+  assertWeanAfterStart(periodsTouchedByWean(covering, n), date);
   const key = opts.executionKey || durableKey(animal.operationId, 'lot-wean', crypto.randomUUID());
   let lastId = covering[0].id;
   runDurableWrite(key, () => {

@@ -55,7 +55,7 @@ function asClassList(animalClasses) {
   return Object.values(animalClasses).filter(Boolean);
 }
 
-function classOf(animal, animalClasses) {
+export function classOf(animal, animalClasses) {
   if (!animal?.classId || !animalClasses) return null;
   if (animalClasses instanceof Map) return animalClasses.get(animal.classId) || null;
   if (Array.isArray(animalClasses)) return animalClasses.find(c => c.id === animal.classId) || null;

@@ -14,6 +14,7 @@ import {
   calendarDateOf,
   lactatingHeadsOnLot,
   lotHeadCount,
+  classOf,
 } from '../../calcs/lactation.js';
 import {
   setDryOffDate,
@@ -365,25 +366,38 @@ export function openOverdueWeaningSheet(dateStr = getLocalTodayStr()) {
  * Lot chip: "L lactating of H". Female bulk lots only. Part 1's
  * renderLactationChip stays null on bulk so existing tests keep passing.
  */
+function lotLambingLabel(animal, ctx = lactationCtx()) {
+  const species = classOf(animal, ctx.animalClasses)?.species;
+  if (species === 'sheep') return t('animal.lambingSheep');
+  if (species === 'goat') return t('animal.lambingGoat');
+  if (species === 'beef_cattle' || species === 'dairy_cattle') return t('animal.lambingCattle');
+  return t('animal.lambingKidding');
+}
+
+/**
+ * Lot chip: "L lactating of H". Female bulk lots only, and only when at
+ * least one head is lactating. Part 1's renderLactationChip stays null on bulk.
+ */
 export function renderLotLactationChip(animal, dateStr = getLocalTodayStr(), ctx = lactationCtx()) {
   if (!animal || animal.isBulk !== true || animal.sex !== 'female') return null;
   const total = lotHeadCount(animal);
   const lactating = lactatingHeadsOnLot(animal, dateStr, ctx.animalLactationPeriods);
+  if (lactating <= 0) return null;
   return el('span', {
-    className: lactating > 0 ? 'badge badge-teal' : 'badge',
-    style: { fontSize: '10px', ...(lactating > 0 ? {} : { color: 'var(--text2)' }) },
+    className: 'badge badge-teal',
+    style: { fontSize: '10px' },
     'data-testid': `animal-lactation-chip-${animal.id}`,
   }, [t('animal.chipLotLactating', { lactating, total })]);
 }
 
-export function renderLambingButton(animal, dateStr = getLocalTodayStr()) {
+export function renderLambingButton(animal, dateStr = getLocalTodayStr(), ctx = lactationCtx()) {
   if (!animal || animal.isBulk !== true || animal.sex !== 'female') return null;
   if (!isLactationPeriodsReleased()) return null;
   return el('button', {
     className: 'btn btn-outline btn-xs',
     'data-testid': `lot-lambing-${animal.id}`,
     onClick: (ev) => { ev.stopPropagation(); openLambingSheet(animal, dateStr); },
-  }, [t('animal.lambingKidding')]);
+  }, [lotLambingLabel(animal, ctx)]);
 }
 
 export function renderLotWeanButton(animal, dateStr = getLocalTodayStr(), ctx = lactationCtx()) {
@@ -427,7 +441,7 @@ export function openLambingSheet(animal, dateStr = getLocalTodayStr()) {
     'data-testid': 'lot-lambing-heads',
   });
   panel.appendChild(el('div', { className: 'sheet-header' }, [
-    el('h2', {}, [t('animal.lambingTitle')]),
+    el('h2', {}, [lotLambingLabel(animal)]),
     el('button', { className: 'btn btn-outline btn-xs', onClick: () => lambingSheet.close() }, [t('action.close')]),
   ]));
   panel.appendChild(el('div', { className: 'field' }, [

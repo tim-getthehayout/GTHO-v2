@@ -269,7 +269,7 @@ describe('OI-0293 tests 28, 29, 32 — lot writers and lambing button', () => {
     expect(remainder.endDate).toBeNull();
   });
 
-  it('28b. Wean of All ends covering rows; same-day wean of a new cohort removes the row', () => {
+  it('28b. Wean of All ends covering rows; wean on or before start_date is rejected and writes nothing', () => {
     seedLotFarm({ heads: 20 });
     const p = PeriodEntity.create({
       id: P_OPEN, operationId: OP_LOT, animalId: LOT_ID, headCount: 20,
@@ -282,16 +282,28 @@ describe('OI-0293 tests 28, 29, 32 — lot writers and lambing button', () => {
     expect(getById('animalLactationPeriods', P_OPEN).endDate).toBe('2026-04-15');
     expect(getAll('animalLactationPeriods')).toHaveLength(1);
 
-    // New cohort starting 2026-05-01, weaned the same day: row is removed (end_date > start_date).
     startLotLactation(LOT_ID, { date: '2026-05-01', headCount: 5 }, {
       executionKey: JSON.stringify([OP_LOT, 'lot-lambing', '00000000-0000-0000-0000-000000000754', 1]),
     });
-    expect(getAll('animalLactationPeriods').filter(r => !r.endDate)).toHaveLength(1);
-    weanOrDryOffLot(LOT_ID, { date: '2026-05-01', headCount: 5 }, {
+    const before = getAll('animalLactationPeriods').map(r => ({ id: r.id, endDate: r.endDate, headCount: r.headCount, startDate: r.startDate }));
+    expect(() => weanOrDryOffLot(LOT_ID, { date: '2026-05-01', headCount: 5 }, {
       executionKey: JSON.stringify([OP_LOT, 'lot-wean', '00000000-0000-0000-0000-000000000755', 1]),
-    });
-    const open = getAll('animalLactationPeriods').filter(r => r.startDate === '2026-05-01' && !r.endDate);
-    expect(open).toHaveLength(0);
+    })).toThrow('Weaning date must be after the lambing date (2026-05-01).');
+    expect(getAll('animalLactationPeriods').map(r => ({ id: r.id, endDate: r.endDate, headCount: r.headCount, startDate: r.startDate }))).toEqual(before);
+
+    expect(() => weanOrDryOffLot(LOT_ID, { date: '2026-04-30', headCount: 2 }, {
+      executionKey: JSON.stringify([OP_LOT, 'lot-wean', '00000000-0000-0000-0000-000000000757', 1]),
+    })).toThrow('No lactating heads on this date to wean or dry off.');
+    expect(getAll('animalLactationPeriods').map(r => ({ id: r.id, endDate: r.endDate, headCount: r.headCount, startDate: r.startDate }))).toEqual(before);
+
+    // Partial wean on the start date is also rejected and writes nothing.
+    const openId = before.find(r => r.startDate === '2026-05-01' && r.endDate == null).id;
+    expect(() => weanOrDryOffLot(LOT_ID, { date: '2026-05-01', headCount: 2 }, {
+      executionKey: JSON.stringify([OP_LOT, 'lot-wean', '00000000-0000-0000-0000-000000000758', 1]),
+    })).toThrow('Weaning date must be after the lambing date (2026-05-01).');
+    expect(getById('animalLactationPeriods', openId).endDate).toBeNull();
+    expect(getById('animalLactationPeriods', openId).headCount).toBe(5);
+    expect(getAll('animalLactationPeriods')).toHaveLength(before.length);
   });
 
   it('29. Male lot: lambing is not offered; periods on a male lot are ignored', () => {
@@ -321,19 +333,41 @@ describe('OI-0293 tests 28, 29, 32 — lot writers and lambing button', () => {
   it('29b. Female lot chip and Lambing / kidding button; Wean / Dry off when lactating', () => {
     seedLotFarm({ heads: 50 });
     const animal = getById('animals', LOT_ID);
-    const chip = renderLotLactationChip(animal, '2026-03-15', {
+    expect(renderLotLactationChip(animal, '2026-03-15', {
       animalLactationPeriods: [],
+    })).toBeNull();
+    const lactatingChip = renderLotLactationChip(animal, '2026-03-15', {
+      animalLactationPeriods: [period({ animalId: LOT_ID, headCount: 20 })],
     });
-    expect(chip.textContent).toBe('0 lactating of 50');
+    expect(lactatingChip.textContent).toBe('20 lactating of 50');
     const lambing = renderLambingButton(animal, '2026-03-01');
     expect(lambing).toBeTruthy();
-    expect(lambing.textContent).toBe('Lambing / kidding');
+    expect(lambing.textContent).toBe('Lambing');
     expect(renderLotWeanButton(animal, '2026-03-15', { animalLactationPeriods: [] })).toBeNull();
     const weanBtn = renderLotWeanButton(animal, '2026-03-15', {
       animalLactationPeriods: [period({ animalId: LOT_ID, headCount: 20 })],
     });
     expect(weanBtn).toBeTruthy();
     expect(weanBtn.textContent).toBe('Wean / Dry off');
+  });
+
+
+  it('29c. Lambing button label is species-aware (sheep, goat, cattle, mixed/unknown)', () => {
+    seedLotFarm({ heads: 10 });
+    const animal = getById('animals', LOT_ID);
+    const buttonFor = (species, classId = 'c-label') => renderLambingButton(
+      { ...animal, classId },
+      '2026-03-01',
+      { animalClasses: [{ id: classId, species, role: 'dam' }] },
+    );
+    expect(buttonFor('sheep').textContent).toBe('Lambing');
+    expect(buttonFor('goat').textContent).toBe('Kidding');
+    expect(buttonFor('beef_cattle').textContent).toBe('Calving');
+    expect(buttonFor('dairy_cattle').textContent).toBe('Calving');
+    expect(buttonFor('other').textContent).toBe('Lambing / kidding');
+    expect(buttonFor(null).textContent).toBe('Lambing / kidding');
+    const noClass = renderLambingButton({ ...animal, classId: null }, '2026-03-01', { animalClasses: [] });
+    expect(noClass.textContent).toBe('Lambing / kidding');
   });
 
   it('32. Lot writes run in one runDurableWrite and roll back on throw', () => {

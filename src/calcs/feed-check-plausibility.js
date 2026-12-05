@@ -178,9 +178,10 @@ export function feedCheckPlausibility({
   animalClasses = {},
   animalWeightRecords = [],
   calvingRecords = [],
+  animalLactationPeriods = [],
 } = {}) {
   if (!poolInput || !proposedCheck) return [];
-  const demand = { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords };
+  const demand = { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods };
   const ctx = {
     demand,
     paddockWindows,

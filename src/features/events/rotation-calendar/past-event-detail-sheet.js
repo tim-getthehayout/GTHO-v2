@@ -59,6 +59,7 @@ function metricCtxFromStore(today) {
     animalClasses: getAll('animalClasses'),
     animalWeightRecords: getAll('animalWeightRecords'),
     calvingRecords: getAll('animalCalvingRecords'),
+    animalLactationPeriods: getAll('animalLactationPeriods'),
     locations: getAll('locations'),
     observations: getAll('paddockObservations'),
     feedEntries: getAll('eventFeedEntries'),

@@ -39,7 +39,7 @@ describe('T17 no leftovers', () => {
     expect(TOOL_NAMES).not.toContain('undo');
     expect(TOOL_NAMES).not.toContain('feed_inventory');
     expect(RELEASED_SCHEMA_VERSION).toBe(62);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([64]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([63, 64]);
     expect(CONNECTOR_WRITES_SCHEMA_VERSION).toBe(64);
     const sql = readFileSync(resolve('supabase/migrations/064_connector_writes.sql'), 'utf8');
     expect(sql).not.toMatch(/cron\.schedule|pg_cron/);

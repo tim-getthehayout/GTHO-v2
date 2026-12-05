@@ -46,6 +46,7 @@ function sireForLinkedCalving(dam, after, birthDate, useDefault) {
     calvingDate: birthDate,
     breedingRecords: getAll('animalBreedingRecords'),
     calvingRecords: getAll('animalCalvingRecords'),
+    animalLactationPeriods: getAll('animalLactationPeriods'),
     intervals: deriveBullExposureIntervals({
       animals: getAll('animals'), animalClasses: classes,
       memberships: getAll('animalGroupMemberships'), eventGroupWindows: getAll('eventGroupWindows'), cattleOnly: false,

@@ -1,7 +1,7 @@
 /**
  * @file #437 PR C1 §8 T16 — migration 064 (connector writes, access levels, member link) is held.
  * Brief session_briefs/BOT_CONNECTOR_PR_C_2026-12-04.md §6 and §8 T16. RELEASED stays 62,
- * HELD [64], STAGED_COLUMNS[64] is the empty proof, BACKUP_MIGRATIONS[63] is stamp-only,
+ * HELD [63, 64], STAGED_COLUMNS[64] is the empty proof, BACKUP_MIGRATIONS[63] is stamp-only,
  * and 060 / 061 files stay byte-identical to their applied SHA-256. The SQL is covered by
  * tests/sql/run-connector-writes-064.mjs (PGlite). Synthetic ids only.
  */
@@ -24,7 +24,7 @@ describe('064 held markers (T16)', () => {
   it('RELEASED stays 62; 64 is held; the staged proof is empty', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(62);
     expect(CURRENT_SCHEMA_VERSION).toBe(62);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([64]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([63, 64]);
     expect(CONNECTOR_WRITES_SCHEMA_VERSION).toBe(64);
     expect(STAGED_COLUMNS[64]).toEqual({});
     expect(STAGED_COLUMNS[62]).toEqual({ todos: ['assign_to_all'] });
@@ -34,8 +34,9 @@ describe('064 held markers (T16)', () => {
 
   it('064 is a written-only file; 060, 061 and 062 stay at their applied SHA-256', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
+    expect(files).toContain('063_animal_lactation_periods.sql');
     expect(files).toContain('064_connector_writes.sql');
-    expect(files.filter((f) => f.startsWith('063_'))).toEqual([]);
+    expect(files.at(-1)).toBe('064_connector_writes.sql');
     const sql = repo('supabase/migrations/064_connector_writes.sql');
     expect(sql).toMatch(/WRITTEN ONLY/);
     expect(sql).toMatch(/NOT APPLIED/);

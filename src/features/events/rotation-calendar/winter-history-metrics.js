@@ -44,6 +44,7 @@ export function winterHistoryClipFn(ctx = {}) {
   const everSpecies = groupSpeciesEver(ctx);
   const demandOpts = {
     calvingRecords: ctx.calvingRecords || [],
+    animalLactationPeriods: ctx.animalLactationPeriods || [],
     groupWindows,
     memberships: ctx.memberships || [],
     animals: ctx.animals || [],
@@ -77,7 +78,7 @@ export function winterHistoryClipFn(ctx = {}) {
 
 let lastDeps = null;
 let lastHistory = null;
-const DEP_KEYS = ['historicalAnimalBasis', 'historicalFeedings', 'events', 'paddockWindows', 'groupWindows', 'memberships', 'animals', 'animalClasses', 'animalWeightRecords', 'calvingRecords'];
+const DEP_KEYS = ['historicalAnimalBasis', 'historicalFeedings', 'events', 'paddockWindows', 'groupWindows', 'memberships', 'animals', 'animalClasses', 'animalWeightRecords', 'calvingRecords', 'animalLactationPeriods'];
 
 /** Window-independent history for this ctx (re-used while the ctx arrays are unchanged). */
 export function winterHistoryFor(ctx = {}) {

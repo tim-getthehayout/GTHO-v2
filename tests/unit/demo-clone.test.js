@@ -35,7 +35,7 @@ describe('table set', () => {
     expect(backup.tables.operations[0].schema_version).toBe(62);
     const released = BROWSER_FK_ORDER.filter(t => isTableReleased(t, 56));
     expect(released).toHaveLength(71);
-    expect(BROWSER_FK_ORDER).toHaveLength(71); // incl. stored_feed_plan_locks (055, released)
+    expect(BROWSER_FK_ORDER).toHaveLength(72); // incl. stored_feed_plan_locks (055, released) + held animal_lactation_periods (063)
     expect(backup.tables.stored_feed_plan_locks).toEqual([]);
     expect(Object.keys(backup.tables).sort()).toEqual([...released].sort());
     expect(backup.tables.stored_feed_plans).toEqual([]);

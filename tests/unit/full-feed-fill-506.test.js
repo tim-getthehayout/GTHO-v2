@@ -98,7 +98,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 describe('#506 release gate', () => {
   it('runs at the released ceiling 56 with only 057 held', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(62);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([64]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([63, 64]);
   });
 });
 
@@ -279,7 +279,7 @@ describe('FED-8 regression: demandOptsFromCtx leaves computeFarmPlanSummary unch
     expect(demandOptsFromCtx(ctx)).toEqual({
       groupWindows: ctx.groupWindows, memberships: ctx.memberships, animals: ctx.animals,
       animalClasses: ctx.animalClasses, animalWeightRecords: ctx.animalWeightRecords,
-      calvingRecords: ctx.calvingRecords,
+      calvingRecords: ctx.calvingRecords, animalLactationPeriods: ctx.animalLactationPeriods,
       events: ctx.events, groups: ctx.groups,
     });
   });
@@ -291,7 +291,7 @@ describe('FED-8 regression: demandOptsFromCtx leaves computeFarmPlanSummary unch
     const inline = {
       groupWindows: ctx.groupWindows, memberships: ctx.memberships, animals: ctx.animals,
       animalClasses: ctx.animalClasses, animalWeightRecords: ctx.animalWeightRecords,
-      calvingRecords: ctx.calvingRecords,
+      calvingRecords: ctx.calvingRecords, animalLactationPeriods: ctx.animalLactationPeriods,
       events: ctx.events, groups: ctx.groups,
     };
     const rebuilt = summarizeStoredFeedPlan({

@@ -10,7 +10,7 @@ import { display } from '../../utils/units.js';
 import { getCalcByName } from '../../utils/calc-registry.js';
 import '../../calcs/feed-forage.js';
 import { classDmiPctFor } from '../../calcs/window-helpers.js';
-import { lactationStatusOn } from '../../calcs/lactation.js';
+import { lactationStatusOn, lactatingHeadsOnLot } from '../../calcs/lactation.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { renderRunRatePanel } from './run-rate-panel.js';
 import { scorecardHostsRunRate } from './stored-feed-plan-card.js';
@@ -66,7 +66,8 @@ export function farmWideActiveDmiKg() {
   const weights = getAll('animalWeightRecords');
   const animals = getAll('animals');
   const calvingRecords = getAll('animalCalvingRecords');
-  const statusCtx = { calvingRecords, animals, animalClasses: classList };
+  const animalLactationPeriods = getAll('animalLactationPeriods');
+  const statusCtx = { calvingRecords, animals, animalClasses: classList, animalLactationPeriods };
   let total = 0;
   for (const animal of animals) {
     if (animal.active === false) continue;
@@ -78,6 +79,15 @@ export function farmWideActiveDmiKg() {
     const weightKg = weighed != null
       ? weighed
       : perHeadDefault * heads;
+    if (animal.isBulk === true && animal.sex === 'female' && heads > 0) {
+      const lactatingHeads = lactatingHeadsOnLot(animal, today, animalLactationPeriods);
+      if (lactatingHeads > 0) {
+        const dryHeads = heads - lactatingHeads;
+        total += dailyDmiForAnimal(weightKg * (lactatingHeads / heads), cls, true);
+        if (dryHeads > 0) total += dailyDmiForAnimal(weightKg * (dryHeads / heads), cls, false);
+        continue;
+      }
+    }
     const lactating = lactationStatusOn(animal, today, statusCtx).lactating;
     total += dailyDmiForAnimal(weightKg, cls, lactating);
   }

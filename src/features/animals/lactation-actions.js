@@ -8,7 +8,7 @@ import * as AnimalEntity from '../../entities/animal.js';
 import * as PeriodEntity from '../../entities/animal-lactation-period.js';
 import { isCalendarDate } from '../../utils/form-values.js';
 import { t } from '../../i18n/i18n.js';
-import { calendarDateOf, lactationStatusOn, lactatingHeadsOnLot, lotHeadCount, periodCoversDay } from '../../calcs/lactation.js';
+import { calendarDateOf, lactationStatusOn, lotHeadCount, periodCoversDay } from '../../calcs/lactation.js';
 
 function latestCalvingForDam(damId, { asOf = null } = {}) {
   const records = getAll('animalCalvingRecords').filter(r => r.damId === damId);

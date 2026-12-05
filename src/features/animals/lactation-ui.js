@@ -18,7 +18,6 @@ import {
 import {
   setDryOffDate,
   markOffspringWeaned,
-  markAllOffspringWeaned,
   latestCalvingRecord,
   canShowDryOff,
   startLotLactation,

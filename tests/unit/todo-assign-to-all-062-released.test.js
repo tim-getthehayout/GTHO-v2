@@ -1,8 +1,8 @@
 /**
  * @file #600 slice 2 — migration 062 (todos.assign_to_all) is RELEASED.
  * Applied to v2 prod 2026-12-04 8:13:03 PM ET (ledger 20261205011303 todo_assign_to_all;
- * backup gtho-v2-prod-2026-12-04-pre-061, restore PASS). The schema-62 release PR raises
- * the ceiling to 62 and clears the held set. STAGED_COLUMNS[62] stays as the proof.
+ * backup gtho-v2-prod-2026-12-04-pre-061, restore PASS). The schema-64 release PR raises
+ * the ceiling to 64 and clears the held set. STAGED_COLUMNS[62] stays as the proof.
  * Brief session_briefs/TASKS_ALL_AND_MAP_POINT_2026-12-04.md §3 and tests 8–9.
  * All-assignee UI behaviour is covered by
  * tests/unit/features/todos/todo-assign-to-all-062-released.test.js.
@@ -26,10 +26,10 @@ const repo = (rel) => readFileSync(resolve(process.cwd(), rel), 'utf8');
 const sha = (rel) => createHash('sha256').update(readFileSync(resolve(process.cwd(), rel))).digest('hex');
 
 describe('062 released markers', () => {
-  it('raises the compiled ceiling to 62 and clears the held set; the staged proof names the one column', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(62);
-    expect(CURRENT_SCHEMA_VERSION).toBe(62);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([63, 64]);
+  it('the compiled ceiling is 64 and the held set is empty; the staged proof names the one column', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(64);
+    expect(CURRENT_SCHEMA_VERSION).toBe(64);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(ASSIGN_TO_ALL_SCHEMA_VERSION).toBe(62);
     expect(isAssignToAllReleased()).toBe(true);
     expect(isAssignToAllReleased(61)).toBe(false);
@@ -94,13 +94,15 @@ describe('062 released markers', () => {
     expect(from61.tables.todos.map((r) => r.assign_to_all)).toEqual([false, true]);
   });
 
-  it('a 60 backup migrates forward to 62; 61 and 62 stamps are accepted, 63 is not', () => {
+  it('a 60 backup migrates forward to 64; 61–64 stamps are accepted, 65 is not', () => {
     const b60 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 60, operation_id: OP, tables: { operations: [{ schema_version: 60 }] } };
     expect(validateBackup(b60).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b60))).toMatchObject({ migrated: true, from: 60, to: 62 });
+    expect(migrateBackupForward(structuredClone(b60))).toMatchObject({ migrated: true, from: 60, to: 64 });
     expect(validateBackup({ ...b60, schema_version: 61 }).valid).toBe(true);
     expect(validateBackup({ ...b60, schema_version: 62 }).valid).toBe(true);
-    expect(validateBackup({ ...b60, schema_version: 63 }).valid).toBe(false);
+    expect(validateBackup({ ...b60, schema_version: 63 }).valid).toBe(true);
+    expect(validateBackup({ ...b60, schema_version: 64 }).valid).toBe(true);
+    expect(validateBackup({ ...b60, schema_version: 65 }).valid).toBe(false);
   });
 
   it('the entity sends and reads the field now that 62 is released', () => {

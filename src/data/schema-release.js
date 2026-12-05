@@ -10,10 +10,12 @@
  * schema 56 (#536 operation_members owner/admin RLS), schema 57 (#388
  * member-scoped INSERT RLS, anon write revoke, claim-RPC hardening) and
  * schema 59 (#487 additive indexes), schema 60 (#437 / #552 bot
- * connector), schema 61 (#437 PR B, connector share member names) and
- * schema 62 (#600 All assignee) are released after verified apply.
+ * connector), schema 61 (#437 PR B, connector share member names),
+ * schema 62 (#600 All assignee), schema 63 (#612 Part 2,
+ * animal_lactation_periods) and schema 64 (#437 PR C1, connector write
+ * tools) are released after verified apply.
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 62;
+export const RELEASED_SCHEMA_VERSION = 64;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -75,26 +77,26 @@ export const STORED_FEED_LOCK_SCHEMA_VERSION = 55;
 // and clears the held set.
 export const ASSIGN_TO_ALL_SCHEMA_VERSION = 62;
 // #612 Part 2 (063): animal_lactation_periods, dated lactation cohorts for
-// female bulk lots. Held (file only); do not bump RELEASED. Apply needs a
-// Tim card plus a verified backup, then a schema-release PR that raises the
-// ceiling to include 63.
+// female bulk lots. Released after the verified apply of 063 on v2 prod
+// (2026-12-05 6:47 AM ET, ledger 20261205114611, stamp 63).
 export const LACTATION_PERIODS_SCHEMA_VERSION = 63;
 // #437 PR C1 (064): write-tool RPCs, access_level, member_user_id, and the
 // look-only policy trio. No farm column the client backs up or syncs, so
 // STAGED_TABLES has no entry and STAGED_COLUMNS[64] is an empty proof.
-// Written only, not applied; the compiled ceiling stays 62 until a Tim card
-// and a verified backup (appendix of BOT_CONNECTOR_PR_C_2026-12-04.md).
+// Released after the verified apply of 064 on v2 prod (2026-12-05 6:57 AM ET,
+// ledger 20261205115703, stamp 64; look-only trio on all 94 tables). This
+// release PR raises the ceiling to 64 and clears the held set.
 export const CONNECTOR_WRITES_SCHEMA_VERSION = 64;
-export const HELD_SCHEMA_VERSIONS = [63, 64];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 064 (#437 PR C1, held): RPC, policy and connector_connections columns only.
-  // None of the connector tables are in BACKUP_TABLES. Empty proof so a later
-  // ceiling of 64 can pass serverHasStagedColumns.
+  // 064 (#437 PR C1, released): RPC, policy and connector_connections columns only.
+  // None of the connector tables are in BACKUP_TABLES. Empty proof so a ceiling
+  // of 64 can pass serverHasStagedColumns.
   64: {},
-  // 063 (#612 Part 2, held): lactation cohorts for female bulk lots.
+  // 063 (#612 Part 2, released): lactation cohorts for female bulk lots. Proven on restore at ceiling 63.
   63: { animal_lactation_periods: ['operation_id', 'animal_id', 'head_count', 'start_date', 'end_date', 'calved_on', 'notes', 'created_at', 'updated_at'] },
   // 062 (#600 slice 2, released): All assignee flag. Proven on restore at ceiling 62.
   62: { todos: ['assign_to_all'] },

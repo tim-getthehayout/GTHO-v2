@@ -18,10 +18,10 @@ const root = resolve(import.meta.dirname, '../..');
 const sql = readFileSync(resolve(root, 'supabase/migrations/056_operation_members_owner_admin_rls.sql'), 'utf8');
 
 describe('#536 migration 056 is released', () => {
-  it('keeps 056 released; the compiled ceiling is 62 and the held set is empty', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(62);
-    expect(CURRENT_SCHEMA_VERSION).toBe(62);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([63, 64]);
+  it('keeps 056 released; the compiled ceiling is 64 and the held set is empty', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(64);
+    expect(CURRENT_SCHEMA_VERSION).toBe(64);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
   });
 
   it('has no staged column or table (policy and trigger only); STAGED_COLUMNS[56] is an empty proof', () => {
@@ -43,10 +43,10 @@ describe('#536 migration 056 is released', () => {
     expect(Object.keys(out.tables).sort()).toEqual(['animals', 'operations']);
   });
 
-  it('a 55 backup migrates forward to 60 and 56/57/58/59/60 stamps are accepted', () => {
+  it('a 55 backup migrates forward to 64 and 56–64 stamps are accepted', () => {
     const b55 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 55, operation_id: 'op', tables: { operations: [{ schema_version: 55 }] } };
     expect(validateBackup(b55).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b55))).toMatchObject({ migrated: true, from: 55, to: 62 });
+    expect(migrateBackupForward(structuredClone(b55))).toMatchObject({ migrated: true, from: 55, to: 64 });
     expect(validateBackup({ ...b55, schema_version: 56 }).valid).toBe(true);
     expect(validateBackup({ ...b55, schema_version: 57 }).valid).toBe(true);
     expect(validateBackup({ ...b55, schema_version: 58 }).valid).toBe(true);
@@ -54,7 +54,9 @@ describe('#536 migration 056 is released', () => {
     expect(validateBackup({ ...b55, schema_version: 60 }).valid).toBe(true);
     expect(validateBackup({ ...b55, schema_version: 61 }).valid).toBe(true);
     expect(validateBackup({ ...b55, schema_version: 62 }).valid).toBe(true);
-    expect(validateBackup({ ...b55, schema_version: 63 }).valid).toBe(false);
+    expect(validateBackup({ ...b55, schema_version: 63 }).valid).toBe(true);
+    expect(validateBackup({ ...b55, schema_version: 64 }).valid).toBe(true);
+    expect(validateBackup({ ...b55, schema_version: 65 }).valid).toBe(false);
   });
 
   it('no client code is gated on 56', () => {

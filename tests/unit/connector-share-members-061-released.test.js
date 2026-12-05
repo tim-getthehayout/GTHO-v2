@@ -1,8 +1,8 @@
 /**
  * @file #437 PR B §6 Q-T3 — migration 061 (farm_settings.connector_share_member_names) is RELEASED.
  * Applied to v2 prod 2026-12-04 8:12:17 PM ET (ledger 20261205011217 connector_share_member_names;
- * backup gtho-v2-prod-2026-12-04-pre-061, restore PASS). The schema-62 release PR raises the
- * ceiling to 62 and clears the held set. STAGED_COLUMNS[61] stays as the proof.
+ * backup gtho-v2-prod-2026-12-04-pre-061, restore PASS). The schema-64 release PR raises the
+ * ceiling to 64 and clears the held set. STAGED_COLUMNS[61] stays as the proof.
  * Brief BOT_CONNECTOR_PR_B_2026-12-04.md §6 and §9 test 10.
  * The SQL is covered by tests/sql/run-connector-share-members-061.mjs (PGlite).
  */
@@ -30,10 +30,10 @@ const FARM = '00000000-0000-4000-8000-0000000061bb';
 beforeAll(() => setLocale('en', enLocale));
 
 describe('061 released markers', () => {
-  it('raises the compiled ceiling to 62 and clears the held set; the staged proof names the one column', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(62);
-    expect(CURRENT_SCHEMA_VERSION).toBe(62);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([63, 64]);
+  it('the compiled ceiling is 64 and the held set is empty; the staged proof names the one column', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(64);
+    expect(CURRENT_SCHEMA_VERSION).toBe(64);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION).toBe(61);
     expect(STAGED_COLUMNS[61]).toEqual({ farm_settings: ['connector_share_member_names'] });
     expect(STAGED_COLUMNS[60]).toEqual({});
@@ -76,13 +76,15 @@ describe('061 released markers', () => {
     expect(BACKUP_TABLES).not.toContain('connector_connections');
   });
 
-  it('a 60 backup migrates forward to 62; 61 and 62 stamps are accepted, 63 is not', () => {
+  it('a 60 backup migrates forward to 64; 61–64 stamps are accepted, 65 is not', () => {
     const b60 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 60, operation_id: OP, tables: { operations: [{ schema_version: 60 }] } };
     expect(validateBackup(b60).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b60))).toMatchObject({ migrated: true, from: 60, to: 62 });
+    expect(migrateBackupForward(structuredClone(b60))).toMatchObject({ migrated: true, from: 60, to: 64 });
     expect(validateBackup({ ...b60, schema_version: 61 }).valid).toBe(true);
     expect(validateBackup({ ...b60, schema_version: 62 }).valid).toBe(true);
-    expect(validateBackup({ ...b60, schema_version: 63 }).valid).toBe(false);
+    expect(validateBackup({ ...b60, schema_version: 63 }).valid).toBe(true);
+    expect(validateBackup({ ...b60, schema_version: 64 }).valid).toBe(true);
+    expect(validateBackup({ ...b60, schema_version: 65 }).valid).toBe(false);
   });
 
   it('the entity sends and reads the field now that 61 is released', () => {

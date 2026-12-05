@@ -448,15 +448,17 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 62;
     return b;
   },
-  // 062 → 063 (#612 Part 2, held): animal_lactation_periods, empty for an older backup.
+  // 062 → 063 (#612 Part 2, released): animal_lactation_periods, empty for an older backup.
+  // Applied 2026-12-05 6:47 AM ET, ledger 20261205114611, stamp 63.
   62: (b) => {
     b.tables.animal_lactation_periods ??= [];
     b.schema_version = 63;
     for (const op of b.tables.operations || []) op.schema_version = 63;
     return b;
   },
-  // 063 → 064 (#437 PR C1, held): write-tool RPCs, access levels and the member
+  // 063 → 064 (#437 PR C1, released): write-tool RPCs, access levels and the member
   // link. None of the connector tables is in BACKUP_TABLES. Stamp only.
+  // Applied 2026-12-05 6:57 AM ET, ledger 20261205115703, stamp 64.
   63: (b) => {
     /* 064 connector writes: no backup shape change */
     b.schema_version = 64;

@@ -1,8 +1,11 @@
 /**
- * @file #612 Part 2 — migration 063 (animal_lactation_periods) is HELD.
- * RELEASED stays 62. File only; not applied. Brief
- * session_briefs/DRY_LACTATING_STATUS_612_2026-12-04.md §3.2 and tests 33–34.
+ * @file #612 Part 2 — migration 063 (animal_lactation_periods) is RELEASED.
+ * Applied to v2 prod (2026-12-05 6:47 AM ET, ledger 20261205114611, stamp 63).
+ * This schema-64 release PR raises the ceiling to 64 and clears the held set.
+ * Brief session_briefs/DRY_LACTATING_STATUS_612_2026-12-04.md §3.2 and tests 33–34.
  * The SQL is covered by tests/sql/run-animal-lactation-periods-063.mjs (PGlite).
+ * Migration file SHA-256 is unchanged:
+ * df7543a3a121c1c38540171881b4b601d47fc4c466b17f7a9e843735a18a45f7.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -24,16 +27,16 @@ const sha = (rel) => createHash('sha256').update(readFileSync(resolve(process.cw
 const TABLE = 'animal_lactation_periods';
 const STAGED_COLS = ['operation_id', 'animal_id', 'head_count', 'start_date', 'end_date', 'calved_on', 'notes', 'created_at', 'updated_at'];
 
-describe('063 held markers', () => {
-  it('keeps the compiled ceiling at 62 and holds 63 and 64; staged proof names the table and columns', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(62);
-    expect(CURRENT_SCHEMA_VERSION).toBe(62);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([63, 64]);
+describe('063 released markers', () => {
+  it('the compiled ceiling is 64 and the held set is empty; staged proof names the table and columns', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(64);
+    expect(CURRENT_SCHEMA_VERSION).toBe(64);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(LACTATION_PERIODS_SCHEMA_VERSION).toBe(63);
-    expect(isLactationPeriodsReleased()).toBe(false);
+    expect(isLactationPeriodsReleased()).toBe(true);
     expect(isLactationPeriodsReleased(62)).toBe(false);
     expect(isLactationPeriodsReleased(63)).toBe(true);
-    expect(isTableReleased(TABLE)).toBe(false);
+    expect(isTableReleased(TABLE)).toBe(true);
     expect(isTableReleased(TABLE, 62)).toBe(false);
     expect(isTableReleased(TABLE, 63)).toBe(true);
     expect(STAGED_TABLES[63]).toEqual([TABLE]);
@@ -89,32 +92,34 @@ describe('063 held markers', () => {
     expect(from62.tables.animal_lactation_periods).toEqual([]);
   });
 
-  it('test 33: a 62 backup without the table is accepted and stays at 62; one with the columns or stamp 63 is refused; at 63 the table would restore', () => {
+  it('a 62 backup migrates forward 62→63→64; 63 and 64 stamps are accepted, 65 is not', () => {
     const base = { format: 'gtho-v2-backup', format_version: 1, schema_version: 62, operation_id: OP, tables: { operations: [{ schema_version: 62 }] } };
     expect(validateBackup(base).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(base))).toMatchObject({ migrated: false, from: 62, to: 62 });
-    expect(validateBackup({ ...base, schema_version: 63 }).valid).toBe(false);
+    const forwarded = structuredClone(base);
+    expect(migrateBackupForward(forwarded)).toMatchObject({ migrated: true, from: 62, to: 64 });
+    expect(forwarded.schema_version).toBe(64);
+    expect(forwarded.tables.operations[0].schema_version).toBe(64);
+    expect(forwarded.tables.animal_lactation_periods).toEqual([]);
+    expect(validateBackup({ ...base, schema_version: 63 }).valid).toBe(true);
+    expect(validateBackup({ ...base, schema_version: 64 }).valid).toBe(true);
+    expect(validateBackup({ ...base, schema_version: 65 }).valid).toBe(false);
 
     const withTable = {
-      ...base,
+      format: 'gtho-v2-backup', format_version: 1, schema_version: 63, operation_id: OP,
       tables: {
-        operations: [{ schema_version: 62 }],
+        operations: [{ schema_version: 63 }],
         animal_lactation_periods: [{
           id: 'p1', operation_id: OP, animal_id: 'a1', head_count: 20,
           start_date: '2026-03-01', end_date: null, calved_on: '2026-03-01',
         }],
       },
     };
-    const refused = validateBackup(withTable);
-    expect(refused.valid).toBe(false);
-    expect(refused.error).toMatch(/unreleased schema 63/i);
-
-    // With the table: once the ceiling is 63, isTableReleased lets export/import touch it.
+    expect(validateBackup(withTable).valid).toBe(true);
     expect(isTableReleased(TABLE, 63)).toBe(true);
     expect(BACKUP_TABLES[TABLE]).toEqual({ paginate: false });
   });
 
-  it('the entity maps fields but refuses to write while 63 is held', () => {
+  it('the entity maps fields and writes now that 63 is released', () => {
     const record = Period.create({
       operationId: OP, animalId: 'lot-1', headCount: 20,
       startDate: '2026-03-01', calvedOn: '2026-03-01',
@@ -124,7 +129,10 @@ describe('063 held markers', () => {
     expect(Period.validate({ ...record, headCount: 0 }).valid).toBe(false);
     expect(Period.validate({ ...record, endDate: '2026-03-01' }).valid).toBe(false);
     expect(Period.validate({ ...record, calvedOn: '2026-03-02' }).valid).toBe(false);
-    expect(() => Period.toSupabaseShape(record)).toThrow(/unreleasedSchema|63/);
+    expect(Period.toSupabaseShape(record)).toMatchObject({
+      operation_id: OP, animal_id: 'lot-1', head_count: 20,
+      start_date: '2026-03-01', end_date: null, calved_on: '2026-03-01',
+    });
     const read = Period.fromSupabaseShape({
       id: record.id, operation_id: OP, animal_id: 'lot-1', head_count: 20,
       start_date: '2026-03-01', end_date: null, calved_on: '2026-03-01', notes: null,
@@ -136,10 +144,10 @@ describe('063 held markers', () => {
   });
 });
 
-// Pin the 063 file SHA in this suite once the file is settled; the PR body also reports it.
-describe('063 file presence', () => {
-  it('names the sha of the held migration file', () => {
-    const hex = sha('supabase/migrations/063_animal_lactation_periods.sql');
-    expect(hex).toMatch(/^[0-9a-f]{64}$/);
+describe('063 file SHA', () => {
+  it('keeps the applied migration file at its pinned SHA-256', () => {
+    expect(sha('supabase/migrations/063_animal_lactation_periods.sql')).toBe(
+      'df7543a3a121c1c38540171881b4b601d47fc4c466b17f7a9e843735a18a45f7',
+    );
   });
 });

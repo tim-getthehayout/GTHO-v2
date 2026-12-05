@@ -1,9 +1,11 @@
 /**
- * @file #437 PR C1 §8 T16 — migration 064 (connector writes, access levels, member link) is held.
- * Brief session_briefs/BOT_CONNECTOR_PR_C_2026-12-04.md §6 and §8 T16. RELEASED stays 62,
- * HELD [63, 64], STAGED_COLUMNS[64] is the empty proof, BACKUP_MIGRATIONS[63] is stamp-only,
- * and 060 / 061 files stay byte-identical to their applied SHA-256. The SQL is covered by
- * tests/sql/run-connector-writes-064.mjs (PGlite). Synthetic ids only.
+ * @file #437 PR C1 §8 T16 — migration 064 (connector writes, access levels, member link) is RELEASED.
+ * Applied to v2 prod (2026-12-05 6:57 AM ET, ledger 20261205115703, stamp 64;
+ * look-only trio on all 94 tables). This schema-64 release PR raises the ceiling
+ * to 64 and clears the held set. Brief session_briefs/BOT_CONNECTOR_PR_C_2026-12-04.md
+ * §6 and §8 T16. STAGED_COLUMNS[64] stays the empty proof, BACKUP_MIGRATIONS[63]
+ * is stamp-only, and 060 / 061 / 064 files stay at their applied SHA-256.
+ * The SQL is covered by tests/sql/run-connector-writes-064.mjs (PGlite). Synthetic ids only.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -20,11 +22,11 @@ const repo = (rel) => readFileSync(resolve(process.cwd(), rel), 'utf8');
 const sha = (rel) => createHash('sha256').update(readFileSync(resolve(process.cwd(), rel))).digest('hex');
 const OP = '00000000-0000-4000-8000-0000000064aa';
 
-describe('064 held markers (T16)', () => {
-  it('RELEASED stays 62; 64 is held; the staged proof is empty', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(62);
-    expect(CURRENT_SCHEMA_VERSION).toBe(62);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([63, 64]);
+describe('064 released markers (T16)', () => {
+  it('the compiled ceiling is 64 and the held set is empty; the staged proof is empty', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(64);
+    expect(CURRENT_SCHEMA_VERSION).toBe(64);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(CONNECTOR_WRITES_SCHEMA_VERSION).toBe(64);
     expect(STAGED_COLUMNS[64]).toEqual({});
     expect(STAGED_COLUMNS[62]).toEqual({ todos: ['assign_to_all'] });
@@ -54,6 +56,7 @@ describe('064 held markers (T16)', () => {
     expect(sha('supabase/migrations/060_bot_connector.sql')).toBe('a0208bcd2b92e33cabfdadddc829f14fbe9d1a125b32f613148e374754d5e448');
     expect(sha('supabase/migrations/061_connector_share_member_names.sql')).toBe('f6e347f014f9f51a0bf17c1b678f19a459d2b3bc6ce2d20ca553622a3953a6a7');
     expect(sha('supabase/migrations/062_todo_assign_to_all.sql')).toBe('0793306c2e12c538d6a9016035c32deb44556906a1470fef43cd2dacdb7ab1cf');
+    expect(sha('supabase/migrations/064_connector_writes.sql')).toBe('9de204ff9629daf3abc1c0063fbd4b0ef7bd0ca75501fc75c114420a2cbddb15');
   });
 
   it('BACKUP_MIGRATIONS[63] is stamp-only to 64; connector tables stay out of BACKUP_TABLES', () => {
@@ -73,11 +76,12 @@ describe('064 held markers (T16)', () => {
     expect(BACKUP_TABLES).not.toHaveProperty('connector_writes');
   });
 
-  it('a 62 backup is accepted and does not migrate forward; 63 and 64 stamps are not accepted while 064 is held', () => {
+  it('a 62 backup migrates forward to 64; 63 and 64 stamps are accepted, 65 is not', () => {
     const b62 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 62, operation_id: OP, tables: { operations: [{ schema_version: 62 }] } };
     expect(validateBackup(b62).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b62))).toMatchObject({ migrated: false, from: 62, to: 62 });
-    expect(validateBackup({ ...b62, schema_version: 63 }).valid).toBe(false);
-    expect(validateBackup({ ...b62, schema_version: 64 }).valid).toBe(false);
+    expect(migrateBackupForward(structuredClone(b62))).toMatchObject({ migrated: true, from: 62, to: 64 });
+    expect(validateBackup({ ...b62, schema_version: 63 }).valid).toBe(true);
+    expect(validateBackup({ ...b62, schema_version: 64 }).valid).toBe(true);
+    expect(validateBackup({ ...b62, schema_version: 65 }).valid).toBe(false);
   });
 });

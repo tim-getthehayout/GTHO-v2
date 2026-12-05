@@ -1,10 +1,10 @@
 /**
  * @file #437 PR A / #552 — migration 060 (bot connector) is RELEASED. Applied to
  * v2 prod 2026-12-03 8:37 AM ET (ledger 20261203133734 bot_connector; card t1928u;
- * backup gtho-v2-prod-2026-12-03-pre-060). The schema-62 release PR raises the ceiling to 62.
+ * backup gtho-v2-prod-2026-12-03-pre-060). The schema-64 release PR raises the ceiling to 64.
  *
  * Brief: session_briefs/BOT_CONNECTOR_060_2026-12-03.md §9 and §11.4 (docs merge 56c7c011).
- *   - Released markers: compiled ceiling 62, held set empty, STAGED_COLUMNS[60] empty proof
+ *   - Released markers: compiled ceiling 64, held set empty, STAGED_COLUMNS[60] empty proof
  *     (061/062 proofs stay in STAGED_COLUMNS), BACKUP_MIGRATIONS[59] stamp-only,
  *     no STAGED_TABLES entry, no backup table.
  *   - The operation_members entity accepts `bot`.
@@ -97,10 +97,10 @@ beforeEach(async () => {
 });
 
 describe('060 released markers (§9)', () => {
-  it('keeps 060 released; the compiled ceiling is 62 and the held set is empty', () => {
-    expect(release.RELEASED_SCHEMA_VERSION).toBe(62);
-    expect(CURRENT_SCHEMA_VERSION).toBe(62);
-    expect(release.HELD_SCHEMA_VERSIONS).toEqual([63, 64]);
+  it('keeps 060 released; the compiled ceiling is 64 and the held set is empty', () => {
+    expect(release.RELEASED_SCHEMA_VERSION).toBe(64);
+    expect(CURRENT_SCHEMA_VERSION).toBe(64);
+    expect(release.HELD_SCHEMA_VERSIONS).toEqual([]);
   });
 
   it('keeps an empty STAGED_COLUMNS[60] proof and no STAGED_TABLES entry', () => {
@@ -133,14 +133,16 @@ describe('060 released markers (§9)', () => {
     expect(() => repoFile('tests/sql/060-bot-connector-rollback.sql')).not.toThrow();
   });
 
-  it('a 59 backup migrates forward to 62; 59–62 stamps are accepted, 63 is not', () => {
+  it('a 59 backup migrates forward to 64; 59–64 stamps are accepted, 65 is not', () => {
     const b59 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 59, operation_id: OP, tables: { operations: [{ schema_version: 59 }] } };
     expect(validateBackup(b59).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b59))).toMatchObject({ migrated: true, from: 59, to: 62 });
+    expect(migrateBackupForward(structuredClone(b59))).toMatchObject({ migrated: true, from: 59, to: 64 });
     expect(validateBackup({ ...b59, schema_version: 60 }).valid).toBe(true);
     expect(validateBackup({ ...b59, schema_version: 61 }).valid).toBe(true);
     expect(validateBackup({ ...b59, schema_version: 62 }).valid).toBe(true);
-    expect(validateBackup({ ...b59, schema_version: 63 }).valid).toBe(false);
+    expect(validateBackup({ ...b59, schema_version: 63 }).valid).toBe(true);
+    expect(validateBackup({ ...b59, schema_version: 64 }).valid).toBe(true);
+    expect(validateBackup({ ...b59, schema_version: 65 }).valid).toBe(false);
   });
 });
 

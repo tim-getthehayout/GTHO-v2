@@ -53,14 +53,14 @@ describe('connector entity fields', () => {
     }
   });
 
-  it('the catalog stays at released 62 while 063 and 064 are held (063 table not offered; 064 adds none)', () => {
-    // 064 is held and adds no offered table or column, so the generated catalog stays at 62.
-    // 063 is held and its new table is not offered yet.
-    // The 061 PGlite harness pins CATALOG_SCHEMA_VERSION === 62 and must stay unchanged.
+  it('the catalog stays at 62 after 063 and 064 are released (063 table not offered; 064 adds none)', () => {
+    // 064 adds no offered table or column, so the generated catalog stays at 62.
+    // 063's animal_lactation_periods table is farm data but is not in TABLE_COLUMNS yet.
+    // The 061 PGlite harness still generates the catalog from migrations 001–062 and
+    // pins CATALOG_SCHEMA_VERSION === 62; that pin must stay unchanged.
     expect(CATALOG_SCHEMA_VERSION).toBe(62);
-    expect(CATALOG_SCHEMA_VERSION).toBe(RELEASED_SCHEMA_VERSION);
-    expect(RELEASED_SCHEMA_VERSION).toBe(62);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([63, 64]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(64);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(TABLE_COLUMNS).not.toHaveProperty('animal_lactation_periods');
   });
 });

@@ -29,14 +29,17 @@ describe('uuid v5 and time helpers', () => {
 });
 
 describe('table set', () => {
-  it('outputs the released 71-table browser restore set at schema 62', () => {
+  it('outputs the released 72-table browser restore set at schema 64', () => {
     const { backup } = clone();
-    expect(backup.schema_version).toBe(62);
-    expect(backup.tables.operations[0].schema_version).toBe(62);
-    const released = BROWSER_FK_ORDER.filter(t => isTableReleased(t, 56));
-    expect(released).toHaveLength(71);
-    expect(BROWSER_FK_ORDER).toHaveLength(72); // incl. stored_feed_plan_locks (055, released) + held animal_lactation_periods (063)
+    expect(backup.schema_version).toBe(64);
+    expect(backup.tables.operations[0].schema_version).toBe(64);
+    const releasedAt56 = BROWSER_FK_ORDER.filter(t => isTableReleased(t, 56));
+    expect(releasedAt56).toHaveLength(71);
+    const released = BROWSER_FK_ORDER.filter(t => isTableReleased(t));
+    expect(released).toHaveLength(72);
+    expect(BROWSER_FK_ORDER).toHaveLength(72); // incl. stored_feed_plan_locks (055) and animal_lactation_periods (063, now released)
     expect(backup.tables.stored_feed_plan_locks).toEqual([]);
+    expect(backup.tables.animal_lactation_periods).toEqual([]);
     expect(Object.keys(backup.tables).sort()).toEqual([...released].sort());
     expect(backup.tables.stored_feed_plans).toEqual([]);
     expect(backup.tables.stored_feed_plan_rows).toEqual([]);
@@ -44,7 +47,7 @@ describe('table set', () => {
   it('drops members, logs, release notes and server assistant tables from a CP-56 snapshot', () => {
     const { backup } = clone({}, syntheticSource({ format: 'dir' }));
     for (const table of EXCLUDED_TABLES) expect(backup.tables).not.toHaveProperty(table);
-    expect(Object.keys(backup.tables).sort()).toEqual(BROWSER_FK_ORDER.filter(t => isTableReleased(t, 56)).sort());
+    expect(Object.keys(backup.tables).sort()).toEqual(BROWSER_FK_ORDER.filter(t => isTableReleased(t)).sort());
   });
   it('a snapshot with two operations needs --source-operation-id', () => {
     const src = syntheticSource({ format: 'dir', extraOperation: true });

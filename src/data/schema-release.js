@@ -74,11 +74,21 @@ export const STORED_FEED_LOCK_SCHEMA_VERSION = 55;
 // todo_assign_to_all; same backup). This release PR raises the ceiling to 62
 // and clears the held set.
 export const ASSIGN_TO_ALL_SCHEMA_VERSION = 62;
-export const HELD_SCHEMA_VERSIONS = [];
+// #437 PR C1 (064): write-tool RPCs, access_level, member_user_id, and the
+// look-only policy trio. No farm column the client backs up or syncs, so
+// STAGED_TABLES has no entry and STAGED_COLUMNS[64] is an empty proof.
+// Written only, not applied; the compiled ceiling stays 62 until a Tim card
+// and a verified backup (appendix of BOT_CONNECTOR_PR_C_2026-12-04.md).
+export const CONNECTOR_WRITES_SCHEMA_VERSION = 64;
+export const HELD_SCHEMA_VERSIONS = [64];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 064 (#437 PR C1, held): RPC, policy and connector_connections columns only.
+  // None of the connector tables are in BACKUP_TABLES. Empty proof so a later
+  // ceiling of 64 can pass serverHasStagedColumns.
+  64: {},
   // 062 (#600 slice 2, released): All assignee flag. Proven on restore at ceiling 62.
   62: { todos: ['assign_to_all'] },
   // 061 (#437 PR B, released): the Q-T3 switch. Proven on restore at ceiling 61.

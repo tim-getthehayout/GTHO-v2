@@ -11,7 +11,7 @@ vi.mock('../../../../src/data/schema-release.js', async (original) => {
   return {
     ...actual,
     RELEASED_SCHEMA_VERSION: 62,
-    HELD_SCHEMA_VERSIONS: [],
+    HELD_SCHEMA_VERSIONS: [64],
     isAssignToAllReleased: (ceiling = 62) => ceiling >= actual.ASSIGN_TO_ALL_SCHEMA_VERSION,
   };
 });

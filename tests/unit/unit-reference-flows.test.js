@@ -375,7 +375,7 @@ it('unit restore grouping ignores key order, keeps all eight metadata shapes and
 
 // No schema-release mock: these exercise the exact client being prepared for publish.
 it('actual release promotes 42–51 without removing independent column proofs or future guards',async()=>{
- expect(RELEASED_SCHEMA_VERSION).toBe(62);expect(CURRENT_SCHEMA_VERSION).toBe(62);expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+ expect(RELEASED_SCHEMA_VERSION).toBe(62);expect(CURRENT_SCHEMA_VERSION).toBe(62);expect(HELD_SCHEMA_VERSIONS).toEqual([64]);
  expect(Object.keys(STAGED_COLUMNS).map(Number).sort((a,b)=>a-b)).toEqual([42,43,44,45,46,47,48,49,50,51,52,55,56,57,59,60,61,62]);
  expect(releasedColumns(45,{source_key:'k'})).toEqual({source_key:'k'});expect(releasedColumns(46,{confirmed_bred_date:'2026-05-01'})).toEqual({confirmed_bred_date:'2026-05-01'});expect(releasedColumns(48,{return_to_cycle_days_cattle:45})).toEqual({return_to_cycle_days_cattle:45});expect(releasedColumns(49,{season_start_month:1})).toEqual({season_start_month:1});expect(()=>releasedColumns(63,{future_field:'value'})).toThrow();
  expect(validateBackup({format:'gtho-v2-backup',format_version:1,schema_version:45,operation_id:OP,tables:{}}).valid).toBe(true);

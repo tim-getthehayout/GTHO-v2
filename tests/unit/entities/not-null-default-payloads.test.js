@@ -62,7 +62,7 @@ const omittedWithoutDefault = (payload, table) => Object.entries(tables[table]).
 describe('#488 migration NOT NULL parse', () => {
   it('replays 001 through 057 and sees the 047–049 farm_settings columns as NOT NULL DEFAULT', () => {
     expect(files[0]).toMatch(/^001_/);
-    expect(files.at(-1)).toMatch(/^062_/);
+    expect(files.at(-1)).toMatch(/^064_/);
     for (const c of FARM_SETTINGS_047_049) expect(tables.farm_settings[c]).toMatchObject({ hasDefault: true });
     expect(Object.keys(tables.farm_settings).filter(c => !tables.farm_settings[c].hasDefault).sort()).toEqual(['farm_id', 'operation_id']);
   });

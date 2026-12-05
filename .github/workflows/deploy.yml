@@ -41,6 +41,7 @@ jobs:
           PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-bot-connector-060.mjs
           PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-connector-share-members-061.mjs
           PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-todo-assign-to-all-062.mjs
+          PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-connector-writes-064.mjs
       - run: npm run build
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}

@@ -448,4 +448,14 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 62;
     return b;
   },
+  // 063 → 064 (#437 PR C1, held): write-tool RPCs, access levels and the member
+  // link. None of the connector tables is in BACKUP_TABLES. Stamp only. The 062
+  // → 063 step is added with 063 (#612 Part 2); 064 stays held until that file
+  // has landed and 064 is applied.
+  63: (b) => {
+    /* 064 connector writes: no backup shape change */
+    b.schema_version = 64;
+    for (const op of b.tables.operations || []) op.schema_version = 64;
+    return b;
+  },
 };

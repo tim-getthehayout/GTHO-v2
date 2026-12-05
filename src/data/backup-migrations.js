@@ -448,4 +448,11 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 62;
     return b;
   },
+  // 062 → 063 (#612 Part 2, held): animal_lactation_periods, empty for an older backup.
+  62: (b) => {
+    b.tables.animal_lactation_periods ??= [];
+    b.schema_version = 63;
+    for (const op of b.tables.operations || []) op.schema_version = 63;
+    return b;
+  },
 };

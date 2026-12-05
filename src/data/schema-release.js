@@ -74,11 +74,18 @@ export const STORED_FEED_LOCK_SCHEMA_VERSION = 55;
 // todo_assign_to_all; same backup). This release PR raises the ceiling to 62
 // and clears the held set.
 export const ASSIGN_TO_ALL_SCHEMA_VERSION = 62;
-export const HELD_SCHEMA_VERSIONS = [];
+// #612 Part 2 (063): animal_lactation_periods, dated lactation cohorts for
+// female bulk lots. Held (file only); do not bump RELEASED. Apply needs a
+// Tim card plus a verified backup, then a schema-release PR that raises the
+// ceiling to include 63. 064 is reserved for #437 PR C.
+export const LACTATION_PERIODS_SCHEMA_VERSION = 63;
+export const HELD_SCHEMA_VERSIONS = [63];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 063 (#612 Part 2, held): lactation cohorts for female bulk lots.
+  63: { animal_lactation_periods: ['operation_id', 'animal_id', 'head_count', 'start_date', 'end_date', 'calved_on', 'notes', 'created_at', 'updated_at'] },
   // 062 (#600 slice 2, released): All assignee flag. Proven on restore at ceiling 62.
   62: { todos: ['assign_to_all'] },
   // 061 (#437 PR B, released): the Q-T3 switch. Proven on restore at ceiling 61.
@@ -158,6 +165,7 @@ export const STAGED_TABLES = {
   51: ['milk_pickups', 'calf_milk_feedings'],
   52: ['stored_feed_plans', 'stored_feed_plan_rows'],
   55: ['stored_feed_plan_locks'],
+  63: ['animal_lactation_periods'],
 };
 
 /** #449: true once the dairy schema (051) is released in this build. */
@@ -192,4 +200,9 @@ export function isTableReleased(table, ceiling = RELEASED_SCHEMA_VERSION) {
 /** #600 slice 2: true once todos.assign_to_all (062) is released in this build. */
 export function isAssignToAllReleased(ceiling = RELEASED_SCHEMA_VERSION) {
   return ceiling >= ASSIGN_TO_ALL_SCHEMA_VERSION;
+}
+
+/** #612 Part 2: true once animal_lactation_periods (063) is released in this build. */
+export function isLactationPeriodsReleased(ceiling = RELEASED_SCHEMA_VERSION) {
+  return ceiling >= LACTATION_PERIODS_SCHEMA_VERSION;
 }

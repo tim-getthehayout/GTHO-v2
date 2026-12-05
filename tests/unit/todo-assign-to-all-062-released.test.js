@@ -29,7 +29,7 @@ describe('062 released markers', () => {
   it('raises the compiled ceiling to 62 and clears the held set; the staged proof names the one column', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(62);
     expect(CURRENT_SCHEMA_VERSION).toBe(62);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([63]);
     expect(ASSIGN_TO_ALL_SCHEMA_VERSION).toBe(62);
     expect(isAssignToAllReleased()).toBe(true);
     expect(isAssignToAllReleased(61)).toBe(false);
@@ -42,7 +42,7 @@ describe('062 released markers', () => {
 
   it('062 is the newest migration file; 060 and 061 are unchanged', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
-    expect(files.at(-1)).toBe('062_todo_assign_to_all.sql');
+    expect(files.at(-1)).toBe('063_animal_lactation_periods.sql');
     expect(files).toContain('061_connector_share_member_names.sql');
     expect(sha('supabase/migrations/061_connector_share_member_names.sql')).toBe(
       'f6e347f014f9f51a0bf17c1b678f19a459d2b3bc6ce2d20ca553622a3953a6a7',

@@ -53,7 +53,10 @@ describe('connector entity fields', () => {
     }
   });
 
-  it('the catalog is at the newest written migration (62 released)', () => {
-    expect(CATALOG_SCHEMA_VERSION).toBe(Math.max(RELEASED_SCHEMA_VERSION, ...HELD_SCHEMA_VERSIONS));
+  it('the catalog stays at released 62 while 063 is held (the new table is not offered yet)', () => {
+    expect(CATALOG_SCHEMA_VERSION).toBe(RELEASED_SCHEMA_VERSION);
+    expect(RELEASED_SCHEMA_VERSION).toBe(62);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([63]);
+    expect(TABLE_COLUMNS).not.toHaveProperty('animal_lactation_periods');
   });
 });

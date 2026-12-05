@@ -56,6 +56,8 @@ export const ENTITY_TYPES = [
   'animalBcsScores', 'animalTreatments', 'animalBreedingRecords',
   'animalHeatRecords', 'animalCalvingRecords', 'animalWeightRecords',
   'animalNotes',
+  // #612 Part 2 (063, held until the ceiling reaches 63).
+  'animalLactationPeriods',
   // D10: Feed Quality
   'batchNutritionalProfiles',
   // D11: App Infrastructure

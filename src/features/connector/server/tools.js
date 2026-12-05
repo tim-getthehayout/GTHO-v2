@@ -412,7 +412,7 @@ export async function runToolCall({ name, args, db, now = () => Date.now() }) {
   const started = now();
   let outcome;
   try {
-    const out = await TOOLS[name](rest, { begin, db });
+    const out = await TOOLS[name](rest, { begin, db, now });
     outcome = {
       status: 'ok', payload: { result: out.result }, rows: out.rows,
       summary: { tool: name, ...(out.table ? { table: out.table } : {}), rows: out.rows, ...(out.more ? { more: true } : {}) },

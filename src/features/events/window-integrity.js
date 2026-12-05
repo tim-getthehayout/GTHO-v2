@@ -7,36 +7,20 @@ import * as PaddockWindowEntity from '../../entities/event-paddock-window.js';
 import { compareWindowInstants } from '../../utils/date-utils.js';
 import { formatShortDate } from '../../utils/date-format.js';
 import { t } from '../../i18n/i18n.js';
+import {
+  classifyGroupWindowsForClose,
+  classifyPaddockWindowsForClose,
+  windowCoversDay,
+  overlappingDays,
+  findGroupDayOverlapsFromWindows,
+} from '../../calcs/window-close-rules.js';
 
-/**
- * Classify every group window on an event against a close instant C.
- *
- * @param {object[]} windows
- * @param {string} closeDate
- * @param {string|null} closeTime
- * @returns {{ toClose: object[], toClamp: object[], toReview: object[], unchanged: object[] }}
- */
-export function classifyGroupWindowsForClose(windows, closeDate, closeTime = null) {
-  const toClose = [];
-  const toClamp = [];
-  const toReview = [];
-  const unchanged = [];
-  for (const gw of windows || []) {
-    const joinedAfter = compareWindowInstants(gw.dateJoined, gw.timeJoined, closeDate, closeTime) > 0;
-    if (joinedAfter) {
-      toReview.push(gw);
-      continue;
-    }
-    if (!gw.dateLeft) {
-      toClose.push(gw);
-      continue;
-    }
-    const leftAfter = compareWindowInstants(gw.dateLeft, gw.timeLeft, closeDate, closeTime) > 0;
-    if (leftAfter) toClamp.push(gw);
-    else unchanged.push(gw);
-  }
-  return { toClose, toClamp, toReview, unchanged };
-}
+export {
+  classifyGroupWindowsForClose,
+  classifyPaddockWindowsForClose,
+  windowCoversDay,
+  overlappingDays,
+};
 
 /**
  * Load and classify group windows for an event close.
@@ -57,36 +41,6 @@ export function classifyEventGroupWindowsForClose(eventId, closeDate, closeTime 
     windows = windows.filter((w) => scoped.has(w.id));
   }
   return classifyGroupWindowsForClose(windows, closeDate, closeTime);
-}
-
-/**
- * Classify every paddock window on an event against a close instant C.
- *
- * @param {object[]} windows
- * @param {string} closeDate
- * @param {string|null} closeTime
- * @returns {{ toClose: object[], toClamp: object[], toConflict: object[], unchanged: object[] }}
- */
-export function classifyPaddockWindowsForClose(windows, closeDate, closeTime = null) {
-  const toClose = [];
-  const toClamp = [];
-  const toConflict = [];
-  const unchanged = [];
-  for (const pw of windows || []) {
-    const openedAfter = compareWindowInstants(pw.dateOpened, pw.timeOpened, closeDate, closeTime) > 0;
-    if (openedAfter) {
-      toConflict.push(pw);
-      continue;
-    }
-    if (!pw.dateClosed) {
-      toClose.push(pw);
-      continue;
-    }
-    const closedAfter = compareWindowInstants(pw.dateClosed, pw.timeClosed, closeDate, closeTime) > 0;
-    if (closedAfter) toClamp.push(pw);
-    else unchanged.push(pw);
-  }
-  return { toClose, toClamp, toConflict, unchanged };
 }
 
 export function isZeroLengthAt(gw, date, time = null) {
@@ -229,53 +183,22 @@ export function applyMoveCloseLaterPlan(plan, newDate, newTime = null) {
   return written;
 }
 
-/** Half-open day coverage: dateJoined ≤ d < dateLeft (open left covers onward). */
-export function windowCoversDay(window, day) {
-  if (!window?.dateJoined || !day) return false;
-  if (window.dateJoined > day) return false;
-  if (window.dateLeft && window.dateLeft <= day) return false;
-  return true;
-}
-
-/**
- * Overlap of two half-open date ranges. end is exclusive, or null if open-ended.
- * @returns {{ start: string, end: string|null }|null}
- */
-export function overlappingDays(a, b) {
-  if (!a?.dateJoined || !b?.dateJoined) return null;
-  const start = a.dateJoined >= b.dateJoined ? a.dateJoined : b.dateJoined;
-  const endA = a.dateLeft || null;
-  const endB = b.dateLeft || null;
-  if (endA && start >= endA) return null;
-  if (endB && start >= endB) return null;
-  const end = endA && endB ? (endA < endB ? endA : endB) : (endA || endB);
-  return { start, end };
-}
-
 /**
  * Windows of the same group (other than ignored ids) that would share a day
  * with the proposed window.
  */
 export function findGroupDayOverlaps(proposed, { ignoreWindowIds = [], windows = null, todayStr = null } = {}) {
-  if (!proposed?.groupId || !proposed?.dateJoined) return [];
-  const ignore = new Set(ignoreWindowIds);
   const all = windows || getAll('eventGroupWindows');
-  const overlaps = [];
-  for (const other of all) {
-    if (other.groupId !== proposed.groupId) continue;
-    if (other.id && ignore.has(other.id)) continue;
-    const range = overlappingDays(proposed, other);
-    if (!range) continue;
-    const event = getById('events', other.eventId);
-    overlaps.push({
-      window: other,
+  return findGroupDayOverlapsFromWindows(proposed, { ignoreWindowIds, windows: all }).map((overlap) => {
+    const event = getById('events', overlap.eventId);
+    return {
+      window: overlap.window,
       event,
-      eventLabel: eventDisplayName(other.eventId),
-      start: range.start,
-      end: range.end || todayStr,
-    });
-  }
-  return overlaps;
+      eventLabel: eventDisplayName(overlap.eventId),
+      start: overlap.start,
+      end: overlap.end || todayStr,
+    };
+  });
 }
 
 /**

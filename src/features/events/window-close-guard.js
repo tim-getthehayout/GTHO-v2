@@ -22,9 +22,7 @@
  */
 
 import { getAll } from '../../data/store.js';
-import * as PaddockWindowEntity from '../../entities/event-paddock-window.js';
-import * as GroupWindowEntity from '../../entities/event-group-window.js';
-import { compareWindowInstants } from '../../utils/date-utils.js';
+import { checkWindowClosesFromWindows } from '../../calcs/window-close-rules.js';
 
 /**
  * @typedef {Object} WindowCloseConflict
@@ -61,76 +59,17 @@ import { compareWindowInstants } from '../../utils/date-utils.js';
  */
 export function checkWindowCloses(eventId, outDate, outTime = null, opts = {}) {
   if (!eventId || !outDate) return [];
-  const conflicts = [];
   const includePaddockWindows = opts.includePaddockWindows !== false;
-  const scopedIds = Array.isArray(opts.scopedGroupWindowIds)
-    ? new Set(opts.scopedGroupWindowIds)
-    : null;
-
-  const openGWs = getAll('eventGroupWindows').filter(w => w.eventId === eventId && !w.dateLeft);
-  const gwTargets = scopedIds ? openGWs.filter(w => scopedIds.has(w.id)) : openGWs;
-  for (const gw of gwTargets) {
-    const proposed = {
-      ...gw,
-      dateLeft: outDate,
-      timeLeft: outTime,
-      headCount: typeof gw.headCount === 'number' && gw.headCount >= 0 ? gw.headCount : 0,
-      avgWeightKg: typeof gw.avgWeightKg === 'number' && gw.avgWeightKg > 0 ? gw.avgWeightKg : 1,
-    };
-    const v = GroupWindowEntity.validate(proposed);
-    if (!v.valid) {
-      conflicts.push({
-        kind: 'group',
-        windowId: gw.id,
-        eventId,
-        groupId: gw.groupId,
-        openDate: gw.dateJoined,
-        outDate,
-        entityError: v.errors.join(', '),
-      });
-    }
-  }
-
-  if (includePaddockWindows) {
-    const paddockWindows = getAll('eventPaddockWindows').filter((w) => w.eventId === eventId);
-    for (const pw of paddockWindows) {
-      const openedAfter = compareWindowInstants(pw.dateOpened, pw.timeOpened, outDate, outTime) > 0;
-      // Flag any paddock window (open or closed) whose open instant is after C,
-      // time-aware (dates only when a time is missing). The entity validator
-      // compares dates only, so a same-day open after C would otherwise slip
-      // through and leave the window open after the event closes.
-      if (openedAfter) {
-        conflicts.push({
-          kind: 'paddock',
-          windowId: pw.id,
-          eventId,
-          locationId: pw.locationId,
-          openDate: pw.dateOpened,
-          outDate,
-          entityError: 'dateClosed must be on or after dateOpened',
-        });
-        continue;
-      }
-      // Closed windows that opened at or before C are clamped later, so they
-      // are not flagged.
-      if (pw.dateClosed) continue;
-      const proposed = { ...pw, dateClosed: outDate, timeClosed: outTime };
-      const v = PaddockWindowEntity.validate(proposed);
-      if (!v.valid) {
-        conflicts.push({
-          kind: 'paddock',
-          windowId: pw.id,
-          eventId,
-          locationId: pw.locationId,
-          openDate: pw.dateOpened,
-          outDate,
-          entityError: v.errors.join(', '),
-        });
-      }
-    }
-  }
-
-  return conflicts;
+  const groupWindows = getAll('eventGroupWindows').filter((w) => w.eventId === eventId);
+  const paddockWindows = includePaddockWindows
+    ? getAll('eventPaddockWindows').filter((w) => w.eventId === eventId)
+    : [];
+  return checkWindowClosesFromWindows(eventId, outDate, outTime, {
+    groupWindows,
+    paddockWindows,
+    includePaddockWindows,
+    scopedGroupWindowIds: opts.scopedGroupWindowIds,
+  });
 }
 
 /**

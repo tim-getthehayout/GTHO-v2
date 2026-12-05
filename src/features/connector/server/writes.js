@@ -19,6 +19,7 @@ import {
 import { RestError } from './rest.js';
 import { RELEASED_SCHEMA_VERSION, CONNECTOR_WRITES_SCHEMA_VERSION } from '../../../data/schema-release.js';
 import { windowOutlivesEvent } from '../../../calcs/window-bounds.js';
+import { eventCloseValidation, findGroupDayOverlapsFromWindows } from '../../../calcs/window-close-rules.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_ROWS = 200;
@@ -47,15 +48,12 @@ export function accessLevelOf(begin) {
 }
 
 /** Throws ToolError for stamp / level gates that apply before a token is issued or consumed. */
-export function assertWriteEnabled(begin, { beforeConsume = false } = {}) {
+export function assertWriteEnabled(begin, { beforeConsume: _beforeConsume = false } = {}) {
   const stamp = Number(begin?.schema_version);
   if (!Number.isInteger(stamp) || stamp < CONNECTOR_WRITES_SCHEMA_VERSION) {
     throw new ToolError('writes_not_enabled', 'Saving through this assistant is not enabled on this farm yet.');
   }
-  if (beforeConsume && accessLevelOf(begin) !== 'can_save') {
-    throw new ToolError('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
-  }
-  if (!beforeConsume && accessLevelOf(begin) !== 'can_save') {
+  if (accessLevelOf(begin) !== 'can_save') {
     throw new ToolError('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
   }
 }
@@ -323,7 +321,7 @@ export async function previewInsert(args, { begin, db }) {
       }
     }
 
-    await appendWindowBoundsValidation(table, begin, db, after, validation);
+    await appendWindowWriteValidation(table, begin, db, after, validation);
 
     const leftBlank = readableColumns(table, begin.schema_version)
       .filter((c) => !ALWAYS_SERVER_SET.includes(c.column) && c.column !== 'farm_id')
@@ -369,20 +367,79 @@ async function loadRow(db, begin, table, id) {
   return rows[0];
 }
 
-async function appendWindowBoundsValidation(table, begin, db, after, validation) {
+function nowIsoFrom(now) {
+  const n = typeof now === 'function' ? now() : Date.now();
+  return new Date(n).toISOString();
+}
+
+function tableHasColumn(table, stamp, column) {
+  return readableColumns(table, stamp).some((c) => c.column === column);
+}
+
+function stampUpdatedAt(table, stamp, after, nowIso) {
+  if (tableHasColumn(table, stamp, 'updated_at')) after.updated_at = nowIso;
+  return after;
+}
+
+function diffChanged(before, after) {
+  const keys = new Set([...Object.keys(before || {}), ...Object.keys(after || {})]);
+  return [...keys].filter((k) => JSON.stringify(after?.[k]) !== JSON.stringify(before?.[k])).sort();
+}
+
+async function selectScoped(db, begin, table, filters) {
+  const cols = readableColumns(table, begin.schema_version);
+  const params = new URLSearchParams();
+  params.set('select', cols.map((c) => c.column).join(','));
+  params.append('operation_id', `eq.${begin.farm.operation_id}`);
+  for (const [column, value] of Object.entries(filters)) params.append(column, `eq.${value}`);
+  params.set('limit', '1000');
+  return db.select(table, params);
+}
+
+async function appendWindowWriteValidation(table, begin, db, after, validation, before = null) {
+  if (table === 'events') {
+    if (!after.date_out) return;
+    if (before && before.date_out === after.date_out && (before.time_out ?? null) === (after.time_out ?? null)) return;
+    const eventId = after.id;
+    if (typeof eventId !== 'string') return;
+    const [groupWindows, paddockWindows] = await Promise.all([
+      selectScoped(db, begin, 'event_group_windows', { event_id: eventId }),
+      selectScoped(db, begin, 'event_paddock_windows', { event_id: eventId }),
+    ]);
+    const close = eventCloseValidation(after, { groupWindows, paddockWindows });
+    if (!close.ok) validation.push({ column: close.column, message: close.message });
+    return;
+  }
   if (table !== 'event_group_windows' && table !== 'event_paddock_windows') return;
   const eventId = after.event_id;
-  if (typeof eventId !== 'string') return;
-  let event;
-  try {
-    event = await loadRow(db, begin, 'events', eventId);
-  } catch (err) {
-    if (err instanceof ToolError && err.code === 'not_found') return;
-    throw err;
+  if (typeof eventId === 'string') {
+    let event;
+    try {
+      event = await loadRow(db, begin, 'events', eventId);
+    } catch (err) {
+      if (!(err instanceof ToolError && err.code === 'not_found')) throw err;
+      event = null;
+    }
+    if (event) {
+      const kind = table === 'event_group_windows' ? 'group' : 'paddock';
+      const bound = windowOutlivesEvent(event, after, { kind });
+      if (!bound.ok) validation.push({ column: bound.column, message: bound.message });
+    }
   }
-  const kind = table === 'event_group_windows' ? 'group' : 'paddock';
-  const bound = windowOutlivesEvent(event, after, { kind });
-  if (!bound.ok) validation.push({ column: bound.column, message: bound.message });
+  if (table === 'event_group_windows' && after.group_id && after.date_joined) {
+    const siblings = await selectScoped(db, begin, 'event_group_windows', { group_id: after.group_id });
+    const overlaps = findGroupDayOverlapsFromWindows(after, {
+      ignoreWindowIds: after.id ? [after.id] : [],
+      windows: siblings,
+    });
+    for (const overlap of overlaps) {
+      validation.push({
+        column: 'date_joined',
+        message: `This group would be in two places from ${overlap.start} to ${overlap.end || 'open'}.`,
+        blocking: false,
+      });
+    }
+  }
 }
 
 function isArchivedRow(_table, row) {
@@ -402,7 +459,7 @@ function archivePatch(table, stamp, nowIso) {
   return patch;
 }
 
-export async function previewUpdate(args, { begin, db }) {
+export async function previewUpdate(args, { begin, db, now }) {
   assertWriteEnabled(begin);
   assertCeiling(begin);
   if (accessLevelOf(begin) !== 'can_save') {
@@ -448,8 +505,9 @@ export async function previewUpdate(args, { begin, db }) {
         if (msg) validation.push({ column: col, message: msg });
       }
     }
-    await appendWindowBoundsValidation(table, begin, db, after, validation);
-    const changed = Object.keys(changes).filter((c) => JSON.stringify(after[c]) !== JSON.stringify(before[c]));
+    await appendWindowWriteValidation(table, begin, db, after, validation, before);
+    stampUpdatedAt(table, begin.schema_version, after, nowIsoFrom(now));
+    const changed = diffChanged(before, after);
     previews.push({
       id: raw.id, before, after, changed, left_blank: [], defaulted: [], validation,
     });
@@ -476,7 +534,7 @@ export async function previewUpdate(args, { begin, db }) {
   });
 }
 
-export async function previewArchive(args, { begin, db }) {
+export async function previewArchive(args, { begin, db, now }) {
   assertWriteEnabled(begin);
   assertCeiling(begin);
   if (accessLevelOf(begin) !== 'can_save') {
@@ -489,7 +547,7 @@ export async function previewArchive(args, { begin, db }) {
   if (!info.archivable) throw new ToolError('not_archivable', `${table} cannot be archived. File a gap if the farmer needs this row removed.`);
   const input = requireRowList(args.rows);
   const operationId = begin.farm.operation_id;
-  const nowIso = new Date().toISOString();
+  const nowIso = nowIsoFrom(now);
   const previews = [];
   const readVersions = {};
   const patch = archivePatch(table, begin.schema_version, nowIso);
@@ -499,12 +557,13 @@ export async function previewArchive(args, { begin, db }) {
     const before = await loadRow(db, begin, table, id);
     if (before.updated_at) readVersions[id] = before.updated_at;
     const after = { ...before, ...patch, id, operation_id: operationId };
+    stampUpdatedAt(table, begin.schema_version, after, nowIsoFrom(now));
     const validation = [];
     if (isArchivedRow(table, before)) {
       validation.push({ column: Object.keys(patch)[0] || 'archived', message: 'This row is already archived.', blocking: false });
     }
     previews.push({
-      id, before, after, changed: Object.keys(patch), left_blank: [], defaulted: [], validation,
+      id, before, after, changed: diffChanged(before, after), left_blank: [], defaulted: [], validation,
     });
   }
 
@@ -532,9 +591,6 @@ function rpcMessage(err) {
 
 export async function commitPreview(args, { begin, db }) {
   assertWriteEnabled(begin, { beforeConsume: true });
-  if (accessLevelOf(begin) !== 'can_save') {
-    throw new ToolError('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
-  }
   const token = args.token;
   const key = args.idempotency_key;
   if (typeof token !== 'string' || !token) throw new ToolError('validation', 'token is required.');
@@ -578,75 +634,95 @@ export async function commitPreview(args, { begin, db }) {
   }
   if (status !== 'ok') throw new ToolError('internal', 'The confirm token could not be used.');
 
+  // After consume the token is pending until finish_commit. Any failure in
+  // steps 3–5 (hash, ceiling, restore fence, apply, finish) must mark it failed.
   const payload = consumed.payload;
-  const recomputed = await sha256Hex(canonicalJson(payload));
-  const fail = async (code, message) => {
+  let finished = false;
+  const finishFailed = async (code, message) => {
+    if (finished) return;
+    finished = true;
     try {
       await db.rpc('connector_finish_commit', { p_token_id: consumed.token_id, p_status: 'failed', p_result: { error: { code, message } } });
     } catch { /* still throw the original */ }
+  };
+  const fail = async (code, message) => {
+    await finishFailed(code, message);
     throw new ToolError(code, message);
   };
-  if (recomputed !== consumed.payload_hash) {
-    await fail('token_mismatch', 'The stored preview no longer matches. Preview the save again.');
-  }
 
   try {
-    assertCeiling(begin);
-  } catch (err) {
-    if (err instanceof ToolError) await fail(err.code, err.message);
-    throw err;
-  }
-
-  let fenced;
-  try {
-    fenced = await db.rpc('connector_restore_in_progress');
-  } catch (err) {
-    if (err instanceof RestError && err.status === 404) {
-      await fail('internal', 'The call failed. Try again.');
+    const recomputed = await sha256Hex(canonicalJson(payload));
+    if (recomputed !== consumed.payload_hash) {
+      await fail('token_mismatch', 'The stored preview no longer matches. Preview the save again.');
     }
-    const text = rpcMessage(err);
-    if (/look-only/.test(text)) await fail('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
-    throw err;
-  }
-  if (fenced === true) await fail('restore_in_progress', 'A restore is in progress on this farm. Try again when it finishes.');
 
-  let applied;
-  try {
-    applied = await db.rpc('connector_apply_rows', {
-      p_commit_call_id: begin.call_id,
-      p_op: consumed.tool,
-      p_table: consumed.target_table,
-      p_rows: payload?.rows ?? [],
-    });
-  } catch (err) {
-    const text = rpcMessage(err);
-    if (/look-only/.test(text)) await fail('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
-    if (/restore-in-progress/.test(text)) await fail('restore_in_progress', 'A restore is in progress on this farm. Try again when it finishes.');
-    if (/connector-conflict/.test(text)) await fail('conflict', 'This row changed since the preview. Preview the save again.');
-    throw err;
-  }
+    try {
+      assertCeiling(begin);
+    } catch (err) {
+      if (err instanceof ToolError) await fail(err.code, err.message);
+      throw err;
+    }
 
-  const ids = (applied?.ids || []).map((id) => ({ id }));
-  const result = {
-    table: consumed.target_table,
-    tool: consumed.tool,
-    row_count: applied?.row_count ?? ids.length,
-    ids: (applied?.ids || []),
-    label: previewLabel(consumed.tool, consumed.target_table, applied?.row_count ?? ids.length),
-  };
-  await db.rpc('connector_finish_commit', { p_token_id: consumed.token_id, p_status: 'committed', p_result: result });
-  return {
-    result: {
-      status: 'committed',
+    let fenced;
+    try {
+      fenced = await db.rpc('connector_restore_in_progress');
+    } catch (err) {
+      if (err instanceof RestError && err.status === 404) {
+        await fail('internal', 'The call failed. Try again.');
+      }
+      const text = rpcMessage(err);
+      if (/look-only/.test(text)) await fail('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
+      throw err;
+    }
+    if (fenced === true) await fail('restore_in_progress', 'A restore is in progress on this farm. Try again when it finishes.');
+
+    let applied;
+    try {
+      applied = await db.rpc('connector_apply_rows', {
+        p_commit_call_id: begin.call_id,
+        p_op: consumed.tool,
+        p_table: consumed.target_table,
+        p_rows: payload?.rows ?? [],
+      });
+    } catch (err) {
+      const text = rpcMessage(err);
+      if (/look-only/.test(text)) await fail('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
+      if (/restore-in-progress/.test(text)) await fail('restore_in_progress', 'A restore is in progress on this farm. Try again when it finishes.');
+      if (/connector-conflict/.test(text)) await fail('conflict', 'This row changed since the preview. Preview the save again.');
+      throw err;
+    }
+
+    const ids = (applied?.ids || []).map((id) => ({ id }));
+    const result = {
+      table: consumed.target_table,
+      tool: consumed.tool,
+      row_count: applied?.row_count ?? ids.length,
+      ids: (applied?.ids || []),
+      label: previewLabel(consumed.tool, consumed.target_table, applied?.row_count ?? ids.length),
+    };
+    await db.rpc('connector_finish_commit', { p_token_id: consumed.token_id, p_status: 'committed', p_result: result });
+    finished = true;
+    return {
+      result: {
+        status: 'committed',
+        table: result.table,
+        tool: result.tool,
+        row_count: result.row_count,
+        rows: ids,
+        label: result.label,
+      },
+      rows: result.row_count,
       table: result.table,
-      tool: result.tool,
-      row_count: result.row_count,
-      rows: ids,
-      label: result.label,
-    },
-    rows: result.row_count,
-    table: result.table,
-  };
+    };
+  } catch (err) {
+    if (!finished) {
+      const code = err instanceof ToolError ? err.code : 'internal';
+      const message = err instanceof ToolError ? err.message : 'The save could not be completed.';
+      await finishFailed(code, message);
+    }
+    if (err instanceof ToolError) throw err;
+    throw new ToolError('internal', 'The save could not be completed.');
+  }
 }
 
 

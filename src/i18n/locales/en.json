@@ -487,6 +487,8 @@
     "moveWizardSourceClosed": "This event was already closed. The move may have already happened — close this dialog and check the destination paddock.",
     "moveWizardNothingToMove": "There are no open groups on this event to move. Refresh the dashboard to see the current state.",
     "windowCloseConflict": "Cannot close — {count} paddock(s) opened after the chosen close date. Edit those windows or pick a later date.",
+    "cannotCloseWithOpenWindows": "This event still has open windows. Close or end them before setting a close date.",
+    "cannotCloseWindowsOutlive": "Some windows would last past the event close date.",
     "windowCloseConflictTitle": "Some paddocks opened after this date",
     "windowCloseConflictParagraph": "Cattle can't leave a paddock before they arrived. Pick a fix per row or use Fix all.",
     "windowCloseConflictPaddockLine": "{location} opens {openDate}, after your {outDate}.",

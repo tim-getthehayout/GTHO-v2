@@ -74,13 +74,18 @@ export const STORED_FEED_LOCK_SCHEMA_VERSION = 55;
 // todo_assign_to_all; same backup). This release PR raises the ceiling to 62
 // and clears the held set.
 export const ASSIGN_TO_ALL_SCHEMA_VERSION = 62;
+// #612 Part 2 (063): animal_lactation_periods, dated lactation cohorts for
+// female bulk lots. Held (file only); do not bump RELEASED. Apply needs a
+// Tim card plus a verified backup, then a schema-release PR that raises the
+// ceiling to include 63.
+export const LACTATION_PERIODS_SCHEMA_VERSION = 63;
 // #437 PR C1 (064): write-tool RPCs, access_level, member_user_id, and the
 // look-only policy trio. No farm column the client backs up or syncs, so
 // STAGED_TABLES has no entry and STAGED_COLUMNS[64] is an empty proof.
 // Written only, not applied; the compiled ceiling stays 62 until a Tim card
 // and a verified backup (appendix of BOT_CONNECTOR_PR_C_2026-12-04.md).
 export const CONNECTOR_WRITES_SCHEMA_VERSION = 64;
-export const HELD_SCHEMA_VERSIONS = [64];
+export const HELD_SCHEMA_VERSIONS = [63, 64];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
@@ -89,6 +94,8 @@ export const STAGED_COLUMNS = {
   // None of the connector tables are in BACKUP_TABLES. Empty proof so a later
   // ceiling of 64 can pass serverHasStagedColumns.
   64: {},
+  // 063 (#612 Part 2, held): lactation cohorts for female bulk lots.
+  63: { animal_lactation_periods: ['operation_id', 'animal_id', 'head_count', 'start_date', 'end_date', 'calved_on', 'notes', 'created_at', 'updated_at'] },
   // 062 (#600 slice 2, released): All assignee flag. Proven on restore at ceiling 62.
   62: { todos: ['assign_to_all'] },
   // 061 (#437 PR B, released): the Q-T3 switch. Proven on restore at ceiling 61.
@@ -168,6 +175,7 @@ export const STAGED_TABLES = {
   51: ['milk_pickups', 'calf_milk_feedings'],
   52: ['stored_feed_plans', 'stored_feed_plan_rows'],
   55: ['stored_feed_plan_locks'],
+  63: ['animal_lactation_periods'],
 };
 
 /** #449: true once the dairy schema (051) is released in this build. */
@@ -202,4 +210,9 @@ export function isTableReleased(table, ceiling = RELEASED_SCHEMA_VERSION) {
 /** #600 slice 2: true once todos.assign_to_all (062) is released in this build. */
 export function isAssignToAllReleased(ceiling = RELEASED_SCHEMA_VERSION) {
   return ceiling >= ASSIGN_TO_ALL_SCHEMA_VERSION;
+}
+
+/** #612 Part 2: true once animal_lactation_periods (063) is released in this build. */
+export function isLactationPeriodsReleased(ceiling = RELEASED_SCHEMA_VERSION) {
+  return ceiling >= LACTATION_PERIODS_SCHEMA_VERSION;
 }

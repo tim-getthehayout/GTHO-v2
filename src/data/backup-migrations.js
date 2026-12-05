@@ -448,12 +448,9 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 62;
     return b;
   },
-  // 062 → 063 (reserved for #612 Part 2). Stamp only so the backup chain stays
-  // contiguous while 064 is held and 063 has not landed. Part 2 replaces this
-  // hop when animal_lactation_periods has a backup shape. 064 may apply on a
-  // stamp-62 database (rollback restamps 62 when that table is absent).
+  // 062 → 063 (#612 Part 2, held): animal_lactation_periods, empty for an older backup.
   62: (b) => {
-    /* 063 reserved: no backup shape change in C1 */
+    b.tables.animal_lactation_periods ??= [];
     b.schema_version = 63;
     for (const op of b.tables.operations || []) op.schema_version = 63;
     return b;

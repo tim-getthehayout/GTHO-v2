@@ -667,7 +667,7 @@ registerCalc({
   ],
   output: { type: 'object', shape: '{ status, totalDmiKg?, storedDmiKg?, pastureDmiKg?, deficitKg?, reason?, hint? }', unit: 'kg' },
   fn({ event, date, groupWindows, memberships, animals, animalWeightRecords,
-       calvingRecords, feedEntries, feedChecks, feedCheckItems, batches, feedTypes,
+       calvingRecords, animalLactationPeriods, feedEntries, feedChecks, feedCheckItems, batches, feedTypes,
        paddockWindows, observations, forageTypes, locations, animalClasses }) {
 
     // ---- Helpers -----------------------------------------------------------
@@ -687,7 +687,7 @@ registerCalc({
     // On the event close date, include windows that leave that day so last-day
     // hour-proration has demand to apply (dateLeft / dateOut are exclusive).
     function dailyDemand(dt) {
-      const opts = { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords };
+      const opts = { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods };
       if (event.dateOut && dt === event.dateOut) {
         opts.groupWindows = (groupWindows || []).map((gw) => (
           gw.dateLeft === dt ? { ...gw, dateLeft: dateAddDays(dt, 1) } : gw

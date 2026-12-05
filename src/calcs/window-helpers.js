@@ -20,7 +20,7 @@ import { logger } from '../utils/logger.js';
 import { passMemo, ref, metricsPassActive } from './metrics-memo.js';
 import { ANIMAL_CLASSES_BY_SPECIES } from '../features/onboarding/seed-data.js';
 import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
-import { lactationStatusOn } from './lactation.js';
+import { lactationStatusOn, splitLotDayMembers } from './lactation.js';
 
 function isMembershipLive(m, groupId, now) {
   if (m.groupId !== groupId) return false;
@@ -429,7 +429,7 @@ export function groupDayMembers(gw, dt, ctx = {}) {
   const { memberships, animals, animalClasses, animalWeightRecords, calvingRecords } = ctx;
   if (!memberships || !animals || !gw) return [];
   return passMemo('groupDayMembers', metricsPassActive()
-    ? `${ref(gw)}|${dt}|${ref(memberships)}|${ref(animals)}|${classesKey(animalClasses)}|${ref(animalWeightRecords)}|${ref(calvingRecords)}`
+    ? `${ref(gw)}|${dt}|${ref(memberships)}|${ref(animals)}|${classesKey(animalClasses)}|${ref(animalWeightRecords)}|${ref(calvingRecords)}|${ref(ctx.animalLactationPeriods)}`
     : null, () => computeGroupDayMembers(gw, dt, ctx));
 }
 
@@ -450,6 +450,12 @@ function computeGroupDayMembers(gw, dt, ctx = {}) {
     let weightKg = null;
     if (rec && typeof rec.weightKg === 'number' && rec.weightKg > 0) weightKg = rec.weightKg;
     else if (cls && typeof cls.defaultWeightKg === 'number' && cls.defaultWeightKg > 0) weightKg = cls.defaultWeightKg * heads;
+    if (animal?.isBulk === true && animal.sex === 'female') {
+      out.push(...splitLotDayMembers({
+        animal, heads, weightKg, cls, dateStr: day, periods: ctx.animalLactationPeriods,
+      }));
+      continue;
+    }
     const lactating = animal
       ? lactationStatusOn(animal, day, { calvingRecords: ctx.calvingRecords, animals, animalClasses }).lactating
       : false;
@@ -491,7 +497,7 @@ function weightedMix(members, valueOf) {
  */
 export function groupDayDmi(gw, dt, ctx = {}) {
   return passMemo('groupDayDmi', gw && metricsPassActive()
-    ? `${ref(gw)}|${dt}|${ref(ctx.memberships)}|${ref(ctx.animals)}|${classesKey(ctx.animalClasses)}|${ref(ctx.animalWeightRecords)}|${ref(ctx.calvingRecords)}|${ctx.head}|${ctx.avgWeightKg}`
+    ? `${ref(gw)}|${dt}|${ref(ctx.memberships)}|${ref(ctx.animals)}|${classesKey(ctx.animalClasses)}|${ref(ctx.animalWeightRecords)}|${ref(ctx.calvingRecords)}|${ref(ctx.animalLactationPeriods)}|${ctx.head}|${ctx.avgWeightKg}`
     : null, () => computeGroupDayDmi(gw, dt, ctx));
 }
 
@@ -601,14 +607,14 @@ export function dmiBasisNote(results) {
  * event's windows and no `events`.
  */
 export function groupWindowsDailyDemand(dt, opts = {}) {
-  const { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords, events, groups } = opts;
+  const { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods, events, groups } = opts;
   const rows = passMemo('groupWindowsDailyDemand', metricsPassActive()
-    ? `${dt}|${ref(groupWindows)}|${ref(memberships)}|${ref(animals)}|${classesKey(animalClasses)}|${ref(animalWeightRecords)}|${ref(calvingRecords)}|${ref(events)}|${ref(groups)}`
+    ? `${dt}|${ref(groupWindows)}|${ref(memberships)}|${ref(animals)}|${classesKey(animalClasses)}|${ref(animalWeightRecords)}|${ref(calvingRecords)}|${ref(animalLactationPeriods)}|${ref(events)}|${ref(groups)}`
     : null, () => computeGroupWindowsDailyDemand(dt, opts));
   return rows.slice();
 }
 
-function computeGroupWindowsDailyDemand(dt, { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords, events, groups } = {}) {
+function computeGroupWindowsDailyDemand(dt, { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods, events, groups } = {}) {
   const rows = [];
   const counted = events ? farmDemandWindowsOn(dt, { groupWindows, events, groups }).windows : groupWindows;
   const classMap = classMapOf(animalClasses);
@@ -616,7 +622,7 @@ function computeGroupWindowsDailyDemand(dt, { groupWindows, memberships, animals
   for (const gw of counted || []) {
     if (gw.dateJoined > dt) continue;
     if (gw.dateLeft && gw.dateLeft <= dt) continue;
-    const d = groupDayDmi(gw, dt, { memberships, animals, animalClasses: classMap, animalWeightRecords, calvingRecords });
+    const d = groupDayDmi(gw, dt, { memberships, animals, animalClasses: classMap, animalWeightRecords, calvingRecords, animalLactationPeriods });
     rows.push({ groupWindow: gw, eventId: gw.eventId, species: null, speciesMix: liveSpeciesMix(gw, dt, { memberships, animals, animalClasses: classObj, animalWeightRecords }),
       head: d.head, avgWeightKg: d.avgWeightKg, dmiPct: d.dmiPct, basis: d.basis, fallbacks: d.fallbacks, kg: d.kg });
   }

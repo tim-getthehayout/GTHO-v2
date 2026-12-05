@@ -710,7 +710,7 @@ harvest_events, harvest_event_fields
 input_product_categories, input_product_units, input_products, spreaders, soil_tests, amendments, amendment_locations, manure_batches, manure_batch_transactions, npk_price_history
 
 **D9 — Livestock Health**
-ai_bulls, treatment_categories, treatment_types, dose_units, animal_bcs_scores, animal_treatments, animal_breeding_records, animal_heat_records, animal_calving_records, animal_weight_records, animal_notes
+ai_bulls, treatment_categories, treatment_types, dose_units, animal_bcs_scores, animal_treatments, animal_breeding_records, animal_heat_records, animal_calving_records, animal_weight_records, animal_notes, animal_lactation_periods (held 063)
 
 **D10 — Feed Quality**
 batch_nutritional_profiles
@@ -788,6 +788,7 @@ Supabase enforces foreign-key integrity at write time. A wholesale replace that 
 46. `animal_heat_records`
 47. `animal_calving_records`
 48. `animal_notes`
+48a. `animal_lactation_periods` — migration 063 (#612 / OI-0293 Part 2, written and held until the ceiling reaches 63). Depends on `operations` and `animals`. File only — not applied. If `connector_can_save()` exists at apply time, 063 also adds the connector look-only policy trio.
 49. `todos`
 50. `todo_assignments`
 51. `submissions`

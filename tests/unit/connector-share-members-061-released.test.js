@@ -33,7 +33,7 @@ describe('061 released markers', () => {
   it('raises the compiled ceiling to 62 and clears the held set; the staged proof names the one column', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(62);
     expect(CURRENT_SCHEMA_VERSION).toBe(62);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([64]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([63, 64]);
     expect(CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION).toBe(61);
     expect(STAGED_COLUMNS[61]).toEqual({ farm_settings: ['connector_share_member_names'] });
     expect(STAGED_COLUMNS[60]).toEqual({});
@@ -44,6 +44,7 @@ describe('061 released markers', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
     expect(files).toContain('061_connector_share_member_names.sql');
     expect(files).toContain('062_todo_assign_to_all.sql');
+    expect(files).toContain('063_animal_lactation_periods.sql');
     expect(files.at(-1)).toBe('064_connector_writes.sql');
     expect(files.filter((f) => f.startsWith('058_'))).toEqual([]);
     const sql = repo('supabase/migrations/061_connector_share_member_names.sql');

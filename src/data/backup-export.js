@@ -85,6 +85,8 @@ export const BACKUP_TABLES = {
   animal_calving_records:    { paginate: false },
   animal_weight_records:     { paginate: true },
   animal_notes:              { paginate: false },
+  // #612 Part 2 (063, held): skipped by isTableReleased until the ceiling reaches 63.
+  animal_lactation_periods:  { paginate: false },
   // D10
   batch_nutritional_profiles: { paginate: false },
   // D11

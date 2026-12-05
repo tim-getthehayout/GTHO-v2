@@ -2224,6 +2224,35 @@ CREATE TABLE animal_notes (
 );
 ```
 
+### 9.12 animal_lactation_periods
+
+**Held in v2** — written as migration `063_animal_lactation_periods.sql` (#612 / OI-0293 Part 2). File only; not applied. `RELEASED_SCHEMA_VERSION` stays 62; `HELD_SCHEMA_VERSIONS` includes 63. Apply needs a Tim card plus a verified backup. **064 is reserved for #437 PR C**; if `connector_can_save()` already exists when 063 runs, 063 also adds the connector look-only policy trio on this table.
+
+One cohort of a female bulk lot that is lactating over a date range (`start_date` inclusive, `end_date` exclusive / null = ongoing). `calved_on` is kept when a partial wean writes a remainder row. `head_count > 0`. `end_date` is null or after `start_date`. `calved_on` is on or before `start_date`. Client writes refuse until the ceiling is 63 (`toSupabaseShape`). DMI-2 splits the lot on each day from these rows; total lot head stays at today's `bulk_head_count` (dated head-count history is OI-0294).
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | PK | |
+| operation_id | uuid | FK → operations, NOT NULL | RLS scope |
+| animal_id | uuid | FK → animals, NOT NULL | Female bulk lot |
+| head_count | integer | NOT NULL, CHECK > 0 | Heads in this cohort |
+| start_date | date | NOT NULL | Inclusive |
+| end_date | date | NULL, CHECK null or > start_date | Exclusive; null = ongoing |
+| calved_on | date | NOT NULL, CHECK ≤ start_date | Kept across a partial wean |
+| notes | text | | |
+| created_at | timestamptz | NOT NULL, DEFAULT now() | |
+| updated_at | timestamptz | NOT NULL, DEFAULT now() | |
+
+**Design decisions:**
+- **Dated entries, not a single status.** Q-B1 A (Tim t2008s8015). Each Lambing / kidding writes an open period; Wean / Dry off ends covering rows, oldest cohort first, and a partial wean writes a remainder with the same `calved_on`.
+- **Held until apply + release.** Local calc may read merged rows; `toSupabaseShape` throws `manualEntry.unreleasedSchema` while 063 is held.
+- **060 bot guard.** Restrictive `connector_gate` (bot AND NOT open) on SELECT/INSERT/UPDATE/DELETE, same as 060's pattern. Member INSERT uses `is_operation_member`; SELECT/UPDATE/DELETE use the accepted `operation_members` IN-select.
+
+```sql
+-- See supabase/migrations/063_animal_lactation_periods.sql (SHA-256
+-- df7543a3a121c1c38540171881b4b601d47fc4c466b17f7a9e843735a18a45f7).
+```
+
 ---
 
 ## Domain 10: Feed Quality
@@ -3317,6 +3346,7 @@ CP-55/CP-56: both tables exported (paginate true) and restored after `farms` / `
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-04 | #612 / OI-0293 Part 2 as built | New §9.12 `animal_lactation_periods` (held migration 063, file only; SHA-256 df7543a3…a18a45f7). RELEASED stays 62; HELD gains 63. 060 bot guard; connector look-only trio only when `connector_can_save()` exists. Owner: GTHO Build. |
 | 2026-12-03 | GTHO Design — #437 PR A docs tip | New Domain 14 pointer for migration 060 (bot role, connector gate, 11 connector/onboarding tables; designed, not written). Full reference: `session_briefs/BOT_CONNECTOR_060_2026-12-03.md`. |
 | 2026-12-01 | GTHO Design — monthly docs drift pass (milk / auth / CI) | Domain 12 flipped from "written, held" to applied / schema 51 released (2026-11-25). Added CREATE TABLE, indexes and the 045-pattern RLS policies from `051_dairy_milk.sql`. Dairy columns added to the §1.3 and §3.3 column tables (`is_milking` also in the groups CREATE TABLE snapshot). |
 | 2026-12-01 | GTHO Design — OI-0231 follow-up (052 release status) | Domain 13 flipped from "written, held" to applied / released. Migration 052 was applied on prod 2026-11-28 7:13 AM ET (ledger `20261128121341`, Tim t1746s6875) and released in PR #498 (`89e4d0e`). Compiled ceiling is now 55 (`RELEASED_SCHEMA_VERSION = 55`, `HELD_SCHEMA_VERSIONS = []`). |

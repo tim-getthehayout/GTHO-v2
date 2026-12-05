@@ -473,42 +473,52 @@ export function residualFeedNpkForLocation(locationId, {
  * `row.groupWindow.groupId`.
  */
 export function eventDayDemandRows(eventId, date, ctx = {}, { isClose = false } = {}) {
-  if (!eventId || !date) return [];
+  return eventDayDemandRowsFn(eventId, ctx)(date, { isClose });
+}
+
+/** Per-event factory: hoists start date, event group windows, and class map. */
+function eventDayDemandRowsFn(eventId, ctx = {}) {
+  if (!eventId) return () => [];
   const {
     paddockWindows = [], groupWindows = [], memberships = [], animals = [],
     animalClasses = [], animalWeightRecords = [], calvingRecords = EMPTY_CALVING_RECORDS,
+    animalLactationPeriods = EMPTY_LACTATION_PERIODS,
   } = ctx;
   const event = ctx.event?.id === eventId
     ? ctx.event
     : (ctx.events || ctx.linkEvents || []).find(e => e.id === eventId);
-  if (!event) return [];
+  if (!event) return () => [];
   const openDate = deriveEventStartDate(eventId, { paddockWindows, groupWindows, event }) || event.dateIn || null;
   const dateOut = event.dateOut ?? null;
   const evGws = (groupWindows || []).filter(gw => gw.eventId === eventId);
   const classes = Array.isArray(animalClasses)
     ? Object.fromEntries(animalClasses.map(c => [c.id, c]))
     : (animalClasses || {});
-  const gws = isClose
-    ? evGws.map(gw => (gw.dateLeft === date ? { ...gw, dateLeft: addDays(date, 1) } : gw))
-    : evGws;
-  const decorated = { id: eventId, dateIn: openDate, dateOut: isClose ? addDays(date, 1) : dateOut };
-  const rows = [];
-  for (const row of groupWindowsDailyDemand(date, {
-    groupWindows: gws, memberships, animals, animalClasses: classes, animalWeightRecords,
-    calvingRecords,
-    events: [decorated], groups: [],
-  })) {
-    if (row.eventId !== eventId || !(row.head > 0)) continue;
-    if (!(Number.isFinite(row.avgWeightKg) && row.avgWeightKg > 0)) continue;
-    if (!(row.kg > 0)) continue;
-    rows.push(row);
-  }
-  return rows;
+  return (date, { isClose = false } = {}) => {
+    if (!date) return [];
+    const gws = isClose
+      ? evGws.map(gw => (gw.dateLeft === date ? { ...gw, dateLeft: addDays(date, 1) } : gw))
+      : evGws;
+    const decorated = { id: eventId, dateIn: openDate, dateOut: isClose ? addDays(date, 1) : dateOut };
+    const rows = [];
+    for (const row of groupWindowsDailyDemand(date, {
+      groupWindows: gws, memberships, animals, animalClasses: classes, animalWeightRecords,
+      calvingRecords,
+      animalLactationPeriods,
+      events: [decorated], groups: [],
+    })) {
+      if (row.eventId !== eventId || !(row.head > 0)) continue;
+      if (!(Number.isFinite(row.avgWeightKg) && row.avgWeightKg > 0)) continue;
+      if (!(row.kg > 0)) continue;
+      rows.push(row);
+    }
+    return rows;
+  };
 }
 
 function eventDayDemandShare(event, date, groupId, ctx, { isClose = false } = {}) {
   if (!event || !groupId) return 0;
-  const rows = eventDayDemandRows(event.id, date, { ...ctx, event }, { isClose });
+  const rows = eventDayDemandRowsFn(event.id, { ...ctx, event })(date, { isClose });
   let total = 0;
   let mine = 0;
   for (const row of rows) {
@@ -521,16 +531,17 @@ function eventDayDemandShare(event, date, groupId, ctx, { isClose = false } = {}
 
 /** Stable empty default so omitted ctx.calvingRecords does not bust pass-memo identity. */
 const EMPTY_CALVING_RECORDS = Object.freeze([]);
+const EMPTY_LACTATION_PERIODS = Object.freeze([]);
 
 function baseAllocKey(event, ctx) {
   const {
     today = getLocalTodayStr(), paddockWindows = [], groupWindows = [], memberships = [], animals = [],
-    animalClasses = [], animalWeightRecords = [], calvingRecords = EMPTY_CALVING_RECORDS, locationsById = null, locations = [],
+    animalClasses = [], animalWeightRecords = [], calvingRecords = EMPTY_CALVING_RECORDS, animalLactationPeriods = EMPTY_LACTATION_PERIODS, locationsById = null, locations = [],
     feedEntries = [], feedChecks = [], feedCheckItems = [], batches = [], feedTypes = [],
   } = ctx;
   return [
     ref(event), today, ref(paddockWindows), ref(groupWindows), ref(memberships), ref(animals),
-    ref(animalClasses), ref(animalWeightRecords), ref(calvingRecords), ref(locationsById || locations), ref(feedEntries),
+    ref(animalClasses), ref(animalWeightRecords), ref(calvingRecords), ref(animalLactationPeriods), ref(locationsById || locations), ref(feedEntries),
     ref(feedChecks), ref(feedCheckItems), ref(batches), ref(feedTypes),
     NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
   ].join('|');
@@ -559,10 +570,11 @@ export function baseEventAllocationForMetrics(event, ctx = {}) {
     const demandByDate = new Map();
     const lastDate = dateOut || today;
     if (openDate && lastDate >= openDate) {
+      const rowsOnDate = eventDayDemandRowsFn(eventId, { ...ctx, event });
       for (const date of eachDateInclusive(openDate, lastDate)) {
         const isClose = !!(dateOut && date === dateOut);
         let kg = 0;
-        for (const row of eventDayDemandRows(eventId, date, { ...ctx, event }, { isClose })) {
+        for (const row of rowsOnDate(date, { isClose })) {
           kg += row.kg;
         }
         demandByDate.set(date, kg);
@@ -755,6 +767,7 @@ export function computeLocationMetrics(location, ctx) {
     animalClasses = [],
     animalWeightRecords = [],
     calvingRecords = EMPTY_CALVING_RECORDS,
+    animalLactationPeriods = EMPTY_LACTATION_PERIODS,
     locations = [],
     observations = [],
     feedEntries = [],
@@ -890,6 +903,7 @@ export function computeLocationMetrics(location, ctx) {
     animalClasses: classMap,
     animalWeightRecords,
     calvingRecords,
+    animalLactationPeriods,
     events: eventsForDemand,
     groups: [],
   };
@@ -1040,7 +1054,7 @@ export function computeLocationMetrics(location, ctx) {
     if (!event) continue;
     const alloc = eventAllocationForMetrics(event, {
       today, paddockWindows, groupWindows, memberships, animals, animalClasses: classMap,
-      animalWeightRecords, calvingRecords, locationsById, feedEntries, feedChecks, feedCheckItems, batches, feedTypes,
+      animalWeightRecords, calvingRecords, animalLactationPeriods, locationsById, feedEntries, feedChecks, feedCheckItems, batches, feedTypes,
       events, linkEvents: linkEvents ?? events,
     });
     if (!alloc.dates.length) continue;

@@ -79,6 +79,8 @@ const FK_ORDER = [
   'animal_heat_records',
   'animal_calving_records',
   'animal_notes',
+  // #612 Part 2 (063): after animals (FK) and the other animal child tables.
+  'animal_lactation_periods',
   'todos',
   'todo_assignments',
   // Artifact metadata only: audio bytes have no backup/storage contract.

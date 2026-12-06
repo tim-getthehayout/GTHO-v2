@@ -1,12 +1,16 @@
 /**
  * @file #437 PR B P2b/P2c (#555, #556) — the owner-only connect step (GO-A′ claim-first) and
  * Connected assistants / Disconnect (060 §8.3), against a fake Auth + PostgREST. Synthetic ids.
- * Brief BOT_CONNECTOR_PR_B_2026-12-04.md §5 and §9 tests 7–8.
+ * Brief BOT_CONNECTOR_PR_B_2026-12-04.md §5 and §9 tests 7–8; #653 (CONNECTOR_USER_APPROVE_ONLY_2026-12-06.md
+ * §2–§3, §8): the owner's Approve is the only client gate (two-step inspect → approve), kind from the
+ * redirect host, optional emergency deny list, GTHO_CONNECTOR_ENABLED still the kill switch.
  */
 import { describe, it, expect } from 'vitest';
-import { createProvisionHandler, normalizeLabel } from '../../../src/features/connector/server/provision.js';
+import { createProvisionHandler, normalizeLabel, cleanClientName } from '../../../src/features/connector/server/provision.js';
 import { createConnectionsHandler } from '../../../src/features/connector/server/connections.js';
-import { readAdminConfig, BAN_DURATION } from '../../../src/features/connector/server/config.js';
+import {
+  readAdminConfig, BAN_DURATION, parseClientDeny, isClientDenied, clientKindFor, redirectHostOf,
+} from '../../../src/features/connector/server/config.js';
 import { OP_A, OP_B, SUPABASE_URL, ANON, SERVICE } from './fake-supabase.js';
 
 const OWNER = '00000000-0000-4000-8000-0000000e0001';
@@ -19,12 +23,16 @@ const NEW_BOT = '00000000-0000-4000-8000-0000000f0002';
 const CLIENT_ID = 'client-grok-test';
 const AUTH_ID = 'authz_test_0001';
 const ORIGIN = 'https://app.example.test';
-const forOwner = (extra = {}) => ({ operation_id: OP_A, authorization_id: AUTH_ID, member_user_id: OWNER, ...extra });
+const forOwner = (extra = {}) => ({ action: 'inspect', operation_id: OP_A, authorization_id: AUTH_ID, member_user_id: OWNER, ...extra });
+const CURSOR_CALLBACK = 'https://www.cursor.com/agents/mcp/oauth/callback';
 
-const config = readAdminConfig({
+const BASE_ENV = {
   GTHO_CONNECTOR_ENABLED: 'true', SUPABASE_URL, SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICE,
-  GTHO_CONNECTOR_CLIENTS: JSON.stringify({ [CLIENT_ID]: 'grok_bot' }), GTHO_CONNECTOR_ORIGINS: ORIGIN,
-}).config;
+  GTHO_CONNECTOR_ORIGINS: ORIGIN,
+};
+// No GTHO_CONNECTOR_CLIENTS at all (#653): the owner functions must start without it.
+const configWith = (extra = {}) => readAdminConfig({ ...BASE_ENV, ...extra }).config;
+const config = configWith();
 
 const TOKENS = { 'owner-jwt': OWNER, 'admin-jwt': ADMIN, 'team-jwt': TEAM, 'ownerb-jwt': OWNER_B, 'bot-jwt': BOT, 'minted-bot-jwt': NEW_BOT };
 
@@ -67,13 +75,33 @@ function createWorld(opts = {}) {
     const p = url.pathname;
     if (p === '/auth/v1/user') return TOKENS[token] ? ok({ id: TOKENS[token], app_metadata: token === 'bot-jwt' ? { gtho_bot: true } : {} }) : fail(401);
     if (p === '/auth/v1/admin/users' && method === 'POST') { users.set(NEW_BOT, { ...body, id: NEW_BOT }); return ok({ id: NEW_BOT, ...body }); }
-    if (p.startsWith('/auth/v1/admin/users/') && method === 'PUT') { const id = p.split('/').pop(); users.set(id, { ...(users.get(id) ?? { id }), ...body }); return ok({ id }); }
+    if (p.startsWith('/auth/v1/admin/users/') && method === 'GET') { const u = users.get(p.split('/').pop()); return u ? ok(u) : fail(404); }
+    if (p.startsWith('/auth/v1/admin/users/') && method === 'PUT') {
+      const id = p.split('/').pop();
+      const prev = users.get(id) ?? { id };
+      const next = { ...prev, ...body };
+      if (body.app_metadata) {
+        // GoTrue merges app_metadata and drops keys set to null.
+        next.app_metadata = { ...(prev.app_metadata ?? {}), ...body.app_metadata };
+        for (const [k, v] of Object.entries(next.app_metadata)) if (v === null) delete next.app_metadata[k];
+      }
+      users.set(id, next);
+      return ok({ id });
+    }
+    if (p.startsWith('/auth/v1/admin/oauth/clients/') && method === 'GET') {
+      return opts.registered ? ok({ client_id: p.split('/').pop(), ...opts.registered }) : fail(404);
+    }
     if (p === '/auth/v1/admin/generate_link') return ok({ properties: { hashed_token: 'hashed-test' } });
     if (p === '/auth/v1/verify') {
       const banned = [...users.values()].some((u) => u.ban_duration && body.token_hash);
       return banned && opts.banBlocksMint !== false ? fail(400, { error_code: 'user_banned' }) : ok({ access_token: 'minted-bot-jwt', user: { id: NEW_BOT } });
     }
-    if (p === `/auth/v1/oauth/authorizations/${AUTH_ID}` && method === 'GET') return ok({ authorization_id: AUTH_ID, client: { client_id: opts.clientId ?? CLIENT_ID, client_name: 'Grok' } });
+    if (p === `/auth/v1/oauth/authorizations/${AUTH_ID}` && method === 'GET') {
+      if (opts.noClient) return ok({ authorization_id: AUTH_ID });
+      const details = { authorization_id: AUTH_ID, client: { client_id: opts.clientId ?? CLIENT_ID, client_name: opts.clientName ?? 'Grok' } };
+      if (opts.redirectUri !== null) details.redirect_uri = opts.redirectUri ?? CURSOR_CALLBACK;
+      return ok(details);
+    }
     if (p === `/auth/v1/oauth/authorizations/${AUTH_ID}/consent`) return ok({ redirect_url: 'https://client.example.test/cb?code=abc' });
     if (p === '/auth/v1/logout') return ok(undefined, 204);
     const t = /^\/rest\/v1\/([a-z_]+)$/.exec(p)?.[1];
@@ -96,32 +124,82 @@ async function send(handler, token, body) {
   const res = await handler(req(token, body));
   return { status: res.status, body: await res.json() };
 }
-const provisionWith = (world) => createProvisionHandler({ config, fetch: world.fetch, randomUUID: () => NEW_CONN, now: () => new Date('2026-12-04T13:00:00Z') });
+const T0 = '2026-12-04T13:00:00Z';
+const provisionWith = (world, { cfg = config, at = T0 } = {}) => createProvisionHandler({ config: cfg, fetch: world.fetch, randomUUID: () => NEW_CONN, now: () => new Date(at) });
+const confirmBody = (action, extra = {}) => ({ action, operation_id: OP_A, inspect_id: NEW_BOT, ...extra });
 const connectionsWith = (world) => createConnectionsHandler({ config, fetch: world.fetch, now: () => new Date('2026-12-04T14:00:00Z') });
 const authPaths = (world, token) => world.requests.filter((r) => r.path.startsWith('/auth/v1/oauth/') && (!token || r.token === token));
 
-describe('config', () => {
-  it('needs the client list and app origins; client kinds are the 060 enum', () => {
-    expect(config.clients.get(CLIENT_ID)).toBe('grok_bot');
-    const base = { GTHO_CONNECTOR_ENABLED: 'true', SUPABASE_URL, SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICE, GTHO_CONNECTOR_ORIGINS: ORIGIN };
-    expect(readAdminConfig(base).reason).toBe('missing:GTHO_CONNECTOR_CLIENTS');
-    expect(readAdminConfig({ ...base, GTHO_CONNECTOR_CLIENTS: '{"x":"chatgpt"}' }).reason).toBe('invalid:GTHO_CONNECTOR_CLIENTS');
-    expect(readAdminConfig({ ...base, GTHO_CONNECTOR_CLIENTS: '{"x":"grok_bot"}', GTHO_CONNECTOR_ORIGINS: 'http://evil.test' }).reason).toBe('invalid:GTHO_CONNECTOR_ORIGINS');
+describe('config (#653: no client allowlist; optional emergency deny list; kill switch)', () => {
+  it('starts without GTHO_CONNECTOR_CLIENTS, and ignores a leftover one (valid or not)', () => {
+    expect(readAdminConfig(BASE_ENV).ok).toBe(true);
+    expect(config).not.toHaveProperty('clients');
+    for (const leftover of ['{"client-grok-test":"grok_bot"}', 'not json', '{}', '{"x":"chatgpt"}']) {
+      const loaded = readAdminConfig({ ...BASE_ENV, GTHO_CONNECTOR_CLIENTS: leftover });
+      expect(loaded.ok).toBe(true);
+      expect(loaded.config).not.toHaveProperty('clients');
+    }
   });
-  it('label defaults to Farm Assistant and is 1–60 characters', () => {
+  it('GTHO_CONNECTOR_ENABLED stays the kill switch; origins are still required and validated', () => {
+    expect(readAdminConfig({ ...BASE_ENV, GTHO_CONNECTOR_ENABLED: 'false' }).reason).toBe('disabled');
+    expect(readAdminConfig({ ...BASE_ENV, GTHO_CONNECTOR_ENABLED: 'yes' }).reason).toBe('disabled');
+    expect(readAdminConfig({ ...BASE_ENV, GTHO_CONNECTOR_ENABLED: undefined }).reason).toBe('missing:GTHO_CONNECTOR_ENABLED');
+    expect(readAdminConfig({ ...BASE_ENV, GTHO_CONNECTOR_ORIGINS: undefined }).reason).toBe('missing:GTHO_CONNECTOR_ORIGINS');
+    expect(readAdminConfig({ ...BASE_ENV, GTHO_CONNECTOR_ORIGINS: 'http://evil.test' }).reason).toBe('invalid:GTHO_CONNECTOR_ORIGINS');
+  });
+  it('the deny list is optional: missing, blank or [] denies nobody; an invalid value fails closed (503)', () => {
+    for (const value of [undefined, '', '   ', '[]', ' [ ] ']) {
+      const loaded = readAdminConfig({ ...BASE_ENV, GTHO_CONNECTOR_CLIENT_DENY: value });
+      expect(loaded.ok).toBe(true);
+      expect(loaded.config.clientDeny).toEqual([]);
+    }
+    for (const value of ['not json', '{"a":1}', '"evil.example"', '[1]', '[""]', '["ok", null]', `["${'x'.repeat(201)}"]`]) {
+      expect(readAdminConfig({ ...BASE_ENV, GTHO_CONNECTOR_CLIENT_DENY: value }).reason).toBe('invalid:GTHO_CONNECTOR_CLIENT_DENY');
+    }
+    expect(parseClientDeny('["Evil.Example"," client-x "]')).toEqual([{ raw: 'Evil.Example', host: 'evil.example' }, { raw: 'client-x', host: 'client-x' }]);
+  });
+  it('a deny entry matches a client id exactly and a redirect host case-insensitively', () => {
+    const deny = parseClientDeny('["Evil.Example","client-x"]');
+    expect(isClientDenied(deny, { clientId: 'client-x', host: 'ok.test' })).toBe(true);
+    expect(isClientDenied(deny, { clientId: 'CLIENT-X', host: 'ok.test' })).toBe(false);
+    expect(isClientDenied(deny, { clientId: 'c', host: 'EVIL.example' })).toBe(true);
+    expect(isClientDenied(deny, { clientId: 'c', host: 'sub.evil.example' })).toBe(false);
+    expect(isClientDenied(deny, { clientId: 'c', host: null })).toBe(false);
+    expect(isClientDenied([], { clientId: 'client-x', host: 'evil.example' })).toBe(false);
+    expect(isClientDenied(undefined, { clientId: 'client-x' })).toBe(false);
+  });
+  it('the client kind comes from the redirect host, never the name (§2.4)', () => {
+    const origins = [ORIGIN, 'https://getthehayout.com'];
+    for (const uri of [CURSOR_CALLBACK, 'https://cursor.com/x', 'http://localhost:8787/callback', 'http://127.0.0.1:9/cb']) {
+      expect(clientKindFor(redirectHostOf(uri), origins)).toBe('grok_bot');
+    }
+    expect(clientKindFor(redirectHostOf('https://app.example.test/mcp/cb'), origins)).toBe('gtho_hosted');
+    expect(clientKindFor(redirectHostOf('https://GetTheHayOut.com/cb'), origins)).toBe('gtho_hosted');
+    for (const uri of ['https://evil.example/cb', 'https://cursor.com.evil.example/cb', 'https://notcursor.com/cb', 'garbage', '', null, undefined, 'javascript:alert(1)']) {
+      expect(clientKindFor(redirectHostOf(uri), origins)).toBe('other');
+    }
+    expect(redirectHostOf('https://User:pw@Www.Cursor.com:8443/a/b?code=secret#x')).toBe('www.cursor.com');
+  });
+  it('label defaults to Farm Assistant and is 1–60 characters; the declared client name is cleaned and capped', () => {
     expect(normalizeLabel(undefined)).toBe('Farm Assistant');
     expect(normalizeLabel('  Barn   helper ')).toBe('Barn helper');
     expect(() => normalizeLabel('   ')).toThrow();
     expect(() => normalizeLabel('x'.repeat(61))).toThrow();
+    expect(cleanClientName('  Grok\u0007  Bot\n ')).toBe('Grok Bot');
+    expect(cleanClientName('n'.repeat(200))).toHaveLength(80);
+    expect(cleanClientName('   ')).toBeNull();
+    expect(cleanClientName(42)).toBeNull();
   });
 });
 
-describe('provisioning (GO-A′ claim-first, owner only)', () => {
-  it('owner of farm A connects: login shape, rows in 060 §3.4 order, only the bot session claims/approves, mint signed out', async () => {
+describe('provisioning, step 1: inspect (GO-A′ claim-first, owner only, #653)', () => {
+  const inspect = (world, extra = {}, opts) => send(provisionWith(world, opts), 'owner-jwt', forOwner(extra));
+
+  it('claims as the bot and returns only the declared client; no connection, member row, audit or Auth-approve yet', async () => {
     const world = createWorld();
-    const { status, body } = await send(provisionWith(world), 'owner-jwt', forOwner({ label: 'Barn Helper', access_level: 'can_save' }));
+    const { status, body } = await inspect(world, { label: 'Barn Helper', access_level: 'can_save' });
     expect(status).toBe(200);
-    expect(body).toEqual({ redirect_url: 'https://client.example.test/cb?code=abc', label: 'Barn Helper' });
+    expect(body).toEqual({ inspect_id: NEW_BOT, client_name: 'Grok', redirect_host: 'www.cursor.com', client: 'grok_bot' });
 
     const created = world.requests.find((r) => r.path === '/auth/v1/admin/users');
     expect(created.body).toEqual({
@@ -131,36 +209,94 @@ describe('provisioning (GO-A′ claim-first, owner only)', () => {
     });
     expect(created.body).not.toHaveProperty('password');
     expect(created.token).toBe(SERVICE);
-
-    // The owner's token is used only for /auth/v1/user.
+    // Only the owner's identity check uses the owner token; only the bot session reads the authorization.
     expect(world.requests.filter((r) => r.token === 'owner-jwt').map((r) => r.path)).toEqual(['/auth/v1/user']);
-    const oauth = authPaths(world);
-    expect(oauth.map((r) => [r.method, r.token])).toEqual([['GET', 'minted-bot-jwt'], ['POST', 'minted-bot-jwt']]);
-    expect(oauth[1].body).toEqual({ action: 'approve' });
-    for (const r of oauth) expect(r.headers).not.toHaveProperty('origin');
-    const logout = world.requests.filter((r) => r.path === '/auth/v1/logout');
-    expect(logout.map((r) => [r.search, r.token])).toEqual([['?scope=local', 'minted-bot-jwt']]);
+    expect(authPaths(world).map((r) => [r.method, r.token])).toEqual([['GET', 'minted-bot-jwt']]);
+    for (const r of authPaths(world)) expect(r.headers).not.toHaveProperty('origin');
+    expect(world.requests.filter((r) => r.path === '/auth/v1/logout').map((r) => [r.search, r.token])).toEqual([['?scope=local', 'minted-bot-jwt']]);
 
-    const order = world.requests.filter((r) => r.method === 'POST' && r.path.startsWith('/rest/v1/')).map((r) => r.path.replace('/rest/v1/', ''));
-    expect(order).toEqual(['connector_connections', 'operation_members', 'connector_audit_events', 'connector_audit_events']);
-    expect(world.db.connector_connections).toEqual([{
-      id: NEW_CONN, operation_id: OP_A, kind: 'farm_assistant', bot_user_id: NEW_BOT, oauth_client_id: CLIENT_ID,
-      client: 'grok_bot', label: 'Barn Helper', created_by: OWNER,
-      access_level: 'can_save', member_user_id: OWNER,
-    }]);
-    expect(world.db.operation_members.find((m) => m.user_id === NEW_BOT)).toEqual({
-      operation_id: OP_A, user_id: NEW_BOT, role: 'bot', display_name: 'Barn Helper', email: `bot-${NEW_CONN}@gtho-bot.invalid`, accepted_at: '2026-12-04T13:00:00.000Z',
+    expect(world.db.connector_connections).toHaveLength(0);
+    expect(world.db.operation_members.some((m) => m.user_id === NEW_BOT)).toBe(false);
+    expect(world.db.connector_audit_events).toHaveLength(0);
+    expect(world.users.get(NEW_BOT)).not.toHaveProperty('ban_duration');
+
+    // The pending authorization is only in the bot user's app_metadata, for 10 minutes.
+    expect(world.users.get(NEW_BOT).app_metadata).toEqual({
+      gtho_bot: true, connection_id: NEW_CONN, operation_id: OP_A,
+      pending: {
+        authorization_id: AUTH_ID, expires_at: '2026-12-04T13:10:00.000Z', owner_user_id: OWNER,
+        label: 'Barn Helper', access_level: 'can_save', member_user_id: OWNER,
+        client: 'grok_bot', oauth_client_id: CLIENT_ID, client_name: 'Grok', redirect_host: 'www.cursor.com',
+      },
     });
-    expect(world.db.connector_audit_events.map((a) => a.action)).toEqual(['provision', 'approve']);
-    expect(JSON.stringify(world.db.connector_audit_events)).not.toContain(AUTH_ID);
-    // No token or secret in the reply.
-    expect(JSON.stringify(body)).not.toMatch(/jwt|hashed|service/);
+    // No token, password or authorization id in the reply or in any table.
+    expect(JSON.stringify(body)).not.toMatch(/jwt|hashed|service|authz/);
+    expect(JSON.stringify(world.db)).not.toContain(AUTH_ID);
+  });
+
+  it('an OAuth client in no list at all can be approved: kind other, a "Grok Bot" name on a non-Cursor host is still other (S3, S4, S6)', async () => {
+    const world = createWorld({ clientId: 'someone-else', clientName: 'Grok Bot', redirectUri: 'https://evil.example/cb?code=secret' });
+    const { status, body } = await inspect(world);
+    expect(status).toBe(200);
+    expect(body).toEqual({ inspect_id: NEW_BOT, client_name: 'Grok Bot', redirect_host: 'evil.example', client: 'other' });
+    expect(JSON.stringify(body)).not.toContain('secret');
+    expect((await send(provisionWith(world), 'owner-jwt', confirmBody('approve'))).status).toBe(200);
+    expect(world.db.connector_connections[0]).toMatchObject({ oauth_client_id: 'someone-else', client: 'other' });
+  });
+
+  it('derives the kind from the redirect host: localhost → grok_bot, a GTHO origin host → gtho_hosted', async () => {
+    const local = await inspect(createWorld({ redirectUri: 'http://localhost:8787/callback' }));
+    expect(local.body).toMatchObject({ redirect_host: 'localhost', client: 'grok_bot' });
+    const hosted = await inspect(createWorld({ redirectUri: 'https://app.example.test/mcp/callback' }));
+    expect(hosted.body).toMatchObject({ redirect_host: 'app.example.test', client: 'gtho_hosted' });
+  });
+
+  it('with no redirect on the authorization it reads the registered client; with none anywhere the host is unknown and the kind other', async () => {
+    const registered = await inspect(createWorld({ redirectUri: null, registered: { client_name: 'Registered', redirect_uris: ['http://localhost:8787/callback', 'https://x.test/cb'] } }));
+    expect(registered.body).toMatchObject({ client_name: 'Grok', redirect_host: 'localhost', client: 'grok_bot' });
+    const none = await inspect(createWorld({ redirectUri: null }));
+    expect(none.status).toBe(200);
+    expect(none.body).toMatchObject({ redirect_host: null, client: 'other' });
+  });
+
+  it('an authorization that names no client cannot be stored: denied as the bot, login banned, nothing connected', async () => {
+    const world = createWorld({ noClient: true });
+    const { status, body } = await inspect(world);
+    expect([status, body.error]).toEqual([403, 'client-not-allowed']);
+    expect(authPaths(world).map((r) => r.body?.action ?? 'get')).toEqual(['get', 'deny']);
+    expect(world.db.connector_connections).toHaveLength(0);
+    expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
+  });
+
+  for (const [what, deny, extra] of [
+    ['client id', '["client-grok-test"]', {}],
+    ['redirect host (case-insensitive)', '["WWW.Cursor.com"]', {}],
+    ['redirect host of an unknown client', '["evil.example"]', { clientId: 'someone-else', redirectUri: 'https://Evil.Example/cb' }],
+  ]) {
+    it(`the emergency deny list blocks by ${what}: 403 client-not-allowed, Auth deny, login banned, no connection row, approve_failed (S5)`, async () => {
+      const world = createWorld(extra);
+      const { status, body } = await inspect(world, {}, { cfg: configWith({ GTHO_CONNECTOR_CLIENT_DENY: deny }) });
+      expect([status, body.error]).toEqual([403, 'client-not-allowed']);
+      expect(authPaths(world).map((r) => [r.method, r.token, r.body?.action ?? 'get'])).toEqual([['GET', 'minted-bot-jwt', 'get'], ['POST', 'minted-bot-jwt', 'deny']]);
+      expect(world.db.connector_connections).toHaveLength(0);
+      expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
+      expect(world.users.get(NEW_BOT)).not.toHaveProperty('banned_until');
+      expect(world.db.connector_audit_events.map((a) => [a.action, a.connection_id])).toEqual([['approve_failed', null]]);
+      expect(world.requests.filter((r) => r.path === '/auth/v1/logout').map((r) => r.token)).toEqual(['minted-bot-jwt']);
+    });
+  }
+
+  it('an empty or non-matching deny list still allows a normal connect', async () => {
+    for (const deny of ['[]', '["other.example","client-y"]']) {
+      const { status } = await inspect(createWorld(), {}, { cfg: configWith({ GTHO_CONNECTOR_CLIENT_DENY: deny }) });
+      expect(status).toBe(200);
+    }
   });
 
   for (const [who, token, audited] of [['admin', 'admin-jwt', true], ['team member', 'team-jwt', true], ['owner of farm B', 'ownerb-jwt', false], ['bot', 'bot-jwt', false]]) {
     it(`refuses the ${who}${audited ? ' (audited refused)' : ''}; creates nothing; never touches OAuth`, async () => {
       const world = createWorld();
-      const { status } = await send(provisionWith(world), token, { operation_id: OP_A, authorization_id: AUTH_ID });
+      const { status } = await send(provisionWith(world), token, { action: 'inspect', operation_id: OP_A, authorization_id: AUTH_ID });
       expect(status).toBe(403);
       expect(world.requests.some((r) => r.path.startsWith('/auth/v1/admin/'))).toBe(false);
       expect(authPaths(world)).toHaveLength(0);
@@ -169,52 +305,32 @@ describe('provisioning (GO-A′ claim-first, owner only)', () => {
     });
   }
 
-  it('refuses signed-out and bad-token callers with 401', async () => {
+  it('refuses signed-out and bad-token callers with 401; an unknown or missing action is 400', async () => {
     const world = createWorld();
-    expect((await send(provisionWith(world), null, { operation_id: OP_A, authorization_id: AUTH_ID })).status).toBe(401);
-    expect((await send(provisionWith(world), 'junk', { operation_id: OP_A, authorization_id: AUTH_ID })).status).toBe(401);
+    expect((await send(provisionWith(world), null, { action: 'inspect', operation_id: OP_A, authorization_id: AUTH_ID })).status).toBe(401);
+    expect((await send(provisionWith(world), 'junk', { action: 'inspect', operation_id: OP_A, authorization_id: AUTH_ID })).status).toBe(401);
     expect(world.db.connector_audit_events).toHaveLength(0);
+    for (const action of [undefined, 'connect', 'bogus']) {
+      const reply = await send(provisionWith(world), 'owner-jwt', { ...forOwner(), action });
+      expect([reply.status, reply.body.error]).toEqual([400, 'action-invalid']);
+    }
+    expect(world.requests.some((r) => r.path === '/auth/v1/admin/users')).toBe(false);
   });
 
   it('refuses a taken label before creating a login; a second Farm Assistant with its own label is allowed', async () => {
     const existing = [{ id: '00000000-0000-4000-8000-0000000f0009', operation_id: OP_A, kind: 'farm_assistant', label: 'Farm Assistant', revoked_at: null }];
     let world = createWorld({ connections: existing });
-    expect((await send(provisionWith(world), 'owner-jwt', forOwner({ label: 'farm assistant ' }))).body.error).toBe('label-taken');
+    expect((await inspect(world, { label: 'farm assistant ' })).body.error).toBe('label-taken');
     expect(world.requests.some((r) => r.path === '/auth/v1/admin/users')).toBe(false);
     world = createWorld({ connections: existing });
-    const { status, body } = await send(provisionWith(world), 'owner-jwt', forOwner({ label: 'Second' }));
-    expect(status).toBe(200);
-    expect(body).toEqual({ redirect_url: 'https://client.example.test/cb?code=abc', label: 'Second' });
-    expect(world.db.connector_connections).toHaveLength(2);
+    expect((await inspect(world, { label: 'Second' })).status).toBe(200);
+    expect((await send(provisionWith(world), 'owner-jwt', confirmBody('approve'))).body).toEqual({ redirect_url: 'https://client.example.test/cb?code=abc', label: 'Second' });
     expect(world.db.connector_connections.map((c) => c.label).sort()).toEqual(['Farm Assistant', 'Second']);
-  });
-
-  it('an unlisted OAuth client is denied as the bot, the login banned, nothing left connected', async () => {
-    const world = createWorld({ clientId: 'someone-else' });
-    const { status, body } = await send(provisionWith(world), 'owner-jwt', forOwner());
-    expect([status, body.error]).toEqual([403, 'client-not-allowed']);
-    expect(authPaths(world).map((r) => r.body?.action ?? 'get')).toEqual(['get', 'deny']);
-    expect(world.db.connector_connections).toHaveLength(0);
-    expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
-    expect(world.users.get(NEW_BOT)).not.toHaveProperty('banned_until');
-    expect(world.db.connector_audit_events.map((a) => [a.action, a.connection_id])).toEqual([['approve_failed', null]]);
-    expect(world.requests.filter((r) => r.path === '/auth/v1/logout').map((r) => r.token)).toEqual(['minted-bot-jwt']);
-  });
-
-  it('an approve failure after the rows exist ends the connection, drops the member row and bans the login', async () => {
-    const world = createWorld({ fail: ({ path, body }) => (path.endsWith('/consent') && body?.action === 'approve' ? new Response('{"msg":"expired"}', { status: 400 }) : null) });
-    const { status } = await send(provisionWith(world), 'owner-jwt', forOwner());
-    expect(status).toBe(502);
-    const conn = world.db.connector_connections[0];
-    expect(conn).toMatchObject({ revoke_reason: 'disconnect', revoked_by: OWNER, revoked_at: '2026-12-04T13:00:00.000Z', auth_revoked_at: '2026-12-04T13:00:00.000Z' });
-    expect(world.db.operation_members.some((m) => m.user_id === NEW_BOT)).toBe(false);
-    expect(world.db.connector_audit_events.map((a) => a.action)).toEqual(['provision', 'approve_failed']);
-    expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
   });
 
   it('a claim that fails (authorization gone or already bound) is 409 and leaves a banned, unconnected login', async () => {
     const world = createWorld({ fail: ({ path, method }) => (path === `/auth/v1/oauth/authorizations/${AUTH_ID}` && method === 'GET' ? new Response('{"msg":"not found"}', { status: 404 }) : null) });
-    const { status, body } = await send(provisionWith(world), 'owner-jwt', forOwner());
+    const { status, body } = await inspect(world);
     expect([status, body.error]).toEqual([409, 'authorization-unavailable']);
     expect(world.db.connector_connections).toHaveLength(0);
     expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
@@ -222,15 +338,13 @@ describe('provisioning (GO-A′ claim-first, owner only)', () => {
 
   it('rejects a malformed authorization id or label', async () => {
     const world = createWorld();
-    expect((await send(provisionWith(world), 'owner-jwt', { operation_id: OP_A, authorization_id: 'a b' })).body.error).toBe('authorization-required');
-    expect((await send(provisionWith(world), 'owner-jwt', { operation_id: OP_A, authorization_id: AUTH_ID, label: ' ' })).body.error).toBe('label-invalid');
+    expect((await inspect(world, { authorization_id: 'a b' })).body.error).toBe('authorization-required');
+    expect((await inspect(world, { label: ' ' })).body.error).toBe('label-invalid');
   });
-});
-
 
   it('refuses a farm-assistant connect with no member, a bot member, or a member of another farm; creates nothing', async () => {
     for (const body of [
-      { operation_id: OP_A, authorization_id: AUTH_ID, label: 'Barn Helper' },
+      { action: 'inspect', operation_id: OP_A, authorization_id: AUTH_ID, label: 'Barn Helper' },
       forOwner({ member_user_id: BOT }),
       forOwner({ member_user_id: OWNER_B }),
     ]) {
@@ -242,18 +356,155 @@ describe('provisioning (GO-A′ claim-first, owner only)', () => {
       expect(world.db.connector_connections).toHaveLength(0);
     }
   });
+});
 
-  it('an omitted access_level fails safe to look_only; an invalid level is refused', async () => {
-    const world = createWorld();
-    const ok = await send(provisionWith(world), 'owner-jwt', forOwner({ label: 'Safe' }));
-    expect(ok.status).toBe(200);
-    expect(world.db.connector_connections[0].access_level).toBe('look_only');
-    expect(world.db.connector_connections[0].member_user_id).toBe(OWNER);
+describe('provisioning, step 2: the owner\'s Approve or Deny after the declared client is shown (#653)', () => {
+  const inspected = async (opts = {}, label) => {
+    const world = createWorld(opts);
+    const first = await send(provisionWith(world), 'owner-jwt', forOwner({ label, access_level: label ? 'can_save' : undefined }));
+    expect(first.status).toBe(200);
+    return world;
+  };
 
-    const bad = await send(provisionWith(createWorld()), 'owner-jwt', forOwner({ access_level: 'admin' }));
-    expect(bad.status).toBe(400);
-    expect(bad.body.error).toBe('access-invalid');
+  it('Approve remints as that bot, writes the rows in 060 §3.4 order, Auth-approves as the bot only, audits name and host, clears the pending state', async () => {
+    const world = await inspected({}, 'Barn Helper');
+    const before = world.requests.length;
+    const { status, body } = await send(provisionWith(world), 'owner-jwt', confirmBody('approve'));
+    expect(status).toBe(200);
+    expect(body).toEqual({ redirect_url: 'https://client.example.test/cb?code=abc', label: 'Barn Helper' });
+
+    const after = world.requests.slice(before);
+    // The owner's token is used for nothing but identifying the caller (GO-A′).
+    expect(world.requests.filter((r) => r.token === 'owner-jwt').map((r) => r.path)).toEqual(['/auth/v1/user', '/auth/v1/user']);
+    const oauth = after.filter((r) => r.path.startsWith('/auth/v1/oauth/'));
+    expect(oauth.map((r) => [r.method, r.token])).toEqual([['POST', 'minted-bot-jwt']]);
+    expect(oauth[0].body).toEqual({ action: 'approve' });
+    expect(after.filter((r) => r.path === '/auth/v1/logout').map((r) => [r.search, r.token])).toEqual([['?scope=local', 'minted-bot-jwt']]);
+    expect(after.filter((r) => r.method === 'POST' && r.path.startsWith('/rest/v1/')).map((r) => r.path.replace('/rest/v1/', ''))).toEqual(
+      ['connector_connections', 'operation_members', 'connector_audit_events', 'connector_audit_events'],
+    );
+    expect(world.db.connector_connections).toEqual([{
+      id: NEW_CONN, operation_id: OP_A, kind: 'farm_assistant', bot_user_id: NEW_BOT, oauth_client_id: CLIENT_ID,
+      client: 'grok_bot', label: 'Barn Helper', created_by: OWNER, access_level: 'can_save', member_user_id: OWNER,
+    }]);
+    expect(world.db.operation_members.find((m) => m.user_id === NEW_BOT)).toEqual({
+      operation_id: OP_A, user_id: NEW_BOT, role: 'bot', display_name: 'Barn Helper', email: `bot-${NEW_CONN}@gtho-bot.invalid`, accepted_at: '2026-12-04T13:00:00.000Z',
+    });
+    expect(world.db.connector_audit_events.map((a) => a.action)).toEqual(['provision', 'approve']);
+    expect(world.db.connector_audit_events[0].detail).toEqual({
+      kind: 'farm_assistant', label: 'Barn Helper', access_level: 'can_save', member_user_id: OWNER, client_name: 'Grok', redirect_host: 'www.cursor.com',
+    });
+    expect(world.db.connector_audit_events[1].detail).toEqual({ client_name: 'Grok', redirect_host: 'www.cursor.com' });
+    expect(JSON.stringify(world.db.connector_audit_events)).not.toContain(AUTH_ID);
+    expect(world.users.get(NEW_BOT).app_metadata).toEqual({ gtho_bot: true, connection_id: NEW_CONN, operation_id: OP_A });
+    expect(JSON.stringify(body)).not.toMatch(/jwt|hashed|service/);
+    // Replay: the pending state is gone, so a second Approve is refused and the live login is left alone.
+    const again = await send(provisionWith(world), 'owner-jwt', confirmBody('approve'));
+    expect([again.status, again.body.error]).toEqual([409, 'authorization-unavailable']);
+    expect(world.users.get(NEW_BOT)).not.toHaveProperty('ban_duration');
+    expect(world.db.connector_connections[0].revoked_at).toBeUndefined();
   });
+
+  it('Disconnect (unchanged) still ends a connection that came through Approve (S8)', async () => {
+    const world = await inspected({}, 'Barn Helper');
+    await send(provisionWith(world), 'owner-jwt', confirmBody('approve'));
+    const { status, body } = await send(connectionsWith(world), 'owner-jwt', { action: 'disconnect', operation_id: OP_A, connection_id: NEW_CONN });
+    expect([status, body]).toEqual([200, { disconnected: true, auth_revoked: true }]);
+    expect(world.db.connector_connections[0]).toMatchObject({ revoke_reason: 'disconnect', revoked_by: OWNER });
+    expect(world.db.operation_members.some((m) => m.user_id === NEW_BOT)).toBe(false);
+    expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
+  });
+
+  it('an omitted access level fails safe to look_only through both steps; an invalid level is refused at Continue', async () => {
+    const world = await inspected();
+    await send(provisionWith(world), 'owner-jwt', confirmBody('approve'));
+    expect(world.db.connector_connections[0]).toMatchObject({ access_level: 'look_only', member_user_id: OWNER, label: 'Farm Assistant' });
+    const bad = await send(provisionWith(createWorld()), 'owner-jwt', forOwner({ access_level: 'admin' }));
+    expect([bad.status, bad.body.error]).toEqual([400, 'access-invalid']);
+  });
+
+  it('Deny after Continue remints, Auth-denies as the bot, bans the login, audits approve_failed, leaves no connected row', async () => {
+    const world = await inspected();
+    const before = world.requests.length;
+    const { status, body } = await send(provisionWith(world), 'owner-jwt', confirmBody('deny'));
+    expect([status, body]).toEqual([200, { denied: true }]);
+    const after = world.requests.slice(before);
+    expect(after.filter((r) => r.path.startsWith('/auth/v1/oauth/')).map((r) => [r.method, r.token, r.body?.action])).toEqual([['POST', 'minted-bot-jwt', 'deny']]);
+    expect(world.db.connector_connections).toHaveLength(0);
+    expect(world.db.operation_members.some((m) => m.user_id === NEW_BOT)).toBe(false);
+    expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
+    expect(world.db.connector_audit_events.map((a) => [a.action, a.connection_id])).toEqual([['approve_failed', null]]);
+    expect(world.db.connector_audit_events[0].detail).toMatchObject({ stage: 'deny', error: 'denied', client_name: 'Grok', redirect_host: 'www.cursor.com' });
+    expect(after.filter((r) => r.path === '/auth/v1/logout').map((r) => r.token)).toEqual(['minted-bot-jwt']);
+  });
+
+  it('after the 10 minutes, Approve and Deny both refuse and ban; Auth is never approved', async () => {
+    for (const action of ['approve', 'deny']) {
+      const world = await inspected();
+      const late = '2026-12-04T13:11:00Z';
+      const { status, body } = await send(provisionWith(world, { at: late }), 'owner-jwt', confirmBody(action));
+      expect([status, body.error]).toEqual([409, 'authorization-unavailable']);
+      expect(authPaths(world).map((r) => r.body?.action ?? 'get')).toEqual(['get']);
+      expect(world.db.connector_connections).toHaveLength(0);
+      expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
+      expect(world.db.connector_audit_events.map((a) => a.action)).toEqual(['approve_failed']);
+      expect(world.db.connector_audit_events[0].detail.stage).toBe('expired');
+    }
+  });
+
+  it('a deny-list entry added after Continue still blocks at Approve (emergency brake): denied as the bot, banned, nothing connected', async () => {
+    const world = await inspected({ clientId: 'someone-else', redirectUri: 'https://evil.example/cb' });
+    const cfg = configWith({ GTHO_CONNECTOR_CLIENT_DENY: '["evil.example"]' });
+    const { status, body } = await send(provisionWith(world, { cfg }), 'owner-jwt', confirmBody('approve'));
+    expect([status, body.error]).toEqual([403, 'client-not-allowed']);
+    expect(authPaths(world).map((r) => r.body?.action ?? 'get')).toEqual(['get', 'deny']);
+    expect(world.db.connector_connections).toHaveLength(0);
+    expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
+    expect(world.db.connector_audit_events.map((a) => a.action)).toEqual(['approve_failed']);
+  });
+
+  it('only the owner who pressed Continue can finish it: other owners, admins, team members, bots, strangers and bad ids touch nothing', async () => {
+    const world = await inspected();
+    const refuse = async (token, body, expected) => {
+      const reply = await send(provisionWith(world), token, body);
+      expect([reply.status, reply.body.error]).toEqual(expected);
+    };
+    await refuse('ownerb-jwt', confirmBody('approve', { operation_id: OP_B }), [409, 'authorization-unavailable']);
+    await refuse('admin-jwt', confirmBody('approve'), [403, 'owner-required']);
+    await refuse('team-jwt', confirmBody('deny'), [403, 'owner-required']);
+    await refuse('bot-jwt', confirmBody('approve'), [403, 'connected-assistant-refused']);
+    await refuse(null, confirmBody('approve'), [401, 'unauthenticated']);
+    await refuse('owner-jwt', confirmBody('approve', { inspect_id: 'nope' }), [400, 'inspect-required']);
+    await refuse('owner-jwt', confirmBody('approve', { inspect_id: '00000000-0000-4000-8000-0000000fffff' }), [409, 'authorization-unavailable']);
+    await refuse('owner-jwt', confirmBody('approve', { inspect_id: BOT }), [409, 'authorization-unavailable']);
+    expect(world.db.connector_connections).toHaveLength(0);
+    expect(world.users.get(NEW_BOT)).not.toHaveProperty('ban_duration');
+    expect(world.users.get(NEW_BOT).app_metadata.pending).toBeDefined();
+    expect(authPaths(world).map((r) => r.body?.action ?? 'get')).toEqual(['get']);
+    expect(world.db.connector_audit_events.map((a) => a.action)).toEqual(['refused', 'refused']);
+  });
+
+  it('a label taken between Continue and Approve fails with label-taken and ends the pending login', async () => {
+    const world = await inspected();
+    world.db.connector_connections.push({ id: '00000000-0000-4000-8000-0000000f0009', operation_id: OP_A, kind: 'farm_assistant', label: 'farm assistant', revoked_at: null });
+    const { status, body } = await send(provisionWith(world), 'owner-jwt', confirmBody('approve'));
+    expect([status, body.error]).toEqual([409, 'label-taken']);
+    expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
+    expect(authPaths(world).map((r) => r.body?.action ?? 'get')).toEqual(['get']);
+  });
+
+  it('an approve failure after the rows exist ends the connection, drops the member row and bans the login', async () => {
+    const world = createWorld({ fail: ({ path, body }) => (path.endsWith('/consent') && body?.action === 'approve' ? new Response('{"msg":"expired"}', { status: 400 }) : null) });
+    expect((await send(provisionWith(world), 'owner-jwt', forOwner())).status).toBe(200);
+    const { status } = await send(provisionWith(world), 'owner-jwt', confirmBody('approve'));
+    expect(status).toBe(502);
+    const conn = world.db.connector_connections[0];
+    expect(conn).toMatchObject({ revoke_reason: 'disconnect', revoked_by: OWNER, revoked_at: '2026-12-04T13:00:00.000Z', auth_revoked_at: '2026-12-04T13:00:00.000Z' });
+    expect(world.db.operation_members.some((m) => m.user_id === NEW_BOT)).toBe(false);
+    expect(world.db.connector_audit_events.map((a) => a.action)).toEqual(['provision', 'approve_failed']);
+    expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
+  });
+});
 
 describe('Connected assistants and Disconnect (060 §8.3)', () => {
   const C1 = '00000000-0000-4000-8000-0000000f0101';

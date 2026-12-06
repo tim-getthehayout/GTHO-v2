@@ -1,13 +1,16 @@
 /**
  * @file #437 PR B — connector function configuration (gtho-mcp, provisioning, Connected assistants).
- * Brief: session_briefs/BOT_CONNECTOR_PR_B_2026-12-04.md §3–§5. Values are never logged or
+ * Brief: session_briefs/BOT_CONNECTOR_PR_B_2026-12-04.md §3–§5;
+ * session_briefs/CONNECTOR_USER_APPROVE_ONLY_2026-12-06.md §2 (#653). Values are never logged or
  * echoed; a missing or invalid value keeps the function at 503 and only the NAME is reported.
  *
  * Secrets (set at go-live, #563; tests use a non-prod or local value):
  *   GTHO_CONNECTOR_ENABLED   'true' to serve; anything else is 503.
  *   GTHO_CONNECTOR_GATE_KEY  sent as x-gtho-connector-key on every PostgREST/RPC call (gtho-mcp).
- *   GTHO_CONNECTOR_CLIENTS   JSON {"<oauth_client_id>": "grok_bot" | "gtho_hosted" | "other"}:
- *                            the pre-registered OAuth clients the approve page accepts.
+ *   GTHO_CONNECTOR_CLIENT_DENY (optional, #653) JSON array of strings, each an OAuth client id
+ *                            and/or a redirect host: an emergency block list. Missing, empty or []
+ *                            denies nobody. Not a standing allowlist. The owner's Approve is the gate.
+ *                            A leftover GTHO_CONNECTOR_CLIENTS secret is ignored (#653, option A).
  *   GTHO_CONNECTOR_ORIGINS   comma list of app origins allowed to call the owner functions.
  *   GTHO_CONNECTOR_RESOURCE_URL (optional) the public gtho-mcp URL; defaults to
  *                            SUPABASE_URL + /functions/v1/gtho-mcp.
@@ -76,21 +79,55 @@ export function readMcpConfig(env = {}) {
   }) };
 }
 
-/** Parses GTHO_CONNECTOR_CLIENTS into a frozen Map oauth_client_id → client kind, or null. */
-export function parseClients(value) {
-  if (!present(value)) return null;
+/**
+ * #653 §2.2 — parses the optional GTHO_CONNECTOR_CLIENT_DENY. Returns a frozen array of entries
+ * ({ raw, host }: `raw` for the exact client-id compare, `host` lower-cased for the host compare),
+ * an empty array when missing / blank / [], or null when invalid (not JSON, not an array of
+ * non-empty strings). Invalid fails closed (503), the same pattern as every other setting.
+ */
+export function parseClientDeny(value) {
+  if (!present(value)) return Object.freeze([]);
   let parsed;
   try { parsed = JSON.parse(value); } catch { return null; }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-  const entries = Object.entries(parsed);
-  if (!entries.length) return null;
-  for (const [id, kind] of entries) {
-    if (!present(id) || id.length > 200 || !CLIENT_KINDS.includes(kind)) return null;
+  if (!Array.isArray(parsed)) return null;
+  const entries = [];
+  for (const item of parsed) {
+    if (typeof item !== 'string' || !item.trim() || item.trim().length > 200) return null;
+    entries.push(Object.freeze({ raw: item.trim(), host: item.trim().toLowerCase() }));
   }
-  return Object.freeze(new Map(entries.map(([id, kind]) => [id.trim(), kind])));
+  return Object.freeze(entries);
 }
 
-/** Owner functions (provision, Connected assistants): service key, OAuth client list, app origins. */
+/** True when the claimed client id (exact) or redirect host (case-insensitive) is on the deny list. */
+export function isClientDenied(deny, { clientId, host } = {}) {
+  const wanted = typeof host === 'string' ? host.toLowerCase() : null;
+  return (deny ?? []).some((e) => (clientId != null && e.raw === clientId) || (wanted != null && e.host === wanted));
+}
+
+const GROK_BOT_HOSTS = Object.freeze(['cursor.com', 'www.cursor.com', 'localhost', '127.0.0.1']);
+
+/** The host of a redirect URI (lower-case hostname only: no port, path or query), or null. */
+export function redirectHostOf(uri) {
+  if (typeof uri !== 'string' || !uri.trim()) return null;
+  try {
+    const host = new URL(uri.trim()).hostname.toLowerCase();
+    return host || null;
+  } catch { return null; }
+}
+
+/**
+ * #653 §2.4 — the 060 `client` kind, derived from the redirect HOST (never the self-declared
+ * name): Cursor / localhost → grok_bot; a host in GTHO_CONNECTOR_ORIGINS → gtho_hosted; else other.
+ * The 060 CHECKs allow only these three values.
+ */
+export function clientKindFor(host, origins = []) {
+  if (!host) return 'other';
+  if (GROK_BOT_HOSTS.includes(host)) return 'grok_bot';
+  if ((origins ?? []).some((o) => redirectHostOf(o) === host)) return 'gtho_hosted';
+  return 'other';
+}
+
+/** Owner functions (provision, Connected assistants): service key, app origins, optional deny list. */
 export function readAdminConfig(env = {}) {
   const b = base(env);
   if (!b.ok) return b;
@@ -99,11 +136,10 @@ export function readAdminConfig(env = {}) {
   if (!present(env.GTHO_CONNECTOR_ORIGINS)) return { ok: false, reason: 'missing:GTHO_CONNECTOR_ORIGINS' };
   const origins = list(env.GTHO_CONNECTOR_ORIGINS);
   if (!origins.length || !origins.every(validOrigin)) return { ok: false, reason: 'invalid:GTHO_CONNECTOR_ORIGINS' };
-  if (!present(env.GTHO_CONNECTOR_CLIENTS)) return { ok: false, reason: 'missing:GTHO_CONNECTOR_CLIENTS' };
-  const clients = parseClients(env.GTHO_CONNECTOR_CLIENTS);
-  if (!clients) return { ok: false, reason: 'invalid:GTHO_CONNECTOR_CLIENTS' };
+  const clientDeny = parseClientDeny(env.GTHO_CONNECTOR_CLIENT_DENY);
+  if (!clientDeny) return { ok: false, reason: 'invalid:GTHO_CONNECTOR_CLIENT_DENY' };
   return { ok: true, config: Object.freeze({
-    supabaseUrl: b.supabaseUrl, anonKey: b.anonKey, serviceKey: key, clients, origins: Object.freeze(origins),
+    supabaseUrl: b.supabaseUrl, anonKey: b.anonKey, serviceKey: key, clientDeny, origins: Object.freeze(origins),
   }) };
 }
 

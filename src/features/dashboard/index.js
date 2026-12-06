@@ -1536,6 +1536,22 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
       el('div', { className: 'event-feed-remaining-line' }, [capText]),
       el('div', { className: 'event-feed-remaining-caption' }, [FEED_REMAINING_ESTIMATE_CAPTION]),
     ]));
+  } else if (dailyDmiKg > 0 && hasStoredFeed && projected && daysRemaining === 0) {
+    // #655 R6: the DMI-8 projection reached 0 with nothing left in hay or
+    // pasture (reason `depleted`), so the capacity gate above stays hidden.
+    // Show the zero instead of nothing (pure confinement already shows its
+    // own "Est. feed remaining" line). One amber line + the shared caption.
+    children.push(el('div', {
+      className: 'event-feed-remaining',
+      'data-testid': `dashboard-feed-depleted-${event.id}`,
+      style: { marginBottom: 'var(--space-1)' },
+    }, [
+      el('div', {
+        className: 'event-feed-remaining-line',
+        style: { color: 'var(--color-amber-dark, #92400E)' },
+      }, [t('dmi.feedDepleted', { days: Number(daysRemaining).toFixed(2) })]),
+      el('div', { className: 'event-feed-remaining-caption' }, [FEED_REMAINING_ESTIMATE_CAPTION]),
+    ]));
   } else if (capacityBlockers.length) {
     // Informative hint: tell the user which inputs are missing instead of
     // dropping the row silently. Partial info (ADA) is shown when available.

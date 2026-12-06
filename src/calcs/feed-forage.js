@@ -665,7 +665,7 @@ registerCalc({
     { name: 'locations', type: 'object', unit: '{ [locationId]: { type, areaHa, forageTypeId? } } — type is authoritative (confinement contributes zero pasture); areaHa = areaHectares ?? areaHa (caller handles fallback)' },
     { name: 'animalClasses', type: 'object', unit: '{ [classId]: { id, species, role, defaultWeightKg, dmiPct, dmiPctLactating, excretion*Rate } } — every class (OI-0279)' },
   ],
-  output: { type: 'object', shape: '{ status, totalDmiKg?, storedDmiKg?, pastureDmiKg?, deficitKg?, reason?, hint? }', unit: 'kg' },
+  output: { type: 'object', shape: '{ status, measured?, totalDmiKg?, storedDmiKg?, pastureDmiKg?, deficitKg?, reason?, hint? }', unit: 'kg' },
   fn({ event, date, groupWindows, memberships, animals, animalWeightRecords,
        calvingRecords, animalLactationPeriods, feedEntries, feedChecks, feedCheckItems, batches, feedTypes,
        paddockWindows, observations, forageTypes, locations, animalClasses }) {
@@ -1138,8 +1138,13 @@ registerCalc({
     // Chart bars on estimated days use the same demand fraction as the walk.
     // dailyDemandKg stays the unfractioned DMI-3 total for FOR-4's denominator.
     const fractionedDemandKg = totalDmiKg * demandFraction(date);
+    // #655 (OI-0295 R4): additive flag. `true` only when the day's bar values
+    // come from something measured (Al1 span, pool observation, bracketing
+    // checks). The legacy after-last-check `status: 'actual'` stays calculated
+    // and reports `measured: false`; `status` itself is unchanged.
     const out = {
       status,
+      measured: !!actualBars,
       dailyDemandKg: totalDmiKg,
       totalDmiKg: actualBars ? totalDmiKg : fractionedDemandKg,
       storedDmiKg: actualBars ? actualBars.storedDmiKg : outRef.stored,

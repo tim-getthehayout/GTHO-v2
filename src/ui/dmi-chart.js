@@ -4,6 +4,13 @@
  * Status branches: actual | estimated | needs_check | no_animals | no_pasture_data.
  * `estimated` with `deficitKg > 0` renders a red segment atop the stored stack.
  * `hint: 'assumed_full_cover'` emits a small "(Fix cover)" chip beneath the bar.
+ *
+ * #655 (OI-0295): a day is MEASURED only when `status === 'actual'` and DMI-8's
+ * additive `measured` flag is not false (callers that omit the flag behave as
+ * `measured = status === 'actual'`). A measured day's label is what the feed
+ * checks measured (`storedDmiKg + pastureDmiKg`), never the calculated need;
+ * every other day draws as a striped estimate labelled with the calculated
+ * need. The scale comes from the drawn stacks so no bar outgrows its number.
  */
 
 import { el } from './dom.js';
@@ -17,6 +24,18 @@ const COLOR_STORED_STRIPED = 'repeating-linear-gradient(45deg, var(--color-tan-b
 const COLOR_DEFICIT = '#E05656';
 const COLOR_DEFICIT_STRIPED = 'repeating-linear-gradient(45deg, #E05656, #E05656 4px, #F0A0A0 4px, #F0A0A0 8px)';
 const COLOR_GREY_BAR = 'var(--bg3, #eee)';
+const COLOR_NEUTRAL_TEXT = 'var(--color-tan-dark)';
+
+/** #655 R4: measured only for status 'actual' unless DMI-8 says `measured: false`. */
+function isMeasuredDay(r) {
+  return r?.status === 'actual' && r.measured !== false;
+}
+
+/** #655 R1: what the bar shows as its number. Measured → hay eaten plus implied pasture (no deficit); else calculated total. */
+function consumptionKg(r) {
+  if (isMeasuredDay(r)) return (r.storedDmiKg || 0) + (r.pastureDmiKg || 0);
+  return r.totalDmiKg || 0;
+}
 
 /**
  * Render a 3-day DMI stacked bar chart.
@@ -31,12 +50,13 @@ export function renderDmiChart(days, unitSys, opts = {}) {
   const compact = opts.compact ?? false;
   const barHeight = compact ? 80 : 120;
 
-  // Find max total for scaling — include deficit so deficit segments sit inside
-  // the same scale as pasture + stored rather than overflowing.
+  // Find max drawn stack for scaling (#655 R2): measured days use hay +
+  // implied pasture, estimated days keep the calculated total; the deficit
+  // segment sits on top inside the same scale so no bar overflows its number.
   let maxKg = 0;
   for (const d of days) {
-    const r = d.result;
-    const dayTotal = (r.totalDmiKg || 0) + (r.deficitKg || 0);
+    const r = d.result || {};
+    const dayTotal = consumptionKg(r) + (r.deficitKg || 0);
     if (dayTotal > maxKg) maxKg = dayTotal;
   }
   if (maxKg <= 0) maxKg = 1;
@@ -49,7 +69,12 @@ export function renderDmiChart(days, unitSys, opts = {}) {
 
   // Right-side today value uses the most recent bar that has a total.
   const todayResult = days[days.length - 1]?.result;
-  const todayDmi = todayResult?.totalDmiKg ? toDisplay(todayResult.totalDmiKg) : '\u2014';
+  // #655 R1: a measured today shows what the checks measured; an estimate is unchanged.
+  const todayMeasured = isMeasuredDay(todayResult);
+  const todayShownKg = todayResult ? consumptionKg(todayResult) : 0;
+  const todayDmi = todayMeasured || todayShownKg ? toDisplay(todayShownKg) : '\u2014';
+  // Hover figures carry the unit ("1,928 lb"); bar lines stay number only.
+  const withUnit = (kg) => formatMeasure(kg, 'weight', { unitSystem: us, decimals: 0 });
 
   const anyDeficit = days.some(d => (d.result?.deficitKg || 0) > 0);
 
@@ -100,13 +125,16 @@ export function renderDmiChart(days, unitSys, opts = {}) {
       continue;
     }
 
-    // actual | estimated: stacked pasture + stored (+ deficit on top when estimated).
-    const isEstimated = r.status === 'estimated';
+    // actual | estimated: stacked pasture + stored (+ deficit on top).
+    // #655: only a measured day is labelled with its feed-check consumption.
+    const measured = isMeasuredDay(r);
+    const isEstimated = !measured;
     const pasture = r.pastureDmiKg || 0;
     const stored = r.storedDmiKg || 0;
     const deficit = r.deficitKg || 0;
-    const total = r.totalDmiKg || 0;
-    const totalDisplay = toDisplay(total);
+    const need = r.totalDmiKg || 0;
+    const shownKg = consumptionKg(r);
+    const totalDisplay = toDisplay(shownKg);
     const deficitDisplay = deficit > 0 ? toDisplay(deficit) : null;
 
     const pastureH = (pasture / maxKg) * barHeight;
@@ -147,8 +175,36 @@ export function renderDmiChart(days, unitSys, opts = {}) {
       }, [`+${deficitDisplay} deficit`]));
     }
 
+    // #655 R1: measured-day helper lines under the number (neutral tan, not red).
+    // Hay above need: label = hay, "+N over target". Grazing day with hay below
+    // need: label = hay + implied pasture, "hay N" keeps the measured part visible.
+    const helperLines = [];
+    if (measured) {
+      const overKg = stored - need;
+      const overDisplay = overKg > 0 ? toDisplay(overKg) : null;
+      if (overDisplay && overDisplay !== '0') {
+        helperLines.push(el('div', {
+          'data-testid': 'dmi-chart-over-target',
+          style: { fontSize: '9px', color: COLOR_NEUTRAL_TEXT, marginBottom: '2px' },
+        }, [t('dmi.chartOverTarget', { over: overDisplay })]));
+      } else if (pasture > 0 && stored < need) {
+        helperLines.push(el('div', {
+          'data-testid': 'dmi-chart-hay-line',
+          style: { fontSize: '9px', color: COLOR_NEUTRAL_TEXT, marginBottom: '2px' },
+        }, [t('dmi.chartHay', { hay: toDisplay(stored) })]));
+      }
+    }
+
+    // #655 R5: hover text on each bar column (farm units).
+    const hoverText = measured
+      ? t(pasture > 0 ? 'dmi.hoverMeasuredPasture' : 'dmi.hoverMeasured', {
+        hay: withUnit(stored), target: withUnit(need), pasture: withUnit(pasture),
+      })
+      : t('dmi.hoverEstimate', { target: withUnit(need) });
+
     const barContent = [
       el('div', { style: { fontSize: '10px', color: 'var(--text2)', marginBottom: '4px' } }, [totalDisplay]),
+      ...helperLines,
       el('div', { style: { display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: `${barHeight}px` } }, stackChildren),
       el('div', { style: { fontSize: '10px', color: 'var(--text2)', marginTop: '4px' } }, labelChildren),
     ];
@@ -169,7 +225,13 @@ export function renderDmiChart(days, unitSys, opts = {}) {
       barContent.push(el('div', chipProps, ['(Fix cover)']));
     }
 
-    barsEl.appendChild(el('div', { 'data-dmi-date': d.date, 'data-dmi-status': r.status, style: { flex: '1', textAlign: 'center' } }, barContent));
+    barsEl.appendChild(el('div', {
+      'data-dmi-date': d.date,
+      'data-dmi-status': r.status,
+      'data-dmi-measured': measured ? 'true' : 'false',
+      title: hoverText,
+      style: { flex: '1', textAlign: 'center' },
+    }, barContent));
   }
 
   // Legend — always-on swatches + deficit only when present.
@@ -198,7 +260,7 @@ export function renderDmiChart(days, unitSys, opts = {}) {
   }, [
     el('div', { style: { fontSize: compact ? '18px' : '26px', fontWeight: '700', color: 'var(--text)' } }, [todayDmi]),
     el('div', { style: { fontSize: '11px', color: 'var(--text2)' } }, [`${unit} DMI today`]),
-    ...(['actual','estimated'].includes(todayResult?.status) ? [el('div', { 'data-testid': 'dmi-today-status', style: { fontSize: '11px', color: 'var(--text2)' } }, [t(todayResult.status === 'estimated' ? 'dmi.forecast' : 'dmi.actual')])] : []),
+    ...(['actual','estimated'].includes(todayResult?.status) ? [el('div', { 'data-testid': 'dmi-today-status', style: { fontSize: '11px', color: 'var(--text2)' } }, [t(todayMeasured ? 'dmi.actual' : 'dmi.forecast')])] : []),
     el('div', { style: { display: 'flex', gap: '8px', marginTop: '6px', fontSize: '10px', flexWrap: 'wrap', justifyContent: 'flex-end' } }, legendChildren),
   ]);
 

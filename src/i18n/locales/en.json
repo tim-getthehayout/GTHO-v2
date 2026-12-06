@@ -13,7 +13,13 @@
     "actualUnderHint": "DMI estimate may be high",
     "actualOverHint": "DMI estimate may be low",
     "actualWindow": "Hay eaten from feed checks, {start} – {end}",
-    "fromPreviousEvent": "prior event"
+    "fromPreviousEvent": "prior event",
+    "chartHay": "hay {hay}",
+    "chartOverTarget": "+{over} over target",
+    "hoverMeasured": "Measured from feed checks: hay {hay} · target {target}",
+    "hoverMeasuredPasture": "Measured from feed checks: hay {hay} · target {target} · implied pasture {pasture}",
+    "hoverEstimate": "Calculated estimate: {target} (no feed check covers this day yet)",
+    "feedDepleted": "Stored feed projected out · ~{days} days after today"
   },
   "pool": {
     "feedType": "Feed type",

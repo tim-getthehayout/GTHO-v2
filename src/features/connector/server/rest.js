@@ -116,6 +116,16 @@ export function createAdminClient({ fetch: fetchFn, supabaseUrl, anonKey, servic
       });
       return body;
     },
+    /** Auth admin read of one user (service role): the pending-approval state of a bot login (#653). */
+    async getUser(userId) {
+      const { body } = await call(fetchFn, auth(`admin/users/${encodeURIComponent(userId)}`), { method: 'GET', headers: service() });
+      return body;
+    },
+    /** Auth admin read of one registered OAuth client (name and redirect URIs). Never claims anything. */
+    async getOAuthClient(clientId) {
+      const { body } = await call(fetchFn, auth(`admin/oauth/clients/${encodeURIComponent(clientId)}`), { method: 'GET', headers: service() });
+      return body;
+    },
     async updateUser(userId, patch) {
       const { body } = await call(fetchFn, auth(`admin/users/${encodeURIComponent(userId)}`), {
         method: 'PUT', headers: service({ 'Content-Type': 'application/json' }), body: jsonBody(patch),

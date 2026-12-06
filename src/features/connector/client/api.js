@@ -21,12 +21,20 @@ export function createConnectorApi({ supabaseUrl, anonKey, getAccessToken, fetch
     return json;
   }
   return {
-    /** GO-A′ connect step: the server claims and approves as the new bot login. */
-    connect({ operationId, authorizationId, label, accessLevel, memberUserId }) {
+    /** #653 step 1 (GO-A′ claim-first): the server claims as the new bot login and returns the declared client. */
+    inspect({ operationId, authorizationId, label, accessLevel, memberUserId }) {
       return post('gtho-connector-provision', {
-        operation_id: operationId, authorization_id: authorizationId, label,
+        action: 'inspect', operation_id: operationId, authorization_id: authorizationId, label,
         access_level: accessLevel, member_user_id: memberUserId,
       });
+    },
+    /** #653 step 2: the owner's Approve; the server approves as the bot and returns the redirect. */
+    approve(operationId, inspectId) {
+      return post('gtho-connector-provision', { action: 'approve', operation_id: operationId, inspect_id: inspectId });
+    },
+    /** #653 step 2: the owner's Deny after Continue; the server denies as the bot and bans the login. */
+    deny(operationId, inspectId) {
+      return post('gtho-connector-provision', { action: 'deny', operation_id: operationId, inspect_id: inspectId });
     },
     list(operationId) { return post('gtho-connector-connections', { action: 'list', operation_id: operationId }); },
     disconnect(operationId, connectionId) {

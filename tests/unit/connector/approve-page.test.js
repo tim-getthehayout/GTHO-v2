@@ -1,6 +1,7 @@
 /**
  * @file #437 PR B P2b (#555) + #653 — approve page (two-step Continue → Approve) and the connector
  * API client (fake API / fetch, synthetic ids). The page never calls the OAuth endpoints itself (GO-A′).
+ * #653 follow-up N3 (Design comment 3854): a declared name with markup is inert text on the review screen.
  */
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 
@@ -156,6 +157,18 @@ describe('approve page', () => {
     expect(api.approve).toHaveBeenCalledWith(OP, INSPECT);
     expect(redirect).toHaveBeenCalledWith('https://client.example.test/cb?code=1');
     expect(c.textContent).not.toContain('authz_test_0001');
+  });
+
+  it('renders a declared name that contains markup as inert text on the review screen (N3)', async () => {
+    const name = '<img onerror="alert(1)" src=x><script>alert(1)</script>';
+    const api = fakeApi({ inspect: vi.fn(async () => ({ inspect_id: INSPECT, client_name: name, redirect_host: 'www.cursor.com', client: 'other' })) });
+    const c = await openFirstScreen(api);
+    await continueToReview(c);
+    const node = q(c, 'connector-review-name');
+    expect(node.textContent).toBe(`Declared name: ${name}`);
+    expect(node.querySelector('img')).toBeNull();
+    expect(node.querySelector('script')).toBeNull();
+    expect(c.querySelectorAll('img, script, iframe')).toHaveLength(0);
   });
 
   it('shows an unknown host plainly, and the can_save choice made on the first screen', async () => {

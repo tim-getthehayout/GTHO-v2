@@ -132,6 +132,24 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
 
   const errorCodeOf = (err) => err?.code ?? (err instanceof RestError ? `http-${err.status}` : 'error');
 
+  /** A connection row for this login or connection id, if one already exists (active or revoked). */
+  async function existingConnection(connectionId, botUserId, operationId) {
+    const byId = await admin.select('connector_connections', new URLSearchParams({
+      select: 'id,bot_user_id,revoked_at', id: `eq.${connectionId}`,
+    }));
+    if (byId[0]) return byId[0];
+    const byBot = await admin.select('connector_connections', new URLSearchParams({
+      select: 'id,bot_user_id,revoked_at', bot_user_id: `eq.${botUserId}`, operation_id: `eq.${operationId}`,
+    }));
+    return byBot[0] ?? null;
+  }
+
+  /** Losing Approve / late Deny or expiry against a finished connect: refuse cleanly, touch nothing. */
+  function replayRefusal() {
+    return httpError(409, 'authorization-unavailable');
+  }
+
+
   /** The HTTP error a failed step maps to (unchanged from PR B). */
   function failureOf(ctx, err) {
     if (err?.status && err.code && !(err instanceof RestError)) return err;
@@ -238,6 +256,10 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
     };
     const shown = { client_name: pending.client_name ?? null, redirect_host: pending.redirect_host ?? null };
 
+    // N1: a connection for this login already exists (Approve finished, or a concurrent Approve
+    // won). Deny, expiry and a second Approve are a replay: do not ban or Auth-deny that login.
+    if (await existingConnection(connectionId, inspectId, operationId)) throw replayRefusal();
+
     // Expired (Auth's authorization has lapsed too): refuse and ban, never approve.
     const expiresAt = Date.parse(pending.expires_at);
     if (!Number.isFinite(expiresAt) || expiresAt <= now().getTime()) {
@@ -258,9 +280,6 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
     }
 
     // approve: re-check what could have changed since Continue (all cheap, no bot login needed).
-    // A connection with this id already exists: a replay. Touch nothing (that login is live).
-    const existing = await admin.select('connector_connections', new URLSearchParams({ select: 'id', id: `eq.${connectionId}` }));
-    if (existing.length) throw httpError(409, 'authorization-unavailable');
     let member;
     try {
       member = await requireFarmMember(admin, operationId, pending.member_user_id);
@@ -308,6 +327,11 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
       await admin.updateUser(ctx.botUserId, { app_metadata: botMetadata(connectionId, operationId, null) }).catch(() => {});
       return json({ redirect_url: redirectUrl, label: pending.label });
     } catch (err) {
+      // Losing race: another Approve already inserted this connection. Leave the live login alone.
+      if (ctx.stage === 'connection' && err instanceof RestError && err.status === 409
+        && await existingConnection(connectionId, ctx.botUserId, operationId)) {
+        throw replayRefusal();
+      }
       await tearDown(ctx, errorCodeOf(err), shown);
       log({ type: 'connector-provision-failed', stage: ctx.stage, status: err?.status ?? null });
       throw failureOf(ctx, err);

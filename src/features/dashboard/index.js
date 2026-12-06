@@ -1316,32 +1316,32 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
   // physical check residual does not shrink by itself; each day since the
   // anchor eats estimated DMI, and deliveries after the check stay in the bucket.
   let projected = null;
-  if (dmi8) {
-    const chartCtx = buildDmi8ChartContext(event.id);
-    if (chartCtx?.event?.dateIn) {
-      const proj = dmi8.fn({
-        event: chartCtx.event,
-        date: todayStr,
-        groupWindows: chartCtx.groupWindows,
-        memberships: chartCtx.memberships,
-        animals: chartCtx.animals,
-        animalWeightRecords: chartCtx.animalWeightRecords,
-        calvingRecords: chartCtx.calvingRecords,
-        animalLactationPeriods: chartCtx.animalLactationPeriods,
-        feedEntries: chartCtx.feedEntries,
-        feedChecks: chartCtx.feedChecks,
-        feedCheckItems: chartCtx.feedCheckItems,
-        batches: chartCtx.batches,
-        feedTypes: chartCtx.feedTypes,
-        paddockWindows: chartCtx.paddockWindows,
-        observations: chartCtx.observations,
-        forageTypes: chartCtx.forageTypes,
-        locations: chartCtx.locations,
-        animalClasses: chartCtx.animalClasses,
-      });
-      if (typeof proj.remainingStoredDmKg === 'number' && typeof proj.remainingPastureDmKg === 'number') {
-        projected = proj;
-      }
+  // One chart context for the DMI-8 projection, the OI-0280 line and the R7
+  // run-out line (#655, Design note on PR #660).
+  const chartCtx = dmi8 ? buildDmi8ChartContext(event.id) : null;
+  if (dmi8 && chartCtx?.event?.dateIn) {
+    const proj = dmi8.fn({
+      event: chartCtx.event,
+      date: todayStr,
+      groupWindows: chartCtx.groupWindows,
+      memberships: chartCtx.memberships,
+      animals: chartCtx.animals,
+      animalWeightRecords: chartCtx.animalWeightRecords,
+      calvingRecords: chartCtx.calvingRecords,
+      animalLactationPeriods: chartCtx.animalLactationPeriods,
+      feedEntries: chartCtx.feedEntries,
+      feedChecks: chartCtx.feedChecks,
+      feedCheckItems: chartCtx.feedCheckItems,
+      batches: chartCtx.batches,
+      feedTypes: chartCtx.feedTypes,
+      paddockWindows: chartCtx.paddockWindows,
+      observations: chartCtx.observations,
+      forageTypes: chartCtx.forageTypes,
+      locations: chartCtx.locations,
+      animalClasses: chartCtx.animalClasses,
+    });
+    if (typeof proj.remainingStoredDmKg === 'number' && typeof proj.remainingPastureDmKg === 'number') {
+      projected = proj;
     }
   }
 
@@ -1450,6 +1450,22 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
   }
   const hasSubMoves = subPaddocks.length > 0;
 
+  // #655 R6 wording, used in the capacity-line else-if below. Computed here
+  // so a non-match still falls through to the capacity-blockers hint.
+  // Pure confinement already has its own "Est. feed remaining" line.
+  const forageMissing = landOpenPws.length > 0 && (!anyForageType || !anyPreGrazeHeight);
+  const storedOut = projected
+    ? projected.remainingStoredDmKg === 0
+    : remainingStoredDmKg === 0;
+  let r6DepletedText = null;
+  if (dailyDmiKg > 0 && hasStoredFeed) {
+    if (landOpenPws.length === 0 && projected && daysRemaining === 0) {
+      r6DepletedText = t('dmi.feedDepleted', { days: Number(daysRemaining).toFixed(2) });
+    } else if (forageMissing && storedOut) {
+      r6DepletedText = t('dmi.feedDepletedPastureUnmeasured');
+    }
+  }
+
   // --- Build card ---
   const children = [];
 
@@ -1537,11 +1553,11 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
       el('div', { className: 'event-feed-remaining-line' }, [capText]),
       el('div', { className: 'event-feed-remaining-caption' }, [FEED_REMAINING_ESTIMATE_CAPTION]),
     ]));
-  } else if (dailyDmiKg > 0 && hasStoredFeed && projected && daysRemaining === 0) {
-    // #655 R6: the DMI-8 projection reached 0 with nothing left in hay or
-    // pasture (reason `depleted`), so the capacity gate above stays hidden.
-    // Show the zero instead of nothing (pure confinement already shows its
-    // own "Est. feed remaining" line). One amber line + the shared caption.
+  } else if (r6DepletedText) {
+    // #655 R6 (Design 2026-12-06): wording is chosen above. The ~0.00-days
+    // line is only for stored-only / no_pasture events; a mixed event with
+    // missing forage data gets "Stored feed projected out · pasture not
+    // measured" and no days figure (pasture may still carry them).
     children.push(el('div', {
       className: 'event-feed-remaining',
       'data-testid': `dashboard-feed-depleted-${event.id}`,
@@ -1550,7 +1566,7 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
       el('div', {
         className: 'event-feed-remaining-line',
         style: { color: 'var(--color-amber-dark, #92400E)' },
-      }, [t('dmi.feedDepleted', { days: Number(daysRemaining).toFixed(2) })]),
+      }, [r6DepletedText]),
       el('div', { className: 'event-feed-remaining-caption' }, [FEED_REMAINING_ESTIMATE_CAPTION]),
     ]));
   } else if (capacityBlockers.length) {
@@ -1570,7 +1586,7 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
   // OI-0280 (#435): target vs hay eaten from feed checks replaces today's DMI
   // line (Dp3, §15); hidden cases (Nc2) keep the "DMI target (forecast)" line.
   const actual = dailyDmiDisplay && dmi8
-    ? computeEventDmiActual(buildDmi8ChartContext(event.id), { today: todayStr })
+    ? computeEventDmiActual(chartCtx, { today: todayStr })
     : null;
 
   // #655 R7: measured run-out line, right after the capacity / R6 / confinement
@@ -1578,7 +1594,7 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
   if (actual?.show) {
     const runoutLine = renderMeasuredRunoutLine(event.id, {
       today: todayStr, unitSystem: unitSys, testId: `dashboard-feed-runout-${event.id}`, actual,
-      ctx: buildDmi8ChartContext(event.id),
+      ctx: chartCtx,
     });
     if (runoutLine) children.push(runoutLine);
   }

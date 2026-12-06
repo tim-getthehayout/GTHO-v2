@@ -99,6 +99,26 @@ describe('R1 measured day label', () => {
     expect(testId(chart, 0, 'dmi-chart-over-target')).toBeNull();
   });
 
+  it('measured grazing day, stored feed in play, hay eaten 0: shows `hay 0` (Design 2026-12-06 ruling 3)', () => {
+    const chart = chartOf([
+      { ...day('2026-12-02', 'Wed', { status: 'actual', measured: true, totalDmiKg: 100, storedDmiKg: 0, pastureDmiKg: 100, deficitKg: 0 }), storedInPlay: true },
+      noAnimals('2026-12-03', 'Thu'), noAnimals('2026-12-04', 'Fri'),
+    ]);
+    expect(numberOf(chart, 0)).toBe('100');
+    expect(testId(chart, 0, 'dmi-chart-hay-line').textContent).toBe('hay 0');
+    expect(hasPastureSeg(column(chart, 0))).toBe(true);
+  });
+
+  it('measured grazing day with no stored feed in the window: omits the hay line (Design 2026-12-06 ruling 3)', () => {
+    const chart = chartOf([
+      day('2026-12-02', 'Wed', { status: 'actual', measured: true, totalDmiKg: 100, storedDmiKg: 0, pastureDmiKg: 100, deficitKg: 0 }),
+      noAnimals('2026-12-03', 'Thu'), noAnimals('2026-12-04', 'Fri'),
+    ]);
+    expect(numberOf(chart, 0)).toBe('100');
+    expect(testId(chart, 0, 'dmi-chart-hay-line')).toBeNull();
+    expect(hasPastureSeg(column(chart, 0))).toBe(true);
+  });
+
   it("today's big number follows the same rule when today is measured, and is unchanged when it is an estimate", () => {
     const measuredToday = chartOf([
       noAnimals('2026-12-02', 'Wed'), noAnimals('2026-12-03', 'Thu'),

@@ -20,6 +20,7 @@
     "hoverMeasuredPasture": "Measured from feed checks: hay {hay} · target {target} · implied pasture {pasture}",
     "hoverEstimate": "Calculated estimate: {target} (no feed check covers this day yet)",
     "feedDepleted": "Stored feed projected out · ~{days} days after today",
+    "feedDepletedPastureUnmeasured": "Stored feed projected out · pasture not measured",
     "runoutFuture": "At the rate your last checks show ({rate}, {gap}) the hay runs out about {date}",
     "runoutPast": "Ran out about {date} at that rate · feed check needed",
     "runoutOverTarget": "{pct}% over target",

@@ -30,7 +30,7 @@ const FT = '00000000-0000-0000-0000-000000000111';
 const BATCH = '00000000-0000-0000-0000-000000000112';
 
 
-export { OP, FARM, EVT, LOC };
+export { OP, FARM, EVT, LOC, BATCH };
 
 /** `animals` = head count (default 50); `grazing` = a real grazing window instead of no_pasture. */
 export function seedJ33({ withFeed = true, animals = 50, grazing = false } = {}) {

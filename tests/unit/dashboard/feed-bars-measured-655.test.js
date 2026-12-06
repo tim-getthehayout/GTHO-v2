@@ -3,14 +3,16 @@
  * Design brief: session_briefs/FEED_BARS_MEASURED_CONSUMPTION_2026-12-06.md
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { getById } from '../../../src/data/store.js';
 import '../../../src/calcs/core.js';
 import '../../../src/calcs/feed-forage.js';
 import { getCalcByName } from '../../../src/utils/calc-registry.js';
 import { buildLocationCard } from '../../../src/features/dashboard/index.js';
-import { computeDmi8Days } from '../../../src/features/events/dmi-chart-context.js';
+import { computeDmi8Days, buildDmi8ChartContext, storedFeedInPlayOnDay } from '../../../src/features/events/dmi-chart-context.js';
 import { renderDmiChart } from '../../../src/ui/dmi-chart.js';
-import { OP, FARM, EVT, seedJ33 } from '../helpers/j3-3-655-store.js';
+import { OP, FARM, EVT, LOC, BATCH, seedJ33 } from '../helpers/j3-3-655-store.js';
+import * as FeedCheckEntity from '../../../src/entities/event-feed-check.js';
+import * as FeedCheckItemEntity from '../../../src/entities/event-feed-check-item.js';
+import { add, getById } from '../../../src/data/store.js';
 
 const LB = 2.20462262185;
 
@@ -180,5 +182,65 @@ describe('#655 R7 measured run-out line on the Home card (acceptance 12-14, 17)'
     const el = card();
     expect(bar(el, '2026-12-06')).not.toBeNull();
     expect(runout(el)).toBeNull();
+  });
+});
+
+describe('#655 hay N stored-in-play flag from computeDmi8Days (Design ruling 3)', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('measured hay span: storedInPlay is true even if we only ask the helper', () => {
+    seedJ33({ grazing: true });
+    vi.setSystemTime(new Date(2026, 11, 4, 16, 0));
+    const ctx = buildDmi8ChartContext(EVT);
+    expect(storedFeedInPlayOnDay(ctx, '2026-12-02')).toBe(true);
+    expect(storedFeedInPlayOnDay(ctx, '2026-12-03')).toBe(true);
+    const days = computeDmi8Days(getById('events', EVT), getCalcByName('DMI-8'), { today: '2026-12-04' });
+    const d2 = days.find((d) => d.date === '2026-12-02');
+    expect(d2.storedInPlay).toBe(true);
+  });
+
+  it('no stored feed on the event: storedInPlay is false (pure pasture / no hay window)', () => {
+    seedJ33({ withFeed: false, grazing: true });
+    vi.setSystemTime(new Date(2026, 11, 4, 16, 0));
+    const ctx = buildDmi8ChartContext(EVT);
+    expect(storedFeedInPlayOnDay(ctx, '2026-12-02')).toBe(false);
+    const days = computeDmi8Days(getById('events', EVT), getCalcByName('DMI-8'), { today: '2026-12-04' });
+    expect(days.every((d) => d.storedInPlay === false)).toBe(true);
+  });
+});
+
+describe('#655 R6 mixed event with missing forage (Design ruling 4)', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); });
+  afterEach(() => { vi.useRealTimers(); });
+  const depleted = (el) => el.querySelector(`[data-testid="dashboard-feed-depleted-${EVT}"]`);
+
+  it('grazing / mixed, forage data missing, hay projected out: "pasture not measured", no ~0.00 days figure', () => {
+    seedJ33({ grazing: true });
+    // A later empty check so on-hand stored is 0 even without a DMI-8 walk
+    // (missing forage type/height makes DMI-8 return no_pasture_data, so the
+    // card cannot use the projected residual).
+    const empty = FeedCheckEntity.create({
+      operationId: OP, eventId: EVT, date: '2026-12-05', time: '12:00', isCloseReading: false,
+    });
+    add('eventFeedChecks', empty, FeedCheckEntity.validate, FeedCheckEntity.toSupabaseShape, 'event_feed_checks');
+    add('eventFeedCheckItems', FeedCheckItemEntity.create({
+      operationId: OP, feedCheckId: empty.id, batchId: BATCH, locationId: LOC, remainingQuantity: 0,
+    }), FeedCheckItemEntity.validate, FeedCheckItemEntity.toSupabaseShape, 'event_feed_check_items');
+    vi.setSystemTime(new Date(2026, 11, 6, 8, 30));
+    const el = card();
+    expect(depleted(el)).not.toBeNull();
+    expect(depleted(el).querySelector('.event-feed-remaining-line').textContent)
+      .toBe('Stored feed projected out · pasture not measured');
+    expect(depleted(el).textContent).not.toContain('~0.00 days after today');
+    expect(depleted(el).textContent).toContain('end-of-today daily-model estimate');
+  });
+
+  it('no_pasture stored-only event keeps the ~0.00 days wording', () => {
+    seedJ33();
+    vi.setSystemTime(new Date(2026, 11, 6, 8, 30));
+    const el = card();
+    expect(depleted(el).textContent).toContain('Stored feed projected out · ~0.00 days after today');
+    expect(depleted(el).textContent).not.toContain('pasture not measured');
   });
 });

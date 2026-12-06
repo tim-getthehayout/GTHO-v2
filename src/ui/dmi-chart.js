@@ -188,10 +188,19 @@ export function renderDmiChart(days, unitSys, opts = {}) {
           style: { fontSize: '9px', color: COLOR_NEUTRAL_TEXT, marginBottom: '2px' },
         }, [t('dmi.chartOverTarget', { over: overDisplay })]));
       } else if (pasture > 0 && stored < need) {
-        helperLines.push(el('div', {
-          'data-testid': 'dmi-chart-hay-line',
-          style: { fontSize: '9px', color: COLOR_NEUTRAL_TEXT, marginBottom: '2px' },
-        }, [t('dmi.chartHay', { hay: toDisplay(stored) })]));
+        // Design 2026-12-06: hay N only when stored feed is in play that day
+        // (delivered on or before the day and measured by a check). `hay 0` is
+        // correct then. Omit the line on a pure-pasture day (no stored feed
+        // in the window). storedDmiKg > 0 is sufficient; storedInPlay covers
+        // the measured-but-zero case. Callers that omit the flag hide the line
+        // when stored is 0.
+        const storedInPlay = stored > 0 || d.storedInPlay === true || r.storedInPlay === true;
+        if (storedInPlay) {
+          helperLines.push(el('div', {
+            'data-testid': 'dmi-chart-hay-line',
+            style: { fontSize: '9px', color: COLOR_NEUTRAL_TEXT, marginBottom: '2px' },
+          }, [t('dmi.chartHay', { hay: toDisplay(stored) })]));
+        }
       }
     }
 

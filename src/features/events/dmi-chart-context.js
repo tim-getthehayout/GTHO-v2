@@ -19,6 +19,34 @@ import { getEventStartDate } from './event-start.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { t } from '../../i18n/i18n.js';
 import { groupWindowsDailyDemand, dmiBasisNote } from '../../calcs/window-helpers.js';
+import { f1MeasuredHayOnEventDay } from '../../calcs/f1-close-allocation.js';
+import { deriveEventStartTime } from './rotation-calendar/location-metrics.js';
+
+/**
+ * #655 hay-N rule: stored feed is in play on `date` when a hay identity is
+ * delivered on or before that day and a check measures it (F1 kind
+ * `measured`), even if that day's hay share is 0.
+ */
+export function storedFeedInPlayOnDay(ctx, date) {
+  if (!ctx?.event?.id || !date) return false;
+  const openDate = ctx.eventStart || ctx.event.dateIn;
+  if (!openDate) return false;
+  const hay = f1MeasuredHayOnEventDay({
+    eventId: ctx.event.id,
+    openDate,
+    openTime: deriveEventStartTime(ctx.event.id, openDate, {
+      paddockWindows: ctx.paddockWindows || [],
+      groupWindows: ctx.groupWindows || [],
+    }),
+    feedEntries: ctx.feedEntries,
+    feedChecks: ctx.feedChecks,
+    feedCheckItems: ctx.feedCheckItems,
+    batches: ctx.batches,
+    feedTypes: ctx.feedTypes,
+    date,
+  });
+  return hay.kind === 'measured';
+}
 
 /**
  * Build the full DMI-8 input context for a single event.
@@ -195,7 +223,10 @@ export function computeDmi8Days(event, dmi8, opts = {}) {
       calvingRecords: ctx.calvingRecords,
       animalLactationPeriods: ctx.animalLactationPeriods,
     }));
-    days.push({ date: dateStr, label, result, fromPriorEvent, basisNote });
+    days.push({
+      date: dateStr, label, result, fromPriorEvent, basisNote,
+      storedInPlay: storedFeedInPlayOnDay(ctx, dateStr),
+    });
   }
 
   return days;

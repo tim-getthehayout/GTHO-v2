@@ -2226,7 +2226,7 @@ CREATE TABLE animal_notes (
 
 ### 9.12 animal_lactation_periods
 
-**Held in v2** — written as migration `063_animal_lactation_periods.sql` (#612 / OI-0293 Part 2). File only; not applied. `RELEASED_SCHEMA_VERSION` stays 62; `HELD_SCHEMA_VERSIONS` includes 63. Apply needs a Tim card plus a verified backup. **064 is reserved for #437 PR C**; if `connector_can_save()` already exists when 063 runs, 063 also adds the connector look-only policy trio on this table.
+**Live in v2** — migration `063_animal_lactation_periods.sql` (#612 / OI-0293 Part 2) was applied to prod on 2026-12-05 (6:46:11 AM ET) and released with schema 64 (#646). Held-state wording from before the apply is retired. The connector catalog offers this table from `CATALOG_SCHEMA_VERSION = 63` (session_briefs/CATALOG_63_LACTATION_PERIODS_2026-12-05.md). When 063 ran before 064, 064's loop added the `connector_look_only_*` policy trio on this table.
 
 One cohort of a female bulk lot that is lactating over a date range (`start_date` inclusive, `end_date` exclusive / null = ongoing). `calved_on` is kept when a partial wean writes a remainder row. `head_count > 0`. `end_date` is null or after `start_date`. `calved_on` is on or before `start_date`. Client writes refuse until the ceiling is 63 (`toSupabaseShape`). DMI-2 splits the lot on each day from these rows; total lot head stays at today's `bulk_head_count` (dated head-count history is OI-0294).
 

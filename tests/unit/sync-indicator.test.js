@@ -127,6 +127,49 @@ describe('sync indicator', () => {
     });
   });
 
+  describe('#648 first-load gate', () => {
+    it('forces refreshing, not stale, while the gate is up', async () => {
+      const { setFirstLoadGateActive, _resetFirstLoadGateForTests } = await import('../../src/features/auth/first-load-state.js');
+      const { getSyncState } = await import('../../src/ui/header.js');
+      mockLastPulledAt = null;
+      mockAdapter.getStatus.mockReturnValue('idle');
+      mockAdapter.getSyncHealth = () => ({ status: 'idle', queueLength: 0, deadLetterCount: 0 });
+      setFirstLoadGateActive(true);
+      try {
+        expect(getSyncState()).toEqual({ status: 'syncing', dotClass: 'sync-pending', label: 'sync.refreshing' });
+      } finally {
+        _resetFirstLoadGateForTests();
+        delete mockAdapter.getSyncHealth;
+      }
+    });
+
+    it('refreshSyncIndicator updates the desktop .dsk-sync-strip label and dot', async () => {
+      const { setFirstLoadGateActive, _resetFirstLoadGateForTests } = await import('../../src/features/auth/first-load-state.js');
+      const { refreshSyncIndicator } = await import('../../src/ui/header.js');
+      mockLastPulledAt = Date.now();
+      mockAdapter.getStatus.mockReturnValue('idle');
+      mockAdapter.getSyncHealth = () => ({ status: 'idle', queueLength: 0, deadLetterCount: 0 });
+      document.body.innerHTML = `
+        <button data-testid="header-sync-status" title="old"><span class="sync-dot sync-pending"></span></button>
+        <div class="dsk-sync-strip" data-testid="dsk-sync-strip">
+          <span class="sync-dot sync-pending"></span>
+          <span class="sync-label">Refreshing…</span>
+        </div>`;
+      setFirstLoadGateActive(true);
+      refreshSyncIndicator();
+      expect(document.querySelector('[data-testid="dsk-sync-strip"] .sync-label').textContent).toBe('sync.refreshing');
+      expect(document.querySelector('[data-testid="dsk-sync-strip"] .sync-dot').className).toBe('sync-dot sync-pending');
+      setFirstLoadGateActive(false);
+      refreshSyncIndicator();
+      expect(document.querySelector('[data-testid="dsk-sync-strip"] .sync-label').textContent).toBeTruthy();
+      expect(document.querySelector('[data-testid="dsk-sync-strip"] .sync-label').textContent).not.toBe('sync.refreshing');
+      expect(document.querySelector('[data-testid="dsk-sync-strip"] .sync-dot').className).toBe('sync-dot sync-ok');
+      expect(document.querySelector('[data-testid="header-sync-status"]').title).not.toBe('sync.refreshing');
+      _resetFirstLoadGateForTests();
+      delete mockAdapter.getSyncHealth;
+    });
+  });
+
   describe('signed out (queue waiting for a session)', () => {
     it('shows "Signed out · N changes waiting" from the health snapshot', async () => {
       const { getSyncState } = await import('../../src/ui/header.js');

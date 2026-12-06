@@ -396,9 +396,11 @@ export class CustomSync extends SyncAdapter {
 
   /**
    * #485: every row of a table, paginated past the PostgREST 1,000-row cap.
-   * A failed or capped page returns [] (mergeRemote never deletes, so nothing is lost locally).
+   * A failed or capped page returns [] by default (mergeRemote never deletes, so nothing is lost locally).
    * @param {string} table
-   * @param {{ isCurrent?: () => boolean }} [options] #478: stop between pages once superseded (returns [])
+   * @param {{ isCurrent?: () => boolean, strict?: boolean }} [options]
+   *   isCurrent: #478 stop between pages once superseded (returns []).
+   *   strict: #648 throw on a fetch/cap error so the caller can count it; superseded still returns [].
    */
   async pullAll(table, options = {}) {
     if (!supabase) return [];
@@ -406,6 +408,7 @@ export class CustomSync extends SyncAdapter {
     if (superseded) return [];
     if (error) {
       logger.error('sync', `pullAll failed for ${table}`, { error: error.message, offset });
+      if (options.strict) throw new Error(error.message);
       return [];
     }
     return data || [];

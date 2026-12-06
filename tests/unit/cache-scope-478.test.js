@@ -14,6 +14,9 @@ import * as store from '../../src/data/store.js';
 import { clearLocalUserData, enforceCacheScope, readCacheScope, stampCacheScope, noteHydratedOperation, CACHE_SCOPE_KEY } from '../../src/data/cache-scope.js';
 import { pullAllRemote, pullEntitiesStrict } from '../../src/data/pull-remote.js';
 import { logout } from '../../src/features/auth/session.js';
+import { startFirstLoadGate, FIRST_LOAD_SLOW_MS } from '../../src/features/auth/first-load.js';
+import { setLocale } from '../../src/i18n/i18n.js';
+import en from '../../src/i18n/locales/en.json';
 import { needsOnboarding } from '../../src/features/onboarding/index.js';
 import { CustomSync } from '../../src/data/custom-sync.js';
 
@@ -35,6 +38,8 @@ function seedAccountA({ scope = true } = {}) {
   for (const key of ['_sync_queue', '_dead_letter_queue', '_resync_skipped', '_sync_unacked', '_onboarding_held_sync']) localStorage.setItem(key, QUEUE);
   localStorage.setItem('_log_buffer', '[{"msg":"x"}]');
   localStorage.setItem('gtho_last_pulled_at', '123');
+  localStorage.setItem('gtho_initial_pull_started', '1');
+  localStorage.setItem('gtho_initial_pull_complete', '1');
   localStorage.setItem('gtho_rollback_in_progress', 'true');
   localStorage.setItem('gtho.oneTimeFix.paddockOrphanCleanupDone', 'true');
   localStorage.setItem('gtho-assistant-feedback-draft:conv-1', '{"text":"hi"}');
@@ -69,11 +74,33 @@ describe('#478 sign-out wipe', () => {
     expect(leaked()).toBe(0);
     expect(localKeys()).toEqual(Object.keys(KEPT_LOCAL).sort());
     expect(localStorage.getItem(CACHE_SCOPE_KEY)).toBeNull();
+    expect(localStorage.getItem('gtho_initial_pull_started')).toBeNull();
+    expect(localStorage.getItem('gtho_initial_pull_complete')).toBeNull();
     for (const [k, v] of Object.entries(KEPT_SESSION)) expect(sessionStorage.getItem(k)).toBe(v);
     for (const k of ['gtho_session_id', 'gtho_field_mode_return', 'gtho_dev_audit_search', 'dev-audit-event-search']) expect(sessionStorage.getItem(k)).toBeNull();
     expect(adapter.dispose).toHaveBeenCalledTimes(1);
     expect(store.getSyncAdapter()).toBeNull();
     expect(adapter.flush).not.toHaveBeenCalled();
+  });
+
+  it('#648 logout() disposes the first-load gate timer', async () => {
+    setLocale('en', en);
+    document.body.innerHTML = '<main id="main"></main>';
+    const adapter = { isOnline: async () => true, flush: async () => {}, pullAll: () => new Promise(() => {}), dispose: vi.fn() };
+    store.setSyncAdapter(adapter);
+    vi.useFakeTimers();
+    try {
+      startFirstLoadGate(document.getElementById('main'), adapter);
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      const slow = document.querySelector('[data-testid="first-load-slow"]');
+      expect(slow).toBeTruthy();
+      expect(slow.style.display).toBe('none');
+      await logout();
+      vi.advanceTimersByTime(FIRST_LOAD_SLOW_MS + 100);
+      expect(slow.style.display).toBe('none');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a retired CustomSync never flushes again', async () => {

@@ -781,6 +781,15 @@
     "classesWillSeed": "{count} animal classes will be created",
     "noSpecies": "Select at least one species"
   },
+  "firstLoad": {
+    "title": "Downloading your farm data…",
+    "subline": "This happens once on a new device.",
+    "slow": "Still working. A first download can take a minute on a slow connection.",
+    "progress": "{done} of {total} tables",
+    "offline": "Can't download your farm data. Check your connection and try again.",
+    "failed": "Couldn't download your farm data. Try again.",
+    "retry": "Retry"
+  },
   "animal": {
     "title": "Animals",
     "birthDateRequiredWhenDamSet": "Birth date is required when a dam is set.",

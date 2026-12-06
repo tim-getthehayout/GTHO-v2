@@ -9,6 +9,7 @@ import { logger } from '../utils/logger.js';
 import { flushLoggerBuffer } from './log-flush.js';
 import { supabase } from './supabase-client.js';
 import { fetchAllPages } from './supabase-pagination.js';
+import { isInitialPullIncomplete } from '../features/auth/first-load-state.js';
 
 const LAST_PULLED_KEY = 'gtho_last_pulled_at';
 
@@ -32,6 +33,44 @@ let inFlight = null;
 // an older generation drops its results instead of merging them.
 let pullGeneration = 0;
 
+/** @type {{ done: number, total: number } | null} */
+let pullProgress = null;
+const progressListeners = new Set();
+
+function releasedRegistryEntries() {
+  return Object.entries(SYNC_REGISTRY).filter(([, reg]) => isTableReleased(reg.table, RELEASED_SCHEMA_VERSION));
+}
+
+function emitPullProgress(done, total) {
+  pullProgress = { done, total };
+  for (const cb of progressListeners) {
+    try { cb(pullProgress); } catch { /* a listener must not break the pull */ }
+  }
+}
+
+/** @returns {{ done: number, total: number } | null} */
+export function getPullProgress() {
+  return pullProgress;
+}
+
+/** Drop the last run's counts so a Retry / new pull does not flash "N of N tables". */
+export function resetPullProgress() {
+  pullProgress = null;
+}
+
+/**
+ * Subscribe to per-table progress of the current (or next) full pull.
+ * @param {(progress: { done: number, total: number }) => void} cb
+ * @returns {() => void} unsubscribe
+ */
+export function subscribePullProgress(cb) {
+  progressListeners.add(cb);
+  if (pullProgress) {
+    try { cb(pullProgress); } catch { /* ignore */ }
+  }
+  return () => { progressListeners.delete(cb); };
+}
+
 /** #478: discard every pull already in flight (their rows are never merged). */
 export function invalidateRemotePulls() {
   pullGeneration++;
@@ -46,6 +85,7 @@ export function invalidateRemotePulls() {
  */
 export function pullAllRemote() {
   if (inFlight) return inFlight;
+  resetPullProgress();
   const pull = _doPullAllRemote().finally(() => { if (inFlight === pull) inFlight = null; });
   inFlight = pull;
   return pull;
@@ -139,11 +179,13 @@ async function _doPullAllRemote() {
   if (!adapter) return { pulled: 0, errors: 0 };
 
   const online = await adapter.isOnline();
-  if (!online) return { pulled: 0, errors: 0 };
+  if (!online) return { pulled: 0, errors: 0, offline: true };
   if (gen !== pullGeneration) return { pulled: 0, errors: 0, discarded: true };
 
   let pulled = 0;
   let errors = 0;
+  const entries = releasedRegistryEntries();
+  emitPullProgress(0, entries.length);
 
   // OI-0151: wrap the merge loop in a batch so per-table notify() calls
   // accumulate into one drain at endBatch() rather than firing N
@@ -154,13 +196,11 @@ async function _doPullAllRemote() {
   // once after the entire pull resolves.
   beginBatch();
   try {
-    for (const [entityType, reg] of Object.entries(SYNC_REGISTRY)) {
-      // #451: a table staged above the released ceiling (e.g. 045 before it
-      // applied) is never read.
-      if (!isTableReleased(reg.table, RELEASED_SCHEMA_VERSION)) continue;
+    let done = 0;
+    for (const [entityType, reg] of entries) {
       try {
         // #485: the adapter pages past the 1,000-row cap and stops between pages once superseded.
-        const rows = await adapter.pullAll(reg.table, { isCurrent: () => gen === pullGeneration });
+        const rows = await adapter.pullAll(reg.table, { isCurrent: () => gen === pullGeneration, strict: true });
         if (gen !== pullGeneration) return { pulled, errors, discarded: true };
         if (rows.length > 0) {
           const records = rows.map(row => reg.from(row));
@@ -171,12 +211,20 @@ async function _doPullAllRemote() {
         logger.error('sync', `pullAll failed for ${reg.table}`, { error: err.message });
         errors++;
       }
+      done++;
+      emitPullProgress(done, entries.length);
     }
   } finally {
     endBatch();
   }
 
-  if (pulled > 0 || errors === 0) {
+  // #648: a partial first pull must not stamp last-pulled, or the next open
+  // would skip the gate and paint an incomplete farm. Background refresh
+  // after a completed first pull keeps the existing stamp rule.
+  const mayStamp = isInitialPullIncomplete()
+    ? errors === 0
+    : (pulled > 0 || errors === 0);
+  if (mayStamp) {
     try { localStorage.setItem(LAST_PULLED_KEY, String(Date.now())); } catch { /* quota */ }
     // OI-0150-C: opportunistic logger-buffer flush after every successful
     // pull. Piggybacks on the sync-event path so we don't need a separate

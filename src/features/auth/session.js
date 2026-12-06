@@ -4,6 +4,7 @@ import { supabase } from '../../data/supabase-client.js';
 import { logger } from '../../utils/logger.js';
 import { markPasswordRecovery, passwordResetRedirectTo } from './recovery.js';
 import { clearLocalUserData } from '../../data/cache-scope.js';
+import { disposeFirstLoadGate } from './first-load.js';
 
 /** Error and event value for a refused connected-assistant login (#437 / #552). */
 export const BOT_LOGIN_REFUSED = 'bot_login_refused';
@@ -230,6 +231,7 @@ export async function logout() {
   // drafts, session keys; never sb-* auth keys) and drop in-flight pulls, so
   // nothing from it can show or flush under the next sign-in. The unsynced-
   // writes confirm (OI-0230) happens in the caller before this runs.
+  disposeFirstLoadGate();
   clearLocalUserData();
   if (supabase) {
     await supabase.auth.signOut();

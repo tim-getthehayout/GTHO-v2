@@ -3,103 +3,16 @@
  * Design brief: session_briefs/FEED_BARS_MEASURED_CONSUMPTION_2026-12-06.md
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { _reset, add, getById } from '../../../src/data/store.js';
-import { setLocale } from '../../../src/i18n/i18n.js';
-import en from '../../../src/i18n/locales/en.json';
+import { getById } from '../../../src/data/store.js';
 import '../../../src/calcs/core.js';
 import '../../../src/calcs/feed-forage.js';
 import { getCalcByName } from '../../../src/utils/calc-registry.js';
 import { buildLocationCard } from '../../../src/features/dashboard/index.js';
 import { computeDmi8Days } from '../../../src/features/events/dmi-chart-context.js';
 import { renderDmiChart } from '../../../src/ui/dmi-chart.js';
-import * as OperationEntity from '../../../src/entities/operation.js';
-import * as FarmEntity from '../../../src/entities/farm.js';
-import * as LocationEntity from '../../../src/entities/location.js';
-import * as AnimalClassEntity from '../../../src/entities/animal-class.js';
-import * as AnimalEntity from '../../../src/entities/animal.js';
-import * as MembershipEntity from '../../../src/entities/animal-group-membership.js';
-import * as GroupEntity from '../../../src/entities/group.js';
-import * as EventEntity from '../../../src/entities/event.js';
-import * as PaddockWindowEntity from '../../../src/entities/event-paddock-window.js';
-import * as GroupWindowEntity from '../../../src/entities/event-group-window.js';
-import * as FeedTypeEntity from '../../../src/entities/feed-type.js';
-import * as BatchEntity from '../../../src/entities/batch.js';
-import * as FeedEntryEntity from '../../../src/entities/event-feed-entry.js';
-import * as FeedCheckEntity from '../../../src/entities/event-feed-check.js';
-import * as FeedCheckItemEntity from '../../../src/entities/event-feed-check-item.js';
-
-const OP = '00000000-0000-0000-0000-0000000000aa';
-const FARM = '00000000-0000-0000-0000-0000000000bb';
-const CLASS = '00000000-0000-0000-0000-0000000000cd';
-const LOC = '00000000-0000-0000-0000-0000000000d1';
-const EVT = '00000000-0000-0000-0000-0000000000e1';
-const PW = '00000000-0000-0000-0000-0000000000f1';
-const GROUP = '00000000-0000-0000-0000-000000000101';
-const GW = '00000000-0000-0000-0000-000000000102';
-const FT = '00000000-0000-0000-0000-000000000111';
-const BATCH = '00000000-0000-0000-0000-000000000112';
+import { OP, FARM, EVT, seedJ33 } from '../helpers/j3-3-655-store.js';
 
 const LB = 2.20462262185;
-
-function seedJ33({ withFeed = true } = {}) {
-  _reset();
-  setLocale('en', en);
-  add('operations', OperationEntity.create({ id: OP, name: 'Op', unitSystem: 'imperial' }),
-    OperationEntity.validate, OperationEntity.toSupabaseShape, 'operations');
-  add('farms', FarmEntity.create({ id: FARM, operationId: OP, name: 'Farm' }),
-    FarmEntity.validate, FarmEntity.toSupabaseShape, 'farms');
-  add('animalClasses', AnimalClassEntity.create({
-    id: CLASS, operationId: OP, name: 'Cow', species: 'beef_cattle', role: 'cow',
-    dmiPct: 2.5, defaultWeightKg: 395.2,
-  }), AnimalClassEntity.validate, AnimalClassEntity.toSupabaseShape, 'animal_classes');
-  add('locations', LocationEntity.create({
-    id: LOC, operationId: OP, farmId: FARM, name: 'J3 - 3',
-    type: 'land', landUse: 'pasture', areaHectares: 1.2,
-  }), LocationEntity.validate, LocationEntity.toSupabaseShape, 'locations');
-  add('groups', GroupEntity.create({ id: GROUP, operationId: OP, name: 'Herd' }),
-    GroupEntity.validate, GroupEntity.toSupabaseShape, 'groups');
-  for (let i = 0; i < 50; i++) {
-    const id = `00000000-0000-0000-0000-00000000${String(1000 + i)}`;
-    add('animals', AnimalEntity.create({
-      id, operationId: OP, classId: CLASS, sex: 'female', active: true,
-    }), AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
-    add('animalGroupMemberships', MembershipEntity.create({
-      operationId: OP, animalId: id, groupId: GROUP, dateJoined: '2026-12-01',
-    }), MembershipEntity.validate, MembershipEntity.toSupabaseShape, 'animal_group_memberships');
-  }
-  add('events', EventEntity.create({ id: EVT, operationId: OP, farmId: FARM }),
-    EventEntity.validate, EventEntity.toSupabaseShape, 'events');
-  add('eventPaddockWindows', PaddockWindowEntity.create({
-    id: PW, operationId: OP, eventId: EVT, locationId: LOC,
-    dateOpened: '2026-12-01', timeOpened: '10:30', areaPct: 100, noPasture: true,
-  }), PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
-  add('eventGroupWindows', GroupWindowEntity.create({
-    id: GW, operationId: OP, eventId: EVT, groupId: GROUP,
-    dateJoined: '2026-12-01', timeJoined: '10:30', headCount: 50, avgWeightKg: 395.2,
-  }), GroupWindowEntity.validate, GroupWindowEntity.toSupabaseShape, 'event_group_windows');
-  if (!withFeed) return;
-  add('feedTypes', FeedTypeEntity.create({
-    id: FT, operationId: OP, name: 'Round bale', category: 'forage', unit: 'bale', dmPct: 90,
-  }), FeedTypeEntity.validate, FeedTypeEntity.toSupabaseShape, 'feed_types');
-  add('batches', BatchEntity.create({
-    id: BATCH, operationId: OP, feedTypeId: FT, name: 'Grass Hay',
-    unit: 'bale', quantity: 40, remaining: 0, weightPerUnitKg: 272.16, dmPct: 90, costPerUnit: 56,
-  }), BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
-  const delivery = (quantity, date, time) => add('eventFeedEntries', FeedEntryEntity.create({
-    operationId: OP, eventId: EVT, batchId: BATCH, locationId: LOC, date, time, quantity, entryType: 'delivery',
-  }), FeedEntryEntity.validate, FeedEntryEntity.toSupabaseShape, 'event_feed_entries');
-  delivery(16, '2026-12-01', '10:45');
-  delivery(1, '2026-12-04', '15:00');
-  const check = (date, time, remainingQuantity) => {
-    const c = FeedCheckEntity.create({ operationId: OP, eventId: EVT, date, time, isCloseReading: false });
-    add('eventFeedChecks', c, FeedCheckEntity.validate, FeedCheckEntity.toSupabaseShape, 'event_feed_checks');
-    add('eventFeedCheckItems', FeedCheckItemEntity.create({
-      operationId: OP, feedCheckId: c.id, batchId: BATCH, locationId: LOC, remainingQuantity,
-    }), FeedCheckItemEntity.validate, FeedCheckItemEntity.toSupabaseShape, 'event_feed_check_items');
-  };
-  check('2026-12-03', '15:52', 8.1);
-  check('2026-12-04', '14:19', 4.64);
-}
 
 function card() {
   return buildLocationCard(getById('events', EVT), OP, FARM, 'imperial');
@@ -207,5 +120,65 @@ describe('#655 units (acceptance 9)', () => {
     expect(Number(label(el, '2026-12-02').replace(/,/g, ''))).toBeLessThan(kg(1928) + 2);
     expect(bar(el, '2026-12-02').title).toContain(' kg');
     expect(bar(el, '2026-12-02').title).not.toContain(' lb');
+  });
+});
+
+describe('#655 R7 measured run-out line on the Home card (acceptance 12-14, 17)', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); });
+  afterEach(() => { vi.useRealTimers(); });
+  const runout = (el) => el.querySelector(`[data-testid="dashboard-feed-runout-${EVT}"]`);
+
+  it('J3-3 on the morning of Dec 6: already-past line, calculated days stay 0 (R6 line unchanged)', () => {
+    seedJ33();
+    vi.setSystemTime(new Date(2026, 11, 6, 8, 30));
+    const el = card();
+    expect(runout(el).textContent).toBe('Ran out about Sun Dec 6 at that rate · feed check needed');
+    expect(runout(el).dataset.amber).toBe('true');
+    // Not the calculated caption; the calculated line is the unchanged R6 zero.
+    expect(runout(el).textContent).not.toContain('end-of-today daily-model estimate');
+    expect(el.querySelector(`[data-testid="dashboard-feed-depleted-${EVT}"]`).textContent)
+      .toContain('~0.00 days after today');
+  });
+
+  it('J3-3 on Dec 4 afternoon: future wording with the measured rate and over-target %, after the calculated line', () => {
+    seedJ33();
+    vi.setSystemTime(new Date(2026, 11, 4, 16, 0));
+    const el = card();
+    expect(runout(el).textContent).toMatch(/^At the rate your last checks show \(1,99\d lb\/day, 83% over target\) the hay runs out about Sun Dec 6$/);
+    // Placed after the capacity line (calculated days unchanged and still shown).
+    const capacity = el.querySelector(`[data-testid="dashboard-capacity-${EVT}"]`);
+    expect(capacity).not.toBeNull();
+    expect(capacity.compareDocumentPosition(runout(el)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('metric farm: rate in kg/day', () => {
+    seedJ33();
+    vi.setSystemTime(new Date(2026, 11, 4, 16, 0));
+    const el = buildLocationCard(getById('events', EVT), OP, FARM, 'metric');
+    expect(runout(el).textContent).toMatch(/\(90\d kg\/day, 83% over target\)/);
+  });
+
+  it('hay within 10% of target: hidden, calculated days unchanged', () => {
+    seedJ33({ animals: 100 }); // doubles the target: measured ~1,997 lb vs ~2,178 lb
+    vi.setSystemTime(new Date(2026, 11, 4, 16, 0));
+    const el = card();
+    expect(bar(el, '2026-12-04')).not.toBeNull();
+    expect(runout(el)).toBeNull();
+  });
+
+  it('grazing event: hidden', () => {
+    seedJ33({ grazing: true });
+    vi.setSystemTime(new Date(2026, 11, 4, 16, 0));
+    const el = card();
+    expect(el.textContent).toContain('DMI \u2014 LAST 3 DAYS');
+    expect(runout(el)).toBeNull();
+  });
+
+  it('no stored feed / no check: hidden', () => {
+    seedJ33({ withFeed: false });
+    vi.setSystemTime(new Date(2026, 11, 6, 8, 30));
+    const el = card();
+    expect(bar(el, '2026-12-06')).not.toBeNull();
+    expect(runout(el)).toBeNull();
   });
 });

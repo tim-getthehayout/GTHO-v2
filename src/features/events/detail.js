@@ -35,6 +35,7 @@ import { npkTriplet, partialSuffix, baleNpkHoverNotes, sumBaleNpkRows } from './
 import { homeDmiCtxFromStore } from '../dashboard/home-dmi.js';
 import { computeDmi8Days } from './dmi-chart-context.js';
 import { isConfinementLocation, wrapInactiveForage, renderEventFeedRemainingLine } from './confinement-forage-ui.js';
+import { renderMeasuredRunoutLine } from './measured-runout-line.js';
 import { navigate } from '../../ui/router.js';
 import { openLocationSheet } from '../locations/index.js';
 import {
@@ -512,6 +513,15 @@ function renderDmiChart(ctx) {
     testId: `detail-feed-remaining-${event.id}`,
   }).element;
   if (feedLine) card.appendChild(feedLine);
+
+  // #655 R7: measured run-out line under the calculated feed-remaining line (when
+  // that shows) on stored-only events whose checks run > 10 % off target. On a
+  // no_pasture (non-confinement) event it shows even though the calculated line
+  // stays hidden (OI-0209).
+  const runoutLine = renderMeasuredRunoutLine(event.id, {
+    today: getLocalTodayStr(), unitSystem: unitSys, testId: `detail-feed-runout-${event.id}`,
+  });
+  if (runoutLine) card.appendChild(runoutLine);
 
   el2.appendChild(card);
 }

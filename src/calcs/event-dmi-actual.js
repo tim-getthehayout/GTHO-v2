@@ -19,7 +19,7 @@
 import {
   f1HaySpans, eventDmiAllocation, eventAllocationSlice, deriveEventCloseTime, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
 } from './f1-close-allocation.js';
-import { localInstantMs } from './feed-pools.js';
+import { localInstantMs, feedSnapshot } from './feed-pools.js';
 import { groupWindowsDailyDmiKg } from './window-helpers.js';
 import { isConfinementLocation, openPaddockWindowsOnDate } from './location-type.js';
 import { rowInstant, addDays } from '../utils/date-utils.js';
@@ -188,5 +188,95 @@ export function computeEventDmiActual(ctx, { today } = {}) {
     windowStart: prev ? prev.date : openDate,
     windowEnd: last.date,
     checks: checks.length,
+  };
+}
+
+const MS_PER_DAY = 86400000;
+
+/** kg DM for `quantity` of a stamped / batch-backed feed row; null when the conversion is unknown. */
+function rowDmKg(row, batches, sign = 1) {
+  const qty = Number(row.quantity ?? row.remainingQuantity ?? 0);
+  if (qty === 0) return 0;
+  const snap = feedSnapshot(row, batches);
+  const weight = Number(snap.weight);
+  const dmPct = Number(snap.dmPct);
+  if (!Number.isFinite(qty) || !(weight > 0) || !Number.isFinite(dmPct) || dmPct < 0 || dmPct > 100) return null;
+  return sign * qty * weight * dmPct / 100;
+}
+
+/**
+ * #655 (OI-0295 R7): when the hay runs out at the MEASURED rate, for a
+ * stored-only event whose checks run more than 10 % off target. Pure,
+ * compute-on-read, D0. Does not touch `projectEventFeedDays`, FOR-4, the DMI-8
+ * walk or the connector outlook (calculated days stay as they are).
+ *
+ * Rate = the OI-0280 `hayKgPerDay`. Residual = the latest check's remaining DM
+ * (same snapshots DMI-8 / Al1 use). Walk forward from that check's date and
+ * time, eating at the rate continuously (real elapsed time) and adding each
+ * LATER same-event delivery at its own date and time; a delivery is never
+ * treated as already on hand at the check. Run-out = the instant the residual
+ * reaches 0 after the last delivery (an empty gap before a late delivery does
+ * not count as hay on hand, so the run-out lands later than counting that
+ * delivery at the check).
+ *
+ * @param {ReturnType<typeof computeEventDmiActual>} actual - the OI-0280 result
+ * @param {object} ctx - DMI-8 chart context shape (same as computeEventDmiActual)
+ * @param {{ now?: number|Date }} [opts] - clock (ms or Date); default Date.now()
+ * @returns {{ show: false, reason: string }
+ *   | { show: true, runOutAt: Date, alreadyPast: boolean, hayKgPerDay: number,
+ *       targetKgPerDay: number, overPct: number }}  overPct is signed (+ over, - under target)
+ */
+export function projectMeasuredRunout(actual, ctx, { now = Date.now() } = {}) {
+  if (!actual?.show) return { show: false, reason: actual?.reason || 'no_actual' };
+  if (actual.kind !== 'stored') return { show: false, reason: 'not_stored_only' };
+  if (!actual.amber) return { show: false, reason: 'within_band' };
+  const rate = actual.hayKgPerDay;
+  const target = actual.targetKgPerDay;
+  if (!Number.isFinite(rate) || !(rate > 0) || !(target > 0)) return { show: false, reason: 'no_rate' };
+
+  const eventId = ctx?.event?.id;
+  const sameEvent = row => !row?.eventId || row.eventId === eventId;
+  const checks = (ctx.feedChecks || []).filter(sameEvent)
+    .filter(c => c.date && c.date <= actual.windowEnd)
+    .sort((a, b) => rowInstant(a.date, a.time).localeCompare(rowInstant(b.date, b.time)));
+  const last = checks[checks.length - 1];
+  if (!last) return { show: false, reason: 'no_check' };
+
+  let residual = 0;
+  for (const item of (ctx.feedCheckItems || []).filter(i => i.feedCheckId === last.id)) {
+    const dm = rowDmKg(item, ctx.batches || {});
+    if (dm == null) return { show: false, reason: 'unknown_residual' };
+    residual += dm;
+  }
+
+  const checkStamp = rowInstant(last.date, last.time);
+  const later = (ctx.feedEntries || []).filter(sameEvent)
+    .filter(e => e.date && rowInstant(e.date, e.time) > checkStamp)
+    .map(e => ({ ms: localInstantMs(e.date, e.time), dm: rowDmKg(e, ctx.batches || {}, e.entryType === 'removal' ? -1 : 1) }))
+    .filter(e => e.dm != null)
+    .sort((a, b) => a.ms - b.ms);
+
+  const perMs = rate / MS_PER_DAY;
+  let t = localInstantMs(last.date, last.time);
+  residual = Math.max(0, residual);
+  for (const d of later) {
+    // Hay eaten continuously; if the residual empties before this delivery the
+    // herd waits (nothing to eat) and the delivery restocks it, so the run-out
+    // is the LAST instant the hay reaches 0 (a late delivery pushes it later).
+    const emptyAt = t + residual / perMs;
+    residual = emptyAt <= d.ms ? 0 : residual - perMs * (d.ms - t);
+    t = d.ms;
+    residual = Math.max(0, residual + d.dm);
+  }
+  const runOutMs = t + residual / perMs;
+
+  const nowMs = now instanceof Date ? now.getTime() : now;
+  return {
+    show: true,
+    runOutAt: new Date(runOutMs),
+    alreadyPast: runOutMs < nowMs,
+    hayKgPerDay: rate,
+    targetKgPerDay: target,
+    overPct: ((rate - target) / target) * 100,
   };
 }

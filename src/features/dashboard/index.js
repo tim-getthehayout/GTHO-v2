@@ -36,6 +36,7 @@ import { isPureConfinementOnDate, isConfinementLocation } from '../../calcs/loca
 import { isGrazingPaddockWindow } from '../../calcs/f1-close-allocation.js';
 import { pickPreGraze, aggregateOpenPaddockForage } from '../../calcs/feed-forage.js';
 import { renderEventFeedRemainingLine, renderInactiveForageSummary } from '../events/confinement-forage-ui.js';
+import { renderMeasuredRunoutLine } from '../events/measured-runout-line.js';
 import { FEED_REMAINING_ESTIMATE_CAPTION } from '../../calcs/event-feed-days.js';
 
 // OI-0279 Q1: Home NPK uses the group's member-mix class excretion rates, the
@@ -1571,6 +1572,16 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
   const actual = dailyDmiDisplay && dmi8
     ? computeEventDmiActual(buildDmi8ChartContext(event.id), { today: todayStr })
     : null;
+
+  // #655 R7: measured run-out line, right after the capacity / R6 / confinement
+  // feed-remaining lines. Stored-only events whose checks run > 10 % off target.
+  if (actual?.show) {
+    const runoutLine = renderMeasuredRunoutLine(event.id, {
+      today: todayStr, unitSystem: unitSys, testId: `dashboard-feed-runout-${event.id}`, actual,
+      ctx: buildDmi8ChartContext(event.id),
+    });
+    if (runoutLine) children.push(runoutLine);
+  }
 
   // §8: Breakdown line (gray)
   if (dailyDmiDisplay) {

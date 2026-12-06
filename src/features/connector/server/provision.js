@@ -287,6 +287,10 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
     if (action === 'deny') {
       ctx.stage = 'deny';
       try {
+        // Comment 3942: recheck before mint/consent so a concurrent in-flight Approve
+        // is not Auth-denied. A second recheck stays just before tearDown so a row that
+        // appears during mint still cannot ban a live login.
+        await replayIfConnected(connectionId, ctx.botUserId, operationId);
         try {
           const minted = await admin.mintSession(botEmail);
           ctx.botToken = minted.accessToken;
@@ -296,7 +300,7 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
         await tearDown(ctx, 'denied', shown);
         return json({ denied: true });
       } finally {
-        // GO-A′: sign out even when replayIfConnected skips tearDown.
+        // GO-A′: sign out only if this path minted. tearDown already signs out and nulls the token.
         if (ctx.botToken) await admin.logout(ctx.botToken, 'local').catch(() => {});
       }
     }

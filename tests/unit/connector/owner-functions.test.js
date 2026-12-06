@@ -10,6 +10,7 @@
  * replay refusal (no tearDown); F2 unique-label 409 with no row for this bot is cleanup/ban.
  * #653 follow-up 3 (Design comment 3933): re-check existingConnection before Deny, expiry, and
  * precheck-label-taken tearDown; a row or a failed lookup is a replay (no ban).
+ * #653 follow-up 4 (Design comment 3942): Deny rechecks before mint and Auth-deny.
  */
 import { describe, it, expect } from 'vitest';
 import { createProvisionHandler, normalizeLabel, cleanClientName } from '../../../src/features/connector/server/provision.js';
@@ -560,7 +561,7 @@ describe('provisioning, step 2: the owner\'s Approve or Deny after the declared 
   });
 
   /** After inspect: the first two confirm-time connection GETs are the start-of-confirm lookup. */
-  function afterFirstConfirmLookup(world, { insert, failAfter } = {}) {
+  function afterFirstConfirmLookup(world, { insert, insertAfter = 2, failAfter } = {}) {
     const inner = world.fetch;
     let selects = 0;
     world.fetch = async (input, init = {}) => {
@@ -575,17 +576,43 @@ describe('provisioning, step 2: the owner\'s Approve or Deny after the declared 
       const res = await inner(input, init);
       if (isConnGet) {
         selects += 1;
-        if (selects === 2 && insert) world.db.connector_connections.push(insert);
+        if (insert && selects === insertAfter) world.db.connector_connections.push(insert);
       }
       return res;
     };
   }
 
-  it('Deny is a replay when a row appears after the start-of-confirm lookup: no ban, no approve_failed (comment 3933)', async () => {
+  const since = (world, before) => world.requests.slice(before);
+  const mintsSince = (reqs) => reqs.filter((r) => r.path === '/auth/v1/admin/generate_link' || r.path === '/auth/v1/verify');
+  const logoutsSince = (reqs) => reqs.filter((r) => r.path === '/auth/v1/logout');
+  const authDeniesSince = (reqs) => reqs.filter((r) => r.path.includes('/oauth/authorizations/') && r.path.endsWith('/consent') && r.body?.action === 'deny');
+
+  it('Deny is a replay when a row appears after the start-of-confirm lookup: no mint, no Auth-deny, no ban (comment 3942)', async () => {
     const world = await inspected();
     afterFirstConfirmLookup(world, { insert: thisBotConn() });
+    const before = world.requests.length;
     const { status, body } = await send(provisionWith(world), 'owner-jwt', confirmBody('deny'));
+    const after = since(world, before);
     expect([status, body.error]).toEqual([409, 'authorization-unavailable']);
+    expect(mintsSince(after)).toHaveLength(0);
+    expect(logoutsSince(after)).toHaveLength(0);
+    expect(authDeniesSince(after)).toHaveLength(0);
+    expect(world.users.get(NEW_BOT)).not.toHaveProperty('ban_duration');
+    expect(world.db.connector_connections).toEqual([expect.objectContaining({ id: NEW_CONN, revoked_at: null })]);
+    expect(world.db.connector_audit_events).toHaveLength(0);
+  });
+
+  it('Deny that mints then finds a row before tearDown skips the ban and signs the mint out (comment 3942)', async () => {
+    const world = await inspected();
+    // Start-of-confirm lookup is two GETs; the pre-mint recheck is the next two. Insert after those four.
+    afterFirstConfirmLookup(world, { insert: thisBotConn(), insertAfter: 4 });
+    const before = world.requests.length;
+    const { status, body } = await send(provisionWith(world), 'owner-jwt', confirmBody('deny'));
+    const after = since(world, before);
+    expect([status, body.error]).toEqual([409, 'authorization-unavailable']);
+    expect(mintsSince(after).map((r) => r.path)).toEqual(['/auth/v1/admin/generate_link', '/auth/v1/verify']);
+    expect(authDeniesSince(after)).toHaveLength(1);
+    expect(logoutsSince(after).map((r) => [r.search, r.token])).toEqual([['?scope=local', 'minted-bot-jwt']]);
     expect(world.users.get(NEW_BOT)).not.toHaveProperty('ban_duration');
     expect(world.db.connector_connections).toEqual([expect.objectContaining({ id: NEW_CONN, revoked_at: null })]);
     expect(world.db.connector_audit_events).toHaveLength(0);
@@ -611,11 +638,16 @@ describe('provisioning, step 2: the owner\'s Approve or Deny after the declared 
     expect(world.db.connector_audit_events).toHaveLength(0);
   });
 
-  it('Deny whose recheck lookup errors is a replay: no ban, no approve_failed (comment 3933)', async () => {
+  it('Deny whose pre-mint recheck lookup errors is a replay: no mint, no Auth-deny, no ban (comment 3942)', async () => {
     const world = await inspected();
     afterFirstConfirmLookup(world, { failAfter: 2 });
+    const before = world.requests.length;
     const { status, body } = await send(provisionWith(world), 'owner-jwt', confirmBody('deny'));
+    const after = since(world, before);
     expect([status, body.error]).toEqual([409, 'authorization-unavailable']);
+    expect(mintsSince(after)).toHaveLength(0);
+    expect(logoutsSince(after)).toHaveLength(0);
+    expect(authDeniesSince(after)).toHaveLength(0);
     expect(world.users.get(NEW_BOT)).not.toHaveProperty('ban_duration');
     expect(world.db.connector_connections).toHaveLength(0);
     expect(world.db.connector_audit_events).toHaveLength(0);

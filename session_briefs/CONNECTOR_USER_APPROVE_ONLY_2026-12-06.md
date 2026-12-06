@@ -7,6 +7,8 @@
 **Base at writing:** `origin/main` `f7fc2250`. Prod stamp 64; `RELEASED_SCHEMA_VERSION = 64`; `HELD_SCHEMA_VERSIONS = []`; `CATALOG_SCHEMA_VERSION = 63`.
 **No SQL, no migration, no RLS, no CHECK change.**
 
+**Addendum (2026-12-06 8:09 AM ET):** After Tim's #563 test bot connected, the GTHO connector showed up as an account-level connector on other Grok Bots (needsAuth, then 17 tools). One owner Approve can let every assistant on that Grok Bot account use the same connection name and permission. This is a Tim-facing note, not a blocker and not a new Tim card. See §3 (consent copy and naming), §5, and §10.
+
 ## 0. One paragraph
 
 Today a farm owner cannot finish "Connect an assistant" until Design (or an operator) first pastes that OAuth client id into the secret `GTHO_CONNECTOR_CLIENTS`. That was a reasonable test-time lock, and it is why this morning's #563 connect had to pause on the Approve page. It cannot scale: Supabase Auth's OAuth 2.1 server has dynamic client registration on, and this morning a single Grok Bot connect registered **two** clients, both named "Cursor", public, redirects `https://www.cursor.com/agents/mcp/oauth/callback` and `http://localhost:8787/callback`, nine seconds apart. Clients appear to register per connect, so a hand-maintained allowlist will always be behind. Tim's direction is that the owner's own Approve on the GTHO consent page is the gate. This item removes `GTHO_CONNECTOR_CLIENTS` as a requirement and as a gate, keeps `GTHO_CONNECTOR_ENABLED` as the kill switch, shows the owner the client's declared name and redirect host with a clear warning that those are self-declared, leaves per-connection Disconnect in Settings as it is, and keeps Can save on its existing later card.
@@ -82,17 +84,17 @@ Build first checks, on the existing non-prod or prod Auth project (no new spike)
 
 If there is no client id without claiming — the expected case — split the current one-shot provision:
 
-1. **First screen** (page load, no Auth call): farm name, existing bullets, label, member picker, Look only default (Can save radio stays as already built; do not hide it and do not change the Can-save go-live rule). Add a short line that the next step will show the assistant's declared name and address. Primary button: **Continue**. **Deny** still calls nothing; the authorization expires.
+1. **First screen** (page load, no Auth call): farm name, existing bullets, label, member picker, Look only default (Can save radio stays as already built; do not hide it and do not change the Can-save go-live rule). Add a short line that the next step will show the assistant's declared name and address. Under the label field, hint that the name is for the **account**, not for one chat bot — on Grok Bot, every assistant on the account can use this connection. Keep the default label `Farm Assistant` (already an account-level name; do not default to a per-bot name such as "Clean test bot"). Also show this account-wide note, verbatim or equivalent: **"On some assistant hosts, including Grok Bot, this connection may be used by every assistant on that account, not only the one you are connecting now."** Primary button: **Continue**. **Deny** still calls nothing; the authorization expires.
 2. **Continue** calls a new owner-only `inspect` (same function, a second action, or a stage on provision — Build's call). It does today's owner checks, creates the bot login, mints, claims as the bot, reads `client` / `client_name` / `redirect_uri` from the authorization details (the test fixture already returns `client.client_id` and `client.client_name`; also read `redirect_uri` from the details when present, else the admin client record after the id is known), derives kind, checks the denylist (and the host gate only if Tim picked B), signs the mint out, and returns `{ inspect_id, client_name, redirect_host, client }` only. It does **not** Auth-approve, does **not** insert `connector_connections` or the bot member row, and never returns a token, a password, or `authorization_id`.
 3. Stash the pending authorization id and expiry only in the bot user's `app_metadata` (already used for `gtho_bot`, `connection_id`, `operation_id`). Do not put `authorization_id` in a GTHO table, in the browser, in logs, or in audit rows. Pending expiry: 10 minutes from claim, matching Auth's authorization TTL.
-4. **Second screen** shows: declared client name, redirect host, and this warning, verbatim or equivalent: **"This name and address are declared by the assistant, not verified by GTHO. Anyone can register a client with a familiar name."** Also show the farm, the chosen label, and the already chosen access level. Remind the owner they can disconnect later in Settings → Connected assistants. Buttons: **Approve** / **Deny**.
+4. **Second screen** shows: declared client name, redirect host, and this warning, verbatim or equivalent: **"This name and address are declared by the assistant, not verified by GTHO. Anyone can register a client with a familiar name."** Repeat the account-wide note from the first screen. Also show the farm, the chosen label, and the already chosen access level. Remind the owner they can disconnect later in Settings → Connected assistants, and that Disconnect ends access for every assistant using this connection. Buttons: **Approve** / **Deny**.
 5. **Approve** remints as that bot, Auth-approves, inserts the connection and member rows, writes `provision` then `approve` audits as today (include name and host in `detail`), clears pending metadata, signs out, returns `redirect_url`.
 6. **Deny** after inspect remints, Auth-denies, bans the login, writes `approve_failed`, leaves no connected row. Reuse existing audit actions only (`provision`, `approve`, `approve_failed`, `refused`, …). A new action string would need a CHECK change (SQL) — do not add one.
 7. **Abandoned inspect:** if the owner closes the tab after Continue, an unbanned bot login can remain with no connection row. On Approve/Deny after expiry, refuse and ban. Also, when the Connected assistants list loads (it already retries unfinished Auth revokes), ban any `gtho_bot` login for that farm whose pending metadata is past expiry and that has no active connection row, and audit `approve_failed`. If Auth admin cannot be queried that way without a heavy list, still ban on the expired confirm/deny path and leave a short follow-up note in the PR; do not add SQL to `connector_retention_sweep` for this.
 
 Do not create the bot login on first paint, and do not weaken GO-A′.
 
-Copy: new i18n keys for the warning, the name/host lines, Continue, and the second-screen heading. Keep `connector.errClient` for denylist / host-gate refusals.
+Copy: new i18n keys for the warning, the account-wide note, the label hint (name the connection for the account, not one bot), the name/host lines, Continue, and the second-screen heading. Keep `connector.errClient` for denylist / host-gate refusals.
 
 ## 4. Settings revoke
 
@@ -105,7 +107,8 @@ No new work beyond §3.2 item 7. Disconnect, `set_access`, and the list stay as 
 - **Look only default; Can save stays a later card.** This item does not enable writes. A Look-only connection still cannot issue or consume a write token.
 - **The gate key and RLS are unchanged.** `gtho-mcp` still needs the bot JWT and `GTHO_CONNECTOR_GATE_KEY`. Farm data still runs as the bot, never as the service role.
 - **Registration spam / orphan Auth clients.** Dynamic registration can create many unused OAuth clients (this morning: two for one connect). Those live in Auth, not in GTHO tables. This item does not delete them, and `connector_retention_sweep` must not be taught to. If spam becomes a problem, a later ops note can cover an Auth-admin cleanup of clients that have no `connector_connections.oauth_client_id` and are older than some age; that is out of scope here and would not be a migration.
-- **Account-level connectors on a Grok Bot** (Supabase and others appearing on a brand-new bot) are a separate #563 test issue. This item does not change that.
+- **A Grok Bot connection is account-wide (addendum 8:09 AM ET, after the #563 test).** In Grok Bot a connector is attached to the account, not to one chat. After Tim approved Look only on the test bot, the GTHO connector appeared on other bots on the same account (needsAuth, then 17 tools). One owner Approve can therefore give every assistant on that account access under **one** connection's name and permission level. Assistant activity for all of those bots shows under that one connection name. A later Can save on that connection would let every bot on the account save, not only the one that was connected. GTHO cannot change Grok Bot's account-wide model in this item. Mitigations, all in this brief: the consent page says the connection may be used by every assistant on that account (§3); Look only stays the default; Disconnect in Settings ends the connection for all of them at once; the label is named for the account, not for one bot. This is a Tim-facing note, not a blocker and not a new Tim card. The later Can save go-live card, and #563 post-test cleanup, must include it.
+- **Other account-level connectors on a Grok Bot** (Supabase and others appearing on a brand-new bot, even before GTHO is added) stay a separate #563 test issue. This item does not change that.
 
 ## 6. Files Build changes (guidance, not a patch)
 
@@ -113,7 +116,7 @@ No new work beyond §3.2 item 7. Disconnect, `set_access`, and the list stay as 
 |---|---|
 | `src/features/connector/server/config.js` | Stop requiring `GTHO_CONNECTOR_CLIENTS`. Parse optional `GTHO_CONNECTOR_CLIENT_DENY`. Kind helper from redirect host. Keep `CLIENT_KINDS`. |
 | `src/features/connector/server/provision.js` (and owner-function wiring) | Drop the `config.clients.get` gate. Inspect + confirm as in §3 (or single provision if §3.1 applies). Denylist / optional host gate. Derive `client`. Audit `detail` includes name and host. |
-| `src/features/connector/approve-page.js` and `en.json` | Two-step UI and the warning / name / host. |
+| `src/features/connector/approve-page.js` and `en.json` | Two-step UI; the warning / name / host; the account-wide note and label hint (§3, §5). |
 | `src/features/connector/server/connections.js` | Abandoned-inspect cleanup on list load, if reasonably possible (§3.2 item 7). |
 | `tests/unit/connector/owner-functions.test.js`, `approve-page` tests | See §8. |
 | `PROJECT_CHANGELOG.md` | One row, ET, no secrets, no prod ids. |
@@ -135,7 +138,7 @@ Nothing under `supabase/migrations/`. No `RELEASED` / `HELD` change.
 | S4 Kind | §2.4. | Cursor / `localhost` host → `grok_bot`; a `GTHO_CONNECTOR_ORIGINS` host → `gtho_hosted`; anything else → `other`. A client_name of "Grok Bot" with a non-Cursor host is still `other`. |
 | S5 Denylist | §2.2. | Matching client id or host → `403 client-not-allowed`, Auth deny, login banned, no connection row, `approve_failed`. |
 | S6 Host gate | §2.3, only if Tim picked B. | A non-listed host is refused the same way. If Tim picked A, this test asserts the opposite: a non-Cursor host can be approved as `other`. |
-| S7 Consent UI | §3. | Before Auth-approve, the page shows declared name, redirect host, and the self-declared warning. Deny on the first screen still calls nothing. Deny after inspect cleans up as §3.2 item 6. Approve still redirects. Only the owner can continue. |
+| S7 Consent UI | §3. | Before Auth-approve, the page shows declared name, redirect host, the self-declared warning, and the account-wide note (the connection may be used by every assistant on that account). The label field hints to name it for the account, not one bot. Deny on the first screen still calls nothing. Deny after inspect cleans up as §3.2 item 6. Approve still redirects. Only the owner can continue. |
 | S8 Settings | §4. | Disconnect still ends an approved connection. |
 | S9 Tests / build | — | Existing owner-function, approve-page, and connections tests stay green after the expected edits; both Node versions; lint and both builds. |
 
@@ -151,7 +154,9 @@ Merging changes no prod behavior until the owner functions are redeployed. This 
 
 ## 10. Open for Tim
 
-**One card.** Everything else in this brief is a Design decision (denylist optional, kind from host not name, two-step consent if Auth cannot show the name without claiming, no SQL, no sweep change, Can save unchanged).
+**One card** (unchanged below). Everything else in this brief is a Design decision (denylist optional, kind from host not name, two-step consent if Auth cannot show the name without claiming, no SQL, no sweep change, Can save unchanged, account-wide consent copy and naming).
+
+**Note for Tim, not a question and not a blocker:** After this morning's test, a Grok Bot connector is account-wide. Approving one assistant can let every bot on that Grok Bot account use the same farm connection, and their activity will show under that one name. If you later turn on Can save for that connection, every bot on the account could save. The Approve page will say this, the default stays Look only, and Disconnect in Settings still turns it off for all of them. Name the connection for the account (for example "Farm Assistant"), not for one chat. No new choice is needed from you for this item; the later Can save card will include this.
 
 **Question:** After this change, which assistants may an owner approve?
 
@@ -175,6 +180,6 @@ Use **Refs #563 and #437** only (no close keyword). Code PRs merge on Design PAS
 - Can save go-live, gate-key rotation, and the rest of the #563 checklist.
 - Turning off dynamic client registration on the Auth server.
 - Cleaning unused Auth OAuth clients.
-- The account-level Supabase connector that appears on a new Grok Bot.
+- Changing Grok Bot's account-wide connector model (GTHO can only warn, default to Look only, and revoke the one connection). Other account-level connectors on a new Grok Bot (for example Supabase) stay with #563.
 - PR D onboarding.
 - Changing activity labels beyond using the derived kind with the existing i18n keys.

@@ -307,11 +307,21 @@ export function feedInstant(date, time) {
   return `${date || ''}T${time || '00:00'}`;
 }
 
+/** True when a batch has a usable weight-per-unit (finite and > 0). */
+function batchHasKnownWeight(batch) {
+  const w = Number(batch?.weightPerUnitKg);
+  return Number.isFinite(w) && w > 0;
+}
+
 /**
  * Stored-feed mass for one event, from raw entries and checks.
  * Latest check is any check (not only a close reading), ordered by date, time, then createdAt.
  * Remaining stored DM is that check's residual plus deliveries and minus removals strictly after it.
  * No check means remaining is 0 (do not invent a residual). Stored consumed is net delivered minus that remaining.
+ * `remainingKnown` is true only when a latest check exists and every batch on that
+ * check and on later deliveries/removals has a known weight per unit, so the residual
+ * plus later deliveries is a real number — not the 0 that this helper still returns
+ * when the conversion is missing (#655 / PR #660 comment 3880).
  */
 export function eventStoredFeedDm(eventId) {
   const dmi1 = getCalcByName('DMI-1');
@@ -341,18 +351,27 @@ export function eventStoredFeedDm(eventId) {
       hasStoredFeed: feedEntries.length > 0,
       netDeliveredDmKg,
       remainingStoredDmKg: 0,
+      remainingKnown: false,
       storedConsumedKg: Math.max(0, netDeliveredDmKg),
     };
   }
   const checkStamp = feedInstant(latest.date, latest.time);
   let checkDm = 0;
+  let remainingKnown = true;
   for (const ci of getAll('eventFeedCheckItems').filter(ci => ci.feedCheckId === latest.id)) {
     const b = batchMap.get(ci.batchId);
+    if (!batchHasKnownWeight(b)) remainingKnown = false;
     const wpu = b?.weightPerUnitKg ?? 0;
     const dm = b?.dmPct ?? 100;
     checkDm += (ci.remainingQuantity ?? 0) * wpu * (dm / 100);
   }
   let afterDm = 0;
+  for (const fe of feedEntries) {
+    const stamp = feedInstant(fe.date, fe.time);
+    if (stamp <= checkStamp) continue;
+    const b = batchMap.get(fe.batchId);
+    if (!batchHasKnownWeight(b)) remainingKnown = false;
+  }
   for (const entry of entries) {
     if (entry.stamp > checkStamp) afterDm += entry.qtyKg * (entry.dmPct / 100);
   }
@@ -364,6 +383,7 @@ export function eventStoredFeedDm(eventId) {
     hasStoredFeed: feedEntries.length > 0,
     netDeliveredDmKg,
     remainingStoredDmKg,
+    remainingKnown,
     storedConsumedKg,
   };
 }
@@ -1454,9 +1474,16 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
   // so a non-match still falls through to the capacity-blockers hint.
   // Pure confinement already has its own "Est. feed remaining" line.
   const forageMissing = landOpenPws.length > 0 && (!anyForageType || !anyPreGrazeHeight);
+  // #655 / PR #660 comment 3880: eventStoredFeedDm returns 0 when remaining is
+  // unknown (no check, or a batch with no weight per unit). That must not look
+  // like "stored out" — it bites right after a move onto new ground. If DMI-8
+  // projected, use that remaining; otherwise only a latest check with known
+  // conversions and residual + later deliveries === 0 counts as stored out.
+  // The stored-only `~0.00 days` line already requires `projected`, so it is
+  // not affected by this fallback.
   const storedOut = projected
     ? projected.remainingStoredDmKg === 0
-    : remainingStoredDmKg === 0;
+    : feedMass.remainingKnown === true && remainingStoredDmKg === 0;
   let r6DepletedText = null;
   if (dailyDmiKg > 0 && hasStoredFeed) {
     if (landOpenPws.length === 0 && projected && daysRemaining === 0) {

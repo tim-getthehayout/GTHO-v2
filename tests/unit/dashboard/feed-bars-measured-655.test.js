@@ -12,7 +12,8 @@ import { renderDmiChart } from '../../../src/ui/dmi-chart.js';
 import { OP, FARM, EVT, LOC, BATCH, seedJ33 } from '../helpers/j3-3-655-store.js';
 import * as FeedCheckEntity from '../../../src/entities/event-feed-check.js';
 import * as FeedCheckItemEntity from '../../../src/entities/event-feed-check-item.js';
-import { add, getById } from '../../../src/data/store.js';
+import { add, getAll, getById, remove, update } from '../../../src/data/store.js';
+import * as BatchEntity from '../../../src/entities/batch.js';
 
 const LB = 2.20462262185;
 
@@ -242,5 +243,33 @@ describe('#655 R6 mixed event with missing forage (Design ruling 4)', () => {
     const el = card();
     expect(depleted(el).textContent).toContain('Stored feed projected out · ~0.00 days after today');
     expect(depleted(el).textContent).not.toContain('pasture not measured');
+  });
+
+  it('mixed, forage missing, no feed check: does not show the pasture-not-measured line (comment 3880)', () => {
+    seedJ33({ grazing: true });
+    for (const item of getAll('eventFeedCheckItems')) remove('eventFeedCheckItems', item.id, 'event_feed_check_items');
+    for (const check of getAll('eventFeedChecks')) remove('eventFeedChecks', check.id, 'event_feed_checks');
+    vi.setSystemTime(new Date(2026, 11, 6, 8, 30));
+    const el = card();
+    expect(depleted(el)).toBeNull();
+    expect(el.textContent).not.toContain('pasture not measured');
+    expect(el.textContent).not.toContain('~0.00 days after today');
+  });
+
+  it('mixed, forage missing, latest check has no weight per unit: does not show the line (comment 3880)', () => {
+    seedJ33({ grazing: true });
+    const empty = FeedCheckEntity.create({
+      operationId: OP, eventId: EVT, date: '2026-12-05', time: '12:00', isCloseReading: false,
+    });
+    add('eventFeedChecks', empty, FeedCheckEntity.validate, FeedCheckEntity.toSupabaseShape, 'event_feed_checks');
+    add('eventFeedCheckItems', FeedCheckItemEntity.create({
+      operationId: OP, feedCheckId: empty.id, batchId: BATCH, locationId: LOC, remainingQuantity: 0,
+    }), FeedCheckItemEntity.validate, FeedCheckItemEntity.toSupabaseShape, 'event_feed_check_items');
+    update('batches', BATCH, { weightPerUnitKg: null }, BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
+    vi.setSystemTime(new Date(2026, 11, 6, 8, 30));
+    const el = card();
+    expect(depleted(el)).toBeNull();
+    expect(el.textContent).not.toContain('pasture not measured');
+    expect(el.textContent).not.toContain('~0.00 days after today');
   });
 });

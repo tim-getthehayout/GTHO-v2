@@ -6,8 +6,8 @@
  * redirect host, optional emergency deny list, GTHO_CONNECTOR_ENABLED still the kill switch.
  * #653 follow-up (Design comment 3854): N1 replay-safe Deny/expiry/losing-Approve; N2 real GoTrue
  * authorization shape; N4 a second owner on the same farm.
- * #653 follow-up 2 (Design comment 3893): F1 lookup error after insert 409 is cleanup/ban, not
- * replay; F2 unique-label 409 with no row for this bot is cleanup/ban, not replay.
+ * #653 follow-up 2 (Design comments 3893 and 3925): F1 lookup error after insert 409 is a
+ * replay refusal (no tearDown); F2 unique-label 409 with no row for this bot is cleanup/ban.
  */
 import { describe, it, expect } from 'vitest';
 import { createProvisionHandler, normalizeLabel, cleanClientName } from '../../../src/features/connector/server/provision.js';
@@ -490,11 +490,16 @@ describe('provisioning, step 2: the owner\'s Approve or Deny after the declared 
     expect(authPaths(world).map((r) => r.body?.action ?? 'get')).toEqual(['get']);
   });
 
-  it('an insert 409 whose existing-connection lookup errors is cleanup and ban, not a replay (F1)', async () => {
+  it('an insert 409 that leaves a row for this bot, then a failed lookup, is a replay: no ban, no approve_failed (F1)', async () => {
     const bag = { inserted: false };
     const world = createWorld({
       fail: ({ path, method }) => {
         if (method === 'POST' && path === '/rest/v1/connector_connections') {
+          bag.world.db.connector_connections.push({
+            id: NEW_CONN, operation_id: OP_A, kind: 'farm_assistant', bot_user_id: NEW_BOT,
+            oauth_client_id: CLIENT_ID, client: 'grok_bot', label: 'Farm Assistant', created_by: OWNER,
+            access_level: 'look_only', member_user_id: OWNER, revoked_at: null,
+          });
           bag.inserted = true;
           return new Response(JSON.stringify({ message: 'duplicate', code: '23505' }), {
             status: 409, headers: { 'Content-Type': 'application/json' },
@@ -507,14 +512,14 @@ describe('provisioning, step 2: the owner\'s Approve or Deny after the declared 
         }
       },
     });
+    bag.world = world;
     expect((await send(provisionWith(world), 'owner-jwt', forOwner())).status).toBe(200);
     const { status, body } = await send(provisionWith(world), 'owner-jwt', confirmBody('approve'));
-    expect([status, body.error]).toEqual([409, 'label-taken']);
-    expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
-    expect(world.db.connector_connections).toHaveLength(0);
+    expect([status, body.error]).toEqual([409, 'authorization-unavailable']);
+    expect(world.users.get(NEW_BOT)).not.toHaveProperty('ban_duration');
+    expect(world.db.connector_connections).toEqual([expect.objectContaining({ id: NEW_CONN, revoked_at: null })]);
     expect(world.db.operation_members.some((m) => m.user_id === NEW_BOT)).toBe(false);
-    expect(world.db.connector_audit_events.map((a) => a.action)).toEqual(['approve_failed']);
-    expect(world.db.connector_audit_events[0].detail).toMatchObject({ stage: 'connection', error: '23505' });
+    expect(world.db.connector_audit_events).toHaveLength(0);
     expect(authPaths(world).map((r) => r.body?.action ?? 'get')).toEqual(['get']);
   });
 

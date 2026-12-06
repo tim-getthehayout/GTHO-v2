@@ -328,12 +328,15 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
       return json({ redirect_url: redirectUrl, label: pending.label });
     } catch (err) {
       // Losing race: another Approve already inserted this connection. Leave the live login alone.
-      // F1: a failed lookup is not a replay — fall through to cleanup and ban.
+      // F1 (comment 3925): if the lookup itself throws, skip tearDown and refuse as a replay —
+      // an insert 409 on the id PK or bot_user_id index may already have a live connection.
       if (ctx.stage === 'connection' && err instanceof RestError && err.status === 409) {
-        let existing = null;
+        let existing;
         try {
           existing = await existingConnection(connectionId, ctx.botUserId, operationId);
-        } catch { /* couldn't confirm a live row; do not skip tearDown */ }
+        } catch {
+          throw replayRefusal();
+        }
         if (existing) throw replayRefusal();
       }
       await tearDown(ctx, errorCodeOf(err), shown);

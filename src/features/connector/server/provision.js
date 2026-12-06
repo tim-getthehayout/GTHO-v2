@@ -149,6 +149,21 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
     return httpError(409, 'authorization-unavailable');
   }
 
+  /**
+   * Re-check just before tearDown (comment 3933). A live row, or a failed lookup, is a replay:
+   * skip tearDown so a concurrent Approve cannot leave a banned login. Throws 409
+   * authorization-unavailable in those cases; returns when no row is found.
+   */
+  async function replayIfConnected(connectionId, botUserId, operationId) {
+    let existing;
+    try {
+      existing = await existingConnection(connectionId, botUserId, operationId);
+    } catch {
+      throw replayRefusal();
+    }
+    if (existing) throw replayRefusal();
+  }
+
 
   /** The HTTP error a failed step maps to (unchanged from PR B). */
   function failureOf(ctx, err) {
@@ -264,6 +279,7 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
     const expiresAt = Date.parse(pending.expires_at);
     if (!Number.isFinite(expiresAt) || expiresAt <= now().getTime()) {
       ctx.stage = 'expired';
+      await replayIfConnected(connectionId, ctx.botUserId, operationId);
       await tearDown(ctx, 'expired', shown);
       throw httpError(409, 'authorization-unavailable');
     }
@@ -271,12 +287,18 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
     if (action === 'deny') {
       ctx.stage = 'deny';
       try {
-        const minted = await admin.mintSession(botEmail);
-        ctx.botToken = minted.accessToken;
-        await admin.consent(ctx.botToken, pending.authorization_id, 'deny');
-      } catch { /* the authorization expires anyway; the login is banned below */ }
-      await tearDown(ctx, 'denied', shown);
-      return json({ denied: true });
+        try {
+          const minted = await admin.mintSession(botEmail);
+          ctx.botToken = minted.accessToken;
+          await admin.consent(ctx.botToken, pending.authorization_id, 'deny');
+        } catch { /* the authorization expires anyway; the login is banned below */ }
+        await replayIfConnected(connectionId, ctx.botUserId, operationId);
+        await tearDown(ctx, 'denied', shown);
+        return json({ denied: true });
+      } finally {
+        // GO-A′: sign out even when replayIfConnected skips tearDown.
+        if (ctx.botToken) await admin.logout(ctx.botToken, 'local').catch(() => {});
+      }
     }
 
     // approve: re-check what could have changed since Continue (all cheap, no bot login needed).
@@ -286,6 +308,7 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
       await assertLabelFree(operationId, pending.label);
     } catch (err) {
       ctx.stage = 'precheck';
+      await replayIfConnected(connectionId, ctx.botUserId, operationId);
       await tearDown(ctx, errorCodeOf(err), shown);
       throw err?.status && err.code && !(err instanceof RestError) ? err : httpError(502, 'connect-failed');
     }
@@ -331,13 +354,7 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
       // F1 (comment 3925): if the lookup itself throws, skip tearDown and refuse as a replay —
       // an insert 409 on the id PK or bot_user_id index may already have a live connection.
       if (ctx.stage === 'connection' && err instanceof RestError && err.status === 409) {
-        let existing;
-        try {
-          existing = await existingConnection(connectionId, ctx.botUserId, operationId);
-        } catch {
-          throw replayRefusal();
-        }
-        if (existing) throw replayRefusal();
+        await replayIfConnected(connectionId, ctx.botUserId, operationId);
       }
       await tearDown(ctx, errorCodeOf(err), shown);
       log({ type: 'connector-provision-failed', stage: ctx.stage, status: err?.status ?? null });

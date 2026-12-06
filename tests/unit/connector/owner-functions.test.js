@@ -8,6 +8,8 @@
  * authorization shape; N4 a second owner on the same farm.
  * #653 follow-up 2 (Design comments 3893 and 3925): F1 lookup error after insert 409 is a
  * replay refusal (no tearDown); F2 unique-label 409 with no row for this bot is cleanup/ban.
+ * #653 follow-up 3 (Design comment 3933): re-check existingConnection before Deny, expiry, and
+ * precheck-label-taken tearDown; a row or a failed lookup is a replay (no ban).
  */
 import { describe, it, expect } from 'vitest';
 import { createProvisionHandler, normalizeLabel, cleanClientName } from '../../../src/features/connector/server/provision.js';
@@ -549,6 +551,99 @@ describe('provisioning, step 2: the owner\'s Approve or Deny after the declared 
     expect(world.db.connector_audit_events.map((a) => a.action)).toEqual(['approve_failed']);
     expect(world.db.connector_audit_events[0].detail).toMatchObject({ stage: 'connection', error: '23505' });
     expect(authPaths(world).map((r) => r.body?.action ?? 'get')).toEqual(['get']);
+  });
+
+  const thisBotConn = () => ({
+    id: NEW_CONN, operation_id: OP_A, kind: 'farm_assistant', bot_user_id: NEW_BOT,
+    oauth_client_id: CLIENT_ID, client: 'grok_bot', label: 'Farm Assistant', created_by: OWNER,
+    access_level: 'look_only', member_user_id: OWNER, revoked_at: null,
+  });
+
+  /** After inspect: the first two confirm-time connection GETs are the start-of-confirm lookup. */
+  function afterFirstConfirmLookup(world, { insert, failAfter } = {}) {
+    const inner = world.fetch;
+    let selects = 0;
+    world.fetch = async (input, init = {}) => {
+      const url = new URL(String(input));
+      const method = init.method ?? 'GET';
+      const isConnGet = method === 'GET' && url.pathname === '/rest/v1/connector_connections';
+      if (isConnGet && failAfter != null && selects >= failAfter) {
+        return new Response(JSON.stringify({ message: 'select failed' }), {
+          status: 500, headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      const res = await inner(input, init);
+      if (isConnGet) {
+        selects += 1;
+        if (selects === 2 && insert) world.db.connector_connections.push(insert);
+      }
+      return res;
+    };
+  }
+
+  it('Deny is a replay when a row appears after the start-of-confirm lookup: no ban, no approve_failed (comment 3933)', async () => {
+    const world = await inspected();
+    afterFirstConfirmLookup(world, { insert: thisBotConn() });
+    const { status, body } = await send(provisionWith(world), 'owner-jwt', confirmBody('deny'));
+    expect([status, body.error]).toEqual([409, 'authorization-unavailable']);
+    expect(world.users.get(NEW_BOT)).not.toHaveProperty('ban_duration');
+    expect(world.db.connector_connections).toEqual([expect.objectContaining({ id: NEW_CONN, revoked_at: null })]);
+    expect(world.db.connector_audit_events).toHaveLength(0);
+  });
+
+  it('an expired confirm is a replay when a row appears after the start-of-confirm lookup: no ban, no approve_failed (comment 3933)', async () => {
+    const world = await inspected();
+    afterFirstConfirmLookup(world, { insert: thisBotConn() });
+    const { status, body } = await send(provisionWith(world, { at: '2026-12-04T13:11:00Z' }), 'owner-jwt', confirmBody('approve'));
+    expect([status, body.error]).toEqual([409, 'authorization-unavailable']);
+    expect(world.users.get(NEW_BOT)).not.toHaveProperty('ban_duration');
+    expect(world.db.connector_connections).toEqual([expect.objectContaining({ id: NEW_CONN, revoked_at: null })]);
+    expect(world.db.connector_audit_events).toHaveLength(0);
+  });
+
+  it('precheck label-taken is a replay when a row for this bot appears after the start-of-confirm lookup: no ban, no approve_failed (comment 3933)', async () => {
+    const world = await inspected();
+    afterFirstConfirmLookup(world, { insert: thisBotConn() });
+    const { status, body } = await send(provisionWith(world), 'owner-jwt', confirmBody('approve'));
+    expect([status, body.error]).toEqual([409, 'authorization-unavailable']);
+    expect(world.users.get(NEW_BOT)).not.toHaveProperty('ban_duration');
+    expect(world.db.connector_connections).toEqual([expect.objectContaining({ id: NEW_CONN, revoked_at: null })]);
+    expect(world.db.connector_audit_events).toHaveLength(0);
+  });
+
+  it('Deny whose recheck lookup errors is a replay: no ban, no approve_failed (comment 3933)', async () => {
+    const world = await inspected();
+    afterFirstConfirmLookup(world, { failAfter: 2 });
+    const { status, body } = await send(provisionWith(world), 'owner-jwt', confirmBody('deny'));
+    expect([status, body.error]).toEqual([409, 'authorization-unavailable']);
+    expect(world.users.get(NEW_BOT)).not.toHaveProperty('ban_duration');
+    expect(world.db.connector_connections).toHaveLength(0);
+    expect(world.db.connector_audit_events).toHaveLength(0);
+  });
+
+  it('an expired confirm whose recheck lookup errors is a replay: no ban, no approve_failed (comment 3933)', async () => {
+    const world = await inspected();
+    afterFirstConfirmLookup(world, { failAfter: 2 });
+    const { status, body } = await send(provisionWith(world, { at: '2026-12-04T13:11:00Z' }), 'owner-jwt', confirmBody('approve'));
+    expect([status, body.error]).toEqual([409, 'authorization-unavailable']);
+    expect(world.users.get(NEW_BOT)).not.toHaveProperty('ban_duration');
+    expect(world.db.connector_connections).toHaveLength(0);
+    expect(world.db.connector_audit_events).toHaveLength(0);
+  });
+
+  it('precheck label-taken whose recheck lookup errors is a replay: no ban, no approve_failed (comment 3933)', async () => {
+    const other = {
+      id: '00000000-0000-4000-8000-0000000f000c', operation_id: OP_A, kind: 'farm_assistant',
+      bot_user_id: '00000000-0000-4000-8000-0000000f000d', oauth_client_id: CLIENT_ID, client: 'grok_bot',
+      label: 'Farm Assistant', created_by: OWNER, access_level: 'look_only', member_user_id: OWNER, revoked_at: null,
+    };
+    const world = await inspected();
+    afterFirstConfirmLookup(world, { insert: other, failAfter: 3 });
+    const { status, body } = await send(provisionWith(world), 'owner-jwt', confirmBody('approve'));
+    expect([status, body.error]).toEqual([409, 'authorization-unavailable']);
+    expect(world.users.get(NEW_BOT)).not.toHaveProperty('ban_duration');
+    expect(world.db.connector_connections).toEqual([expect.objectContaining({ id: other.id, revoked_at: null })]);
+    expect(world.db.connector_audit_events).toHaveLength(0);
   });
 
   it('a second owner of the same farm cannot finish another owner\'s inspect, and can run their own (N4)', async () => {

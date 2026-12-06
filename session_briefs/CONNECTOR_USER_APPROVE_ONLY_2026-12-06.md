@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-06 (America/New_York / ET) | **Owner:** GTHO Design | **For:** GTHO Build
 **Parent:** #437 / #563 (farm connector). Tim t2041u, 8:01 AM ET Dec 6, exact words: "the MCP approval process by the user should be all that is needed".
-**Status:** **Ready for GTHO Build**, except the one Tim card in §10 (accept any registered client vs only Cursor / Grok Bot redirect hosts). Design's recommendation is in that section; Build can start the code against the recommended default and must not ship the other option unless Tim picks it.
+**Status:** **LOCKED / READY FOR BUILD** 2026-12-06 8:24 AM ET. Tim **t2050s8187**, exact words: "A: any assistant the owner signs in and approves, with an emergency block list". Option A is locked; option B is rejected (§10). No remaining Tim card for this item. No SQL.
 **Does not write:** Design does not write `src/`, `tests/` or `supabase/`. Build writes those from this brief.
 **Base at writing:** `origin/main` `f7fc2250`. Prod stamp 64; `RELEASED_SCHEMA_VERSION = 64`; `HELD_SCHEMA_VERSIONS = []`; `CATALOG_SCHEMA_VERSION = 63`.
 **No SQL, no migration, no RLS, no CHECK change.**
@@ -49,14 +49,11 @@ It no longer requires the OAuth client id to appear in a secret.
 
 Add an **optional** secret `GTHO_CONNECTOR_CLIENT_DENY`. Missing, empty, or `[]` means deny nobody. Valid value: a JSON array of strings, each an OAuth client id and/or a redirect host (e.g. `"evil.example"`). If the claimed client id or its redirect host matches (case-insensitive host compare, exact id compare), provision/inspect denies as the bot, returns `403 client-not-allowed`, and follows the existing failure cleanup (ban the login, no connected row, audit `approve_failed`). An invalid value (not JSON, not an array of strings) is `invalid:GTHO_CONNECTOR_CLIENT_DENY` and the owner functions stay 503 — fail closed, same pattern as today's invalid CLIENTS. This is an emergency brake, not a standing allowlist, and it is not required to start the functions.
 
-### 2.3 Host allowlist (only if Tim picks option B in §10)
+### 2.3 Host allowlist — rejected (option B, Tim t2050s8187)
 
-If Tim picks "only Cursor / Grok Bot redirect hosts", provision also refuses a client whose redirect host is not on this list (same `client-not-allowed` path):
+Tim locked option A, so **do not ship** a standing host allowlist. A client whose redirect host is not Cursor / `localhost` is still approved (kind `other` per §2.4), unless it matches the optional emergency denylist in §2.2. Kind derivation from those hosts in §2.4 is unchanged.
 
-- `cursor.com` and `www.cursor.com`
-- `localhost` and `127.0.0.1` (the second redirect observed this morning, `http://localhost:8787/callback`)
-
-No other hosts. A later client (ChatGPT, Claude, a hosted GTHO assistant, a new Cursor host) would need a docs-and-code follow-up. This is **not** the recommended default. If Tim picks option A (recommended), do not ship this host gate; still derive kind from hosts as in §2.4.
+The rejected option would have refused any redirect host outside `cursor.com`, `www.cursor.com`, `localhost`, and `127.0.0.1`.
 
 ### 2.4 How to stamp `client` (the kind) without the map
 
@@ -137,7 +134,7 @@ Nothing under `supabase/migrations/`. No `RELEASED` / `HELD` change.
 | S3 Unknown client | §2. | A client id that is not in any leftover CLIENTS map can be approved; kind is `other` unless the host rule says otherwise. The old test "unlisted OAuth client is denied" is replaced by this and by the denylist test. |
 | S4 Kind | §2.4. | Cursor / `localhost` host → `grok_bot`; a `GTHO_CONNECTOR_ORIGINS` host → `gtho_hosted`; anything else → `other`. A client_name of "Grok Bot" with a non-Cursor host is still `other`. |
 | S5 Denylist | §2.2. | Matching client id or host → `403 client-not-allowed`, Auth deny, login banned, no connection row, `approve_failed`. |
-| S6 Host gate | §2.3, only if Tim picked B. | A non-listed host is refused the same way. If Tim picked A, this test asserts the opposite: a non-Cursor host can be approved as `other`. |
+| S6 Host gate | §2.3, locked A. | A non-Cursor / non-localhost host can be approved as `other` (unless it is on the denylist). There is no standing host allowlist. |
 | S7 Consent UI | §3. | Before Auth-approve, the page shows declared name, redirect host, the self-declared warning, and the account-wide note (the connection may be used by every assistant on that account). The label field hints to name it for the account, not one bot. Deny on the first screen still calls nothing. Deny after inspect cleans up as §3.2 item 6. Approve still redirects. Only the owner can continue. |
 | S8 Settings | §4. | Disconnect still ends an approved connection. |
 | S9 Tests / build | — | Existing owner-function, approve-page, and connections tests stay green after the expected edits; both Node versions; lint and both builds. |
@@ -150,30 +147,29 @@ Merging changes no prod behavior until the owner functions are redeployed. This 
 - Also redeploy `gtho-connector-connections` if it shares the updated config loader (it does today).
 - `gtho-mcp` does not read CLIENTS and does not need this change for behavior; include it in the same card only if Build is already redeploying it (for example the catalog 63 redeploy still waiting on the #563 test).
 - Use the same deploy path as #563 (`npx -y supabase@2.122.1`). Change no data, no other secrets, and do not turn Can save on. After deploy, a leftover `GTHO_CONNECTOR_CLIENTS` secret is ignored; no need to delete it on this card.
-- Do not deploy until the in-flight #563 Look-only test has either finished or Tim has said this deploy may go ahead of it.
+- The #563 Look-only test finished the morning of 2026-12-06; Tim **t2050s8187** kept the Farm Assistant Look-only connection on. This item's provision redeploy is still a later Tim card after the code PR merges. It is separate from the catalog 63 `gtho-mcp` redeploy Tim also approved on that card.
 
-## 10. Open for Tim
+## 10. Settled (Tim t2050s8187, 8:24 AM ET Dec 6)
 
-**One card** (unchanged below). Everything else in this brief is a Design decision (denylist optional, kind from host not name, two-step consent if Auth cannot show the name without claiming, no SQL, no sweep change, Can save unchanged, account-wide consent copy and naming).
+**LOCKED A.** Tim's exact words: "A: any assistant the owner signs in and approves, with an emergency block list".
 
-**Note for Tim, not a question and not a blocker:** After this morning's test, a Grok Bot connector is account-wide. Approving one assistant can let every bot on that Grok Bot account use the same farm connection, and their activity will show under that one name. If you later turn on Can save for that connection, every bot on the account could save. The Approve page will say this, the default stays Look only, and Disconnect in Settings still turns it off for all of them. Name the connection for the account (for example "Farm Assistant"), not for one chat. No new choice is needed from you for this item; the later Can save card will include this.
+Any assistant that has a registered OAuth client may be approved once the farm owner signs in and taps Approve. GTHO still refuses only an emergency `GTHO_CONNECTOR_CLIENT_DENY` entry, and still shows the declared name, the redirect host, the self-declared warning, and the account-wide note. A later ChatGPT, Claude, or hosted GTHO assistant works without a code change.
 
-**Question:** After this change, which assistants may an owner approve?
+**B is rejected.** Do not ship a standing Cursor / Grok Bot redirect-host allowlist (§2.3).
 
-- **A (recommended).** Any assistant that has a registered OAuth client, once the owner signs in and taps Approve. GTHO still refuses only an emergency denylist entry, and still shows the declared name, the redirect host, and the warning that names are not verified. This matches Tim's words: the user's own Approve is all that is needed. A later ChatGPT, Claude, or hosted GTHO assistant would work without a code change.
-- **B.** Only assistants whose redirect address is on Cursor / Grok Bot's known list (`cursor.com`, `www.cursor.com`, `localhost`, `127.0.0.1`). Anything else is refused, even after Approve. Safer against a look-alike client at an unexpected address, but Design (or a follow-up) has to add every new host by hand — the same scaling problem as today's allowlist, just smaller.
+No remaining Tim card for this item. The later Can save go-live card, and this item's provision redeploy after the code PR merges, stay separate.
 
-**Recommendation: A.** The warning, the redirect host on the page, Look only, and Disconnect are the protections. B is a standing allowlist under another name.
+The earlier Tim-facing note still holds and is not a blocker: a Grok Bot connector is account-wide. Approving one assistant can let every bot on that Grok Bot account use the same farm connection, and their activity will show under that one name. If Can save is later turned on for that connection, every bot on the account could save. The Approve page will say this, the default stays Look only, and Disconnect in Settings still turns it off for all of them. Name the connection for the account (for example "Farm Assistant"), not for one chat.
 
 ## 11. Docs block (for the code PR body)
 
 Docs link:
-- `session_briefs/CONNECTOR_USER_APPROVE_ONLY_2026-12-06.md` (followed)
+- `session_briefs/CONNECTOR_USER_APPROVE_ONLY_2026-12-06.md` (**LOCKED A**, Tim t2050s8187)
 - `V2_INFRASTRUCTURE.md` §8.5 (CLIENTS is no longer a required gate; this docs tip)
 - `session_briefs/BOT_CONNECTOR_PR_B_2026-12-04.md` §5.1 (GO-A′ unchanged)
 - `session_briefs/BOT_CONNECTOR_060_2026-12-03.md` (the phrase "pre-registered OAuth client" on `oauth_client_id` is superseded: the column still stores the id, but the id is no longer looked up in `GTHO_CONNECTOR_CLIENTS`)
 
-Use **Refs #563 and #437** only (no close keyword). Code PRs merge on Design PASS under the standing gate; no Tim merge card. The redeploy is a later Tim card (§9).
+Use **Refs #653, #563 and #437** only (no close keyword). Code PRs merge on Design PASS under the standing gate; no Tim merge card. The redeploy is a later Tim card (§9).
 
 ## 12. Out of scope
 

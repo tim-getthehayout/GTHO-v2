@@ -2,15 +2,15 @@
 
 **Date:** 2026-12-06 (America/New_York / ET) | **Owner:** GTHO Design | **For:** GTHO Build
 **Issue:** #655. **OI:** OI-0295. Tim, 8:09 AM ET Dec 6 (**t2049u**, via Orchestrator), exact words: "If it is that, there is still a bug in the display bars show the calculated consumption above them and not the measured consumption based on feed checks".
-**Status:** **Part 1 (bars, labels, zero-days line): SPEC LOCKED / READY FOR BUILD** 2026-12-06 (Design position under Tim's t2049u; no Tim card, see §0). **Part 2 (should the days-left projection use the measured rate?): PROPOSED, one Tim card in §9.** Build can start Part 1 now; Part 2 waits for the card.
-**Base at writing:** `origin/main` `185c740`. Code read at that SHA. Prod read-only (no write).
-**Package:** **D0.** Chart and card display plus one additive calc output (`measured`). No SQL, no migration, no schema-release change, no prod data write. Size S (Part 1), S (Part 2 option A).
+**Status:** **SPEC LOCKED / READY FOR BUILD** 2026-12-06 8:42 AM ET. **Part 1** locked 2026-12-06 (Design position under Tim **t2049u**). **Part 2 locked A** (Tim **t2052s8194**, 8:38 AM ET, via Orchestrator; exact words: "A: keep calculated days, add a measured-rate runout line on hay-only events"; card outcome "Keep calculated days, add when hay runs out at the measured rate on hay-only paddocks (recommended)"). **B and C rejected.** Parts 1 and 2 ship together in one PR. See §9.
+**Base at writing:** Part 1 written against `origin/main` `185c740` (code read at that SHA). This lock is on `origin/main` `6f279c44` (the Part 1 brief is already on main at `5f1b7ec`). Prod read-only (no write).
+**Package:** **D0.** Chart and card display, one additive DMI-8 output (`measured`), and one measured run-out line. No SQL, no migration, no schema-release change, no prod data write. Size S–M (Parts 1 and 2 in one PR).
 **Does not write:** Design does not write `src/`, `tests/` or `supabase/`.
 **Related:** OI-0280 / #435 (Home DMI actual line, built; `computeEventDmiActual`), OI-0119 (DMI-8 chart status model), OI-0209 (pure confinement feed days), OI-0256 / #621 (no_pasture, Mx1, Mt1), OI-0258 / OI-0260 (Al1 allocation), OI-0238 (end-of-today days), implied-pasture rule (2026-11-18), DMI-9 (`IMPLIED_PASTURE_DMI_2026-11-17.md`), OI-0279 (per-class need). J3-3 follow-up: Design check 2026-12-06 8 AM ET (the 0 days is correct).
 
 ## 0. Authority
 
-Tim asked for the bars to show measured consumption (t2049u). Which bars, which number, what shows before any check, and the wording are Design decisions under that request, so Part 1 needs no card. Part 2 changes what "days left" means (calculated model vs measured rate) on every surface that reads it, including the connector, so it is a real product choice and goes to Tim.
+Tim asked for the bars to show measured consumption (t2049u). Which bars, which number, what shows before any check, and the wording are Design decisions under that request, so Part 1 needed no card. Part 2 (should days-left use the measured rate?) was a product choice and went to Tim. He locked **A** on card **t2052s8194** (8:38 AM ET Dec 6): keep the calculated days, and add a measured-rate run-out line on hay-only events. **B** (switch days-left and the connector to the measured rate) and **C** (leave days-left alone) are rejected.
 
 ## 1. What shows today (all at `185c740`)
 
@@ -79,7 +79,7 @@ Existing `dmi-chart-basis-note` tooltip stays.
 
 **R6. Zero days on the Home card.** Today, when the projection reaches 0 with no grazable pasture left, the Home capacity line is hidden (`buildLocationCard`: the `availableDmKg > 0 || daysIncludeStored` gate), so J3-3 (no_pasture, not confinement) shows nothing about feed left while the connector says 0 days, and pure confinement already shows "Est. feed remaining: ~0.00 days". Show it: when `dailyDmiKg > 0`, the event has stored feed, the DMI-8 projection exists, and `daysRemaining === 0` (`reason depleted`, nothing left in hay or pasture), render one amber line `Stored feed projected out · ~0.00 days after today` with the existing caption `end-of-today daily-model estimate`, test id `dashboard-feed-depleted-<eventId>`. Not shown when the event has no stored feed. Event Detail is unchanged (its feed-remaining line stays pure-confinement only; see §10).
 
-**Files (guidance, not a patch):** `src/ui/dmi-chart.js` (R1, R2, R3, R5); `src/calcs/feed-forage.js` (R4, one additive field in the DMI-8 `out` object and its `output.shape` text); `src/features/dashboard/index.js` (R6); `src/i18n/locales/en.json` (new strings: hay line, over target, two hover texts, projected-out line). Callers in `dashboard/index.js` and `events/detail.js` already pass the DMI-8 result through `computeDmi8Days`; no signature change expected.
+**Files (guidance, not a patch):** `src/ui/dmi-chart.js` (R1, R2, R3, R5); `src/calcs/feed-forage.js` (R4, one additive field in the DMI-8 `out` object and its `output.shape` text); `src/features/dashboard/index.js` (R6, R7); `src/features/events/detail.js` (R7); `src/calcs/event-dmi-actual.js` (R7 helper `projectMeasuredRunout`, name is guidance); `src/i18n/locales/en.json` (new strings: hay line, over target, two hover texts, projected-out line, run-out future / past lines). Callers in `dashboard/index.js` and `events/detail.js` already pass the DMI-8 result through `computeDmi8Days`; no signature change expected.
 
 ## 5. Acceptance checks
 
@@ -94,6 +94,12 @@ Existing `dmi-chart-basis-note` tooltip stays.
 9. Imperial and metric: all new numbers go through the farm unit helper.
 10. Event Detail and Home (mobile and desktop widths) show identical labels for the same event and date.
 11. R6 line absent when the event has no stored feed and when days > 0; present with test id when `daysRemaining` is 0 on a no_pasture event.
+12. J3-3 fixture on the morning of Dec 6: Home card (and Event Detail) shows the R7 line; run-out date is about Sun Dec 6; wording uses the measured rate (~1,997 lb/day) and over-target %; the line is already-past (`Ran out about Sun Dec 6 at that rate · feed check needed`); calculated days stay 0; connector outlook is unchanged.
+13. Same stored-only event with hay within 10% of target: R7 hidden; calculated days unchanged.
+14. Grazing or mixed event, even if hay is far from target: R7 hidden.
+15. One check only, opening-delivery-to-check window, more than 10% off: R7 shows.
+16. A delivery hours after the latest check shifts the run-out later than treating that delivery as already on hand at the check (timed walk).
+17. Imperial and metric: R7 numbers go through the farm unit helper.
 
 ## 6. Tests (Build writes)
 
@@ -102,26 +108,60 @@ Existing `dmi-chart-basis-note` tooltip stays.
 - J3-3 regression fixture from §2 (rows trimmed to the event): Dec 2 / Dec 3 labels, Dec 6 R6 line.
 - Dashboard card test: R6 present / absent (`tests/unit/dashboard/`).
 - Existing DMI-8, `event-feed-days` and OI-0280 tests stay green unchanged.
+- `tests/unit/calcs/measured-runout.test.js` (new, or beside the OI-0280 tests): R7 show/hide (J3-3 shows and is already past on Dec 6 morning; ≤10% hidden; mixed/grazing hidden; one-check window shows when >10%); timed walk vs all-on-hand-at-check; imperial / metric display strings.
+- Dashboard and Event Detail tests: R7 present / absent with the test ids below (`tests/unit/dashboard/`, `tests/unit/events/`).
 
 ## 7. Docs Build updates in the code PR
 
-`V2_CALCULATION_SPEC.md` §4.2 DMI-8 (new `measured` output; chart labelling rule); `V2_UX_FLOWS.md` §17.7 #11 (chart label rule, hover, `hay` line, over target) and §17.15.1 DMI chart status model table; `PROJECT_CHANGELOG.md`. This is a docs-affecting change, so the PR body docs block links this brief and #655 (see §8).
+`V2_CALCULATION_SPEC.md` §4.2 DMI-8 (new `measured` output; chart labelling rule); `V2_UX_FLOWS.md` §17.7 #11 (chart label rule, hover, `hay` line, over target, R7 run-out line) and §17.15.1 (DMI chart status model table; R7 on Event Detail for stored-only events); `PROJECT_CHANGELOG.md`. This is a docs-affecting change, so the PR body docs block links this brief and #655 (see §8).
 
 ## 8. Docs block (for the code PR body)
 
-Docs: `session_briefs/FEED_BARS_MEASURED_CONSUMPTION_2026-12-06.md` (OI-0295, #655). Rulings it applies: Tim t2049u; implied-pasture rule 2026-11-18; OI-0280 Dp3 / Ec1 context rule; OI-0256 Mx1 / Mt1.
+Docs: `session_briefs/FEED_BARS_MEASURED_CONSUMPTION_2026-12-06.md` (OI-0295, #655, **LOCKED** Part 1 + Part 2 A). Rulings it applies: Tim t2049u; Tim t2052s8194 (Part 2 A); implied-pasture rule 2026-11-18; OI-0280 Dp3 / Ec1 context rule and amber threshold; OI-0256 Mx1 / Mt1.
 
-## 9. Part 2: open for Tim (one card; Part 1 does not wait on it)
+## 9. Part 2: LOCKED A (Tim t2052s8194) — ship with Part 1
 
-**Plain words for the card.** On J3-3 your checks show the herd eating about 1,997 lb of hay a day, but the app plans on 1,089 lb a day. The bars will now show what the checks measured. The separate question is "days of feed left": it counts down at the calculated 1,089 lb a day, so it is too optimistic when the herd eats more. How should it work?
+**Locked 2026-12-06 8:38 AM ET, card t2052s8194, via Orchestrator.** Tim's exact words: "A: keep calculated days, add a measured-rate runout line on hay-only events". Card outcome: "Keep calculated days, add when hay runs out at the measured rate on hay-only paddocks (recommended)".
 
-- **A (Design recommendation): keep the calculated days, and add one measured line when the checks disagree.** Only on stored-only events (dry lot or 100% stored feed), only when the last two checks run more than 10% off target (the same amber rule as OI-0280). The line says when the hay runs out at the rate your checks show: e.g. `At the rate your last checks show (1,997 lb/day, 83% over target) the hay runs out about Sun Dec 6`. Computed as latest check time + (stored feed on hand at that check, plus deliveries after it) ÷ the OI-0280 measured hay per day. The calculated days and the connector's numbers do not change. Why: the calculated days are the model you can tune (DMI %, weights); the extra line tells you when the model is wrong without silently replacing it; mixed pasture events are untouched because hay eaten there is not the herd's true intake.
-- **B: switch days left to the measured rate** wherever a measured window exists (Home, Event Detail, connector `event_feed_outlook`). More accurate for a dry lot, but it changes every days number and the connector's answers, and on pasture events it would treat hay eaten as intake, which the implied-pasture rule says it is not.
-- **C: leave days left as is.** Only the bars and the zero line change (Part 1).
+- **A (LOCKED):** keep the calculated days everywhere they already appear (`projectEventFeedDays`, FOR-4, Home capacity / confinement feed-remaining, connector `event_feed_outlook`). On hay-only (stored-only) events, when the last measured checks run more than 10% off target, add one line saying when the hay runs out at the measured rate.
+- **B rejected.** Do not switch days-left, FOR-4, the DMI-8 walk, or the connector to the measured rate.
+- **C rejected.** Do not ship Part 1 without the run-out line.
 
-**Build scope if A:** one extra line on the Home card for stored-only events (and under the existing Event Detail feed-remaining line on pure-confinement events, where that line already shows), reusing `computeEventDmiActual` (`hayKgPerDay`, `amber`, `windowEnd`) and the check anchor (on-hand at latest check plus later deliveries, DMI-8 pool or Al1 anchor). Wording as above; farm units; never shown on grazing or mixed events or with fewer than one measured day; if the run-out time is already past, `ran out about <date> at that rate · feed check needed`. Tests: J3-3 (run-out Dec 6), under-10% (hidden), mixed event (hidden), imperial / metric. If B, Design rewrites §9 first (the connector outlook fields, FOR-4 inputs and the DMI-8 walk rate all change). If C, nothing more.
+No remaining Tim card for this item.
 
-Design's own decisions inside Part 1 (not asked of Tim): label = measured hay plus implied pasture; second `hay` line on grazing bars; `+N over target` neutral not red; deficit text unchanged; R6 shows 0 with the same caption as pure confinement.
+### R7. Measured run-out line (Build scope)
+
+**When it shows.** All of the following:
+- The event is stored-only over the OI-0280 window: `computeEventDmiActual` returns `kind: 'stored'` (every counted day is a confinement location or flagged 100% stored feed / `no_pasture`). Same day-kind rule as OI-0280.
+- That helper returns `show: true` with at least one measured day (one check uses the opening-delivery → check window; two or more checks use the last-two-checks window).
+- Amber: `|hayKgPerDay − targetKgPerDay| / targetKgPerDay > 0.10` (reuse `DMI_ACTUAL_AMBER_RATIO`; exactly 10% is not shown).
+- `hayKgPerDay` is finite and greater than 0.
+
+**Hidden** when the event is grazing or mixed, there is no measured day, a check is missing its unit, hay is within 10% of target, or the rate is 0. The calculated days line is unaffected.
+
+**Where.**
+- Home card and Field mode (`buildLocationCard`): immediately after the capacity / R6 / confinement feed-remaining lines.
+- Event Detail: a new line near the DMI chart. If the confinement "Est. feed remaining" line is present, the run-out line sits under it. On a no_pasture (hay-only, not confinement) event such as J3-3, show this new line even though the calculated feed-remaining line stays hidden (OI-0209, §10). This is the measured run-out line only; do not extend the calculated days line to no_pasture events.
+
+**Math (reuse, do not invent a rate).**
+- Rate = `computeEventDmiActual().hayKgPerDay` (OI-0280 measured hay eaten per day).
+- Residual at the latest feed check = that check's remaining DM, using the same snapshots DMI-8 / Al1 already use.
+- Walk forward from the latest check's date and time: consume residual at `hayKgPerDay` continuously (elapsed hours × rate / 24), and add each later same-event delivery at its date and time (`isAfterCheck`). Run-out is the instant residual reaches 0. Do not treat a later delivery as already on hand at the check.
+- J3-3 (50 head, no_pasture; checks Dec 3 3:52 PM = 8.1 bales and Dec 4 2:19 PM = 4.64 bales; 1 bale delivered Dec 4 3:00 PM; rate ≈ 1,997 lb DM/day / 906 kg/day): residual 4.64 bales at 2:19 PM plus the 3:00 PM bale runs out about Sun Dec 6.
+
+**Wording**, farm units, amber text (same 10% band as the OI-0280 line):
+- Future: `At the rate your last checks show (1,997 lb/day, 83% over target) the hay runs out about Sun Dec 6`.
+- Already past (run-out instant is before now): `Ran out about Sun Dec 6 at that rate · feed check needed`.
+- Under target: `N% under target` in place of over.
+- Date is weekday + short date in the farm's local zone. No clock time on the line ("about" is enough).
+- Do not reuse the calculated-days caption (`end-of-today daily-model estimate`); this line is measured.
+- Test ids: `dashboard-feed-runout-<eventId>`, `detail-feed-runout-<eventId>`.
+
+**Shared helper.** Add a pure function next to `computeEventDmiActual` in `src/calcs/event-dmi-actual.js` (name is guidance: `projectMeasuredRunout`) so Home and Event Detail share the walk. Inputs: the OI-0280 result, the latest check, later deliveries (and the snapshots already on those rows), and `now`. Returns `{ show: true, runOutAt, alreadyPast, hayKgPerDay, targetKgPerDay, overPct }` or `{ show: false, reason }`.
+
+**Does not change:** `projectEventFeedDays`, FOR-4 inputs, the DMI-8 remaining walk, or connector `event_feed_outlook` (`days`, `remaining_stored_dm`, `demand_per_day`).
+
+**Ship together.** One code PR for Part 1 (R1–R6) and Part 2 (R7). If a Part 1-only PR is already open and not yet merged, fold R7 into it. Open a second PR only if Part 1 has already merged.
 
 ## 10. Out of scope
 

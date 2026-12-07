@@ -1,11 +1,16 @@
 /** @file #437 PR B P2c (#556) — Connected assistants (Farm Settings, owner/admin only):
  * each bot login with kind, label/client, created by, last use and revoked state, one-click
  * Disconnect, and the Q-T3 switch. Loading the list also retries unfinished Auth revokes
- * (server side). Ordinary members and bots see nothing here. */
+ * (server side). Ordinary members and bots see nothing here.
+ * #437 PR D D1b-2 slice 4 (brief §3.3), once schema 65 is released: the onboarding connection
+ * shows as "GTHO Onboarding (in this app)" with no access switch (it can save from the start,
+ * Q-D3 A), and its Disconnect is the owner's End of the guided setup session. */
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { getConnectorApi } from './client/api.js';
 import { renderShareMemberNamesToggle } from './share-toggle.js';
+import { isGuidedSetupReleased } from '../onboarding/guided-gate.js';
+import { getOnboardingApi } from '../onboarding/client/api.js';
 
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString() : t('connector.never'));
 
@@ -17,6 +22,23 @@ function stateOf(c) {
 
 function levelLabel(level) {
   return level === 'can_save' ? t('connector.accessCanSave') : t('connector.accessLookOnly');
+}
+
+/** The onboarding connection's row (§3.3): fixed label, no access switch, Disconnect is End (owner only). */
+function renderOnboardingRow(c, { canEnd, onEnd }) {
+  return el('div', { className: 'connector-row', 'data-testid': 'connector-row', dataset: { state: c.revoked_at ? 'revoked' : 'active', kind: 'onboarding' }, style: { padding: '8px 0', borderBottom: '0.5px solid var(--border)' } }, [
+    el('div', { style: { fontWeight: '600' } }, [t('connector.onboardingInApp')]),
+    el('div', { className: 'form-hint' }, [
+      t('connector.rowDetail', { kind: t('connector.kindOnboarding'), client: t(`connector.client.${c.client}`), by: c.created_by_name ?? '—', created: fmt(c.created_at) }),
+    ]),
+    el('div', { className: 'form-hint' }, [t('connector.lastUsed', { when: fmt(c.last_used_at) }), ' · ', stateOf(c)]),
+    c.revoked_at || !canEnd ? null : el('div', { style: { display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap', marginTop: '6px' } }, [
+      el('button', {
+        className: 'btn btn-red btn-sm', type: 'button', 'data-testid': 'connector-disconnect',
+        onClick: () => onEnd(c),
+      }, [t('connector.disconnect')]),
+    ]),
+  ]);
 }
 
 function renderRow(c, { onDisconnect, onSetAccess }) {
@@ -55,7 +77,7 @@ function renderRow(c, { onDisconnect, onSetAccess }) {
 /**
  * @param {string} operationId
  * @param {() => Promise<string|null>} getRole resolves the current user's role
- * @param {{confirmFn?: (msg: string) => boolean, api?: object}} [deps]
+ * @param {{confirmFn?: (msg: string) => boolean, api?: object, onboardingApi?: object, released?: number}} [deps]
  */
 export function renderConnectedAssistantsSection(operationId, getRole, deps = {}) {
   const section = el('div', { className: 'card settings-card', 'data-testid': 'settings-connected-assistants', style: { display: 'none' } });
@@ -78,7 +100,25 @@ export function renderConnectedAssistantsSection(operationId, getRole, deps = {}
       const { connections } = await api.list(operationId);
       clear(list);
       if (!connections.length) list.appendChild(el('div', { className: 'form-hint', 'data-testid': 'connector-empty' }, [t('connector.empty')]));
+      const guided = isGuidedSetupReleased(deps.released);
       for (const c of connections) {
+        if (guided && c.kind === 'onboarding') {
+          list.appendChild(renderOnboardingRow(c, {
+            canEnd: role === 'owner',
+            onEnd: async () => {
+              if (!confirmFn(t('onboarding.guided.endConfirm'))) return;
+              try {
+                const onboarding = deps.onboardingApi ?? await getOnboardingApi();
+                await onboarding.end(operationId);
+              } catch {
+                list.prepend(el('div', { className: 'auth-error' }, [t('connector.disconnectFailed')]));
+                return;
+              }
+              await load();
+            },
+          }));
+          continue;
+        }
         list.appendChild(renderRow(c, {
           onDisconnect: async (conn) => {
             if (!confirmFn(t('connector.disconnectConfirm', { label: conn.label }))) return;

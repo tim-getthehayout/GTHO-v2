@@ -2348,6 +2348,7 @@
     "assignedTo": "For {name}",
     "changeAccess": "Change access",
     "changeAccessConfirm": "Change {label} to {level}?",
-    "accessChangeFailed": "Could not change access. Try again."
+    "accessChangeFailed": "Could not change access. Try again.",
+    "onboardingInApp": "GTHO Onboarding (in this app)"
   }
 }

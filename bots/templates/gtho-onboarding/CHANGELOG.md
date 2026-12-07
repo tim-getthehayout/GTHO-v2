@@ -1,0 +1,3 @@
+# GTHO Onboarding — changelog
+
+- 0.1.0 — 2026-12-07 — First version (#437 PR D, brief §3.9 and §15 ruling 6). The in-app guided-setup assistant: settings walkthrough in Settings order (`grazing`, `feeding`, `nutrient_prices`, `season`, `reporting`, `breeding`, `dairy`) with `set_farm_settings`, then locations, groups, animals and feed through `bulk_insert` previews and `preview_page`. The assistant never saves: the farmer approves every preview in the app, and Keep current and Skip are the farmer's own buttons. Written for the tools on the onboarding surface at D1b-2 slice 3 (`f5312229`): no draft tools and no checklist tool yet, and no file or photo intake (the skill is written ahead and says so).

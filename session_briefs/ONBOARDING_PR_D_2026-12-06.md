@@ -675,6 +675,7 @@ These answer GTHO Build's seven questions on #437 PR D part D1b-2 (slice 1 at `6
    - contain no credentials, farm data, real names, project ref or UUIDs.
 
    Build bundles it as a generated copy, never hand-edited, with a test that the bundled tool names equal `ONBOARDING_TOOL_NAMES`. Until v0.1.0 lands, Build uses a test fixture prompt. G3 (deploy) waits for v0.1.0. Design starts it once this ruling and the slice 1 PASS land.
+   **Status (2026-12-07 ~2:30 AM ET): v0.1.0 is written** in [`bots/templates/gtho-onboarding/`](../bots/templates/gtho-onboarding/) (`INSTRUCTIONS.md`, ten numbered skills `skills/01-…` to `skills/10-…`, `VERSION` `0.1.0`, `CHANGELOG.md`), on docs branch `docs/onboarding-prompt-v0.1.0`, to land through Git Bridge as a docs PR. It names exactly the 19 `ONBOARDING_TOOL_NAMES` at slice 3 (`f5312229`) and does not name `commit`, `onboarding_checklist` or any draft tool (none is registered yet); it uses the section ids from §16 ruling 2. It is the file Build bundles for G3 (`node scripts/bundle-onboarding-prompt.mjs`). Open notes for Design and Build are in the PR description.
 7. **Build's smaller choices.**
    - **Eligibility timeout: 5,000 ms, confirmed.** A timeout falls back to the wizard (T2).
    - **`onboarding.guided.*` i18n keys: confirmed.** English text is plain words, with no "AI", "model" or "token". Design checks the wording in review.

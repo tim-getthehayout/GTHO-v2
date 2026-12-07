@@ -70,7 +70,7 @@ describe('§15 ruling 3: the streaming provider port', () => {
 describe('§15 ruling 4: transcript helpers', () => {
   it('a tool turn is compact JSON of the allowed keys only, under 4 KiB', () => {
     const text = toolTurnText({ tool: 'bulk_insert', status: 'ok', table: 'locations', row_count: 60, error_count: 0, preview_hint: 'LivePreviewLonger', source_document: 'Paddock list.csv', section: null, rows: [{ name: 'secret' }], preview_id: 'gtp_raw' });
-    expect(JSON.parse(text)).toEqual({ tool: 'bulk_insert', status: 'ok', table: 'locations', row_count: 60, error_count: 0, preview_hint: 'LivePrev', source_document: 'Paddock list.csv', section: null });
+    expect(JSON.parse(text)).toEqual({ tool: 'bulk_insert', status: 'ok', table: 'locations', row_count: 60, error_count: 0, preview_hint: 'LivePrev', source_document: 'Paddock list.csv', section: null, state: null });
     expect(toolTurnText({ tool: 'x', source_document: 'd'.repeat(5000) }).length).toBeLessThanOrEqual(TOOL_TURN_MAX_BYTES);
     expect(previewHint('gtp_AbCdEfGhIjKl')).toBe('AbCdEfGh');
   });

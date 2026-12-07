@@ -40,7 +40,7 @@ const PRE_EXISTING = {
   'src/features/health/weight.js': 1, // bulk per-head weight prefill (input)
   'src/features/locations/index.js': 8, // area inputs, sort key 'acres', BRC
   'src/features/observations/_shared.js': 2, // forage height / bale-ring inputs
-  'src/features/settings/unit-descriptor.js': 4, // the descriptor itself (OI-0111)
+  'src/features/settings/unit-convert.js': 4, // the descriptor conversions (OI-0111), moved from unit-descriptor.js for #437 PR D
   'src/features/surveys/index.js': 1, // BRC acres (calc input)
 };
 

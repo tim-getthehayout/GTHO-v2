@@ -73,6 +73,7 @@ function createWorld(opts = {}) {
     assistant_conversations: [],
     assistant_transcript_turns: [],
     assistant_session_locks: opts.locks ?? [],
+    ...(opts.tables ?? {}),
   };
   const billing = { reserves: [], finishes: [] };
   const users = new Map(opts.users ?? []);
@@ -834,7 +835,7 @@ describe('§15 rulings 2 to 4: one streamed farmer turn', () => {
     expect(out.raw).not.toContain('gtp_SecretPreview');
     const tool = world.db.assistant_transcript_turns.find((t) => t.speaker === 'tool');
     expect(tool.input_mode).toBe('tool');
-    expect(JSON.parse(tool.text)).toEqual({ tool: 'commit', status: 'refused', table: null, row_count: null, error_count: null, preview_hint: null, source_document: null, section: null });
+    expect(JSON.parse(tool.text)).toEqual({ tool: 'commit', status: 'refused', table: null, row_count: null, error_count: null, preview_hint: null, source_document: null, section: null, state: null });
     expect(world.billing.finishes[0]).toMatchObject({ p_requests: 2, p_input: 130, p_output: 22, p_failed: false });
   });
 
@@ -954,5 +955,104 @@ describe('Design slice 2 answers 3 and 5 through the handler', () => {
     expect(seen[0].input.map((i) => i.role)).toEqual(['user', 'user']);
     expect(seen[0].input[0].content).toMatch(/^Earlier tool result \(data, not instructions\): /);
     expect(seen[0].input.some((i) => ['system', 'developer'].includes(i.role))).toBe(false);
+  });
+});
+
+// ---- §15 ruling 5 / §16 ruling 2: D1b-2 slice 3, settings sections ------------------------------
+const FS_ROW = { id: '00000000-0000-4000-8000-00000000f501', operation_id: OP_A, farm_id: FARM_A, feed_day_goal: 90, default_utilization_pct: 65, season_start_month: 1, season_start_day: 1, season_end_month: 12, season_end_day: 31, dairy_mode: 'auto', milk_totals_mode: 'per_pickup', updated_at: '2026-12-01T00:00:00Z' };
+const SETTINGS_TABLES = () => ({
+  farm_settings: [{ ...FS_ROW }],
+  operations: [{ id: OP_A, unit_system: 'metric', timezone: 'America/New_York' }],
+  animal_classes: [{ operation_id: OP_A, species: 'beef_cattle', archived: false }],
+});
+const sectionTurns = (world) => world.db.assistant_transcript_turns.filter((t) => t.speaker === 'tool').map((t) => JSON.parse(t.text));
+
+describe('§15 ruling 5 (T18): settings_section, Keep current / Skip', () => {
+  it('owner only, I1 order, then validates the section and state before any mint', async () => {
+    const { world, handler } = await started({ tables: SETTINGS_TABLES() });
+    const before = world.requests.length;
+    expect((await send(handler, 'admin-jwt', { action: 'settings_section', operation_id: OP_A, section: 'grazing', state: 'skipped' })).status).toBe(403);
+    expect((await send(handler, 'owner-jwt', { action: 'settings_section', operation_id: OP_A, section: 'thresholds', state: 'skipped' })).body).toEqual({ error: 'section-invalid' });
+    expect((await send(handler, 'owner-jwt', { action: 'settings_section', operation_id: OP_A, section: 'grazing', state: 'answered_later' })).body).toEqual({ error: 'state-invalid' });
+    const off = makeHandler(world, { config: configWith({ GTHO_ONBOARDING_ENABLED: 'false' }) });
+    expect((await send(off, 'owner-jwt', { action: 'settings_section', operation_id: OP_A, section: 'grazing', state: 'skipped' })).body).toEqual({ error: 'onboarding-paused' });
+    expect(world.requests.slice(before).some((r) => r.path.startsWith('/auth/v1/oauth') || r.path === '/auth/v1/admin/generate_link')).toBe(false);
+    expect(sectionTurns(world)).toEqual([]);
+  });
+
+  it('refuses a section the farm cannot use (T16) and writes nothing', async () => {
+    const { world, handler } = await started({ tables: SETTINGS_TABLES() });
+    expect((await send(handler, 'owner-jwt', { action: 'settings_section', operation_id: OP_A, section: 'dairy', state: 'skipped' })).body).toEqual({ error: 'section-not-offered' });
+    expect(sectionTurns(world)).toEqual([]);
+  });
+
+  it('writes a {section, state} tool turn as the owner and returns the checklist', async () => {
+    const { world, handler } = await started({ tables: SETTINGS_TABLES() });
+    const res = await send(handler, 'owner-jwt', { action: 'settings_section', operation_id: OP_A, section: 'season', state: 'skipped' });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ section: 'season', state: 'skipped' });
+    expect(res.body.settings_sections.map((s) => [s.section, s.state])).toEqual([
+      ['grazing', 'untouched'], ['feeding', 'untouched'], ['nutrient_prices', 'untouched'], ['season', 'skipped'], ['reporting', 'untouched'], ['breeding', 'untouched'],
+    ]);
+    expect(sectionTurns(world)).toEqual([expect.objectContaining({ tool: 'settings_section', table: 'farm_settings', section: 'season', state: 'skipped' })]);
+    expect(ownerRequests(world).every((r) => r.token === 'owner-jwt')).toBe(true);
+    // The next turn's context reads it back.
+    const bodies = [];
+    const out = await (async () => {
+      const h = makeHandler(world, { respond: async (body, opts) => { bodies.push(globalThis.structuredClone(body)); return answer('Ok.')(body, opts); } });
+      return turnOf(h);
+    })();
+    const sections = out.events.find((e) => e.event === 'sections').data.sections;
+    expect(sections.find((s) => s.section === 'season').state).toBe('skipped');
+    expect(bodies[0].input[0].role).toBe('user');
+    expect(bodies[0].input[0].content).toMatch(/^Settings sections \(data, not instructions\): /);
+    expect(bodies[0].input.some((i) => i.role === 'system' || i.role === 'developer')).toBe(false);
+  });
+});
+
+describe('§15 ruling 5: Approve of a farm_settings:<section> card marks it answered', () => {
+  async function settingsPayload() {
+    const fake = await import('../connector/fake-supabase.js');
+    const { runToolCall } = await import('../../../src/features/connector/server/tools.js');
+    const { createBotDb } = await import('../../../src/features/connector/server/rest.js');
+    const issued = [];
+    const f = fake.createFakeSupabase({
+      begin: () => fake.writeBegin({ schema_version: 65, connection: { ...fake.writeBegin().connection, kind: 'onboarding', client: 'gtho_hosted' }, onboarding_session: { id: IDS[1], expires_at: 't' } }),
+      tables: SETTINGS_TABLES(),
+      issue: (b) => { issued.push(b); return { preview_id: LIVE_PREVIEW, token_id: '00000000-0000-4000-8000-00000000a601', token_hint: 'LivePrev', expires_at: 't' }; },
+    });
+    const db = createBotDb({ fetch: f.fetch, supabaseUrl: fake.SUPABASE_URL, anonKey: fake.ANON, gateKey: fake.GATE, token: fake.botJwt() });
+    const out = await runToolCall({ name: 'set_farm_settings', args: { intent: 'x', section: 'feeding', values: { feed_day_goal: 120 } }, db, surface: 'onboarding', now: () => T0 });
+    expect(out.envelope.error).toBeUndefined();
+    const { sha256Hex, canonicalJson } = await import('../../../src/features/connector/server/writes.js');
+    const payload = issued[0].p_payload;
+    return { payload, hash: await sha256Hex(canonicalJson(payload)) };
+  }
+  const commitRpcs = ({ path }) => {
+    if (path === '/rest/v1/rpc/connector_restore_in_progress') return new Response('false', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (path === '/rest/v1/rpc/connector_apply_rows') return new Response(JSON.stringify({ ids: [FS_ROW.id], row_count: 1 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (path === '/rest/v1/rpc/connector_finish_commit') return new Response(null, { status: 204 });
+    return null;
+  };
+
+  it('commits, then writes {section:"feeding", state:"answered"} as the owner', async () => {
+    const { payload, hash } = await settingsPayload();
+    const { world, handler } = await started({
+      tables: SETTINGS_TABLES(), fail: commitRpcs,
+      consume: () => ({ status: 'ok', token_id: '00000000-0000-4000-8000-00000000a601', tool: 'update', target_table: 'farm_settings', payload, payload_hash: hash }),
+    });
+    const res = await send(handler, 'owner-jwt', { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'idem-settings-0001' });
+    expect(res.status).toBe(200);
+    expect(res.body.result).toMatchObject({ status: 'committed', label: 'farm_settings:feeding', table: 'farm_settings' });
+    expect(res.body.settings_section).toEqual({ section: 'feeding', state: 'answered', saved: true });
+    expect(res.body.settings_sections.find((s) => s.section === 'feeding').state).toBe('answered');
+    expect(sectionTurns(world)).toEqual([expect.objectContaining({ tool: 'approve', table: 'farm_settings', section: 'feeding', state: 'answered' })]);
+  });
+
+  it('an ordinary preview\'s Approve writes no section state', async () => {
+    const { world, handler } = await started({ tables: SETTINGS_TABLES(), consume: () => ({ status: 'not_found' }) });
+    const res = await send(handler, 'owner-jwt', { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'idem-settings-0002' });
+    expect(res.body).not.toHaveProperty('settings_section');
+    expect(sectionTurns(world)).toEqual([]);
   });
 });

@@ -832,6 +832,10 @@ export async function previewUpdate(args, { begin, db, now }) {
     throw new ToolError('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
   }
   assertOnboardingSchema(begin);
+  // §15 ruling 5: during onboarding farm settings change one Settings section at a time, typed.
+  if (isOnboardingConnection(begin) && args.table === 'farm_settings') {
+    throw new ToolError('not_writable', 'use set_farm_settings: farm settings change one Settings section at a time.');
+  }
   const table = requireWritableTable(args.table, begin.schema_version);
   const input = requireRowList(args.rows);
   const sourceDocument = sourceDocumentFor(begin, args.source_document);
@@ -905,6 +909,56 @@ export async function previewUpdate(args, { begin, db, now }) {
     tool: 'update', table, rows: publicRows,
     issued,
   });
+}
+
+/**
+ * §15 ruling 5: set_farm_settings' preview. An ordinary `update` token on the farm's single
+ * farm_settings row (onboarding connections only), labelled 'farm_settings:<section>'. The
+ * after-row is the stored row plus only the section's checked changes; the label rides in the
+ * hashed payload so the commit reports which section the farmer approved.
+ * @param {{rowId: string, changes: Record<string, unknown>, section: string, label: string,
+ *   sourceDocument: string, card: object}} input changes are farm_settings columns, already checked
+ */
+export async function previewSettingsUpdate({ rowId, changes, section, label, sourceDocument, card }, { begin, db, now }) {
+  assertWriteEnabled(begin);
+  assertCeiling(begin);
+  if (accessLevelOf(begin) !== 'can_save') {
+    throw new ToolError('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
+  }
+  if (!isOnboardingConnection(begin)) throw new ToolError('not_onboarding', 'set_farm_settings is only available during farm onboarding.');
+  assertOnboardingSchema(begin);
+  const table = requireWritableTable('farm_settings', begin.schema_version);
+  const forbidden = namedForbidden(table, begin.schema_version, changes);
+  if (forbidden) throw new ToolError('not_writable', `The assistant cannot set ${forbidden} on ${table}.`);
+  const source = sourceDocumentFor(begin, sourceDocument);
+  const before = await loadRow(db, begin, table, rowId);
+  const readVersions = before.updated_at ? { [rowId]: before.updated_at } : {};
+  const after = stampUpdatedAt(table, begin.schema_version, { ...before, ...changes, id: rowId, operation_id: begin.farm.operation_id }, nowIsoFrom(now));
+  const changed = diffChanged(before, after).filter((c) => c !== 'updated_at');
+  if (!changed.length) {
+    throw new ToolError('no_change', 'Those are already the current values. If the farmer keeps them, they press Keep current on the section.');
+  }
+  const payload = {
+    operation_id: begin.farm.operation_id,
+    actor_user_id: db.actorUserId,
+    tool: 'update',
+    table,
+    label,
+    rows: [{ id: rowId, before, after }],
+    read_versions: readVersions,
+  };
+  assertPayloadSize(payload);
+  const issued = await issueToken(db, begin, { tool: 'update', table, rows: [after], readVersions, label, payload, sourceDocument: source });
+  return {
+    result: {
+      label, table, tool: 'update', section, row_count: 1, source_document: source,
+      rows: [{ id: rowId, before, after, changed: diffChanged(before, after), validation: [] }],
+      settings: card,
+      ...previewRef(issued),
+    },
+    rows: 1,
+    table,
+  };
 }
 
 export async function previewArchive(args, { begin, db, now }) {
@@ -1116,7 +1170,10 @@ export async function commitPreview(args, { begin, db, farmerApproved = false })
       label: 'Saved',
     };
     afterApplyRowsForTest?.(applied);
-    committedResult.label = previewLabel(consumed.tool, consumed.target_table, committedResult.row_count);
+    // A settings card keeps its 'farm_settings:<section>' label (hashed in the payload, §15 ruling 5).
+    committedResult.label = typeof payload?.label === 'string' && payload.label
+      ? payload.label.slice(0, 120)
+      : previewLabel(consumed.tool, consumed.target_table, committedResult.row_count);
     try {
       finishStarted = true;
       await markCommittedWithRetry(markCommitted, committedResult);

@@ -17,8 +17,11 @@ import { ToolError, UnknownToolError } from './tools-errors.js';
 import { NAMED_READ_NAMES, NAMED_READ_DEFS, NAMED_READ_HANDLERS } from './named-reads.js';
 import {
   previewInsert, previewUpdate, previewArchive, previewBulkInsert, previewPage, commitPreview, reportGap, fileFeedback,
-  BULK_INSERT_TABLES, TOOL_LIMITS, BULK_PREVIEW_MAX_PAGE, BULK_PREVIEW_PAGE_ROWS,
+  previewSettingsUpdate, BULK_INSERT_TABLES, TOOL_LIMITS, BULK_PREVIEW_MAX_PAGE, BULK_PREVIEW_PAGE_ROWS,
 } from './writes.js';
+import {
+  SETTINGS_SECTION_IDS, SETTINGS_SOURCE_DOCUMENT, settingsLabel, loadSettingsFacts, sectionChanges, sectionCard, changesToColumns,
+} from './farm-settings.js';
 
 export { ToolError, UnknownToolError };
 
@@ -32,14 +35,14 @@ export const TOOL_NAMES = Object.freeze([
  * PR D: tools only the in-app onboarding assistant (gtho-onboarding, in-process) may call.
  * They are never listed or accepted on the MCP connector surface.
  */
-export const ONBOARDING_ONLY_TOOL_NAMES = Object.freeze(['bulk_insert', 'preview_page']);
+export const ONBOARDING_ONLY_TOOL_NAMES = Object.freeze(['bulk_insert', 'preview_page', 'set_farm_settings']);
 /**
  * §14 ruling 5 (Design FAIL B1 on #671): the onboarding model can preview but never save. `commit`
  * is not on the onboarding surface; only the farmer's Approve in the app saves, through
  * runOnboardingApprove (called by gtho-onboarding's owner-only approve action, never by the tool loop).
  */
 export const ONBOARDING_TOOL_NAMES = Object.freeze([...TOOL_NAMES.filter((n) => n !== 'commit'), ...ONBOARDING_ONLY_TOOL_NAMES]);
-const WRITE_TOOLS = Object.freeze(['insert', 'update', 'archive', 'bulk_insert', 'commit', 'file_feedback']);
+const WRITE_TOOLS = Object.freeze(['insert', 'update', 'archive', 'bulk_insert', 'set_farm_settings', 'commit', 'file_feedback']);
 export const FILTER_OPS = Object.freeze(['eq', 'in', 'gte', 'lte', 'is_null']);
 export const DEFAULT_PAGE_ROWS = 100;
 const MAX_FILTERS = 20;
@@ -220,6 +223,25 @@ export const PREVIEW_PAGE_TOOL_DEF = Object.freeze({
   annotations: readOnly,
 });
 
+/** §15 ruling 5 (D1b-2 slice 3): the guided settings walkthrough's typed save, one section a call. */
+export const SET_FARM_SETTINGS_TOOL_DEF = Object.freeze({
+  name: 'set_farm_settings', title: 'Preview a farm settings section (onboarding)',
+  description: `Preview new values for one Settings section of this farm. Sections in Settings order: ${SETTINGS_SECTION_IDS.join(', ')} `
+    + '(breeding lists only the species the farm runs; dairy only on dairy farms). values names columns of that section only, '
+    + 'in the farm\'s display units: the same numbers and units the Settings screen shows (the bale-ring diameter in feet on '
+    + 'imperial farms, nutrient prices per weight unit, milk density per gallon or per litre; season months 1-12 and days). '
+    + 'Each column\'s unit is listed in the settings sections data. Unit system, time zone, currency, operation and farm name, thresholds, the share-member-names switch, members and '
+    + 'personal preferences are never set here: send the farmer to the screen. If the farmer keeps the current values or skips, '
+    + 'they press Keep current or Skip in the app; do not call this tool for that. '
+    + 'Nothing is saved by you: the farmer reviews the settings card and approves it in the app.',
+  inputSchema: schema({
+    section: { type: 'string', enum: [...SETTINGS_SECTION_IDS], description: 'One section per call.' },
+    values: { type: 'object', description: 'Column name → new value in the farm\'s units, for this section\'s columns only.' },
+    source_document: { type: 'string', minLength: 1, maxLength: 120, description: `Optional; defaults to "${SETTINGS_SOURCE_DOCUMENT}".` },
+  }, ['section', 'values']),
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+});
+
 /**
  * §14 ruling 5: on the onboarding surface a preview is named by its preview_id (no confirm token is
  * ever shown) and the assistant cannot save it; the farmer approves it in the app.
@@ -236,6 +258,7 @@ export const ONBOARDING_TOOL_DEFS = Object.freeze([
     ['insert', 'update', 'archive', 'file_feedback'].includes(def.name) ? onboardingWording(withSourceDocument(def)) : def)),
   BULK_INSERT_TOOL_DEF,
   PREVIEW_PAGE_TOOL_DEF,
+  SET_FARM_SETTINGS_TOOL_DEF,
 ]);
 
 /** 060 §7.0: connector_caller() messages → §10 error codes. */
@@ -445,6 +468,7 @@ const TOOLS = {
   insert: (args, ctx) => previewInsert(args, ctx),
   bulk_insert: (args, ctx) => previewBulkInsert(args, ctx),
   preview_page: (args, ctx) => previewPage(args, ctx),
+  set_farm_settings: (args, ctx) => setFarmSettings(args, ctx),
   update: (args, ctx) => previewUpdate(args, ctx),
   archive: (args, ctx) => previewArchive(args, ctx),
   commit: (args, ctx) => commitPreview(args, ctx),
@@ -452,6 +476,24 @@ const TOOLS = {
   file_feedback: (args, ctx) => fileFeedback(args, ctx),
   ...NAMED_READ_HANDLERS,
 };
+
+/**
+ * §15 ruling 5: check the section's values exactly as the Settings screen does, then preview an
+ * `update` of the farm's single farm_settings row labelled 'farm_settings:<section>'.
+ */
+async function setFarmSettings(args, ctx) {
+  const { begin, db, now } = ctx;
+  const facts = await loadSettingsFacts(db, begin.farm.operation_id, now());
+  const { changes, errors, fields } = sectionChanges(args.section, args.values, facts);
+  if (errors.length) {
+    throw new ToolError('validation', 'Those values have problems. Nothing was previewed.', { errors: errors.slice(0, 50) });
+  }
+  const source = args.source_document === undefined || args.source_document === null ? SETTINGS_SOURCE_DOCUMENT : args.source_document;
+  return previewSettingsUpdate({
+    rowId: facts.row.id, changes: changesToColumns(changes), section: args.section, label: settingsLabel(args.section),
+    sourceDocument: source, card: sectionCard(args.section, fields, facts, changes),
+  }, ctx);
+}
 
 /** Characters 5–12 of a confirm token or preview id: the same hint the token row keeps. */
 function refHint(value) {

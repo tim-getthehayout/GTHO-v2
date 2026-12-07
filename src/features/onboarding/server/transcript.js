@@ -13,7 +13,10 @@ export const ONBOARDING_INTENT = 'onboarding';
 export const TOOL_TURN_MAX_BYTES = 4096;
 /** Turns read back per request (newest first, then put in order). */
 export const TRANSCRIPT_READ_LIMIT = 500;
-const TOOL_TURN_KEYS = ['tool', 'status', 'table', 'row_count', 'error_count', 'preview_hint', 'source_document', 'section'];
+// `state` is a settings-section state (§15 ruling 5): 'answered' or 'skipped', null on other tool turns.
+const TOOL_TURN_KEYS = ['tool', 'status', 'table', 'row_count', 'error_count', 'preview_hint', 'source_document', 'section', 'state'];
+const WRITE_ATTEMPTS = 5;
+const isConflict = (err) => err instanceof RestError && (err.status === 409 || err.code === '23505');
 
 async function call(fetchFn, url, init) {
   const res = await fetchFn(url, init);
@@ -101,17 +104,35 @@ export async function loadTurns(db, { operationId, conversationId, limit = TRANS
   return rows.reverse();
 }
 
+/**
+ * Writes a turn's rows in order. A section state written meanwhile (settings_section, or the
+ * answered state after an Approve) can take the next turn_index: on that unique conflict the
+ * newest index is read again and the insert retried.
+ */
 export function createTurnWriter(db, { operationId, conversationId, nextIndex }) {
   let index = nextIndex;
+  const newest = async () => {
+    const [last] = await db.select('assistant_transcript_turns', new URLSearchParams({
+      select: 'turn_index', operation_id: `eq.${operationId}`, conversation_id: `eq.${conversationId}`, order: 'turn_index.desc', limit: '1',
+    }));
+    return last?.turn_index ?? -1;
+  };
   return {
     get next() { return index; },
     async write(speaker, text, inputMode) {
-      const turnIndex = index;
-      await db.insert('assistant_transcript_turns', {
-        operation_id: operationId, conversation_id: conversationId, turn_index: turnIndex, speaker, text, input_mode: inputMode,
-      });
-      index += 1;
-      return turnIndex;
+      for (let attempt = 1; ; attempt += 1) {
+        const turnIndex = index;
+        try {
+          await db.insert('assistant_transcript_turns', {
+            operation_id: operationId, conversation_id: conversationId, turn_index: turnIndex, speaker, text, input_mode: inputMode,
+          });
+          index += 1;
+          return turnIndex;
+        } catch (err) {
+          if (!isConflict(err) || attempt >= WRITE_ATTEMPTS) throw err;
+          index = (await newest()) + 1;
+        }
+      }
     },
   };
 }

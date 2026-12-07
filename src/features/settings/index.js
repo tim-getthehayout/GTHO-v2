@@ -8,6 +8,7 @@ import {
   composeFieldLabel, toDisplayValue, toStoredValue, formatDisplayValue, stepForField,
 } from './unit-descriptor.js';
 import { renderForageTypesSection, renderForageTypeSheetMarkup } from './forage-types-section.js';
+import { FARM_FIELD_DESCRIPTORS } from './farm-field-descriptors.js';
 import { canExport, exportOperationBackup, downloadBackup } from '../../data/backup-export.js';
 import { validateBackup, getBackupPreview, importOperationBackup, saveSafetyBackup } from '../../data/backup-import.js';
 import { withResyncLock, planResync, applyResync, resyncSkippedExport } from '../../data/push-all.js';
@@ -158,22 +159,8 @@ function renderUnitSection(rootContainer) {
  * Round-trip rule (spec §Precision): `display → save → reload → display`
  * must return the original input at the field's display precision. Stored
  * metric is the full JS float — never rounded or truncated on save.
+ * The descriptors live in ./farm-field-descriptors.js (shared with the guided-setup save).
  */
-const FARM_FIELD_DESCRIPTORS = [
-  { key: 'defaultAuWeightKg',         labelKey: 'settings.auWeight',         measureType: 'weight',  precision: { metric: 1, imperial: 0 } },
-  { key: 'defaultResidualHeightCm',   labelKey: 'settings.residualHeight',   measureType: 'length',  precision: { metric: 1, imperial: 1 } },
-  { key: 'defaultUtilizationPct',     labelKey: 'settings.utilizationPct',   measureType: null,      unitLabelKey: 'unit.pct',  precision: { metric: 0, imperial: 0 } },
-  { key: 'defaultRecoveryMinDays',    labelKey: 'settings.recoveryMinDays',  measureType: null,      unitLabelKey: 'unit.days', precision: { metric: 0, imperial: 0 } },
-  { key: 'defaultRecoveryMaxDays',    labelKey: 'settings.recoveryMaxDays',  measureType: null,      unitLabelKey: 'unit.days', precision: { metric: 0, imperial: 0 } },
-  { key: 'nPricePerKg',               labelKey: 'settings.nPrice',           measureType: 'weight',  inverted: true, currency: true, precision: { metric: 4, imperial: 4 } },
-  { key: 'pPricePerKg',               labelKey: 'settings.pPrice',           measureType: 'weight',  inverted: true, currency: true, precision: { metric: 4, imperial: 4 } },
-  { key: 'kPricePerKg',               labelKey: 'settings.kPrice',           measureType: 'weight',  inverted: true, currency: true, precision: { metric: 4, imperial: 4 } },
-  { key: 'defaultManureRateKgPerDay', labelKey: 'settings.manureRate',       measureType: 'weight',  perDay: true,   precision: { metric: 1, imperial: 0 } },
-  { key: 'feedDayGoal',               labelKey: 'settings.feedDayGoal',      measureType: null,      unitLabelKey: 'unit.days', precision: { metric: 0, imperial: 0 } },
-  { key: 'forageQualityScaleMin',     labelKey: 'settings.forageQualityMin', measureType: null,      unitLabelKey: null, precision: { metric: 0, imperial: 0 } },
-  { key: 'forageQualityScaleMax',     labelKey: 'settings.forageQualityMax', measureType: null,      unitLabelKey: null, precision: { metric: 0, imperial: 0 } },
-  { key: 'baleRingResidueDiameterCm', labelKey: 'settings.baleRingDiameter', measureType: 'length',  displayUnit: 'ft', precision: { metric: 1, imperial: 1 } },
-];
 
 // Exported for unit tests (OI-0111 round-trip suite). Helpers now live in
 // `./unit-descriptor.js` (extracted for OI-0125 / SP-13 reuse).

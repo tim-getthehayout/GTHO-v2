@@ -9,10 +9,9 @@ import { update, getOperation, getAll } from '../../data/store.js';
 import { milkingGroupIds, NO_MILKING_GROUP_HINT } from '../milk/milk-calcs.js';
 import { isDairySchemaReleased, RELEASED_SCHEMA_VERSION } from '../../data/schema-release.js';
 import { resolveDairySettings, validate as validateFarmSetting, toSupabaseShape as fsToSb } from '../../entities/farm-setting.js';
-import { toDisplayValue, toStoredValue } from './unit-descriptor.js';
+import { toDisplayValue } from './unit-descriptor.js';
+import { DENSITY_FIELD, checkMilkDensity } from './dairy-rules.js';
 import { shortUnit } from '../../utils/units.js';
-
-const DENSITY_FIELD = { measureType: 'milkDensity' };
 
 export const DAIRY_MODE_OPTIONS = [['auto', 'Auto (when you have dairy cattle)'], ['on', 'On'], ['off', 'Off']];
 export const MILK_TOTALS_OPTIONS = [['per_pickup', 'By pickup'], ['spread_daily', 'Spread over days since last pickup']];
@@ -56,16 +55,14 @@ export function renderDairySettingsCard(fs) {
       'data-testid': 'settings-dairy-save',
       onClick: () => {
         clear(statusEl);
-        const shown = parseFloat(densityInput.value);
-        if (!(shown > 0)) {
+        // Same check as the guided-setup save (dairy-rules.js): > 0, exact factor kept when unchanged.
+        const density = checkMilkDensity(densityInput.value, current.milkKgPerL, unitSystem);
+        if (!density.valid) {
           statusEl.className = 'auth-error';
           statusEl.appendChild(el('span', {}, [`${milkDensityLabel(unitSystem)} must be greater than 0`]));
           return;
         }
-        // Keep the stored factor exact when the shown value is unchanged (8.60 ↔ 1.0305073).
-        const milkKgPerL = shown.toFixed(2) === densityShown.toFixed(2)
-          ? current.milkKgPerL
-          : toStoredValue(shown, DENSITY_FIELD, unitSystem);
+        const { milkKgPerL } = density;
         try {
           update('farmSettings', fs.id, { dairyMode: modeSel.value, milkKgPerL, milkTotalsMode: totalsSel.value }, validateFarmSetting, fsToSb, 'farm_settings');
           statusEl.className = 'auth-info';

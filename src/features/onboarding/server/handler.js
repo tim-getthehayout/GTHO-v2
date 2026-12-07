@@ -24,6 +24,14 @@
  *                                          onboarding connection. Commits the preview as the hosted
  *                                          login, all or nothing (§14 ruling 5). The model's tool
  *                                          surface has no commit.
+ *                                          A 'farm_settings:<section>' commit also writes that
+ *                                          section's `answered` state (§15 ruling 5).
+ *   POST {action:'settings_section', operation_id, section, state}
+ *                                          owner only, same I1 order as approve: the farmer's Keep
+ *                                          current (state answered) or Skip (skipped) for one
+ *                                          settings section this farm can use (T16, T18). Not a
+ *                                          model tool. Writes a tool turn {section, state} as the
+ *                                          owner; answers the section list with every state.
  *   POST {action:'turn', operation_id, text}
  *                                          owner only: one farmer turn, answered as
  *                                          text/event-stream (§15 rulings 2 to 4; turn.js). 409
@@ -59,8 +67,13 @@ import { withHostedDb } from './hosted-login.js';
 import { ONBOARDING_LABEL, SESSION_DAYS, EXTEND_DAYS, MAX_SESSION_DAYS, ONBOARDING_MONTH_TIMEZONE, allowlisted } from './config.js';
 import { ONBOARDING_PROMPT } from './prompt-bundle.js';
 import { createStreamingRespond } from './provider.js';
-import { createOwnerDb } from './transcript.js';
-import { createTurnRunner, MAX_TURN_TEXT } from './turn.js';
+import { createOwnerDb, conversationIdFor, ensureConversation } from './transcript.js';
+import { createTurnRunner, conversationPins, MAX_TURN_TEXT } from './turn.js';
+import {
+  SETTINGS_SECTION_IDS, SETTINGS_SECTION_STATES, availableSections, loadSettingsFacts, settingsSectionOfCommit,
+} from '../../connector/server/farm-settings.js';
+import { ToolError } from '../../connector/server/tools-errors.js';
+import { appendTurn, loadSectionStates, sectionStateText, settingsSectionsList } from './settings-states.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HUMAN_ROLES = Object.freeze(['owner', 'admin', 'team_member']);
@@ -416,11 +429,69 @@ export function createOnboardingHandler({
     const key = body?.idempotency_key;
     if (typeof key !== 'string' || key.length < 8 || key.length > 128) throw httpError(400, 'idempotency-key-required');
     // Not a tool call: the model's tool surface has no commit (§14 ruling 5, Design FAIL B1).
-    const out = await withHostedDb(hosted, row, (db) => runOnboardingApprove({
-      previewId: body.preview_id, idempotencyKey: key, db, now: () => now().getTime(),
-    }));
+    const out = await withHostedDb(hosted, row, async (db) => {
+      const done = await runOnboardingApprove({ previewId: body.preview_id, idempotencyKey: key, db, now: () => now().getTime() });
+      const section = done.authFailure || done.isError ? null : settingsSectionOfCommit(done.envelope?.result);
+      let facts = null;
+      if (section) facts = await loadSettingsFacts(db, operationId, now().getTime()).catch(() => null);
+      return { ...done, section, facts };
+    });
     if (out.authFailure) throw httpError(502, 'hosted-login-failed');
-    return json(out.envelope);
+    if (!out.section) return json(out.envelope);
+    // §15 ruling 5: a saved settings card marks its section answered (as the owner). The save
+    // already happened, so a failed state write is reported, never turned into a failed Approve.
+    const ownerDb = ownerDbOf(request);
+    let saved = false;
+    let sections = null;
+    try {
+      const conversationId = await sectionConversation(ownerDb, operationId, row);
+      if (conversationId) {
+        await appendTurn(ownerDb, { operationId, conversationId, speaker: 'tool', text: sectionStateText('approve', out.section, 'answered'), inputMode: 'tool' });
+        saved = true;
+        if (out.facts) sections = settingsSectionsList(out.facts, await loadSectionStates(ownerDb, { operationId, conversationId }));
+      }
+    } catch {
+      log({ type: 'onboarding-section-state-failed' });
+    }
+    return json({ ...out.envelope, settings_section: { section: out.section, state: 'answered', saved }, settings_sections: sections });
+  }
+
+  const ownerDbOf = (request) => createOwnerDb({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, token: bearer(request) });
+
+  /** The session's conversation id, created if the prompt is bundled; null when it can't exist yet. */
+  async function sectionConversation(ownerDb, operationId, row) {
+    if (prompt) {
+      const { runtimePin, buildStamp } = conversationPins(prompt);
+      return (await ensureConversation(ownerDb, { operationId, sessionId: row.id, runtimePin, buildStamp, now })).id;
+    }
+    const id = await conversationIdFor(row.id);
+    const found = await ownerDb.select('assistant_conversations', new URLSearchParams({ select: 'id', id: `eq.${id}`, operation_id: `eq.${operationId}` }));
+    return found.length ? id : null;
+  }
+
+  /** §15 ruling 5 (T18): the farmer's Keep current / Skip on a settings section. Owner only, I1 order as approve. */
+  async function settingsSection(request, operationId, body) {
+    const caller = await requireOwner(request, operationId);
+    const row = await activeSession(operationId, caller.user.id);
+    await requireAllowlisted(operationId, caller);
+    requireEnabled();
+    if (!row) throw httpError(409, 'onboarding-session-ended');
+    if (!SETTINGS_SECTION_IDS.includes(body?.section)) throw httpError(400, 'section-invalid');
+    if (!SETTINGS_SECTION_STATES.includes(body?.state)) throw httpError(400, 'state-invalid');
+    let facts;
+    try {
+      facts = await withHostedDb(hosted, row, (db) => loadSettingsFacts(db, operationId, now().getTime()));
+    } catch (err) {
+      if (err instanceof ToolError) throw httpError(409, 'farm-settings-unavailable');
+      throw err;
+    }
+    if (!availableSections(facts).includes(body.section)) throw httpError(400, 'section-not-offered');
+    const ownerDb = ownerDbOf(request);
+    const conversationId = await sectionConversation(ownerDb, operationId, row);
+    if (!conversationId) throw httpError(503, 'setup-assistant-paused');
+    await appendTurn(ownerDb, { operationId, conversationId, speaker: 'tool', text: sectionStateText('settings_section', body.section, body.state), inputMode: 'tool' });
+    const sections = settingsSectionsList(facts, await loadSectionStates(ownerDb, { operationId, conversationId }));
+    return json({ section: body.section, state: body.state, settings_sections: sections });
   }
 
   /** §15 rulings 2 to 4: one farmer turn, streamed. I1 order as approve, then the guided gate. */
@@ -435,7 +506,7 @@ export function createOnboardingHandler({
     if (!text) throw httpError(400, 'text-required');
     if (text.length > MAX_TURN_TEXT) throw httpError(413, 'text-too-long');
     // §15 ruling 4: the transcript is written as the owner (their own JWT), never the service role.
-    const ownerDb = createOwnerDb({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, token: bearer(request) });
+    const ownerDb = ownerDbOf(request);
     return runTurn({ operationId, session: row, ownerDb, text });
   }
 
@@ -454,6 +525,7 @@ export function createOnboardingHandler({
       case 'end': return end(request, operationId);
       case 'preview_page': return previewPage(request, operationId, body);
       case 'approve': return approve(request, operationId, body);
+      case 'settings_section': return settingsSection(request, operationId, body);
       case 'turn': return turn(request, operationId, body);
       default: throw httpError(400, 'action-invalid');
     }

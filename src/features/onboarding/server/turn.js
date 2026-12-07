@@ -20,6 +20,8 @@ import { runOnboardingTurn, estimateTokens, providerTools } from './model-loop.j
 import { ProviderError } from './provider.js';
 import { ensureConversation, loadTurns, createTurnWriter, contextFromTurns, toolTurnText } from './transcript.js';
 import { ONBOARDING_TURN_BUDGETS, ONBOARDING_RUNTIME, ONBOARDING_BUILD_STAMP, plannedInputTokens } from './config.js';
+import { loadSettingsFacts } from '../../connector/server/farm-settings.js';
+import { loadSectionStates, settingsSectionsList, sectionsContextItem } from './settings-states.js';
 
 export const MAX_TURN_TEXT = 4000;
 /** A lock older than the turn cap plus this margin belongs to a turn that died; it is cleared. */
@@ -28,6 +30,8 @@ export const STALE_LOCK_MARGIN_MS = 30_000;
 export const HISTORY_HEADROOM_TOKENS = 8_000;
 
 const encoder = new TextEncoder();
+/** The session conversation's pins (§15 ruling 4, §16 ruling 1). */
+export const conversationPins = (prompt) => ({ runtimePin: `${ONBOARDING_RUNTIME}@${prompt.version}`, buildStamp: ONBOARDING_BUILD_STAMP });
 export const sseFrame = (event, data) => encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
 const rpcText = (err) => (err instanceof RestError ? `${err.message} ${err.body?.details ?? ''} ${err.body?.hint ?? ''}` : String(err?.message ?? ''));
@@ -56,8 +60,7 @@ export function createTurnRunner(deps) {
     budgets = ONBOARDING_TURN_BUDGETS, runTurn = runOnboardingTurn,
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t),
   } = deps;
-  const runtimePin = `${ONBOARDING_RUNTIME}@${prompt.version}`;
-  const buildStamp = ONBOARDING_BUILD_STAMP;
+  const { runtimePin, buildStamp } = conversationPins(prompt);
 
   async function acquireLock(operationId, ref, owner) {
     const take = () => admin.rpc('assistant_lock_acquire', { p_operation: operationId, p_ref: ref, p_owner: owner });
@@ -116,11 +119,14 @@ export function createTurnRunner(deps) {
 
     let writer;
     let history;
+    let states;
     try {
       history = await loadTurns(ownerDb, { operationId, conversationId: conversation.id });
       const last = history.length ? history[history.length - 1].turn_index : -1;
       writer = createTurnWriter(ownerDb, { operationId, conversationId: conversation.id, nextIndex: last + 1 });
       await writer.write('user', text, 'text');
+      // §15 ruling 5: section states come from the transcript, read as the owner.
+      states = await loadSectionStates(ownerDb, { operationId, conversationId: conversation.id });
     } catch (err) {
       await finishUsage(operationId, reservation.lease, { sends: 0, usage: { input: 0, output: 0, measured: true }, failed: true });
       await releaseLock(operationId, conversation.id, lockOwner);
@@ -145,20 +151,34 @@ export function createTurnRunner(deps) {
             // less room for this turn's own tool results.
             // Planned against 90% of the input budget (characters/4 can undercount).
             const planned = plannedInputTokens(budgets);
-            const fixed = estimateTokens(prompt.instructions) + estimateTokens(providerTools());
-            const input = contextFromTurns(history, text, {
-              budgetTokens: Math.max(1, planned - fixed - HISTORY_HEADROOM_TOKENS), estimate: estimateTokens,
+            const result = await withHostedDb(hosted, session, async (db) => {
+              // §15 rulings 2a and 5: the farm's sections (T16) with their states, always sent, read
+              // as the hosted login; the checklist gets the same list. A read failure sends none.
+              let sectionsItem = null;
+              try {
+                const sections = settingsSectionsList(await loadSettingsFacts(db, operationId, now().getTime()), states);
+                send('sections', { sections });
+                sectionsItem = sectionsContextItem(sections);
+              } catch (err) {
+                if (err instanceof RestError && err.status === 401) throw err;
+                log({ type: 'onboarding-sections-failed' });
+              }
+              const fixed = estimateTokens(prompt.instructions) + estimateTokens(providerTools()) + (sectionsItem ? estimateTokens(sectionsItem) : 0);
+              const input = [
+                ...(sectionsItem ? [sectionsItem] : []),
+                ...contextFromTurns(history, text, { budgetTokens: Math.max(1, planned - fixed - HISTORY_HEADROOM_TOKENS), estimate: estimateTokens }),
+              ];
+              return runTurn({
+                // No send meter here; progress.sends counts each send before it goes out, and finishUsage reads it.
+                respond, db, model, instructions: prompt.instructions, input,
+                maxToolRounds: budgets.maxToolRounds, maxOutputTokens: budgets.maxOutputTokensPerSend,
+                maxTurnOutputTokens: budgets.maxOutputTokensPerTurn, maxInputTokens: planned,
+                signal: abort.signal, now: () => now().getTime(), progress,
+                onDelta: (delta) => send('delta', { text: delta }),
+                onTool: ({ name, status }) => send('tool', { name, status }),
+                onPreview: (preview) => send('preview', preview),
+              });
             });
-            const result = await withHostedDb(hosted, session, (db) => runTurn({
-              // No send meter here; progress.sends counts each send before it goes out, and finishUsage reads it.
-              respond, db, model, instructions: prompt.instructions, input,
-              maxToolRounds: budgets.maxToolRounds, maxOutputTokens: budgets.maxOutputTokensPerSend,
-              maxTurnOutputTokens: budgets.maxOutputTokensPerTurn, maxInputTokens: planned,
-              signal: abort.signal, now: () => now().getTime(), progress,
-              onDelta: (delta) => send('delta', { text: delta }),
-              onTool: ({ name, status }) => send('tool', { name, status }),
-              onPreview: (preview) => send('preview', preview),
-            }));
             if (result.status === 'auth_failed') failure = 'hosted-login-failed';
             else outcome = result;
           } catch (err) {

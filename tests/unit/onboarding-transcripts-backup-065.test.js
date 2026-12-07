@@ -4,7 +4,7 @@
  * plus their assistant_transcript_turns) are excluded from backup, admin export, restore and the
  * demo clone in Phase 1. A restore never writes session_id, so the onboarding_sessions FK can't
  * break a restore into another project or the demo clone. Runs at a mocked ceiling 65 (065 is
- * held; the real ceiling stays 64).
+ * now released; the real ceiling is 65).
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 const db = vi.hoisted(() => ({ rows: {}, calls: [], proofs: [], missingTables: [] }));

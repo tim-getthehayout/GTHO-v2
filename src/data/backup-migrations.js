@@ -466,7 +466,8 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 64;
     return b;
   },
-  // 064 → 065 (#437 PR D Phase 1a, held). Brief §13 ruling 3: onboarding transcripts are not
+  // 064 → 065 (#437 PR D Phase 1a, released; applied 2026-12-07 10:24:10 AM ET, ledger
+  // 20261207152410, stamp 65). Brief §13 ruling 3: onboarding transcripts are not
   // part of a backup, so this step adds no session_id (the column defaults to null on insert and
   // a restore never writes it). It only drops any onboarding transcript a file might carry, then
   // stamps 65. The other 065 objects are connector RPCs, CHECKs and policies, none in BACKUP_TABLES.

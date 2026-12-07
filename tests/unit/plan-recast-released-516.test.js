@@ -203,7 +203,7 @@ describe('#516 Recast from current herd', () => {
   });
 });
 
-describe('#516 amount_source on the wire and in backups (ceiling 64)', () => {
+describe('#516 amount_source on the wire and in backups (ceiling 65)', () => {
   it('toSupabaseShape sends amount_source; fromSupabaseShape defaults a missing one to herd', () => {
     const row = PlanRow.create({ operationId: OP, planId: PLAN, ...JAN, plannedKgDmPerDay: 5, amountSource: 'edited' });
     expect(PlanRow.toSupabaseShape(row).amount_source).toBe('edited');
@@ -211,7 +211,7 @@ describe('#516 amount_source on the wire and in backups (ceiling 64)', () => {
     expect(PlanRow.validate({ ...row, amountSource: 'bogus' }).errors).toContain('amount_source_invalid');
   });
 
-  it('a 52 backup restores through 52 → 64 with amount_source = herd; a carried value survives', () => {
+  it('a 52 backup restores through 52 → 65 with amount_source = herd; a carried value survives', () => {
     const backup = {
       format: 'gtho-v2-backup', format_version: 1, schema_version: 52, operation_id: OP,
       tables: {
@@ -220,19 +220,19 @@ describe('#516 amount_source on the wire and in backups (ceiling 64)', () => {
       },
     };
     expect(validateBackup(backup).valid).toBe(true);
-    expect(migrateBackupForward(backup)).toMatchObject({ migrated: true, from: 52, to: 64 });
+    expect(migrateBackupForward(backup)).toMatchObject({ migrated: true, from: 52, to: 65 });
     expect(backup.tables.stored_feed_plan_rows.map(r => r.amount_source)).toEqual(['herd', 'edited']);
-    expect(backup.tables.operations[0].schema_version).toBe(64);
+    expect(backup.tables.operations[0].schema_version).toBe(65);
     expect(BACKUP_MIGRATIONS[54]).toBeTypeOf('function');
   });
 
   it('a current backup with amount_source round-trips through validation', () => {
     const backup = {
-      format: 'gtho-v2-backup', format_version: 1, schema_version: 64, operation_id: OP,
-      tables: { operations: [{ id: OP, schema_version: 64 }], stored_feed_plan_rows: [{ id: 'a', amount_source: 'edited' }] },
+      format: 'gtho-v2-backup', format_version: 1, schema_version: 65, operation_id: OP,
+      tables: { operations: [{ id: OP, schema_version: 65 }], stored_feed_plan_rows: [{ id: 'a', amount_source: 'edited' }] },
     };
     expect(validateBackup(backup).valid).toBe(true);
-    expect(migrateBackupForward(backup)).toMatchObject({ migrated: false, to: 64 });
+    expect(migrateBackupForward(backup)).toMatchObject({ migrated: false, to: 65 });
     expect(backup.tables.stored_feed_plan_rows[0].amount_source).toBe('edited');
   });
 });

@@ -5,7 +5,7 @@ vi.mock('../../src/data/supabase-client.js', () => {
   const client = {
     auth: { getUser: async () => ({ data: { user: { id: 'user', email: 'test@example.test' } } }), getSession: async () => ({ data: { session: { access_token: 'test-token' } }, error: null }) },
     from(table) {
-      let operation = 'select', payload, options, page, ordering, selection, zeroProof = false, filters = [], inFilters = [];
+      let operation = 'select', payload, options, page, ordering, selection, zeroProof = false, filters = [], inFilters = [], isFilters = [], notFilters = [];
       const query = {
         // .select() after a write returns the written rows (PostgREST "return=representation").
         select(columns, opts) { if (!['insert', 'update', 'upsert', 'delete'].includes(operation)) { operation = 'select'; options = opts; } selection = columns; return query; },
@@ -14,6 +14,9 @@ vi.mock('../../src/data/supabase-client.js', () => {
         upsert(rows, opts) { operation = 'upsert'; payload = rows; options = opts; return query; },
         delete() { operation = 'delete'; return query; },
         in(key, values) { inFilters.push([key, values]); return query; },
+        // 065 released: onboarding transcripts are scoped with .is('session_id', null) / .not(...).
+        is(key, value) { isFilters.push([key, value]); return query; },
+        not(key, op, value) { notFilters.push([key, op, value]); return query; },
         eq(key, value) { filters.push([key, value]); db.filters.push({table,key,value}); return query; },
         order(column,opts) { ordering={column,...opts}; db.orders.push({table,column,...opts}); return query; },
         range(start,end) { page=[start,end]; return query; },
@@ -29,7 +32,9 @@ vi.mock('../../src/data/supabase-client.js', () => {
             if (['dose_units', 'input_product_units'].includes(table) && !['select', 'insert', 'update', 'upsert'].includes(operation)) throw new Error('Forbidden unit operation');
             const rows = db.rows[table] || [];
             if (operation !== 'select') db.rows[table] = rows;
-            const matches = row => filters.every(([key, value]) => row[key] === value) && inFilters.every(([key, values]) => values.includes(row[key]));
+            const matches = row => filters.every(([key, value]) => row[key] === value) && inFilters.every(([key, values]) => values.includes(row[key]))
+              && isFilters.every(([key, value]) => (value === null ? row[key] == null : row[key] === value))
+              && notFilters.every(([key, op, value]) => (op === 'is' ? (value === null ? row[key] != null : row[key] !== value) : op === 'in' ? !String(value).slice(1, -1).split(',').includes(String(row[key])) : true));
             if (operation === 'delete') db.rows[table] = rows.filter(row => !matches(row));
             if (operation === 'update') rows.filter(matches).forEach(row => Object.assign(row, structuredClone(payload)));
             if (operation === 'insert' || operation === 'upsert') {
@@ -100,7 +105,7 @@ it('real onboarding stamps its one operation INSERT at 47 and never seeds or que
   root.querySelector('[data-testid="onboarding-confirm"]').click();
   await vi.waitFor(() => expect(done).toHaveBeenCalledOnce());
   expect(unitCalls()).toEqual([]); expect(getAll('doseUnits')).toEqual([]); expect(getAll('inputProductUnits')).toEqual([]);
-  expect(getAll('operations')[0].schemaVersion).toBe(64);expect(db.calls.find(call=>call.table==='operations'&&call.operation==='insert').payload.schema_version).toBe(64);
+  expect(getAll('operations')[0].schemaVersion).toBe(65);expect(db.calls.find(call=>call.table==='operations'&&call.operation==='insert').payload.schema_version).toBe(65);
   expect(getAll('farmSettings')[0].includeArchivedLocationsInMetrics).toBe(true);
 });
 
@@ -375,9 +380,9 @@ it('unit restore grouping ignores key order, keeps all eight metadata shapes and
 
 // No schema-release mock: these exercise the exact client being prepared for publish.
 it('actual release promotes 42–51 without removing independent column proofs or future guards',async()=>{
- expect(RELEASED_SCHEMA_VERSION).toBe(64);expect(CURRENT_SCHEMA_VERSION).toBe(64);expect(HELD_SCHEMA_VERSIONS).toEqual([65]);
+ expect(RELEASED_SCHEMA_VERSION).toBe(65);expect(CURRENT_SCHEMA_VERSION).toBe(65);expect(HELD_SCHEMA_VERSIONS).toEqual([]);
  expect(Object.keys(STAGED_COLUMNS).map(Number).sort((a,b)=>a-b)).toEqual([42,43,44,45,46,47,48,49,50,51,52,55,56,57,59,60,61,62,63,64,65]);
- expect(releasedColumns(45,{source_key:'k'})).toEqual({source_key:'k'});expect(releasedColumns(46,{confirmed_bred_date:'2026-05-01'})).toEqual({confirmed_bred_date:'2026-05-01'});expect(releasedColumns(48,{return_to_cycle_days_cattle:45})).toEqual({return_to_cycle_days_cattle:45});expect(releasedColumns(49,{season_start_month:1})).toEqual({season_start_month:1});expect(()=>releasedColumns(65,{future_field:'value'})).toThrow();
+ expect(releasedColumns(45,{source_key:'k'})).toEqual({source_key:'k'});expect(releasedColumns(46,{confirmed_bred_date:'2026-05-01'})).toEqual({confirmed_bred_date:'2026-05-01'});expect(releasedColumns(48,{return_to_cycle_days_cattle:45})).toEqual({return_to_cycle_days_cattle:45});expect(releasedColumns(49,{season_start_month:1})).toEqual({season_start_month:1});expect(()=>releasedColumns(66,{future_field:'value'})).toThrow();
  expect(validateBackup({format:'gtho-v2-backup',format_version:1,schema_version:45,operation_id:OP,tables:{}}).valid).toBe(true);
  expect(validateBackup({format:'gtho-v2-backup',format_version:1,schema_version:46,operation_id:OP,tables:{}}).valid).toBe(true);
  expect(validateBackup({format:'gtho-v2-backup',format_version:1,schema_version:47,operation_id:OP,tables:{}}).valid).toBe(true);
@@ -392,8 +397,9 @@ it('actual release promotes 42–51 without removing independent column proofs o
  expect(validateBackup({format:'gtho-v2-backup',format_version:1,schema_version:62,operation_id:OP,tables:{}}).valid).toBe(true);
  expect(validateBackup({format:'gtho-v2-backup',format_version:1,schema_version:63,operation_id:OP,tables:{}}).valid).toBe(true);
  expect(validateBackup({format:'gtho-v2-backup',format_version:1,schema_version:64,operation_id:OP,tables:{}}).valid).toBe(true);
- expect(validateBackup({format:'gtho-v2-backup',format_version:1,schema_version:65,operation_id:OP,tables:{}}).valid).toBe(false);
- await expect(resolveOperationsSchemaStamp(65,db.client)).rejects.toThrow('Unverified');expect(db.calls).toEqual([]);expect(db.client.rpc).not.toHaveBeenCalled();
+ expect(validateBackup({format:'gtho-v2-backup',format_version:1,schema_version:65,operation_id:OP,tables:{}}).valid).toBe(true);
+ expect(validateBackup({format:'gtho-v2-backup',format_version:1,schema_version:66,operation_id:OP,tables:{}}).valid).toBe(false);
+ await expect(resolveOperationsSchemaStamp(66,db.client)).rejects.toThrow('Unverified');expect(db.calls).toEqual([]);expect(db.client.rpc).not.toHaveBeenCalled();
 });
 
 it.each([41,42,43])('real CP-56 %s→50 promotes retained text, legacy pool rows and exact standard references before restore',async(version)=>{
@@ -414,7 +420,7 @@ it.each([41,42,43])('real CP-56 %s→50 promotes retained text, legacy pool rows
  }};
  const before=structuredClone(backup);const result=await importOperationBackup(backup,operationId,null,{skipAutoBackup:true});
  expect(result,result.error).toMatchObject({success:true});expect(backup).toEqual(before);
- expect(db.rows.operations[0].schema_version).toBe(64);expect(db.calls.find(call=>call.table==='operations'&&call.operation==='update').payload.schema_version).toBe(64);expect(db.rows.ai_bulls[0].epds).toBe(' CE+8, BW-1.2 ');expect(db.rows.animal_breeding_records[0].sire_name).toBe('Independent sire');
+ expect(db.rows.operations[0].schema_version).toBe(65);expect(db.calls.find(call=>call.table==='operations'&&call.operation==='update').payload.schema_version).toBe(65);expect(db.rows.ai_bulls[0].epds).toBe(' CE+8, BW-1.2 ');expect(db.rows.animal_breeding_records[0].sire_name).toBe('Independent sire');
  if(version<=42){expect(db.rows.event_feed_entries[0]).toMatchObject({batch_id:'retained-batch',kind:null,feed_type_id:null,return_batch_id:null});expect(db.rows.event_feed_check_items[0]).toMatchObject({batch_id:'retained-batch',feed_type_id:null});}
  expect(db.rows.animal_treatments[0].dose_unit_id).toBe(dose.id);expect(db.rows.amendments[0].qty_unit_id).toBe(product.id);expect(db.rows.input_products[0].unit_id).toBe(product.id);
  expect(db.rows.dose_units.find(row=>row.id===custom.id)).toMatchObject({operation_id:operationId,name:'Restored custom'});
@@ -495,6 +501,6 @@ it.each([null,undefined])('CP-55 refuses a missing operation stamp (%s), never f
 
 it('queued onboarding INSERT uses the compiled stamp rather than a legacy serialized stamp',async()=>{
  vi.spyOn(navigator,'onLine','get').mockReturnValue(false);await adapter.push('operations',{id:OP,name:'New operation',schema_version:14},'insert');
- expect(adapter.getQueuedItems()[0].record.schema_version).toBe(64);vi.spyOn(navigator,'onLine','get').mockReturnValue(true);await adapter.flush();
- expect(operationWrites()).toHaveLength(1);expect(operationWrites()[0]).toMatchObject({operation:'insert',payload:{schema_version:64}});
+ expect(adapter.getQueuedItems()[0].record.schema_version).toBe(65);vi.spyOn(navigator,'onLine','get').mockReturnValue(true);await adapter.flush();
+ expect(operationWrites()).toHaveLength(1);expect(operationWrites()[0]).toMatchObject({operation:'insert',payload:{schema_version:65}});
 });

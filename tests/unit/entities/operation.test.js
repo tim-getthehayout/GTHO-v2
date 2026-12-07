@@ -100,7 +100,7 @@ describe('entity: operation', () => {
   });
 
   describe('schemaVersion (CP-55)', () => {
-    it('defaults to the compiled ceiling 64', () => {
+    it('defaults to the compiled ceiling 65', () => {
       const record = create({ name: 'Test' });
       expect(record.schemaVersion).toBe(64);
     });

@@ -4,7 +4,7 @@
  * §4 T34–T36, T39, T55 and the S0 rulings in §12 (2026-12-06 ~8:10 PM ET).
  *
  * Success paths mock the compiled ceiling to 65 so an onboarding farm at stamp 65 is not
- * schema_ahead (migration 065 is held; RELEASED stays 64). Synthetic ids only.
+ * schema_ahead (065 is now released at 65; the mock pins it). Synthetic ids only.
  * The SQL side (CHECKs, set-based apply, row naming, G1, G5) is tests/sql/run-onboarding-pr-d-065.mjs.
  */
 import { describe, it, expect, vi } from 'vitest';

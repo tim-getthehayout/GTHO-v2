@@ -12,10 +12,11 @@
  * schema 59 (#487 additive indexes), schema 60 (#437 / #552 bot
  * connector), schema 61 (#437 PR B, connector share member names),
  * schema 62 (#600 All assignee), schema 63 (#612 Part 2,
- * animal_lactation_periods) and schema 64 (#437 PR C1, connector write
- * tools) are released after verified apply.
+ * animal_lactation_periods), schema 64 (#437 PR C1, connector write
+ * tools) and schema 65 (#437 PR D Phase 1a, onboarding) are released after
+ * verified apply.
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 64;
+export const RELEASED_SCHEMA_VERSION = 65;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -89,17 +90,19 @@ export const LACTATION_PERIODS_SCHEMA_VERSION = 63;
 export const CONNECTOR_WRITES_SCHEMA_VERSION = 64;
 // #437 PR D Phase 1a (065): bulk_insert caps keyed by tool, the set-based bulk insert,
 // source_document tagging, the onboarding-live check (G1) and the transcript session link
-// (G5, assistant_conversations.session_id). Written only, not applied; the compiled ceiling
-// stays 64 until a Tim card and a verified backup (ONBOARDING_PR_D_2026-12-06.md §12).
+// (G5, assistant_conversations.session_id). Released after the verified apply of 065 on v2
+// prod (2026-12-07 10:24:10 AM ET, ledger 20261207152410 onboarding_pr_d, stamp 65; backup
+// gtho-v2-prod-2026-12-07-pre-065, restore PASS; Tim card t2078s8298). This release PR raises
+// the ceiling to 65 and clears the held set.
 // The browser never writes session_id (the gtho-onboarding function will, with the service
 // role), so no entity field is gated here; STAGED_COLUMNS[65] proves the column on restore.
 export const ONBOARDING_PR_D_SCHEMA_VERSION = 65;
-export const HELD_SCHEMA_VERSIONS = [65];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 065 (#437 PR D Phase 1a, held): the G5 transcript session link. assistant_conversations
+  // 065 (#437 PR D Phase 1a, released): the G5 transcript session link. assistant_conversations
   // is in BACKUP_TABLES, so a backup that carries session_id is refused below the ceiling.
   65: { assistant_conversations: ['session_id'] },
   // 064 (#437 PR C1, released): RPC, policy and connector_connections columns only.

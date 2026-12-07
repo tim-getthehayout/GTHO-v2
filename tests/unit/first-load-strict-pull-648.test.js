@@ -13,6 +13,9 @@ vi.mock('../../src/data/supabase-client.js', () => {
     const b = {
       gt(col, value) { filters.push(row => row[col] > value); return b; },
       eq(col, value) { filters.push(row => row[col] === value); return b; },
+      // 065 released: the transcript pull skips onboarding conversations (.is / .not).
+      is(col, value) { filters.push(row => (value === null ? row[col] == null : row[col] === value)); return b; },
+      not(col, op, value) { filters.push(row => (op === 'is' ? (value === null ? row[col] != null : row[col] !== value) : !String(value).slice(1, -1).split(',').includes(String(row[col])))); return b; },
       order(col, opts) { order = { col, opts }; return b; },
       async range(from, to) {
         srv.ranges.push({ table, from, to, order });

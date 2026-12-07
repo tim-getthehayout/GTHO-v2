@@ -305,10 +305,9 @@ describe('the hand-off waits for the operation and owner membership acks (T3)', 
 });
 
 describe('Settings → Guided setup (§3.3, §15 ruling 7, T33)', () => {
-  it('renders nothing and asks nothing until schema 65 is released', () => {
+  it('renders nothing and asks nothing below schema 65', () => {
     const api = fakeApi();
     expect(renderGuidedSetupSection(OP, async () => 'owner', { api, released: 64 })).toBeNull();
-    expect(renderGuidedSetupSection(OP, async () => 'owner', { api })).toBeNull();
     expect(api.sessions).not.toHaveBeenCalled();
   });
 

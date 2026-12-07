@@ -1,8 +1,8 @@
 # #437 PR D — White-glove onboarding: an in-app GTHO assistant that replaces new-user setup (sessions, guided settings, draft and one clean import, audit, undo)
 
-**Date:** 2026-12-06 (America/New_York / ET), revised ~4:30 PM ET | **Owner:** GTHO Design | **For:** GTHO Build (after lock)
+**Date:** 2026-12-06 (America/New_York / ET), revised ~4:30 PM ET, **LOCKED** 7:45 PM ET | **Owner:** GTHO Design | **For:** GTHO Build
 **Parent:** #437 (OI-0282) | **Children:** #564 (sessions), #565 (bulk save and checklist), #566 (audit), #567 (undo), #568 (prompt and skills). Becomes a **series of PRs** (§2), not one PR with five commits (the Tim t1927u batched plan no longer fits the scope).
-**Status:** **PROPOSED. Not ready for Build.** Tim accepted the Design recommendation on Q-D1 to Q-D12 (card t2062s8229, 3:52 PM) and then changed the direction three times (3:53, 3:54 and 3:57 PM, §A). Eleven new decisions are open (§8.2). **Not LOCKED.** Build starts nothing until Tim answers the new card and Design stamps this brief LOCKED.
+**Status:** **LOCKED.** Tim locked this brief at 7:45 PM ET on 2026-12-06 (**t2068u**, answering card **t2067s8250**). Items 1 to 11 (Q-E1 to Q-E11) take every ★ rec, and so do the stated defaults in §9 (owner-only guided chat, allowlisted farms first, opening to all farms on a later card). His 3:52 PM picks for Q-D3 to Q-D11 hold. One change: the bulk-save limit (Q-D4 B) is **1 to 400 rows per call**, not 1 to 200 (§3.6). Base tip `2d70b6b0` plus this 400-row change. Build starts with the one-farm login spike (S0, §3.3). Still gated on a Tim card: each migration apply (yes plus a verified backup), creating the xAI key and secrets, deploying `gtho-onboarding`, the allowlist and kill switch, and opening to all farms (§7).
 **Does not write:** Design does not write `src/`, `tests/` or `supabase/`. Build writes those from the locked brief. Design owns the prompt and skills text under `bots/templates/gtho-onboarding/` (§3.9).
 **Base at writing:** Forgejo `origin/main` `3f38c2cf` (this branch carries a merge of it). Live stamp `b2026-12-06.1836-3f38c2c`. Prod stamp 64, `RELEASED_SCHEMA_VERSION = 64`. The connector redeploy (Tim card t2057s8212) is still waiting on a fresh Supabase token. The #563 "Can save" test has not run.
 **Migration:** none for Phase 1 step 1 (§2). Phase 1 step 2 needs one (the draft table), Phase 2 needs one (document storage) and Phase 3 needs one (undo, already accepted as Q-D10 A). Each apply needs Tim's separate yes and a verified backup (§7).
@@ -17,6 +17,9 @@ New farmers do not set GTHO up through a form. They meet a **GTHO onboarding ass
 2. **t2064u, 3:53 PM.** "How do users from different operations get access to teh same bot without overlap? This is for new users no me to run" → answered in §B.
 3. **t2065u, 3:54 PM.** "yeah this probably needs to be an internal GTHO bot that is accesible to all and runs outside of teh grok bot infrastrucrue and uses the API so that we can use teh same AI and training across any new users without risk of data or context confusion" → **supersedes Q-D1 A.** Architecture in §3.2.
 4. **t2066u, 3:57 PM.** "this onboarding bot will universally take teh place of the setup steps that launch when a new user signs up. A "white glove" type experience. I would also like it to be able to take the data in a flexible manner and iterate the output with the user before importing. For example scanning documents that have animals or hay records on them. Really walk the user through teh process and get things in place to work up to teh final clean import" → entry replaces the wizard (§3.1), draft and one clean import (§3.5), documents and photos (Phase 2).
+
+5. **t2068u, 7:45 PM, answering card t2067s8250.** "A but maybe bump the number of records allowable to 400 as some farms would have that many head. Particularly dairy" → items 1 to 11 (Q-E1 to Q-E11) take every ★ rec, and so do the stated defaults (§9). His 3:52 PM picks for Q-D3 to Q-D11 still hold. One change: the bulk-save limit (Q-D4 B) is 1 to 400 rows per call, not 1 to 200 (§3.6).
+
 
 ## B. Plain-words answers
 
@@ -50,7 +53,7 @@ Facts that shape the replacement: the operation and the owner membership **must 
 | Path | What it does | Use for this brief |
 |---|---|---|
 | Store `add`/`update` through the sync queue (`src/data/store.js`) | One row at a time, entity `validate()`, offline-safe, what every form uses | The normal path for settings saves made on the device |
-| Connector write tools (`insert` 1 to 200 rows, `update`, `archive`; `connector_apply_rows`, 064) | Server-side, as a farm-pinned bot login under RLS, preview then token then commit, captured in `connector_calls`/`connector_writes` | The **final import** (as `bulk_insert`, Q-D4 B) |
+| Connector write tools (`insert` 1 to 200 rows, `update`, `archive`; `connector_apply_rows`, 064) | Server-side, as a farm-pinned bot login under RLS, preview then token then commit, captured in `connector_calls`/`connector_writes` | The **final import** (as `bulk_insert`, Q-D4 B, **1 to 400 rows per call**, §3.6). The existing `insert` tool stays 1 to 200. |
 | V1 import (`src/features/settings/v1-import.js`, `src/data/v1-migration.js`) | One-time migration of a v1 data export | Left as is. The assistant points a farmer with a v1 export to it; it does not reimplement it |
 | Backup restore (`src/data/backup-import.js`) | Restores a v2 operation backup with fences and a safety backup | Not used. It replaces data; it is not an intake path |
 | CSV or spreadsheet import | **None exists** | New (Phase 2, parsed in the browser) |
@@ -189,7 +192,7 @@ Because the assistant is in the app, a **guide** step can deep-link to the exact
 *Carried from the first draft. In this design the caller is the hosted import runner and the checklist tool the assistant reads; `source_document` is the file label, or "typed in chat" / "pasted list". "The bot" below means the hosted login.*
 
 
-- **`bulk_insert`** (shape per Q-D4; the Design recommendation is a new per-table tool, 1 to 200 rows, available only on an onboarding connection): the same preview, farmer's yes and `commit(token)` flow as PR C (payload-bound one-time token, 10-minute expiry, stale-write check, idempotency key, batch = one yes). Capture records the call with tool `bulk_insert`.
+- **`bulk_insert`** (shape per Q-D4 B; a new per-table tool, **1 to 400 rows**, available only on an onboarding connection): the same preview, farmer's yes and `commit(token)` flow as PR C (payload-bound one-time token, 10-minute expiry, stale-write check, idempotency key, batch = one yes). Capture records the call with tool `bulk_insert`.
 - **Tables:** per Q-D6. Anything else answers `not_writable`.
 - **Tag every write.** Each write in a session carries the session (stamped from the connection by the database, never from arguments) and a **source document label**: a required `source_document` argument (1 to 120 characters, free text) on `bulk_insert` and, on an onboarding connection, on `insert`, `update` and `archive`. The label goes to `connector_writes.source_document`. The session's source list is **computed on read** from the distinct labels in `connector_writes`; the `source_documents` jsonb column is not written (nothing may write `onboarding_sessions` as the bot).
 - **Dedupe** (rule per Q-D5). Natural keys (the PR D brief's reading of issue #565; Build maps each to the real columns and lists them in the PR body): `locations` name per farm; `groups` name per farm (per operation if the table has no `farm_id`); `animal_classes` name per operation; `feed_types` name per operation; `animals` `tag_num` per operation (the schema says unique per operation, so "per farm" in the issue is read as per operation; an animal with no tag is not deduped and gets a warning); `batches` label plus date. Duplicates are **reported with the existing row id, never silently merged and never updated**. A duplicate within the same call counts too (first occurrence wins, later ones are flagged).
@@ -197,7 +200,12 @@ Because the assistant is in the app, a **guide** step can deep-link to the exact
 - **Preview result** adds `duplicates: [{row_ref, key, existing_id}]` and `skipped_count` (if Q-D5 is A) to the PR C shape, plus `left_blank` and `defaulted` as today.
 - **`farm_id`:** unchanged from PR C Q-C1 A (one farm: server fills it; several: the bot passes it and asks the farmer by name).
 - **`onboarding_checklist`** (read, no token, onboarding connection only): per area, the count and what is missing, **computed on read, nothing stored**. Areas: farm settings and units set; locations with area; groups; classes with weights and DMI; animals with class and group; feed types; inventory batches. "Missing" means zero rows or a required field empty. Each item carries the one-line reason. It is advice to the bot; it blocks nothing. Area values are stored metric and shown in the farm's units.
-- **Limits:** the existing 60 per minute, 5,000 per day and 200 rows per call.
+- **Limits:** the existing 60 calls per minute and 5,000 per day stay. The row cap for `bulk_insert` is **400 rows per single call** (one table in one call), not 400 rows total across tables (Tim t2068u: some farms, particularly dairy, have that many head). A call with more than 400 rows is refused with `too_large` and no token. A larger herd is imported as several calls: the runner splits a table into runs of at most 400, and each run has its own preview and Approve. The existing connector `insert` tool stays 1 to 200 rows; this 400 cap applies only to `bulk_insert`.
+- **A call is all or nothing.** The rows in one `bulk_insert` commit are one database transaction: they all save, or none do. This is per call, not across tables. The import across tables is still not one transaction (§3.5).
+- **Preview of a large call.** The preview card the farmer sees for a call leads with counts (rows to add, duplicates, skipped, warnings, errors) and then a paged or scrollable list of the rows. It must not render 400 full review cards. Validation errors are listed per row, with the row numbers the bot supplied. A blocking validation on any row refuses the whole preview (no token), as today.
+- **Audit of a large call.** Each `bulk_insert` call is one audit unit: one `connector_calls` row, with a **batch id** (the call id). Each saved row stays a `connector_writes` row linked to that batch id, so the call record does not have to carry 400 full row payloads. The audit report (§3.7) summarizes the call by counts and can list row ids through that link.
+- **Undo of a large call.** Undo reverts a batch as a whole, by batch id: every row from that call is undone together, or the batch is left untouched if any of its rows is a blocker (§3.8). Session undo still walks the session's batches this way.
+- **Capacity test.** Build tests with a 400-row fixture (for example 400 dairy head) for timing and payload size of preview, commit, audit and undo. If an edge-function body or time limit cannot hold 400 rows, Build flags that to Design with the measured limit; it does not silently lower the cap.
 
 ### 3.7 Audit report and sign-off (#566; Q-D7, Q-D8 hold)
 
@@ -205,7 +213,7 @@ Because the assistant is in the app, a **guide** step can deep-link to the exact
 
 
 - **In-app Settings → Guided setup audit** for each session. Every farm member reads it. Tim reads another farm's report only under the Sf=A rule (that farm's capture opt-in, or the redacted view through the reviewer route).
-- **Contents:** rows created and changed per entity; the source document for each row; validation warnings; dedupe hits; gaps filed by the bot; **suspicious values** (rules per Q-D7); a plain count of calls, previews and commits. Compute on read from `connector_calls`, `connector_writes` and `connector_gaps` filtered by `onboarding_session_id`. Dedupe hits and warnings come from the stored call results, not recomputed.
+- **Contents:** rows created and changed per entity; the source document for each row; validation warnings; dedupe hits; gaps filed by the bot; **suspicious values** (rules per Q-D7); a plain count of calls, previews and commits. Compute on read from `connector_calls`, `connector_writes` and `connector_gaps` filtered by `onboarding_session_id`. Dedupe hits and warnings come from the stored call results, not recomputed. A `bulk_insert` call is one report entry, linked to its saved rows by batch id (the call id), so a 400-row call does not have to live as one giant payload (§3.6).
 - **Corrections** are ordinary edits in the app or through the connector, and are logged against the session if made through the connector while it is active.
 - **Sign-off** (who signs per Q-D8): a service-role function sets `audit_signed_off_at` and `audit_signed_off_by` once, after the session has ended. It refuses an active session and a second sign-off. Retention then follows 060 (onboarding calls stay until 90 days after sign-off). Design's review is recorded as a note on the tracking issue; Design has no GTHO login, so it does not sign in the app.
 - **Read-only for bots.** An onboarding login cannot read the report or sign off (it is `bot`, so the member policies already refuse it).
@@ -217,7 +225,7 @@ Because the assistant is in the app, a **guide** step can deep-link to the exact
 
 - **Preview first, then commit.** Preview lists, for one session: rows to archive (created in the session, nothing outside the session references them), rows to restore to their before image (updated in the session and unchanged since), archives to reverse, and **blockers** (a created row that something outside the session now references; a row changed after the session; a created row in a table with no archive column, handled per Q-D9). Nothing is written by the preview.
 - **Commit** only after the approval required by Q-D11. Under Dl=A, **nothing is hard-deleted** unless Q-D9 is B. Every undo write is logged to `connector_writes` with `op = 'undo'`, linked to the session.
-- **Undo cannot touch another session's or another farm's rows.** The plan is built from `connector_writes` of this session in this operation only, and the apply function re-checks that each row id is in that set.
+- **Undo cannot touch another session's or another farm's rows.** The plan is built from `connector_writes` of this session in this operation only, and the apply function re-checks that each row id is in that set. Each `bulk_insert` call is one batch (the call id is the batch id). Reverting a batch undoes every row from that call, or leaves the whole batch untouched if any of its rows is a blocker; a batch is never partly undone.
 - **Who runs it and how** is Q-D10 (it cannot be the onboarding bot: after a session ends its login is revoked, and the audit happens after the end).
 - **Stale check:** apply compares every column read at preview with what is stored now; any difference is `conflict`, nothing is written (same rule as `connector_apply_rows`).
 - Undo does not restart the session and does not remove the audit trail. The report keeps showing the original writes and adds the undo writes.
@@ -265,7 +273,7 @@ Unit tests use the existing fake Supabase. SQL-level checks run in the 060/064 h
 - T22. Dedupe per Q-D5 against existing rows and inside the draft, case and spacing ignored; animals with no tag are not deduped and are warned.
 - T23. The import runner saves per table in dependency order, one `connector_writes` row per row with the session and `source_document`; a preview that differs from the approved draft stops the runner before that table, keeps earlier tables, reports partial progress, and resumes.
 - T24. The draft is not synced, not in a backup export and is purged 30 days after the session ends; another farm's draft is unreadable (RLS test, M1).
-- T25. Over 200 rows per table is split into runs of 200 by the runner; each run is one preview and one commit.
+- T25. Over 400 rows per table is split into runs of 400 by the runner; each run is one preview and one commit.
 
 **Documents and photos (Phase 2)**
 - T26. A CSV and an XLSX are parsed in the browser; only parsed rows and the label reach the server; the farmer confirms the column mapping before rows enter the draft.
@@ -282,7 +290,7 @@ Unit tests use the existing fake Supabase. SQL-level checks run in the 060/064 h
 **Bulk save, audit and undo (T9–T29 of the first draft, renumbered here as T34–T54; they hold with the hosted login as the caller)**
 - T34. `bulk_insert` preview then commit on each table in the Q-D6 list: rows exist, `connector_writes` has one row per row with the right `onboarding_session_id` and `source_document`.
 - T35. Preview to commit binding holds as in PR C: tampered payload, expired (over 10 minutes), reused token and wrong actor all fail. Idempotency key replays without a second write.
-- T36. Over 200 rows answers `too_large`. A blocking validation on any row refuses the whole preview with row numbers and no token.
+- T36. Over 400 rows answers `too_large`. A blocking validation on any row refuses the whole preview with row numbers and no token.
 - T37. Dedupe per the Q-D5 rule: an existing name or tag, a duplicate inside the same call, case and spacing differences, an animal with no tag. Nothing is merged or updated.
 - T38. A look-only onboarding connection (only if Q-D3 is B) previews but cannot commit (`look_only`).
 - T39. `source_document` missing or over 120 characters is a `validation` error.
@@ -305,6 +313,8 @@ Unit tests use the existing fake Supabase. SQL-level checks run in the 060/064 h
 - T52. Commit is refused without the Q-D11 approval, and works with it.
 - T53. Undo cannot touch another session's rows in the same farm, or any row in another farm (two sessions, two farms).
 - T54. Under Q-D9 A no hard delete happens anywhere in the tool or the function (grep and DB test).
+- T55. A 400-row fixture (for example 400 dairy head in one `bulk_insert` call): preview leads with counts and a paged or scrollable row list, not 400 full cards; validation errors cite row numbers; commit is all or nothing (a mid-batch failure leaves none of the 400 rows); the audit has one call / batch id linking 400 `connector_writes` rows without an oversized call payload; undo of that batch reverts all 400 rows or none. Timing and payload size are recorded. If a platform body or time limit is hit, Build reports the measured limit to Design and does not lower the cap on its own.
+
 
 
 **Gates (every PR):** lint 0, build, full vitest (Node 20 and 26), 060/064 harness if SQL is touched, `show --remerge-diff` clean on any restack, hooks.
@@ -368,7 +378,7 @@ Any new Supabase function, secret or bucket is a prod change. Deploys also wait 
 | Q-D1 hosting Grok Bot account, A | Accepted 3:52 PM | **Superseded** by t2065u (in-app GTHO assistant). Replaced by Q-E1, Q-E2 |
 | Q-D2 start from the approve page, A | Accepted | **Superseded.** Start is an in-app owner action (§3.3). No purpose picker on the approve page |
 | Q-D3 Can save at start, A | Accepted | **Holds** for the internal hosted login; each save still needs the farmer's Approve (I9) |
-| Q-D4 per-table `bulk_insert`, B | Accepted | **Holds.** Called by the import runner (§3.5) |
+| Q-D4 per-table `bulk_insert`, B | Accepted, amended 7:45 PM | **Holds, amended:** 1 to 400 rows per call (Tim t2068u), not 1 to 200. Called by the import runner (§3.5). Preview, audit and undo must handle 400 rows (§3.6). |
 | Q-D5 skip and report duplicates, A | Accepted | **Holds** |
 | Q-D6 base-data table set, A | Accepted | **Holds** for the import; settings use the typed settings save (§3.4) |
 | Q-D7 suspicious-value rules, B | Accepted | **Holds** |
@@ -378,73 +388,75 @@ Any new Supabase function, secret or bucket is a prod change. Deploys also wait 
 | Q-D11 enforced reviewer approval of the undo plan, B | Accepted | **Holds** |
 | Q-D12 Build starts when locked, A | Accepted | **Holds, restated:** Build starts after Design stamps LOCKED; migrations stay unapplied; deploys and flips wait for G1 to G7. The Can save pass is no longer a prerequisite for onboarding (it stays one for the Grok Bot farm assistant) |
 
-### 8.2 New open decisions (Tim). One card. Design recommends; Tim decides. None is decided by this brief.
+### 8.2 Q-E1 to Q-E11 — LOCKED (Tim t2068u, card t2067s8250, 7:45 PM ET)
+
+Tim took every ★ rec, and the stated defaults in §9. The only change from the recommendations is the bulk-save cap in Q-D4 B, raised to 400 rows per call (§3.6). The options are kept below for the record.
 
 **Q-E1. Where do the model calls run?**
 - A. A new Supabase edge function `gtho-onboarding`, server-side only, reusing the existing assistant's sign-in check, billing and transcript code, with its own on/off switch and limits. The key never reaches the browser.
 - B. A new "onboarding mode" inside the existing `gtho-assistant`. Less new code; one switch and one set of limits for both, and a bug in one can hurt the other.
 - C. Somewhere outside Supabase (for example the home server). A new public surface to run and secure; the home server is not built for outside users.
-- **Design rec: A.**
+- **Design rec: A. Accepted (t2068u).**
 
 **Q-E2. How does the assistant save data?**
 - A. Each session gets a short-lived, one-farm-only login that GTHO creates itself (no Grok Bot, no approval screen), and the assistant uses the same save tools the Farm Assistant uses. The database, not the prompt, keeps it inside one farm; undo, audit and source tags all work as already accepted. First task for Build is a small test to confirm it fits the current database.
 - B. Save on the farmer's own device through the app's normal forms and store, with new bulk screens. The tagging that audit and undo need would then need new tables and a bigger build.
 - C. Save from the server as the signed-in owner with new typed actions and new tables for tags and undo.
-- **Design rec: A.**
+- **Design rec: A. Accepted (t2068u).**
 
 **Q-E3. How does this replace the setup steps?**
 - A. New sign-ups see one short screen (farm name, units, species, optional area; time zone read from the phone) that creates the farm exactly as today, then the assistant takes over. The old four screens stay in the code only as the fallback when the assistant is off, unreachable or the device is offline, and leave the normal path in Phase 3.
 - B. Keep the four screens as they are and start the assistant after them. Safest and least work; it does not replace the setup steps.
 - C. Let the assistant talk before the farm exists. Needs a new kind of pre-account chat with no farm to meter or protect, so strangers could spend GTHO's AI budget. Not recommended.
-- **Design rec: A.** The assistant needs an existing farm and owner to be allowed in, and setup must still work with no signal.
+- **Design rec: A. Accepted (t2068u).** The assistant needs an existing farm and owner to be allowed in, and setup must still work with no signal.
 
 **Q-E4. What ships first?**
 - A. **Phase 1:** guided setup, the settings walkthrough, typed and pasted rows, the draft, the one final import and the audit, on your farm and one test farm. **Phase 2:** documents, spreadsheets and photos. **Phase 3:** undo, retire the old flow, open to everyone.
 - B. Put documents and photos in the first release. One bigger release; no test of the shared assistant on its own, and it needs the storage migration before anyone can try it.
-- **Design rec: A.**
+- **Design rec: A. Accepted (t2068u).**
 
 **Q-E5. Where does the draft live while the farmer fixes it?**
 - A. Only on the farmer's device. No database change; it is lost on another device or a cleared browser, and the assistant must be sent the whole draft on every message (slower, costlier).
 - B. A per-farm draft table in the database (new table, so a migration with your yes and a backup). Survives device changes, lets the assistant work on small pieces, and keeps one farm's draft unreachable by another through the same farm rules as everything else. Deleted 30 days after the session.
 - C. Packed into the existing session record, no migration. Works for small herds and becomes clumsy for hundreds of rows.
-- **Design rec: B.**
+- **Design rec: B. Accepted (t2068u).**
 
 **Q-E6. Where do uploaded documents and photos go, and for how long? (Phase 2)**
 - A. A private storage folder per farm that only that farm's owner can reach. The original is kept so the assistant can re-read it after you correct it and the audit can point to it. Deleted 30 days after setup ends, or sooner when the farmer removes it. Needs a new storage bucket (migration, your yes and a backup).
 - B. Not stored. The file is read once and thrown away; the farmer re-uploads to try again, and the audit shows a label only. No migration.
 - C. Keep as permanent farm records until the farmer deletes them. More to protect and not requested.
-- **Design rec: A.**
+- **Design rec: A. Accepted (t2068u).**
 
 **Q-E7. Which model, and what cost caps?**
 - A. Keep the current text model for the conversation and settings; add a separate vision-capable Grok model, pinned by dated name, only for photos and scans. Onboarding gets its **own** per-farm limits (starting values: 30 requests per 10 minutes as today, 1,500 requests per setup session, about 10 images per message and 40 per session, 8 MB per image after resizing) plus one GTHO-wide monthly stop that pauses **new** sessions. Models and limits are settings you can change; changing a model needs your yes. Before any outside farm, Build reports the real cost per setup session from the test farms. The numbers are starting guesses until then.
 - B. One stronger reasoning, vision-capable model for everything. Likely better at messy documents, likely much more expensive per farm.
-- **Design rec: A.** (xAI's docs list image input as supported by some models only, up to 25 MiB per image in JPEG, PNG or WebP; Build checks the current model list before naming a model.)
+- **Design rec: A. Accepted (t2068u).** (xAI's docs list image input as supported by some models only, up to 25 MiB per image in JPEG, PNG or WebP; Build checks the current model list before naming a model.)
 
 **Q-E8. Who owns the AI key?**
 - A. Reuse the existing assistant's xAI key. One bill and one key to protect; onboarding cannot be shut off or measured separately at the provider.
 - B. A separate key for onboarding, held only as a GTHO secret and never in the browser. Own usage and the ability to revoke it without touching the entry assistant. You create it, we never see it in chat.
-- **Design rec: B.**
+- **Design rec: B. Accepted (t2068u).**
 
 **Q-E9. Is the setup conversation saved?**
 - A. Yes, per farm, in the existing assistant conversation tables under the same farm-only rules and retention. The farm's own members can read it. You and Design read another farm's chat only under the existing opt-in rule, which Design extends to this chat.
 - B. No. Nothing is kept on the server; a closed browser starts over (the draft survives, Q-E5 B).
 - C. Keep only the saves, warnings and audit, not the chat text.
-- **Design rec: A.** It lets you improve the prompt from real sessions, which is the point of the audit, and keeps each farm's chat inside that farm. Build checks that the existing tables can hold it; if not, that becomes a migration question.
+- **Design rec: A. Accepted (t2068u).** It lets you improve the prompt from real sessions, which is the point of the audit, and keeps each farm's chat inside that farm. Build checks that the existing tables can hold it; if not, that becomes a migration question.
 
 **Q-E10. How does the assistant handle settings?**
 - A. Guide only: explain each setting and open the screen; the farmer changes it.
 - B. The assistant saves every setting it can reach, after Approve.
 - C. Hybrid: the assistant saves farm-settings values (grazing defaults, feed and forage, nutrient prices, season, breeding protocol, dairy) after a confirm card per section, in the farmer's units, and only guides for things it must not or cannot change (units, time zone, currency, farm name, members, personal choices, the share-names switch). No new tables, no migration.
-- **Design rec: C.**
+- **Design rec: C. Accepted (t2068u).**
 
 **Q-E11. What happens to the Grok Bot connector (#563, farm bots)?**
 - A. It stays as a separate "bring your own Grok Bot" path for daily farm work, unchanged and independent. This brief drops the Grok Bot onboarding pieces (the approve-page purpose picker, a Grok Bot onboarding template). Redeploy, Can save and the farm assistant continue; no new connector features until Phase 1 lands.
 - B. Pause all connector work until in-app onboarding ships.
-- **Design rec: A.** The redeploy and Can save wait on you anyway, and the connector's save tools are what the in-app assistant uses underneath.
+- **Design rec: A. Accepted (t2068u).** The redeploy and Can save wait on you anyway, and the connector's save tools are what the in-app assistant uses underneath.
 
-## 9. Design defaults (applied unless Tim says otherwise at lock)
+## 9. Design defaults (locked, t2068u)
 
-These are small, reversible and consistent with earlier locks. They are not product decisions.
+These are small, reversible and consistent with earlier locks. Tim accepted them at lock (t2068u).
 1. **Only the owner** starts and uses the guided chat; admins and members can read the audit.
 2. **Rollout:** allowlisted farms and sign-ups first (Tim's farm, one test farm); open to all only by a Tim card after two signed-off audits and undo (G7).
 3. The checklist stores nothing and is advisory. The source-document list is computed from `connector_writes`; the `source_documents` jsonb stays unused.
@@ -474,4 +486,4 @@ These are small, reversible and consistent with earlier locks. They are not prod
 - Unlanded: `docs/assistant-action-layer` (OI-0215 proposal, `ASSISTANT_ACTION_LAYER_PROPOSAL_2026-11-10.md`).
 - xAI image input: https://docs.x.ai/docs/guides/image-understanding (image types, 25 MiB per image; "some models"). Checked 2026-12-06.
 - `bots/templates/README.md`, `bots/FARM_SETUP_GUIDE.md`.
-- Forgejo issues #437, #563, #564 to #568; Tim t1397u, t1927u, t1966s7823 (Q-T4), t2056u, t2062s8229, t2064u, t2065u, t2066u.
+- Forgejo issues #437, #563, #564 to #568; Tim t1397u, t1927u, t1966s7823 (Q-T4), t2056u, t2062s8229, t2064u, t2065u, t2066u, t2068u / card t2067s8250 (LOCKED, 400-row cap).

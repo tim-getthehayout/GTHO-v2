@@ -4777,19 +4777,19 @@ body:has(.auth-overlay) .pwa-update-banner {
 }
 
 /* #437 PR D D1b-2 slice 4: the full-screen guided setup chat (§15 ruling 7). */
-.guided-chat { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: var(--bg, #fff); }
-.guided-chat-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2, 8px); padding: var(--space-3, 12px) var(--space-4, 16px); border-bottom: 0.5px solid var(--border, #ddd); }
+.guided-chat { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: var(--bg); }
+.guided-chat-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 0.5px solid var(--border); }
 .guided-chat-title { margin: 0; font-size: 1.1rem; }
-.guided-chat-main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: var(--space-3, 12px) var(--space-4, 16px); gap: var(--space-2, 8px); overflow-y: auto; }
+.guided-chat-main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: var(--space-3) var(--space-4); gap: var(--space-2); overflow-y: auto; }
 .guided-offline, .guided-start { margin: auto; max-width: 32rem; text-align: center; }
-.guided-checklist { border: 0.5px solid var(--border, #ddd); border-radius: 8px; padding: var(--space-2, 8px); }
-.guided-checklist-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2, 8px); padding: 4px 0; }
+.guided-checklist { border: 0.5px solid var(--border); border-radius: 8px; padding: var(--space-2); }
+.guided-checklist-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: 4px 0; }
 .guided-checklist-label { flex: 1; }
-.guided-messages { flex: 1; display: flex; flex-direction: column; gap: var(--space-2, 8px); }
+.guided-messages { flex: 1; display: flex; flex-direction: column; gap: var(--space-2); }
 .guided-bubble { max-width: 85%; padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.guided-bubble-user { align-self: flex-end; background: var(--green-light, #e6f4ea); }
-.guided-bubble-assistant { align-self: flex-start; background: var(--bg2, #f3f3f3); }
-.guided-compose { display: flex; gap: var(--space-2, 8px); align-items: flex-end; }
+.guided-bubble-user { align-self: flex-end; background: var(--green-l); }
+.guided-bubble-assistant { align-self: flex-start; background: var(--bg2); }
+.guided-compose { display: flex; gap: var(--space-2); align-items: flex-end; }
 .guided-input { flex: 1; resize: vertical; }
 .guided-preview-column { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 0; }
 .guided-preview-column.changed { font-weight: 600; }

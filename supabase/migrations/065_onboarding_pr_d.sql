@@ -43,8 +43,15 @@
 --      a session_id, and their transcript turns, are owner-only to read, insert, update and delete
 --      (restrictive policies; §13 ruling 2). The hosted login stays refused (060 bot guards) and
 --      the service role is unaffected. Existing non-onboarding transcripts keep their access (G5).
+--  11. Onboarding limits (§15 ruling 1, D1b-2): no new table or column. Onboarding reserves in the
+--      040 billing tables with purpose 'onboarding'. (a) assistant_billing_reserve replaced, same
+--      signature: refuses purpose 'onboarding' and leaves onboarding rows out of the entry caps
+--      (T31). (b) assistant_onboarding_reserve: live session, then the rate cap, then the session
+--      cap counted since the session started. (c) assistant_onboarding_month_requests: every
+--      farm's onboarding requests this calendar month (the GTHO-wide stop on new sessions).
+--      (d) a partial index on onboarding reservations. (b) and (c) are service role only.
 --  10. Stamp 65.
--- Do not amend 060, 061 or 064.
+-- Do not amend 040, 060, 061 or 064.
 BEGIN;
 
 -- 1. Caps keyed by tool. Constraint names are the 060 / 064 ones (row_count is 060's auto name).
@@ -830,6 +837,104 @@ CREATE POLICY assistant_transcript_turns_onboarding_owner_delete ON public.assis
   AS RESTRICTIVE FOR DELETE TO authenticated
   USING (NOT public.assistant_conversation_is_onboarding(operation_id, conversation_id)
          OR public.is_operation_owner(operation_id));
+
+-- 11a. Entry-assistant reserve: the 040 body plus two changes (§15 ruling 1a). It refuses purpose
+--      'onboarding' (that goes through 11b only), and its rate, monthly and audio counts skip
+--      onboarding rows, so onboarding never counts against the entry assistant's caps (T31).
+CREATE OR REPLACE FUNCTION public.assistant_billing_reserve(p_operation uuid, p_purpose text, p_request text, p_kind text)
+RETURNS SETOF public.assistant_billing_reservations LANGUAGE plpgsql SECURITY INVOKER SET search_path = public AS $$
+DECLARE policy assistant_billing_policies; existing assistant_billing_reservations;
+  monthly_start timestamptz; used_requests bigint; used_audio numeric; rate_count bigint;
+BEGIN
+  PERFORM public.assistant_assert_restore_unfenced(p_operation);
+  IF p_purpose = 'onboarding' THEN RAISE EXCEPTION 'billing-purpose-reserved'; END IF;
+  INSERT INTO assistant_billing_policies (operation_id, billing_timezone) SELECT id, timezone FROM operations WHERE id = p_operation ON CONFLICT (operation_id) DO NOTHING;
+  SELECT * INTO policy FROM assistant_billing_policies WHERE operation_id = p_operation FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'billing-policy-required'; END IF;
+  SELECT * INTO existing FROM assistant_billing_reservations WHERE operation_id = p_operation AND request_ref = p_request;
+  -- A replayed reservation is not a second grant of provider access.
+  IF FOUND THEN
+    IF p_kind = 'settlement' AND existing.kind = 'settlement' AND existing.purpose = p_purpose THEN RETURN NEXT existing; RETURN; END IF;
+    RAISE EXCEPTION 'billing-request-already-reserved';
+  END IF;
+  IF p_kind NOT IN ('request','settlement') THEN RAISE EXCEPTION 'invalid-reservation-kind'; END IF;
+  IF p_kind = 'request' THEN
+    IF policy.billing_timezone IS NULL THEN RAISE EXCEPTION 'billing-calendar-timezone-required'; END IF;
+    monthly_start := date_trunc('month', now() AT TIME ZONE policy.billing_timezone) AT TIME ZONE policy.billing_timezone;
+    -- Unknown provider usage does not block new requests (040 comment holds). Onboarding rows
+    -- (purpose 'onboarding') are left out of every entry count.
+    SELECT count(*) INTO rate_count FROM assistant_billing_reservations WHERE operation_id = p_operation
+      AND kind = 'request' AND purpose <> 'onboarding' AND created_at > now() - make_interval(secs => policy.rate_window_seconds);
+    SELECT coalesce(sum(greatest(CASE WHEN r.kind = 'request' THEN 1 ELSE 0 END, coalesce(u.request_count, 0))),0) INTO used_requests
+      FROM assistant_billing_reservations r LEFT JOIN assistant_billing_usage u ON u.operation_id = r.operation_id AND u.lease = r.lease
+      WHERE r.operation_id = p_operation AND r.purpose <> 'onboarding' AND r.created_at >= monthly_start;
+    SELECT coalesce(sum(audio_minutes),0) INTO used_audio FROM assistant_billing_usage
+      WHERE operation_id = p_operation AND purpose <> 'onboarding' AND created_at >= monthly_start;
+    IF rate_count >= policy.rate_requests OR used_requests >= policy.monthly_requests OR used_audio >= policy.monthly_audio_minutes
+    THEN RAISE EXCEPTION 'billing-cap-reached'; END IF;
+  END IF;
+  RETURN QUERY INSERT INTO assistant_billing_reservations (operation_id,purpose,request_ref,kind,routing)
+    VALUES (p_operation,p_purpose,p_request,p_kind,'shared') RETURNING *;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.assistant_billing_reserve(uuid,text,text,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.assistant_billing_reserve(uuid,text,text,text) TO service_role;
+
+-- 11b. Onboarding reserve, one per farmer turn (§15 ruling 1b, 2b). Values come from the function's
+--      GTHO_ONBOARDING_LIMITS secret; the database only enforces them. Serializes with 11a on the
+--      same per-farm policy row lock.
+CREATE OR REPLACE FUNCTION public.assistant_onboarding_reserve(p_operation uuid, p_session uuid, p_request text,
+  p_rate_requests integer, p_rate_window_seconds integer, p_session_requests integer)
+RETURNS SETOF public.assistant_billing_reservations LANGUAGE plpgsql SECURITY INVOKER SET search_path = public AS $$
+DECLARE policy assistant_billing_policies; session_row onboarding_sessions; rate_count bigint; used_session bigint;
+BEGIN
+  PERFORM public.assistant_assert_restore_unfenced(p_operation);
+  IF p_rate_requests IS NULL OR p_rate_requests <= 0 OR p_rate_window_seconds IS NULL OR p_rate_window_seconds <= 0
+     OR p_session_requests IS NULL OR p_session_requests <= 0 THEN
+    RAISE EXCEPTION 'invalid-onboarding-limits';
+  END IF;
+  INSERT INTO assistant_billing_policies (operation_id, billing_timezone) SELECT id, timezone FROM operations WHERE id = p_operation ON CONFLICT (operation_id) DO NOTHING;
+  SELECT * INTO policy FROM assistant_billing_policies WHERE operation_id = p_operation FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'billing-policy-required'; END IF;
+  SELECT * INTO session_row FROM onboarding_sessions
+    WHERE id = p_session AND operation_id = p_operation AND status = 'active' AND expires_at > now();
+  IF NOT FOUND THEN RAISE EXCEPTION 'onboarding-session-not-live'; END IF;
+  IF EXISTS (SELECT 1 FROM assistant_billing_reservations WHERE operation_id = p_operation AND request_ref = p_request) THEN
+    RAISE EXCEPTION 'billing-request-already-reserved';
+  END IF;
+  SELECT count(*) INTO rate_count FROM assistant_billing_reservations WHERE operation_id = p_operation
+    AND kind = 'request' AND purpose = 'onboarding' AND created_at > now() - make_interval(secs => p_rate_window_seconds);
+  IF rate_count >= p_rate_requests THEN RAISE EXCEPTION 'onboarding-cap-reached' USING DETAIL = 'rate'; END IF;
+  SELECT coalesce(sum(greatest(1, coalesce(u.request_count, 0))), 0) INTO used_session
+    FROM assistant_billing_reservations r LEFT JOIN assistant_billing_usage u ON u.operation_id = r.operation_id AND u.lease = r.lease
+    WHERE r.operation_id = p_operation AND r.purpose = 'onboarding' AND r.created_at >= session_row.started_at;
+  IF used_session >= p_session_requests THEN RAISE EXCEPTION 'onboarding-cap-reached' USING DETAIL = 'session'; END IF;
+  RETURN QUERY INSERT INTO assistant_billing_reservations (operation_id,purpose,request_ref,kind,routing)
+    VALUES (p_operation,'onboarding',p_request,'request','shared') RETURNING *;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.assistant_onboarding_reserve(uuid,uuid,text,integer,integer,integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.assistant_onboarding_reserve(uuid,uuid,text,integer,integer,integer) TO service_role;
+
+-- 11c. GTHO-wide onboarding requests this calendar month in p_timezone (§15 ruling 1c). Start
+--      compares it with the secret's monthlyRequestStop; a soft gate on NEW sessions only.
+CREATE OR REPLACE FUNCTION public.assistant_onboarding_month_requests(p_timezone text)
+RETURNS bigint LANGUAGE plpgsql SECURITY INVOKER SET search_path = public AS $$
+DECLARE month_start timestamptz; used bigint;
+BEGIN
+  month_start := date_trunc('month', now() AT TIME ZONE p_timezone) AT TIME ZONE p_timezone;
+  SELECT coalesce(sum(greatest(1, coalesce(u.request_count, 0))), 0) INTO used
+    FROM assistant_billing_reservations r LEFT JOIN assistant_billing_usage u ON u.operation_id = r.operation_id AND u.lease = r.lease
+    WHERE r.purpose = 'onboarding' AND r.created_at >= month_start;
+  RETURN used;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.assistant_onboarding_month_requests(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.assistant_onboarding_month_requests(text) TO service_role;
+
+-- 11d. The monthly count reads onboarding rows only.
+CREATE INDEX IF NOT EXISTS assistant_billing_reservations_onboarding_idx
+  ON public.assistant_billing_reservations (created_at) WHERE purpose = 'onboarding';
 
 -- 10. Stamp.
 UPDATE public.operations SET schema_version = 65 WHERE schema_version < 65;

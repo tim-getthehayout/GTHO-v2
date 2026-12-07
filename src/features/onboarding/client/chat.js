@@ -1,0 +1,222 @@
+/**
+ * @file #437 PR D D1b-2 slice 4 — the full-screen guided setup chat (brief §3.1 hand-off, §3.3,
+ * §3.4, §15 rulings 3, 5 and 7, §16 ruling 5).
+ *
+ * Opens full screen on phone and desktop with a "Leave for now" control (the farmer resumes from
+ * Settings → Guided setup). Without a live session it is the hand-off: while the device is offline
+ * or the bootstrap's operation and owner membership are not acked yet it shows "Connect to the
+ * internet to start your guided setup." in place of the chat and opens the Start step on its own
+ * once they are (T3); the owner then presses Start (§3.3). With a session it re-reads the
+ * transcript (§15 ruling 3), streams each farmer turn (delta, tool, preview, done, error,
+ * sections), shows each preview as an Approve card, and keeps the settings checklist from the
+ * `sections` events with the farmer's own Keep current and Skip (T18). Codes are never shown:
+ * paused reasons and refusals are plain words (messages.js). Built with el() only.
+ */
+import { el, clear } from '../../../ui/dom.js';
+import { t } from '../../../i18n/i18n.js';
+import { pausedKey, errorKey } from './messages.js';
+import { renderPreviewCard } from './preview-card.js';
+
+/** §15 ruling 4: the function refuses longer farmer messages (413). */
+export const MAX_MESSAGE_CHARS = 4000;
+/** How often the hand-off re-checks the acks and the connection. */
+export const HANDOFF_POLL_MS = 3000;
+
+const STATE_KEYS = { answered: 'onboarding.guided.state.answered', skipped: 'onboarding.guided.state.skipped', untouched: 'onboarding.guided.state.untouched' };
+
+/**
+ * @param {{operationId: string, api: object, onLeave: () => void, root?: HTMLElement,
+ *          isOnline?: () => boolean, isReady?: () => boolean, setTimer?: Function, clearTimer?: Function}} opts
+ * @returns {{close: () => void, element: HTMLElement}}
+ */
+export function openGuidedChat({
+  operationId, api, onLeave, root = document.body,
+  isOnline = () => globalThis.navigator?.onLine !== false, isReady = () => true,
+  setTimer = (fn, ms) => setInterval(fn, ms), clearTimer = (id) => clearInterval(id),
+}) {
+  let poll = null;
+  let session = null;
+  let sections = null;
+  let busy = false;
+
+  const main = el('div', { className: 'guided-chat-main', 'data-testid': 'guided-chat-main' });
+  const overlay = el('div', { className: 'guided-chat', 'data-testid': 'guided-chat', role: 'dialog', 'aria-modal': 'true' }, [
+    el('div', { className: 'guided-chat-header' }, [
+      el('h2', { className: 'guided-chat-title' }, [t('onboarding.guided.chatTitle')]),
+      el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'guided-leave', onClick: () => { close(); onLeave?.(); } }, [t('onboarding.guided.leave')]),
+    ]),
+    main,
+  ]);
+
+  function stopPoll() { if (poll !== null) { clearTimer(poll); poll = null; } }
+  function close() { stopPoll(); overlay.remove(); }
+
+  function note(key, vars) {
+    return el('div', { className: 'guided-note form-hint', 'data-testid': 'guided-note', role: 'status' }, [t(key, vars)]);
+  }
+
+  // ---- hand-off (no live session) ----------------------------------------------------------
+  function renderOffline() {
+    clear(main);
+    main.appendChild(el('div', { className: 'guided-offline', 'data-testid': 'guided-offline' }, [t('onboarding.guided.offline')]));
+    if (poll === null) poll = setTimer(() => { if (isOnline() && isReady()) { stopPoll(); load(); } }, HANDOFF_POLL_MS);
+  }
+
+  function renderStart(reply, errorCode = null) {
+    clear(main);
+    const box = el('div', { className: 'guided-start', 'data-testid': 'guided-start-panel' }, [el('p', {}, [t('onboarding.guided.startIntro')])]);
+    if (reply?.can_start) {
+      const button = el('button', { type: 'button', className: 'btn btn-green', 'data-testid': 'guided-start' }, [t('onboarding.guided.start')]);
+      button.addEventListener('click', async () => {
+        if (button.disabled) return;
+        button.disabled = true;
+        try {
+          session = (await api.start(operationId)).session;
+          await renderChat([]);
+        } catch (err) {
+          renderStart(reply, err?.code);
+        }
+      });
+      box.appendChild(button);
+    } else {
+      box.appendChild(note(reply?.assistant_ready === false || reply?.enabled === false ? 'onboarding.guided.error.assistantPaused' : 'onboarding.guided.cannotStart'));
+    }
+    if (errorCode) box.appendChild(el('div', { className: 'auth-error', 'data-testid': 'guided-error' }, [t(errorKey(errorCode))]));
+    main.appendChild(box);
+  }
+
+  async function load() {
+    if (!isOnline() || !isReady()) { renderOffline(); return; }
+    clear(main);
+    main.appendChild(note('onboarding.guided.loading'));
+    let reply;
+    try {
+      reply = await api.sessions(operationId);
+    } catch (err) {
+      clear(main);
+      main.appendChild(el('div', { className: 'auth-error', 'data-testid': 'guided-error' }, [t(errorKey(err?.code))]));
+      return;
+    }
+    session = (reply.sessions ?? []).find((s) => s.status === 'active') ?? null;
+    if (!session) { renderStart(reply); return; }
+    let history;
+    try { history = await api.history(operationId, session.id); } catch { history = []; }
+    await renderChat(history);
+  }
+
+  // ---- the chat ------------------------------------------------------------------------------
+  const checklist = el('div', { className: 'guided-checklist', 'data-testid': 'guided-checklist', style: { display: 'none' } });
+  const messages = el('div', { className: 'guided-messages', 'data-testid': 'guided-messages', 'aria-live': 'polite' });
+  const toolLine = el('div', { className: 'guided-tool form-hint', 'data-testid': 'guided-tool' });
+  const input = el('textarea', { className: 'auth-input guided-input', 'data-testid': 'guided-input', rows: '2', maxlength: String(MAX_MESSAGE_CHARS), placeholder: t('onboarding.guided.inputPlaceholder') });
+  const sendButton = el('button', { type: 'button', className: 'btn btn-green', 'data-testid': 'guided-send' }, [t('onboarding.guided.send')]);
+
+  function bubble(speaker, text) {
+    const node = el('div', { className: `guided-bubble guided-bubble-${speaker}`, 'data-testid': `guided-bubble-${speaker}` }, [text]);
+    messages.appendChild(node);
+    return node;
+  }
+
+  function renderChecklist() {
+    clear(checklist);
+    if (!Array.isArray(sections) || !sections.length) { checklist.style.display = 'none'; return; }
+    checklist.style.display = '';
+    checklist.appendChild(el('div', { className: 'guided-checklist-title', style: { fontWeight: '600' } }, [t('onboarding.guided.checklistTitle')]));
+    for (const s of sections) {
+      const state = STATE_KEYS[s.state] ? s.state : 'untouched';
+      const row = el('div', { className: 'guided-checklist-row', 'data-testid': 'guided-section', dataset: { section: s.section, state } }, [
+        el('span', { className: 'guided-checklist-label' }, [t(`onboarding.guided.section.${s.section}`)]),
+        el('span', { className: 'guided-checklist-state form-hint' }, [t(STATE_KEYS[state])]),
+      ]);
+      if (state !== 'answered') {
+        row.appendChild(el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'guided-keep-current', onClick: () => markSection(s.section, 'answered') }, [t('onboarding.guided.keepCurrent')]));
+        if (state !== 'skipped') row.appendChild(el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'guided-skip', onClick: () => markSection(s.section, 'skipped') }, [t('onboarding.guided.skip')]));
+      }
+      checklist.appendChild(row);
+    }
+  }
+
+  async function markSection(section, state) {
+    try {
+      const reply = await api.settingsSection(operationId, section, state);
+      if (Array.isArray(reply?.settings_sections)) sections = reply.settings_sections;
+      renderChecklist();
+    } catch (err) {
+      messages.appendChild(note(errorKey(err?.code)));
+    }
+  }
+
+  function onSaved(reply) {
+    if (Array.isArray(reply?.settings_sections)) { sections = reply.settings_sections; renderChecklist(); }
+  }
+
+  async function sendTurn() {
+    const text = input.value.trim();
+    if (busy || !text) return;
+    if (text.length > MAX_MESSAGE_CHARS) { messages.appendChild(note('onboarding.guided.error.textTooLong')); return; }
+    busy = true;
+    sendButton.disabled = true;
+    input.value = '';
+    bubble('user', text);
+    let answer = null;
+    let streamFailed = false;
+    let failNote = null;
+    try {
+      await api.turn(operationId, text, ({ event, data }) => {
+        if (event === 'delta') {
+          if (!answer) answer = bubble('assistant', '');
+          answer.textContent += String(data?.text ?? '');
+        } else if (event === 'tool') {
+          toolLine.textContent = data?.status === 'running' ? t('onboarding.guided.working') : '';
+        } else if (event === 'preview') {
+          messages.appendChild(renderPreviewCard(data ?? {}, { operationId, api, onSaved }));
+          answer = null;
+        } else if (event === 'sections') {
+          if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }
+        } else if (event === 'done') {
+          if (data?.paused) messages.appendChild(note(pausedKey(data.paused)));
+        } else if (event === 'error') {
+          streamFailed = true;
+          failNote = messages.appendChild(note(errorKey(data?.code)));
+        }
+      });
+    } catch (err) {
+      if (err?.status) messages.appendChild(note(errorKey(err.code)));
+      else { streamFailed = true; failNote = messages.appendChild(note('onboarding.guided.error.generic')); }
+    } finally {
+      toolLine.textContent = '';
+      busy = false;
+      sendButton.disabled = false;
+    }
+    // §15 ruling 3: after a broken stream the transcript is the record; read it back.
+    if (streamFailed && session) {
+      try {
+        const history = await api.history(operationId, session.id);
+        if (history.length) {
+          clear(messages);
+          for (const turn of history) bubble(turn.speaker, turn.text);
+          if (failNote) messages.appendChild(failNote);
+        }
+      } catch { /* keep what is on screen */ }
+    }
+  }
+
+  async function renderChat(history) {
+    stopPoll();
+    clear(main);
+    clear(messages);
+    for (const turn of history) bubble(turn.speaker, turn.text);
+    if (!history.length) messages.appendChild(note('onboarding.guided.chatIntro'));
+    renderChecklist();
+    sendButton.onclick = sendTurn;
+    input.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendTurn(); } };
+    main.appendChild(checklist);
+    main.appendChild(messages);
+    main.appendChild(toolLine);
+    main.appendChild(el('div', { className: 'guided-compose' }, [input, sendButton]));
+  }
+
+  root.appendChild(overlay);
+  load();
+  return { close, element: overlay };
+}

@@ -1,0 +1,39 @@
+/**
+ * @file #437 PR D D1b-2 slice 4 — plain words for the guided chat's codes (brief §15 ruling 1g,
+ * §16 ruling 5). The farmer never sees a code: each maps to an onboarding.guided.* key, and
+ * anything unknown gets the generic line.
+ */
+
+/** done.paused reasons (§16 ruling 5). */
+export const PAUSED_KEYS = Object.freeze({
+  tool_rounds_exhausted: 'onboarding.guided.paused.toolRounds',
+  output_budget_exhausted: 'onboarding.guided.paused.output',
+  context_budget_exhausted: 'onboarding.guided.paused.context',
+});
+
+/** Refusals the function answers before or instead of a stream, and stream `error` codes. */
+export const ERROR_KEYS = Object.freeze({
+  'onboarding-limit-rate': 'onboarding.guided.error.limitRate',
+  'onboarding-limit-session': 'onboarding.guided.error.limitSession',
+  'guided-setup-monthly-stop': 'onboarding.guided.error.monthlyStop',
+  'setup-assistant-paused': 'onboarding.guided.error.assistantPaused',
+  'onboarding-paused': 'onboarding.guided.error.assistantPaused',
+  'turn-in-progress': 'onboarding.guided.error.turnInProgress',
+  'text-too-long': 'onboarding.guided.error.textTooLong',
+  'text-required': 'onboarding.guided.error.textRequired',
+  'onboarding-session-ended': 'onboarding.guided.error.sessionEnded',
+  'no-active-session': 'onboarding.guided.error.sessionEnded',
+  'session-active': 'onboarding.guided.error.sessionActive',
+  'extend-limit': 'onboarding.guided.error.extendLimit',
+  'owner-required': 'onboarding.guided.error.ownerOnly',
+  'turn-timeout': 'onboarding.guided.error.turnTimeout',
+  'provider-timeout': 'onboarding.guided.error.turnTimeout',
+  'provider-busy': 'onboarding.guided.error.busy',
+  'section-not-offered': 'onboarding.guided.error.sectionNotOffered',
+  'farm-settings-unavailable': 'onboarding.guided.error.farmSettingsUnavailable',
+});
+
+export const GENERIC_ERROR_KEY = 'onboarding.guided.error.generic';
+
+export const pausedKey = (reason) => PAUSED_KEYS[reason] ?? 'onboarding.guided.paused.generic';
+export const errorKey = (code) => ERROR_KEYS[code] ?? GENERIC_ERROR_KEY;

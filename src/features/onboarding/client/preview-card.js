@@ -1,0 +1,159 @@
+/**
+ * @file #437 PR D D1b-2 slice 4 — the Approve card for one preview from the chat stream (brief §3.6,
+ * §14 ruling 5, §15 rulings 3 and 5, I9). The card is named by its preview id only; Approve posts
+ * that id with an idempotency key made once per card. A settings card shows each column's before
+ * and after value in the farm's units. Built with el() only (no innerHTML).
+ */
+import { el, clear } from '../../../ui/dom.js';
+import { t } from '../../../i18n/i18n.js';
+import { errorKey } from './messages.js';
+
+/** Settings column → label key (Settings screen labels where they exist). */
+export const COLUMN_LABEL_KEYS = Object.freeze({
+  default_au_weight_kg: 'settings.auWeight',
+  default_residual_height_cm: 'settings.residualHeight',
+  default_utilization_pct: 'settings.utilizationPct',
+  recovery_required: 'settings.recoveryRequired',
+  default_recovery_min_days: 'settings.recoveryMinDays',
+  default_recovery_max_days: 'settings.recoveryMaxDays',
+  n_price_per_kg: 'settings.nPrice',
+  p_price_per_kg: 'settings.pPrice',
+  k_price_per_kg: 'settings.kPrice',
+  default_manure_rate_kg_per_day: 'settings.manureRate',
+  feed_day_goal: 'settings.feedDayGoal',
+  forage_quality_scale_min: 'settings.forageQualityMin',
+  forage_quality_scale_max: 'settings.forageQualityMax',
+  bale_ring_residue_diameter_cm: 'settings.baleRingDiameter',
+  season_start_month: 'onboarding.guided.column.seasonStartMonth',
+  season_start_day: 'onboarding.guided.column.seasonStartDay',
+  season_end_month: 'onboarding.guided.column.seasonEndMonth',
+  season_end_day: 'onboarding.guided.column.seasonEndDay',
+  include_archived_locations_in_metrics: 'onboarding.guided.column.includeArchived',
+  dairy_mode: 'onboarding.guided.column.dairyMode',
+  milk_kg_per_l: 'onboarding.guided.column.milkDensity',
+  milk_totals_mode: 'onboarding.guided.column.milkTotalsMode',
+});
+const SPECIES_COLUMN = /^(preg_check_min_days_since_exposure|preg_check_min_days_post_calving|return_to_cycle_days)_(cattle|sheep|goat)$/;
+const SPECIES_KEY = { preg_check_min_days_since_exposure: 'settings.pregCheckMinDaysSinceExposure', preg_check_min_days_post_calving: 'settings.pregCheckMinDaysPostCalving', return_to_cycle_days: 'settings.returnToCycleDays' };
+
+/** Plain label for a settings column. */
+export function columnLabel(column) {
+  const species = SPECIES_COLUMN.exec(column);
+  if (species) return `${t(`onboarding.guided.species.${species[2]}`)}: ${t(SPECIES_KEY[species[1]])}`;
+  return COLUMN_LABEL_KEYS[column] ? t(COLUMN_LABEL_KEYS[column]) : column;
+}
+
+/** A shown value as text: blank for null, Yes/No for booleans. */
+export function valueText(value, unit) {
+  if (value === null || value === undefined || value === '') return t('onboarding.guided.blank');
+  if (value === true) return t('onboarding.guided.yes');
+  if (value === false) return t('onboarding.guided.no');
+  return unit && unit !== '%' ? `${value} ${unit}` : unit === '%' ? `${value}%` : String(value);
+}
+
+export const sectionOfLabel = (label) => (/^farm_settings:([a-z_]+)$/.exec(label ?? '') ?? [])[1] ?? null;
+
+function settingsRows(settings) {
+  return el('div', { className: 'guided-preview-columns', 'data-testid': 'guided-preview-settings' }, (settings.columns ?? []).map((c) => el('div', {
+    className: `guided-preview-column${c.changed ? ' changed' : ''}`, 'data-testid': 'guided-preview-column', dataset: { column: c.column, changed: c.changed ? 'true' : 'false' },
+  }, [
+    el('span', { className: 'guided-preview-column-label' }, [columnLabel(c.column)]),
+    el('span', { className: 'guided-preview-before', 'data-testid': 'guided-preview-before' }, [valueText(c.before, c.unit)]),
+    el('span', { className: 'guided-preview-arrow' }, [' → ']),
+    el('span', { className: 'guided-preview-after', 'data-testid': 'guided-preview-after' }, [valueText(c.after, c.unit)]),
+  ])));
+}
+
+const COUNT_KEYS = ['rows', 'duplicates', 'skipped', 'warnings', 'errors'];
+function rowText(r) {
+  const values = r.after ?? r.values ?? {};
+  const parts = Object.entries(values).filter(([k]) => !['id', 'operation_id', 'farm_id', 'created_at', 'updated_at'].includes(k))
+    .map(([k, v]) => `${k}: ${v === null || v === undefined ? t('onboarding.guided.blank') : String(v)}`);
+  return `${t('onboarding.guided.preview.row', { row: String(r.row ?? '') })} ${parts.join(', ')}`;
+}
+
+/**
+ * @param {object} preview the stream's preview event
+ * @param {{operationId: string, api: object, newKey?: () => string, onSaved?: (reply: object) => void}} deps
+ */
+export function renderPreviewCard(preview, { operationId, api, newKey = () => globalThis.crypto.randomUUID(), onSaved }) {
+  const key = newKey();
+  const section = sectionOfLabel(preview.label);
+  const status = el('div', { className: 'guided-preview-status', 'data-testid': 'guided-preview-status', role: 'status' });
+  const body = el('div', { className: 'guided-preview-body' });
+  let page = preview.page ?? 1;
+  const total = preview.total_pages ?? 1;
+
+  function renderRows(rows, errors) {
+    clear(body);
+    if (preview.settings) { body.appendChild(settingsRows(preview.settings)); return; }
+    const counts = preview.counts ?? {};
+    const countText = COUNT_KEYS.filter((k) => Number.isFinite(counts[k])).map((k) => t(`onboarding.guided.preview.count.${k}`, { count: String(counts[k]) }));
+    if (!countText.length && Number.isFinite(preview.row_count)) countText.push(t('onboarding.guided.preview.count.rows', { count: String(preview.row_count) }));
+    if (countText.length) body.appendChild(el('div', { className: 'form-hint', 'data-testid': 'guided-preview-counts' }, [countText.join(' · ')]));
+    body.appendChild(el('ul', { className: 'guided-preview-rows', 'data-testid': 'guided-preview-rows' }, (rows ?? []).map((r) => el('li', {}, [rowText(r)]))));
+    if (errors?.length) {
+      body.appendChild(el('ul', { className: 'guided-preview-errors auth-error', 'data-testid': 'guided-preview-errors' }, errors.map((e) => el('li', {}, [
+        `${t('onboarding.guided.preview.row', { row: String(e.row ?? '') })} ${String(e.message ?? '')}`,
+      ]))));
+    }
+    if (total > 1) {
+      body.appendChild(el('div', { className: 'btn-row' }, [
+        el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'guided-preview-prev', disabled: page <= 1, onClick: () => turnPage(page - 1) }, [t('onboarding.guided.preview.previous')]),
+        el('span', { className: 'form-hint' }, [t('onboarding.guided.preview.page', { page: String(page), total: String(total) })]),
+        el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'guided-preview-next', disabled: page >= total, onClick: () => turnPage(page + 1) }, [t('onboarding.guided.preview.next')]),
+      ]));
+    }
+  }
+
+  async function turnPage(next) {
+    try {
+      const reply = await api.previewPage(operationId, preview.preview_id, next);
+      if (reply?.error) { status.textContent = String(reply.error.message ?? t(errorKey(reply.error.code))); return; }
+      page = reply.page ?? next;
+      renderRows(reply.rows, reply.errors ?? preview.errors);
+    } catch (err) {
+      status.textContent = t(errorKey(err?.code));
+    }
+  }
+
+  const approve = el('button', { type: 'button', className: 'btn btn-green btn-sm', 'data-testid': 'guided-approve' }, [t('onboarding.guided.approve')]);
+  approve.addEventListener('click', async () => {
+    if (approve.disabled) return;
+    approve.disabled = true;
+    status.textContent = t('onboarding.guided.saving');
+    let reply;
+    try {
+      reply = await api.approve(operationId, preview.preview_id, key);
+    } catch (err) {
+      approve.disabled = false;
+      status.textContent = t(errorKey(err?.code));
+      return;
+    }
+    if (reply?.result?.status === 'committed') {
+      card.dataset.state = 'saved';
+      // Design slice 3 answer 5: a missed section marker is never shown as a failed save.
+      status.textContent = reply.settings_section
+        ? t(reply.settings_section.saved === false ? 'onboarding.guided.savedMarkerMissed' : 'onboarding.guided.settingsSaved')
+        : t('onboarding.guided.saved');
+      approve.remove();
+      onSaved?.(reply);
+      return;
+    }
+    approve.disabled = false;
+    status.textContent = typeof reply?.error?.message === 'string' ? reply.error.message : t(errorKey(reply?.error?.code));
+  });
+
+  const title = section
+    ? t('onboarding.guided.preview.settingsTitle', { section: t(`onboarding.guided.section.${section}`) })
+    : String(preview.label ?? t('onboarding.guided.preview.title'));
+  const card = el('div', { className: 'card guided-preview', 'data-testid': 'guided-preview', dataset: { state: 'open', ...(section ? { section } : {}) } }, [
+    el('div', { className: 'guided-preview-title', style: { fontWeight: '600' } }, [title]),
+    preview.source_document ? el('div', { className: 'form-hint' }, [t('onboarding.guided.preview.source', { source: String(preview.source_document) })]) : null,
+    body,
+    el('div', { className: 'btn-row' }, [approve]),
+    status,
+  ]);
+  renderRows(preview.rows, preview.errors);
+  return card;
+}

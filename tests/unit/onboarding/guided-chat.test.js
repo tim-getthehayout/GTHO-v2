@@ -1,0 +1,356 @@
+/**
+ * @file #437 PR D D1b-2 slice 4 — the guided chat in the browser: the turn stream client, the
+ * full-screen chat with "Leave for now", Approve cards, Keep current / Skip, the checklist, plain
+ * words for every code, and Settings → Guided setup (brief §3.1, §3.3, §3.4, §15 rulings 3, 5, 7,
+ * §16 ruling 5). Synthetic ids only.
+ */
+import { describe, it, expect, vi, beforeAll } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import en from '../../../src/i18n/locales/en.json';
+import { setLocale, t } from '../../../src/i18n/i18n.js';
+import { createFrameReader, parseFrame, TURN_EVENTS } from '../../../src/features/onboarding/client/sse.js';
+import { createOnboardingApi, OnboardingApiError, readSessionTurns } from '../../../src/features/onboarding/client/api.js';
+import { PAUSED_KEYS, ERROR_KEYS, GENERIC_ERROR_KEY, pausedKey, errorKey } from '../../../src/features/onboarding/client/messages.js';
+import { openGuidedChat, MAX_MESSAGE_CHARS } from '../../../src/features/onboarding/client/chat.js';
+import { renderPreviewCard, columnLabel } from '../../../src/features/onboarding/client/preview-card.js';
+import { renderGuidedSetupSection } from '../../../src/features/onboarding/client/guided-settings.js';
+import { bootstrapAcked } from '../../../src/features/onboarding/client/handoff-ready.js';
+
+beforeAll(() => setLocale('en', en));
+
+const OP = '00000000-0000-4000-8000-00000000a001';
+const SESSION = { id: '00000000-0000-4000-8000-00000000d001', status: 'active', started_at: '2026-12-07T07:00:00Z', expires_at: '2026-12-14T07:00:00Z', ended_at: null, max_expires_at: '2027-01-06T07:00:00Z' };
+const PREVIEW_ID = 'gtp_SettingsPreview0123';
+const q = (root, id) => root.querySelector(`[data-testid="${id}"]`);
+const qa = (root, id) => [...root.querySelectorAll(`[data-testid="${id}"]`)];
+const flush = async () => { for (let i = 0; i < 10; i += 1) await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); };
+const SECTIONS = [
+  { section: 'grazing', state: 'untouched', columns: [] },
+  { section: 'season', state: 'skipped', columns: [] },
+  { section: 'feeding', state: 'answered', columns: [] },
+];
+const SETTINGS_PREVIEW = {
+  tool: 'set_farm_settings', preview_id: PREVIEW_ID, label: 'farm_settings:grazing', table: 'farm_settings', source_document: 'settings walkthrough',
+  row_count: 1, counts: null, page: 1, total_pages: 1, rows: [], errors: [], warnings: [],
+  settings: { section: 'grazing', unit_system: 'imperial', columns: [
+    { column: 'default_au_weight_kg', unit: 'lbs', before: 1001, after: 1100, changed: true },
+    { column: 'recovery_required', unit: null, before: true, after: true, changed: false },
+  ] },
+};
+
+function fakeApi(over = {}) {
+  const calls = [];
+  const api = {
+    calls,
+    sessions: vi.fn(async () => ({ sessions: [SESSION], enabled: true, assistant_ready: true, can_start: false })),
+    history: vi.fn(async () => []),
+    start: vi.fn(async () => ({ session: SESSION })),
+    extend: vi.fn(async () => ({ session: SESSION })),
+    end: vi.fn(async () => ({ ended: true })),
+    previewPage: vi.fn(async () => ({ page: 2, rows: [] })),
+    approve: vi.fn(async () => ({ result: { status: 'committed', table: 'farm_settings', label: 'farm_settings:grazing' }, settings_section: { section: 'grazing', state: 'answered', saved: true }, settings_sections: [{ ...SECTIONS[0], state: 'answered' }] })),
+    settingsSection: vi.fn(async (_op, section, state) => ({ section, state, settings_sections: SECTIONS.map((s) => (s.section === section ? { ...s, state } : s)) })),
+    turn: vi.fn(async (_op, _text, onEvent) => {
+      onEvent({ event: 'sections', data: { sections: SECTIONS } });
+      onEvent({ event: 'delta', data: { text: 'Here is your ' } });
+      onEvent({ event: 'tool', data: { name: 'set_farm_settings', status: 'running' } });
+      onEvent({ event: 'delta', data: { text: 'grazing card.' } });
+      onEvent({ event: 'preview', data: SETTINGS_PREVIEW });
+      onEvent({ event: 'done', data: { turn_index: 3, paused: 'tool_rounds_exhausted' } });
+    }),
+    ...over,
+  };
+  return api;
+}
+
+describe('the turn stream (§15 ruling 3)', () => {
+  it('parses frames split across chunks; drops unknown events and bad JSON', () => {
+    const r = createFrameReader();
+    expect(r.push('event: delta\ndata: {"text":"He')).toEqual([]);
+    expect(r.push('llo"}\n\nevent: secret\ndata: {"token":"x"}\n\nevent: done\ndata: nope\n\n')).toEqual([{ event: 'delta', data: { text: 'Hello' } }]);
+    expect(r.push('event: done\r\ndata: {"turn_index":1,"paused":null}')).toEqual([]);
+    expect(r.end()).toEqual([{ event: 'done', data: { turn_index: 1, paused: null } }]);
+    expect(TURN_EVENTS).toEqual(['delta', 'tool', 'preview', 'done', 'error', 'sections']);
+    expect(parseFrame('data: {}')).toBeNull();
+  });
+
+  it('api.turn posts only the farmer text with the owner\'s own bearer and streams events in order', async () => {
+    const body = 'event: delta\ndata: {"text":"Hi"}\n\nevent: done\ndata: {"turn_index":1,"paused":null}\n\n';
+    const fetch = vi.fn(async () => new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }));
+    const api = createOnboardingApi({ supabaseUrl: 'https://x.test/', anonKey: 'anon', getAccessToken: async () => 'owner-jwt', fetch });
+    const events = [];
+    await api.turn(OP, 'We run 40 cows', (e) => events.push(e));
+    expect(events.map((e) => e.event)).toEqual(['delta', 'done']);
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe('https://x.test/functions/v1/gtho-onboarding');
+    expect(JSON.parse(init.body)).toEqual({ action: 'turn', operation_id: OP, text: 'We run 40 cows' });
+    expect(init.headers.authorization).toBe('Bearer owner-jwt');
+  });
+
+  it('a refusal before the stream throws its code (429, 503, 409)', async () => {
+    for (const [status, code] of [[429, 'onboarding-limit-rate'], [503, 'guided-setup-monthly-stop'], [409, 'turn-in-progress']]) {
+      const fetch = async () => new Response(JSON.stringify({ error: code }), { status, headers: { 'content-type': 'application/json' } });
+      const api = createOnboardingApi({ supabaseUrl: 'https://x.test', anonKey: 'anon', getAccessToken: async () => 'owner-jwt', fetch });
+      await expect(api.turn(OP, 'x', () => {})).rejects.toMatchObject({ status, code });
+    }
+    expect(new OnboardingApiError(429, 'x')).toBeInstanceOf(Error);
+  });
+
+  it('approve, settings_section and the session actions post exactly their fields', async () => {
+    const fetch = vi.fn(async () => new Response('{}', { status: 200 }));
+    const api = createOnboardingApi({ supabaseUrl: 'https://x.test', anonKey: 'anon', getAccessToken: async () => 'owner-jwt', fetch });
+    await api.approve(OP, PREVIEW_ID, 'key-0001-abcdef');
+    await api.settingsSection(OP, 'season', 'skipped');
+    await api.start(OP); await api.extend(OP); await api.end(OP); await api.sessions(OP);
+    expect(fetch.mock.calls.map(([, init]) => JSON.parse(init.body))).toEqual([
+      { action: 'approve', operation_id: OP, preview_id: PREVIEW_ID, idempotency_key: 'key-0001-abcdef' },
+      { action: 'settings_section', operation_id: OP, section: 'season', state: 'skipped' },
+      { action: 'start', operation_id: OP }, { action: 'extend', operation_id: OP }, { action: 'end', operation_id: OP }, { action: 'sessions', operation_id: OP },
+    ]);
+  });
+
+  it('the transcript read-back shows only farmer and assistant turns, oldest first, as the owner', async () => {
+    const seen = [];
+    const chain = (rows) => {
+      const c = { select: () => c, eq: (k, v) => { seen.push([k, v]); return c; }, in: (k, v) => { seen.push([k, v]); return c; }, order: () => c, limit: async () => ({ data: rows, error: null }) };
+      return c;
+    };
+    const client = { from: (table) => (table === 'assistant_conversations' ? chain([{ id: 'conv-1' }]) : chain([{ turn_index: 2, speaker: 'assistant', text: 'B' }, { turn_index: 1, speaker: 'user', text: 'A' }])) };
+    expect(await readSessionTurns(client, OP, SESSION.id)).toEqual([{ speaker: 'user', text: 'A' }, { speaker: 'assistant', text: 'B' }]);
+    expect(seen).toContainEqual(['session_id', SESSION.id]);
+    expect(seen).toContainEqual(['speaker', ['user', 'assistant']]);
+  });
+});
+
+describe('plain words (§15 ruling 7, §16 ruling 5)', () => {
+  it('every paused reason and refusal code maps to an English line with no code, "AI", "model" or "token"', () => {
+    expect(Object.keys(PAUSED_KEYS)).toEqual(['tool_rounds_exhausted', 'output_budget_exhausted', 'context_budget_exhausted']);
+    for (const key of [...Object.values(PAUSED_KEYS), ...Object.values(ERROR_KEYS), GENERIC_ERROR_KEY, pausedKey('other')]) {
+      const text = t(key);
+      expect(text, key).not.toBe(key);
+      expect(text).not.toMatch(/_|\bAI\b|model|token/i);
+    }
+    expect(t(errorKey('onboarding-limit-rate'))).toBe('Setup has hit its limit for now. Try again in a few minutes.');
+    expect(t(errorKey('onboarding-limit-session'))).toBe('This setup session has used its allowance. Ask GTHO support to extend it.');
+    expect(t(errorKey('guided-setup-monthly-stop'))).toBe('Guided setup is paused for now; you can still set up the farm yourself.');
+    expect(t(errorKey('anything-else'))).toBe(t(GENERIC_ERROR_KEY));
+    expect(t('onboarding.guided.offline')).toBe('Connect to the internet to start your guided setup.');
+  });
+
+  it('no onboarding.guided English text says AI, model or token', () => {
+    const walk = (o) => Object.values(o).flatMap((v) => (typeof v === 'string' ? [v] : walk(v)));
+    for (const text of walk(en.onboarding.guided)) expect(text).not.toMatch(/\bAI\b|\bmodel\b|token/i);
+  });
+
+  it('the client files build the DOM with el() only, never innerHTML', () => {
+    for (const f of readdirSync('src/features/onboarding/client')) {
+      const code = readFileSync(`src/features/onboarding/client/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+      expect(code, f).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML/);
+    }
+  });
+});
+
+describe('the full-screen chat (§15 ruling 7)', () => {
+  it('hand-off offline shows the offline message in place of the chat, then opens Start on its own once acked', async () => {
+    let online = false;
+    const timers = [];
+    const api = fakeApi({ sessions: vi.fn(async () => ({ sessions: [], enabled: true, assistant_ready: true, can_start: true })) });
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => online, isReady: () => online, setTimer: (fn) => { timers.push(fn); return timers.length; }, clearTimer: () => {} });
+    expect(q(root, 'guided-chat')).not.toBeNull();
+    expect(q(root, 'guided-offline').textContent).toBe('Connect to the internet to start your guided setup.');
+    expect(api.sessions).not.toHaveBeenCalled();
+    online = true;
+    timers[0]();
+    await flush();
+    expect(q(root, 'guided-offline')).toBeNull();
+    expect(q(root, 'guided-start')).not.toBeNull();
+    q(root, 'guided-start').click();
+    await flush();
+    expect(api.start).toHaveBeenCalledWith(OP);
+    expect(q(root, 'guided-input').getAttribute('maxlength')).toBe(String(MAX_MESSAGE_CHARS));
+  });
+
+  it('a turn streams text, shows the settings card with before/after, the checklist and the paused line', async () => {
+    const api = fakeApi({ history: vi.fn(async () => [{ speaker: 'user', text: 'hi' }, { speaker: 'assistant', text: 'hello' }]) });
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    expect(api.history).toHaveBeenCalledWith(OP, SESSION.id);
+    expect(qa(root, 'guided-bubble-assistant').map((b) => b.textContent)).toEqual(['hello']);
+    q(root, 'guided-input').value = 'Set the grazing defaults';
+    q(root, 'guided-send').click();
+    await flush();
+    expect(api.turn.mock.calls[0].slice(0, 2)).toEqual([OP, 'Set the grazing defaults']);
+    expect(qa(root, 'guided-bubble-assistant').map((b) => b.textContent)).toEqual(['hello', 'Here is your grazing card.']);
+    const card = q(root, 'guided-preview');
+    expect(card.dataset.section).toBe('grazing');
+    const cols = qa(card, 'guided-preview-column');
+    expect(cols[0].dataset.changed).toBe('true');
+    expect(q(cols[0], 'guided-preview-before').textContent).toBe('1001 lbs');
+    expect(q(cols[0], 'guided-preview-after').textContent).toBe('1100 lbs');
+    expect(q(cols[1], 'guided-preview-after').textContent).toBe('Yes');
+    expect(card.textContent).not.toContain(PREVIEW_ID);
+    expect(qa(root, 'guided-section').map((r) => [r.dataset.section, r.dataset.state])).toEqual([['grazing', 'untouched'], ['season', 'skipped'], ['feeding', 'answered']]);
+    expect(qa(root, 'guided-note').map((n) => n.textContent)).toContain('I paused here; tell me to carry on.');
+    expect(root.textContent).not.toMatch(/tool_rounds_exhausted|set_farm_settings/);
+  });
+
+  it('Approve posts the preview id with one key per card; the checklist follows the reply', async () => {
+    const api = fakeApi();
+    const keys = [];
+    const card = renderPreviewCard(SETTINGS_PREVIEW, { operationId: OP, api, newKey: () => { keys.push(`key-${keys.length}-abcdef`); return keys.at(-1); }, onSaved: (r) => keys.push(r.settings_sections.length) });
+    q(card, 'guided-approve').click();
+    await flush();
+    expect(api.approve).toHaveBeenCalledWith(OP, PREVIEW_ID, 'key-0-abcdef');
+    expect(q(card, 'guided-preview-status').textContent).toBe('Your settings were saved.');
+    expect(q(card, 'guided-approve')).toBeNull();
+    expect(keys).toEqual(['key-0-abcdef', 1]);
+  });
+
+  it('Design slice 3 answer 5: saved:false still reads as saved; a failed Approve can be retried with the same key', async () => {
+    const api = fakeApi({ approve: vi.fn().mockRejectedValueOnce(Object.assign(new Error('x'), { status: 502, code: 'hosted-login-failed' }))
+      .mockResolvedValueOnce({ result: { status: 'committed' }, settings_section: { section: 'grazing', state: 'answered', saved: false } }) });
+    const card = renderPreviewCard(SETTINGS_PREVIEW, { operationId: OP, api, newKey: () => 'key-same-abcdef' });
+    q(card, 'guided-approve').click();
+    await flush();
+    expect(q(card, 'guided-preview-status').textContent).toBe(t('onboarding.guided.error.generic'));
+    q(card, 'guided-approve').click();
+    await flush();
+    expect(api.approve.mock.calls.map((c) => c[2])).toEqual(['key-same-abcdef', 'key-same-abcdef']);
+    expect(q(card, 'guided-preview-status').textContent).toMatch(/^Your settings were saved\./);
+  });
+
+  it('a bulk preview shows counts, rows, errors and pages through preview_page', async () => {
+    const api = fakeApi({ previewPage: vi.fn(async () => ({ page: 2, rows: [{ row: 26, after: { name: 'Paddock 26' } }] })) });
+    const card = renderPreviewCard({ tool: 'bulk_insert', preview_id: 'gtp_LivePreviewId0123456789abcdef', label: 'Add 60 locations', counts: { rows: 60, duplicates: 2 }, page: 1, total_pages: 3, rows: [{ row: 1, after: { name: 'Paddock 1', area_hectares: 4 } }], errors: [{ row: 7, message: 'name is required' }] }, { operationId: OP, api, newKey: () => 'k-abcdefgh' });
+    expect(card.textContent).toContain('Add 60 locations');
+    expect(q(card, 'guided-preview-counts').textContent).toBe('60 rows · 2 duplicates');
+    expect(q(card, 'guided-preview-errors').textContent).toContain('Row 7: name is required');
+    q(card, 'guided-preview-next').click();
+    await flush();
+    expect(api.previewPage).toHaveBeenCalledWith(OP, 'gtp_LivePreviewId0123456789abcdef', 2);
+    expect(q(card, 'guided-preview-rows').textContent).toContain('Paddock 26');
+  });
+
+  it('Keep current and Skip are the farmer\'s own buttons on the checklist (settings_section)', async () => {
+    const api = fakeApi();
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    q(root, 'guided-input').value = 'go';
+    q(root, 'guided-send').click();
+    await flush();
+    const grazing = qa(root, 'guided-section').find((r) => r.dataset.section === 'grazing');
+    q(grazing, 'guided-skip').click();
+    await flush();
+    expect(api.settingsSection).toHaveBeenCalledWith(OP, 'grazing', 'skipped');
+    const season = qa(root, 'guided-section').find((r) => r.dataset.section === 'season');
+    expect(q(season, 'guided-skip')).toBeNull();
+    q(season, 'guided-keep-current').click();
+    await flush();
+    expect(api.settingsSection).toHaveBeenLastCalledWith(OP, 'season', 'answered');
+    const feeding = qa(root, 'guided-section').find((r) => r.dataset.section === 'feeding');
+    expect(q(feeding, 'guided-keep-current')).toBeNull();
+  });
+
+  it('refusals and stream errors show plain words; a broken stream re-reads the transcript', async () => {
+    const api = fakeApi({
+      turn: vi.fn()
+        .mockRejectedValueOnce(Object.assign(new Error('x'), { status: 429, code: 'onboarding-limit-session' }))
+        .mockImplementationOnce(async (_o, _t, onEvent) => onEvent({ event: 'error', data: { code: 'turn-timeout' } })),
+      history: vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([{ speaker: 'user', text: 'second' }]),
+    });
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    q(root, 'guided-input').value = 'first';
+    q(root, 'guided-send').click();
+    await flush();
+    expect(root.textContent).toContain('This setup session has used its allowance. Ask GTHO support to extend it.');
+    q(root, 'guided-input').value = 'second';
+    q(root, 'guided-send').click();
+    await flush();
+    expect(api.history).toHaveBeenCalledTimes(2);
+    expect(qa(root, 'guided-bubble-user').map((b) => b.textContent)).toEqual(['second']);
+    expect(root.textContent).not.toMatch(/turn-timeout|onboarding-limit/);
+  });
+
+  it('"Leave for now" closes the chat and calls onLeave (the dashboard)', async () => {
+    const onLeave = vi.fn();
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api: fakeApi(), onLeave, root, isOnline: () => true });
+    await flush();
+    expect(q(root, 'guided-leave').textContent).toBe('Leave for now');
+    q(root, 'guided-leave').click();
+    expect(onLeave).toHaveBeenCalledTimes(1);
+    expect(q(root, 'guided-chat')).toBeNull();
+  });
+
+  it('labels settings columns in plain words', () => {
+    expect(columnLabel('default_au_weight_kg')).toBe(t('settings.auWeight'));
+    expect(columnLabel('return_to_cycle_days_sheep')).toBe('Sheep: Return-to-cycle days');
+  });
+});
+
+describe('the hand-off waits for the operation and owner membership acks (T3)', () => {
+  const operations = [{ id: OP }];
+  const members = [{ id: 'm1', operationId: OP, userId: 'u1', role: 'owner' }];
+  it('ready only when both rows are acked', () => {
+    expect(bootstrapAcked({ userId: 'u1', operations, members, unacked: [] })).toEqual({ ready: true, operationId: OP });
+    expect(bootstrapAcked({ userId: 'u1', operations, members, unacked: [{ table: 'operation_members', id: 'm1' }] }).ready).toBe(false);
+    expect(bootstrapAcked({ userId: 'u1', operations, members, unacked: [{ table: 'operations', id: OP }] }).ready).toBe(false);
+    expect(bootstrapAcked({ userId: 'u2', operations, members, unacked: [] }).ready).toBe(false);
+  });
+});
+
+describe('Settings → Guided setup (§3.3, §15 ruling 7, T33)', () => {
+  it('renders nothing and asks nothing until schema 65 is released', () => {
+    const api = fakeApi();
+    expect(renderGuidedSetupSection(OP, async () => 'owner', { api, released: 64 })).toBeNull();
+    expect(renderGuidedSetupSection(OP, async () => 'owner', { api })).toBeNull();
+    expect(api.sessions).not.toHaveBeenCalled();
+  });
+
+  it('offline: the offline message in place of Start', async () => {
+    const api = fakeApi();
+    const card = renderGuidedSetupSection(OP, async () => 'owner', { api, released: 65, isOnline: () => false });
+    await flush();
+    expect(q(card, 'guided-settings-offline').textContent).toBe('Connect to the internet to start your guided setup.');
+    expect(q(card, 'guided-settings-start')).toBeNull();
+  });
+
+  it('owner: Start when allowed; Open, Extend and End (confirmed) on an active session', async () => {
+    const opened = [];
+    const startApi = fakeApi({ sessions: vi.fn(async () => ({ sessions: [], can_start: true })) });
+    const startCard = renderGuidedSetupSection(OP, async () => 'owner', { api: startApi, released: 65, isOnline: () => true, openChat: (o) => opened.push(o) });
+    await flush();
+    q(startCard, 'guided-settings-start').click();
+    await flush();
+    expect(startApi.start).toHaveBeenCalledWith(OP);
+    expect(opened).toHaveLength(1);
+
+    const api = fakeApi();
+    const confirmFn = vi.fn(() => true);
+    const card = renderGuidedSetupSection(OP, async () => 'owner', { api, released: 65, isOnline: () => true, confirmFn, openChat: (o) => opened.push(o) });
+    await flush();
+    expect(qa(card, 'guided-session').map((s) => s.dataset.status)).toEqual(['active']);
+    q(card, 'guided-extend').click();
+    await flush();
+    expect(api.extend).toHaveBeenCalledWith(OP);
+    q(card, 'guided-end').click();
+    await flush();
+    expect(confirmFn).toHaveBeenCalled();
+    expect(api.end).toHaveBeenCalledWith(OP);
+    q(card, 'guided-open').click();
+    await flush();
+    expect(opened).toHaveLength(2);
+  });
+
+  it('members see the session list only', async () => {
+    const card = renderGuidedSetupSection(OP, async () => 'team_member', { api: fakeApi(), released: 65, isOnline: () => true });
+    await flush();
+    expect(qa(card, 'guided-session')).toHaveLength(1);
+    for (const id of ['guided-open', 'guided-extend', 'guided-end', 'guided-settings-start']) expect(q(card, id)).toBeNull();
+  });
+});

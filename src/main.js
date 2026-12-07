@@ -7,7 +7,7 @@ import { pullAllRemote, pullEntitiesStrict } from './data/pull-remote.js';
 import { flushLoggerBuffer } from './data/log-flush.js';
 import { enforceCacheScope, noteHydratedOperation } from './data/cache-scope.js';
 import { loadLocale } from './i18n/i18n.js';
-import { route, initRouter, requireDev } from './ui/router.js';
+import { route, initRouter, requireDev, navigate } from './ui/router.js';
 import { renderHeader, refreshSyncIndicator } from './ui/header.js';
 import { el, clear } from './ui/dom.js';
 import { showExportToast } from './ui/toast.js';
@@ -28,6 +28,8 @@ import { needsOnboarding, renderOnboarding } from './features/onboarding/index.j
 import { chooseSetupScreen, isGuidedSetupReleased } from './features/onboarding/guided-gate.js';
 import { renderGuidedBootstrap } from './features/onboarding/bootstrap.js';
 import { getOnboardingApi } from './features/onboarding/client/api.js';
+import { openGuidedChat } from './features/onboarding/client/chat.js';
+import { bootstrapAcked } from './features/onboarding/client/handoff-ready.js';
 
 /** #437 PR D §3.1: how long a sign-up waits for the guided-setup eligibility answer before the wizard. */
 const GUIDED_ELIGIBILITY_TIMEOUT_MS = 5000;
@@ -378,7 +380,16 @@ async function resolveEmptyStore(app, syncAdapter, gen) {
       clear(app);
       showApp(app);
     };
-    if (screen === 'guided') renderGuidedBootstrap(onboardingContainer, { onComplete: finish });
+    // §15 ruling 7: after the bootstrap the app paints and the guided chat opens full screen over it
+    // ("Leave for now" goes to the dashboard). Reached only when screen is 'guided' (schema 65).
+    const handOff = async () => {
+      finish();
+      const api = await getOnboardingApi().catch(() => null);
+      const { operationId } = bootstrapAcked({ userId: user.id });
+      if (!api || !operationId) return;
+      openGuidedChat({ operationId, api, onLeave: () => navigate('#/'), isReady: () => bootstrapAcked({ userId: user.id }).ready });
+    };
+    if (screen === 'guided') renderGuidedBootstrap(onboardingContainer, { onComplete: handOff });
     else renderOnboarding(onboardingContainer, finish);
     return;
   }

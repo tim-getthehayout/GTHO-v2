@@ -1,20 +1,28 @@
 /** @file #437 PR D D1b-2 — browser client for `gtho-onboarding`. Sends the caller's own Supabase
- * session JWT; never a bot token. No token, link or id from the server is kept here. */
+ * session JWT; never a bot token. No token, link or id from the server is kept here.
+ * Slice 4 adds the session actions, the streamed `turn` (§15 ruling 3), Approve by preview id,
+ * the settings_section action and the transcript read-back (§15 ruling 3: the client recovers by
+ * re-reading the transcript, as the owner, under 065's owner-only policies; never into the store). */
+import { readTurnStream } from './sse.js';
+
 export class OnboardingApiError extends Error {
   constructor(status, code) { super(code); this.status = status; this.code = code; }
 }
 
-export function createOnboardingApi({ supabaseUrl, anonKey, getAccessToken, fetch = (...args) => globalThis.fetch(...args) }) {
+export function createOnboardingApi({ supabaseUrl, anonKey, getAccessToken, fetch = (...args) => globalThis.fetch(...args), readTurns = null }) {
   if (!supabaseUrl || !anonKey || typeof getAccessToken !== 'function') throw new Error('onboarding-api-config-required');
   const url = `${supabaseUrl.replace(/\/$/, '')}/functions/v1/gtho-onboarding`;
-  async function post(body, { signal } = {}) {
+  async function send(body, signal) {
     const token = await getAccessToken();
     if (!token) throw new OnboardingApiError(401, 'unauthenticated');
-    const response = await fetch(url, {
+    return fetch(url, {
       method: 'POST', signal,
       headers: { authorization: `Bearer ${token}`, apikey: anonKey, 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
+  }
+  async function post(body, { signal } = {}) {
+    const response = await send(body, signal);
     let json = null;
     try { json = await response.json(); } catch { /* empty body */ }
     if (!response.ok) throw new OnboardingApiError(response.status, json?.error ?? 'request-failed');
@@ -23,6 +31,35 @@ export function createOnboardingApi({ supabaseUrl, anonKey, getAccessToken, fetc
   return {
     /** §3.1: verified JWT only; no farm yet, no model call, no billing. */
     eligibility({ signal } = {}) { return post({ action: 'eligibility' }, { signal }); },
+    /** Every accepted person of the farm: {sessions, enabled, assistant_ready, can_start}. */
+    sessions(operationId) { return post({ action: 'sessions', operation_id: operationId }); },
+    start(operationId) { return post({ action: 'start', operation_id: operationId }); },
+    extend(operationId) { return post({ action: 'extend', operation_id: operationId }); },
+    end(operationId) { return post({ action: 'end', operation_id: operationId }); },
+    previewPage(operationId, previewId, page) { return post({ action: 'preview_page', operation_id: operationId, preview_id: previewId, page }); },
+    approve(operationId, previewId, idempotencyKey) {
+      return post({ action: 'approve', operation_id: operationId, preview_id: previewId, idempotency_key: idempotencyKey });
+    },
+    settingsSection(operationId, section, state) { return post({ action: 'settings_section', operation_id: operationId, section, state }); },
+    /**
+     * One farmer turn. A refusal before the stream (409, 413, 429, 503 …) throws OnboardingApiError;
+     * otherwise each event goes to onEvent({event, data}) in order.
+     */
+    async turn(operationId, text, onEvent, { signal } = {}) {
+      const response = await send({ action: 'turn', operation_id: operationId, text }, signal);
+      const type = response.headers?.get?.('content-type') ?? '';
+      if (!response.ok || !type.startsWith('text/event-stream')) {
+        let json = null;
+        try { json = await response.json(); } catch { /* empty body */ }
+        throw new OnboardingApiError(response.ok ? 502 : response.status, json?.error ?? 'request-failed');
+      }
+      await readTurnStream(response, onEvent);
+    },
+    /** The session's earlier farmer and assistant turns, oldest first (owner-only RLS). */
+    async history(operationId, sessionId) {
+      if (!readTurns) return [];
+      return readTurns(operationId, sessionId);
+    },
   };
 }
 
@@ -36,7 +73,26 @@ export async function getOnboardingApi() {
     supabaseUrl: import.meta.env.VITE_SUPABASE_URL,
     anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY,
     getAccessToken: async () => (await supabase.auth.getSession()).data.session?.access_token,
+    readTurns: (operationId, sessionId) => readSessionTurns(supabase, operationId, sessionId),
   });
   return defaultApi;
 }
 export function _setOnboardingApi(api) { defaultApi = api; }
+
+/** Number of earlier turns the chat shows after a reload. */
+export const HISTORY_TURNS = 200;
+
+/**
+ * Reads a session's user and assistant turns with the signed-in owner's own client. Tool turns
+ * (summaries and section states) are not shown in the chat. Nothing is written to the store.
+ */
+export async function readSessionTurns(client, operationId, sessionId) {
+  const conv = await client.from('assistant_conversations').select('id').eq('operation_id', operationId).eq('session_id', sessionId).limit(1);
+  const id = conv.data?.[0]?.id;
+  if (conv.error || !id) return [];
+  const turns = await client.from('assistant_transcript_turns').select('turn_index,speaker,text')
+    .eq('operation_id', operationId).eq('conversation_id', id).in('speaker', ['user', 'assistant'])
+    .order('turn_index', { ascending: false }).limit(HISTORY_TURNS);
+  if (turns.error) return [];
+  return [...(turns.data ?? [])].reverse().map((r) => ({ speaker: r.speaker, text: String(r.text ?? '') }));
+}

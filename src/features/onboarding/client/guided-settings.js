@@ -1,0 +1,102 @@
+/**
+ * @file #437 PR D D1b-2 slice 4 — Settings → Guided setup (brief §3.1 "Start again later", §3.3,
+ * §15 ruling 7). Every person of the farm sees the session list; only the owner gets Start, Extend,
+ * End and the way back into the chat. While offline the card shows "Connect to the internet to
+ * start your guided setup." in place of Start. Unreachable until the client releases schema 65:
+ * at 64 it renders nothing and makes no request (T33).
+ */
+import { el, clear } from '../../../ui/dom.js';
+import { t } from '../../../i18n/i18n.js';
+import { isGuidedSetupReleased } from '../guided-gate.js';
+import { getOnboardingApi } from './api.js';
+import { errorKey } from './messages.js';
+import { openGuidedChat } from './chat.js';
+
+const fmt = (iso) => (iso ? new Date(iso).toLocaleString() : '—');
+
+/**
+ * @param {string} operationId
+ * @param {() => Promise<string|null>} getRole
+ * @param {{api?: object, released?: number, confirmFn?: Function, isOnline?: () => boolean, openChat?: Function}} [deps]
+ * @returns {HTMLElement|null}
+ */
+export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
+  if (!isGuidedSetupReleased(deps.released)) return null;
+  const confirmFn = deps.confirmFn ?? ((msg) => confirm(msg));
+  const isOnline = deps.isOnline ?? (() => globalThis.navigator?.onLine !== false);
+  const openChat = deps.openChat ?? openGuidedChat;
+  const section = el('div', { className: 'card settings-card', 'data-testid': 'settings-guided-setup' });
+  const body = el('div', {});
+  const status = el('div', { className: 'auth-error', 'data-testid': 'guided-settings-error' });
+
+  async function act(action, confirmKey) {
+    if (confirmKey && !confirmFn(t(confirmKey))) return;
+    status.textContent = '';
+    try {
+      const api = deps.api ?? await getOnboardingApi();
+      await api[action](operationId);
+    } catch (err) {
+      status.textContent = t(errorKey(err?.code));
+      return;
+    }
+    if (action === 'start') { await chat(); return; }
+    await load();
+  }
+
+  async function chat() {
+    const api = deps.api ?? await getOnboardingApi();
+    openChat({ operationId, api, onLeave: () => load() });
+  }
+
+  async function load() {
+    clear(section);
+    section.appendChild(el('h3', { className: 'settings-section-title' }, [t('onboarding.guided.settingsTitle')]));
+    section.appendChild(el('div', { className: 'form-hint' }, [t('onboarding.guided.settingsIntro')]));
+    section.appendChild(body);
+    section.appendChild(status);
+    clear(body);
+    if (!isOnline()) { body.appendChild(el('div', { className: 'form-hint', 'data-testid': 'guided-settings-offline' }, [t('onboarding.guided.offline')])); return; }
+    body.appendChild(el('div', { className: 'form-hint' }, [t('members.loading')]));
+    let reply;
+    let role;
+    try {
+      role = await getRole();
+      const api = deps.api ?? await getOnboardingApi();
+      if (!api) throw new Error('unavailable');
+      reply = await api.sessions(operationId);
+    } catch (err) {
+      clear(body);
+      body.appendChild(el('div', { className: 'form-hint', 'data-testid': 'guided-settings-unavailable' }, [t(errorKey(err?.code))]));
+      return;
+    }
+    clear(body);
+    const owner = role === 'owner';
+    const sessions = reply.sessions ?? [];
+    const active = sessions.find((s) => s.status === 'active');
+    const list = el('div', { 'data-testid': 'guided-sessions' }, sessions.length
+      ? sessions.map((s) => el('div', { className: 'form-hint', 'data-testid': 'guided-session', dataset: { status: String(s.status) } }, [
+        t(`onboarding.guided.sessionStatus.${['active', 'ended', 'expired'].includes(s.status) ? s.status : 'other'}`), ' · ',
+        t('onboarding.guided.sessionStarted', { when: fmt(s.started_at) }), ' · ',
+        s.status === 'active' ? t('onboarding.guided.sessionEnds', { when: fmt(s.expires_at) }) : t('onboarding.guided.sessionEnded', { when: fmt(s.ended_at ?? s.expires_at) }),
+      ]))
+      : [el('div', { className: 'form-hint', 'data-testid': 'guided-sessions-empty' }, [t('onboarding.guided.noSessions')])]);
+    body.appendChild(list);
+    if (!owner) return;
+    const buttons = el('div', { className: 'btn-row' });
+    if (active) {
+      buttons.appendChild(el('button', { type: 'button', className: 'btn btn-green btn-sm', 'data-testid': 'guided-open', onClick: () => chat() }, [t('onboarding.guided.open')]));
+      const atMax = active.max_expires_at && Date.parse(active.expires_at) >= Date.parse(active.max_expires_at);
+      if (!atMax) buttons.appendChild(el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'guided-extend', onClick: () => act('extend') }, [t('onboarding.guided.extend')]));
+      buttons.appendChild(el('button', { type: 'button', className: 'btn btn-red btn-sm', 'data-testid': 'guided-end', onClick: () => act('end', 'onboarding.guided.endConfirm') }, [t('onboarding.guided.end')]));
+    } else if (reply.can_start) {
+      buttons.appendChild(el('button', { type: 'button', className: 'btn btn-green btn-sm', 'data-testid': 'guided-settings-start', onClick: () => act('start') }, [t('onboarding.guided.start')]));
+    } else if (reply.enabled === false || reply.assistant_ready === false) {
+      body.appendChild(el('div', { className: 'form-hint', 'data-testid': 'guided-settings-paused' }, [t('onboarding.guided.error.assistantPaused')]));
+    }
+    body.appendChild(buttons);
+  }
+
+  section.reload = load;
+  load();
+  return section;
+}

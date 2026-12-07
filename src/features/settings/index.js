@@ -52,6 +52,7 @@ import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { renderToolsSection } from './tools-section.js';
 import { openMemberManagementSheet, getCurrentUserRole, getMemberCount, renderMemberSheetMarkup } from './member-management.js';
 import { renderConnectedAssistantsSection } from '../connector/connected-assistants.js';
+import { renderGuidedSetupSection } from '../onboarding/client/guided-settings.js';
 import { renderAssistantActivitySection } from '../connector/activity-list.js';
 import { renderShareMemberNamesToggle } from '../connector/share-toggle.js';
 import { renderCaptureOptInSwitch } from '../connector/optin-switch.js';
@@ -89,6 +90,8 @@ export function renderSettingsScreen(container) {
     renderForageTypesSection(operationId),
     renderFieldModulesCard(container),
     renderMembersSection(operationId),
+    // #437 PR D §3.3: Settings → Guided setup; null (no request) until schema 65 is released.
+    renderGuidedSetupSection(operationId, () => getCurrentUserRole(operationId)),
     // #437 PR B P2c: owner/admin only; removes itself for everyone else.
     renderConnectedAssistantsSection(operationId, () => getCurrentUserRole(operationId)),
     // #437 PR C3: read-only Assistant activity; every member sees it, owner/admin also see which assistant.

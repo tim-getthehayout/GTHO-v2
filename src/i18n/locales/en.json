@@ -799,7 +799,113 @@
       "farmNameRequired": "Enter a farm name",
       "timezoneRequired": "Enter a time zone",
       "unitRequired": "Choose a unit system",
-      "offline": "Connect to the internet to start your guided setup"
+      "offline": "Connect to the internet to start your guided setup.",
+      "chatTitle": "Guided setup",
+      "leave": "Leave for now",
+      "loading": "Loading your guided setup…",
+      "startIntro": "The guided setup walks you through your farm's settings and records, one step at a time. Nothing is saved until you press Approve.",
+      "start": "Start guided setup",
+      "cannotStart": "Guided setup can't be started for this farm right now. You can still set up the farm yourself in Settings.",
+      "chatIntro": "Say hello to begin. You can stop at any time and pick up again from Settings → Guided setup.",
+      "inputPlaceholder": "Type your answer",
+      "send": "Send",
+      "working": "Working on it…",
+      "checklistTitle": "Settings checklist",
+      "keepCurrent": "Keep current",
+      "skip": "Skip",
+      "approve": "Approve",
+      "saving": "Saving…",
+      "saved": "Saved.",
+      "settingsSaved": "Your settings were saved.",
+      "savedMarkerMissed": "Your settings were saved. Only the checklist mark for this section was not recorded; your saved values are in place.",
+      "blank": "(blank)",
+      "yes": "Yes",
+      "no": "No",
+      "settingsTitle": "Guided setup",
+      "settingsIntro": "Set up your farm with the guided setup. Only the farm owner can start, extend or end it.",
+      "noSessions": "No guided setup yet.",
+      "open": "Open guided setup",
+      "extend": "Extend 7 days",
+      "end": "End guided setup",
+      "endConfirm": "End the guided setup for this farm? Anything already saved stays saved.",
+      "sessionStarted": "started {when}",
+      "sessionEnds": "ends {when}",
+      "sessionEnded": "ended {when}",
+      "sessionStatus": {
+        "active": "Active",
+        "ended": "Ended",
+        "expired": "Expired",
+        "other": "Closed"
+      },
+      "state": {
+        "answered": "Done",
+        "skipped": "Skipped",
+        "untouched": "Not started"
+      },
+      "section": {
+        "grazing": "Grazing",
+        "feeding": "Feeding and forage",
+        "nutrient_prices": "Nutrient prices",
+        "season": "Grazing season",
+        "reporting": "Reports",
+        "breeding": "Breeding",
+        "dairy": "Dairy"
+      },
+      "species": {
+        "cattle": "Cattle",
+        "sheep": "Sheep",
+        "goat": "Goats"
+      },
+      "column": {
+        "seasonStartMonth": "Season start month",
+        "seasonStartDay": "Season start day",
+        "seasonEndMonth": "Season end month",
+        "seasonEndDay": "Season end day",
+        "includeArchived": "Include archived locations in reports",
+        "dairyMode": "Dairy mode",
+        "milkDensity": "Milk weight per volume",
+        "milkTotalsMode": "Milk totals"
+      },
+      "paused": {
+        "toolRounds": "I paused here; tell me to carry on.",
+        "output": "I paused here because that was a long answer; tell me to carry on.",
+        "context": "I paused here because this conversation is getting long; tell me to carry on.",
+        "generic": "I paused here; tell me to carry on."
+      },
+      "error": {
+        "limitRate": "Setup has hit its limit for now. Try again in a few minutes.",
+        "limitSession": "This setup session has used its allowance. Ask GTHO support to extend it.",
+        "monthlyStop": "Guided setup is paused for now; you can still set up the farm yourself.",
+        "assistantPaused": "Guided setup is paused for now; you can still set up the farm yourself.",
+        "turnInProgress": "Still working on your last message. Wait for it to finish, then send again.",
+        "textTooLong": "That message is too long. Send it in shorter parts.",
+        "textRequired": "Type a message first.",
+        "sessionEnded": "This guided setup has ended. You can start a new one from Settings → Guided setup.",
+        "sessionActive": "A guided setup session is already active for this farm.",
+        "extendLimit": "This guided setup can't be extended any further.",
+        "ownerOnly": "Only the farm owner can do that.",
+        "turnTimeout": "That took too long, so I stopped. Send your message again.",
+        "busy": "Things are busy right now. Try again in a minute.",
+        "sectionNotOffered": "That settings section isn't used on this farm.",
+        "farmSettingsUnavailable": "Your farm settings aren't ready yet. Try again in a moment, or change them on the Settings screen.",
+        "generic": "Something went wrong. Nothing was saved; try again."
+      },
+      "preview": {
+        "title": "Ready for your review",
+        "settingsTitle": "{section} settings: ready for your review",
+        "source": "From: {source}",
+        "row": "Row {row}:",
+        "page": "Page {page} of {total}",
+        "previous": "Previous",
+        "next": "Next",
+        "count": {
+          "rows": "{count} rows",
+          "duplicates": "{count} duplicates",
+          "skipped": "{count} skipped",
+          "warnings": "{count} warnings",
+          "errors": "{count} errors"
+        }
+      }
     }
   },
   "firstLoad": {

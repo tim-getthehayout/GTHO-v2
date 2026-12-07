@@ -15,7 +15,7 @@ vi.mock('../../../src/data/schema-release.js', async (orig) => {
 });
 
 import {
-  runToolCall, TOOL_DEFS, TOOL_NAMES, ONBOARDING_TOOL_DEFS, ONBOARDING_TOOL_NAMES, UnknownToolError,
+  runToolCall, runOnboardingApprove, TOOL_DEFS, TOOL_NAMES, ONBOARDING_TOOL_DEFS, ONBOARDING_TOOL_NAMES, UnknownToolError,
 } from '../../../src/features/connector/server/tools.js';
 import { createBotDb } from '../../../src/features/connector/server/rest.js';
 import {
@@ -35,6 +35,8 @@ const onboardingBegin = (overrides = {}) => writeBegin({
 const PREVIEW_ID_1 = 'gtp_preview-0001-AbCdEf';
 const dbFor = (fake) => createBotDb({ fetch: fake.fetch, supabaseUrl: SUPABASE_URL, anonKey: ANON, gateKey: GATE, token: botJwt() });
 const onb = (fake, name, args) => runToolCall({ name, args: { intent: 'import the herd', ...args }, db: dbFor(fake), now: () => 1_000, surface: 'onboarding' });
+/** The farmer's Approve (gtho-onboarding's owner-only action), the only save on an onboarding connection. */
+const approve = (fake, previewId, idempotencyKey) => runOnboardingApprove({ previewId, idempotencyKey, db: dbFor(fake), now: () => 1_000 });
 const rpcNames = (fake) => fake.requests.filter((r) => r.path.startsWith('/rest/v1/rpc/')).map((r) => r.path.split('/').pop());
 const rpcBody = (fake, name) => fake.requests.find((r) => r.path === `/rest/v1/rpc/${name}`)?.body;
 const errorOf = (out) => out.envelope.error;
@@ -187,7 +189,7 @@ describe('T55: a 400-row dairy preview and commit', () => {
     expect(ms).toBeLessThan(2000);
   });
 
-  it('commit applies the stored rows with op bulk_insert and reports 400 saved', async () => {
+  it("the farmer's Approve applies the stored rows with op bulk_insert and reports 400 saved", async () => {
     const rows = dairyHerd(400).map((r, i) => ({ id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, before: null, after: { ...r, operation_id: OP_A } }));
     const payload = { operation_id: OP_A, actor_user_id: null, tool: 'bulk_insert', table: 'animals', source_document: 'Herd.xlsx', rows, read_versions: {} };
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson(payload)))
@@ -196,7 +198,7 @@ describe('T55: a 400-row dairy preview and commit', () => {
       begin: () => onboardingBegin(),
       consume: () => ({ status: 'ok', token_id: TOKEN_A, tool: 'bulk_insert', target_table: 'animals', payload, payload_hash: hash, read_versions: {} }),
     });
-    const out = await onb(fake, 'commit', { preview_id: PREVIEW_ID_1, idempotency_key: 'idem-bulk-0001' });
+    const out = await approve(fake, PREVIEW_ID_1, 'idem-bulk-0001');
     expect(out.isError).toBe(false);
     const apply = rpcBody(fake, 'connector_apply_rows');
     expect(apply).toMatchObject({ p_op: 'bulk_insert', p_table: 'animals' });
@@ -204,15 +206,23 @@ describe('T55: a 400-row dairy preview and commit', () => {
     expect(resultOf(out)).toMatchObject({ status: 'committed', tool: 'bulk_insert', row_count: 400, label: 'Insert 400 animals' });
     // §14 ruling 5: committed by preview id (065 consume looks it up by its hash); only its hint is stored.
     expect(rpcBody(fake, 'connector_consume_confirm_token').p_token).toBe(PREVIEW_ID_1);
-    expect(rpcBody(fake, 'connector_begin_call').p_args).toEqual({ idempotency_key: 'idem-bulk-0001', token_hint: 'preview-' });
+    expect(rpcBody(fake, 'connector_begin_call')).toMatchObject({ p_tool: 'commit', p_args: { idempotency_key: 'idem-bulk-0001', token_hint: 'preview-' } });
   });
 
-  it('an onboarding commit with a raw token is refused before any consume (§14 ruling 5)', async () => {
+  it.each([
+    ['a preview id', { preview_id: PREVIEW_ID_1, idempotency_key: 'idem-bulk-0003' }],
+    ['a raw token', { token: 'gtc_RawConfirmToken-0001', idempotency_key: 'idem-bulk-0003' }],
+  ])('the onboarding tool surface refuses commit with %s before any request (§14 ruling 5, Design B1)', async (_label, args) => {
     const fake = createFakeSupabase({ begin: () => onboardingBegin() });
-    const out = await onb(fake, 'commit', { token: 'gtc_RawConfirmToken-0001', idempotency_key: 'idem-bulk-0003' });
-    expect(errorOf(out).code).toBe('validation');
+    await expect(onb(fake, 'commit', args)).rejects.toBeInstanceOf(UnknownToolError);
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  it('Approve on a farm-assistant connection is refused before any consume', async () => {
+    const fake = createFakeSupabase({ begin: () => writeBegin() });
+    const out = await approve(fake, PREVIEW_ID_1, 'idem-bulk-0004');
+    expect(out.isError).toBe(true);
     expect(rpcNames(fake)).not.toContain('connector_consume_confirm_token');
-    expect(JSON.stringify(rpcBody(fake, 'connector_begin_call'))).not.toContain('RawConfirmToken');
   });
 
   it('a database refusal fails the whole call and names the row', async () => {
@@ -227,7 +237,7 @@ describe('T55: a 400-row dairy preview and commit', () => {
       apply: () => new Response(JSON.stringify({ code: '23503', message: 'connector-bulk-row 250: insert or update on table "animals" violates foreign key constraint "animals_class_id_fkey"' }), { status: 409, headers: { 'Content-Type': 'application/json' } }),
       finishCommit: (body) => { finishes.push(body); },
     });
-    const out = await onb(fake, 'commit', { preview_id: PREVIEW_ID_1, idempotency_key: 'idem-bulk-0002' });
+    const out = await approve(fake, PREVIEW_ID_1, 'idem-bulk-0002');
     expect(errorOf(out)).toMatchObject({ code: 'validation', message: 'Row 250 was refused by the database. Nothing was saved.', row: 250 });
     expect(errorOf(out).reason).toBe('insert or update on table "animals" violates foreign key constraint "animals_class_id_fkey"');
     expect(finishes.map((f) => f.p_status)).toEqual(['failed']);

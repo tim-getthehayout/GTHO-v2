@@ -1,4 +1,4 @@
-/* global btoa */
+/* global btoa, atob */
 /**
  * @file #437 PR D D1b — the per-request hosted login (brief ONBOARDING_PR_D_2026-12-06.md §3.3 and
  * §12 ruling 1, Option 1). Each request mints a short-lived session for the session's bot login
@@ -14,6 +14,18 @@ import { botEmailOf } from '../../connector/server/bot-login.js';
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const randomBytes = (n) => crypto.getRandomValues(new Uint8Array(n));
 
+/** The `sub` of a JWT access token, or null. The token is not trusted for anything else here. */
+export function tokenSubject(token) {
+  try {
+    const part = String(token).split('.')[1];
+    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (part.length % 4)) % 4));
+    const sub = JSON.parse(json)?.sub;
+    return typeof sub === 'string' && sub ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
 async function pkcePair(random) {
   const verifier = b64url(random(32));
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
@@ -21,7 +33,9 @@ async function pkcePair(random) {
 }
 
 /**
- * Mints the hosted login's OAuth session. Returns { accessToken, userId }.
+ * Mints the hosted login's OAuth session. Returns { accessToken, userId, magicUserId }: userId is
+ * the OAuth token's own user (its `sub`, or the token reply's user id), magicUserId the user the
+ * magic link verified. The redirect must carry the same `state` that was sent.
  * @param {ReturnType<import('../../connector/server/rest.js').createAdminClient>} admin
  */
 export async function mintHostedToken(admin, { email, clientId, redirectUri, random = randomBytes }) {
@@ -42,7 +56,7 @@ export async function mintHostedToken(admin, { email, clientId, redirectUri, ran
     let code = null;
     try {
       const url = new URL(reply?.redirect_url ?? reply?.redirect_to);
-      if (url.searchParams.has('state') && url.searchParams.get('state') !== state) throw new Error('state');
+      if (url.searchParams.get('state') !== state) throw new Error('state');
       code = url.searchParams.get('code');
     } catch { code = null; }
     if (!code) throw new RestError(502, { message: 'hosted-mint-no-code' });
@@ -50,7 +64,11 @@ export async function mintHostedToken(admin, { email, clientId, redirectUri, ran
       grant_type: 'authorization_code', code, client_id: clientId, redirect_uri: redirectUri, code_verifier: verifier,
     });
     if (!tokens?.access_token) throw new RestError(502, { message: 'hosted-mint-no-token' });
-    return { accessToken: tokens.access_token, userId: magic.userId ?? null };
+    return {
+      accessToken: tokens.access_token,
+      userId: tokenSubject(tokens.access_token) ?? tokens.user?.id ?? null,
+      magicUserId: magic.userId ?? null,
+    };
   } finally {
     await admin.logout(magic.accessToken, 'local').catch(() => {});
   }
@@ -67,7 +85,11 @@ export async function withHostedDb({ admin, config, fetch: fetchFn, random }, se
     email: botEmailOf(session.connection_id), clientId: config.oauthClientId, redirectUri: config.oauthRedirectUri, random,
   });
   try {
-    if (minted.userId && minted.userId !== session.bot_user_id) throw new RestError(502, { message: 'hosted-mint-mismatch' });
+    // Fail closed (Design N1): both the magic-link user and the OAuth token's user must be this
+    // session's bot login. connector_caller() still pins by connection; this is defense in depth.
+    if (!minted.userId || minted.userId !== session.bot_user_id || minted.magicUserId !== session.bot_user_id) {
+      throw new RestError(502, { message: 'hosted-mint-mismatch' });
+    }
     const db = createBotDb({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, gateKey: config.gateKey, token: minted.accessToken });
     return await work(db);
   } finally {

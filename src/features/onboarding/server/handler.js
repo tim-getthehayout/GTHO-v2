@@ -20,8 +20,10 @@
  *                                          owner only: one page of a stored bulk preview, read as
  *                                          the hosted login (§13 ruling 4, §14 ruling 5).
  *   POST {action:'approve', operation_id, preview_id, idempotency_key}
- *                                          owner only: the farmer's Approve. Commits the preview as
- *                                          the hosted login, all or nothing (§14 ruling 5).
+ *                                          owner only: the farmer's Approve, the only save on an
+ *                                          onboarding connection. Commits the preview as the hosted
+ *                                          login, all or nothing (§14 ruling 5). The model's tool
+ *                                          surface has no commit.
  *
  * Previews are named by an opaque preview id (065 stores its hash beside the confirm token). The
  * confirm token itself never leaves the database, so it never reaches the browser or the model.
@@ -40,7 +42,7 @@ import { createAdminClient, RestError } from '../../connector/server/rest.js';
 import { resolveCaller, bearer, UUID } from '../../connector/server/owner-auth.js';
 import { revokeBotAuth } from '../../connector/server/auth-revoke.js';
 import { botEmailOf, createBotLogin, botMemberRow } from '../../connector/server/bot-login.js';
-import { runToolCall } from '../../connector/server/tools.js';
+import { runToolCall, runOnboardingApprove } from '../../connector/server/tools.js';
 import { BULK_PREVIEW_MAX_PAGE, PREVIEW_ID } from '../../connector/server/writes.js';
 import { withHostedDb } from './hosted-login.js';
 import { ONBOARDING_LABEL, SESSION_DAYS, EXTEND_DAYS, MAX_SESSION_DAYS, allowlisted } from './config.js';
@@ -370,9 +372,9 @@ export function createOnboardingHandler({ config, fetch: fetchFn, randomUUID = (
     if (typeof body?.preview_id !== 'string' || !PREVIEW_ID.test(body.preview_id)) throw httpError(400, 'preview-required');
     const key = body?.idempotency_key;
     if (typeof key !== 'string' || key.length < 8 || key.length > 128) throw httpError(400, 'idempotency-key-required');
-    const out = await withHostedDb(hosted, row, (db) => runToolCall({
-      name: 'commit', args: { intent: 'The farmer approved this preview', preview_id: body.preview_id, idempotency_key: key },
-      db, now: () => now().getTime(), surface: 'onboarding',
+    // Not a tool call: the model's tool surface has no commit (§14 ruling 5, Design FAIL B1).
+    const out = await withHostedDb(hosted, row, (db) => runOnboardingApprove({
+      previewId: body.preview_id, idempotencyKey: key, db, now: () => now().getTime(),
     }));
     if (out.authFailure) throw httpError(502, 'hosted-login-failed');
     return json(out.envelope);

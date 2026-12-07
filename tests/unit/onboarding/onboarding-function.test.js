@@ -15,6 +15,7 @@ vi.mock('../../../src/data/schema-release.js', async (orig) => {
 import { createOnboardingHandler, publicSession } from '../../../src/features/onboarding/server/handler.js';
 import { readOnboardingConfig, parseIdAllowlist, allowlisted, readOnboardingOrigins } from '../../../src/features/onboarding/server/config.js';
 import { BAN_DURATION } from '../../../src/features/connector/server/config.js';
+import { tokenSubject } from '../../../src/features/onboarding/server/hosted-login.js';
 
 const OP_A = '00000000-0000-4000-8000-00000000a001';
 const OP_B = '00000000-0000-4000-8000-00000000b001';
@@ -36,7 +37,9 @@ const REDIRECT = 'https://app.example.test/onboarding-internal-callback';
 const ORIGIN = 'https://app.example.test';
 const AUTHZ = 'authz_onb_0001';
 const MAGIC = 'magic-bot-jwt';
-const HOSTED = 'hosted-oauth-jwt';
+const fakeJwt = (sub) => `eyJhbGciOiJub25lIn0.${Buffer.from(JSON.stringify({ sub, client_id: 'internal-onboarding-client' })).toString('base64url')}.sig`;
+const HOSTED = fakeJwt(NEW_BOT);
+const STRANGER_HOSTED = fakeJwt('00000000-0000-4000-8000-0000000000ee');
 const LIVE_PREVIEW = 'gtp_LivePreviewId0123456789abcdef';
 const T0 = Date.parse('2026-12-06T21:00:00.000Z');
 const DAY = 24 * 60 * 60 * 1000;
@@ -67,6 +70,9 @@ function createWorld(opts = {}) {
   const requests = [];
   let consented = false;
   let issuedState = null;
+  const redirectFor = (code) => (opts.redirectState === undefined
+    ? `${REDIRECT}?code=${code}&state=${issuedState}`
+    : `${REDIRECT}?code=${code}${opts.redirectState === null ? '' : `&state=${opts.redirectState}`}`);
   const ok = (body, status = 200, headers = {}) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
   const fail = (status, body = { message: 'nope' }) => ok(body, status);
   const match = (row, params) => {
@@ -97,17 +103,20 @@ function createWorld(opts = {}) {
     if (p === '/auth/v1/admin/generate_link') return ok({ properties: { hashed_token: 'hashed-test' } });
     if (p === '/auth/v1/verify') {
       const banned = users.get(NEW_BOT)?.ban_duration;
-      return banned ? fail(400, { error_code: 'user_banned' }) : ok({ access_token: MAGIC, user: { id: NEW_BOT } });
+      if (banned) return fail(400, { error_code: 'user_banned' });
+      return ok(opts.verifyReply ?? { access_token: MAGIC, user: { id: NEW_BOT } });
     }
     if (p === '/auth/v1/oauth/authorize') {
       issuedState = url.searchParams.get('state');
       return new Response(null, { status: 302, headers: { location: `${SUPABASE_URL}/consent?authorization_id=${AUTHZ}` } });
     }
     if (p === `/auth/v1/oauth/authorizations/${AUTHZ}` && method === 'GET') {
-      return consented ? ok({ redirect_url: `${REDIRECT}?code=code-2&state=${issuedState}` }) : ok({ authorization_id: AUTHZ, client: { id: CLIENT_ID } });
+      return consented ? ok({ redirect_url: redirectFor('code-2') }) : ok({ authorization_id: AUTHZ, client: { id: CLIENT_ID } });
     }
-    if (p === `/auth/v1/oauth/authorizations/${AUTHZ}/consent`) { consented = true; return ok({ redirect_url: `${REDIRECT}?code=code-1&state=${issuedState}` }); }
-    if (p === '/auth/v1/oauth/token') return body?.code_verifier && body?.client_id === CLIENT_ID ? ok({ access_token: HOSTED, refresh_token: 'refresh-secret' }) : fail(400);
+    if (p === `/auth/v1/oauth/authorizations/${AUTHZ}/consent`) { consented = true; return ok({ redirect_url: redirectFor('code-1') }); }
+    if (p === '/auth/v1/oauth/token') {
+      return body?.code_verifier && body?.client_id === CLIENT_ID ? ok(opts.tokenReply ?? { access_token: HOSTED, refresh_token: 'refresh-secret' }) : fail(400);
+    }
     if (p === '/auth/v1/logout') return ok(undefined, 204);
     if (p === '/rest/v1/rpc/connector_begin_call') {
       return ok({
@@ -463,6 +472,55 @@ describe('hosted login per request (§12 ruling 1) and preview_page (§13 ruling
     expect(tail.token).toBe(MAGIC);
     expect(logs).toEqual([{ type: 'onboarding-error', status: 400, code: null }]);
     void handler;
+  });
+});
+
+describe('Design N1/N2 on #671: the hosted mint fails closed', () => {
+  const page = (handler) => send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, preview_id: LIVE_PREVIEW, page: 2 });
+  const begun = (world) => world.requests.some((r) => r.path === '/rest/v1/rpc/connector_begin_call');
+
+  it('tokenSubject reads a JWT sub and nothing else', () => {
+    expect(tokenSubject(HOSTED)).toBe(NEW_BOT);
+    expect(tokenSubject('not-a-jwt')).toBeNull();
+    expect(tokenSubject(`a.${Buffer.from('{"sub":7}').toString('base64url')}.c`)).toBeNull();
+    expect(tokenSubject(undefined)).toBeNull();
+  });
+
+  it('an OAuth token for another user is refused before any farm call, and is signed out', async () => {
+    const { world, handler } = await started({ tokenReply: { access_token: STRANGER_HOSTED, refresh_token: 'refresh-secret' } });
+    const mark = world.requests.length;
+    expect(await page(handler)).toEqual({ status: 502, body: { error: 'onboarding-failed' } });
+    const after = { requests: world.requests.slice(mark) };
+    expect(begun(after)).toBe(false);
+    expect(after.requests.filter((r) => r.path === '/auth/v1/logout').map((r) => r.token)).toEqual([MAGIC, STRANGER_HOSTED]);
+  });
+
+  it('a token with no subject (and no user in the reply) fails closed', async () => {
+    const { world, handler } = await started({ tokenReply: { access_token: 'opaque-token', refresh_token: 'refresh-secret' } });
+    const mark = world.requests.length;
+    expect((await page(handler)).status).toBe(502);
+    expect(begun({ requests: world.requests.slice(mark) })).toBe(false);
+  });
+
+  it("a token with no subject but the bot's id in the reply's user is accepted", async () => {
+    const { handler } = await started({ tokenReply: { access_token: 'opaque-token', user: { id: NEW_BOT } } });
+    expect((await page(handler)).status).toBe(200);
+  });
+
+  it('a magic-link verify with no user id fails closed', async () => {
+    const { world, handler } = await started({ verifyReply: { access_token: MAGIC } });
+    const mark = world.requests.length;
+    expect((await page(handler)).status).toBe(502);
+    expect(begun({ requests: world.requests.slice(mark) })).toBe(false);
+  });
+
+  it.each([['missing', null], ['different', 'forged-state']])('a redirect with a %s state never reaches the token exchange', async (_label, state) => {
+    const { world, handler } = await started({ redirectState: state });
+    const mark = world.requests.length;
+    expect(await page(handler)).toEqual({ status: 502, body: { error: 'onboarding-failed' } });
+    const after = world.requests.slice(mark);
+    expect(after.some((r) => r.path === '/auth/v1/oauth/token')).toBe(false);
+    expect(after.slice(-1)[0]).toMatchObject({ path: '/auth/v1/logout', token: MAGIC });
   });
 });
 

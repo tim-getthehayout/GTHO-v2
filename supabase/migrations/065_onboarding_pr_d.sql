@@ -22,7 +22,8 @@
 --   4. CONNECTOR ONBOARDING LIVE restrictive policy (FOR ALL) on every public base table, so
 --      direct table access by an onboarding login checks the session like the functions do (G1).
 --   5. connector_issue_confirm_token replaced (10 arguments; p_source_document and
---      p_preview_markers DEFAULT NULL so an 8-argument caller still resolves): bulk_insert only on
+--      p_preview_markers DEFAULT NULL so an 8-argument caller still resolves; the 064 8-argument
+--      and the D1a 9-argument signatures are dropped first): bulk_insert only on
 --      an onboarding connection; an onboarding connection must name a source document on every
 --      token. An onboarding connection gets a preview id and never the confirm token (§14 ruling 5).
 --  5b. connector_consume_confirm_token replaced (same 3 arguments, 064 body): an onboarding
@@ -152,7 +153,10 @@ GRANT EXECUTE ON FUNCTION public.connector_can_save() TO authenticated;
 --    An onboarding connection gets {preview_id, token_id, token_hint, expires_at}: the preview id is
 --    an opaque gtp_ handle whose hash is stored on the row, token_hint is the preview id's hint, and
 --    the confirm token is never returned (§14 ruling 5). Other connections get the 064 reply.
+--    Also DROP the D1a 9-argument signature (…, p_source_document text) in case a database ever ran
+--    an earlier 065 draft, so exactly one issue signature remains (Design N3 on #671).
 DROP FUNCTION IF EXISTS public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb);
+DROP FUNCTION IF EXISTS public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text);
 CREATE OR REPLACE FUNCTION public.connector_issue_confirm_token(
   p_preview_call_id uuid, p_tool text, p_target_table text, p_payload_hash text,
   p_read_versions jsonb, p_row_count integer, p_label text, p_payload jsonb,

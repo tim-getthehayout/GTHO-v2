@@ -33,7 +33,12 @@ export const TOOL_NAMES = Object.freeze([
  * They are never listed or accepted on the MCP connector surface.
  */
 export const ONBOARDING_ONLY_TOOL_NAMES = Object.freeze(['bulk_insert', 'preview_page']);
-export const ONBOARDING_TOOL_NAMES = Object.freeze([...TOOL_NAMES, ...ONBOARDING_ONLY_TOOL_NAMES]);
+/**
+ * §14 ruling 5 (Design FAIL B1 on #671): the onboarding model can preview but never save. `commit`
+ * is not on the onboarding surface; only the farmer's Approve in the app saves, through
+ * runOnboardingApprove (called by gtho-onboarding's owner-only approve action, never by the tool loop).
+ */
+export const ONBOARDING_TOOL_NAMES = Object.freeze([...TOOL_NAMES.filter((n) => n !== 'commit'), ...ONBOARDING_ONLY_TOOL_NAMES]);
 const WRITE_TOOLS = Object.freeze(['insert', 'update', 'archive', 'bulk_insert', 'commit', 'file_feedback']);
 export const FILTER_OPS = Object.freeze(['eq', 'in', 'gte', 'lte', 'is_null']);
 export const DEFAULT_PAGE_ROWS = 100;
@@ -190,8 +195,8 @@ export const BULK_INSERT_TOOL_DEF = Object.freeze({
   name: 'bulk_insert', title: 'Bulk insert rows (onboarding)',
   description: `Preview inserting 1–${TOOL_LIMITS.bulk_insert.rows} rows into one of: ${BULK_INSERT_TABLES.join(', ')}. `
     + 'The reply is trimmed to counts, the first page of rows and per-row errors (row numbers are positions in rows, starting at 1). '
-    + 'Any row with an error refuses the whole preview. Nothing is saved until the farmer approves and you call commit with the preview_id; '
-    + 'the commit saves every row or none.',
+    + 'Any row with an error refuses the whole preview. You cannot save: the farmer reviews the preview and approves it in the app, '
+    + 'which saves every row or none.',
   inputSchema: schema({
     table: { type: 'string', enum: [...BULK_INSERT_TABLES], description: 'One table per call.' },
     source_document: sourceDocumentProp,
@@ -215,25 +220,20 @@ export const PREVIEW_PAGE_TOOL_DEF = Object.freeze({
   annotations: readOnly,
 });
 
-/** §14 ruling 5: on the onboarding surface previews are named by preview_id; no confirm token is ever shown. */
-export const ONBOARDING_COMMIT_TOOL_DEF = Object.freeze({
-  name: 'commit', title: 'Commit a preview',
-  description: 'Save the preview with this preview_id, only after the farmer approved it. The stored rows are applied as-is; '
-    + 'pass a unique idempotency_key so a retry does not write twice.',
-  inputSchema: schema({
-    preview_id: { type: 'string', description: 'The preview_id returned by bulk_insert, insert, update, archive or file_feedback.' },
-    idempotency_key: { type: 'string', minLength: 8, maxLength: 128, description: '8–128 characters; reuse the same key to replay a successful commit.' },
-  }, ['preview_id', 'idempotency_key']),
-  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+/**
+ * §14 ruling 5: on the onboarding surface a preview is named by its preview_id (no confirm token is
+ * ever shown) and the assistant cannot save it; the farmer approves it in the app.
+ */
+const ONBOARDING_NOT_SAVED = 'Nothing is saved by you: the farmer reviews the preview and approves it in the app.';
+const onboardingWording = (def) => ({
+  ...def,
+  description: def.description.replace('Nothing is saved until you call commit with the returned token.', ONBOARDING_NOT_SAVED),
 });
-const onboardingWording = (def) => ({ ...def, description: def.description.replace(/the returned token/g, 'the returned preview_id') });
 
-/** The onboarding surface: the connector tools (saves name a source document), bulk_insert and preview_page. */
+/** The onboarding surface: the connector tools minus commit (saves name a source document), bulk_insert and preview_page. */
 export const ONBOARDING_TOOL_DEFS = Object.freeze([
-  ...TOOL_DEFS.map((def) => {
-    if (def.name === 'commit') return ONBOARDING_COMMIT_TOOL_DEF;
-    return ['insert', 'update', 'archive', 'file_feedback'].includes(def.name) ? onboardingWording(withSourceDocument(def)) : def;
-  }),
+  ...TOOL_DEFS.filter((def) => def.name !== 'commit').map((def) => (
+    ['insert', 'update', 'archive', 'file_feedback'].includes(def.name) ? onboardingWording(withSourceDocument(def)) : def)),
   BULK_INSERT_TOOL_DEF,
   PREVIEW_PAGE_TOOL_DEF,
 ]);
@@ -471,16 +471,36 @@ export function capturedArgs(name, args) {
   return args;
 }
 
+const SURFACES = Object.freeze({ connector: TOOL_NAMES, onboarding: ONBOARDING_TOOL_NAMES });
+
 /**
  * Runs one tools/call. Returns {envelope, isError} or {authFailure: true}.
- * `surface` is 'connector' (the MCP endpoint; the default) or 'onboarding' (gtho-onboarding,
- * in-process), which also accepts ONBOARDING_ONLY_TOOL_NAMES.
+ * `surface` is 'connector' (the MCP endpoint; the default) or 'onboarding' (gtho-onboarding's
+ * model tool loop, in-process), which adds ONBOARDING_ONLY_TOOL_NAMES and has no `commit`.
  * @param {{name: string, args: object, db: ReturnType<import('./rest.js').createBotDb>, now?: () => number,
  *          surface?: 'connector' | 'onboarding'}} input
  */
 export async function runToolCall({ name, args, db, now = () => Date.now(), surface = 'connector' }) {
-  const allowed = surface === 'onboarding' ? ONBOARDING_TOOL_NAMES : TOOL_NAMES;
+  const allowed = Object.hasOwn(SURFACES, surface) ? SURFACES[surface] : [];
   if (!allowed.includes(name)) throw new UnknownToolError(`Unknown tool: ${String(name).slice(0, 64)}`);
+  return executeTool({ name, args, db, now });
+}
+
+/**
+ * §14 ruling 5: the farmer's Approve, the only save on an onboarding connection. Commits one
+ * preview by its preview id as the hosted login, through the same begin / consume / apply /
+ * finish path as any commit. Only gtho-onboarding's owner-only approve action calls this; it is
+ * not a tool, so the model's tool loop (runToolCall, surface 'onboarding') cannot reach it.
+ * @param {{previewId: string, idempotencyKey: string, db: ReturnType<import('./rest.js').createBotDb>, now?: () => number}} input
+ */
+export async function runOnboardingApprove({ previewId, idempotencyKey, db, now = () => Date.now() }) {
+  return executeTool({
+    name: 'commit', args: { intent: 'The farmer approved this preview in the app', preview_id: previewId, idempotency_key: idempotencyKey },
+    db, now,
+  });
+}
+
+async function executeTool({ name, args, db, now }) {
   if (args !== undefined && (args === null || typeof args !== 'object' || Array.isArray(args))) {
     return { envelope: envelope(null, errorPayload('validation', 'Arguments must be an object.')), isError: true };
   }

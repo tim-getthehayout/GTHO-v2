@@ -500,6 +500,7 @@ for (const marker of [
   'CREATE OR REPLACE FUNCTION public.connector_preview_page(p_preview_id text, p_page integer)',
   'ADD COLUMN IF NOT EXISTS preview_handle_hash text', 'ADD COLUMN IF NOT EXISTS preview_markers jsonb',
   'p_source_document text DEFAULT NULL, p_preview_markers jsonb DEFAULT NULL)',
+  'DROP FUNCTION IF EXISTS public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text);',
   'CREATE OR REPLACE FUNCTION public.connector_consume_confirm_token(',
   "WHERE t.token_hash = v_hash AND t.preview_handle_hash IS NULL",
   "'access_changed','assignee_left','onboarding_extended'",
@@ -516,6 +517,7 @@ for (const marker of [
   'DROP COLUMN IF EXISTS preview_handle_hash', 'DROP COLUMN IF EXISTS preview_markers',
   '-- 064 connector_consume_confirm_token (found by the token only).',
   'DROP FUNCTION IF EXISTS public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text, jsonb);',
+  'DROP FUNCTION IF EXISTS public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text);',
 ]) assert.ok(rollback065.includes(marker), `065 rollback must contain "${marker}"`);
 
 // ---- build: 001–059, 060, seed, 061, 062/063 if present, 064, 065 ---------------------------
@@ -632,6 +634,19 @@ await check('C3 applying 065 twice is safe and leaves the catalog unchanged', as
   const before = await catalog(db);
   await apply065(db);
   assert.deepEqual(await catalog(db), before);
+});
+
+await check('C3b (Design N3) 065 drops a leftover D1a 9-argument issue signature; one signature remains', async (db) => {
+  await priv(db, `CREATE FUNCTION public.connector_issue_confirm_token(a uuid, b text, c text, d text, e jsonb, f integer, g text, h jsonb, i text)
+    RETURNS jsonb LANGUAGE sql AS $$ SELECT NULL::jsonb $$`);
+  const count = () => privCount(db, `SELECT count(*)::int AS n FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public' AND p.proname = 'connector_issue_confirm_token'`);
+  assert.equal(await count(), 2);
+  await apply065(db);
+  assert.equal(await count(), 1);
+  const args = (await priv(db, `SELECT pg_get_function_identity_arguments(p.oid) AS a FROM pg_proc p
+    WHERE p.proname = 'connector_issue_confirm_token'`))[0].a;
+  assert.match(args, /p_source_document text, p_preview_markers jsonb$/);
 });
 
 await check('C4 rollback returns the catalog to the pre-065 snapshot; refuses while a bulk token or onboarding conversation exists', async (db) => {

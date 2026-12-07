@@ -53,7 +53,9 @@ describe('preview_page', () => {
     expect(def.inputSchema.required).toEqual(['intent', 'preview_id', 'page']);
     // §14 ruling 5: no onboarding tool asks for a confirm token.
     for (const d of ONBOARDING_TOOL_DEFS) expect(Object.keys(d.inputSchema.properties ?? {})).not.toContain('token');
-    expect(ONBOARDING_TOOL_DEFS.find((d) => d.name === 'commit').inputSchema.required).toEqual(['intent', 'preview_id', 'idempotency_key']);
+    // Design B1 on #671: the onboarding model has no commit; only the farmer's Approve saves.
+    expect(ONBOARDING_TOOL_DEFS.map((d) => d.name)).not.toContain('commit');
+    expect(ONBOARDING_TOOL_NAMES).not.toContain('commit');
     expect(def.inputSchema.properties.page.maximum).toBe(16);
     expect(BULK_PREVIEW_MAX_PAGE).toBe(16);
   });

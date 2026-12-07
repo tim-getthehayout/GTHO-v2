@@ -318,6 +318,7 @@ DROP FUNCTION IF EXISTS public.connector_commit_token(uuid);
 
 -- 064 connector_issue_confirm_token (8 arguments).
 DROP FUNCTION IF EXISTS public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text, jsonb);
+DROP FUNCTION IF EXISTS public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text);
 CREATE OR REPLACE FUNCTION public.connector_issue_confirm_token(
   p_preview_call_id uuid, p_tool text, p_target_table text, p_payload_hash text,
   p_read_versions jsonb, p_row_count integer, p_label text, p_payload jsonb)

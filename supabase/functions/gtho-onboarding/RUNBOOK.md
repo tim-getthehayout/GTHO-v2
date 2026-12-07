@@ -1,0 +1,55 @@
+# gtho-onboarding — operator watch list
+
+Build-owned operating notes for the `gtho-onboarding` Edge Function (#437 PR D, brief
+`session_briefs/ONBOARDING_PR_D_2026-12-06.md`). Read-only checks only: anything that changes a
+login, member row or session in production needs a Tim card first. Never paste a token, key, link
+or password into a query, chat or ticket.
+
+## 1. A failed Start that left a working login (watch daily while onboarding is on)
+
+A Start that fails part-way runs the §14 ruling 4 cleanup: remove the member row, end the session,
+ban the bot login (falling back to deleting it), read back, then audit `onboarding_end`. If **both**
+the ban and the delete fail, the login can still sign in. The function logs
+`onboarding-start-cleanup-incomplete` and writes an audit row like:
+
+```json
+{ "start_failed": "<stage>", "auth_revoked": false, "auth": "live", "clean": false }
+```
+
+Check (read-only, service role / SQL editor):
+
+```sql
+SELECT created_at, operation_id, connection_id, detail
+FROM public.connector_audit_events
+WHERE action = 'onboarding_end'
+  AND detail ? 'start_failed'
+  AND (detail->>'clean')::boolean IS FALSE
+ORDER BY created_at DESC;
+```
+
+Any row with `detail->>'auth' = 'live'` is urgent: that bot login still works. Raise a Tim card to
+ban or delete it (Auth admin, by the user whose `app_metadata.connection_id` matches the row's
+`connection_id`). connector_caller() still refuses it once the member row is gone, but the login
+must not stay live. Rows with `clean: false` and `auth` banned or deleted mean a member row or
+active session was left behind; check those two tables for that connection too.
+
+## 2. Orphan bot login from a createUser timeout (low risk)
+
+If Auth's createUser times out **after** it wrote the user, Start fails before it knows the user
+id, so no member row is added and nothing is cleaned up. That leaves an Auth user with
+`app_metadata.gtho_bot = true` and no `operation_members` row. It is not a member of any farm, so
+RLS and connector_caller() give it nothing, and no one holds a credential for it (no password; the
+magic link is minted only server-side). Check occasionally:
+
+```sql
+SELECT u.id, u.created_at, u.raw_app_meta_data->>'connection_id' AS connection_id
+FROM auth.users u
+WHERE (u.raw_app_meta_data->>'gtho_bot')::boolean IS TRUE
+  AND NOT EXISTS (SELECT 1 FROM public.operation_members m WHERE m.user_id = u.id)
+  AND u.banned_until IS NULL
+ORDER BY u.created_at DESC;
+```
+
+Expect bot logins of disconnected farm assistants here too (their member row is removed when they
+are revoked); those are banned, so the `banned_until IS NULL` filter skips them. A remaining row is
+harmless but should be banned or deleted under a Tim card.

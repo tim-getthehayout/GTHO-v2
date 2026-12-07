@@ -196,6 +196,8 @@ export function openGuidedChat({
           clear(messages);
           for (const turn of history) bubble(turn.speaker, turn.text);
           if (failNote) messages.appendChild(failNote);
+          // Slice 5: the re-read brings back the words, not the Approve cards.
+          messages.appendChild(note('onboarding.guided.cardsGone'));
         }
       } catch { /* keep what is on screen */ }
     }
@@ -206,7 +208,8 @@ export function openGuidedChat({
     clear(main);
     clear(messages);
     for (const turn of history) bubble(turn.speaker, turn.text);
-    if (!history.length) messages.appendChild(note('onboarding.guided.chatIntro'));
+    // Slice 5: after a reload the earlier Approve cards are not shown again; say so plainly.
+    messages.appendChild(note(history.length ? 'onboarding.guided.cardsGone' : 'onboarding.guided.chatIntro'));
     renderChecklist();
     sendButton.onclick = sendTurn;
     input.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendTurn(); } };

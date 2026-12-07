@@ -214,7 +214,7 @@ describe('the full-screen chat (§15 ruling 7)', () => {
     const card = renderPreviewCard(SETTINGS_PREVIEW, { operationId: OP, api, newKey: () => 'key-same-abcdef' });
     q(card, 'guided-approve').click();
     await flush();
-    expect(q(card, 'guided-preview-status').textContent).toBe(t('onboarding.guided.error.generic'));
+    expect(q(card, 'guided-preview-status').textContent).toBe(t('onboarding.guided.error.hostedLoginFailed')); // slice 5: its own line
     q(card, 'guided-approve').click();
     await flush();
     expect(api.approve.mock.calls.map((c) => c[2])).toEqual(['key-same-abcdef', 'key-same-abcdef']);

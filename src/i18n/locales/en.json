@@ -888,7 +888,10 @@
         "busy": "Things are busy right now. Try again in a minute.",
         "sectionNotOffered": "That settings section isn't used on this farm.",
         "farmSettingsUnavailable": "Your farm settings aren't ready yet. Try again in a moment, or change them on the Settings screen.",
-        "generic": "Something went wrong. Nothing was saved; try again."
+        "generic": "Something went wrong. Nothing was saved; try again.",
+        "restoreInProgress": "A restore is running on this farm. Try again when it finishes.",
+        "sessionChanged": "This setup session changed at the same moment. Check Settings → Guided setup and try again.",
+        "hostedLoginFailed": "Guided setup couldn't reach your farm just now. Try again in a moment."
       },
       "preview": {
         "title": "Ready for your review",
@@ -905,7 +908,18 @@
           "warnings": "{count} warnings",
           "errors": "{count} errors"
         }
-      }
+      },
+      "approveError": {
+        "gone": "This card is no longer available. Ask the assistant to show it again.",
+        "expired": "This card has expired. Ask the assistant to show it again.",
+        "used": "This card was already approved.",
+        "changed": "Something changed since this card was made, so nothing was saved. Ask the assistant to show it again.",
+        "refused": "This couldn't be saved as it is, so nothing was saved. Ask the assistant to check it and show it again.",
+        "tooLarge": "This is too much to save at once. Ask the assistant to split it into smaller parts.",
+        "rateLimited": "Too many saves in a short time. Wait a minute, then press Approve again.",
+        "generic": "That didn't save. Press Approve again in a moment, or ask the assistant to show it again."
+      },
+      "cardsGone": "Cards from before a reload or a dropped connection are no longer shown. Just ask again and the assistant will show them again."
     }
   },
   "firstLoad": {

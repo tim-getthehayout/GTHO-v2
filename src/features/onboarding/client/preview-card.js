@@ -6,7 +6,7 @@
  */
 import { el, clear } from '../../../ui/dom.js';
 import { t } from '../../../i18n/i18n.js';
-import { errorKey } from './messages.js';
+import { errorKey, approveErrorKey } from './messages.js';
 
 /** Settings column → label key (Settings screen labels where they exist). */
 export const COLUMN_LABEL_KEYS = Object.freeze({
@@ -109,7 +109,7 @@ export function renderPreviewCard(preview, { operationId, api, newKey = () => gl
   async function turnPage(next) {
     try {
       const reply = await api.previewPage(operationId, preview.preview_id, next);
-      if (reply?.error) { status.textContent = String(reply.error.message ?? t(errorKey(reply.error.code))); return; }
+      if (reply?.error) { status.textContent = t(approveErrorKey(reply.error.code)); return; }
       page = reply.page ?? next;
       renderRows(reply.rows, reply.errors ?? preview.errors);
     } catch (err) {
@@ -141,7 +141,8 @@ export function renderPreviewCard(preview, { operationId, api, newKey = () => gl
       return;
     }
     approve.disabled = false;
-    status.textContent = typeof reply?.error?.message === 'string' ? reply.error.message : t(errorKey(reply?.error?.code));
+    // Slice 5: never the envelope's message (written for assistants; it may name the confirm token).
+    status.textContent = t(approveErrorKey(reply?.error?.code));
   });
 
   const title = section

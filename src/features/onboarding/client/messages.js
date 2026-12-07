@@ -31,9 +31,36 @@ export const ERROR_KEYS = Object.freeze({
   'provider-busy': 'onboarding.guided.error.busy',
   'section-not-offered': 'onboarding.guided.error.sectionNotOffered',
   'farm-settings-unavailable': 'onboarding.guided.error.farmSettingsUnavailable',
+  // Slice 5: each of these has its own line, never the generic one.
+  'restore-in-progress': 'onboarding.guided.error.restoreInProgress',
+  'session-changed': 'onboarding.guided.error.sessionChanged',
+  'hosted-login-failed': 'onboarding.guided.error.hostedLoginFailed',
 });
 
 export const GENERIC_ERROR_KEY = 'onboarding.guided.error.generic';
 
 export const pausedKey = (reason) => PAUSED_KEYS[reason] ?? 'onboarding.guided.paused.generic';
 export const errorKey = (code) => ERROR_KEYS[code] ?? GENERIC_ERROR_KEY;
+
+/**
+ * Slice 5: the codes an Approve or preview_page reply can carry in its `error` envelope (the
+ * connector's commit path). The envelope's `message` is written for assistants and may name the
+ * confirm token, so the card shows only these plain lines, never the message.
+ */
+export const APPROVE_ERROR_KEYS = Object.freeze({
+  not_found: 'onboarding.guided.approveError.gone',
+  token_expired: 'onboarding.guided.approveError.expired',
+  token_used: 'onboarding.guided.approveError.used',
+  token_mismatch: 'onboarding.guided.approveError.changed',
+  conflict: 'onboarding.guided.approveError.changed',
+  validation: 'onboarding.guided.approveError.refused',
+  too_large: 'onboarding.guided.approveError.tooLarge',
+  rate_limited: 'onboarding.guided.approveError.rateLimited',
+  restore_in_progress: 'onboarding.guided.error.restoreInProgress',
+  onboarding_session_ended: 'onboarding.guided.error.sessionEnded',
+});
+
+export const APPROVE_GENERIC_ERROR_KEY = 'onboarding.guided.approveError.generic';
+
+/** An Approve or preview_page envelope code to its plain line (internal, look_only, refused … get the generic one). */
+export const approveErrorKey = (code) => APPROVE_ERROR_KEYS[code] ?? APPROVE_GENERIC_ERROR_KEY;

@@ -19,7 +19,7 @@ import { httpError } from '../../assistant/server/http.js';
 import { runOnboardingTurn, estimateTokens, providerTools } from './model-loop.js';
 import { ProviderError } from './provider.js';
 import { ensureConversation, loadTurns, createTurnWriter, contextFromTurns, toolTurnText } from './transcript.js';
-import { ONBOARDING_TURN_BUDGETS, ONBOARDING_RUNTIME, ONBOARDING_FUNCTION_VERSION } from './config.js';
+import { ONBOARDING_TURN_BUDGETS, ONBOARDING_RUNTIME, ONBOARDING_FUNCTION_VERSION, plannedInputTokens } from './config.js';
 
 export const MAX_TURN_TEXT = 4000;
 /** A lock older than the turn cap plus this margin belongs to a turn that died; it is cleared. */
@@ -143,14 +143,16 @@ export function createTurnRunner(deps) {
           try {
             // Instructions and tool definitions are always sent; the chat history gets what is left,
             // less room for this turn's own tool results.
+            // Planned against 90% of the input budget (characters/4 can undercount).
+            const planned = plannedInputTokens(budgets);
             const fixed = estimateTokens(prompt.instructions) + estimateTokens(providerTools());
             const input = contextFromTurns(history, text, {
-              budgetTokens: Math.max(1, budgets.maxInputTokensPerSend - fixed - HISTORY_HEADROOM_TOKENS), estimate: estimateTokens,
+              budgetTokens: Math.max(1, planned - fixed - HISTORY_HEADROOM_TOKENS), estimate: estimateTokens,
             });
             const result = await withHostedDb(hosted, session, (db) => runTurn({
               respond, meter: () => {}, db, model, instructions: prompt.instructions, input,
               maxToolRounds: budgets.maxToolRounds, maxOutputTokens: budgets.maxOutputTokensPerSend,
-              maxTurnOutputTokens: budgets.maxOutputTokensPerTurn, maxInputTokens: budgets.maxInputTokensPerSend,
+              maxTurnOutputTokens: budgets.maxOutputTokensPerTurn, maxInputTokens: planned,
               signal: abort.signal, now: () => now().getTime(), progress,
               onDelta: (delta) => send('delta', { text: delta }),
               onTool: ({ name, status }) => send('tool', { name, status }),

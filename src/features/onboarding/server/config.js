@@ -50,11 +50,21 @@ export const ONBOARDING_TURN_BUDGETS = Object.freeze({
   maxInputTokensPerSend: 48_000,
   turnTimeoutMs: 120_000,
 });
+/**
+ * Design slice 2 answer 5: characters/4 can undercount, so sends are planned against 90% of the
+ * ~48k input budget (43,200 estimated tokens).
+ */
+export const INPUT_ESTIMATE_HEADROOM = 0.1;
+export const plannedInputTokens = (budgets = ONBOARDING_TURN_BUDGETS) => Math.floor(budgets.maxInputTokensPerSend * (1 - INPUT_ESTIMATE_HEADROOM));
 /** §15 ruling 1g: the monthly stop counts onboarding requests per calendar month in this zone. */
 export const ONBOARDING_MONTH_TIMEZONE = 'America/New_York';
 /** §15 ruling 4: conversation_runtime_pin prefix (`gtho-onboarding@<VERSION>`). */
 export const ONBOARDING_RUNTIME = 'gtho-onboarding';
-/** The function's own version, stamped on each session conversation's build_stamp. */
+/**
+ * The function's own version (semver), stamped on each session conversation's build_stamp as
+ * `gtho-onboarding-fn@<version>`. Design slice 2 answer 1: bump it in any PR that changes the
+ * function. 0.1.0 is its first versioned value (D1b-2 slice 2, the first PR with a turn path).
+ */
 export const ONBOARDING_FUNCTION_VERSION = '0.1.0';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

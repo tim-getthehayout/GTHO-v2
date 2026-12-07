@@ -24,6 +24,8 @@ export function providerTools(defs = ONBOARDING_TOOL_DEFS) {
 }
 
 const positiveInt = (n) => Number.isInteger(n) && n > 0;
+/** Design slice 2 answer 3: no context item may carry instruction authority; only `instructions` does. */
+export const FORBIDDEN_INPUT_ROLES = Object.freeze(['system', 'developer']);
 
 function parseArgs(raw) {
   if (raw === undefined || raw === null || raw === '') return {};
@@ -125,6 +127,7 @@ export async function runOnboardingTurn({
   if (maxTurnOutputTokens !== undefined && !positiveInt(maxTurnOutputTokens)) throw new Error('onboarding-loop-bounds-required');
   if (maxInputTokens !== undefined && !positiveInt(maxInputTokens)) throw new Error('onboarding-loop-bounds-required');
   if (typeof model !== 'string' || !model || typeof instructions !== 'string' || !Array.isArray(input)) throw new Error('onboarding-loop-input-required');
+  if (input.some((item) => FORBIDDEN_INPUT_ROLES.includes(item?.role))) throw new Error('onboarding-loop-input-role-forbidden');
 
   const tools = providerTools();
   const items = [...input];

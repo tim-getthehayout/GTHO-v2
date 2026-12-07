@@ -32,6 +32,7 @@ const onboardingBegin = (overrides = {}) => writeBegin({
   onboarding_session: { id: SESSION, expires_at: '2026-12-13T12:00:00Z' },
   ...overrides,
 });
+const PREVIEW_ID_1 = 'gtp_preview-0001-AbCdEf';
 const dbFor = (fake) => createBotDb({ fetch: fake.fetch, supabaseUrl: SUPABASE_URL, anonKey: ANON, gateKey: GATE, token: botJwt() });
 const onb = (fake, name, args) => runToolCall({ name, args: { intent: 'import the herd', ...args }, db: dbFor(fake), now: () => 1_000, surface: 'onboarding' });
 const rpcNames = (fake) => fake.requests.filter((r) => r.path.startsWith('/rest/v1/rpc/')).map((r) => r.path.split('/').pop());
@@ -153,7 +154,7 @@ describe('bulk_insert refusals before a token', () => {
 
 describe('T55: a 400-row dairy preview and commit', () => {
   it('issues one bulk_insert token for 400 rows over 256 KiB, and the reply is trimmed to counts, a page and errors', async () => {
-    const fake = createFakeSupabase({ begin: () => onboardingBegin() });
+    const fake = createFakeSupabase({ begin: () => onboardingBegin(), issue: () => ({ preview_id: PREVIEW_ID_1, token_hint: 'preview-', expires_at: '2026-12-04T12:10:00Z', token_id: 'tid-1' }) });
     const started = performance.now();
     const out = await onb(fake, 'bulk_insert', { table: 'animals', source_document: ' Herd   sheet.xlsx ', rows: dairyHerd(400) });
     const ms = performance.now() - started;
@@ -169,8 +170,14 @@ describe('T55: a 400-row dairy preview and commit', () => {
     expect(result).toMatchObject({
       tool: 'bulk_insert', table: 'animals', source_document: 'Herd sheet.xlsx',
       counts: { rows: 400, to_add: 400, rows_with_errors: 0, errors: 0 },
-      page: 1, page_size: BULK_PREVIEW_PAGE_ROWS, total_pages: 16, errors: [], token: 'tok-preview-1',
+      page: 1, page_size: BULK_PREVIEW_PAGE_ROWS, total_pages: 16, errors: [], preview_id: PREVIEW_ID_1,
     });
+    // §14 ruling 5: an onboarding reply names the preview by id and carries no confirm token.
+    expect(result).not.toHaveProperty('token');
+    // §14 ruling 6: the markers go beside the token, one per row, outside the hashed payload.
+    expect(issue.p_preview_markers).toHaveLength(400);
+    expect(issue.p_preview_markers[0]).toEqual({ defaulted: result.rows[0].defaulted, left_blank: result.rows[0].left_blank });
+    expect(JSON.stringify(issue.p_payload)).not.toContain('left_blank');
     expect(result.rows).toHaveLength(BULK_PREVIEW_PAGE_ROWS);
     expect(result.rows[0].row).toBe(1);
     expect(result.rows[0].after.tag_num).toBe('D0001');
@@ -189,12 +196,23 @@ describe('T55: a 400-row dairy preview and commit', () => {
       begin: () => onboardingBegin(),
       consume: () => ({ status: 'ok', token_id: TOKEN_A, tool: 'bulk_insert', target_table: 'animals', payload, payload_hash: hash, read_versions: {} }),
     });
-    const out = await onb(fake, 'commit', { token: 'tok-preview-1', idempotency_key: 'idem-bulk-0001' });
+    const out = await onb(fake, 'commit', { preview_id: PREVIEW_ID_1, idempotency_key: 'idem-bulk-0001' });
     expect(out.isError).toBe(false);
     const apply = rpcBody(fake, 'connector_apply_rows');
     expect(apply).toMatchObject({ p_op: 'bulk_insert', p_table: 'animals' });
     expect(apply.p_rows).toHaveLength(400);
     expect(resultOf(out)).toMatchObject({ status: 'committed', tool: 'bulk_insert', row_count: 400, label: 'Insert 400 animals' });
+    // §14 ruling 5: committed by preview id (065 consume looks it up by its hash); only its hint is stored.
+    expect(rpcBody(fake, 'connector_consume_confirm_token').p_token).toBe(PREVIEW_ID_1);
+    expect(rpcBody(fake, 'connector_begin_call').p_args).toEqual({ idempotency_key: 'idem-bulk-0001', token_hint: 'preview-' });
+  });
+
+  it('an onboarding commit with a raw token is refused before any consume (§14 ruling 5)', async () => {
+    const fake = createFakeSupabase({ begin: () => onboardingBegin() });
+    const out = await onb(fake, 'commit', { token: 'gtc_RawConfirmToken-0001', idempotency_key: 'idem-bulk-0003' });
+    expect(errorOf(out).code).toBe('validation');
+    expect(rpcNames(fake)).not.toContain('connector_consume_confirm_token');
+    expect(JSON.stringify(rpcBody(fake, 'connector_begin_call'))).not.toContain('RawConfirmToken');
   });
 
   it('a database refusal fails the whole call and names the row', async () => {
@@ -209,7 +227,7 @@ describe('T55: a 400-row dairy preview and commit', () => {
       apply: () => new Response(JSON.stringify({ code: '23503', message: 'connector-bulk-row 250: insert or update on table "animals" violates foreign key constraint "animals_class_id_fkey"' }), { status: 409, headers: { 'Content-Type': 'application/json' } }),
       finishCommit: (body) => { finishes.push(body); },
     });
-    const out = await onb(fake, 'commit', { token: 'tok-preview-1', idempotency_key: 'idem-bulk-0002' });
+    const out = await onb(fake, 'commit', { preview_id: PREVIEW_ID_1, idempotency_key: 'idem-bulk-0002' });
     expect(errorOf(out)).toMatchObject({ code: 'validation', message: 'Row 250 was refused by the database. Nothing was saved.', row: 250 });
     expect(errorOf(out).reason).toBe('insert or update on table "animals" violates foreign key constraint "animals_class_id_fkey"');
     expect(finishes.map((f) => f.p_status)).toEqual(['failed']);

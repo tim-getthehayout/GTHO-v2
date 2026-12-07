@@ -6,7 +6,8 @@
 // S0 rulings in §12 (2026-12-06 ~8:10 PM ET).
 // Rollback SQL is tests/sql/065-onboarding-pr-d-rollback.sql; the read-only apply pre-check is
 // tests/sql/065-onboarding-pr-d-precheck.sql (§13 ruling 9). §13 ruling 2 (2026-12-06 8:55 PM ET):
-// owner-only insert / update on session transcripts. §13 ruling 4 (D1b): connector_preview_page
+// owner-only insert / update on session transcripts. §14 rulings 5 and 6 (D1b): onboarding preview
+// ids and stored markers (P3). §13 ruling 4 (D1b): connector_preview_page
 // pages the stored bulk payload for the issuing onboarding login only (P1); the
 // onboarding_extended audit action (P2).
 // Fixture: the 064 harness fixture (copied below: 001–059, 060, seed, 061, 062/063 when present,
@@ -496,7 +497,11 @@ for (const marker of [
   'ADD COLUMN IF NOT EXISTS session_id uuid REFERENCES public.onboarding_sessions(id)',
   'CREATE POLICY assistant_conversations_onboarding_owner_insert', 'CREATE POLICY assistant_conversations_onboarding_owner_update',
   'CREATE POLICY assistant_transcript_turns_onboarding_owner_insert', 'CREATE POLICY assistant_transcript_turns_onboarding_owner_update',
-  'CREATE OR REPLACE FUNCTION public.connector_preview_page(p_token text, p_page integer)',
+  'CREATE OR REPLACE FUNCTION public.connector_preview_page(p_preview_id text, p_page integer)',
+  'ADD COLUMN IF NOT EXISTS preview_handle_hash text', 'ADD COLUMN IF NOT EXISTS preview_markers jsonb',
+  'p_source_document text DEFAULT NULL, p_preview_markers jsonb DEFAULT NULL)',
+  'CREATE OR REPLACE FUNCTION public.connector_consume_confirm_token(',
+  "WHERE t.token_hash = v_hash AND t.preview_handle_hash IS NULL",
   "'access_changed','assignee_left','onboarding_extended'",
   'UPDATE public.operations SET schema_version = 65 WHERE schema_version < 65;',
 ]) assert.ok(migration065.includes(marker), `065 SQL must contain "${marker}"`);
@@ -508,6 +513,9 @@ for (const marker of [
   'DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_update',
   'WHERE schema_version = 65',
   'DROP FUNCTION IF EXISTS public.connector_preview_page(text, integer)', 'an onboarding_extended audit row exists',
+  'DROP COLUMN IF EXISTS preview_handle_hash', 'DROP COLUMN IF EXISTS preview_markers',
+  '-- 064 connector_consume_confirm_token (found by the token only).',
+  'DROP FUNCTION IF EXISTS public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text, jsonb);',
 ]) assert.ok(rollback065.includes(marker), `065 rollback must contain "${marker}"`);
 
 // ---- build: 001–059, 060, seed, 061, 062/063 if present, 064, 065 ---------------------------
@@ -567,13 +575,13 @@ const locRow = (n, extra = {}) => {
 };
 const locRows = (count, from = 1) => Array.from({ length: count }, (_, i) => locRow(from + i));
 
-async function issue(db, { tool, table = 'locations', rows: list, label = 'preview', source = null, pad = null }) {
+async function issue(db, { tool, table = 'locations', rows: list, label = 'preview', source = null, pad = null, markers = null }) {
   const preview = await openCall(db, tool);
   assert.equal(preview.allowed, true, `begin_call ${tool} allowed`);
   const payload = { operation_id: OPA, actor_user_id: null, tool, table, rows: list, read_versions: {}, ...(pad ? { pad } : {}) };
   const hash = sha256(JSON.stringify(payload));
-  const r = await attempt(db, `SELECT public.connector_issue_confirm_token($1::uuid, $2, $3, $4, '{}'::jsonb, $5, $6, $7::jsonb, $8) AS r`,
-    [preview.call_id, tool, table, hash, list.length, label, JSON.stringify(payload), source]);
+  const r = await attempt(db, `SELECT public.connector_issue_confirm_token($1::uuid, $2, $3, $4, '{}'::jsonb, $5, $6, $7::jsonb, $8, $9::jsonb) AS r`,
+    [preview.call_id, tool, table, hash, list.length, label, JSON.stringify(payload), source, markers ? JSON.stringify(markers) : null]);
   await attempt(db, `SELECT public.connector_finish_call($1, 'ok', '{}'::jsonb, $2, NULL, NULL, 1)`, [preview.call_id, list.length]);
   return { preview, r, payload };
 }
@@ -586,6 +594,8 @@ async function commit(db, { token, idem, op, table = 'locations', rows: list }) 
   const ms = Date.now() - t;
   return { call: c, consumed, applied, ms };
 }
+/** What the caller commits or pages with: the token (farm assistant) or the preview id (onboarding, §14 ruling 5). */
+const ref = (res) => res.rows[0].r.token ?? res.rows[0].r.preview_id;
 const countLoc = (db, from = 1, to = 9999) => privCount(db,
   `SELECT count(*)::int AS n FROM public.locations WHERE id::text >= $1 AND id::text <= $2`, [uuid('9', from), uuid('9', to)]);
 
@@ -614,7 +624,8 @@ await check('C2 new functions: definer helpers with a fixed search_path, no anon
   }
   assert.equal(by.connector_apply_rows.prosecdef, false);
   assert.equal(fns.filter((f) => f.proname === 'connector_issue_confirm_token').length, 1, 'one issue signature');
-  assert.match(by.connector_issue_confirm_token.args, /p_source_document text/);
+  assert.match(by.connector_issue_confirm_token.args, /p_source_document text, p_preview_markers jsonb/);
+  assert.match(by.connector_preview_page.args, /^p_preview_id text, p_page integer$/);
 });
 
 await check('C3 applying 065 twice is safe and leaves the catalog unchanged', async (db) => {
@@ -718,7 +729,7 @@ await check('B4 (brief T34, T55) 400-row bulk_insert commits all-or-nothing in o
   const list = locRows(400);
   const { r, payload } = await issue(db, { tool: 'bulk_insert', rows: list, source: 'Paddock list.csv' });
   assert.ok(r.ok, r.message);
-  const done = await commit(db, { token: r.rows[0].r.token, idem: 'idem-b37-0001', op: 'bulk_insert', rows: payload.rows });
+  const done = await commit(db, { token: ref(r), idem: 'idem-b37-0001', op: 'bulk_insert', rows: payload.rows });
   assert.ok(done.applied.ok, done.applied.message);
   assert.equal(done.applied.rows[0].r.row_count, 400);
   assert.equal(done.applied.rows[0].r.ids.length, 400);
@@ -744,7 +755,7 @@ await check('B5 (brief T36, T55) per-row checks run first and name the row (2202
     const list = locRows(120, 1000 + k * 200);
     const { r } = await issue(db, { tool: 'bulk_insert', rows: list, source: 'Sheet' });
     mutate(list);
-    const done = await commit(db, { token: r.rows[0].r.token, idem: `idem-b38-${k++}xx`, op: 'bulk_insert', rows: list });
+    const done = await commit(db, { token: ref(r), idem: `idem-b38-${k++}xx`, op: 'bulk_insert', rows: list });
     assert.equal(done.applied.ok, false);
     assert.equal(done.applied.code, code, done.applied.message);
     assert.match(done.applied.message, message);
@@ -759,7 +770,7 @@ await check('B6 (brief T55) the database refuses the batch: whole call fails, no
   const list = locRows(400, 2000);
   list[249].after.farm_id = uuid('6', 999);
   const { r } = await issue(db, { tool: 'bulk_insert', rows: list, source: 'Sheet' });
-  const done = await commit(db, { token: r.rows[0].r.token, idem: 'idem-b39-0001', op: 'bulk_insert', rows: list });
+  const done = await commit(db, { token: ref(r), idem: 'idem-b39-0001', op: 'bulk_insert', rows: list });
   assert.equal(done.applied.ok, false);
   assert.equal(done.applied.code, '23503');
   assert.match(done.applied.message, /connector-bulk-row 250:/);
@@ -768,7 +779,7 @@ await check('B6 (brief T55) the database refuses the batch: whole call fails, no
   const dup = locRows(300, 3000);
   dup[299] = { ...dup[1], after: { ...dup[1].after, name: 'Dup' } };
   const second = await issue(db, { tool: 'bulk_insert', rows: dup, source: 'Sheet' });
-  const failed = await commit(db, { token: second.r.rows[0].r.token, idem: 'idem-b39-0002', op: 'bulk_insert', rows: dup });
+  const failed = await commit(db, { token: ref(second.r), idem: 'idem-b39-0002', op: 'bulk_insert', rows: dup });
   assert.equal(failed.applied.code, '23505');
   assert.match(failed.applied.message, /connector-bulk-row 300:/);
   assert.equal(await countLoc(db, 3000, 3299), 0);
@@ -779,13 +790,13 @@ await check('B7 bulk_insert apply needs its own pending bulk_insert token for th
   await setLevel(db, CONN.onbA, 'can_save');
   await onb(db);
   const ins = await issue(db, { tool: 'insert', rows: locRows(1, 4000), source: 'Sheet' });
-  const asBulk = await commit(db, { token: ins.r.rows[0].r.token, idem: 'idem-b40-0001', op: 'bulk_insert', rows: locRows(1, 4000) });
+  const asBulk = await commit(db, { token: ref(ins.r), idem: 'idem-b40-0001', op: 'bulk_insert', rows: locRows(1, 4000) });
   denied(asBulk.applied, 'insert token used as bulk', /pending bulk_insert token/);
   const bulk = await issue(db, { tool: 'bulk_insert', rows: locRows(2, 4100), source: 'Sheet' });
-  const wrongTable = await commit(db, { token: bulk.r.rows[0].r.token, idem: 'idem-b40-0002', op: 'bulk_insert', table: 'animals', rows: locRows(2, 4100) });
+  const wrongTable = await commit(db, { token: ref(bulk.r), idem: 'idem-b40-0002', op: 'bulk_insert', table: 'animals', rows: locRows(2, 4100) });
   denied(wrongTable.applied, 'bulk token for another table', /pending bulk_insert token/);
   const ins2 = await issue(db, { tool: 'insert', rows: locRows(1, 4200), source: 'Sheet' });
-  const over = await commit(db, { token: ins2.r.rows[0].r.token, idem: 'idem-b40-0003', op: 'insert', rows: locRows(201, 4200) });
+  const over = await commit(db, { token: ref(ins2.r), idem: 'idem-b40-0003', op: 'insert', rows: locRows(201, 4200) });
   assert.equal(over.applied.code, '22023');
   assert.match(over.applied.message, /1 to 200 entries/);
   // log_writes keeps the 200 cap for a plain insert commit
@@ -801,7 +812,7 @@ await check('B8 a plain insert commit on an onboarding connection is tagged from
   const list = locRows(1, 4300);
   const { r } = await issue(db, { tool: 'insert', rows: list, source: 'Walkthrough: farm settings' });
   const c = await openCall(db, 'commit');
-  await one(db, 'SELECT public.connector_consume_confirm_token($1::uuid, $2, $3) AS r', [c.call_id, r.rows[0].r.token, 'idem-b41-0001']);
+  await one(db, 'SELECT public.connector_consume_confirm_token($1::uuid, $2, $3) AS r', [c.call_id, ref(r), 'idem-b41-0001']);
   const logged = await attempt(db, 'SELECT public.connector_log_writes($1::uuid, $2::jsonb)', [c.call_id,
     JSON.stringify([{ entity: 'locations', row_id: list[0].id, op: 'create', after: {}, source_document: 'forged by the caller' }])]);
   assert.ok(logged.ok, logged.message);
@@ -978,7 +989,8 @@ await check('P1 (§13 ruling 4) preview_page: 25-row pages of the stored bulk pa
   const list = locRows(60, 3001);
   const { r, payload } = await issue(db, { tool: 'bulk_insert', rows: list, source: 'Paddock list.csv', label: 'Add 60 locations' });
   assert.ok(r.ok, r.message);
-  const token = r.rows[0].r.token;
+  const token = ref(r);
+  assert.match(token, /^gtp_/, 'an onboarding login gets a preview id');
   const page = async (t, n) => attempt(db, 'SELECT public.connector_preview_page($1, $2) AS r', [t, n]);
   const p1 = (await page(token, 1)).rows[0].r;
   assert.equal(p1.row_count, 60);
@@ -995,11 +1007,11 @@ await check('P1 (§13 ruling 4) preview_page: 25-row pages of the stored bulk pa
   assert.equal(p3.rows[9].id, list[59].id);
   assert.deepEqual((await page(token, 4)).rows[0].r.rows, [], 'a page past the end is empty');
   for (const bad of [0, -1, 17, null]) assert.equal((await page(token, bad)).code, '22023', `page ${bad} refused`);
-  assert.equal((await page('gtc_not-a-real-token', 1)).rows[0].r, null, 'unknown token pages nothing');
+  assert.equal((await page('gtp_not-a-real-preview-id', 1)).rows[0].r, null, 'unknown preview id pages nothing');
   assert.equal((await page(null, 1)).rows[0].r, null, 'no token pages nothing');
   // An insert token (not bulk) is not pageable.
   const small = await issue(db, { tool: 'insert', rows: locRows(2, 3101), source: 'Typed by the farmer' });
-  assert.equal((await page(small.r.rows[0].r.token, 1)).rows[0].r, null, 'insert token pages nothing');
+  assert.equal((await page(ref(small.r), 1)).rows[0].r, null, 'insert token pages nothing');
   // Read-only: paging wrote nothing and left the token unconsumed.
   assert.equal(await countLoc(db, 3001, 3200), 0);
   assert.equal(await privCount(db, 'SELECT count(*)::int AS n FROM public.connector_confirm_tokens WHERE consumed_at IS NULL AND tool = $1', ['bulk_insert']), 1);
@@ -1022,7 +1034,7 @@ await check('P1 (§13 ruling 4) preview_page: 25-row pages of the stored bulk pa
   assert.equal((await page(token, 1)).rows[0].r, null, 'expired token pages nothing');
   // Used token: nothing.
   const fresh = await issue(db, { tool: 'bulk_insert', rows: locRows(30, 3201), source: 'Paddock list.csv' });
-  const freshToken = fresh.r.rows[0].r.token;
+  const freshToken = ref(fresh.r);
   assert.equal((await page(freshToken, 2)).rows[0].r.rows.length, 5);
   const done = await commit(db, { token: freshToken, idem: 'idem-p1-0001', op: 'bulk_insert', rows: fresh.payload.rows });
   assert.ok(done.applied.ok, done.applied.message);
@@ -1037,6 +1049,61 @@ await check('P2 (§3.3, T8) onboarding_extended is an allowed audit action; the 
   assert.equal(bad.ok, false);
   const refused = await asApplier(db, rollback065);
   assert.match(refused?.message ?? '', /onboarding_extended audit row exists/);
+});
+
+await check('P3 (§14 rulings 5, 6) preview ids: an onboarding login never gets the confirm token, commits only by preview id; markers page with the rows', async (db) => {
+  await setLevel(db, CONN.onbA, 'can_save');
+  await onb(db);
+  const list = locRows(30, 3301);
+  const markers = list.map((_, i) => ({ defaulted: [{ column: 'farm_id', source: 'farm' }], left_blank: i % 2 ? ['notes'] : [] }));
+  const { r, payload } = await issue(db, { tool: 'bulk_insert', rows: list, source: 'Paddock list.csv', markers });
+  assert.ok(r.ok, r.message);
+  const out = r.rows[0].r;
+  assert.equal(out.token, undefined, 'no confirm token in the onboarding reply');
+  assert.match(out.preview_id, /^gtp_[A-Za-z0-9_-]{40,}$/);
+  assert.equal(out.token_hint, out.preview_id.slice(4, 12), 'the hint is the preview id hint');
+  const [row] = await priv(db, 'SELECT preview_handle_hash, token_hash, token_hint, preview_markers, payload FROM public.connector_confirm_tokens WHERE id = $1', [out.token_id]);
+  assert.equal(row.preview_handle_hash, sha256(out.preview_id));
+  assert.notEqual(row.token_hash, row.preview_handle_hash);
+  assert.equal(row.preview_markers.length, 30);
+  assert.deepEqual(row.payload, payload, 'markers are not in the hashed payload');
+  // Pages show the markers (beside the token).
+  await onb(db);
+  const p2 = (await attempt(db, 'SELECT public.connector_preview_page($1, 2) AS r', [out.preview_id])).rows[0].r;
+  assert.deepEqual(p2.rows[0].defaulted, [{ column: 'farm_id', source: 'farm' }]);
+  assert.deepEqual(p2.rows[0].left_blank, ['notes'], 'row 26 is index 25 (odd)');
+  assert.deepEqual(p2.rows[1].left_blank, []);
+  // The onboarding login cannot read the token row directly.
+  const direct = await attempt(db, 'SELECT preview_handle_hash FROM public.connector_confirm_tokens');
+  assert.ok(!direct.ok || direct.rows.length === 0, 'no direct read of token rows');
+  // Bad markers: wrong length, or on a non-bulk tool.
+  const short = await issue(db, { tool: 'bulk_insert', rows: locRows(3, 3401), source: 'Sheet', markers: [{}] });
+  assert.equal(short.r.code, '22023');
+  assert.match(short.r.message, /preview-markers-invalid/, 'markers length');
+  const onInsert = await issue(db, { tool: 'insert', rows: locRows(1, 3411), source: 'Sheet', markers: [{}] });
+  assert.equal(onInsert.r.code, '22023');
+  assert.match(onInsert.r.message, /preview-markers-invalid/, 'markers on insert');
+  // A farm assistant gets a token and no preview id, and cannot commit by an onboarding preview id.
+  await setLevel(db, CONN.a, 'can_save');
+  await botA(db);
+  const farm = await issue(db, { tool: 'insert', rows: locRows(1, 3421) });
+  assert.ok(farm.r.ok, farm.r.message);
+  assert.match(farm.r.rows[0].r.token, /^gtc_/);
+  assert.equal(farm.r.rows[0].r.preview_id, undefined);
+  const [farmRow] = await priv(db, 'SELECT preview_handle_hash FROM public.connector_confirm_tokens WHERE id = $1', [farm.r.rows[0].r.token_id]);
+  assert.equal(farmRow.preview_handle_hash, null);
+  await botA(db);
+  const fc = await openCall(db, 'commit');
+  assert.equal((await one(db, 'SELECT public.connector_consume_confirm_token($1::uuid, $2, $3) AS r', [fc.call_id, out.preview_id, 'idem-p3-0001'])).r.status, 'not_found');
+  // The onboarding login commits by preview id; its replay works by preview id too.
+  await onb(db);
+  const done = await commit(db, { token: out.preview_id, idem: 'idem-p3-0002', op: 'bulk_insert', rows: list });
+  assert.ok(done.applied.ok, done.applied.message);
+  await priv(db, `UPDATE public.connector_confirm_tokens SET commit_status = 'committed', commit_result = '{"row_count":30}'::jsonb WHERE id = $1`, [out.token_id]);
+  await onb(db);
+  const rc = await openCall(db, 'commit');
+  assert.equal((await one(db, 'SELECT public.connector_consume_confirm_token($1::uuid, $2, $3) AS r', [rc.call_id, out.preview_id, 'idem-p3-0002'])).r.status, 'replay');
+  assert.equal(await countLoc(db, 3301, 3330), 30);
 });
 
 await check('C6 (§13 ruling 9) the read-only pre-check: zero on the 064 catalog, lists rows that would fail, flags an applied 065', async (db) => {

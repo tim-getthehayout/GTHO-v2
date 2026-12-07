@@ -2,7 +2,7 @@
 /**
  * @file #437 PR D D1b — `gtho-onboarding` against a fake Auth + PostgREST. Synthetic ids only.
  * Brief: session_briefs/ONBOARDING_PR_D_2026-12-06.md §3.1–§3.3, §4 T2, T4–T9, T33, §12 rulings
- * 1, 3, 7 and §13 ruling 4. The SQL side (preview_page, onboarding_extended) is in
+ * 1, 3, 7, §13 ruling 4 and §14 rulings 4, 5, 8 and 9. The SQL side (preview_page, onboarding_extended) is in
  * tests/sql/run-onboarding-pr-d-065.mjs; the real Auth OAuth flow was run on a local stack.
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -37,7 +37,7 @@ const ORIGIN = 'https://app.example.test';
 const AUTHZ = 'authz_onb_0001';
 const MAGIC = 'magic-bot-jwt';
 const HOSTED = 'hosted-oauth-jwt';
-const LIVE_TOKEN = 'gtc_LivePreviewToken0123456789abcdef';
+const LIVE_PREVIEW = 'gtp_LivePreviewId0123456789abcdef';
 const T0 = Date.parse('2026-12-06T21:00:00.000Z');
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -92,6 +92,7 @@ function createWorld(opts = {}) {
     const p = url.pathname;
     if (p === '/auth/v1/user') return TOKENS[token] ? ok({ id: TOKENS[token], app_metadata: token === 'bot-jwt' ? { gtho_bot: true } : {} }) : fail(401);
     if (p === '/auth/v1/admin/users' && method === 'POST') { users.set(NEW_BOT, { ...body, id: NEW_BOT }); return ok({ id: NEW_BOT, ...body }); }
+    if (p.startsWith('/auth/v1/admin/users/') && method === 'DELETE') { users.delete(p.split('/').pop()); return ok(undefined, 204); }
     if (p.startsWith('/auth/v1/admin/users/') && method === 'PUT') { const id = p.split('/').pop(); users.set(id, { ...(users.get(id) ?? { id }), ...body }); return ok({ id }); }
     if (p === '/auth/v1/admin/generate_link') return ok({ properties: { hashed_token: 'hashed-test' } });
     if (p === '/auth/v1/verify') {
@@ -112,11 +113,12 @@ function createWorld(opts = {}) {
       return ok({
         call_id: '00000000-0000-4000-8000-00000000a301', allowed: true, refusal: null, schema_version: 65,
         farm: { operation_id: OP_A, operation_name: 'Test Farm A', farms: [{ id: FARM_A, name: 'Home' }] },
-        connection: { id: IDS[0], kind: 'onboarding', label: 'GTHO Onboarding', client: 'gtho_hosted', created_at: 't' },
+        connection: { id: IDS[0], kind: 'onboarding', label: 'GTHO Onboarding', client: 'gtho_hosted', access_level: 'can_save', created_at: 't' },
         onboarding_session: { id: IDS[1], expires_at: 't' },
       });
     }
     if (p === '/rest/v1/rpc/connector_finish_call') return ok(undefined, 204);
+    if (p === '/rest/v1/rpc/connector_consume_confirm_token') return ok(opts.consume ? opts.consume(body) : { status: 'not_found' });
     if (p === '/rest/v1/rpc/connector_preview_page') {
       if (opts.previewPage) return ok(opts.previewPage(body));
       return ok({ label: 'Add 60 locations', table: 'locations', source_document: 'Paddock list.csv', row_count: 60, page: body.p_page, page_size: 25, total_pages: 3, rows: [{ row: 26, id: 'r26', after: { name: 'Paddock 26' } }], token_hint: 'LivePrev', expires_at: 't' });
@@ -328,7 +330,7 @@ describe('end (§3.3, T7) and G2 (§12 ruling 3)', () => {
     expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
     expect(actions(world)).toEqual(['onboarding_start', 'auth_revoked', 'onboarding_expired']);
     // After expiry the next call answers onboarding_session_ended and mints nothing.
-    const page = await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 2 });
+    const page = await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, preview_id: LIVE_PREVIEW, page: 2 });
     expect(page).toEqual({ status: 409, body: { error: 'onboarding-session-ended' } });
     expect(authPaths(world).filter((p) => p.includes('generate_link'))).toHaveLength(1); // the ban's best-effort sign-out only
   });
@@ -395,7 +397,7 @@ describe('sessions list', () => {
 describe('hosted login per request (§12 ruling 1) and preview_page (§13 ruling 4)', () => {
   it('mints through the internal OAuth client (PKCE), runs the tool as the hosted login, and signs every session out', async () => {
     const { world, handler } = await started();
-    const res = await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 2 });
+    const res = await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, preview_id: LIVE_PREVIEW, page: 2 });
     expect(res.status).toBe(200);
     expect(res.body.result).toMatchObject({ page: 2, total_pages: 3, row_count: 60, rows: [{ row: 26, id: 'r26', after: { name: 'Paddock 26' } }] });
     const flow = world.requests.slice(world.requests.findIndex((r) => r.path === '/auth/v1/admin/generate_link'));
@@ -423,16 +425,16 @@ describe('hosted login per request (§12 ruling 1) and preview_page (§13 ruling
     expect(flow[7].body.p_tool).toBe('preview_page');
     // The live token is never captured in connector_calls.args, only its hint.
     expect(flow[7].body.p_args).toEqual({ page: 2, token_hint: 'LivePrev' });
-    expect(flow[8].body).toEqual({ p_token: LIVE_TOKEN, p_page: 2 });
+    expect(flow[8].body).toEqual({ p_preview_id: LIVE_PREVIEW, p_page: 2 });
     expect(flow[10].token).toBe(HOSTED);
     expect(flow[10].search).toBe('?scope=local');
   });
 
   it('after the first consent the claim auto-approves (no consent call)', async () => {
     const { world, handler } = await started();
-    await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 2 });
+    await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, preview_id: LIVE_PREVIEW, page: 2 });
     const mark = world.requests.length;
-    await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 3 });
+    await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, preview_id: LIVE_PREVIEW, page: 3 });
     const second = world.requests.slice(mark).map((r) => r.path);
     expect(second).not.toContain(`/auth/v1/oauth/authorizations/${AUTHZ}/consent`);
     expect(second.filter((p) => p === '/auth/v1/oauth/token')).toHaveLength(1);
@@ -440,13 +442,13 @@ describe('hosted login per request (§12 ruling 1) and preview_page (§13 ruling
 
   it('a used or expired preview answers preview_unavailable; the owner, allowlist and switch gates come first', async () => {
     const { world, handler } = await started({ previewPage: () => null });
-    const gone = await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 2 });
+    const gone = await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, preview_id: LIVE_PREVIEW, page: 2 });
     expect(gone.body.error.code).toBe('preview_unavailable');
     const mintsBefore = world.requests.filter((r) => r.path === '/auth/v1/admin/generate_link').length;
-    expect((await send(handler, 'admin-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 2 })).status).toBe(403);
+    expect((await send(handler, 'admin-jwt', { action: 'preview_page', operation_id: OP_A, preview_id: LIVE_PREVIEW, page: 2 })).status).toBe(403);
     const off = makeHandler(world, { config: configWith({ GTHO_ONBOARDING_ENABLED: 'false' }) });
-    expect(await send(off, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 2 })).toEqual({ status: 503, body: { error: 'onboarding-paused' } });
-    expect((await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 17 })).body).toEqual({ error: 'page-invalid' });
+    expect(await send(off, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, preview_id: LIVE_PREVIEW, page: 2 })).toEqual({ status: 503, body: { error: 'onboarding-paused' } });
+    expect((await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, preview_id: LIVE_PREVIEW, page: 17 })).body).toEqual({ error: 'page-invalid' });
     expect(world.requests.filter((r) => r.path === '/auth/v1/admin/generate_link').length).toBe(mintsBefore);
   });
 
@@ -454,13 +456,141 @@ describe('hosted login per request (§12 ruling 1) and preview_page (§13 ruling
     const logs = [];
     const { world, handler } = await started({ fail: ({ path }) => (path === '/auth/v1/oauth/token' ? new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 }) : undefined) });
     const handler2 = makeHandler(world, { logs });
-    const res = await send(handler2, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 2 });
+    const res = await send(handler2, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, preview_id: LIVE_PREVIEW, page: 2 });
     expect(res).toEqual({ status: 502, body: { error: 'onboarding-failed' } });
     const tail = world.requests.slice(-1)[0];
     expect(`${tail.method} ${tail.path}`).toBe('POST /auth/v1/logout');
     expect(tail.token).toBe(MAGIC);
     expect(logs).toEqual([{ type: 'onboarding-error', status: 400, code: null }]);
     void handler;
+  });
+});
+
+describe('§14 ruling 4: a failed Start leaves no member, no active session and no live login', () => {
+  const failOn = (path, method, pred = () => true, landed = false) => ({ path: p, method: m, body, db }) => {
+    if (p !== path || m !== method || !pred(body)) return undefined;
+    if (landed) {
+      const t = path.split('/').pop();
+      db[t].push({ status: t === 'onboarding_sessions' ? 'active' : undefined, ended_at: null, auth_revoked_at: null, revoked_at: null, ...body });
+    }
+    return new Response(JSON.stringify({ message: 'boom' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+  };
+  const noUsable = (world) => {
+    expect(world.db.operation_members.some((m) => m.user_id === NEW_BOT)).toBe(false);
+    expect(world.db.onboarding_sessions.filter((s) => s.status === 'active')).toEqual([]);
+    expect(world.db.connector_connections.filter((c) => !c.revoked_at)).toEqual([]);
+  };
+
+  it('the Auth login cannot be made: nothing is written and no row exists', async () => {
+    const world = createWorld({ fail: failOn('/auth/v1/admin/users', 'POST') });
+    const logs = [];
+    const res = await send(makeHandler(world, { logs }), 'owner-jwt', { action: 'start', operation_id: OP_A });
+    expect(res).toEqual({ status: 502, body: { error: 'start-failed' } });
+    expect(writes(world)).toEqual([]);
+    expect(world.users.size).toBe(0);
+    noUsable(world);
+    expect(logs).toEqual([{ type: 'onboarding-start-failed', stage: 'login', status: 500 }]);
+  });
+
+  it.each([
+    ['the connection insert', '/rest/v1/connector_connections', () => true, false, 'connection'],
+    ['the connection insert (landed, answered 500)', '/rest/v1/connector_connections', () => true, true, 'connection'],
+    ['the bot member insert', '/rest/v1/operation_members', () => true, false, 'member'],
+    ['the bot member insert (landed, answered 500)', '/rest/v1/operation_members', () => true, true, 'member'],
+    ['the session insert', '/rest/v1/onboarding_sessions', () => true, false, 'session'],
+    ['the session insert (landed, answered 500)', '/rest/v1/onboarding_sessions', () => true, true, 'session'],
+    ['the onboarding_start audit', '/rest/v1/connector_audit_events', (b) => b?.action === 'onboarding_start', false, 'audit'],
+  ])('%s fails: login banned, nothing usable left, audited start_failed', async (_label, path, pred, landed, stage) => {
+    const world = createWorld({ fail: failOn(path, 'POST', pred, landed) });
+    const logs = [];
+    const res = await send(makeHandler(world, { logs }), 'owner-jwt', { action: 'start', operation_id: OP_A });
+    expect(res).toEqual({ status: 502, body: { error: 'start-failed' } });
+    noUsable(world);
+    expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
+    const end = world.db.connector_audit_events.find((a) => a.action === 'onboarding_end');
+    expect(end.detail).toMatchObject({ start_failed: stage, auth_revoked: true, auth: 'banned', clean: true });
+    expect(logs).toEqual([{ type: 'onboarding-start-failed', stage, status: 500 }]);
+  });
+
+  it('a ban that keeps failing deletes the Auth login instead', async () => {
+    const sessionFails = failOn('/rest/v1/onboarding_sessions', 'POST');
+    const world = createWorld({
+      fail: (req) => sessionFails(req)
+        ?? (req.path === `/auth/v1/admin/users/${NEW_BOT}` && req.method === 'PUT' ? new Response('{}', { status: 500 }) : undefined),
+    });
+    const res = await send(makeHandler(world), 'owner-jwt', { action: 'start', operation_id: OP_A });
+    expect(res.status).toBe(502);
+    noUsable(world);
+    expect(world.users.has(NEW_BOT)).toBe(false);
+    expect(world.requests.filter((r) => r.method === 'DELETE' && r.path === `/auth/v1/admin/users/${NEW_BOT}`)).toHaveLength(1);
+    expect(world.db.connector_audit_events.find((a) => a.action === 'onboarding_end').detail).toMatchObject({ auth_revoked: false, auth: 'deleted', clean: true });
+  });
+
+  it('a clean-up step that fails once is retried; one that keeps failing is reported (codes only)', async () => {
+    const auditFails = failOn('/rest/v1/connector_audit_events', 'POST', (b) => b?.action === 'onboarding_start');
+    let memberDeletes = 0;
+    const world = createWorld({
+      fail: (req) => auditFails(req)
+        ?? (req.path === '/rest/v1/operation_members' && req.method === 'DELETE' && (memberDeletes += 1) === 1 ? new Response('{}', { status: 503 }) : undefined),
+    });
+    await send(makeHandler(world), 'owner-jwt', { action: 'start', operation_id: OP_A });
+    expect(memberDeletes).toBe(2);
+    noUsable(world);
+    const stuck = createWorld({
+      fail: (req) => auditFails(req)
+        ?? (req.path === '/rest/v1/operation_members' && req.method === 'DELETE' ? new Response('{}', { status: 503 }) : undefined),
+    });
+    const logs = [];
+    await send(makeHandler(stuck, { logs }), 'owner-jwt', { action: 'start', operation_id: OP_A });
+    expect(logs[0]).toMatchObject({ type: 'onboarding-start-cleanup-incomplete', stage: 'audit', auth: 'banned', steps: { member: false, session: true, connection: true } });
+    // The session is not active and the login is banned, so the member row left behind is inert (G1).
+    expect(stuck.db.onboarding_sessions.filter((s) => s.status === 'active')).toEqual([]);
+    expect(stuck.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
+  });
+});
+
+describe('§14 ruling 8: the owner check needs an accepted owner membership of that farm', () => {
+  it.each([
+    ['a pending (unaccepted) owner invite', (db) => { db.operation_members.find((m) => m.user_id === OWNER).accepted_at = null; }],
+    ['an owner whose membership was removed', (db) => { db.operation_members = db.operation_members.filter((m) => m.user_id !== OWNER); }],
+  ])('%s cannot start, extend, end, page or approve', async (_label, mutate) => {
+    const world = createWorld();
+    mutate(world.db);
+    const handler = makeHandler(world);
+    for (const body of [
+      { action: 'start' }, { action: 'extend' }, { action: 'end' },
+      { action: 'preview_page', preview_id: LIVE_PREVIEW, page: 2 }, { action: 'approve', preview_id: LIVE_PREVIEW, idempotency_key: 'idem-0001' },
+    ]) expect(await send(handler, 'owner-jwt', { ...body, operation_id: OP_A })).toEqual({ status: 403, body: { error: 'owner-required' } });
+    expect(writes(world)).toEqual([]);
+    expect(world.users.size).toBe(0);
+  });
+});
+
+describe('§14 ruling 5: Approve commits by preview id as the hosted login', () => {
+  it('runs commit with the preview id; stores only its hint; the reply has no token', async () => {
+    const { world, handler } = await started({ consume: () => ({ status: 'not_found' }) });
+    const res = await send(handler, 'owner-jwt', { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'idem-approve-0001' });
+    expect(res.status).toBe(200);
+    expect(res.body.error).toMatchObject({ code: 'not_found', message: 'That preview was not found.' });
+    const begin = world.requests.find((r) => r.path === '/rest/v1/rpc/connector_begin_call');
+    expect(begin.token).toBe(HOSTED);
+    expect(begin.body.p_tool).toBe('commit');
+    expect(begin.body.p_args).toEqual({ idempotency_key: 'idem-approve-0001', token_hint: 'LivePrev' });
+    expect(world.requests.find((r) => r.path === '/rest/v1/rpc/connector_consume_confirm_token').body.p_token).toBe(LIVE_PREVIEW);
+    expect(world.requests.filter((r) => r.path === '/auth/v1/logout').map((r) => r.token)).toEqual([MAGIC, HOSTED]);
+  });
+
+  it('refuses a raw token, a bad key, a non-owner, the kill switch and no session, before any mint', async () => {
+    const { world, handler } = await started();
+    const before = world.requests.length;
+    expect((await send(handler, 'owner-jwt', { action: 'approve', operation_id: OP_A, token: 'gtc_RawConfirmToken0123', idempotency_key: 'idem-0001' })).body).toEqual({ error: 'preview-required' });
+    expect((await send(handler, 'owner-jwt', { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'short' })).body).toEqual({ error: 'idempotency-key-required' });
+    expect((await send(handler, 'admin-jwt', { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'idem-0001' })).status).toBe(403);
+    const off = makeHandler(world, { config: configWith({ GTHO_ONBOARDING_ENABLED: 'false' }) });
+    expect((await send(off, 'owner-jwt', { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'idem-0001' })).body).toEqual({ error: 'onboarding-paused' });
+    expect(world.requests.slice(before).some((r) => r.path.startsWith('/auth/v1/oauth') || r.path === '/auth/v1/admin/generate_link')).toBe(false);
+    await send(handler, 'owner-jwt', { action: 'end', operation_id: OP_A });
+    expect((await send(handler, 'owner-jwt', { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'idem-0001' })).body).toEqual({ error: 'onboarding-session-ended' });
   });
 });
 
@@ -473,11 +603,12 @@ describe('T9: no secret anywhere', () => {
     const bodies = [];
     for (const body of [
       { action: 'start', operation_id: OP_A }, { action: 'sessions', operation_id: OP_A },
-      { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 2 }, { action: 'extend', operation_id: OP_A },
+      { action: 'preview_page', operation_id: OP_A, preview_id: LIVE_PREVIEW, page: 2 }, { action: 'extend', operation_id: OP_A },
+      { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'idem-t9-0001' },
       { action: 'end', operation_id: OP_A },
     ]) bodies.push(JSON.stringify((await send(handler, 'owner-jwt', body)).body));
     const haystack = [...bodies, JSON.stringify(world.db.connector_audit_events), JSON.stringify(logs)].join('\n');
-    for (const secret of [MAGIC, HOSTED, 'refresh-secret', SERVICE, GATE, ANON, AUTHZ, 'hashed-test', 'code-1', LIVE_TOKEN, 'owner-jwt']) {
+    for (const secret of [MAGIC, HOSTED, 'refresh-secret', SERVICE, GATE, ANON, AUTHZ, 'hashed-test', 'code-1', LIVE_PREVIEW, 'owner-jwt']) {
       expect(haystack).not.toContain(secret);
     }
   });

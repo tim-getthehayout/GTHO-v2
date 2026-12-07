@@ -1,6 +1,6 @@
 -- Down script for migration 065 (#437 PR D). Not a migration file; never applied by the client
 -- or the ledger. Run as postgres, one transaction, only if a post-apply check fails.
--- Restores the 064 catalog: 064 connector_can_save / issue (8-argument) / log_writes / apply_rows
+-- Restores the 064 catalog: 064 connector_can_save / issue (8-argument) / consume / log_writes / apply_rows
 -- bodies, the 060 / 064 CHECKs, drops the onboarding-live and transcript policies, the new
 -- functions and columns, and puts the stamp back to 64.
 -- Refuses while an unexpired unconsumed confirm token exists, and while any row exists that the
@@ -317,7 +317,7 @@ $$;
 DROP FUNCTION IF EXISTS public.connector_commit_token(uuid);
 
 -- 064 connector_issue_confirm_token (8 arguments).
-DROP FUNCTION IF EXISTS public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text);
+DROP FUNCTION IF EXISTS public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text, jsonb);
 CREATE OR REPLACE FUNCTION public.connector_issue_confirm_token(
   p_preview_call_id uuid, p_tool text, p_target_table text, p_payload_hash text,
   p_read_versions jsonb, p_row_count integer, p_label text, p_payload jsonb)
@@ -353,6 +353,72 @@ $$;
 REVOKE ALL ON FUNCTION public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb) TO authenticated;
 
+-- 064 connector_consume_confirm_token (found by the token only).
+CREATE OR REPLACE FUNCTION public.connector_consume_confirm_token(
+  p_commit_call_id uuid, p_token text, p_idempotency_key text)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_conn public.connector_connections;
+  v_tok  public.connector_confirm_tokens;
+BEGIN
+  v_conn := public.connector_caller();
+  IF NOT EXISTS (
+    SELECT 1 FROM public.connector_calls c
+    WHERE c.id = p_commit_call_id AND c.connection_id = v_conn.id AND c.actor_user_id = auth.uid()) THEN
+    RAISE EXCEPTION 'connector_consume_confirm_token: commit call is not this assistant''s' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT t.* INTO v_tok FROM public.connector_confirm_tokens t
+  WHERE t.token_hash = encode(extensions.digest(p_token, 'sha256'), 'hex')
+  FOR UPDATE;
+  IF NOT FOUND OR v_tok.connection_id IS DISTINCT FROM v_conn.id THEN
+    RETURN jsonb_build_object('status', 'not_found', 'token_id', NULL, 'tool', NULL, 'target_table', NULL,
+                              'payload', NULL, 'payload_hash', NULL, 'read_versions', NULL, 'commit_result', NULL);
+  END IF;
+  IF v_tok.consumed_at IS NULL AND now() >= v_tok.expires_at THEN
+    RETURN jsonb_build_object('status', 'expired', 'token_id', v_tok.id, 'tool', NULL, 'target_table', NULL,
+                              'payload', NULL, 'payload_hash', NULL, 'read_versions', NULL, 'commit_result', NULL);
+  END IF;
+
+  IF v_tok.consumed_at IS NULL THEN
+    UPDATE public.connector_confirm_tokens t
+    SET consumed_at = now(), idempotency_key = p_idempotency_key, commit_call_id = p_commit_call_id, commit_status = 'pending'
+    WHERE t.id = v_tok.id;
+    UPDATE public.connector_calls c
+    SET preview_call_id = v_tok.preview_call_id
+    WHERE c.id = p_commit_call_id AND c.preview_call_id IS NULL;
+    RETURN jsonb_build_object('status', 'ok', 'token_id', v_tok.id, 'tool', v_tok.tool, 'target_table', v_tok.target_table,
+                              'payload', v_tok.payload, 'payload_hash', v_tok.payload_hash,
+                              'read_versions', v_tok.read_versions, 'commit_result', NULL);
+  END IF;
+
+  IF p_idempotency_key IS NOT DISTINCT FROM v_tok.idempotency_key THEN
+    IF v_tok.commit_status = 'committed' THEN
+      RETURN jsonb_build_object('status', 'replay', 'token_id', v_tok.id, 'tool', v_tok.tool, 'target_table', v_tok.target_table,
+                                'payload', v_tok.payload, 'payload_hash', v_tok.payload_hash,
+                                'read_versions', v_tok.read_versions, 'commit_result', v_tok.commit_result);
+    END IF;
+    IF v_tok.commit_status = 'failed'
+       OR (v_tok.commit_status = 'pending' AND v_tok.consumed_at < now() - interval '60 seconds') THEN
+      UPDATE public.connector_confirm_tokens t
+      SET commit_call_id = p_commit_call_id, commit_status = 'pending'
+      WHERE t.id = v_tok.id;
+      UPDATE public.connector_calls c
+      SET preview_call_id = v_tok.preview_call_id
+      WHERE c.id = p_commit_call_id AND c.preview_call_id IS NULL;
+      RETURN jsonb_build_object('status', 'ok', 'token_id', v_tok.id, 'tool', v_tok.tool, 'target_table', v_tok.target_table,
+                                'payload', v_tok.payload, 'payload_hash', v_tok.payload_hash,
+                                'read_versions', v_tok.read_versions, 'commit_result', NULL);
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object('status', 'used', 'token_id', v_tok.id, 'tool', NULL, 'target_table', NULL,
+                            'payload', NULL, 'payload_hash', NULL, 'read_versions', NULL, 'commit_result', NULL);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.connector_consume_confirm_token(uuid, text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.connector_consume_confirm_token(uuid, text, text) TO authenticated;
+
 -- 064 connector_can_save.
 CREATE OR REPLACE FUNCTION public.connector_can_save()
 RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -385,6 +451,11 @@ GRANT EXECUTE ON FUNCTION public.connector_can_save() TO authenticated;
 
 DROP FUNCTION IF EXISTS public.connector_session_live();
 
+DROP INDEX IF EXISTS public.connector_confirm_tokens_preview_handle_hash_key;
+ALTER TABLE public.connector_confirm_tokens DROP CONSTRAINT IF EXISTS connector_confirm_tokens_preview_markers_check;
+ALTER TABLE public.connector_confirm_tokens DROP CONSTRAINT IF EXISTS connector_confirm_tokens_preview_handle_hash_check;
+ALTER TABLE public.connector_confirm_tokens DROP COLUMN IF EXISTS preview_markers;
+ALTER TABLE public.connector_confirm_tokens DROP COLUMN IF EXISTS preview_handle_hash;
 ALTER TABLE public.connector_confirm_tokens DROP CONSTRAINT IF EXISTS connector_confirm_tokens_source_document_check;
 ALTER TABLE public.connector_confirm_tokens DROP COLUMN IF EXISTS source_document;
 ALTER TABLE public.connector_calls DROP CONSTRAINT IF EXISTS connector_calls_args_check;

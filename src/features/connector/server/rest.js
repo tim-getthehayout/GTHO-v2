@@ -126,6 +126,10 @@ export function createAdminClient({ fetch: fetchFn, supabaseUrl, anonKey, servic
       const { body } = await call(fetchFn, auth(`admin/oauth/clients/${encodeURIComponent(clientId)}`), { method: 'GET', headers: service() });
       return body;
     },
+    /** Auth admin delete (service role). Only the onboarding start clean-up uses it, when a ban fails (§14 ruling 4). */
+    async deleteUser(userId) {
+      await call(fetchFn, auth(`admin/users/${encodeURIComponent(userId)}`), { method: 'DELETE', headers: service() });
+    },
     async updateUser(userId, patch) {
       const { body } = await call(fetchFn, auth(`admin/users/${encodeURIComponent(userId)}`), {
         method: 'PUT', headers: service({ 'Content-Type': 'application/json' }), body: jsonBody(patch),

@@ -16,9 +16,15 @@
  *   POST {action:'end',      operation_id} owner only: session ended, connection revoked
  *                                          (onboarding_ended), bot member removed, login banned and
  *                                          signed out, audit onboarding_end. Idempotent.
- *   POST {action:'preview_page', operation_id, token, page}
+ *   POST {action:'preview_page', operation_id, preview_id, page}
  *                                          owner only: one page of a stored bulk preview, read as
- *                                          the hosted login (§13 ruling 4).
+ *                                          the hosted login (§13 ruling 4, §14 ruling 5).
+ *   POST {action:'approve', operation_id, preview_id, idempotency_key}
+ *                                          owner only: the farmer's Approve. Commits the preview as
+ *                                          the hosted login, all or nothing (§14 ruling 5).
+ *
+ * Previews are named by an opaque preview id (065 stores its hash beside the confirm token). The
+ * confirm token itself never leaves the database, so it never reaches the browser or the model.
  *
  * I1 order on every farm action: verified JWT → accepted membership (bots refused) → owner role →
  * the session row → the farm allowlist → the kill switch, before any login is minted. I2: the
@@ -35,7 +41,7 @@ import { resolveCaller, bearer, UUID } from '../../connector/server/owner-auth.j
 import { revokeBotAuth } from '../../connector/server/auth-revoke.js';
 import { botEmailOf, createBotLogin, botMemberRow } from '../../connector/server/bot-login.js';
 import { runToolCall } from '../../connector/server/tools.js';
-import { BULK_PREVIEW_MAX_PAGE } from '../../connector/server/writes.js';
+import { BULK_PREVIEW_MAX_PAGE, PREVIEW_ID } from '../../connector/server/writes.js';
 import { withHostedDb } from './hosted-login.js';
 import { ONBOARDING_LABEL, SESSION_DAYS, EXTEND_DAYS, MAX_SESSION_DAYS, allowlisted } from './config.js';
 
@@ -197,33 +203,51 @@ export function createOnboardingHandler({ config, fetch: fetchFn, randomUUID = (
     });
   }
 
-  /** Undo a half-made start: nothing usable is left behind. */
+  /** Runs a clean-up step, retrying once; true when it went through. */
+  async function twice(step) {
+    for (let i = 0; i < 2; i += 1) {
+      try { await step(); return true; } catch { /* retry once */ }
+    }
+    return false;
+  }
+
+  /**
+   * §14 ruling 4: undo a half-made start. Afterwards there is no bot member row, no active
+   * session and no live Auth login (banned, or deleted when the ban fails). Every step is
+   * conditional by id and runs whatever stage failed, since a write that errored may still have
+   * landed. Each step is retried once, and the member row and session are read back.
+   */
   async function abandonStart(ctx) {
     const at = now().toISOString();
-    if (ctx.sessionRow) {
-      await admin.update('onboarding_sessions', new URLSearchParams({ id: `eq.${ctx.sessionId}`, status: 'eq.active' }), {
+    const done = {
+      session: await twice(() => admin.update('onboarding_sessions', new URLSearchParams({ id: `eq.${ctx.sessionId}`, status: 'eq.active' }), {
         status: 'ended', ended_at: at, ended_by: ctx.ownerId, updated_at: at,
-      }).catch(() => {});
-    }
-    if (ctx.connectionRow) {
-      await admin.update('connector_connections', new URLSearchParams({ id: `eq.${ctx.connectionId}`, revoked_at: 'is.null' }), {
+      })),
+      connection: await twice(() => admin.update('connector_connections', new URLSearchParams({ id: `eq.${ctx.connectionId}`, revoked_at: 'is.null' }), {
         revoked_at: at, revoke_reason: 'onboarding_ended', revoked_by: ctx.ownerId, updated_at: at,
-      }).catch(() => {});
+      })),
+      member: await twice(() => admin.remove('operation_members', new URLSearchParams({
+        operation_id: `eq.${ctx.operationId}`, user_id: `eq.${ctx.botUserId}`, role: 'eq.bot',
+      }))),
+    };
+    let auth = 'banned';
+    let revoke = await revokeBotAuth(admin, { botUserId: ctx.botUserId, botEmail: null });
+    if (!revoke.banned) revoke = await revokeBotAuth(admin, { botUserId: ctx.botUserId, botEmail: null });
+    if (!revoke.banned) auth = (await twice(() => admin.deleteUser(ctx.botUserId))) ? 'deleted' : 'live';
+    if (revoke.banned) {
+      await twice(() => admin.update('connector_connections', new URLSearchParams({ id: `eq.${ctx.connectionId}` }), { auth_revoked_at: at }));
     }
-    if (ctx.memberRow) {
-      await admin.remove('operation_members', new URLSearchParams({ operation_id: `eq.${ctx.operationId}`, user_id: `eq.${ctx.botUserId}`, role: 'eq.bot' })).catch(() => {});
-    }
-    const revoke = await revokeBotAuth(admin, { botUserId: ctx.botUserId, botEmail: null });
-    if (ctx.connectionRow && revoke.banned) {
-      await admin.update('connector_connections', new URLSearchParams({ id: `eq.${ctx.connectionId}` }), { auth_revoked_at: at }).catch(() => {});
-    }
-    if (ctx.sessionRow) {
-      await audit({
-        operation_id: ctx.operationId, connection_id: ctx.connectionId, actor_user_id: ctx.ownerId, action: 'onboarding_end',
-        client: 'gtho_hosted', oauth_client_id: config.oauthClientId,
-        detail: { onboarding_session_id: ctx.sessionId, start_failed: ctx.stage, auth_revoked: revoke.banned },
-      }).catch(() => {});
-    }
+    // Read back: a member row or an active session left behind is reported (codes only).
+    const leftMember = await admin.select('operation_members', new URLSearchParams({ select: 'id', user_id: `eq.${ctx.botUserId}` })).catch(() => null);
+    const leftSession = await admin.select('onboarding_sessions', new URLSearchParams({ select: 'id', id: `eq.${ctx.sessionId}`, status: 'eq.active' })).catch(() => null);
+    const clean = auth !== 'live' && Array.isArray(leftMember) && !leftMember.length && Array.isArray(leftSession) && !leftSession.length;
+    if (!clean) log({ type: 'onboarding-start-cleanup-incomplete', stage: ctx.stage, auth, steps: done });
+    await audit({
+      operation_id: ctx.operationId, connection_id: ctx.connectionRow ? ctx.connectionId : null, actor_user_id: ctx.ownerId,
+      action: 'onboarding_end', client: 'gtho_hosted', oauth_client_id: config.oauthClientId,
+      detail: { onboarding_session_id: ctx.sessionRow ? ctx.sessionId : null, start_failed: ctx.stage, auth_revoked: revoke.banned, auth, clean },
+    }).catch(() => {});
+    return { clean, auth };
   }
 
   const uniqueViolation = (err) => err instanceof RestError && (err.status === 409 || err.code === '23505');
@@ -237,7 +261,14 @@ export function createOnboardingHandler({ config, fetch: fetchFn, randomUUID = (
 
     const connectionId = randomUUID();
     const sessionId = randomUUID();
-    const login = await createBotLogin(admin, { connectionId, operationId, label: ONBOARDING_LABEL });
+    let login;
+    try {
+      login = await createBotLogin(admin, { connectionId, operationId, label: ONBOARDING_LABEL });
+    } catch (err) {
+      // No login id came back, so nothing exists to undo: no connection, member or session yet.
+      log({ type: 'onboarding-start-failed', stage: 'login', status: err?.status ?? null });
+      throw httpError(502, 'start-failed');
+    }
     const ctx = {
       operationId, ownerId: caller.user.id, connectionId, sessionId, botUserId: login.userId,
       stage: 'connection', connectionRow: false, memberRow: false, sessionRow: false,
@@ -319,10 +350,28 @@ export function createOnboardingHandler({ config, fetch: fetchFn, randomUUID = (
     await requireAllowlisted(operationId, caller);
     requireEnabled();
     if (!row) throw httpError(409, 'onboarding-session-ended');
-    if (typeof body?.token !== 'string' || body.token.length > 200) throw httpError(400, 'token-required');
+    if (typeof body?.preview_id !== 'string' || !PREVIEW_ID.test(body.preview_id)) throw httpError(400, 'preview-required');
     if (!Number.isInteger(body?.page) || body.page < 1 || body.page > BULK_PREVIEW_MAX_PAGE) throw httpError(400, 'page-invalid');
     const out = await withHostedDb(hosted, row, (db) => runToolCall({
-      name: 'preview_page', args: { intent: `Show the farmer page ${body.page} of the bulk preview`, token: body.token, page: body.page },
+      name: 'preview_page', args: { intent: `Show the farmer page ${body.page} of the bulk preview`, preview_id: body.preview_id, page: body.page },
+      db, now: () => now().getTime(), surface: 'onboarding',
+    }));
+    if (out.authFailure) throw httpError(502, 'hosted-login-failed');
+    return json(out.envelope);
+  }
+
+  /** §14 ruling 5: the farmer's Approve commits by preview id, as the hosted login. */
+  async function approve(request, operationId, body) {
+    const caller = await requireOwner(request, operationId);
+    const row = await activeSession(operationId, caller.user.id);
+    await requireAllowlisted(operationId, caller);
+    requireEnabled();
+    if (!row) throw httpError(409, 'onboarding-session-ended');
+    if (typeof body?.preview_id !== 'string' || !PREVIEW_ID.test(body.preview_id)) throw httpError(400, 'preview-required');
+    const key = body?.idempotency_key;
+    if (typeof key !== 'string' || key.length < 8 || key.length > 128) throw httpError(400, 'idempotency-key-required');
+    const out = await withHostedDb(hosted, row, (db) => runToolCall({
+      name: 'commit', args: { intent: 'The farmer approved this preview', preview_id: body.preview_id, idempotency_key: key },
       db, now: () => now().getTime(), surface: 'onboarding',
     }));
     if (out.authFailure) throw httpError(502, 'hosted-login-failed');
@@ -343,6 +392,7 @@ export function createOnboardingHandler({ config, fetch: fetchFn, randomUUID = (
       case 'extend': return extend(request, operationId);
       case 'end': return end(request, operationId);
       case 'preview_page': return previewPage(request, operationId, body);
+      case 'approve': return approve(request, operationId, body);
       default: throw httpError(400, 'action-invalid');
     }
   }

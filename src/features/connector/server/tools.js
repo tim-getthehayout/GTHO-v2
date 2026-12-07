@@ -190,7 +190,7 @@ export const BULK_INSERT_TOOL_DEF = Object.freeze({
   name: 'bulk_insert', title: 'Bulk insert rows (onboarding)',
   description: `Preview inserting 1–${TOOL_LIMITS.bulk_insert.rows} rows into one of: ${BULK_INSERT_TABLES.join(', ')}. `
     + 'The reply is trimmed to counts, the first page of rows and per-row errors (row numbers are positions in rows, starting at 1). '
-    + 'Any row with an error refuses the whole preview. Nothing is saved until the farmer approves and you call commit with the token; '
+    + 'Any row with an error refuses the whole preview. Nothing is saved until the farmer approves and you call commit with the preview_id; '
     + 'the commit saves every row or none.',
   inputSchema: schema({
     table: { type: 'string', enum: [...BULK_INSERT_TABLES], description: 'One table per call.' },
@@ -209,15 +209,31 @@ export const PREVIEW_PAGE_TOOL_DEF = Object.freeze({
   description: `Read page 2–${BULK_PREVIEW_MAX_PAGE} of a bulk_insert preview (${BULK_PREVIEW_PAGE_ROWS} rows a page; page 1 came with the preview). `
     + 'Read-only. Use it to answer a question about rows past the first page. A saved or expired preview has no pages.',
   inputSchema: schema({
-    token: { type: 'string', description: 'The token the bulk_insert preview returned.' },
+    preview_id: { type: 'string', description: 'The preview_id the bulk_insert preview returned.' },
     page: { type: 'integer', minimum: 1, maximum: BULK_PREVIEW_MAX_PAGE, description: 'The page number, starting at 1.' },
-  }, ['token', 'page']),
+  }, ['preview_id', 'page']),
   annotations: readOnly,
 });
 
+/** §14 ruling 5: on the onboarding surface previews are named by preview_id; no confirm token is ever shown. */
+export const ONBOARDING_COMMIT_TOOL_DEF = Object.freeze({
+  name: 'commit', title: 'Commit a preview',
+  description: 'Save the preview with this preview_id, only after the farmer approved it. The stored rows are applied as-is; '
+    + 'pass a unique idempotency_key so a retry does not write twice.',
+  inputSchema: schema({
+    preview_id: { type: 'string', description: 'The preview_id returned by bulk_insert, insert, update, archive or file_feedback.' },
+    idempotency_key: { type: 'string', minLength: 8, maxLength: 128, description: '8–128 characters; reuse the same key to replay a successful commit.' },
+  }, ['preview_id', 'idempotency_key']),
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+});
+const onboardingWording = (def) => ({ ...def, description: def.description.replace(/the returned token/g, 'the returned preview_id') });
+
 /** The onboarding surface: the connector tools (saves name a source document), bulk_insert and preview_page. */
 export const ONBOARDING_TOOL_DEFS = Object.freeze([
-  ...TOOL_DEFS.map((def) => (['insert', 'update', 'archive', 'file_feedback'].includes(def.name) ? withSourceDocument(def) : def)),
+  ...TOOL_DEFS.map((def) => {
+    if (def.name === 'commit') return ONBOARDING_COMMIT_TOOL_DEF;
+    return ['insert', 'update', 'archive', 'file_feedback'].includes(def.name) ? onboardingWording(withSourceDocument(def)) : def;
+  }),
   BULK_INSERT_TOOL_DEF,
   PREVIEW_PAGE_TOOL_DEF,
 ]);
@@ -437,14 +453,22 @@ const TOOLS = {
   ...NAMED_READ_HANDLERS,
 };
 
+/** Characters 5–12 of a confirm token or preview id: the same hint the token row keeps. */
+function refHint(value) {
+  return typeof value === 'string' && /^gt[cp]_/.test(value) ? value.slice(4, 12) : null;
+}
+
 /**
- * The args stored on connector_calls. preview_page reads with a token that is still live, so only
- * its hint (characters 5–12, the same hint the token row keeps) is stored, never the token.
+ * The args stored on connector_calls. A confirm token or preview id is never stored, only its hint
+ * (§14 ruling 9 for commit; preview_page reads with a preview that is still live).
  */
-function capturedArgs(name, args) {
-  if (name !== 'preview_page') return args;
-  const token = typeof args.token === 'string' ? args.token : '';
-  return { page: args.page ?? null, token_hint: token.startsWith('gtc_') ? token.slice(4, 12) : null };
+export function capturedArgs(name, args) {
+  if (name === 'preview_page') return { page: args.page ?? null, token_hint: refHint(args.preview_id ?? args.token) };
+  if (name === 'commit') {
+    const { token, preview_id: previewId, ...rest } = args;
+    return { ...rest, token_hint: refHint(previewId ?? token) };
+  }
+  return args;
 }
 
 /**

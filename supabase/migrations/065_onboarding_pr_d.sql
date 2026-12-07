@@ -13,16 +13,24 @@
 --      tool = 'bulk_insert' (insert / update / archive stay 1..200 and 256 KiB);
 --      connector_calls.args 1 MiB when tool = 'bulk_insert' (the full call args are still stored).
 --   2. connector_confirm_tokens.source_document text (1..120), bound to the token at preview.
+--  2b. The onboarding preview record (§14 rulings 5 and 6, D1b): connector_confirm_tokens gains
+--      preview_handle_hash (sha256 of an opaque gtp_ preview id) and preview_markers (the per-row
+--      defaulted / left-blank markers, beside the token and outside the hashed payload). The table
+--      keeps no SELECT policy, so only the service role and these definer functions read it.
 --   3. connector_session_live(): false for an onboarding login whose session is not active and
 --      unexpired (G1). connector_can_save() replaced to require it.
 --   4. CONNECTOR ONBOARDING LIVE restrictive policy (FOR ALL) on every public base table, so
 --      direct table access by an onboarding login checks the session like the functions do (G1).
---   5. connector_issue_confirm_token replaced (9 arguments; p_source_document DEFAULT NULL so an
---      8-argument caller still resolves): bulk_insert only on an onboarding connection; an
---      onboarding connection must name a source document on every token.
+--   5. connector_issue_confirm_token replaced (10 arguments; p_source_document and
+--      p_preview_markers DEFAULT NULL so an 8-argument caller still resolves): bulk_insert only on
+--      an onboarding connection; an onboarding connection must name a source document on every
+--      token. An onboarding connection gets a preview id and never the confirm token (§14 ruling 5).
+--  5b. connector_consume_confirm_token replaced (same 3 arguments, 064 body): an onboarding
+--      connection commits by its preview id only; any other connection by its token only.
 --   6. connector_commit_token(): the pending token bound to a commit call (tool, table, source).
---  6b. connector_preview_page(token, page): read-only page of 25 rows from the stored payload of
---      this onboarding login's own unconsumed, unexpired bulk_insert token (§13 ruling 4, D1b).
+--  6b. connector_preview_page(preview_id, page): read-only page of 25 rows from the stored payload
+--      of this onboarding login's own unconsumed, unexpired bulk_insert preview, with its markers
+--      (§13 ruling 4 as amended by §14 rulings 5 and 6, D1b).
 --  6c. connector_audit_events action 'onboarding_extended' (§3.3 / T8: each extension is audited).
 --   7. connector_log_writes replaced: 400 entries for a bulk_insert commit (else 200); the source
 --      document comes from the token, not from the caller's rows.
@@ -66,6 +74,29 @@ ALTER TABLE public.connector_confirm_tokens
   CHECK (source_document IS NULL OR char_length(source_document) BETWEEN 1 AND 120);
 COMMENT ON COLUMN public.connector_confirm_tokens.source_document IS
   '#437 PR D / 065: the source document named at preview. Stamped into connector_writes.source_document at apply.';
+
+-- 2b. The onboarding preview record (§14 rulings 5 and 6). The preview id is the only handle an
+--     onboarding caller ever holds; the confirm token itself is never returned to it.
+ALTER TABLE public.connector_confirm_tokens
+  ADD COLUMN IF NOT EXISTS preview_handle_hash text,
+  ADD COLUMN IF NOT EXISTS preview_markers jsonb;
+ALTER TABLE public.connector_confirm_tokens
+  DROP CONSTRAINT IF EXISTS connector_confirm_tokens_preview_handle_hash_check;
+ALTER TABLE public.connector_confirm_tokens
+  ADD CONSTRAINT connector_confirm_tokens_preview_handle_hash_check
+  CHECK (preview_handle_hash IS NULL OR preview_handle_hash ~ '^[0-9a-f]{64}$');
+ALTER TABLE public.connector_confirm_tokens
+  DROP CONSTRAINT IF EXISTS connector_confirm_tokens_preview_markers_check;
+ALTER TABLE public.connector_confirm_tokens
+  ADD CONSTRAINT connector_confirm_tokens_preview_markers_check
+  CHECK (preview_markers IS NULL OR (tool = 'bulk_insert' AND jsonb_typeof(preview_markers) = 'array'
+         AND jsonb_array_length(preview_markers) = row_count AND octet_length(preview_markers::text) <= 1048576));
+CREATE UNIQUE INDEX IF NOT EXISTS connector_confirm_tokens_preview_handle_hash_key
+  ON public.connector_confirm_tokens (preview_handle_hash) WHERE preview_handle_hash IS NOT NULL;
+COMMENT ON COLUMN public.connector_confirm_tokens.preview_handle_hash IS
+  '#437 PR D / 065 (§14 ruling 5): sha256 of the onboarding preview id. Onboarding callers page and commit with the preview id; the confirm token never leaves the database.';
+COMMENT ON COLUMN public.connector_confirm_tokens.preview_markers IS
+  '#437 PR D / 065 (§14 ruling 6): per-row {defaulted, left_blank} markers of a bulk_insert preview, in row order. Not part of the hashed payload.';
 
 -- 3. G1: an onboarding login is live only while its connection is active and its session is
 --    active and unexpired. Any other caller (person or farm assistant) gets true. Never raises.
@@ -117,16 +148,21 @@ REVOKE ALL ON FUNCTION public.connector_can_save() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.connector_can_save() TO authenticated;
 
 -- 5. Issue a confirm token. DROP the 064 8-argument signature; the new one keeps the same first
---    eight arguments and adds p_source_document DEFAULT NULL.
+--    eight arguments and adds p_source_document and p_preview_markers DEFAULT NULL.
+--    An onboarding connection gets {preview_id, token_id, token_hint, expires_at}: the preview id is
+--    an opaque gtp_ handle whose hash is stored on the row, token_hint is the preview id's hint, and
+--    the confirm token is never returned (§14 ruling 5). Other connections get the 064 reply.
 DROP FUNCTION IF EXISTS public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb);
 CREATE OR REPLACE FUNCTION public.connector_issue_confirm_token(
   p_preview_call_id uuid, p_tool text, p_target_table text, p_payload_hash text,
   p_read_versions jsonb, p_row_count integer, p_label text, p_payload jsonb,
-  p_source_document text DEFAULT NULL)
+  p_source_document text DEFAULT NULL, p_preview_markers jsonb DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
   v_conn    public.connector_connections;
   v_token   text;
+  v_handle  text;
+  v_hint    text;
   v_id      uuid;
   v_expires timestamptz;
   v_source  text := NULLIF(btrim(p_source_document), '');
@@ -144,6 +180,11 @@ BEGIN
   IF v_source IS NOT NULL AND char_length(v_source) > 120 THEN
     RAISE EXCEPTION 'source-document-too-long' USING ERRCODE = '22023';
   END IF;
+  IF p_preview_markers IS NOT NULL AND (p_tool IS DISTINCT FROM 'bulk_insert'
+     OR jsonb_typeof(p_preview_markers) IS DISTINCT FROM 'array'
+     OR jsonb_array_length(p_preview_markers) IS DISTINCT FROM p_row_count) THEN
+    RAISE EXCEPTION 'preview-markers-invalid' USING ERRCODE = '22023';
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.connector_calls c
     WHERE c.id = p_preview_call_id AND c.connection_id = v_conn.id
@@ -151,19 +192,106 @@ BEGIN
     RAISE EXCEPTION 'connector_issue_confirm_token: preview call is not open for this assistant' USING ERRCODE = '42501';
   END IF;
   v_token := 'gtc_' || rtrim(translate(encode(extensions.gen_random_bytes(32), 'base64'), '+/', '-_'), '=');
+  v_hint := substr(v_token, 5, 8);
+  IF v_conn.kind = 'onboarding' THEN
+    v_handle := 'gtp_' || rtrim(translate(encode(extensions.gen_random_bytes(32), 'base64'), '+/', '-_'), '=');
+    v_hint := substr(v_handle, 5, 8);
+  END IF;
   INSERT INTO public.connector_confirm_tokens (
     operation_id, connection_id, actor_user_id, preview_call_id, tool, target_table, payload_hash,
-    token_hash, token_hint, label, row_count, read_versions, payload, source_document, expires_at)
+    token_hash, token_hint, label, row_count, read_versions, payload, source_document, expires_at,
+    preview_handle_hash, preview_markers)
   VALUES (
     v_conn.operation_id, v_conn.id, auth.uid(), p_preview_call_id, p_tool, p_target_table, p_payload_hash,
-    encode(extensions.digest(v_token, 'sha256'), 'hex'), substr(v_token, 5, 8), p_label, p_row_count,
-    COALESCE(p_read_versions, '{}'::jsonb), p_payload, v_source, now() + interval '10 minutes')
+    encode(extensions.digest(v_token, 'sha256'), 'hex'), v_hint, p_label, p_row_count,
+    COALESCE(p_read_versions, '{}'::jsonb), p_payload, v_source, now() + interval '10 minutes',
+    CASE WHEN v_handle IS NULL THEN NULL ELSE encode(extensions.digest(v_handle, 'sha256'), 'hex') END,
+    p_preview_markers)
   RETURNING id, expires_at INTO v_id, v_expires;
-  RETURN jsonb_build_object('token', v_token, 'token_id', v_id, 'token_hint', substr(v_token, 5, 8), 'expires_at', v_expires);
+  IF v_handle IS NOT NULL THEN
+    RETURN jsonb_build_object('preview_id', v_handle, 'token_id', v_id, 'token_hint', v_hint, 'expires_at', v_expires);
+  END IF;
+  RETURN jsonb_build_object('token', v_token, 'token_id', v_id, 'token_hint', v_hint, 'expires_at', v_expires);
 END;
 $$;
-REVOKE ALL ON FUNCTION public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text) TO authenticated;
+REVOKE ALL ON FUNCTION public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text, jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text, jsonb) TO authenticated;
+
+-- 5b. Consume a confirm token: the 064 body, except the row is found by the preview id for an
+--     onboarding connection and by the token for any other (§14 ruling 5). So an onboarding
+--     caller can never commit with a raw token, and a preview id means nothing elsewhere.
+CREATE OR REPLACE FUNCTION public.connector_consume_confirm_token(
+  p_commit_call_id uuid, p_token text, p_idempotency_key text)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_conn public.connector_connections;
+  v_tok  public.connector_confirm_tokens;
+  v_hash text;
+BEGIN
+  v_conn := public.connector_caller();
+  IF NOT EXISTS (
+    SELECT 1 FROM public.connector_calls c
+    WHERE c.id = p_commit_call_id AND c.connection_id = v_conn.id AND c.actor_user_id = auth.uid()) THEN
+    RAISE EXCEPTION 'connector_consume_confirm_token: commit call is not this assistant''s' USING ERRCODE = '42501';
+  END IF;
+
+  v_hash := encode(extensions.digest(COALESCE(p_token, ''), 'sha256'), 'hex');
+  IF v_conn.kind = 'onboarding' THEN
+    SELECT t.* INTO v_tok FROM public.connector_confirm_tokens t
+    WHERE t.preview_handle_hash = v_hash
+    FOR UPDATE;
+  ELSE
+    SELECT t.* INTO v_tok FROM public.connector_confirm_tokens t
+    WHERE t.token_hash = v_hash AND t.preview_handle_hash IS NULL
+    FOR UPDATE;
+  END IF;
+  IF NOT FOUND OR v_tok.connection_id IS DISTINCT FROM v_conn.id THEN
+    RETURN jsonb_build_object('status', 'not_found', 'token_id', NULL, 'tool', NULL, 'target_table', NULL,
+                              'payload', NULL, 'payload_hash', NULL, 'read_versions', NULL, 'commit_result', NULL);
+  END IF;
+  IF v_tok.consumed_at IS NULL AND now() >= v_tok.expires_at THEN
+    RETURN jsonb_build_object('status', 'expired', 'token_id', v_tok.id, 'tool', NULL, 'target_table', NULL,
+                              'payload', NULL, 'payload_hash', NULL, 'read_versions', NULL, 'commit_result', NULL);
+  END IF;
+
+  IF v_tok.consumed_at IS NULL THEN
+    UPDATE public.connector_confirm_tokens t
+    SET consumed_at = now(), idempotency_key = p_idempotency_key, commit_call_id = p_commit_call_id, commit_status = 'pending'
+    WHERE t.id = v_tok.id;
+    UPDATE public.connector_calls c
+    SET preview_call_id = v_tok.preview_call_id
+    WHERE c.id = p_commit_call_id AND c.preview_call_id IS NULL;
+    RETURN jsonb_build_object('status', 'ok', 'token_id', v_tok.id, 'tool', v_tok.tool, 'target_table', v_tok.target_table,
+                              'payload', v_tok.payload, 'payload_hash', v_tok.payload_hash,
+                              'read_versions', v_tok.read_versions, 'commit_result', NULL);
+  END IF;
+
+  IF p_idempotency_key IS NOT DISTINCT FROM v_tok.idempotency_key THEN
+    IF v_tok.commit_status = 'committed' THEN
+      RETURN jsonb_build_object('status', 'replay', 'token_id', v_tok.id, 'tool', v_tok.tool, 'target_table', v_tok.target_table,
+                                'payload', v_tok.payload, 'payload_hash', v_tok.payload_hash,
+                                'read_versions', v_tok.read_versions, 'commit_result', v_tok.commit_result);
+    END IF;
+    IF v_tok.commit_status = 'failed'
+       OR (v_tok.commit_status = 'pending' AND v_tok.consumed_at < now() - interval '60 seconds') THEN
+      UPDATE public.connector_confirm_tokens t
+      SET commit_call_id = p_commit_call_id, commit_status = 'pending'
+      WHERE t.id = v_tok.id;
+      UPDATE public.connector_calls c
+      SET preview_call_id = v_tok.preview_call_id
+      WHERE c.id = p_commit_call_id AND c.preview_call_id IS NULL;
+      RETURN jsonb_build_object('status', 'ok', 'token_id', v_tok.id, 'tool', v_tok.tool, 'target_table', v_tok.target_table,
+                                'payload', v_tok.payload, 'payload_hash', v_tok.payload_hash,
+                                'read_versions', v_tok.read_versions, 'commit_result', NULL);
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object('status', 'used', 'token_id', v_tok.id, 'tool', NULL, 'target_table', NULL,
+                            'payload', NULL, 'payload_hash', NULL, 'read_versions', NULL, 'commit_result', NULL);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.connector_consume_confirm_token(uuid, text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.connector_consume_confirm_token(uuid, text, text) TO authenticated;
 
 -- 6. The pending token bound to this caller's commit call, or NULL. apply_rows is SECURITY INVOKER
 --    and cannot read connector_confirm_tokens itself (no SELECT policy), so it asks here.
@@ -189,12 +317,13 @@ $$;
 REVOKE ALL ON FUNCTION public.connector_commit_token(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.connector_commit_token(uuid) TO authenticated;
 
--- 6b. One page of a stored bulk preview (§13 ruling 4, D1b). The full resolved rows already live in
---     the token's payload (written at preview, applied as-is at commit), so nothing new is stored.
---     Only the onboarding login that issued the token sees it: same connection (so the same farm
---     and session), same actor, tool bulk_insert, unconsumed and unexpired. Anything else is NULL,
---     so a used or expired token pages nothing. Read-only; 25 rows a page, row numbers 1-based.
-CREATE OR REPLACE FUNCTION public.connector_preview_page(p_token text, p_page integer)
+-- 6b. One page of a stored bulk preview (§13 ruling 4; §14 rulings 5 and 6, D1b). The full resolved
+--     rows live in the token's payload (written at preview, applied as-is at commit) and the
+--     markers beside it. The caller names the preview by its preview id, never the token. Only the
+--     onboarding login that issued it sees it: same connection (so the same farm, session and
+--     owner), same actor, tool bulk_insert, unconsumed and unexpired. Anything else is NULL, so a
+--     used or expired preview pages nothing. Read-only; 25 rows a page, row numbers 1-based.
+CREATE OR REPLACE FUNCTION public.connector_preview_page(p_preview_id text, p_page integer)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
   v_conn  public.connector_connections;
@@ -216,7 +345,7 @@ BEGIN
   END IF;
   SELECT t.* INTO v_tok
     FROM public.connector_confirm_tokens t
-   WHERE t.token_hash = encode(extensions.digest(COALESCE(p_token, ''), 'sha256'), 'hex')
+   WHERE t.preview_handle_hash = encode(extensions.digest(COALESCE(p_preview_id, ''), 'sha256'), 'hex')
      AND t.connection_id = v_conn.id
      AND t.operation_id = v_conn.operation_id
      AND t.actor_user_id = auth.uid()
@@ -229,7 +358,10 @@ BEGIN
   END IF;
   v_total := jsonb_array_length(v_tok.payload -> 'rows');
   v_pages := GREATEST(1, CEIL(v_total::numeric / v_size)::integer);
-  SELECT COALESCE(jsonb_agg(jsonb_build_object('row', o.n, 'id', o.r -> 'id', 'after', o.r -> 'after') ORDER BY o.n), '[]'::jsonb)
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+           'row', o.n, 'id', o.r -> 'id', 'after', o.r -> 'after',
+           'defaulted', COALESCE(v_tok.preview_markers -> (o.n::integer - 1) -> 'defaulted', '[]'::jsonb),
+           'left_blank', COALESCE(v_tok.preview_markers -> (o.n::integer - 1) -> 'left_blank', '[]'::jsonb)) ORDER BY o.n), '[]'::jsonb)
     INTO v_rows
     FROM jsonb_array_elements(v_tok.payload -> 'rows') WITH ORDINALITY AS o(r, n)
    WHERE o.n > (p_page - 1) * v_size AND o.n <= p_page * v_size;

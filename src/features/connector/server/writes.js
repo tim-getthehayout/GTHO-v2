@@ -291,7 +291,7 @@ function catalogTypeCheck(table, stamp, column, value) {
   return null;
 }
 
-async function issueToken(db, begin, { tool, table, rows, readVersions, label, payload, sourceDocument = null }) {
+async function issueToken(db, begin, { tool, table, rows, readVersions, label, payload, sourceDocument = null, markers = null }) {
   const hash = await sha256Hex(canonicalJson(payload));
   const params = {
     p_preview_call_id: begin.call_id,
@@ -305,6 +305,8 @@ async function issueToken(db, begin, { tool, table, rows, readVersions, label, p
   };
   // Only sent when set, so a farm assistant on a 064 database still resolves the 8-argument RPC.
   if (sourceDocument != null) params.p_source_document = sourceDocument;
+  // §14 ruling 6: bulk_insert markers live beside the token, outside the hashed payload.
+  if (markers != null) params.p_preview_markers = markers;
   try {
     return await db.rpc('connector_issue_confirm_token', params);
   } catch (err) {
@@ -325,7 +327,19 @@ async function issueToken(db, begin, { tool, table, rows, readVersions, label, p
   }
 }
 
-function finishPreview(begin, { tool, table, rows, token, tokenHint, expiresAt }) {
+/**
+ * How the caller names a preview to commit it. An onboarding login gets an opaque preview id and
+ * never the confirm token (§14 ruling 5); a farm assistant gets the token as before.
+ */
+export function previewRef(issued) {
+  if (issued?.preview_id) return { preview_id: issued.preview_id, token_hint: issued.token_hint ?? null, expires_at: issued.expires_at ?? null };
+  return { token: issued?.token ?? null, token_hint: issued?.token_hint ?? null, expires_at: issued?.expires_at ?? null };
+}
+
+/** Preview ids from 065 issue_confirm_token on an onboarding connection. */
+export const PREVIEW_ID = /^gtp_[A-Za-z0-9_-]{8,128}$/;
+
+function finishPreview(begin, { tool, table, rows, issued }) {
   return {
     result: {
       label: previewLabel(tool, table, rows.length),
@@ -333,9 +347,7 @@ function finishPreview(begin, { tool, table, rows, token, tokenHint, expiresAt }
       tool,
       row_count: rows.length,
       rows,
-      token: token ?? null,
-      token_hint: tokenHint ?? null,
-      expires_at: expiresAt ?? null,
+      ...previewRef(issued),
     },
     rows: rows.length,
     table,
@@ -383,7 +395,7 @@ export async function previewInsert(args, { begin, db }) {
   const issued = await issueToken(db, begin, { tool: 'insert', table, rows: publicRows, readVersions: {}, label, payload, sourceDocument });
   return finishPreview(begin, {
     tool: 'insert', table, rows: publicRows,
-    token: issued?.token, tokenHint: issued?.token_hint, expiresAt: issued?.expires_at,
+    issued,
   });
 }
 
@@ -537,8 +549,9 @@ export async function previewBulkInsert(args, { begin, db }) {
   };
   assertPayloadSize(payload, 'bulk_insert');
   const label = previewLabel('bulk_insert', table, publicRows.length);
+  const markers = previews.map((p) => ({ defaulted: p.defaulted ?? [], left_blank: p.left_blank ?? [] }));
   const issued = await issueToken(db, begin, {
-    tool: 'bulk_insert', table, rows: publicRows, readVersions: {}, label, payload, sourceDocument,
+    tool: 'bulk_insert', table, rows: publicRows, readVersions: {}, label, payload, sourceDocument, markers,
   });
   const totalPages = Math.max(1, Math.ceil(previews.length / BULK_PREVIEW_PAGE_ROWS));
   return {
@@ -556,9 +569,7 @@ export async function previewBulkInsert(args, { begin, db }) {
       warnings: warnings.issues,
       warnings_total: warnings.total,
       warnings_truncated: warnings.truncated,
-      token: issued?.token ?? null,
-      token_hint: issued?.token_hint ?? null,
-      expires_at: issued?.expires_at ?? null,
+      ...previewRef(issued),
     },
     rows: previews.length,
     table,
@@ -569,19 +580,20 @@ export async function previewBulkInsert(args, { begin, db }) {
 export const BULK_PREVIEW_MAX_PAGE = Math.ceil(TOOL_LIMITS.bulk_insert.rows / BULK_PREVIEW_PAGE_ROWS);
 
 /**
- * §13 ruling 4 (D1b): one page of a stored bulk_insert preview. Read-only. The rows come from the
- * token's stored payload (065 connector_preview_page), and only for the onboarding login that
- * issued it; a used, expired or unknown token answers `preview_unavailable`. Page 1 is what the
- * preview already returned; the UI pages with this and the model may call it to answer a question.
+ * §13 ruling 4 / §14 rulings 5–6 (D1b): one page of a stored bulk_insert preview, named by its
+ * preview id. Read-only. The rows come from the token's stored payload and the markers beside it
+ * (065 connector_preview_page), only for the onboarding login that issued it; a used, expired or
+ * unknown preview answers `preview_unavailable`. Page 1 is what the preview already returned; the
+ * UI pages with this and the model may call it to answer a question.
  */
 export async function previewPage(args, { begin, db }) {
   if (!isOnboardingConnection(begin)) {
     throw new ToolError('not_onboarding', 'preview_page is only available during farm onboarding.');
   }
   assertOnboardingSchema(begin);
-  const token = args.token;
-  if (typeof token !== 'string' || !/^gtc_[A-Za-z0-9_-]{8,128}$/.test(token)) {
-    throw new ToolError('validation', 'token must be the token a bulk_insert preview returned.');
+  const previewId = args.preview_id;
+  if (typeof previewId !== 'string' || !PREVIEW_ID.test(previewId)) {
+    throw new ToolError('validation', 'preview_id must be the preview_id a bulk_insert preview returned.');
   }
   const page = args.page;
   if (!Number.isInteger(page) || page < 1 || page > BULK_PREVIEW_MAX_PAGE) {
@@ -589,7 +601,7 @@ export async function previewPage(args, { begin, db }) {
   }
   let out;
   try {
-    out = await db.rpc('connector_preview_page', { p_token: token, p_page: page });
+    out = await db.rpc('connector_preview_page', { p_preview_id: previewId, p_page: page });
   } catch (err) {
     if (/preview-page-onboarding-only/.test(rpcMessage(err))) {
       throw new ToolError('not_onboarding', 'preview_page is only available during farm onboarding.');
@@ -891,7 +903,7 @@ export async function previewUpdate(args, { begin, db, now }) {
   const issued = await issueToken(db, begin, { tool: 'update', table, rows: publicRows, readVersions, label, payload, sourceDocument });
   return finishPreview(begin, {
     tool: 'update', table, rows: publicRows,
-    token: issued?.token, tokenHint: issued?.token_hint, expiresAt: issued?.expires_at,
+    issued,
   });
 }
 
@@ -944,7 +956,7 @@ export async function previewArchive(args, { begin, db, now }) {
   const issued = await issueToken(db, begin, { tool: 'archive', table, rows: publicRows, readVersions, label, payload, sourceDocument });
   return finishPreview(begin, {
     tool: 'archive', table, rows: publicRows,
-    token: issued?.token, tokenHint: issued?.token_hint, expiresAt: issued?.expires_at,
+    issued,
   });
 }
 
@@ -954,8 +966,14 @@ function rpcMessage(err) {
 
 export async function commitPreview(args, { begin, db }) {
   assertWriteEnabled(begin, { beforeConsume: true });
-  const token = args.token;
+  // §14 ruling 5: an onboarding login commits by preview id only (065 consume looks it up by its
+  // hash); a farm assistant by its token only.
+  const onboarding = isOnboardingConnection(begin);
+  if (onboarding && args.token !== undefined) throw new ToolError('validation', 'Commit with the preview_id the preview returned.');
+  if (!onboarding && args.preview_id !== undefined) throw new ToolError('validation', 'token is required.');
+  const token = onboarding ? args.preview_id : args.token;
   const key = args.idempotency_key;
+  if (onboarding && (typeof token !== 'string' || !PREVIEW_ID.test(token))) throw new ToolError('validation', 'preview_id is required.');
   if (typeof token !== 'string' || !token) throw new ToolError('validation', 'token is required.');
   if (typeof key !== 'string' || key.length < 8 || key.length > 128) {
     throw new ToolError('validation', 'idempotency_key must be 8–128 characters.');
@@ -976,7 +994,7 @@ export async function commitPreview(args, { begin, db }) {
   }
 
   const status = consumed?.status;
-  if (status === 'not_found') throw new ToolError('not_found', 'That confirm token was not found.');
+  if (status === 'not_found') throw new ToolError('not_found', onboarding ? 'That preview was not found.' : 'That confirm token was not found.');
   if (status === 'expired') throw new ToolError('token_expired', 'That confirm token has expired. Preview the save again.');
   if (status === 'used') throw new ToolError('token_used', 'That confirm token was already used.');
   if (status === 'replay') {

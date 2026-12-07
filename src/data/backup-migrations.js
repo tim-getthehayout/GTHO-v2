@@ -1,4 +1,5 @@
 import { migrateUnitBackup } from './unit-backup.js';
+import { excludeOnboardingTranscripts } from './onboarding-transcripts.js';
 import { ASSISTANT_TABLES, SERVER_ASSISTANT_TABLES, HISTORICAL_FEEDBACK_FACTS, SUBMISSION_EXTENSION_COLUMNS } from '../features/assistant/schema.js';
 
 /**
@@ -465,13 +466,12 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 64;
     return b;
   },
-  // 064 → 065 (#437 PR D Phase 1a, held): assistant_conversations.session_id defaults to
-  // null (absent-only; a supplied value is kept). The other 065 objects are connector RPCs,
-  // CHECKs and policies, none in BACKUP_TABLES.
+  // 064 → 065 (#437 PR D Phase 1a, held). Brief §13 ruling 3: onboarding transcripts are not
+  // part of a backup, so this step adds no session_id (the column defaults to null on insert and
+  // a restore never writes it). It only drops any onboarding transcript a file might carry, then
+  // stamps 65. The other 065 objects are connector RPCs, CHECKs and policies, none in BACKUP_TABLES.
   64: (b) => {
-    for (const row of b.tables.assistant_conversations || []) {
-      if (!Object.hasOwn(row, 'session_id')) row.session_id = null;
-    }
+    excludeOnboardingTranscripts(b.tables);
     b.schema_version = 65;
     for (const op of b.tables.operations || []) op.schema_version = 65;
     return b;

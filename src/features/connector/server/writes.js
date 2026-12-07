@@ -48,8 +48,9 @@ export const BULK_INSERT_TABLES = Object.freeze([
 ]);
 /** Rows per page in a trimmed bulk_insert preview (counts, one page, per-row errors). */
 export const BULK_PREVIEW_PAGE_ROWS = 25;
-/** Per-row errors and warnings returned to the model are capped; counts stay exact. */
-export const BULK_PREVIEW_MAX_ISSUES = 100;
+/** §13 ruling 4: per-row errors (and warnings) returned to the model are capped at 50; the
+ * totals stay exact (counts.errors / errors_total). */
+export const BULK_PREVIEW_MAX_ISSUES = 50;
 const SOURCE_DOCUMENT_MAX = 120;
 const ALWAYS_SERVER_SET = Object.freeze(SERVER_SET_COLUMNS.filter((c) => c !== 'farm_id'));
 
@@ -521,7 +522,7 @@ export async function previewBulkInsert(args, { begin, db }) {
   };
   if (errors.total) {
     throw new ToolError('validation', `${counts.rows_with_errors} of ${counts.rows} rows have problems. Nothing was saved.`, {
-      counts, errors: errors.issues, errors_truncated: errors.truncated,
+      counts, errors: errors.issues, errors_total: errors.total, errors_truncated: errors.truncated,
     });
   }
   const publicRows = publicValidation(previews);
@@ -553,6 +554,7 @@ export async function previewBulkInsert(args, { begin, db }) {
       rows: previews.slice(0, BULK_PREVIEW_PAGE_ROWS).map(bulkPageRow),
       errors: [],
       warnings: warnings.issues,
+      warnings_total: warnings.total,
       warnings_truncated: warnings.truncated,
       token: issued?.token ?? null,
       token_hint: issued?.token_hint ?? null,

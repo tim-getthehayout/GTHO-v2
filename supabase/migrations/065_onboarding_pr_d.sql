@@ -28,8 +28,9 @@
 --      the same transaction under full RLS. If the database refuses the batch the whole call
 --      fails and the failing row is named when a per-row probe can find it.
 --   9. assistant_conversations.session_id (nullable FK to onboarding_sessions). Conversations with
---      a session_id, and their transcript turns, are owner-only to read and delete (restrictive
---      policies). Existing non-onboarding transcripts keep their access unchanged (G5).
+--      a session_id, and their transcript turns, are owner-only to read, insert, update and delete
+--      (restrictive policies; §13 ruling 2). The hosted login stays refused (060 bot guards) and
+--      the service role is unaffected. Existing non-onboarding transcripts keep their access (G5).
 --  10. Stamp 65.
 -- Do not amend 060, 061 or 064.
 BEGIN;
@@ -572,7 +573,7 @@ ALTER TABLE public.assistant_conversations
 CREATE INDEX IF NOT EXISTS assistant_conversations_session_id_idx
   ON public.assistant_conversations (session_id) WHERE session_id IS NOT NULL;
 COMMENT ON COLUMN public.assistant_conversations.session_id IS
-  '#437 PR D / 065: the onboarding session this conversation belongs to. Non-null rows and their turns are owner-only to read and delete.';
+  '#437 PR D / 065: the onboarding session this conversation belongs to. Non-null rows and their turns are owner-only (read, insert, update, delete) and are excluded from backup, export, restore and the demo clone.';
 
 -- True when the conversation belongs to an onboarding session. SECURITY DEFINER so a member who
 -- cannot see the conversation row still gets the right answer for its turns.
@@ -585,10 +586,22 @@ $$;
 REVOKE ALL ON FUNCTION public.assistant_conversation_is_onboarding(uuid, uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.assistant_conversation_is_onboarding(uuid, uuid) TO authenticated;
 
+-- Restrictive owner-only policies (§13 ruling 2): read, insert, update and delete. A non-owner
+-- member can neither see a session conversation nor create one, move a conversation into a
+-- session, or add, change or delete its turns. session_id IS NULL rows keep their 040 access.
 DROP POLICY IF EXISTS assistant_conversations_onboarding_owner_select ON public.assistant_conversations;
 CREATE POLICY assistant_conversations_onboarding_owner_select ON public.assistant_conversations
   AS RESTRICTIVE FOR SELECT TO authenticated
   USING (session_id IS NULL OR public.is_operation_owner(operation_id));
+DROP POLICY IF EXISTS assistant_conversations_onboarding_owner_insert ON public.assistant_conversations;
+CREATE POLICY assistant_conversations_onboarding_owner_insert ON public.assistant_conversations
+  AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (session_id IS NULL OR public.is_operation_owner(operation_id));
+DROP POLICY IF EXISTS assistant_conversations_onboarding_owner_update ON public.assistant_conversations;
+CREATE POLICY assistant_conversations_onboarding_owner_update ON public.assistant_conversations
+  AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (session_id IS NULL OR public.is_operation_owner(operation_id))
+  WITH CHECK (session_id IS NULL OR public.is_operation_owner(operation_id));
 DROP POLICY IF EXISTS assistant_conversations_onboarding_owner_delete ON public.assistant_conversations;
 CREATE POLICY assistant_conversations_onboarding_owner_delete ON public.assistant_conversations
   AS RESTRICTIVE FOR DELETE TO authenticated
@@ -598,6 +611,18 @@ CREATE POLICY assistant_transcript_turns_onboarding_owner_select ON public.assis
   AS RESTRICTIVE FOR SELECT TO authenticated
   USING (NOT public.assistant_conversation_is_onboarding(operation_id, conversation_id)
          OR public.is_operation_owner(operation_id));
+DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_insert ON public.assistant_transcript_turns;
+CREATE POLICY assistant_transcript_turns_onboarding_owner_insert ON public.assistant_transcript_turns
+  AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (NOT public.assistant_conversation_is_onboarding(operation_id, conversation_id)
+              OR public.is_operation_owner(operation_id));
+DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_update ON public.assistant_transcript_turns;
+CREATE POLICY assistant_transcript_turns_onboarding_owner_update ON public.assistant_transcript_turns
+  AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (NOT public.assistant_conversation_is_onboarding(operation_id, conversation_id)
+         OR public.is_operation_owner(operation_id))
+  WITH CHECK (NOT public.assistant_conversation_is_onboarding(operation_id, conversation_id)
+              OR public.is_operation_owner(operation_id));
 DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_delete ON public.assistant_transcript_turns;
 CREATE POLICY assistant_transcript_turns_onboarding_owner_delete ON public.assistant_transcript_turns
   AS RESTRICTIVE FOR DELETE TO authenticated

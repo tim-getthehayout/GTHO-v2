@@ -4,7 +4,9 @@
 // all-or-nothing bulk insert, source_document tagging, the G1 onboarding-live check and the G5
 // transcript session link. Brief: session_briefs/ONBOARDING_PR_D_2026-12-06.md §3.6, §4 and §9 and the
 // S0 rulings in §12 (2026-12-06 ~8:10 PM ET).
-// Rollback SQL is tests/sql/065-onboarding-pr-d-rollback.sql.
+// Rollback SQL is tests/sql/065-onboarding-pr-d-rollback.sql; the read-only apply pre-check is
+// tests/sql/065-onboarding-pr-d-precheck.sql (§13 ruling 9). §13 ruling 2 (2026-12-06 8:55 PM ET):
+// owner-only insert / update on session transcripts.
 // Fixture: the 064 harness fixture (copied below: 001–059, 060, seed, 061, 062/063 when present,
 // 064), then 065.
 // The 400-row fixture runs with statement_timeout = 8s (the prod authenticated role's setting).
@@ -34,6 +36,7 @@ const migration064 = readFileSync(new URL('064_connector_writes.sql', MIGRATIONS
 const rollback064 = readFileSync(new URL('./064-connector-writes-rollback.sql', import.meta.url), 'utf8');
 const migration065 = readFileSync(new URL('065_onboarding_pr_d.sql', MIGRATIONS), 'utf8');
 const rollback065 = readFileSync(new URL('./065-onboarding-pr-d-rollback.sql', import.meta.url), 'utf8');
+const precheck065 = readFileSync(new URL('./065-onboarding-pr-d-precheck.sql', import.meta.url), 'utf8');
 const priorFiles = readdirSync(MIGRATIONS).filter((f) => /^\d{3}_.*\.sql$/.test(f) && Number(f.slice(0, 3)) < 60).sort();
 assert.ok(!priorFiles.some((f) => f.startsWith('058')), '058 stays an empty reserved slot');
 
@@ -489,6 +492,8 @@ for (const marker of [
   'jsonb_populate_recordset',
   '>>> CONNECTOR ONBOARDING LIVE >>>', '<<< END CONNECTOR ONBOARDING LIVE <<<',
   'ADD COLUMN IF NOT EXISTS session_id uuid REFERENCES public.onboarding_sessions(id)',
+  'CREATE POLICY assistant_conversations_onboarding_owner_insert', 'CREATE POLICY assistant_conversations_onboarding_owner_update',
+  'CREATE POLICY assistant_transcript_turns_onboarding_owner_insert', 'CREATE POLICY assistant_transcript_turns_onboarding_owner_update',
   'UPDATE public.operations SET schema_version = 65 WHERE schema_version < 65;',
 ]) assert.ok(migration065.includes(marker), `065 SQL must contain "${marker}"`);
 assert.ok(!/CREATE TABLE/i.test(migration065), '065 adds no table');
@@ -496,6 +501,7 @@ assert.ok(!/cron\.schedule/i.test(migration065), '065 registers no scheduled job
 for (const marker of [
   'BEGIN;', 'COMMIT;', 'unexpired unconsumed confirm token exists', 'over the 064 caps',
   'DROP FUNCTION IF EXISTS public.connector_session_live()', 'DROP COLUMN IF EXISTS session_id',
+  'DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_update',
   'WHERE schema_version = 65',
 ]) assert.ok(rollback065.includes(marker), `065 rollback must contain "${marker}"`);
 
@@ -890,6 +896,114 @@ await check('G5 onboarding transcripts are owner-only to read and delete; other 
   assert.equal(delConv.affected, 1, 'owner deletes the onboarding conversation');
   const fk = await attempt(db, `UPDATE public.assistant_conversations SET session_id = $1 WHERE id = $2`, [uuid('5', 99), plainConv]);
   assert.equal(fk.code, '23503', 'session_id must name a real onboarding session');
+});
+
+await check('G5b (§13 ruling 2) session transcripts are owner-only to insert and update too; the hosted login stays refused', async (db) => {
+  const onbConv = uuid('8', 601), plainConv = ROW(OPA, 10);
+  const convIns = (id, session) => attempt(db, `INSERT INTO public.assistant_conversations (id, operation_id, captured_at, feedback_module_pin, conversation_runtime_pin, session_id)
+    VALUES ($1, $2, now(), 'pin', 'pin', $3)`, [id, OPA, session]);
+  const turnCols = await priv(db, `SELECT column_name, is_nullable, column_default FROM information_schema.columns WHERE table_name = 'assistant_transcript_turns' ORDER BY ordinal_position`);
+  const required = turnCols.filter((c) => c.is_nullable === 'NO' && c.column_default == null).map((c) => c.column_name);
+  const turnIns = (id, conv, idx = 1) => {
+    const v = { id, operation_id: OPA, conversation_id: conv };
+    for (const c of required) if (!(c in v)) v[c] = c === 'turn_index' || c === 'sequence' ? idx : (c.endsWith('_at') ? new Date().toISOString() : 'x');
+    return attempt(db, `INSERT INTO public.assistant_transcript_turns (${Object.keys(v).join(', ')}) VALUES (${Object.keys(v).map((_, i) => `$${i + 1}`).join(', ')})`, Object.values(v));
+  };
+  for (const who of ['adminA', 'teamA']) {
+    await person(db, who);
+    const r = await convIns(uuid('8', who === 'adminA' ? 602 : 603), SESSION.onbA);
+    assert.equal(r.ok, false, `${who} cannot create a session conversation`);
+    assert.equal(r.code, '42501');
+    const plain = await convIns(uuid('8', who === 'adminA' ? 604 : 605), null);
+    assert.ok(plain.ok, `${who} still creates a plain conversation: ${plain.message}`);
+    const move = await attempt(db, 'UPDATE public.assistant_conversations SET session_id = $1 WHERE id = $2', [SESSION.onbA, plainConv]);
+    assert.equal(move.ok, false, `${who} cannot move a conversation into a session`);
+  }
+  // A session conversation already exists (created by the service role) for the null-out checks.
+  const seeded = uuid('8', 620);
+  await priv(db, `INSERT INTO public.assistant_conversations (id, operation_id, captured_at, feedback_module_pin, conversation_runtime_pin, session_id)
+    VALUES ($1, $2, now(), 'pin', 'pin', $3)`, [seeded, OPA, SESSION.onbA]);
+  for (const who of ['adminA', 'teamA']) {
+    await person(db, who);
+    // No WHERE clause: every row the member may update. The session row must not be among them.
+    const nullAll = await attempt(db, 'UPDATE public.assistant_conversations SET session_id = NULL');
+    assert.ok(nullAll.ok, nullAll.message);
+    const nullOne = await attempt(db, 'UPDATE public.assistant_conversations SET session_id = NULL WHERE id = $1', [seeded]);
+    assert.equal(nullOne.affected ?? 0, 0, `${who} cannot null out session_id by id`);
+    const [still] = await priv(db, 'SELECT session_id FROM public.assistant_conversations WHERE id = $1', [seeded]);
+    assert.equal(still.session_id, SESSION.onbA, `${who} cannot null out session_id (no WHERE clause)`);
+    await person(db, who);
+  }
+  await onb(db);
+  const bot = await convIns(uuid('8', 606), SESSION.onbA);
+  assert.equal(bot.ok, false, 'the hosted onboarding login cannot write transcripts');
+  await person(db, 'ownerA');
+  const own = await convIns(onbConv, SESSION.onbA);
+  assert.ok(own.ok, `owner creates a session conversation: ${own.message}`);
+  const ownTurn = await turnIns(uuid('8', 611), onbConv);
+  assert.ok(ownTurn.ok, `owner adds a turn: ${ownTurn.message}`);
+  for (const who of ['adminA', 'teamA']) {
+    await person(db, who);
+    const t = await turnIns(uuid('8', who === 'adminA' ? 612 : 613), onbConv, 2);
+    assert.equal(t.ok, false, `${who} cannot add a turn to a session conversation`);
+    const up = await attempt(db, 'UPDATE public.assistant_transcript_turns SET operation_id = operation_id WHERE conversation_id = $1', [onbConv]);
+    assert.equal(up.affected ?? 0, 0, `${who} cannot change session turns`);
+    const upc = await attempt(db, 'UPDATE public.assistant_conversations SET captured_at = now() WHERE id = $1', [onbConv]);
+    assert.equal(upc.affected ?? 0, 0, `${who} cannot change the session conversation`);
+    const plainTurn = await turnIns(uuid('8', who === 'adminA' ? 614 : 615), plainConv, who === 'adminA' ? 7 : 8);
+    assert.ok(plainTurn.ok, `${who} still adds turns to other transcripts: ${plainTurn.message}`);
+  }
+  await person(db, 'ownerA');
+  const upOwn = await attempt(db, 'UPDATE public.assistant_conversations SET captured_at = now() WHERE id = $1', [onbConv]);
+  assert.equal(upOwn.affected, 1, 'owner updates the session conversation');
+  await db.exec('RESET ROLE; SET ROLE service_role');
+  const svc = await attempt(db, 'UPDATE public.assistant_conversations SET captured_at = now() WHERE id = $1', [onbConv]);
+  assert.equal(svc.affected, 1, 'service role is unaffected');
+  await db.exec('RESET ROLE');
+});
+
+// ---- §13 ruling 9: read-only apply pre-check -------------------------------------------------
+function precheckResults(out) {
+  const sets = out.filter((x) => Array.isArray(x.fields) && x.fields.length);
+  return { summary: sets[0].rows[0], failing: sets[1].rows };
+}
+await check('C6 (§13 ruling 9) the read-only pre-check: zero on the 064 catalog, lists rows that would fail, flags an applied 065', async (db) => {
+  for (const kw of [/\bINSERT\b/i, /\bUPDATE\b/i, /\bDELETE\b/i, /\bALTER\b/i, /\bCREATE\b/i, /\bDROP\b/i, /\bTRUNCATE\b/i, /\bGRANT\b/i]) {
+    assert.ok(!kw.test(precheck065.replace(/--.*$/gm, '')), `pre-check has no ${kw}`);
+  }
+  assert.ok(precheck065.includes('BEGIN TRANSACTION READ ONLY;') && precheck065.trim().endsWith('ROLLBACK;'));
+  await db.exec('RESET ROLE');
+  let { summary, failing } = precheckResults(await db.exec(precheck065));
+  assert.equal(Number(summary.tokens_failing_row_count_check), 0);
+  assert.equal(Number(summary.tokens_failing_payload_check), 0);
+  assert.equal(Number(summary.calls_failing_args_check), 0);
+  for (const k of ['already_has_source_document', 'already_has_session_id', 'already_has_onboarding_live_policy', 'already_has_065_functions']) assert.equal(summary[k], false, k);
+  assert.equal(summary.max_schema_version, 64);
+  assert.equal(summary.current_row_count_check, 'CHECK (((row_count >= 1) AND (row_count <= 200)))');
+  assert.deepEqual(failing, []);
+  // A row the new CHECK would reject (only possible if the live CHECK drifted from 060).
+  await botA(db);
+  const c = await openCall(db, 'insert');
+  await db.exec('RESET ROLE');
+  await priv(db, 'ALTER TABLE public.connector_confirm_tokens DROP CONSTRAINT connector_confirm_tokens_row_count_check');
+  await priv(db, `INSERT INTO public.connector_confirm_tokens (operation_id, connection_id, actor_user_id, preview_call_id, tool, target_table,
+      payload_hash, token_hash, token_hint, label, row_count, expires_at)
+    VALUES ($1, $2, $3, $4, 'insert', 'locations', $5, $6, 'abcdefgh', 'preview', 300, now() + interval '5 minutes')`,
+    [OPA, CONN.a, U.botA, c.call_id, HASH1, HASH2]);
+  await db.exec('RESET ROLE');
+  ({ summary, failing } = precheckResults(await db.exec(precheck065)));
+  assert.equal(Number(summary.tokens_failing_row_count_check), 1);
+  assert.equal(failing.length, 1);
+  assert.equal(failing[0].source, 'connector_confirm_tokens');
+  assert.equal(failing[0].row_count, 300);
+  assert.equal(summary.current_row_count_check, null, 'the drifted CHECK is reported');
+}, { from: pre065 });
+
+await check('C7 the pre-check run after 065 reports it as already applied', async (db) => {
+  await db.exec('RESET ROLE');
+  const { summary } = precheckResults(await db.exec(precheck065));
+  for (const k of ['already_has_source_document', 'already_has_session_id', 'already_has_onboarding_live_policy', 'already_has_065_functions']) assert.equal(summary[k], true, k);
+  assert.equal(summary.max_schema_version, 65);
 });
 
 // ---- report ------------------------------------------------------------------------------------

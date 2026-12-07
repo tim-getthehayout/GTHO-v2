@@ -57,18 +57,20 @@ describe('065 held markers', () => {
     expect(sha('supabase/migrations/064_connector_writes.sql')).toBe('9de204ff9629daf3abc1c0063fbd4b0ef7bd0ca75501fc75c114420a2cbddb15');
   });
 
-  it('BACKUP_MIGRATIONS[64] stamps 65 and defaults session_id to null (absent-only)', () => {
+  it('BACKUP_MIGRATIONS[64] stamps 65, adds no session_id and drops any onboarding transcript (§13 ruling 3)', () => {
     const b = {
       schema_version: 64,
       tables: {
         operations: [{ id: OP, schema_version: 64 }],
-        assistant_conversations: [{ id: 'c1' }, { id: 'c2', session_id: 's-kept' }],
+        assistant_conversations: [{ id: 'c1' }, { id: 'c2', session_id: 's-1' }],
+        assistant_transcript_turns: [{ id: 't1', conversation_id: 'c1' }, { id: 't2', conversation_id: 'c2' }],
       },
     };
     const out = BACKUP_MIGRATIONS[64](structuredClone(b));
     expect(out.schema_version).toBe(65);
     expect(out.tables.operations[0].schema_version).toBe(65);
-    expect(out.tables.assistant_conversations).toEqual([{ id: 'c1', session_id: null }, { id: 'c2', session_id: 's-kept' }]);
+    expect(out.tables.assistant_conversations).toEqual([{ id: 'c1' }]);
+    expect(out.tables.assistant_transcript_turns).toEqual([{ id: 't1', conversation_id: 'c1' }]);
     expect(BACKUP_MIGRATIONS[64]({ schema_version: 64, tables: {} }).schema_version).toBe(65);
   });
 

@@ -19,7 +19,7 @@ import {
 } from '../../../src/features/connector/server/tools.js';
 import { createBotDb } from '../../../src/features/connector/server/rest.js';
 import {
-  canonicalJson, TOOL_LIMITS, BULK_INSERT_TABLES, BULK_PREVIEW_PAGE_ROWS,
+  canonicalJson, TOOL_LIMITS, BULK_INSERT_TABLES, BULK_PREVIEW_PAGE_ROWS, BULK_PREVIEW_MAX_ISSUES,
 } from '../../../src/features/connector/server/writes.js';
 import {
   createFakeSupabase, writeBegin, botJwt, OP_A, TOKEN_A, SUPABASE_URL, ANON, GATE,
@@ -135,6 +135,19 @@ describe('bulk_insert refusals before a token', () => {
     expect(err.errors.map((e) => e.row)).toEqual([137, 300]);
     expect(err.errors[0]).toMatchObject({ column: 'sex' });
     expect(rpcNames(fake)).not.toContain('connector_issue_confirm_token');
+  });
+
+  it('§13 ruling 4: the model gets at most 50 per-row errors plus the exact total', async () => {
+    expect(BULK_PREVIEW_MAX_ISSUES).toBe(50);
+    const herd = dairyHerd(400);
+    for (let i = 0; i < 120; i++) herd[i * 3].sex = '';
+    const fake = createFakeSupabase({ begin: () => onboardingBegin() });
+    const err = errorOf(await onb(fake, 'bulk_insert', { table: 'animals', source_document: 'Herd.xlsx', rows: herd }));
+    expect(err.errors).toHaveLength(50);
+    expect(err.errors_total).toBe(120);
+    expect(err.errors_truncated).toBe(true);
+    expect(err.counts).toMatchObject({ rows_with_errors: 120, errors: 120 });
+    expect(err.errors.at(-1).row).toBe(148);
   });
 });
 

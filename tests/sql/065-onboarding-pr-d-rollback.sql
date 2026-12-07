@@ -43,8 +43,12 @@ $live$;
 -- <<< END CONNECTOR ONBOARDING LIVE <<<
 
 DROP POLICY IF EXISTS assistant_conversations_onboarding_owner_select ON public.assistant_conversations;
+DROP POLICY IF EXISTS assistant_conversations_onboarding_owner_insert ON public.assistant_conversations;
+DROP POLICY IF EXISTS assistant_conversations_onboarding_owner_update ON public.assistant_conversations;
 DROP POLICY IF EXISTS assistant_conversations_onboarding_owner_delete ON public.assistant_conversations;
 DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_select ON public.assistant_transcript_turns;
+DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_insert ON public.assistant_transcript_turns;
+DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_update ON public.assistant_transcript_turns;
 DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_delete ON public.assistant_transcript_turns;
 DROP FUNCTION IF EXISTS public.assistant_conversation_is_onboarding(uuid, uuid);
 DROP INDEX IF EXISTS public.assistant_conversations_session_id_idx;

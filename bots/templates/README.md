@@ -9,7 +9,7 @@ These folders hold the shareable Grok Bot templates that a farm adds to its **ow
 | Folder | Template name | Status |
 |---|---|---|
 | [`gtho-farm-assistant/`](gtho-farm-assistant/) | GTHO Farm Assistant | v0.1.0 (#562). Read tools are live with #437 PR B; the save skills are written ahead for PR C. |
-| `gtho-onboarding/` | GTHO Onboarding | Not written yet. Comes with PR D (#568). |
+| [`gtho-onboarding/`](gtho-onboarding/) | GTHO Onboarding | v0.1.0 (#568, [ONBOARDING_PR_D_2026-12-06.md](../../session_briefs/ONBOARDING_PR_D_2026-12-06.md) §3.9, §15 ruling 6). **In-app, not a Grok Bot template:** Build bundles it into the `gtho-onboarding` edge function (`scripts/bundle-onboarding-prompt.mjs`); farms never add it to a bot and it is not shared by link. |
 
 ## Layout of a template folder
 
@@ -20,6 +20,13 @@ These folders hold the shareable Grok Bot templates that a farm adds to its **ow
   VERSION           one line, semver
   CHANGELOG.md      one line per version, newest first
 ```
+
+### `gtho-onboarding/` differs from the Grok Bot templates
+
+- **Bundled, not pasted.** Build's script joins `INSTRUCTIONS.md` and then `skills/*.md` **in filename order** into one prompt, so the skill files carry a two-digit number prefix (`01-…`, `02-…`). Keep the prefixes when adding a skill.
+- **The assistant never saves.** The Wr=C rule below becomes: the assistant previews, and only the farmer's Approve in the app saves. The `commit` tool is not on the onboarding surface and the prompt must not name it.
+- **Tool names are checked by a test.** The backticked tool names across the bundle must equal the registered onboarding tools (`ONBOARDING_TOOL_NAMES`); a prompt change that adds or drops a tool name fails the build until the tool list matches.
+- **Same credential, farm-data and prod-ref rules as below.** The prompt also carries no farm data: it is shared by every farm.
 
 ## Rules every template follows (locked)
 

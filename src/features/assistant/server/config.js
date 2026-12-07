@@ -32,7 +32,8 @@ export const XAI_BASE_URL = 'https://api.x.ai/v1';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const list = value => String(value).split(/[\s,]+/).map(item => item.trim()).filter(Boolean);
 const present = value => typeof value === 'string' && value.trim().length > 0;
-const pinnedModel = value => present(value) && !/latest/i.test(value) && /^[A-Za-z0-9._-]+$/.test(value.trim());
+/** A pinned model name (no alias such as latest). Shared with gtho-onboarding (§15 ruling 2c). */
+export const pinnedModel = value => present(value) && !/latest/i.test(value) && /^[A-Za-z0-9._-]+$/.test(value.trim());
 function origin(value) {
   try {
     const url = new URL(value);

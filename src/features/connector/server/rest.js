@@ -88,6 +88,13 @@ export function createAdminClient({ fetch: fetchFn, supabaseUrl, anonKey, servic
         throw err;
       }
     },
+    /** Service-role RPC (#437 PR D: billing, locks and the onboarding limits only; never farm data). */
+    async rpc(name, args) {
+      const { body } = await call(fetchFn, rest(`rpc/${name}`), {
+        method: 'POST', headers: service({ 'Content-Type': 'application/json' }), body: jsonBody(args),
+      });
+      return body;
+    },
     async select(table, params) {
       const { body } = await call(fetchFn, rest(`${table}?${params}`), { method: 'GET', headers: service() });
       return Array.isArray(body) ? body : [];

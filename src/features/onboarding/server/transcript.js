@@ -1,0 +1,150 @@
+/**
+ * @file #437 PR D D1b-2 — the guided-setup transcript (brief §15 ruling 4, Q-E9 A).
+ *
+ * Written and read with the OWNER's own JWT (the caller's Authorization header and the anon key)
+ * under 065's owner-only policies on session conversations: never the service role, never the
+ * hosted login. One conversation per session, its id derived from the session id so two racing
+ * first turns cannot make two. Turns: speaker user | assistant | tool, input_mode text | tool.
+ * A tool turn is compact JSON with no arguments, row values, token or raw preview id (4 KiB cap).
+ */
+import { RestError } from '../../connector/server/rest.js';
+
+export const ONBOARDING_INTENT = 'onboarding';
+export const TOOL_TURN_MAX_BYTES = 4096;
+/** Turns read back per request (newest first, then put in order). */
+export const TRANSCRIPT_READ_LIMIT = 500;
+const TOOL_TURN_KEYS = ['tool', 'status', 'table', 'row_count', 'error_count', 'preview_hint', 'source_document', 'section'];
+
+async function call(fetchFn, url, init) {
+  const res = await fetchFn(url, init);
+  const text = await res.text();
+  let body = null;
+  if (text) { try { body = JSON.parse(text); } catch { body = { message: text.slice(0, 200) }; } }
+  if (!res.ok) throw new RestError(res.status, body);
+  return body;
+}
+
+/** PostgREST as the caller (owner JWT + anon key). Adds no privilege: RLS decides. */
+export function createOwnerDb({ fetch: fetchFn, supabaseUrl, anonKey, token }) {
+  const headers = (extra = {}) => ({ apikey: anonKey, Authorization: `Bearer ${token}`, Accept: 'application/json', ...extra });
+  return {
+    async select(table, params) {
+      const body = await call(fetchFn, `${supabaseUrl}/rest/v1/${table}?${params}`, { method: 'GET', headers: headers() });
+      return Array.isArray(body) ? body : [];
+    },
+    async insert(table, row) {
+      await call(fetchFn, `${supabaseUrl}/rest/v1/${table}`, {
+        method: 'POST', headers: headers({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify(row),
+      });
+    },
+  };
+}
+
+const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+/** The session's conversation id: a v4-shaped UUID from SHA-256 of the session id. */
+export async function conversationIdFor(sessionId) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`gtho-onboarding-conversation:${sessionId}`)));
+  const b = digest.slice(0, 16);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = hex(b);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/** The compact tool-turn text (§15 ruling 4). Values over the cap are dropped, never cut mid-JSON. */
+export function toolTurnText(summary) {
+  const out = {};
+  for (const key of TOOL_TURN_KEYS) {
+    const v = summary?.[key];
+    out[key] = v === undefined ? null : v;
+  }
+  if (typeof out.preview_hint === 'string') out.preview_hint = out.preview_hint.slice(0, 8);
+  let text = JSON.stringify(out);
+  if (new TextEncoder().encode(text).length > TOOL_TURN_MAX_BYTES) {
+    out.source_document = null;
+    text = JSON.stringify(out);
+  }
+  return text;
+}
+
+/**
+ * The session's conversation, created on the first turn.
+ * @returns {Promise<{id: string, created: boolean}>}
+ */
+export async function ensureConversation(db, { operationId, sessionId, runtimePin, buildStamp, now }) {
+  const id = await conversationIdFor(sessionId);
+  const found = await db.select('assistant_conversations', new URLSearchParams({
+    select: 'id,session_id', id: `eq.${id}`, operation_id: `eq.${operationId}`,
+  }));
+  if (found.length) {
+    if (found[0].session_id !== sessionId) throw new RestError(409, { message: 'conversation-session-mismatch' });
+    return { id, created: false };
+  }
+  try {
+    await db.insert('assistant_conversations', {
+      id, operation_id: operationId, session_id: sessionId, captured_at: now().toISOString(), current_intent: ONBOARDING_INTENT,
+      feedback_module_pin: 'none', conversation_runtime_pin: runtimePin, build_stamp: buildStamp ?? null,
+    });
+    return { id, created: true };
+  } catch (err) {
+    if (err instanceof RestError && (err.status === 409 || err.code === '23505')) return { id, created: false };
+    throw err;
+  }
+}
+
+/** The newest turns of the conversation, oldest first. */
+export async function loadTurns(db, { operationId, conversationId, limit = TRANSCRIPT_READ_LIMIT }) {
+  const rows = await db.select('assistant_transcript_turns', new URLSearchParams({
+    select: 'turn_index,speaker,text,input_mode', operation_id: `eq.${operationId}`, conversation_id: `eq.${conversationId}`,
+    order: 'turn_index.desc', limit: String(limit),
+  }));
+  return rows.reverse();
+}
+
+export function createTurnWriter(db, { operationId, conversationId, nextIndex }) {
+  let index = nextIndex;
+  return {
+    get next() { return index; },
+    async write(speaker, text, inputMode) {
+      const turnIndex = index;
+      await db.insert('assistant_transcript_turns', {
+        operation_id: operationId, conversation_id: conversationId, turn_index: turnIndex, speaker, text, input_mode: inputMode,
+      });
+      index += 1;
+      return turnIndex;
+    },
+  };
+}
+
+const parseTool = (text) => { try { const v = JSON.parse(text); return v && typeof v === 'object' ? v : null; } catch { return null; } };
+
+/**
+ * The model's chat context from stored turns (I5): user and assistant text plus the tool
+ * summaries. Oldest turns drop first to fit `budgetTokens`; the latest checklist summary and the
+ * current turn are always kept (§15 ruling 2a). `estimate` maps an item to tokens.
+ */
+export function contextFromTurns(turns, currentText, { budgetTokens, estimate }) {
+  const items = turns.map((t) => {
+    if (t.speaker === 'tool') return { role: 'system', content: `Earlier tool result: ${t.text}`, _tool: parseTool(t.text) };
+    return { role: t.speaker === 'assistant' ? 'assistant' : 'user', content: String(t.text ?? '') };
+  });
+  let checklistAt = -1;
+  for (let i = items.length - 1; i >= 0; i -= 1) {
+    if (items[i]._tool?.tool === 'onboarding_checklist') { checklistAt = i; break; }
+  }
+  const current = { role: 'user', content: currentText };
+  const pinned = checklistAt >= 0 ? items[checklistAt] : null;
+  let used = estimate(current) + (pinned ? estimate(pinned) : 0);
+  let from = items.length;
+  for (let i = items.length - 1; i >= 0; i -= 1) {
+    if (i === checklistAt) { from = i; continue; }
+    const cost = estimate(items[i]);
+    if (used + cost > budgetTokens) break;
+    used += cost;
+    from = i;
+  }
+  // The newest turns that fit, oldest dropped first; the latest checklist is always kept.
+  const window = items.slice(from);
+  if (pinned && checklistAt < from) window.unshift(pinned);
+  return [...window.map(({ _tool, ...item }) => item), current];
+}

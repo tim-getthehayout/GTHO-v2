@@ -53,3 +53,25 @@ ORDER BY u.created_at DESC;
 Expect bot logins of disconnected farm assistants here too (their member row is removed when they
 are revoked); those are banned, so the `banned_until IS NULL` filter skips them. A remaining row is
 harmless but should be banned or deleted under a Tim card.
+
+## 3. Guided-assistant settings and limits (brief §15 rulings 1h, 2c, 2d)
+
+The function has nine settings in all: the six of §14 ruling 2 plus `GTHO_ONBOARDING_XAI_API_KEY`,
+`GTHO_ONBOARDING_XAI_TEXT_MODEL` (a pinned name, no `latest`) and `GTHO_ONBOARDING_LIMITS` (JSON
+`{"rateRequests":…,"rateWindowSeconds":…,"sessionRequests":…,"monthlyRequestStop":…}`, positive
+integers; the stop is a Tim card, Q-F1). Each is set on a Tim card. While any of the three is
+missing or invalid, or the bundled prompt (`bots/templates/gtho-onboarding/`, §15 ruling 6) is not
+there yet, eligibility answers `guided: false`, Start and turns answer 503 `setup-assistant-paused`,
+and End and the session list still work. The startup log never prints a value.
+
+Watch:
+
+- **Monthly stop.** `select public.assistant_onboarding_month_requests('America/New_York')` (service
+  role) is this month's onboarding provider requests across every farm. At or over
+  `monthlyRequestStop`, Start answers 503 `guided-setup-monthly-stop`; running sessions continue to
+  their own cap.
+- **Unreconciled turns.** A turn that failed, timed out (120 s) or lost its browser is finished
+  failed with unknown tokens (`input_tokens` and `output_tokens` NULL, `request_count` = sends
+  made). `select count(*) from assistant_billing_usage where purpose = 'onboarding' and failed`.
+- **Stuck turn lock.** A turn holds `assistant_session_locks` (conversation id) while it runs. A lock
+  older than 150 s is cleared by the next turn; nothing to do by hand.

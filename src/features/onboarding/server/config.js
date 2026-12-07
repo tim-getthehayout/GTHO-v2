@@ -18,8 +18,18 @@
  *   GTHO_ONBOARDING_OPERATIONS farm allowlist: comma list of operation ids, or '*' (Phase 3 card G7).
  *   GTHO_ONBOARDING_GUIDED_USERS sign-up allowlist: comma list of user ids, or '*' (Phase 3 card G7).
  * An allowlist that is set but not a list of UUIDs (or '*') fails closed (503).
+ * Guided-assistant settings (§15 rulings 1h and 2c; all three required for the model loop). While
+ * any is missing or invalid the function still runs, closed like the kill switch (§15 ruling 2d):
+ * eligibility answers guided:false, Start and turns answer setup-assistant-paused, End and the
+ * session list still work.
+ *   GTHO_ONBOARDING_XAI_API_KEY     the onboarding's own xAI key (Q-E8 B).
+ *   GTHO_ONBOARDING_XAI_TEXT_MODEL  a pinned model name, same check as GTHO_XAI_TEXT_MODEL.
+ *   GTHO_ONBOARDING_LIMITS          JSON {rateRequests, rateWindowSeconds, sessionRequests,
+ *                                   monthlyRequestStop}, positive integers. No value is a default
+ *                                   in code: every one comes from this setting (Tim card).
  */
 import { serviceKey, validOrigin } from '../../connector/server/config.js';
+import { pinnedModel } from '../../assistant/server/config.js';
 
 export const ONBOARDING_FUNCTION = 'gtho-onboarding';
 /** §3.3: the connection label and Connected assistants name of the hosted login. */
@@ -28,6 +38,24 @@ export const ONBOARDING_LABEL = 'GTHO Onboarding';
 export const SESSION_DAYS = 7;
 export const EXTEND_DAYS = 7;
 export const MAX_SESSION_DAYS = 30;
+
+/**
+ * §15 ruling 2a: Design technical budgets for one farmer turn (code constants, not secrets; they
+ * change by a Design ruling). Ruling 3: 25 s per send (PROVIDER_TIMEOUT_MS) and 120 s per turn.
+ */
+export const ONBOARDING_TURN_BUDGETS = Object.freeze({
+  maxToolRounds: 6,
+  maxOutputTokensPerSend: 2048,
+  maxOutputTokensPerTurn: 8192,
+  maxInputTokensPerSend: 48_000,
+  turnTimeoutMs: 120_000,
+});
+/** §15 ruling 1g: the monthly stop counts onboarding requests per calendar month in this zone. */
+export const ONBOARDING_MONTH_TIMEZONE = 'America/New_York';
+/** §15 ruling 4: conversation_runtime_pin prefix (`gtho-onboarding@<VERSION>`). */
+export const ONBOARDING_RUNTIME = 'gtho-onboarding';
+/** The function's own version, stamped on each session conversation's build_stamp. */
+export const ONBOARDING_FUNCTION_VERSION = '0.1.0';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const present = (v) => typeof v === 'string' && v.trim().length > 0;
@@ -49,6 +77,39 @@ export function parseIdAllowlist(value) {
 export function allowlisted(allow, id) {
   if (allow === '*') return typeof id === 'string' && UUID.test(id);
   return Array.isArray(allow) && typeof id === 'string' && allow.includes(id.toLowerCase());
+}
+
+/** §15 ruling 1h: the keys GTHO_ONBOARDING_LIMITS must carry (Phase 2 may add more; extra keys are ignored). */
+export const ONBOARDING_LIMIT_KEYS = Object.freeze(['rateRequests', 'rateWindowSeconds', 'sessionRequests', 'monthlyRequestStop']);
+const MAX_LIMIT = 2_147_483_647;
+
+/** The limits JSON as a frozen object of positive integers, or null when missing or invalid. */
+export function parseOnboardingLimits(value) {
+  if (!present(value)) return null;
+  let parsed;
+  try { parsed = JSON.parse(value); } catch { return null; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const out = {};
+  for (const key of ONBOARDING_LIMIT_KEYS) {
+    const n = parsed[key];
+    if (!Number.isInteger(n) || n < 1 || n > MAX_LIMIT) return null;
+    out[key] = n;
+  }
+  return Object.freeze(out);
+}
+
+/** §15 ruling 2d: the model-loop settings, or the NAME of the first one missing or invalid. */
+export function readGuidedAssistant(env = {}) {
+  if (!present(env.GTHO_ONBOARDING_XAI_API_KEY)) return { ok: false, reason: 'missing:GTHO_ONBOARDING_XAI_API_KEY' };
+  if (!present(env.GTHO_ONBOARDING_XAI_TEXT_MODEL)) return { ok: false, reason: 'missing:GTHO_ONBOARDING_XAI_TEXT_MODEL' };
+  if (!pinnedModel(env.GTHO_ONBOARDING_XAI_TEXT_MODEL)) return { ok: false, reason: 'invalid:GTHO_ONBOARDING_XAI_TEXT_MODEL' };
+  if (!present(env.GTHO_ONBOARDING_LIMITS)) return { ok: false, reason: 'missing:GTHO_ONBOARDING_LIMITS' };
+  const limits = parseOnboardingLimits(env.GTHO_ONBOARDING_LIMITS);
+  if (!limits) return { ok: false, reason: 'invalid:GTHO_ONBOARDING_LIMITS' };
+  return {
+    ok: true,
+    assistant: Object.freeze({ apiKey: env.GTHO_ONBOARDING_XAI_API_KEY.trim(), textModel: env.GTHO_ONBOARDING_XAI_TEXT_MODEL.trim(), limits }),
+  };
 }
 
 function validRedirect(value) {
@@ -75,6 +136,7 @@ export function readOnboardingConfig(env = {}) {
   if (!operations) return { ok: false, reason: 'invalid:GTHO_ONBOARDING_OPERATIONS' };
   const guidedUsers = parseIdAllowlist(env.GTHO_ONBOARDING_GUIDED_USERS);
   if (!guidedUsers) return { ok: false, reason: 'invalid:GTHO_ONBOARDING_GUIDED_USERS' };
+  const guided = readGuidedAssistant(env);
   return {
     ok: true,
     config: Object.freeze({
@@ -88,6 +150,9 @@ export function readOnboardingConfig(env = {}) {
       enabled: present(env.GTHO_ONBOARDING_ENABLED) && env.GTHO_ONBOARDING_ENABLED.trim() === 'true',
       operations,
       guidedUsers,
+      // §15 ruling 2d: null = closed (setup-assistant-paused); guidedReason names the setting only.
+      assistant: guided.ok ? guided.assistant : null,
+      guidedReason: guided.ok ? null : guided.reason,
     }),
   };
 }

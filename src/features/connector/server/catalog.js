@@ -22,7 +22,7 @@ const KG = unitLabel('weight', 'metric');
 const UNIT_SUFFIXES = [
   ['_kg_per_day', `${KG} per day`], ['_kg_per_l', `${KG} per litre`], ['_per_kg', `currency per ${KG}`],
   ['_kg_dm', `${KG} dry matter`], ['_kg', KG], ['_cm', 'cm'], ['_mm', 'mm'], ['_pct', 'percent'],
-  ['_days', 'days'], ['_hours', 'hours'], ['_ha', 'hectares'], ['_m2', 'square metres'],
+  ['_days', 'days'], ['_hours', 'hours'], ['_hectares', 'hectares'], ['_ha', 'hectares'], ['_m2', 'square metres'],
   ['_l', 'litres'], ['_au', 'animal units'],
 ];
 

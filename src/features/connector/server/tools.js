@@ -182,7 +182,7 @@ export const TOOL_DEFS = Object.freeze([
 
 const sourceDocumentProp = {
   type: 'string', minLength: 1, maxLength: 120,
-  description: 'Required during onboarding: the document the rows came from (a file name, or "Typed by the farmer").',
+  description: 'Required during onboarding: the document the rows came from (a file name, "typed in chat" or "pasted list").',
 };
 const withSourceDocument = (def) => ({
   ...def,

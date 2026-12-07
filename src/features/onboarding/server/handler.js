@@ -73,7 +73,7 @@ import {
   SETTINGS_SECTION_IDS, SETTINGS_SECTION_STATES, availableSections, loadSettingsFacts, settingsSectionOfCommit,
 } from '../../connector/server/farm-settings.js';
 import { ToolError } from '../../connector/server/tools-errors.js';
-import { appendTurn, loadSectionStates, sectionStateText, settingsSectionsList } from './settings-states.js';
+import { appendTurn, approvedTurnText, loadSectionStates, sectionStateText, settingsSectionsList } from './settings-states.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HUMAN_ROLES = Object.freeze(['owner', 'admin', 'team_member']);
@@ -441,7 +441,21 @@ export function createOnboardingHandler({
       return { ...done, section, facts };
     });
     if (out.authFailure) throw httpError(502, 'hosted-login-failed');
-    if (!out.section) return json(out.envelope);
+    if (!out.section) {
+      // Design (prompt v0.1.0 point 3): a committed Approve is written to the transcript (hint and
+      // row count only) so the model sees it on the next turn. Non-fatal: the save already stands.
+      const committed = out.envelope?.result?.status === 'committed' ? out.envelope.result : null;
+      if (committed) {
+        try {
+          const ownerDb = ownerDbOf(request);
+          const conversationId = await sectionConversation(ownerDb, operationId, row);
+          if (conversationId) await appendTurn(ownerDb, { operationId, conversationId, speaker: 'tool', text: approvedTurnText(committed, body.preview_id), inputMode: 'tool' });
+        } catch {
+          log({ type: 'onboarding-approved-turn-failed' });
+        }
+      }
+      return json(out.envelope);
+    }
     // §15 ruling 5: a saved settings card marks its section answered (as the owner). The save
     // already happened, so a failed state write is reported, never turned into a failed Approve.
     const ownerDb = ownerDbOf(request);

@@ -250,9 +250,9 @@ describe('source_document on onboarding insert / update / archive (§3.6)', () =
     let out = await onb(fake, 'insert', { table: 'locations', rows: [{ name: 'North paddock', type: 'land' }] });
     expect(errorOf(out).code).toBe('validation');
     fake = createFakeSupabase({ begin: () => onboardingBegin() });
-    out = await onb(fake, 'insert', { table: 'locations', source_document: 'Typed by the farmer', rows: [{ name: 'North paddock', type: 'land' }] });
+    out = await onb(fake, 'insert', { table: 'locations', source_document: 'typed in chat', rows: [{ name: 'North paddock', type: 'land' }] });
     expect(out.isError).toBe(false);
-    expect(rpcBody(fake, 'connector_issue_confirm_token').p_source_document).toBe('Typed by the farmer');
+    expect(rpcBody(fake, 'connector_issue_confirm_token').p_source_document).toBe('typed in chat');
     fake = createFakeSupabase({ begin: () => writeBegin({ schema_version: 65 }) });
     out = await runToolCall({ name: 'insert', args: { intent: 'x', table: 'locations', source_document: 'ignored', rows: [{ name: 'North paddock', type: 'land' }] }, db: dbFor(fake), now: () => 1 });
     expect(out.isError).toBe(false);

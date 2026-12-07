@@ -1066,6 +1066,25 @@ describe('§15 ruling 5: Approve of a farm_settings:<section> card marks it answ
     expect(logs.map((l) => l.type)).toContain('onboarding-section-state-failed');
   });
 
+  it('Design prompt v0.1.0 point 3: any other committed Approve writes an approved tool turn (hint and row count only)', async () => {
+    const { payload } = await settingsPayload();
+    const bulk = { ...payload, label: 'Add 1 row' };
+    const { sha256Hex, canonicalJson } = await import('../../../src/features/connector/server/writes.js');
+    const hash = await sha256Hex(canonicalJson(bulk));
+    const { world, handler } = await started({
+      tables: SETTINGS_TABLES(), fail: commitRpcs,
+      consume: () => ({ status: 'ok', token_id: '00000000-0000-4000-8000-00000000a601', tool: 'update', target_table: 'farm_settings', payload: bulk, payload_hash: hash }),
+    });
+    const res = await send(handler, 'owner-jwt', { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'idem-bulk-0001' });
+    expect(res.body.result).toMatchObject({ status: 'committed', label: 'Add 1 row' });
+    expect(res.body).not.toHaveProperty('settings_section');
+    const turns = world.db.assistant_transcript_turns.filter((t) => t.speaker === 'tool');
+    expect(turns).toHaveLength(1);
+    expect(JSON.parse(turns[0].text)).toEqual({ tool: 'approve', status: 'approved', table: 'farm_settings', row_count: 1, error_count: null, preview_hint: 'LivePrev', source_document: null, section: null, state: null });
+    expect(turns[0].text).not.toContain(LIVE_PREVIEW);
+    expect(turns[0].input_mode).toBe('tool');
+  });
+
   it('an ordinary preview\'s Approve writes no section state', async () => {
     const { world, handler } = await started({ tables: SETTINGS_TABLES(), consume: () => ({ status: 'not_found' }) });
     const res = await send(handler, 'owner-jwt', { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'idem-settings-0002' });

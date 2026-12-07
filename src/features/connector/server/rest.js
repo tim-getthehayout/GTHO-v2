@@ -161,6 +161,29 @@ export function createAdminClient({ fetch: fetchFn, supabaseUrl, anonKey, servic
       });
       return body;
     },
+    /**
+     * PR D §12 Option 1: the authorize step for the one internal OAuth client. No session is sent;
+     * Auth answers with a redirect whose query carries the authorization id. Nothing is logged.
+     * @param {URLSearchParams} params response_type, client_id, redirect_uri, state, PKCE challenge
+     */
+    async oauthAuthorize(params) {
+      const res = await fetchFn(auth(`oauth/authorize?${params}`), { method: 'GET', headers: { apikey: anonKey }, redirect: 'manual' });
+      await res.text().catch(() => '');
+      const location = res.headers.get('location');
+      let authorizationId = null;
+      try { authorizationId = location ? new URL(location, supabaseUrl).searchParams.get('authorization_id') : null; } catch { /* below */ }
+      if (!authorizationId) throw new RestError(res.status >= 400 ? res.status : 502, { message: 'authorize-no-authorization' });
+      return authorizationId;
+    },
+    /** PR D §12 Option 1: code exchange (PKCE) for the internal client. Returns the token reply. */
+    async oauthToken(form) {
+      const { body } = await call(fetchFn, auth('oauth/token'), {
+        method: 'POST',
+        headers: { apikey: anonKey, 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body: new URLSearchParams(form).toString(),
+      });
+      return body;
+    },
     async logout(token, scope) {
       await call(fetchFn, auth(`logout?scope=${scope}`), { method: 'POST', headers: asUser(token) });
     },

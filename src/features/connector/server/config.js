@@ -34,7 +34,7 @@ export const BAN_DURATION = '876000h';
 const present = (v) => typeof v === 'string' && v.trim().length > 0;
 const list = (v) => String(v).split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
 
-function validOrigin(value) {
+export function validOrigin(value) {
   try {
     const url = new URL(value);
     if (url.origin !== value) return false;
@@ -42,7 +42,7 @@ function validOrigin(value) {
   } catch { return false; }
 }
 
-function serviceKey(env) {
+export function serviceKey(env) {
   if (present(env.SUPABASE_SERVICE_ROLE_KEY)) return env.SUPABASE_SERVICE_ROLE_KEY.trim();
   if (!present(env.SUPABASE_SECRET_KEYS)) return null;
   try {

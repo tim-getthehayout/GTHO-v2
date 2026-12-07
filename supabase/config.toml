@@ -28,3 +28,8 @@ verify_jwt = true
 [functions.gtho-connector-connections]
 entrypoint = './functions/gtho-connector-connections/index.js'
 verify_jwt = true
+
+# #437 PR D D1b: the in-app onboarding assistant (eligibility, sessions, hosted login).
+[functions.gtho-onboarding]
+entrypoint = './functions/gtho-onboarding/index.js'
+verify_jwt = true

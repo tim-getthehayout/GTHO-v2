@@ -6,7 +6,9 @@
 // S0 rulings in §12 (2026-12-06 ~8:10 PM ET).
 // Rollback SQL is tests/sql/065-onboarding-pr-d-rollback.sql; the read-only apply pre-check is
 // tests/sql/065-onboarding-pr-d-precheck.sql (§13 ruling 9). §13 ruling 2 (2026-12-06 8:55 PM ET):
-// owner-only insert / update on session transcripts.
+// owner-only insert / update on session transcripts. §13 ruling 4 (D1b): connector_preview_page
+// pages the stored bulk payload for the issuing onboarding login only (P1); the
+// onboarding_extended audit action (P2).
 // Fixture: the 064 harness fixture (copied below: 001–059, 060, seed, 061, 062/063 when present,
 // 064), then 065.
 // The 400-row fixture runs with statement_timeout = 8s (the prod authenticated role's setting).
@@ -494,6 +496,8 @@ for (const marker of [
   'ADD COLUMN IF NOT EXISTS session_id uuid REFERENCES public.onboarding_sessions(id)',
   'CREATE POLICY assistant_conversations_onboarding_owner_insert', 'CREATE POLICY assistant_conversations_onboarding_owner_update',
   'CREATE POLICY assistant_transcript_turns_onboarding_owner_insert', 'CREATE POLICY assistant_transcript_turns_onboarding_owner_update',
+  'CREATE OR REPLACE FUNCTION public.connector_preview_page(p_token text, p_page integer)',
+  "'access_changed','assignee_left','onboarding_extended'",
   'UPDATE public.operations SET schema_version = 65 WHERE schema_version < 65;',
 ]) assert.ok(migration065.includes(marker), `065 SQL must contain "${marker}"`);
 assert.ok(!/CREATE TABLE/i.test(migration065), '065 adds no table');
@@ -503,6 +507,7 @@ for (const marker of [
   'DROP FUNCTION IF EXISTS public.connector_session_live()', 'DROP COLUMN IF EXISTS session_id',
   'DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_update',
   'WHERE schema_version = 65',
+  'DROP FUNCTION IF EXISTS public.connector_preview_page(text, integer)', 'an onboarding_extended audit row exists',
 ]) assert.ok(rollback065.includes(marker), `065 rollback must contain "${marker}"`);
 
 // ---- build: 001–059, 060, seed, 061, 062/063 if present, 064, 065 ---------------------------
@@ -599,9 +604,9 @@ await check('C2 new functions: definer helpers with a fixed search_path, no anon
       has_function_privilege('anon', p.oid, 'EXECUTE') AS anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') AS auth
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'
       AND p.proname IN ('connector_session_live', 'connector_commit_token', 'assistant_conversation_is_onboarding',
-                        'connector_issue_confirm_token', 'connector_apply_rows', 'connector_can_save') ORDER BY 1`);
+                        'connector_issue_confirm_token', 'connector_apply_rows', 'connector_can_save', 'connector_preview_page') ORDER BY 1`);
   const by = Object.fromEntries(fns.map((f) => [f.proname, f]));
-  for (const name of ['connector_session_live', 'connector_commit_token', 'assistant_conversation_is_onboarding', 'connector_issue_confirm_token', 'connector_can_save']) {
+  for (const name of ['connector_session_live', 'connector_commit_token', 'assistant_conversation_is_onboarding', 'connector_issue_confirm_token', 'connector_can_save', 'connector_preview_page']) {
     assert.equal(by[name].prosecdef, true, `${name} SECURITY DEFINER`);
     assert.match(by[name].config, /search_path=public, pg_temp/, `${name} search_path`);
     assert.equal(by[name].anon, false, `${name} no anon`);
@@ -967,6 +972,73 @@ function precheckResults(out) {
   const sets = out.filter((x) => Array.isArray(x.fields) && x.fields.length);
   return { summary: sets[0].rows[0], failing: sets[1].rows };
 }
+await check('P1 (§13 ruling 4) preview_page: 25-row pages of the stored bulk payload, only for the issuing onboarding login; nothing once used or expired', async (db) => {
+  await setLevel(db, CONN.onbA, 'can_save');
+  await onb(db);
+  const list = locRows(60, 3001);
+  const { r, payload } = await issue(db, { tool: 'bulk_insert', rows: list, source: 'Paddock list.csv', label: 'Add 60 locations' });
+  assert.ok(r.ok, r.message);
+  const token = r.rows[0].r.token;
+  const page = async (t, n) => attempt(db, 'SELECT public.connector_preview_page($1, $2) AS r', [t, n]);
+  const p1 = (await page(token, 1)).rows[0].r;
+  assert.equal(p1.row_count, 60);
+  assert.equal(p1.total_pages, 3);
+  assert.equal(p1.page_size, 25);
+  assert.equal(p1.table, 'locations');
+  assert.equal(p1.source_document, 'Paddock list.csv');
+  assert.equal(p1.label, 'Add 60 locations');
+  assert.deepEqual(p1.rows.map((x) => x.row), Array.from({ length: 25 }, (_, i) => i + 1));
+  assert.equal(p1.rows[0].id, list[0].id);
+  assert.equal(p1.rows[0].after.name, list[0].after.name);
+  const p3 = (await page(token, 3)).rows[0].r;
+  assert.deepEqual(p3.rows.map((x) => x.row), Array.from({ length: 10 }, (_, i) => i + 51));
+  assert.equal(p3.rows[9].id, list[59].id);
+  assert.deepEqual((await page(token, 4)).rows[0].r.rows, [], 'a page past the end is empty');
+  for (const bad of [0, -1, 17, null]) assert.equal((await page(token, bad)).code, '22023', `page ${bad} refused`);
+  assert.equal((await page('gtc_not-a-real-token', 1)).rows[0].r, null, 'unknown token pages nothing');
+  assert.equal((await page(null, 1)).rows[0].r, null, 'no token pages nothing');
+  // An insert token (not bulk) is not pageable.
+  const small = await issue(db, { tool: 'insert', rows: locRows(2, 3101), source: 'Typed by the farmer' });
+  assert.equal((await page(small.r.rows[0].r.token, 1)).rows[0].r, null, 'insert token pages nothing');
+  // Read-only: paging wrote nothing and left the token unconsumed.
+  assert.equal(await countLoc(db, 3001, 3200), 0);
+  assert.equal(await privCount(db, 'SELECT count(*)::int AS n FROM public.connector_confirm_tokens WHERE consumed_at IS NULL AND tool = $1', ['bulk_insert']), 1);
+  // Farm assistant, persons and another farm's bot are refused by the caller checks.
+  await setBot(db, U.botA, CLIENT.a);
+  denied(await page(token, 1), 'farm assistant', /preview-page-onboarding-only/);
+  await setBot(db, U.botB, CLIENT.b);
+  denied(await page(token, 1), 'other farm bot');
+  await person(db, 'ownerA');
+  const owner = await page(token, 1);
+  assert.equal(owner.ok, false, 'a person calls preview_page only through the hosted login');
+  // Session past expires_at: refused before any lookup.
+  await priv(db, `UPDATE public.onboarding_sessions SET started_at = now() - interval '8 days', expires_at = now() - interval '1 minute' WHERE id = $1`, [SESSION.onbA]);
+  await onb(db);
+  denied(await page(token, 1), 'expired session', /onboarding-session-ended/);
+  await priv(db, `UPDATE public.onboarding_sessions SET started_at = now(), expires_at = now() + interval '7 days' WHERE id = $1`, [SESSION.onbA]);
+  await onb(db);
+  // Expired token: nothing.
+  await priv(db, `UPDATE public.connector_confirm_tokens SET created_at = now() - interval '11 minutes', expires_at = now() - interval '1 minute' WHERE tool = 'bulk_insert'`);
+  assert.equal((await page(token, 1)).rows[0].r, null, 'expired token pages nothing');
+  // Used token: nothing.
+  const fresh = await issue(db, { tool: 'bulk_insert', rows: locRows(30, 3201), source: 'Paddock list.csv' });
+  const freshToken = fresh.r.rows[0].r.token;
+  assert.equal((await page(freshToken, 2)).rows[0].r.rows.length, 5);
+  const done = await commit(db, { token: freshToken, idem: 'idem-p1-0001', op: 'bulk_insert', rows: fresh.payload.rows });
+  assert.ok(done.applied.ok, done.applied.message);
+  assert.equal((await page(freshToken, 1)).rows[0].r, null, 'used token pages nothing');
+  void payload;
+});
+
+await check('P2 (§3.3, T8) onboarding_extended is an allowed audit action; the rollback refuses while one exists', async (db) => {
+  await priv(db, `INSERT INTO public.connector_audit_events (operation_id, connection_id, actor_user_id, action, client, oauth_client_id, detail)
+    VALUES ($1, $2, $3, 'onboarding_extended', 'gtho_hosted', $4, '{}'::jsonb)`, [OPA, CONN.onbA, U.ownerA, CLIENT.onb]);
+  const bad = await attempt(db, `INSERT INTO public.connector_audit_events (operation_id, action, detail) VALUES ($1, 'onboarding_renamed', '{}'::jsonb)`, [OPA]);
+  assert.equal(bad.ok, false);
+  const refused = await asApplier(db, rollback065);
+  assert.match(refused?.message ?? '', /onboarding_extended audit row exists/);
+});
+
 await check('C6 (§13 ruling 9) the read-only pre-check: zero on the 064 catalog, lists rows that would fail, flags an applied 065', async (db) => {
   for (const kw of [/\bINSERT\b/i, /\bUPDATE\b/i, /\bDELETE\b/i, /\bALTER\b/i, /\bCREATE\b/i, /\bDROP\b/i, /\bTRUNCATE\b/i, /\bGRANT\b/i]) {
     assert.ok(!kw.test(precheck065.replace(/--.*$/gm, '')), `pre-check has no ${kw}`);
@@ -1007,6 +1079,6 @@ await check('C7 the pre-check run after 065 reports it as already applied', asyn
 });
 
 // ---- report ------------------------------------------------------------------------------------
-console.log(`OK ${passed} checks (${results.filter((r) => /^C/.test(r)).length} catalog, ${results.filter((r) => /^[BG]/.test(r)).length} B/G-id); connector gate ${GATE_BUILT ? 'built' : 'removed'}`);
+console.log(`OK ${passed} checks (${results.filter((r) => /^C/.test(r)).length} catalog, ${results.filter((r) => /^[BGP]/.test(r)).length} B/G/P-id); connector gate ${GATE_BUILT ? 'built' : 'removed'}`);
 for (const db of [fixtureDb, pre065, pre064, after061, seeded060, base059]) await db.close();
 process.exit(0);

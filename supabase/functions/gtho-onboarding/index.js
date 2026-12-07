@@ -1,0 +1,20 @@
+// #437 PR D D1b — the in-app onboarding assistant's server: eligibility, guided-setup sessions and
+// the farm-pinned hosted login (brief session_briefs/ONBOARDING_PR_D_2026-12-06.md §3.1–§3.3, §12).
+// Verified Supabase JWT on every request. Serves 503 until the go-live settings exist (Tim cards
+// G2–G5); GTHO_ONBOARDING_ENABLED is the kill switch. Values are never logged; only a setting NAME is.
+import { createOnboardingHandler } from '../../../src/features/onboarding/server/handler.js';
+import { readOnboardingConfig, readOnboardingOrigins, ONBOARDING_FUNCTION } from '../../../src/features/onboarding/server/config.js';
+import { withCors, json } from '../../../src/features/assistant/server/http.js';
+export { createOnboardingHandler };
+
+if (import.meta.main) {
+  const env = Deno.env.toObject();
+  const loaded = readOnboardingConfig(env);
+  if (!loaded.ok) {
+    console.log(JSON.stringify({ type: 'onboarding-unconfigured', fn: ONBOARDING_FUNCTION, reason: loaded.reason }));
+    Deno.serve(withCors(readOnboardingOrigins(env), async () => json({ error: 'gtho-onboarding-unconfigured' }, 503)));
+  } else {
+    const handler = createOnboardingHandler({ config: loaded.config, fetch: globalThis.fetch, log: (entry) => console.log(JSON.stringify({ fn: ONBOARDING_FUNCTION, ...entry })) });
+    Deno.serve(withCors(loaded.config.origins, handler));
+  }
+}

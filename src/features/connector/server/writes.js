@@ -565,6 +565,61 @@ export async function previewBulkInsert(args, { begin, db }) {
   };
 }
 
+/** Highest page a bulk preview can have (400 rows / 25 per page). */
+export const BULK_PREVIEW_MAX_PAGE = Math.ceil(TOOL_LIMITS.bulk_insert.rows / BULK_PREVIEW_PAGE_ROWS);
+
+/**
+ * §13 ruling 4 (D1b): one page of a stored bulk_insert preview. Read-only. The rows come from the
+ * token's stored payload (065 connector_preview_page), and only for the onboarding login that
+ * issued it; a used, expired or unknown token answers `preview_unavailable`. Page 1 is what the
+ * preview already returned; the UI pages with this and the model may call it to answer a question.
+ */
+export async function previewPage(args, { begin, db }) {
+  if (!isOnboardingConnection(begin)) {
+    throw new ToolError('not_onboarding', 'preview_page is only available during farm onboarding.');
+  }
+  assertOnboardingSchema(begin);
+  const token = args.token;
+  if (typeof token !== 'string' || !/^gtc_[A-Za-z0-9_-]{8,128}$/.test(token)) {
+    throw new ToolError('validation', 'token must be the token a bulk_insert preview returned.');
+  }
+  const page = args.page;
+  if (!Number.isInteger(page) || page < 1 || page > BULK_PREVIEW_MAX_PAGE) {
+    throw new ToolError('validation', `page is 1–${BULK_PREVIEW_MAX_PAGE}.`);
+  }
+  let out;
+  try {
+    out = await db.rpc('connector_preview_page', { p_token: token, p_page: page });
+  } catch (err) {
+    if (/preview-page-onboarding-only/.test(rpcMessage(err))) {
+      throw new ToolError('not_onboarding', 'preview_page is only available during farm onboarding.');
+    }
+    if (/preview-page-invalid/.test(rpcMessage(err))) throw new ToolError('validation', `page is 1–${BULK_PREVIEW_MAX_PAGE}.`);
+    throw err;
+  }
+  if (!out || typeof out !== 'object') {
+    throw new ToolError('preview_unavailable', 'That preview is no longer available (it was saved, expired or never existed). Run the preview again.');
+  }
+  const rows = Array.isArray(out.rows) ? out.rows : [];
+  return {
+    result: {
+      label: out.label ?? null,
+      table: out.table ?? null,
+      tool: 'bulk_insert',
+      source_document: out.source_document ?? null,
+      row_count: out.row_count ?? null,
+      page: out.page ?? page,
+      page_size: out.page_size ?? BULK_PREVIEW_PAGE_ROWS,
+      total_pages: out.total_pages ?? null,
+      rows,
+      token_hint: out.token_hint ?? null,
+      expires_at: out.expires_at ?? null,
+    },
+    rows: rows.length,
+    table: out.table ?? undefined,
+  };
+}
+
 async function loadRow(db, begin, table, id) {
   if (typeof id !== 'string' || !UUID.test(id)) throw new ToolError('validation', 'Each row needs a UUID id.');
   const cols = readableColumns(table, begin.schema_version);

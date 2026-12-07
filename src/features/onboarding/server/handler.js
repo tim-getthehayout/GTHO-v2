@@ -1,0 +1,360 @@
+/**
+ * @file #437 PR D D1b — `gtho-onboarding`: eligibility, guided-setup sessions and the hosted
+ * farm-pinned login. Brief: session_briefs/ONBOARDING_PR_D_2026-12-06.md §3.1 to §3.3, §4 T1 to T9
+ * and T33, §6, §12 (S0 rulings 1, 3 and 7) and §13 ruling 4.
+ *
+ *   GET  …/eligibility                     verified JWT only (no farm yet, no model, no billing):
+ *                                          { guided } — true only on the sign-up allowlist with the
+ *                                          kill switch on. The app shows the old wizard on anything
+ *                                          else, including any error (§3.1).
+ *   POST {action:'sessions', operation_id} any accepted person of the farm: the farm's sessions.
+ *   POST {action:'start',    operation_id} owner only: connection (kind onboarding, client
+ *                                          gtho_hosted, the internal OAuth client id, member_user_id
+ *                                          = the owner), the bot member and Auth login, an active
+ *                                          7-day session, audit onboarding_start. No OAuth call.
+ *   POST {action:'extend',   operation_id} owner only: +7 days, 30 days at most, audited.
+ *   POST {action:'end',      operation_id} owner only: session ended, connection revoked
+ *                                          (onboarding_ended), bot member removed, login banned and
+ *                                          signed out, audit onboarding_end. Idempotent.
+ *   POST {action:'preview_page', operation_id, token, page}
+ *                                          owner only: one page of a stored bulk preview, read as
+ *                                          the hosted login (§13 ruling 4).
+ *
+ * I1 order on every farm action: verified JWT → accepted membership (bots refused) → owner role →
+ * the session row → the farm allowlist → the kill switch, before any login is minted. I2: the
+ * operation comes from the caller's own membership and the session row, never from the model.
+ * G2 (§12 ruling 3): the first request that sees an expired session ends it (ban + sign-out), and
+ * any ended or expired session whose login is not banned yet is banned then.
+ * The service role is used only for identity, the session rows and minting or ending the login
+ * (§6). Farm data is read only as the hosted login, under RLS. Nothing here returns, logs or
+ * audits a token, password, link or authorization id.
+ */
+import { json, readJson, httpError } from '../../assistant/server/http.js';
+import { createAdminClient, RestError } from '../../connector/server/rest.js';
+import { resolveCaller, bearer, UUID } from '../../connector/server/owner-auth.js';
+import { revokeBotAuth } from '../../connector/server/auth-revoke.js';
+import { botEmailOf, createBotLogin, botMemberRow } from '../../connector/server/bot-login.js';
+import { runToolCall } from '../../connector/server/tools.js';
+import { BULK_PREVIEW_MAX_PAGE } from '../../connector/server/writes.js';
+import { withHostedDb } from './hosted-login.js';
+import { ONBOARDING_LABEL, SESSION_DAYS, EXTEND_DAYS, MAX_SESSION_DAYS, allowlisted } from './config.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const HUMAN_ROLES = Object.freeze(['owner', 'admin', 'team_member']);
+const SESSION_COLUMNS = 'id,operation_id,connection_id,bot_user_id,client,started_by,started_at,expires_at,ended_at,ended_by,status';
+const MAX_BODY_BYTES = 8192;
+
+/** What the browser may see of a session (no login, connection or token ids). */
+export function publicSession(row) {
+  if (!row) return null;
+  const started = Date.parse(row.started_at);
+  return {
+    id: row.id,
+    status: row.status,
+    started_at: row.started_at,
+    expires_at: row.expires_at,
+    ended_at: row.ended_at ?? null,
+    max_expires_at: Number.isFinite(started) ? new Date(started + MAX_SESSION_DAYS * DAY_MS).toISOString() : null,
+  };
+}
+
+/**
+ * @param {{config: object, fetch: typeof fetch, randomUUID?: () => string, now?: () => Date,
+ *          log?: (entry: object) => void, random?: (n: number) => Uint8Array}} deps
+ */
+export function createOnboardingHandler({ config, fetch: fetchFn, randomUUID = () => crypto.randomUUID(), now = () => new Date(), log = () => {}, random }) {
+  const admin = createAdminClient({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, serviceKey: config.serviceKey });
+  const audit = (row) => admin.insert('connector_audit_events', { detail: {}, ...row });
+  const hosted = { admin, config, fetch: fetchFn, random };
+
+  async function refuse(operationId, caller, reason, status, code) {
+    // A person of this farm is audited; a stranger to the farm is not (provision's rule).
+    if (caller?.role) {
+      await audit({ operation_id: operationId, actor_user_id: caller.user.id, action: 'refused', client: 'gtho_hosted', detail: { reason, role: caller.role, fn: 'gtho-onboarding' } }).catch(() => {});
+    }
+    throw httpError(status, code);
+  }
+
+  /** I1 up to the role: verified JWT, accepted human membership (bots refused). */
+  async function requirePerson(request, operationId) {
+    const caller = await resolveCaller(admin, request, operationId);
+    if (!HUMAN_ROLES.includes(caller.role)) throw httpError(403, 'membership-required');
+    return caller;
+  }
+
+  async function requireOwner(request, operationId) {
+    const caller = await resolveCaller(admin, request, operationId);
+    if (caller.role !== 'owner') await refuse(operationId, caller, 'owner-required', 403, 'owner-required');
+    return caller;
+  }
+
+  async function requireAllowlisted(operationId, caller) {
+    if (!allowlisted(config.operations, operationId)) await refuse(operationId, caller, 'not-allowlisted', 403, 'onboarding-not-enabled');
+  }
+
+  function requireEnabled() {
+    if (!config.enabled) throw httpError(503, 'onboarding-paused');
+  }
+
+  const sessionsOf = (operationId) => admin.select('onboarding_sessions', new URLSearchParams({
+    select: SESSION_COLUMNS, operation_id: `eq.${operationId}`, order: 'started_at.desc', limit: '50',
+  }));
+
+  const expired = (row) => row.status === 'active' && !(Date.parse(row.expires_at) > now().getTime());
+
+  /**
+   * End a session (farmer's End, or expiry seen by this function). Order: session first (the
+   * database refuses the login at once), connection revoked, bot member removed, Auth ban and
+   * global sign-out, audits. Each step is conditional, so a repeat changes nothing.
+   */
+  async function endSession(row, { status, revokeReason, action, actorId }) {
+    const at = now().toISOString();
+    await admin.update('onboarding_sessions', new URLSearchParams({ id: `eq.${row.id}`, status: 'eq.active' }), {
+      status, ended_at: at, ended_by: actorId ?? null, updated_at: at,
+    });
+    const [conn] = await admin.update('connector_connections', new URLSearchParams({ id: `eq.${row.connection_id}`, revoked_at: 'is.null' }), {
+      revoked_at: at, revoke_reason: revokeReason, revoked_by: actorId ?? null, updated_at: at,
+    });
+    await admin.remove('operation_members', new URLSearchParams({ operation_id: `eq.${row.operation_id}`, user_id: `eq.${row.bot_user_id}`, role: 'eq.bot' }));
+    const [current] = await admin.select('connector_connections', new URLSearchParams({
+      select: 'id,client,oauth_client_id,auth_revoked_at', id: `eq.${row.connection_id}`,
+    }));
+    await finishBan(row, current, actorId);
+    if (conn) {
+      await audit({
+        operation_id: row.operation_id, connection_id: row.connection_id, actor_user_id: actorId ?? null, action,
+        client: current?.client ?? 'gtho_hosted', oauth_client_id: current?.oauth_client_id ?? null,
+        detail: { onboarding_session_id: row.id },
+      });
+    }
+  }
+
+  /** G2: ban and sign out a login whose session is over, once. */
+  async function finishBan(row, conn, actorId) {
+    if (!conn || conn.auth_revoked_at) return false;
+    const result = await revokeBotAuth(admin, { botUserId: row.bot_user_id, botEmail: botEmailOf(row.connection_id) });
+    if (!result.banned) return false;
+    const changed = await admin.update('connector_connections', new URLSearchParams({ id: `eq.${conn.id}`, auth_revoked_at: 'is.null' }), {
+      auth_revoked_at: now().toISOString(),
+    });
+    if (changed.length) {
+      await audit({
+        operation_id: row.operation_id, connection_id: conn.id, actor_user_id: actorId ?? null, action: 'auth_revoked',
+        client: conn.client, oauth_client_id: conn.oauth_client_id, detail: { signed_out: result.signedOut, onboarding_session_id: row.id },
+      }).catch(() => {});
+    }
+    return true;
+  }
+
+  /**
+   * G2 on sight: expire any active session past expires_at, and ban any ended or expired
+   * session's login that is not banned yet. Returns the farm's sessions as they now stand.
+   */
+  async function settle(operationId, actorId) {
+    let rows = await sessionsOf(operationId);
+    let changed = false;
+    for (const row of rows.filter(expired)) {
+      await endSession(row, { status: 'expired', revokeReason: 'onboarding_expired', action: 'onboarding_expired', actorId: null });
+      changed = true;
+    }
+    const over = rows.filter((r) => r.status !== 'active');
+    if (over.length) {
+      const pending = await admin.select('connector_connections', new URLSearchParams({
+        select: 'id,client,oauth_client_id,auth_revoked_at', operation_id: `eq.${operationId}`, kind: 'eq.onboarding',
+        auth_revoked_at: 'is.null', id: `in.(${over.map((r) => r.connection_id).join(',')})`,
+      }));
+      for (const conn of pending) {
+        const row = over.find((r) => r.connection_id === conn.id);
+        try { await finishBan(row, conn, actorId); } catch { /* retried on the next request */ }
+      }
+    }
+    if (changed) rows = await sessionsOf(operationId);
+    return rows;
+  }
+
+  async function activeSession(operationId, actorId) {
+    const rows = await settle(operationId, actorId);
+    return rows.find((r) => r.status === 'active') ?? null;
+  }
+
+  async function eligibility(request) {
+    const token = bearer(request);
+    if (!token) throw httpError(401, 'unauthenticated');
+    const user = await admin.userFromToken(token);
+    if (!user?.id) throw httpError(401, 'unauthenticated');
+    if (user.app_metadata?.gtho_bot === true) throw httpError(403, 'connected-assistant-refused');
+    return json({ guided: config.enabled && allowlisted(config.guidedUsers, user.id) });
+  }
+
+  async function listSessions(request, operationId) {
+    const caller = await requirePerson(request, operationId);
+    const rows = await settle(operationId, caller.user.id);
+    const active = rows.some((r) => r.status === 'active');
+    return json({
+      sessions: rows.map(publicSession),
+      enabled: config.enabled,
+      can_start: caller.role === 'owner' && config.enabled && allowlisted(config.operations, operationId) && !active,
+    });
+  }
+
+  /** Undo a half-made start: nothing usable is left behind. */
+  async function abandonStart(ctx) {
+    const at = now().toISOString();
+    if (ctx.sessionRow) {
+      await admin.update('onboarding_sessions', new URLSearchParams({ id: `eq.${ctx.sessionId}`, status: 'eq.active' }), {
+        status: 'ended', ended_at: at, ended_by: ctx.ownerId, updated_at: at,
+      }).catch(() => {});
+    }
+    if (ctx.connectionRow) {
+      await admin.update('connector_connections', new URLSearchParams({ id: `eq.${ctx.connectionId}`, revoked_at: 'is.null' }), {
+        revoked_at: at, revoke_reason: 'onboarding_ended', revoked_by: ctx.ownerId, updated_at: at,
+      }).catch(() => {});
+    }
+    if (ctx.memberRow) {
+      await admin.remove('operation_members', new URLSearchParams({ operation_id: `eq.${ctx.operationId}`, user_id: `eq.${ctx.botUserId}`, role: 'eq.bot' })).catch(() => {});
+    }
+    const revoke = await revokeBotAuth(admin, { botUserId: ctx.botUserId, botEmail: null });
+    if (ctx.connectionRow && revoke.banned) {
+      await admin.update('connector_connections', new URLSearchParams({ id: `eq.${ctx.connectionId}` }), { auth_revoked_at: at }).catch(() => {});
+    }
+    if (ctx.sessionRow) {
+      await audit({
+        operation_id: ctx.operationId, connection_id: ctx.connectionId, actor_user_id: ctx.ownerId, action: 'onboarding_end',
+        client: 'gtho_hosted', oauth_client_id: config.oauthClientId,
+        detail: { onboarding_session_id: ctx.sessionId, start_failed: ctx.stage, auth_revoked: revoke.banned },
+      }).catch(() => {});
+    }
+  }
+
+  const uniqueViolation = (err) => err instanceof RestError && (err.status === 409 || err.code === '23505');
+
+  async function start(request, operationId) {
+    const caller = await requireOwner(request, operationId);
+    const existing = await activeSession(operationId, caller.user.id);
+    await requireAllowlisted(operationId, caller);
+    requireEnabled();
+    if (existing) throw httpError(409, 'session-active');
+
+    const connectionId = randomUUID();
+    const sessionId = randomUUID();
+    const login = await createBotLogin(admin, { connectionId, operationId, label: ONBOARDING_LABEL });
+    const ctx = {
+      operationId, ownerId: caller.user.id, connectionId, sessionId, botUserId: login.userId,
+      stage: 'connection', connectionRow: false, memberRow: false, sessionRow: false,
+    };
+    const startedAt = now();
+    const row = {
+      id: sessionId, operation_id: operationId, connection_id: connectionId, bot_user_id: login.userId, client: 'gtho_hosted',
+      started_by: caller.user.id, started_at: startedAt.toISOString(),
+      expires_at: new Date(startedAt.getTime() + SESSION_DAYS * DAY_MS).toISOString(), status: 'active', ended_at: null,
+    };
+    try {
+      await admin.insert('connector_connections', {
+        id: connectionId, operation_id: operationId, kind: 'onboarding', bot_user_id: login.userId,
+        oauth_client_id: config.oauthClientId, client: 'gtho_hosted', label: ONBOARDING_LABEL, created_by: caller.user.id,
+        access_level: 'can_save', member_user_id: caller.user.id,
+      });
+      ctx.connectionRow = true;
+      ctx.stage = 'member';
+      await admin.insert('operation_members', botMemberRow({
+        operationId, botUserId: login.userId, label: ONBOARDING_LABEL, email: login.email, acceptedAt: startedAt.toISOString(),
+      }));
+      ctx.memberRow = true;
+      ctx.stage = 'session';
+      await admin.insert('onboarding_sessions', {
+        id: sessionId, operation_id: operationId, connection_id: connectionId, bot_user_id: login.userId, client: 'gtho_hosted',
+        started_by: caller.user.id, started_at: row.started_at, expires_at: row.expires_at,
+      });
+      ctx.sessionRow = true;
+      ctx.stage = 'audit';
+      await audit({
+        operation_id: operationId, connection_id: connectionId, actor_user_id: caller.user.id, action: 'onboarding_start',
+        client: 'gtho_hosted', oauth_client_id: config.oauthClientId,
+        detail: { onboarding_session_id: sessionId, expires_at: row.expires_at, member_user_id: caller.user.id },
+      });
+      return json({ session: publicSession(row) }, 201);
+    } catch (err) {
+      await abandonStart(ctx);
+      log({ type: 'onboarding-start-failed', stage: ctx.stage, status: err?.status ?? null });
+      if (uniqueViolation(err) && (ctx.stage === 'session' || ctx.stage === 'connection')) throw httpError(409, 'session-active');
+      throw err?.status && err.code && !(err instanceof RestError) ? err : httpError(502, 'start-failed');
+    }
+  }
+
+  async function extend(request, operationId) {
+    const caller = await requireOwner(request, operationId);
+    const row = await activeSession(operationId, caller.user.id);
+    await requireAllowlisted(operationId, caller);
+    requireEnabled();
+    if (!row) throw httpError(409, 'no-active-session');
+    const started = Date.parse(row.started_at);
+    const current = Date.parse(row.expires_at);
+    const ceiling = started + MAX_SESSION_DAYS * DAY_MS;
+    const next = Math.min(current + EXTEND_DAYS * DAY_MS, ceiling);
+    if (!(next > current)) throw httpError(409, 'extend-limit');
+    const at = now().toISOString();
+    const [updated] = await admin.update('onboarding_sessions', new URLSearchParams({ id: `eq.${row.id}`, status: 'eq.active', expires_at: `eq.${row.expires_at}` }), {
+      expires_at: new Date(next).toISOString(), updated_at: at,
+    });
+    if (!updated) throw httpError(409, 'session-changed');
+    await audit({
+      operation_id: operationId, connection_id: row.connection_id, actor_user_id: caller.user.id, action: 'onboarding_extended',
+      client: 'gtho_hosted', oauth_client_id: config.oauthClientId,
+      detail: { onboarding_session_id: row.id, from: row.expires_at, to: updated.expires_at },
+    });
+    return json({ session: publicSession(updated) });
+  }
+
+  async function end(request, operationId) {
+    const caller = await requireOwner(request, operationId);
+    const row = await activeSession(operationId, caller.user.id);
+    if (!row) return json({ ended: true, already: true });
+    await endSession(row, { status: 'ended', revokeReason: 'onboarding_ended', action: 'onboarding_end', actorId: caller.user.id });
+    return json({ ended: true });
+  }
+
+  async function previewPage(request, operationId, body) {
+    const caller = await requireOwner(request, operationId);
+    const row = await activeSession(operationId, caller.user.id);
+    await requireAllowlisted(operationId, caller);
+    requireEnabled();
+    if (!row) throw httpError(409, 'onboarding-session-ended');
+    if (typeof body?.token !== 'string' || body.token.length > 200) throw httpError(400, 'token-required');
+    if (!Number.isInteger(body?.page) || body.page < 1 || body.page > BULK_PREVIEW_MAX_PAGE) throw httpError(400, 'page-invalid');
+    const out = await withHostedDb(hosted, row, (db) => runToolCall({
+      name: 'preview_page', args: { intent: `Show the farmer page ${body.page} of the bulk preview`, token: body.token, page: body.page },
+      db, now: () => now().getTime(), surface: 'onboarding',
+    }));
+    if (out.authFailure) throw httpError(502, 'hosted-login-failed');
+    return json(out.envelope);
+  }
+
+  async function route(request) {
+    const url = new URL(request.url);
+    if (request.method === 'GET' && /\/eligibility\/?$/.test(url.pathname)) return eligibility(request);
+    if (request.method !== 'POST') throw httpError(405, 'method-not-allowed');
+    const body = await readJson(request, MAX_BODY_BYTES);
+    const operationId = body?.operation_id;
+    if (body?.action === 'eligibility') return eligibility(request);
+    if (!UUID.test(operationId ?? '')) throw httpError(400, 'operation-required');
+    switch (body?.action) {
+      case 'sessions': return listSessions(request, operationId);
+      case 'start': return start(request, operationId);
+      case 'extend': return extend(request, operationId);
+      case 'end': return end(request, operationId);
+      case 'preview_page': return previewPage(request, operationId, body);
+      default: throw httpError(400, 'action-invalid');
+    }
+  }
+
+  return async (request) => {
+    try {
+      return await route(request);
+    } catch (err) {
+      if (err?.status && err.code && !(err instanceof RestError)) return json({ error: err.code }, err.status);
+      // Codes only: never a token, key, row or message body.
+      log({ type: 'onboarding-error', status: err?.status ?? null, code: err instanceof RestError ? err.code : null });
+      return json({ error: 'onboarding-failed' }, 502);
+    }
+  };
+}

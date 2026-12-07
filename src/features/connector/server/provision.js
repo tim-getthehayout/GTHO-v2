@@ -24,7 +24,8 @@ import { json, readJson, httpError } from '../../assistant/server/http.js';
 import { createAdminClient, RestError } from './rest.js';
 import { resolveCaller, UUID } from './owner-auth.js';
 import { revokeBotAuth } from './auth-revoke.js';
-import { BOT_EMAIL_DOMAIN, DEFAULT_LABEL, clientKindFor, isClientDenied, redirectHostOf } from './config.js';
+import { DEFAULT_LABEL, clientKindFor, isClientDenied, redirectHostOf } from './config.js';
+import { botEmailOf, createBotLogin, botMemberRow } from './bot-login.js';
 
 const AUTHORIZATION_ID = /^[A-Za-z0-9_-]{8,128}$/;
 const KIND = 'farm_assistant'; // the onboarding kind is created in PR D
@@ -78,7 +79,6 @@ export function cleanClientName(value) {
 export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = () => crypto.randomUUID(), now = () => new Date(), log = () => {} }) {
   const admin = createAdminClient({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, serviceKey: config.serviceKey });
   const audit = (row) => admin.insert('connector_audit_events', { detail: {}, ...row });
-  const botEmailOf = (connectionId) => `bot-${connectionId}@${BOT_EMAIL_DOMAIN}`;
   const botMetadata = (connectionId, operationId, pending) => ({ gtho_bot: true, connection_id: connectionId, operation_id: operationId, pending });
 
   /** The accepted owner of this farm, or a refusal (admins and team members are audited). */
@@ -186,15 +186,7 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
 
     // 060 §3.4: the connection id comes first so the email can carry it.
     const connectionId = randomUUID();
-    const botEmail = botEmailOf(connectionId);
-    const created = await admin.createUser({
-      email: botEmail,
-      email_confirm: true,
-      app_metadata: { gtho_bot: true, connection_id: connectionId, operation_id: operationId },
-      user_metadata: { display_name: label },
-    });
-    const botUserId = created?.id ?? created?.user?.id;
-    if (!botUserId) throw httpError(502, 'bot-login-failed');
+    const { userId: botUserId, email: botEmail } = await createBotLogin(admin, { connectionId, operationId, label });
 
     const ctx = { operationId, caller, connectionId, botUserId, botToken: null, stage: 'mint', connectionRow: false, memberRow: false, client: null, oauthClientId: null };
     try {
@@ -334,10 +326,9 @@ export function createProvisionHandler({ config, fetch: fetchFn, randomUUID = ()
       });
       ctx.connectionRow = true;
       ctx.stage = 'member';
-      await admin.insert('operation_members', {
-        operation_id: operationId, user_id: ctx.botUserId, role: 'bot', display_name: pending.label, email: botEmail,
-        accepted_at: now().toISOString(),
-      });
+      await admin.insert('operation_members', botMemberRow({
+        operationId, botUserId: ctx.botUserId, label: pending.label, email: botEmail, acceptedAt: now().toISOString(),
+      }));
       ctx.memberRow = true;
       ctx.stage = 'audit';
       await audit({

@@ -19,11 +19,10 @@ import { json, readJson, httpError } from '../../assistant/server/http.js';
 import { createAdminClient, RestError } from './rest.js';
 import { resolveCaller, UUID } from './owner-auth.js';
 import { revokeBotAuth } from './auth-revoke.js';
-import { BOT_EMAIL_DOMAIN } from './config.js';
+import { botEmailOf } from './bot-login.js';
 
 const LIST_COLUMNS = 'id,kind,label,client,created_by,created_at,last_used_at,revoked_at,revoke_reason,auth_revoked_at,access_level,member_user_id';
 const ACCESS_LEVELS = Object.freeze(['look_only', 'can_save']);
-const botEmailOf = (connectionId) => `bot-${connectionId}@${BOT_EMAIL_DOMAIN}`;
 
 export function createConnectionsHandler({ config, fetch: fetchFn, now = () => new Date(), log = () => {} }) {
   const admin = createAdminClient({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, serviceKey: config.serviceKey });

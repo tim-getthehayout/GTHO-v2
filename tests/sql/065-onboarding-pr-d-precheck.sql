@@ -31,7 +31,7 @@ SELECT
   EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND policyname = 'connector_onboarding_live')
     AS already_has_onboarding_live_policy,
   EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-          WHERE n.nspname = 'public' AND p.proname IN ('connector_session_live', 'connector_commit_token', 'assistant_conversation_is_onboarding'))
+          WHERE n.nspname = 'public' AND p.proname IN ('connector_session_live', 'connector_commit_token', 'assistant_conversation_is_onboarding', 'connector_preview_page'))
     AS already_has_065_functions,
   (SELECT max(schema_version) FROM public.operations) AS max_schema_version,
   (SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c

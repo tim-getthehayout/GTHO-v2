@@ -21,6 +21,9 @@
 --      8-argument caller still resolves): bulk_insert only on an onboarding connection; an
 --      onboarding connection must name a source document on every token.
 --   6. connector_commit_token(): the pending token bound to a commit call (tool, table, source).
+--  6b. connector_preview_page(token, page): read-only page of 25 rows from the stored payload of
+--      this onboarding login's own unconsumed, unexpired bulk_insert token (§13 ruling 4, D1b).
+--  6c. connector_audit_events action 'onboarding_extended' (§3.3 / T8: each extension is audited).
 --   7. connector_log_writes replaced: 400 entries for a bulk_insert commit (else 200); the source
 --      document comes from the token, not from the caller's rows.
 --   8. connector_apply_rows replaced: op 'bulk_insert' needs its pending bulk_insert token, takes
@@ -185,6 +188,69 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.connector_commit_token(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.connector_commit_token(uuid) TO authenticated;
+
+-- 6b. One page of a stored bulk preview (§13 ruling 4, D1b). The full resolved rows already live in
+--     the token's payload (written at preview, applied as-is at commit), so nothing new is stored.
+--     Only the onboarding login that issued the token sees it: same connection (so the same farm
+--     and session), same actor, tool bulk_insert, unconsumed and unexpired. Anything else is NULL,
+--     so a used or expired token pages nothing. Read-only; 25 rows a page, row numbers 1-based.
+CREATE OR REPLACE FUNCTION public.connector_preview_page(p_token text, p_page integer)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_conn  public.connector_connections;
+  v_tok   public.connector_confirm_tokens;
+  v_size  constant integer := 25;
+  v_total integer;
+  v_pages integer;
+  v_rows  jsonb;
+BEGIN
+  v_conn := public.connector_caller();
+  IF v_conn.kind IS DISTINCT FROM 'onboarding' THEN
+    RAISE EXCEPTION 'preview-page-onboarding-only' USING ERRCODE = '42501';
+  END IF;
+  IF NOT public.connector_session_live() THEN
+    RAISE EXCEPTION 'onboarding-session-ended' USING ERRCODE = '42501';
+  END IF;
+  IF p_page IS NULL OR p_page < 1 OR p_page > 16 THEN
+    RAISE EXCEPTION 'preview-page-invalid' USING ERRCODE = '22023';
+  END IF;
+  SELECT t.* INTO v_tok
+    FROM public.connector_confirm_tokens t
+   WHERE t.token_hash = encode(extensions.digest(COALESCE(p_token, ''), 'sha256'), 'hex')
+     AND t.connection_id = v_conn.id
+     AND t.operation_id = v_conn.operation_id
+     AND t.actor_user_id = auth.uid()
+     AND t.tool = 'bulk_insert'
+     AND t.consumed_at IS NULL
+     AND t.expires_at > now()
+     AND jsonb_typeof(t.payload -> 'rows') = 'array';
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+  v_total := jsonb_array_length(v_tok.payload -> 'rows');
+  v_pages := GREATEST(1, CEIL(v_total::numeric / v_size)::integer);
+  SELECT COALESCE(jsonb_agg(jsonb_build_object('row', o.n, 'id', o.r -> 'id', 'after', o.r -> 'after') ORDER BY o.n), '[]'::jsonb)
+    INTO v_rows
+    FROM jsonb_array_elements(v_tok.payload -> 'rows') WITH ORDINALITY AS o(r, n)
+   WHERE o.n > (p_page - 1) * v_size AND o.n <= p_page * v_size;
+  RETURN jsonb_build_object(
+    'label', v_tok.label, 'table', v_tok.target_table, 'source_document', v_tok.source_document,
+    'row_count', v_total, 'page', p_page, 'page_size', v_size, 'total_pages', v_pages,
+    'rows', v_rows, 'token_hint', v_tok.token_hint, 'expires_at', v_tok.expires_at);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.connector_preview_page(text, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.connector_preview_page(text, integer) TO authenticated;
+
+-- 6c. Audit action for a session extension (§3.3, T8). The 064 list plus 'onboarding_extended'.
+ALTER TABLE public.connector_audit_events
+  DROP CONSTRAINT IF EXISTS connector_audit_events_action_check;
+ALTER TABLE public.connector_audit_events
+  ADD CONSTRAINT connector_audit_events_action_check
+  CHECK (action IN (
+    'provision','reuse','approve','approve_failed','refused','disconnect','auth_revoked',
+    'owner_left','member_removed','onboarding_start','onboarding_end','onboarding_expired',
+    'access_changed','assignee_left','onboarding_extended'));
 
 -- 7. Log before/after rows: 064 body, plus the bulk_insert cap and the token's source document.
 CREATE OR REPLACE FUNCTION public.connector_log_writes(p_call_id uuid, p_rows jsonb)

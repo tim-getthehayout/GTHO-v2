@@ -1,0 +1,484 @@
+// @vitest-environment node
+/**
+ * @file #437 PR D D1b — `gtho-onboarding` against a fake Auth + PostgREST. Synthetic ids only.
+ * Brief: session_briefs/ONBOARDING_PR_D_2026-12-06.md §3.1–§3.3, §4 T2, T4–T9, T33, §12 rulings
+ * 1, 3, 7 and §13 ruling 4. The SQL side (preview_page, onboarding_extended) is in
+ * tests/sql/run-onboarding-pr-d-065.mjs; the real Auth OAuth flow was run on a local stack.
+ */
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('../../../src/data/schema-release.js', async (orig) => {
+  const actual = await orig();
+  return { ...actual, RELEASED_SCHEMA_VERSION: 65 };
+});
+
+import { createOnboardingHandler, publicSession } from '../../../src/features/onboarding/server/handler.js';
+import { readOnboardingConfig, parseIdAllowlist, allowlisted, readOnboardingOrigins } from '../../../src/features/onboarding/server/config.js';
+import { BAN_DURATION } from '../../../src/features/connector/server/config.js';
+
+const OP_A = '00000000-0000-4000-8000-00000000a001';
+const OP_B = '00000000-0000-4000-8000-00000000b001';
+const FARM_A = '00000000-0000-4000-8000-00000000a101';
+const OWNER = '00000000-0000-4000-8000-0000000e0001';
+const ADMIN = '00000000-0000-4000-8000-0000000e0002';
+const TEAM = '00000000-0000-4000-8000-0000000e0003';
+const OWNER_B = '00000000-0000-4000-8000-0000000e0004';
+const OLD_BOT = '00000000-0000-4000-8000-0000000e0005';
+const NEWCOMER = '00000000-0000-4000-8000-0000000e0009';
+const NEW_BOT = '00000000-0000-4000-8000-0000000f0002';
+const IDS = ['00000000-0000-4000-8000-0000000c0001', '00000000-0000-4000-8000-0000000d0001', '00000000-0000-4000-8000-0000000c0002', '00000000-0000-4000-8000-0000000d0002'];
+const SUPABASE_URL = 'https://local-stack.test';
+const SERVICE = 'service-test-key';
+const ANON = 'anon-test-key';
+const GATE = 'gate-test-key';
+const CLIENT_ID = 'internal-onboarding-client';
+const REDIRECT = 'https://app.example.test/onboarding-internal-callback';
+const ORIGIN = 'https://app.example.test';
+const AUTHZ = 'authz_onb_0001';
+const MAGIC = 'magic-bot-jwt';
+const HOSTED = 'hosted-oauth-jwt';
+const LIVE_TOKEN = 'gtc_LivePreviewToken0123456789abcdef';
+const T0 = Date.parse('2026-12-06T21:00:00.000Z');
+const DAY = 24 * 60 * 60 * 1000;
+
+const BASE_ENV = {
+  SUPABASE_URL, SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICE,
+  GTHO_ONBOARDING_ORIGINS: ORIGIN, GTHO_ONBOARDING_OAUTH_CLIENT_ID: CLIENT_ID, GTHO_ONBOARDING_OAUTH_REDIRECT_URI: REDIRECT,
+  GTHO_CONNECTOR_GATE_KEY: GATE, GTHO_ONBOARDING_ENABLED: 'true',
+  GTHO_ONBOARDING_OPERATIONS: OP_A, GTHO_ONBOARDING_GUIDED_USERS: `${NEWCOMER},${OWNER}`,
+};
+const configWith = (extra = {}) => readOnboardingConfig({ ...BASE_ENV, ...extra }).config;
+const TOKENS = { 'owner-jwt': OWNER, 'admin-jwt': ADMIN, 'team-jwt': TEAM, 'ownerb-jwt': OWNER_B, 'bot-jwt': OLD_BOT, 'new-jwt': NEWCOMER, [MAGIC]: NEW_BOT, [HOSTED]: NEW_BOT };
+
+function createWorld(opts = {}) {
+  const db = {
+    operation_members: [
+      { operation_id: OP_A, user_id: OWNER, role: 'owner', accepted_at: 't' },
+      { operation_id: OP_A, user_id: ADMIN, role: 'admin', accepted_at: 't' },
+      { operation_id: OP_A, user_id: TEAM, role: 'team_member', accepted_at: 't' },
+      { operation_id: OP_B, user_id: OWNER_B, role: 'owner', accepted_at: 't' },
+      { operation_id: OP_A, user_id: OLD_BOT, role: 'bot', accepted_at: 't' },
+    ],
+    connector_connections: opts.connections ?? [],
+    onboarding_sessions: opts.sessions ?? [],
+    connector_audit_events: [],
+  };
+  const users = new Map(opts.users ?? []);
+  const requests = [];
+  let consented = false;
+  let issuedState = null;
+  const ok = (body, status = 200, headers = {}) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+  const fail = (status, body = { message: 'nope' }) => ok(body, status);
+  const match = (row, params) => {
+    for (const [k, v] of params) {
+      if (['select', 'order', 'limit', 'offset'].includes(k)) continue;
+      if (v === 'is.null' && row[k] != null) return false;
+      if (v === 'not.is.null' && row[k] == null) return false;
+      if (v.startsWith('eq.') && String(row[k]) !== v.slice(3)) return false;
+      if (v.startsWith('in.(') && !v.slice(4, -1).split(',').includes(String(row[k]))) return false;
+    }
+    return true;
+  };
+  const fetch = async (input, init = {}) => {
+    const url = new URL(String(input));
+    const headers = Object.fromEntries(Object.entries(init.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+    const method = init.method ?? 'GET';
+    let body;
+    if (typeof init.body === 'string') { try { body = JSON.parse(init.body); } catch { body = Object.fromEntries(new URLSearchParams(init.body)); } }
+    const token = headers.authorization?.replace(/^Bearer /, '');
+    requests.push({ path: url.pathname, search: url.search, method, token, headers, body, redirect: init.redirect });
+    const forced = opts.fail?.({ path: url.pathname, method, body, token, db });
+    if (forced) return forced;
+    const p = url.pathname;
+    if (p === '/auth/v1/user') return TOKENS[token] ? ok({ id: TOKENS[token], app_metadata: token === 'bot-jwt' ? { gtho_bot: true } : {} }) : fail(401);
+    if (p === '/auth/v1/admin/users' && method === 'POST') { users.set(NEW_BOT, { ...body, id: NEW_BOT }); return ok({ id: NEW_BOT, ...body }); }
+    if (p.startsWith('/auth/v1/admin/users/') && method === 'PUT') { const id = p.split('/').pop(); users.set(id, { ...(users.get(id) ?? { id }), ...body }); return ok({ id }); }
+    if (p === '/auth/v1/admin/generate_link') return ok({ properties: { hashed_token: 'hashed-test' } });
+    if (p === '/auth/v1/verify') {
+      const banned = users.get(NEW_BOT)?.ban_duration;
+      return banned ? fail(400, { error_code: 'user_banned' }) : ok({ access_token: MAGIC, user: { id: NEW_BOT } });
+    }
+    if (p === '/auth/v1/oauth/authorize') {
+      issuedState = url.searchParams.get('state');
+      return new Response(null, { status: 302, headers: { location: `${SUPABASE_URL}/consent?authorization_id=${AUTHZ}` } });
+    }
+    if (p === `/auth/v1/oauth/authorizations/${AUTHZ}` && method === 'GET') {
+      return consented ? ok({ redirect_url: `${REDIRECT}?code=code-2&state=${issuedState}` }) : ok({ authorization_id: AUTHZ, client: { id: CLIENT_ID } });
+    }
+    if (p === `/auth/v1/oauth/authorizations/${AUTHZ}/consent`) { consented = true; return ok({ redirect_url: `${REDIRECT}?code=code-1&state=${issuedState}` }); }
+    if (p === '/auth/v1/oauth/token') return body?.code_verifier && body?.client_id === CLIENT_ID ? ok({ access_token: HOSTED, refresh_token: 'refresh-secret' }) : fail(400);
+    if (p === '/auth/v1/logout') return ok(undefined, 204);
+    if (p === '/rest/v1/rpc/connector_begin_call') {
+      return ok({
+        call_id: '00000000-0000-4000-8000-00000000a301', allowed: true, refusal: null, schema_version: 65,
+        farm: { operation_id: OP_A, operation_name: 'Test Farm A', farms: [{ id: FARM_A, name: 'Home' }] },
+        connection: { id: IDS[0], kind: 'onboarding', label: 'GTHO Onboarding', client: 'gtho_hosted', created_at: 't' },
+        onboarding_session: { id: IDS[1], expires_at: 't' },
+      });
+    }
+    if (p === '/rest/v1/rpc/connector_finish_call') return ok(undefined, 204);
+    if (p === '/rest/v1/rpc/connector_preview_page') {
+      if (opts.previewPage) return ok(opts.previewPage(body));
+      return ok({ label: 'Add 60 locations', table: 'locations', source_document: 'Paddock list.csv', row_count: 60, page: body.p_page, page_size: 25, total_pages: 3, rows: [{ row: 26, id: 'r26', after: { name: 'Paddock 26' } }], token_hint: 'LivePrev', expires_at: 't' });
+    }
+    const t = /^\/rest\/v1\/([a-z_]+)$/.exec(p)?.[1];
+    if (t) {
+      const rows = db[t];
+      if (method === 'GET') return ok(rows.filter((r) => match(r, url.searchParams)));
+      if (method === 'POST') {
+        if (t === 'onboarding_sessions' && opts.sessionConflict) return fail(409, { code: '23505', message: 'duplicate key value violates unique constraint "onboarding_sessions_active_unique"' });
+        rows.push({ status: t === 'onboarding_sessions' ? 'active' : undefined, ended_at: null, auth_revoked_at: null, revoked_at: null, ...body });
+        return ok(undefined, 201);
+      }
+      if (method === 'PATCH') { const hit = rows.filter((r) => match(r, url.searchParams)); for (const r of hit) Object.assign(r, body); return ok(hit); }
+      if (method === 'DELETE') { const hit = rows.filter((r) => match(r, url.searchParams)); db[t] = rows.filter((r) => !hit.includes(r)); return ok(hit); }
+    }
+    return fail(404, { message: `no route ${p}` });
+  };
+  return { fetch, db, users, requests };
+}
+
+function makeHandler(world, { config = configWith(), clock = { t: T0 }, logs = [] } = {}) {
+  let n = 0;
+  return createOnboardingHandler({
+    config, fetch: world.fetch, randomUUID: () => IDS[n++], now: () => new Date(clock.t), log: (e) => logs.push(e),
+  });
+}
+const post = (token, body) => new Request('https://fn.test/functions/v1/gtho-onboarding', {
+  method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body),
+});
+const get = (token, path = '/functions/v1/gtho-onboarding/eligibility') => new Request(`https://fn.test${path}`, {
+  method: 'GET', headers: token ? { authorization: `Bearer ${token}` } : {},
+});
+async function send(handler, token, body) {
+  const res = await handler(post(token, body));
+  return { status: res.status, body: await res.json() };
+}
+const writes = (world) => world.requests.filter((r) => r.path.startsWith('/rest/v1/') && !r.path.includes('/rpc/') && r.method !== 'GET');
+const authPaths = (world) => world.requests.filter((r) => r.path.startsWith('/auth/v1/') && r.path !== '/auth/v1/user').map((r) => `${r.method} ${r.path}`);
+const actions = (world) => world.db.connector_audit_events.map((a) => a.action);
+
+/** A world with a started session for OP_A. */
+async function started(opts = {}) {
+  const world = createWorld(opts);
+  const clock = { t: T0 };
+  const logs = [];
+  const handler = makeHandler(world, { clock, logs, config: opts.config });
+  const res = await send(handler, 'owner-jwt', { action: 'start', operation_id: OP_A });
+  expect(res.status).toBe(201);
+  return { world, clock, logs, handler, res };
+}
+
+describe('config', () => {
+  it('needs the platform values, origins, the internal OAuth client and the gate key; names only on failure', () => {
+    expect(readOnboardingConfig(BASE_ENV).ok).toBe(true);
+    for (const [name, reason] of [
+      ['SUPABASE_URL', 'missing:platform'], ['SUPABASE_SERVICE_ROLE_KEY', 'missing:platform'],
+      ['GTHO_ONBOARDING_ORIGINS', 'missing:GTHO_ONBOARDING_ORIGINS'],
+      ['GTHO_ONBOARDING_OAUTH_CLIENT_ID', 'missing:GTHO_ONBOARDING_OAUTH_CLIENT_ID'],
+      ['GTHO_ONBOARDING_OAUTH_REDIRECT_URI', 'missing:GTHO_ONBOARDING_OAUTH_REDIRECT_URI'],
+      ['GTHO_CONNECTOR_GATE_KEY', 'missing:GTHO_CONNECTOR_GATE_KEY'],
+    ]) {
+      const loaded = readOnboardingConfig({ ...BASE_ENV, [name]: '' });
+      expect(loaded).toEqual({ ok: false, reason });
+    }
+    expect(readOnboardingConfig({ ...BASE_ENV, GTHO_ONBOARDING_OAUTH_REDIRECT_URI: 'http://evil.example/cb' }).reason).toBe('invalid:GTHO_ONBOARDING_OAUTH_REDIRECT_URI');
+    expect(readOnboardingOrigins({ GTHO_ONBOARDING_ORIGINS: ORIGIN })).toEqual([ORIGIN]);
+  });
+
+  it('the kill switch is off unless exactly "true"; allowlists are closed when missing and fail closed when invalid', () => {
+    expect(configWith({ GTHO_ONBOARDING_ENABLED: '' }).enabled).toBe(false);
+    expect(configWith({ GTHO_ONBOARDING_ENABLED: 'yes' }).enabled).toBe(false);
+    expect(configWith({ GTHO_ONBOARDING_OPERATIONS: '' }).operations).toEqual([]);
+    expect(parseIdAllowlist('*')).toBe('*');
+    expect(parseIdAllowlist(`${OP_A.toUpperCase()}, ${OP_A}`)).toEqual([OP_A]);
+    expect(parseIdAllowlist('farm-a')).toBeNull();
+    expect(readOnboardingConfig({ ...BASE_ENV, GTHO_ONBOARDING_GUIDED_USERS: '*,x' }).reason).toBe('invalid:GTHO_ONBOARDING_GUIDED_USERS');
+    expect(allowlisted('*', OP_B)).toBe(true);
+    expect(allowlisted([OP_A], OP_B)).toBe(false);
+    expect(allowlisted([], OP_A)).toBe(false);
+  });
+});
+
+describe('eligibility (§3.1, T1, T2, T33)', () => {
+  it('guided only for an allowlisted sign-up with the switch on; no farm needed; nothing written', async () => {
+    const world = createWorld();
+    const handler = makeHandler(world);
+    const yes = await handler(get('new-jwt'));
+    expect(await yes.json()).toEqual({ guided: true });
+    const no = await handler(get('team-jwt'));
+    expect(await no.json()).toEqual({ guided: false });
+    const viaPost = await send(handler, 'new-jwt', { action: 'eligibility' });
+    expect(viaPost.body).toEqual({ guided: true });
+    expect(writes(world)).toEqual([]);
+    expect(authPaths(world)).toEqual([]);
+  });
+
+  it('kill switch off: guided false (T33); signed out 401; a bot login 403', async () => {
+    const world = createWorld();
+    const off = makeHandler(world, { config: configWith({ GTHO_ONBOARDING_ENABLED: 'false' }) });
+    expect(await (await off(get('new-jwt'))).json()).toEqual({ guided: false });
+    const handler = makeHandler(world);
+    expect((await handler(get(null))).status).toBe(401);
+    expect((await handler(get('nonsense'))).status).toBe(401);
+    expect((await handler(get('bot-jwt'))).status).toBe(403);
+  });
+});
+
+describe('start (§3.3, T4)', () => {
+  it('creates the onboarding connection, bot member, Auth login and a 7-day session; one onboarding_start audit; no OAuth call', async () => {
+    const { world, res } = await started();
+    const [conn] = world.db.connector_connections;
+    expect(conn).toMatchObject({
+      id: IDS[0], operation_id: OP_A, kind: 'onboarding', client: 'gtho_hosted', label: 'GTHO Onboarding',
+      oauth_client_id: CLIENT_ID, bot_user_id: NEW_BOT, created_by: OWNER, access_level: 'can_save', member_user_id: OWNER,
+    });
+    const bot = world.db.operation_members.find((m) => m.user_id === NEW_BOT);
+    expect(bot).toMatchObject({ operation_id: OP_A, role: 'bot', display_name: 'GTHO Onboarding', email: `bot-${IDS[0]}@gtho-bot.invalid` });
+    const [session] = world.db.onboarding_sessions;
+    expect(session).toMatchObject({ id: IDS[1], operation_id: OP_A, connection_id: IDS[0], bot_user_id: NEW_BOT, client: 'gtho_hosted', started_by: OWNER });
+    expect(Date.parse(session.expires_at) - Date.parse(session.started_at)).toBe(7 * DAY);
+    expect(actions(world)).toEqual(['onboarding_start']);
+    expect(world.db.connector_audit_events[0]).toMatchObject({ actor_user_id: OWNER, client: 'gtho_hosted', oauth_client_id: CLIENT_ID });
+    expect(world.users.get(NEW_BOT).app_metadata).toEqual({ gtho_bot: true, connection_id: IDS[0], operation_id: OP_A });
+    // No Approve page, no OAuth call, no mint at start.
+    expect(authPaths(world)).toEqual(['POST /auth/v1/admin/users']);
+    expect(res.body.session).toEqual({
+      id: IDS[1], status: 'active', started_at: '2026-12-06T21:00:00.000Z', expires_at: '2026-12-13T21:00:00.000Z',
+      ended_at: null, max_expires_at: '2027-01-05T21:00:00.000Z',
+    });
+    expect(JSON.stringify(res.body)).not.toContain(NEW_BOT);
+    expect(JSON.stringify(res.body)).not.toContain(IDS[0]);
+  });
+
+  it.each([
+    ['an admin (audited)', 'admin-jwt', OP_A, 403, 'owner-required', true],
+    ['a team member (audited)', 'team-jwt', OP_A, 403, 'owner-required', true],
+    ['a bot login', 'bot-jwt', OP_A, 403, 'connected-assistant-refused', false],
+    ["another farm's owner", 'ownerb-jwt', OP_A, 403, 'owner-required', false],
+    ['a signed-out caller', null, OP_A, 401, 'unauthenticated', false],
+    ['a farm not on the allowlist (audited)', 'ownerb-jwt', OP_B, 403, 'onboarding-not-enabled', true],
+  ])('T5: %s is refused and leaves no login and no row', async (_label, token, op, status, code, audited) => {
+    const world = createWorld();
+    const res = await send(makeHandler(world), token, { action: 'start', operation_id: op });
+    expect(res).toEqual({ status, body: { error: code } });
+    expect(world.db.connector_connections).toEqual([]);
+    expect(world.db.onboarding_sessions).toEqual([]);
+    expect(authPaths(world)).toEqual([]);
+    expect(actions(world)).toEqual(audited ? ['refused'] : []);
+  });
+
+  it('T33: kill switch off refuses start with onboarding-paused and creates nothing', async () => {
+    const world = createWorld();
+    const res = await send(makeHandler(world, { config: configWith({ GTHO_ONBOARDING_ENABLED: 'false' }) }), 'owner-jwt', { action: 'start', operation_id: OP_A });
+    expect(res).toEqual({ status: 503, body: { error: 'onboarding-paused' } });
+    expect(authPaths(world)).toEqual([]);
+  });
+
+  it('T6: a second start on the same farm is refused (session-active), with one login made', async () => {
+    const { world, handler } = await started();
+    const again = await send(handler, 'owner-jwt', { action: 'start', operation_id: OP_A });
+    expect(again).toEqual({ status: 409, body: { error: 'session-active' } });
+    expect(authPaths(world).filter((p) => p === 'POST /auth/v1/admin/users')).toHaveLength(1);
+    expect(world.db.connector_connections).toHaveLength(1);
+  });
+
+  it('a start that loses the one-active-session race leaves nothing usable: revoked, member removed, banned', async () => {
+    const world = createWorld({ sessionConflict: true });
+    const logs = [];
+    const res = await send(makeHandler(world, { logs }), 'owner-jwt', { action: 'start', operation_id: OP_A });
+    expect(res).toEqual({ status: 409, body: { error: 'session-active' } });
+    expect(world.db.connector_connections[0]).toMatchObject({ revoke_reason: 'onboarding_ended', revoked_by: OWNER });
+    expect(world.db.operation_members.some((m) => m.user_id === NEW_BOT)).toBe(false);
+    expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
+    expect(logs).toEqual([{ type: 'onboarding-start-failed', stage: 'session', status: 409 }]);
+  });
+});
+
+describe('end (§3.3, T7) and G2 (§12 ruling 3)', () => {
+  it('End: session ended, connection revoked (onboarding_ended), bot member gone, login banned and signed out, audited; a second End changes nothing', async () => {
+    const { world, handler } = await started();
+    const res = await send(handler, 'owner-jwt', { action: 'end', operation_id: OP_A });
+    expect(res).toEqual({ status: 200, body: { ended: true } });
+    expect(world.db.onboarding_sessions[0]).toMatchObject({ status: 'ended', ended_by: OWNER });
+    expect(world.db.connector_connections[0]).toMatchObject({ revoke_reason: 'onboarding_ended', revoked_by: OWNER });
+    expect(world.db.connector_connections[0].auth_revoked_at).toBeTruthy();
+    expect(world.db.operation_members.some((m) => m.user_id === NEW_BOT)).toBe(false);
+    expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
+    expect(actions(world)).toEqual(['onboarding_start', 'auth_revoked', 'onboarding_end']);
+    const before = JSON.stringify(world.db);
+    const again = await send(handler, 'owner-jwt', { action: 'end', operation_id: OP_A });
+    expect(again).toEqual({ status: 200, body: { ended: true, already: true } });
+    expect(JSON.stringify(world.db)).toBe(before);
+  });
+
+  it('End is owner-only and still works with the kill switch off', async () => {
+    const { world } = await started();
+    const off = makeHandler(world, { config: configWith({ GTHO_ONBOARDING_ENABLED: 'false' }) });
+    expect((await send(off, 'admin-jwt', { action: 'end', operation_id: OP_A })).status).toBe(403);
+    expect((await send(off, 'owner-jwt', { action: 'end', operation_id: OP_A })).body).toEqual({ ended: true });
+  });
+
+  it('G2: the first request that sees a session past expires_at expires it and bans the login', async () => {
+    const { world, clock, handler } = await started();
+    clock.t = T0 + 7 * DAY + 1;
+    const res = await send(handler, 'team-jwt', { action: 'sessions', operation_id: OP_A });
+    expect(res.body.sessions[0].status).toBe('expired');
+    expect(world.db.connector_connections[0]).toMatchObject({ revoke_reason: 'onboarding_expired', revoked_by: null });
+    expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
+    expect(actions(world)).toEqual(['onboarding_start', 'auth_revoked', 'onboarding_expired']);
+    // After expiry the next call answers onboarding_session_ended and mints nothing.
+    const page = await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 2 });
+    expect(page).toEqual({ status: 409, body: { error: 'onboarding-session-ended' } });
+    expect(authPaths(world).filter((p) => p.includes('generate_link'))).toHaveLength(1); // the ban's best-effort sign-out only
+  });
+
+  it('G2: a session the sweep already expired gets its login banned on first sight, once', async () => {
+    const world = createWorld({
+      sessions: [{ id: IDS[1], operation_id: OP_A, connection_id: IDS[0], bot_user_id: NEW_BOT, client: 'gtho_hosted', started_by: OWNER, started_at: '2026-11-20T00:00:00Z', expires_at: '2026-11-27T00:00:00Z', ended_at: '2026-11-27T03:17:00Z', status: 'expired' }],
+      connections: [{ id: IDS[0], operation_id: OP_A, kind: 'onboarding', client: 'gtho_hosted', oauth_client_id: CLIENT_ID, bot_user_id: NEW_BOT, revoked_at: '2026-11-27T03:17:00Z', revoke_reason: 'onboarding_expired', auth_revoked_at: null }],
+      users: [[NEW_BOT, { id: NEW_BOT }]],
+    });
+    const handler = makeHandler(world);
+    await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A });
+    expect(world.users.get(NEW_BOT).ban_duration).toBe(BAN_DURATION);
+    expect(world.db.connector_connections[0].auth_revoked_at).toBeTruthy();
+    expect(actions(world)).toEqual(['auth_revoked']);
+    await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A });
+    expect(actions(world)).toEqual(['auth_revoked']);
+  });
+});
+
+describe('extend (§3.3, T8)', () => {
+  it('+7 days each time up to 30 days in total, each audited; then extend-limit', async () => {
+    const { world, handler } = await started();
+    const seen = [];
+    for (let i = 0; i < 4; i++) {
+      const res = await send(handler, 'owner-jwt', { action: 'extend', operation_id: OP_A });
+      expect(res.status).toBe(200);
+      seen.push(res.body.session.expires_at);
+    }
+    expect(seen).toEqual(['2026-12-20T21:00:00.000Z', '2026-12-27T21:00:00.000Z', '2027-01-03T21:00:00.000Z', '2027-01-05T21:00:00.000Z']);
+    const over = await send(handler, 'owner-jwt', { action: 'extend', operation_id: OP_A });
+    expect(over).toEqual({ status: 409, body: { error: 'extend-limit' } });
+    expect(actions(world).filter((a) => a === 'onboarding_extended')).toHaveLength(4);
+    expect(world.db.connector_audit_events.at(-1).detail).toMatchObject({ onboarding_session_id: IDS[1], from: '2027-01-03T21:00:00.000Z', to: '2027-01-05T21:00:00.000Z' });
+  });
+
+  it('a non-owner is refused; no session answers no-active-session', async () => {
+    const world = createWorld();
+    const handler = makeHandler(world);
+    expect(await send(handler, 'admin-jwt', { action: 'extend', operation_id: OP_A })).toEqual({ status: 403, body: { error: 'owner-required' } });
+    expect(await send(handler, 'owner-jwt', { action: 'extend', operation_id: OP_A })).toEqual({ status: 409, body: { error: 'no-active-session' } });
+  });
+});
+
+describe('sessions list', () => {
+  it('every person of the farm sees the list; bots and strangers do not; can_start only for the owner', async () => {
+    const { handler } = await started();
+    const team = await send(handler, 'team-jwt', { action: 'sessions', operation_id: OP_A });
+    expect(team.body).toMatchObject({ enabled: true, can_start: false });
+    expect(team.body.sessions).toHaveLength(1);
+    expect(Object.keys(team.body.sessions[0]).sort()).toEqual(['ended_at', 'expires_at', 'id', 'max_expires_at', 'started_at', 'status']);
+    expect((await send(handler, 'bot-jwt', { action: 'sessions', operation_id: OP_A })).status).toBe(403);
+    expect((await send(handler, 'ownerb-jwt', { action: 'sessions', operation_id: OP_A })).status).toBe(403);
+    const fresh = makeHandler(createWorld());
+    expect((await send(fresh, 'owner-jwt', { action: 'sessions', operation_id: OP_A })).body.can_start).toBe(true);
+  });
+
+  it('publicSession exposes no login, connection or owner id', () => {
+    expect(publicSession({ id: 's', status: 'active', started_at: '2026-12-06T21:00:00Z', expires_at: 'x', bot_user_id: NEW_BOT, connection_id: IDS[0], started_by: OWNER }))
+      .toEqual({ id: 's', status: 'active', started_at: '2026-12-06T21:00:00Z', expires_at: 'x', ended_at: null, max_expires_at: '2027-01-05T21:00:00.000Z' });
+  });
+});
+
+describe('hosted login per request (§12 ruling 1) and preview_page (§13 ruling 4)', () => {
+  it('mints through the internal OAuth client (PKCE), runs the tool as the hosted login, and signs every session out', async () => {
+    const { world, handler } = await started();
+    const res = await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 2 });
+    expect(res.status).toBe(200);
+    expect(res.body.result).toMatchObject({ page: 2, total_pages: 3, row_count: 60, rows: [{ row: 26, id: 'r26', after: { name: 'Paddock 26' } }] });
+    const flow = world.requests.slice(world.requests.findIndex((r) => r.path === '/auth/v1/admin/generate_link'));
+    expect(flow.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'POST /auth/v1/admin/generate_link', 'POST /auth/v1/verify',
+      'GET /auth/v1/oauth/authorize', `GET /auth/v1/oauth/authorizations/${AUTHZ}`, `POST /auth/v1/oauth/authorizations/${AUTHZ}/consent`,
+      'POST /auth/v1/oauth/token', 'POST /auth/v1/logout',
+      'POST /rest/v1/rpc/connector_begin_call', 'POST /rest/v1/rpc/connector_preview_page', 'POST /rest/v1/rpc/connector_finish_call',
+      'POST /auth/v1/logout',
+    ]);
+    const authorize = flow[2];
+    expect(authorize.token).toBeUndefined();
+    expect(authorize.redirect).toBe('manual');
+    const q = new URLSearchParams(authorize.search);
+    expect(q.get('client_id')).toBe(CLIENT_ID);
+    expect(q.get('redirect_uri')).toBe(REDIRECT);
+    expect(q.get('code_challenge_method')).toBe('S256');
+    expect(flow[3].token).toBe(MAGIC);
+    expect(flow[4].body).toEqual({ action: 'approve' });
+    expect(flow[5].body).toMatchObject({ grant_type: 'authorization_code', code: 'code-1', client_id: CLIENT_ID, redirect_uri: REDIRECT });
+    expect(flow[5].body.code_verifier.length).toBeGreaterThanOrEqual(43);
+    expect(flow[6].token).toBe(MAGIC);
+    expect(flow[7].token).toBe(HOSTED);
+    expect(flow[7].headers['x-gtho-connector-key']).toBe(GATE);
+    expect(flow[7].body.p_tool).toBe('preview_page');
+    // The live token is never captured in connector_calls.args, only its hint.
+    expect(flow[7].body.p_args).toEqual({ page: 2, token_hint: 'LivePrev' });
+    expect(flow[8].body).toEqual({ p_token: LIVE_TOKEN, p_page: 2 });
+    expect(flow[10].token).toBe(HOSTED);
+    expect(flow[10].search).toBe('?scope=local');
+  });
+
+  it('after the first consent the claim auto-approves (no consent call)', async () => {
+    const { world, handler } = await started();
+    await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 2 });
+    const mark = world.requests.length;
+    await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 3 });
+    const second = world.requests.slice(mark).map((r) => r.path);
+    expect(second).not.toContain(`/auth/v1/oauth/authorizations/${AUTHZ}/consent`);
+    expect(second.filter((p) => p === '/auth/v1/oauth/token')).toHaveLength(1);
+  });
+
+  it('a used or expired preview answers preview_unavailable; the owner, allowlist and switch gates come first', async () => {
+    const { world, handler } = await started({ previewPage: () => null });
+    const gone = await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 2 });
+    expect(gone.body.error.code).toBe('preview_unavailable');
+    const mintsBefore = world.requests.filter((r) => r.path === '/auth/v1/admin/generate_link').length;
+    expect((await send(handler, 'admin-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 2 })).status).toBe(403);
+    const off = makeHandler(world, { config: configWith({ GTHO_ONBOARDING_ENABLED: 'false' }) });
+    expect(await send(off, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 2 })).toEqual({ status: 503, body: { error: 'onboarding-paused' } });
+    expect((await send(handler, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 17 })).body).toEqual({ error: 'page-invalid' });
+    expect(world.requests.filter((r) => r.path === '/auth/v1/admin/generate_link').length).toBe(mintsBefore);
+  });
+
+  it('a mint failure signs out what it minted and answers a code only', async () => {
+    const logs = [];
+    const { world, handler } = await started({ fail: ({ path }) => (path === '/auth/v1/oauth/token' ? new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 }) : undefined) });
+    const handler2 = makeHandler(world, { logs });
+    const res = await send(handler2, 'owner-jwt', { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 2 });
+    expect(res).toEqual({ status: 502, body: { error: 'onboarding-failed' } });
+    const tail = world.requests.slice(-1)[0];
+    expect(`${tail.method} ${tail.path}`).toBe('POST /auth/v1/logout');
+    expect(tail.token).toBe(MAGIC);
+    expect(logs).toEqual([{ type: 'onboarding-error', status: 400, code: null }]);
+    void handler;
+  });
+});
+
+describe('T9: no secret anywhere', () => {
+  it('no token, key, authorization id or sign-in link in any response, audit row or log line', async () => {
+    const logs = [];
+    const world = createWorld();
+    const clock = { t: T0 };
+    const handler = makeHandler(world, { clock, logs });
+    const bodies = [];
+    for (const body of [
+      { action: 'start', operation_id: OP_A }, { action: 'sessions', operation_id: OP_A },
+      { action: 'preview_page', operation_id: OP_A, token: LIVE_TOKEN, page: 2 }, { action: 'extend', operation_id: OP_A },
+      { action: 'end', operation_id: OP_A },
+    ]) bodies.push(JSON.stringify((await send(handler, 'owner-jwt', body)).body));
+    const haystack = [...bodies, JSON.stringify(world.db.connector_audit_events), JSON.stringify(logs)].join('\n');
+    for (const secret of [MAGIC, HOSTED, 'refresh-secret', SERVICE, GATE, ANON, AUTHZ, 'hashed-test', 'code-1', LIVE_TOKEN, 'owner-jwt']) {
+      expect(haystack).not.toContain(secret);
+    }
+  });
+});

@@ -16,8 +16,8 @@ import { RELEASED_SCHEMA_VERSION } from '../../../data/schema-release.js';
 import { ToolError, UnknownToolError } from './tools-errors.js';
 import { NAMED_READ_NAMES, NAMED_READ_DEFS, NAMED_READ_HANDLERS } from './named-reads.js';
 import {
-  previewInsert, previewUpdate, previewArchive, previewBulkInsert, commitPreview, reportGap, fileFeedback,
-  BULK_INSERT_TABLES, TOOL_LIMITS,
+  previewInsert, previewUpdate, previewArchive, previewBulkInsert, previewPage, commitPreview, reportGap, fileFeedback,
+  BULK_INSERT_TABLES, TOOL_LIMITS, BULK_PREVIEW_MAX_PAGE, BULK_PREVIEW_PAGE_ROWS,
 } from './writes.js';
 
 export { ToolError, UnknownToolError };
@@ -32,7 +32,7 @@ export const TOOL_NAMES = Object.freeze([
  * PR D: tools only the in-app onboarding assistant (gtho-onboarding, in-process) may call.
  * They are never listed or accepted on the MCP connector surface.
  */
-export const ONBOARDING_ONLY_TOOL_NAMES = Object.freeze(['bulk_insert']);
+export const ONBOARDING_ONLY_TOOL_NAMES = Object.freeze(['bulk_insert', 'preview_page']);
 export const ONBOARDING_TOOL_NAMES = Object.freeze([...TOOL_NAMES, ...ONBOARDING_ONLY_TOOL_NAMES]);
 const WRITE_TOOLS = Object.freeze(['insert', 'update', 'archive', 'bulk_insert', 'commit', 'file_feedback']);
 export const FILTER_OPS = Object.freeze(['eq', 'in', 'gte', 'lte', 'is_null']);
@@ -203,10 +203,23 @@ export const BULK_INSERT_TOOL_DEF = Object.freeze({
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
 });
 
-/** The onboarding surface: the connector tools (saves name a source document) plus bulk_insert. */
+/** §13 ruling 4 (D1b): a later page of a bulk_insert preview (read-only, nothing saved). */
+export const PREVIEW_PAGE_TOOL_DEF = Object.freeze({
+  name: 'preview_page', title: 'Page through a bulk preview (onboarding)',
+  description: `Read page 2–${BULK_PREVIEW_MAX_PAGE} of a bulk_insert preview (${BULK_PREVIEW_PAGE_ROWS} rows a page; page 1 came with the preview). `
+    + 'Read-only. Use it to answer a question about rows past the first page. A saved or expired preview has no pages.',
+  inputSchema: schema({
+    token: { type: 'string', description: 'The token the bulk_insert preview returned.' },
+    page: { type: 'integer', minimum: 1, maximum: BULK_PREVIEW_MAX_PAGE, description: 'The page number, starting at 1.' },
+  }, ['token', 'page']),
+  annotations: readOnly,
+});
+
+/** The onboarding surface: the connector tools (saves name a source document), bulk_insert and preview_page. */
 export const ONBOARDING_TOOL_DEFS = Object.freeze([
   ...TOOL_DEFS.map((def) => (['insert', 'update', 'archive', 'file_feedback'].includes(def.name) ? withSourceDocument(def) : def)),
   BULK_INSERT_TOOL_DEF,
+  PREVIEW_PAGE_TOOL_DEF,
 ]);
 
 /** 060 §7.0: connector_caller() messages → §10 error codes. */
@@ -415,6 +428,7 @@ const TOOLS = {
   },
   insert: (args, ctx) => previewInsert(args, ctx),
   bulk_insert: (args, ctx) => previewBulkInsert(args, ctx),
+  preview_page: (args, ctx) => previewPage(args, ctx),
   update: (args, ctx) => previewUpdate(args, ctx),
   archive: (args, ctx) => previewArchive(args, ctx),
   commit: (args, ctx) => commitPreview(args, ctx),
@@ -422,6 +436,16 @@ const TOOLS = {
   file_feedback: (args, ctx) => fileFeedback(args, ctx),
   ...NAMED_READ_HANDLERS,
 };
+
+/**
+ * The args stored on connector_calls. preview_page reads with a token that is still live, so only
+ * its hint (characters 5–12, the same hint the token row keeps) is stored, never the token.
+ */
+function capturedArgs(name, args) {
+  if (name !== 'preview_page') return args;
+  const token = typeof args.token === 'string' ? args.token : '';
+  return { page: args.page ?? null, token_hint: token.startsWith('gtc_') ? token.slice(4, 12) : null };
+}
 
 /**
  * Runs one tools/call. Returns {envelope, isError} or {authFailure: true}.
@@ -445,7 +469,7 @@ export async function runToolCall({ name, args, db, now = () => Date.now(), surf
   try {
     begin = await db.rpc('connector_begin_call', {
       p_tool: name, p_tool_version: TOOL_VERSION, p_connector_version: CONNECTOR_VERSION,
-      p_intent: intent, p_intent_redacted: redactIntent(intent, rest), p_args: rest, p_preview_call_id: null,
+      p_intent: intent, p_intent_redacted: redactIntent(intent, rest), p_args: capturedArgs(name, rest), p_preview_call_id: null,
     });
   } catch (err) {
     if (isAuthFailure(err)) return { authFailure: true };

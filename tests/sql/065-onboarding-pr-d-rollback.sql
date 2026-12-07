@@ -21,6 +21,9 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.connector_calls WHERE octet_length(args::text) > 262144) THEN
     RAISE EXCEPTION '065 rollback: a connector call is over the 064 args cap (bulk_insert)';
   END IF;
+  IF EXISTS (SELECT 1 FROM public.connector_audit_events WHERE action = 'onboarding_extended') THEN
+    RAISE EXCEPTION '065 rollback: an onboarding_extended audit row exists (the 064 CHECK would reject it)';
+  END IF;
   IF EXISTS (SELECT 1 FROM public.assistant_conversations WHERE session_id IS NOT NULL) THEN
     RAISE EXCEPTION '065 rollback: an onboarding conversation exists (session_id is set)';
   END IF;
@@ -51,6 +54,15 @@ DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_insert ON publ
 DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_update ON public.assistant_transcript_turns;
 DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_delete ON public.assistant_transcript_turns;
 DROP FUNCTION IF EXISTS public.assistant_conversation_is_onboarding(uuid, uuid);
+DROP FUNCTION IF EXISTS public.connector_preview_page(text, integer);
+ALTER TABLE public.connector_audit_events
+  DROP CONSTRAINT IF EXISTS connector_audit_events_action_check;
+ALTER TABLE public.connector_audit_events
+  ADD CONSTRAINT connector_audit_events_action_check
+  CHECK (action IN (
+    'provision','reuse','approve','approve_failed','refused','disconnect','auth_revoked',
+    'owner_left','member_removed','onboarding_start','onboarding_end','onboarding_expired',
+    'access_changed','assignee_left'));
 DROP INDEX IF EXISTS public.assistant_conversations_session_id_idx;
 ALTER TABLE public.assistant_conversations DROP COLUMN IF EXISTS session_id;
 

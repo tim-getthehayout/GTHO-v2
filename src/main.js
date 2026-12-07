@@ -25,6 +25,12 @@ import {
   markPasswordRecovery,
 } from './features/auth/recovery.js';
 import { needsOnboarding, renderOnboarding } from './features/onboarding/index.js';
+import { chooseSetupScreen, isGuidedSetupReleased } from './features/onboarding/guided-gate.js';
+import { renderGuidedBootstrap } from './features/onboarding/bootstrap.js';
+import { getOnboardingApi } from './features/onboarding/client/api.js';
+
+/** #437 PR D §3.1: how long a sign-up waits for the guided-setup eligibility answer before the wizard. */
+const GUIDED_ELIGIBILITY_TIMEOUT_MS = 5000;
 import { bindOnboardingHeldRelease } from './features/onboarding/held-sync.js';
 import {
   extractInviteToken, clearInviteHash, claimInviteByToken,
@@ -339,6 +345,14 @@ async function resolveEmptyStore(app, syncAdapter, gen) {
   });
 
   if (decision === 'wizard') {
+    // #437 PR D §3.1: guided bootstrap only once schema 65 is released and the server says guided;
+    // at 64 no request is made and the four-step wizard shows unchanged.
+    const screen = await chooseSetupScreen({
+      api: isGuidedSetupReleased() ? await getOnboardingApi().catch(() => null) : null,
+      online: globalThis.navigator?.onLine !== false,
+      timeoutMs: GUIDED_ELIGIBILITY_TIMEOUT_MS,
+    });
+    if (gen !== showAppGen) return;
     clear(app);
     const onboardingContainer = el('div', { className: 'app-content' });
     app.appendChild(el('div', {
@@ -360,10 +374,12 @@ async function resolveEmptyStore(app, syncAdapter, gen) {
       }, [t('auth.logout')]),
     ]));
     app.appendChild(onboardingContainer);
-    renderOnboarding(onboardingContainer, () => {
+    const finish = () => {
       clear(app);
       showApp(app);
-    });
+    };
+    if (screen === 'guided') renderGuidedBootstrap(onboardingContainer, { onComplete: finish });
+    else renderOnboarding(onboardingContainer, finish);
     return;
   }
 

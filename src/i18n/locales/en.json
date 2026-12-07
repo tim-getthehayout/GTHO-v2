@@ -790,7 +790,17 @@
     "farmLabel": "Farm",
     "speciesLabel": "Species",
     "classesWillSeed": "{count} animal classes will be created",
-    "noSpecies": "Select at least one species"
+    "noSpecies": "Select at least one species",
+    "guided": {
+      "title": "Set up your farm",
+      "intro": "A few basics first. Then the guided setup assistant walks you through the rest.",
+      "change": "Change",
+      "operationNameRequired": "Enter an operation name",
+      "farmNameRequired": "Enter a farm name",
+      "timezoneRequired": "Enter a time zone",
+      "unitRequired": "Choose a unit system",
+      "offline": "Connect to the internet to start your guided setup"
+    }
   },
   "firstLoad": {
     "title": "Downloading your farm data…",

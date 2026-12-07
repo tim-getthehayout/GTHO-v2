@@ -728,6 +728,13 @@ The domain grouping above is for human readability. **Implementers must use §5.
 
 **OI-0195 backup exception and restore fence (Tim, 2026-11-09; testing scope).** Superseding the list above where they conflict: `assistant_session_checkpoints` and `assistant_execution_results` are server-authoritative and are **excluded** from browser CP-55/CP-56, together with `assistant_session_locks`, `assistant_billing_policies`, `assistant_billing_reservations`, `assistant_billing_usage`, `assistant_billing_settlements` and `assistant_restore_fences` (see `V2_SCHEMA_DESIGN.md` §11.2c). The remaining OI-0195 tables and additive submissions columns stay in the backup set as above. CP-55/CP-56 is therefore not complete assistant recovery; the backend-authorized backup/recovery path is deferred. Before any destructive restore step, CP-56 runs the membership-checked SECURITY DEFINER probe and fence (`assistant_restore_prepare` / `finish` / `abort`). It reveals only whether the operation has rows in the protected tables, holds a durable fence so new protected rows cannot appear during the restore, and refuses a restore that would conflict with retained server authority before anything destructive happens. No GRANT loosening, no `service_role` in the PWA, no row contents, no expiry or takeover. The adapter is implemented in migration 040 and merged on Forgejo main as PR #38 (`eb04c197`), not applied; publishing `main` to GitHub before 040 is live would break backup export and every restore.
 
+**Migration 065 (#437 PR D, onboarding; file only, held, not applied).** 065 adds no table. It adds nullable `assistant_conversations.session_id` (FK to `onboarding_sessions`) and nullable `connector_confirm_tokens.source_document`, and puts a restrictive `connector_onboarding_live` policy on every public table. Backup rules (brief §13 rulings 3 and 7):
+- `onboarding_sessions` stays out of backups along with the other 060 connector tables (V2_SCHEMA_DESIGN.md: none of them are in CP-55).
+- Onboarding transcripts are **excluded** in Phase 1: `assistant_conversations` rows with a non-null `session_id` and their `assistant_transcript_turns` are left out of CP-55 export, admin export, CP-56 restore and the demo clone. Other assistant transcripts keep their current OI-0195 handling.
+- No backup carries `session_id` with a value. The `BACKUP_MIGRATIONS[64]` step (64 → 65) only defaults an absent `session_id` to `null`. CP-56 never writes a non-null `session_id`, so restoring into another project or the demo clone can't break that FK.
+- Farm records the onboarding assistant saved (locations, groups, animals and so on) are ordinary rows and are backed up as normal. `connector_writes.source_document` and the token column stay in the excluded connector tables.
+- Schema stamp 65 needs the usual §5.11a `BACKUP_MIGRATIONS` entry. The compiled ceiling stays 64 until a release PR after Tim's apply card (yes plus a verified backup, with the brief §13 ruling 9 pre-check).
+
 ### 5.3a Insert / Delete Order (FK-Dependency Ordering)
 
 Supabase enforces foreign-key integrity at write time. A wholesale replace that ignores FK ordering fails immediately:
@@ -806,6 +813,7 @@ Supabase enforces foreign-key integrity at write time. A wholesale replace that 
 - **`operation_members`** — access control, managed per-Supabase-project, never in the backup.
 - **`app_logs`** — diagnostic noise (A24). Grows unbounded. Not part of user data.
 - **`release_notes`** — global published content, not per-operation.
+- **Onboarding sessions and transcripts (065, Phase 1)** — `onboarding_sessions`, and `assistant_conversations` rows with a non-null `session_id` plus their `assistant_transcript_turns`, are left out of export, admin export, restore and the demo clone. See §5.3 and the #437 PR D brief §13 ruling 3.
 
 ### 5.5 Column Serialization Rules
 

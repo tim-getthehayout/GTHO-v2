@@ -1,11 +1,11 @@
 # #437 PR D — White-glove onboarding: an in-app GTHO assistant that replaces new-user setup (sessions, guided settings, draft and one clean import, audit, undo)
 
-**Date:** 2026-12-06 (America/New_York / ET), revised ~4:30 PM ET, **LOCKED** 7:45 PM ET | **Owner:** GTHO Design | **For:** GTHO Build
+**Date:** 2026-12-06 (America/New_York / ET), revised ~4:30 PM ET, **LOCKED** 7:45 PM ET, S0 rulings ~8:10 PM ET | **Owner:** GTHO Design | **For:** GTHO Build
 **Parent:** #437 (OI-0282) | **Children:** #564 (sessions), #565 (bulk save and checklist), #566 (audit), #567 (undo), #568 (prompt and skills). Becomes a **series of PRs** (§2), not one PR with five commits (the Tim t1927u batched plan no longer fits the scope).
-**Status:** **LOCKED.** Tim locked this brief at 7:45 PM ET on 2026-12-06 (**t2068u**, answering card **t2067s8250**). Items 1 to 11 (Q-E1 to Q-E11) take every ★ rec, and so do the stated defaults in §9 (owner-only guided chat, allowlisted farms first, opening to all farms on a later card). His 3:52 PM picks for Q-D3 to Q-D11 hold. One change: the bulk-save limit (Q-D4 B) is **1 to 400 rows per call**, not 1 to 200 (§3.6). Base tip `2d70b6b0` plus this 400-row change. Build starts with the one-farm login spike (S0, §3.3). Still gated on a Tim card: each migration apply (yes plus a verified backup), creating the xAI key and secrets, deploying `gtho-onboarding`, the allowlist and kill switch, and opening to all farms (§7).
+**Status:** **LOCKED.** Tim locked this brief at 7:45 PM ET on 2026-12-06 (**t2068u**, answering card **t2067s8250**). Items 1 to 11 (Q-E1 to Q-E11) take every ★ rec, and so do the stated defaults in §9 (owner-only guided chat, allowlisted farms first, opening to all farms on a later card). His 3:52 PM picks for Q-D3 to Q-D11 hold. One change: the bulk-save limit (Q-D4 B) is **1 to 400 rows per call**, not 1 to 200 (§3.6). Base tip `2d70b6b0` plus this 400-row change. The brief stays **LOCKED**. S0 spike findings and Design rulings are in §12 (2026-12-06 ~8:10 PM ET): pinning holds; mint uses one internal OAuth client (Option 1); file-only migration **065** covers the 400-row and 1 MiB `bulk_insert` caps, `source_document` tagging, the session expiry check, and transcript `session_id` / owner-only access. Build may start D1 under those rulings. Still gated on a Tim card: each migration apply (065, M1, M2, M3; yes plus a verified backup), creating the xAI key and secrets and registering the internal OAuth client, deploying `gtho-onboarding`, the allowlist and kill switch, and opening to all farms (§7).
 **Does not write:** Design does not write `src/`, `tests/` or `supabase/`. Build writes those from the locked brief. Design owns the prompt and skills text under `bots/templates/gtho-onboarding/` (§3.9).
 **Base at writing:** Forgejo `origin/main` `3f38c2cf` (this branch carries a merge of it). Live stamp `b2026-12-06.1836-3f38c2c`. Prod stamp 64, `RELEASED_SCHEMA_VERSION = 64`. The connector redeploy (Tim card t2057s8212) is still waiting on a fresh Supabase token. The #563 "Can save" test has not run.
-**Migration:** none for Phase 1 step 1 (§2). Phase 1 step 2 needs one (the draft table), Phase 2 needs one (document storage) and Phase 3 needs one (undo, already accepted as Q-D10 A). Each apply needs Tim's separate yes and a verified backup (§7).
+**Migration:** Phase 1a needs **065** (file only; S0 rulings, §12). Phase 1b needs one (the draft table, M1), Phase 2 needs one (document storage, M2) and Phase 3 needs one (undo, M3, already accepted as Q-D10 A). Each apply needs Tim's separate yes and a verified backup (§7).
 
 ## 0. One paragraph
 
@@ -78,7 +78,7 @@ Edge functions `gtho-assistant` (+ `-apply`, `-audio`, `-transcribe`) on the xAI
 
 | Phase | Contents | PR | Migration | Issues |
 |---|---|---|---|---|
-| **1a Guided setup and settings** | Eligibility check and **one-screen bootstrap** that reuses `executeOnboarding` (§3.1); edge function `gtho-onboarding` (identity, sessions, hosted farm-pinned login, limits); chat shell; **guided settings walkthrough** with a typed settings save (§3.4); shared prompt and skills (§3.9) | D1 | None expected (S0 spike confirms) | #564, #568 |
+| **1a Guided setup and settings** | Eligibility check and **one-screen bootstrap** that reuses `executeOnboarding` (§3.1); edge function `gtho-onboarding` (identity, sessions, hosted farm-pinned login, limits); chat shell; **guided settings walkthrough** with a typed settings save (§3.4); shared prompt and skills (§3.9) | D1 | **065** (file only; S0 rulings, §12). Apply is a later Tim card | #564, #568 |
 | **1b Draft and one clean import** | Per-farm draft store; **typed and pasted rows**; draft review and correction loop; dedupe, checklist; **one final import** runner over `bulk_insert`; audit report and sign-off (§3.5 to §3.7) | D2 | **M1: draft table** (Q-E5) | #565, #566 |
 | **2 Documents and photos** | File upload; spreadsheet and CSV parsed in the browser; photos and scans read by a vision-capable Grok model; stored originals (Q-E6); extraction into the same draft; re-scan after corrections | D3 | **M2: storage bucket and file table** (Q-E6) | new issue |
 | **3 Undo, retire the old flow, open to all** | Undo session (Q-D9 A, Q-D10 A, Q-D11 B); the old wizard leaves the normal path and stays as the offline and outage fallback (Q-E3); the allowlist opens to all farms by a Tim card | D4 | **M3: undo function** (accepted) | #567 |
@@ -123,10 +123,11 @@ Requirements marked **(Q-E…)** follow the recommended option; they change if T
 ### 3.3 Sessions and the hosted login (Q-E2 A)
 
 - **Start** (owner presses Start in the bootstrap hand-off or Settings → Guided setup; one transaction, audited `onboarding_start`): `gtho-onboarding` verifies I1, then creates the same rows a connector start creates: `connector_connections` (`kind = 'onboarding'`, `client = 'gtho_hosted'`, label "GTHO Onboarding", a fixed internal `oauth_client_id`), the `bot`-role member and Auth login, and an `onboarding_sessions` row (`started_by` = owner, `expires_at = now() + 7 days`, `status = active`). The mint logic is **shared** with `gtho-connector-provision`, not copied; Build refactors it and restacks on whatever merges first (open #653 follow-ups touch `provision.js`).
-- **No OAuth screen.** The hosted login is minted server-side and its tokens never leave the function. The farmer sees no Approve page and no Grok Bot.
+- **No OAuth screen for the farmer.** The hosted login is minted server-side and its tokens never leave the function. The farmer sees no Approve page and no Grok Bot. The function uses one internal OAuth client so the token has a `client_id` (S0 ruling 1, §12).
 - **Per-request session.** Default: the function mints a short-lived session for the bot login on each request (no token stored anywhere). If Build finds that too slow or rate-limited, storing a token needs a Design addendum (it would need storage, so a migration).
-- **S0 spike (first Build task, no code merged):** prove in a test project that (a) a hosted login can be minted without OAuth, (b) `connector_caller()` and `connector_apply_rows` accept it with `client = 'gtho_hosted'`, (c) the `bulk_insert` preview and commit-token flow can be driven in-process by the import runner, (d) the existing assistant transcript tables can hold an onboarding conversation. Any "no" comes back to Design as an addendum; any SQL need needs Tim's yes and a backup.
+- **S0 spike (done, 2026-12-06 ~8:10 PM ET).** Pinning holds under current RLS (36 of 36 checks). The magic-link token has no `client_id`, so `connector_caller` returns 403 `wrong-client`. Findings, measurements and Design rulings are in §12. The brief stays LOCKED.
 - **Access level:** Can save from the start (Q-D3 A, internal; every save still needs the farmer's Approve, I9).
+- **`member_user_id` is the owner** (S0 ruling 7, §12).
 - **One at a time, one farm only, seven days, extendable +7 days to a 30-day maximum** (Q-T4, unchanged). One active session per farm; a second start is refused with "A guided setup session is already active for this farm."
 - **End** (the farmer presses End, the farmer says they are done and confirms, or the retention sweep expires it): bot member removed, Auth `ban_duration` plus sign-out, connection revoked (`onboarding_ended` or `onboarding_expired`), session `ended` or `expired`, audit `onboarding_end`. Idempotent. After end the next tool call answers `onboarding_session_ended`.
 - **Settings → Guided setup** (owner and admin: Start, Extend, End; every member: session list and the report). Under Connected assistants it appears as "GTHO Onboarding (in this app)"; its Disconnect is End.
@@ -200,12 +201,12 @@ Because the assistant is in the app, a **guide** step can deep-link to the exact
 - **Preview result** adds `duplicates: [{row_ref, key, existing_id}]` and `skipped_count` (if Q-D5 is A) to the PR C shape, plus `left_blank` and `defaulted` as today.
 - **`farm_id`:** unchanged from PR C Q-C1 A (one farm: server fills it; several: the bot passes it and asks the farmer by name).
 - **`onboarding_checklist`** (read, no token, onboarding connection only): per area, the count and what is missing, **computed on read, nothing stored**. Areas: farm settings and units set; locations with area; groups; classes with weights and DMI; animals with class and group; feed types; inventory batches. "Missing" means zero rows or a required field empty. Each item carries the one-line reason. It is advice to the bot; it blocks nothing. Area values are stored metric and shown in the farm's units.
-- **Limits:** the existing 60 calls per minute and 5,000 per day stay. The row cap for `bulk_insert` is **400 rows per single call** (one table in one call), not 400 rows total across tables (Tim t2068u: some farms, particularly dairy, have that many head). A call with more than 400 rows is refused with `too_large` and no token. A larger herd is imported as several calls: the runner splits a table into runs of at most 400, and each run has its own preview and Approve. The existing connector `insert` tool stays 1 to 200 rows; this 400 cap applies only to `bulk_insert`.
-- **A call is all or nothing.** The rows in one `bulk_insert` commit are one database transaction: they all save, or none do. This is per call, not across tables. The import across tables is still not one transaction (§3.5).
-- **Preview of a large call.** The preview card the farmer sees for a call leads with counts (rows to add, duplicates, skipped, warnings, errors) and then a paged or scrollable list of the rows. It must not render 400 full review cards. Validation errors are listed per row, with the row numbers the bot supplied. A blocking validation on any row refuses the whole preview (no token), as today.
+- **Limits:** the existing 60 calls per minute and 5,000 per day stay. The row cap for `bulk_insert` is **400 rows per single call** (one table in one call), not 400 rows total across tables (Tim t2068u: some farms, particularly dairy, have that many head). A call with more than 400 rows is refused with `too_large` and no token. A larger herd is imported as several calls: the runner splits a table into runs of at most 400, and each run has its own preview and Approve. The existing connector `insert` tool stays 1 to 200 rows; this 400 cap applies only to `bulk_insert`. The confirm-token payload cap is **1 MiB for `bulk_insert` only**; `insert` stays 256 KiB. The full payload is stored, not a hash (S0 ruling 4, §12).
+- **A call is all or nothing.** The rows in one `bulk_insert` commit are one database transaction: they all save, or none do. The write is **one multi-row insert** under full RLS, after per-row validation (S0 ruling 5, §12). This is per call, not across tables. The import across tables is still not one transaction (§3.5).
+- **Preview of a large call.** The preview card the farmer sees for a call leads with counts (rows to add, duplicates, skipped, warnings, errors) and then a paged or scrollable list of the rows. It must not render 400 full review cards. Validation errors are listed per row, with the row numbers the bot supplied. A blocking validation on any row refuses the whole preview (no token), as today. The preview response is trimmed to counts, pages and per-row errors before it reaches the model (S0 ruling 4, §12).
 - **Audit of a large call.** Each `bulk_insert` call is one audit unit: one `connector_calls` row, with a **batch id** (the call id). Each saved row stays a `connector_writes` row linked to that batch id, so the call record does not have to carry 400 full row payloads. The audit report (§3.7) summarizes the call by counts and can list row ids through that link.
 - **Undo of a large call.** Undo reverts a batch as a whole, by batch id: every row from that call is undone together, or the batch is left untouched if any of its rows is a blocker (§3.8). Session undo still walks the session's batches this way.
-- **Capacity test.** Build tests with a 400-row fixture (for example 400 dairy head) for timing and payload size of preview, commit, audit and undo. If an edge-function body or time limit cannot hold 400 rows, Build flags that to Design with the measured limit; it does not silently lower the cap.
+- **Capacity test.** S0 measured a 400-row dairy-head fixture (§12). The shipped 256 KiB confirm-token cap cannot hold 400 rows (about 267,530 B stored). Ruling 4 raises the `bulk_insert` payload cap to 1 MiB and does not lower the 400-row cap. Undo by batch was not measured and stays Phase 3. If a later platform body or time limit cannot hold 400 rows, Build flags that to Design with the measured limit; it does not silently lower the cap.
 
 ### 3.7 Audit report and sign-off (#566; Q-D7, Q-D8 hold)
 
@@ -337,7 +338,7 @@ Unit tests use the existing fake Supabase. SQL-level checks run in the 060/064 h
 - The model never receives the xAI key, any token or any id it could use to reach another farm.
 - No `innerHTML`, no new colors, `connector.*` and `onboarding.*` i18n keys.
 - Never decide a Q-D or Q-E item. If code needs a value the brief does not give, stop and ask Design.
-- 058 stays empty; 065 is reserved for #630. Migration numbers are the next free ones at lock.
+- 058 stays empty. #630 invite links shipped with no migration, so **065** is this brief's S0 migration (file only, §12). Later numbers are the next free ones.
 
 ## 7. Migration, RLS, secrets and go-live gates
 
@@ -345,7 +346,7 @@ Unit tests use the existing fake Supabase. SQL-level checks run in the 060/064 h
 
 | ID | Phase | What | Why | Needs Tim yes + backup |
 |---|---|---|---|---|
-| none | 1a | Nothing expected. 060 and 064 hold sessions, `gtho_hosted`, tags and writes. S0 may find a gap (for example a hosted-login detail, or onboarding conversations not fitting the assistant tables); that becomes a Design addendum | | Only if S0 finds one |
+| **065** | 1a | File only. `bulk_insert`-only caps (`row_count` 1..400; `apply_rows` and `log_writes` limits keyed by tool; `insert` stays 200); 1 MiB payload cap for `bulk_insert` only (`insert` stays 256 KiB; full payload stored, not a hash); `source_document` column plus tagging; direct table access checks that the onboarding session is active and `expires_at` has not passed (spike gap G1); nullable transcript `session_id` and owner-only read/delete for transcripts that have a session (spike gap G5). `writes.js` limits are raised for `bulk_insert` only | S0 rulings, §12 | **Yes** |
 | **M1** | 1b | `onboarding_draft_rows` (operation-scoped, session-scoped; owner insert, update and delete; member select; no bot access; not in `BACKUP_TABLES`, not in the sync registry; purge in the retention sweep) | Q-E5 B | **Yes** |
 | **M2** | 2 | Private Storage bucket `onboarding-documents` (same pattern as `assistant-testing-audio` in 040: private, size limit, allowed MIME types) with per-operation member policies, plus a small `onboarding_files` metadata table (label, size, type, status, delete-after) | Q-E6 A | **Yes** |
 | **M3** | 3 | Restricted owner/admin undo function, undo state and approval columns on `onboarding_sessions`, widened audit CHECK (the Q-D10 A / Q-D11 B shape from the first draft) | Accepted | **Yes** |
@@ -356,8 +357,8 @@ RLS impact, all: no policy loosened for bots (bots stay refused on every onboard
 
 | # | Step | Needs Tim card |
 |---|---|---|
-| G1 | Each migration apply (M1, M2, M3), with a verified backup | Yes, each |
-| G2 | Create the onboarding xAI key (Q-E8) and set it as a Supabase secret; set the model secrets and limits (Q-E7). Done by Tim or an agent he names, never in chat | Yes |
+| G1 | Each migration apply (065, M1, M2, M3), with a verified backup | Yes, each |
+| G2 | Create the onboarding xAI key (Q-E8) and set it as a Supabase secret; set the model secrets and limits (Q-E7); register the one internal OAuth client used to mint the hosted login (S0 ruling 1, §12). Done by Tim or an agent he names, never in chat | Yes |
 | G3 | Deploy `gtho-onboarding` (and the updated provision/connections functions if the shared mint refactor touches them) | Yes |
 | G4 | Set `GTHO_ONBOARDING_ENABLED` (kill switch) and the allowlists: `GTHO_ONBOARDING_OPERATIONS` (farms) and `GTHO_ONBOARDING_GUIDED_USERS` (sign-ups), first for Tim's farm and one test farm | Yes |
 | G5 | The connector gate key secret that the existing bot login path needs, if not already set at #563 go-live | Yes, with #563 |
@@ -470,11 +471,12 @@ These are small, reversible and consistent with earlier locks. Tim accepted them
 ## 10. What Build does after lock (handoff outline)
 
 1. Read `PROJECT_STATUS.md`, this brief (LOCKED), `BOT_CONNECTOR_060_2026-12-03.md` §6.10, §8, §10, `BOT_CONNECTOR_PR_C_2026-12-04.md` §4 and §8, `CONNECTOR_USER_APPROVE_ONLY_2026-12-06.md`, V2_INFRASTRUCTURE §8.3 and §8.5.
-2. **S0 spike first** (§3.3) and report to Design before building D1.
+2. **S0 spike is done** (§12). Build starts D1 under those rulings. Migration 065 lands as a file only in the PR that first needs it; it is not applied from the PR.
 3. PRs in order D1, D2, D3, D4 (§2). Each carries its `PROJECT_CHANGELOG.md` row, cites `OI-0282`, updates `OPEN_ITEMS.md` in the same commit (orphan-flip hook) and its PR body docs block (this brief at its landed path and tip SHA, plus the lock card ids).
 4. Docs the PRs owe (DOCS_MAP rows `connector/`, `supabase/functions/`, `bots/`): V2_INFRASTRUCTURE §8 (new function, secrets, limits), V2_UX_FLOWS (bootstrap, guided chat, draft review, Settings → Guided setup, audit), V2_SCHEMA_DESIGN (draft and file tables, connector domain note, undo).
-5. Design reviews against S1 to S8: S1 scope matches the phase; S2 isolation (I1 to I10, T10 to T14); S3 no secrets or ids anywhere; S4 no hard delete unless Q-D9 B; S5 no migration unless M1, M2 or M3 as listed; S6 the prompt matches the registered tools; S7 the old wizard still works as the fallback; S8 the model never approves a save.
+5. Design reviews against S1 to S8: S1 scope matches the phase; S2 isolation (I1 to I10, T10 to T14); S3 no secrets or ids anywhere; S4 no hard delete unless Q-D9 B; S5 no migration unless 065, M1, M2 or M3 as listed; S6 the prompt matches the registered tools; S7 the old wizard still works as the fallback; S8 the model never approves a save.
 6. Nothing deploys, applies or flips from a PR (§7).
+
 
 ## 11. References
 
@@ -487,3 +489,45 @@ These are small, reversible and consistent with earlier locks. Tim accepted them
 - xAI image input: https://docs.x.ai/docs/guides/image-understanding (image types, 25 MiB per image; "some models"). Checked 2026-12-06.
 - `bots/templates/README.md`, `bots/FARM_SETUP_GUIDE.md`.
 - Forgejo issues #437, #563, #564 to #568; Tim t1397u, t1927u, t1966s7823 (Q-T4), t2056u, t2062s8229, t2064u, t2065u, t2066u, t2068u / card t2067s8250 (LOCKED, 400-row cap).
+- S0 spike: `scripts/spike-437-prd-s0/S0_REPORT.md` in `/home/tim/Work/GTHO-v2-prd-s0` (branch `spike/437-prd-s0`, commit `874b122`, not pushed); results `results/s0-results.json`. Rulings in §12, 2026-12-06 ~8:10 PM ET.
+
+## 12. S0 spike findings and Design rulings (2026-12-06 ~8:10 PM ET)
+
+The brief stays **LOCKED**. These are implementation rulings inside it, from Build's S0 spike. The written report is `scripts/spike-437-prd-s0/S0_REPORT.md` in `/home/tim/Work/GTHO-v2-prd-s0` (branch `spike/437-prd-s0`, commit `874b122`, not pushed); the numbered results are in `results/s0-results.json`, and the findings were reported to Design the same evening. Local scratch only, on OmarchyHomelab, with migrations 001–064 replayed. 36 of 36 checks came out as expected. Nothing was written, applied, deployed or created on prod. Prod was checked read-only: its 13 connector functions match local, and its 200-row checks match.
+
+### Findings
+
+**Pinning holds under current RLS.** The login is pinned by its single accepted bot row in `operation_members`. Every call re-checks that row (`is_bot`, `bot_operation_id`), then the active connection, the connection key header, and the active `onboarding_sessions` row. The JWT `client_id` must equal `connector_connections.oauth_client_id`. A second membership is refused (`23514 bot-login-one-farm`), and so is adding the login as a person (`bot-login-not-a-person`). A second onboarding start is refused by `connector_connections_onboarding_unique`. On a second farm: 0 rows visible, a direct insert and `connector_apply_rows` get `42501`, and the tool returns `not_writable`. Without the connection key header, the login sees nothing. `connector_calls` and `connector_writes` are stamped with `client = gtho_hosted` and the session id. Transcripts: the owner or the service role can write; the hosted login gets `assistant_no_bot`. End (revoke, member delete, ban, sign-out) takes about 13 ms. After it, the old token gets 0 rows, `begin_call` is refused, and refresh and `/user` are refused.
+
+**The condition.** The magic-link `mintSession` token has no `client_id` claim, so `connector_caller` returns 403 `wrong-client`.
+
+**Spike gaps** (described only; nothing applied). These numbers are not the go-live gates in §7.
+
+- **G1.** Direct table access by the login does not check the session's `expires_at`. Until the daily sweep (03:17 UTC, 10:17 PM ET), reads and inserts still worked after expiry. The function checks the session first, so this is contained.
+- **G2.** The sweep cannot ban the Auth login; something with Auth admin rights has to.
+- **G3.** `source_document` is never written (0 of 200 rows tagged). Tagging every write needs a migration.
+- **G4.** The 400-row cap is blocked by `connector_confirm_tokens_payload_check` (256 KiB, hit first), `row_count_check` 1..200, the 200-row limits in `connector_apply_rows` and `connector_log_writes`, and `writes.js` `MAX_ROWS = 200` and `MAX_PAYLOAD_BYTES = 262144`. Build did not lower anything.
+- **G5.** Nothing links a transcript to its session, and any farm member can read or delete transcripts.
+
+**400-row measurements** (local caps raised on the local DB only, three runs each):
+
+- Request about 77.8 KB. Stored preview about 669 B/row, so 400 rows is 267,530 B, over the 262,144 cap (about 391 lean rows fit).
+- Preview response about 431 KB for 400 rows; it should be trimmed to counts plus pages before it reaches the model.
+- Preview CPU 38–123 ms per 200 rows.
+- Commit 200 rows in about 750 ms. Commit 400 rows with the local patch in 1.59–1.72 s (`apply_rows` about 1.5 s).
+- Audit is one `connector_calls` row plus 400 `connector_writes`, about 260 KB.
+- All-or-nothing: a bad last row saved none of the 400.
+- Risk: prod's 8 s statement timeout for signed-in users. The same 400 rows as one multi-row insert under full RLS took 27 ms, against 639 ms one row at a time.
+- Undo by batch was not measured and stays Phase 3.
+
+### Rulings
+
+1. **Mint path: Option 1.** Each request uses one internal OAuth client: magic link, authorize, self-approve, code exchange, then sign-out (about 45 ms against 17 ms for the magic link alone; consent is needed only the first time). `connector_caller` is not weakened to accept a missing `client_id`. Registering the client goes on the Tim card with the xAI key and secrets (go-live G2).
+2. **Spike gap G1: harden by migration.** Direct table access must check that the onboarding session is active and that `expires_at` has not passed. The function check plus the sweep is not enough.
+3. **Spike gap G2: ban on first sight.** `gtho-onboarding` bans and signs out on first sight of an expired or ended session. With the G1 check, the login is inert in the meantime. No scheduled Auth-admin job in Phase 1; that remains optional in Phase 3.
+4. **One new PR D migration, 065** (the next number after 064; file only). #630 invite links shipped with no migration, so the earlier reservation of 065 is released. Applying 065 needs Tim's yes plus a verified backup. It carries: `bulk_insert`-only caps (`row_count` 1..400; `apply_rows` and `log_writes` limits keyed by tool; `insert` stays 200); a 1 MiB payload cap for `bulk_insert` only (`insert` stays 256 KiB; the full payload is stored, not a hash); the `source_document` column plus tagging (spike gap G3); the G1 session expiry and active check on direct table access; and the G5 transcript changes. `writes.js` limits are raised for `bulk_insert` only. The preview response is trimmed to counts, pages and per-row errors before it reaches the model.
+5. **`bulk_insert` uses one multi-row insert** in the same all-or-nothing transaction under full RLS, with per-row validation first.
+6. **Transcripts** get a nullable `session_id` foreign key. Transcripts with a session are owner-only to read and delete. Existing non-onboarding transcript access is unchanged.
+7. **`member_user_id` is the owner.**
+
+Undo by batch stays Phase 3.

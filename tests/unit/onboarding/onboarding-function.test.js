@@ -347,6 +347,72 @@ describe('start (§3.3, T4)', () => {
   });
 });
 
+describe('§15 guided-owner allowlist (Design, 2026-12-07 11:30 AM ET)', () => {
+  const OP_C = '00000000-0000-4000-8000-00000000c001';
+  const withFarm = (role = 'owner', user = NEWCOMER) => {
+    const world = createWorld();
+    world.db.operation_members.push({ operation_id: OP_C, user_id: user, role, accepted_at: 't' });
+    return world;
+  };
+
+  it('a guided user may start on a new farm they own that is not on OPERATIONS', async () => {
+    const world = withFarm();
+    const res = await send(makeHandler(world), 'new-jwt', { action: 'start', operation_id: OP_C });
+    expect(res.status).toBe(201);
+    expect(world.db.onboarding_sessions[0]).toMatchObject({ operation_id: OP_C, started_by: NEWCOMER, status: 'active' });
+    expect(world.db.connector_connections[0].operation_id).toBe(OP_C);
+  });
+
+  it('a non-guided owner with the farm off OPERATIONS gets 403 onboarding-not-enabled', async () => {
+    const world = createWorld();
+    const res = await send(makeHandler(world), 'ownerb-jwt', { action: 'start', operation_id: OP_B });
+    expect(res).toEqual({ status: 403, body: { error: 'onboarding-not-enabled' } });
+    expect(actions(world)).toEqual(['refused']);
+    expect(world.db.onboarding_sessions).toEqual([]);
+  });
+
+  it('a guided team_member is refused 403 owner-required and can_start is false', async () => {
+    const world = withFarm('team_member');
+    const res = await send(makeHandler(world), 'new-jwt', { action: 'start', operation_id: OP_C });
+    expect(res).toEqual({ status: 403, body: { error: 'owner-required' } });
+    expect(world.db.onboarding_sessions).toEqual([]);
+    const list = await send(makeHandler(world), 'new-jwt', { action: 'sessions', operation_id: OP_C });
+    expect(list.status).toBe(200);
+    expect(list.body.can_start).toBe(false);
+  });
+
+  it('a guided owner on a farm they do not own is refused (I1: owner-required on start, membership-required on the list)', async () => {
+    const world = createWorld();
+    const start = await send(makeHandler(world), 'owner-jwt', { action: 'start', operation_id: OP_B });
+    expect(start).toEqual({ status: 403, body: { error: 'owner-required' } });
+    const list = await send(makeHandler(world), 'owner-jwt', { action: 'sessions', operation_id: OP_B });
+    expect(list).toEqual({ status: 403, body: { error: 'membership-required' } });
+  });
+
+  it('can_start is true for a guided owner on a new farm, and still true for the owner of a farm on OPERATIONS', async () => {
+    const world = withFarm();
+    const handler = makeHandler(world);
+    expect((await send(handler, 'new-jwt', { action: 'sessions', operation_id: OP_C })).body.can_start).toBe(true);
+    expect((await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A })).body.can_start).toBe(true);
+    expect((await send(handler, 'ownerb-jwt', { action: 'sessions', operation_id: OP_B })).body.can_start).toBe(false);
+    expect((await send(handler, 'team-jwt', { action: 'sessions', operation_id: OP_A })).body.can_start).toBe(false);
+  });
+
+  it("OPERATIONS='*' still lets a non-guided owner start; empty OPERATIONS still lets a guided owner start", async () => {
+    const star = makeHandler(createWorld(), { config: configWith({ GTHO_ONBOARDING_OPERATIONS: '*' }) });
+    expect((await send(star, 'ownerb-jwt', { action: 'sessions', operation_id: OP_B })).body.can_start).toBe(true);
+    expect((await send(star, 'ownerb-jwt', { action: 'start', operation_id: OP_B })).status).toBe(201);
+
+    const world = withFarm();
+    const empty = makeHandler(world, { config: configWith({ GTHO_ONBOARDING_OPERATIONS: '' }) });
+    expect((await send(empty, 'new-jwt', { action: 'sessions', operation_id: OP_C })).body.can_start).toBe(true);
+    expect((await send(empty, 'owner-jwt', { action: 'sessions', operation_id: OP_A })).body.can_start).toBe(true);
+    expect((await send(empty, 'ownerb-jwt', { action: 'sessions', operation_id: OP_B })).body.can_start).toBe(false);
+    expect((await send(empty, 'new-jwt', { action: 'start', operation_id: OP_C })).status).toBe(201);
+    expect((await send(empty, 'ownerb-jwt', { action: 'start', operation_id: OP_B }))).toEqual({ status: 403, body: { error: 'onboarding-not-enabled' } });
+  });
+});
+
 describe('end (§3.3, T7) and G2 (§12 ruling 3)', () => {
   it('End: session ended, connection revoked (onboarding_ended), bot member gone, login banned and signed out, audited; a second End changes nothing', async () => {
     const { world, handler } = await started();

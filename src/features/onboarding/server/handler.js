@@ -48,7 +48,11 @@
  * confirm token itself never leaves the database, so it never reaches the browser or the model.
  *
  * I1 order on every farm action: verified JWT → accepted membership (bots refused) → owner role →
- * the session row → the farm allowlist → the kill switch, before any login is minted. I2: the
+ * the session row → the farm allowlist → the kill switch, before any login is minted.
+ * §15 (Design, 2026-12-07 11:30 AM ET): a user on GUIDED_USERS may guide any farm where they are
+ * an accepted owner, as well as farms on OPERATIONS. Team members, and owners not on
+ * GUIDED_USERS, still need the farm on OPERATIONS. The owner role is read from the accepted
+ * membership (resolveCaller), never from the client. I2: the
  * operation comes from the caller's own membership and the session row, never from the model.
  * G2 (§12 ruling 3): the first request that sees an expired session ends it (ban + sign-out), and
  * any ended or expired session whose login is not banned yet is banned then.
@@ -76,6 +80,13 @@ import { ToolError } from '../../connector/server/tools-errors.js';
 import { appendTurn, approvedTurnText, loadSectionStates, sectionStateText, settingsSectionsList } from './settings-states.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** §15: the farm is on OPERATIONS, or the caller is an accepted owner on GUIDED_USERS. */
+export function farmAllowed(config, operationId, caller) {
+  return allowlisted(config.operations, operationId)
+    || (caller.role === 'owner' && allowlisted(config.guidedUsers, caller.user.id));
+}
+
 const HUMAN_ROLES = Object.freeze(['owner', 'admin', 'team_member']);
 const SESSION_COLUMNS = 'id,operation_id,connection_id,bot_user_id,client,started_by,started_at,expires_at,ended_at,ended_by,status';
 const MAX_BODY_BYTES = 8192;
@@ -143,7 +154,7 @@ export function createOnboardingHandler({
   }
 
   async function requireAllowlisted(operationId, caller) {
-    if (!allowlisted(config.operations, operationId)) await refuse(operationId, caller, 'not-allowlisted', 403, 'onboarding-not-enabled');
+    if (!farmAllowed(config, operationId, caller)) await refuse(operationId, caller, 'not-allowlisted', 403, 'onboarding-not-enabled');
   }
 
   function requireEnabled() {
@@ -259,7 +270,7 @@ export function createOnboardingHandler({
       sessions: rows.map(publicSession),
       enabled: config.enabled,
       assistant_ready: guidedReady,
-      can_start: caller.role === 'owner' && config.enabled && guidedReady && allowlisted(config.operations, operationId) && !active,
+      can_start: caller.role === 'owner' && config.enabled && guidedReady && farmAllowed(config, operationId, caller) && !active,
     });
   }
 

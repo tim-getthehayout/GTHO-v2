@@ -1010,6 +1010,49 @@ describe('§15 ruling 5 (T18): settings_section, Keep current / Skip', () => {
   });
 });
 
+describe('N1: set_farm_settings refusals at the handler (a real turn)', () => {
+  const settingsCall = (args) => [
+    { output: [{ type: 'function_call', call_id: 'c1', name: 'set_farm_settings', arguments: JSON.stringify({ intent: 'x', ...args }) }], usage: { input: 50, output: 10 } },
+    { output: [{ type: 'message', content: [{ type: 'output_text', text: 'Noted.' }] }], usage: { input: 60, output: 5 } },
+  ];
+  async function run(tables, args) {
+    const replies = settingsCall(args);
+    const bodies = [];
+    const respond = async (body) => { bodies.push(globalThis.structuredClone(body)); return replies.shift(); };
+    const { world, handler } = await started({ tables, respond });
+    const out = await turnOf(handler, 'Set the grazing defaults');
+    const output = bodies[1].input.find((i) => i.type === 'function_call_output');
+    return { world, out, output: JSON.parse(output.output) };
+  }
+
+  it('more than one farm_settings row: refused with "change its settings on the Settings screen", no preview', async () => {
+    const tables = SETTINGS_TABLES();
+    tables.farm_settings.push({ ...FS_ROW, id: '00000000-0000-4000-8000-00000000f502', farm_id: '00000000-0000-4000-8000-00000000f5f2' });
+    const { out, output } = await run(tables, { section: 'grazing', values: { default_utilization_pct: 70 } });
+    expect(out.events.filter((e) => e.event === 'tool').map((e) => e.data)).toEqual([{ name: 'set_farm_settings', status: 'running' }, { name: 'set_farm_settings', status: 'refused' }]);
+    expect(output.error).toMatchObject({ code: 'validation' });
+    expect(output.error.message).toMatch(/change its settings on the Settings screen/);
+    expect(out.events.some((e) => e.event === 'preview')).toBe(false);
+  });
+
+  it('more than one farm_settings row: the farmer\'s settings_section is refused too', async () => {
+    const tables = SETTINGS_TABLES();
+    tables.farm_settings.push({ ...FS_ROW, id: '00000000-0000-4000-8000-00000000f502', farm_id: '00000000-0000-4000-8000-00000000f5f2' });
+    const { world, handler } = await started({ tables });
+    const res = await send(handler, 'owner-jwt', { action: 'settings_section', operation_id: OP_A, section: 'grazing', state: 'skipped' });
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: 'farm-settings-unavailable' });
+    expect(sectionTurns(world)).toEqual([]);
+  });
+
+  it('no_change: unchanged values are refused (Keep current is the farmer\'s button), no preview', async () => {
+    const { out, output } = await run(SETTINGS_TABLES(), { section: 'grazing', values: { default_utilization_pct: 65 } });
+    expect(output.error).toMatchObject({ code: 'no_change' });
+    expect(out.events.some((e) => e.event === 'preview')).toBe(false);
+    expect(out.events.find((e) => e.event === 'tool' && e.data.status !== 'running').data).toEqual({ name: 'set_farm_settings', status: 'refused' });
+  });
+});
+
 describe('§15 ruling 5: Approve of a farm_settings:<section> card marks it answered', () => {
   async function settingsPayload() {
     const fake = await import('../connector/fake-supabase.js');
@@ -1044,13 +1087,13 @@ describe('§15 ruling 5: Approve of a farm_settings:<section> card marks it answ
     const res = await send(handler, 'owner-jwt', { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'idem-settings-0001' });
     expect(res.status).toBe(200);
     expect(res.body.result).toMatchObject({ status: 'committed', label: 'farm_settings:feeding', table: 'farm_settings' });
-    expect(res.body.settings_section).toEqual({ section: 'feeding', state: 'answered', saved: true, message: SETTINGS_SAVED_MESSAGE });
+    expect(res.body.settings_section).toEqual({ section: 'feeding', state: 'answered', saved: true, state_recorded: true, message: SETTINGS_SAVED_MESSAGE });
     expect(res.body.settings_sections.find((s) => s.section === 'feeding').state).toBe('answered');
     expect(sectionTurns(world)).toEqual([expect.objectContaining({ tool: 'approve', table: 'farm_settings', section: 'feeding', state: 'answered' })]);
     expect(res.body.settings_section.message).toBe(SETTINGS_SAVED_MESSAGE);
   });
 
-  it('Design slice 3 answer 5: a failed answered marker still tells the farmer the settings saved', async () => {
+  it('F2 / N1: a failed answered marker keeps saved:true and reports state_recorded:false', async () => {
     const { payload, hash } = await settingsPayload();
     const { world, handler, logs } = await started({
       tables: SETTINGS_TABLES(), fail: commitRpcs,
@@ -1060,7 +1103,8 @@ describe('§15 ruling 5: Approve of a farm_settings:<section> card marks it answ
     const res = await send(handler, 'owner-jwt', { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'idem-settings-0003' });
     expect(res.status).toBe(200);
     expect(res.body.result).toMatchObject({ status: 'committed', label: 'farm_settings:feeding' });
-    expect(res.body.settings_section).toEqual({ section: 'feeding', state: 'answered', saved: false, message: SETTINGS_SAVED_MARKER_MISSED_MESSAGE });
+    expect(res.body.settings_section).toEqual({ section: 'feeding', state: 'answered', saved: true, state_recorded: false, message: SETTINGS_SAVED_MARKER_MISSED_MESSAGE });
+    expect(res.body.settings_sections).toBeNull();
     expect(res.body.settings_section.message).toMatch(/^Your settings were saved\./);
     expect(res.body.settings_section.message).not.toMatch(/fail|error|not saved/i);
     expect(logs.map((l) => l.type)).toContain('onboarding-section-state-failed');

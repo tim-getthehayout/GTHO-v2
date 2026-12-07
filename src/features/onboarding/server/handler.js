@@ -459,21 +459,22 @@ export function createOnboardingHandler({
     // §15 ruling 5: a saved settings card marks its section answered (as the owner). The save
     // already happened, so a failed state write is reported, never turned into a failed Approve.
     const ownerDb = ownerDbOf(request);
-    let saved = false;
+    let stateRecorded = false;
     let sections = null;
     try {
       const conversationId = await sectionConversation(ownerDb, operationId, row);
       if (conversationId) {
         await appendTurn(ownerDb, { operationId, conversationId, speaker: 'tool', text: sectionStateText('approve', out.section, 'answered'), inputMode: 'tool' });
-        saved = true;
+        stateRecorded = true;
         if (out.facts) sections = settingsSectionsList(out.facts, await loadSectionStates(ownerDb, { operationId, conversationId }));
       }
     } catch {
       log({ type: 'onboarding-section-state-failed' });
     }
-    // Design slice 3 answer 5: the save stands either way; a missed marker is said plainly, never as a failed save.
-    const message = saved ? SETTINGS_SAVED_MESSAGE : SETTINGS_SAVED_MARKER_MISSED_MESSAGE;
-    return json({ ...out.envelope, settings_section: { section: out.section, state: 'answered', saved, message }, settings_sections: sections });
+    // Design slice 3 answer 5 and finding F2: the save stands either way, so `saved` is the save's
+    // result (always true here) and the marker is reported on its own, never as a failed save.
+    const message = stateRecorded ? SETTINGS_SAVED_MESSAGE : SETTINGS_SAVED_MARKER_MISSED_MESSAGE;
+    return json({ ...out.envelope, settings_section: { section: out.section, state: 'answered', saved: true, state_recorded: stateRecorded, message }, settings_sections: sections });
   }
 
   const ownerDbOf = (request) => createOwnerDb({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, token: bearer(request) });

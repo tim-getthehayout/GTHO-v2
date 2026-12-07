@@ -229,19 +229,17 @@ describe('§15 ruling 5: set_farm_settings on the onboarding surface', () => {
     expect(out.envelope.error.message).toMatch(/^use set_farm_settings/);
   });
 
-  it('Design slice 3 answer 2: insert, bulk_insert and archive refuse farm_settings on an onboarding connection too', async () => {
-    const calls = [
-      { name: 'insert', args: { intent: 'x', table: 'farm_settings', source_document: 'doc', rows: [{ feed_day_goal: 100 }] } },
-      { name: 'bulk_insert', args: { intent: 'x', table: 'farm_settings', source_document: 'doc', rows: [{ row: 1, values: { feed_day_goal: 100 } }] } },
-      { name: 'archive', args: { intent: 'x', table: 'farm_settings', source_document: 'doc', rows: [{ id: FS_ID }] } },
-    ];
-    for (const c of calls) {
-      const issued = [];
-      const out = await runToolCall({ ...c, db: dbOf(world({ issued })), surface: 'onboarding' });
-      expect(out.envelope.error, c.name).toMatchObject({ code: 'not_writable' });
-      expect(out.envelope.error.message, c.name).toMatch(/^use set_farm_settings/);
-      expect(issued, c.name).toHaveLength(0);
-    }
+  // Design slice 3 answer 2 / finding F1: one test each for insert, bulk_insert and archive.
+  it.each([
+    ['insert', { intent: 'x', table: 'farm_settings', source_document: 'doc', rows: [{ feed_day_goal: 100 }] }],
+    ['bulk_insert', { intent: 'x', table: 'farm_settings', source_document: 'doc', rows: [{ row: 1, values: { feed_day_goal: 100 } }] }],
+    ['archive', { intent: 'x', table: 'farm_settings', source_document: 'doc', rows: [{ id: FS_ID }] }],
+  ])('F1: the generic %s refuses farm_settings on an onboarding connection ("use set_farm_settings")', async (name, args) => {
+    const issued = [];
+    const out = await runToolCall({ name, args, db: dbOf(world({ issued })), surface: 'onboarding' });
+    expect(out.envelope.error).toMatchObject({ code: 'not_writable' });
+    expect(out.envelope.error.message).toMatch(/^use set_farm_settings/);
+    expect(issued).toHaveLength(0);
   });
 
   it('the farmer\'s Approve commits it and keeps the farm_settings:<section> label', async () => {
@@ -265,7 +263,7 @@ describe('§15 ruling 5: set_farm_settings on the onboarding surface', () => {
 
 describe('T18: section states in the transcript', () => {
   const turn = (i, text, speaker = 'tool') => ({ turn_index: i, speaker, text });
-  it('the latest state per section wins; other tool turns and bad states are ignored', () => {
+  it('the latest state per section wins; other tool turns, other writers (N3) and bad states are ignored', () => {
     const states = statesFromTurns([
       turn(1, sectionStateText('settings_section', 'grazing', 'skipped')),
       turn(2, sectionStateText('approve', 'grazing', 'answered')),
@@ -274,6 +272,10 @@ describe('T18: section states in the transcript', () => {
       turn(5, JSON.stringify({ section: 'dairy', state: 'done' })),
       turn(6, '{"section":"season","state":"answered"}', 'user'),
       turn(7, 'not json'),
+      turn(8, JSON.stringify({ tool: 'set_farm_settings', status: 'ok', table: 'farm_settings', section: 'reporting', state: 'answered' })),
+      turn(9, JSON.stringify({ tool: 'bulk_insert', status: 'ok', table: 'farm_settings', section: 'feeding', state: 'skipped' })),
+      turn(10, JSON.stringify({ tool: 'approve', status: 'refused', table: 'farm_settings', section: 'feeding', state: 'answered' })),
+      turn(11, JSON.stringify({ tool: 'settings_section', status: 'ok', table: 'locations', section: 'feeding', state: 'answered' })),
     ]);
     expect(Object.fromEntries(states)).toEqual({ grazing: 'answered', season: 'skipped' });
   });

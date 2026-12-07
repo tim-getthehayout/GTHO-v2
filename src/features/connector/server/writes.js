@@ -366,6 +366,16 @@ function publicValidation(previewRows) {
   }));
 }
 
+/**
+ * §15 ruling 5 (Design slice 3 answer 2): on an onboarding connection set_farm_settings is the only
+ * way to write farm_settings, so the generic insert, bulk_insert, update and archive refuse it.
+ */
+function refuseOnboardingFarmSettings(begin, table) {
+  if (isOnboardingConnection(begin) && table === 'farm_settings') {
+    throw new ToolError('not_writable', 'use set_farm_settings: farm settings change one Settings section at a time.');
+  }
+}
+
 export async function previewInsert(args, { begin, db }) {
   assertWriteEnabled(begin);
   assertCeiling(begin);
@@ -373,6 +383,7 @@ export async function previewInsert(args, { begin, db }) {
     throw new ToolError('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
   }
   assertOnboardingSchema(begin);
+  refuseOnboardingFarmSettings(begin, args.table);
   const table = requireWritableTable(args.table, begin.schema_version);
   const input = requireRowList(args.rows);
   const sourceDocument = sourceDocumentFor(begin, args.source_document);
@@ -516,6 +527,7 @@ export async function previewBulkInsert(args, { begin, db }) {
   assertCeiling(begin);
   assertOnboardingSchema(begin);
   const table = typeof args.table === 'string' ? args.table : '';
+  refuseOnboardingFarmSettings(begin, table);
   if (!BULK_INSERT_TABLES.includes(table)) {
     throw new ToolError('table_not_allowed', `bulk_insert accepts only: ${BULK_INSERT_TABLES.join(', ')}.`);
   }
@@ -832,10 +844,7 @@ export async function previewUpdate(args, { begin, db, now }) {
     throw new ToolError('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
   }
   assertOnboardingSchema(begin);
-  // §15 ruling 5: during onboarding farm settings change one Settings section at a time, typed.
-  if (isOnboardingConnection(begin) && args.table === 'farm_settings') {
-    throw new ToolError('not_writable', 'use set_farm_settings: farm settings change one Settings section at a time.');
-  }
+  refuseOnboardingFarmSettings(begin, args.table);
   const table = requireWritableTable(args.table, begin.schema_version);
   const input = requireRowList(args.rows);
   const sourceDocument = sourceDocumentFor(begin, args.source_document);
@@ -968,6 +977,7 @@ export async function previewArchive(args, { begin, db, now }) {
     throw new ToolError('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
   }
   const table = typeof args.table === 'string' ? args.table : '';
+  refuseOnboardingFarmSettings(begin, table);
   if (!isOffered(table, begin.schema_version)) throw new ToolError('table_not_allowed', 'That table is not offered. Call list_tables.');
   if (!isWritableTable(table)) throw new ToolError('not_writable', `The assistant cannot save to ${table}.`);
   const info = tableInfo(table);

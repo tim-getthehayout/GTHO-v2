@@ -229,6 +229,21 @@ describe('§15 ruling 5: set_farm_settings on the onboarding surface', () => {
     expect(out.envelope.error.message).toMatch(/^use set_farm_settings/);
   });
 
+  it('Design slice 3 answer 2: insert, bulk_insert and archive refuse farm_settings on an onboarding connection too', async () => {
+    const calls = [
+      { name: 'insert', args: { intent: 'x', table: 'farm_settings', source_document: 'doc', rows: [{ feed_day_goal: 100 }] } },
+      { name: 'bulk_insert', args: { intent: 'x', table: 'farm_settings', source_document: 'doc', rows: [{ row: 1, values: { feed_day_goal: 100 } }] } },
+      { name: 'archive', args: { intent: 'x', table: 'farm_settings', source_document: 'doc', rows: [{ id: FS_ID }] } },
+    ];
+    for (const c of calls) {
+      const issued = [];
+      const out = await runToolCall({ ...c, db: dbOf(world({ issued })), surface: 'onboarding' });
+      expect(out.envelope.error, c.name).toMatchObject({ code: 'not_writable' });
+      expect(out.envelope.error.message, c.name).toMatch(/^use set_farm_settings/);
+      expect(issued, c.name).toHaveLength(0);
+    }
+  });
+
   it('the farmer\'s Approve commits it and keeps the farm_settings:<section> label', async () => {
     const issued = [];
     const fake = world({ issued });

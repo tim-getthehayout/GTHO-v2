@@ -81,6 +81,10 @@ const SESSION_COLUMNS = 'id,operation_id,connection_id,bot_user_id,client,starte
 const MAX_BODY_BYTES = 8192;
 
 /** What the browser may see of a session (no login, connection or token ids). */
+/** Design slice 3 answer 5: what the farmer is told after a settings card's Approve. */
+export const SETTINGS_SAVED_MESSAGE = 'Your settings were saved.';
+export const SETTINGS_SAVED_MARKER_MISSED_MESSAGE = 'Your settings were saved. Only the checklist mark for this section was not recorded; the saved values are in place and the assistant sees them on your next message.';
+
 export function publicSession(row) {
   if (!row) return null;
   const started = Date.parse(row.started_at);
@@ -453,7 +457,9 @@ export function createOnboardingHandler({
     } catch {
       log({ type: 'onboarding-section-state-failed' });
     }
-    return json({ ...out.envelope, settings_section: { section: out.section, state: 'answered', saved }, settings_sections: sections });
+    // Design slice 3 answer 5: the save stands either way; a missed marker is said plainly, never as a failed save.
+    const message = saved ? SETTINGS_SAVED_MESSAGE : SETTINGS_SAVED_MARKER_MISSED_MESSAGE;
+    return json({ ...out.envelope, settings_section: { section: out.section, state: 'answered', saved, message }, settings_sections: sections });
   }
 
   const ownerDbOf = (request) => createOwnerDb({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, token: bearer(request) });

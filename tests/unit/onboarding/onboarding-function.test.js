@@ -12,7 +12,7 @@ vi.mock('../../../src/data/schema-release.js', async (orig) => {
   return { ...actual, RELEASED_SCHEMA_VERSION: 65 };
 });
 
-import { createOnboardingHandler, publicSession } from '../../../src/features/onboarding/server/handler.js';
+import { createOnboardingHandler, publicSession, SETTINGS_SAVED_MESSAGE, SETTINGS_SAVED_MARKER_MISSED_MESSAGE } from '../../../src/features/onboarding/server/handler.js';
 import { readOnboardingConfig, parseIdAllowlist, allowlisted, readOnboardingOrigins, parseOnboardingLimits, readGuidedAssistant, ONBOARDING_FUNCTION_VERSION } from '../../../src/features/onboarding/server/config.js';
 import { conversationIdFor } from '../../../src/features/onboarding/server/transcript.js';
 import { BAN_DURATION } from '../../../src/features/connector/server/config.js';
@@ -1044,9 +1044,26 @@ describe('§15 ruling 5: Approve of a farm_settings:<section> card marks it answ
     const res = await send(handler, 'owner-jwt', { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'idem-settings-0001' });
     expect(res.status).toBe(200);
     expect(res.body.result).toMatchObject({ status: 'committed', label: 'farm_settings:feeding', table: 'farm_settings' });
-    expect(res.body.settings_section).toEqual({ section: 'feeding', state: 'answered', saved: true });
+    expect(res.body.settings_section).toEqual({ section: 'feeding', state: 'answered', saved: true, message: SETTINGS_SAVED_MESSAGE });
     expect(res.body.settings_sections.find((s) => s.section === 'feeding').state).toBe('answered');
     expect(sectionTurns(world)).toEqual([expect.objectContaining({ tool: 'approve', table: 'farm_settings', section: 'feeding', state: 'answered' })]);
+    expect(res.body.settings_section.message).toBe(SETTINGS_SAVED_MESSAGE);
+  });
+
+  it('Design slice 3 answer 5: a failed answered marker still tells the farmer the settings saved', async () => {
+    const { payload, hash } = await settingsPayload();
+    const { world, handler, logs } = await started({
+      tables: SETTINGS_TABLES(), fail: commitRpcs,
+      consume: () => ({ status: 'ok', token_id: '00000000-0000-4000-8000-00000000a601', tool: 'update', target_table: 'farm_settings', payload, payload_hash: hash }),
+    });
+    world.db.assistant_transcript_turns.push = () => { throw new Error('down'); };
+    const res = await send(handler, 'owner-jwt', { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'idem-settings-0003' });
+    expect(res.status).toBe(200);
+    expect(res.body.result).toMatchObject({ status: 'committed', label: 'farm_settings:feeding' });
+    expect(res.body.settings_section).toEqual({ section: 'feeding', state: 'answered', saved: false, message: SETTINGS_SAVED_MARKER_MISSED_MESSAGE });
+    expect(res.body.settings_section.message).toMatch(/^Your settings were saved\./);
+    expect(res.body.settings_section.message).not.toMatch(/fail|error|not saved/i);
+    expect(logs.map((l) => l.type)).toContain('onboarding-section-state-failed');
   });
 
   it('an ordinary preview\'s Approve writes no section state', async () => {

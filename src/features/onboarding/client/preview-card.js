@@ -132,9 +132,9 @@ export function renderPreviewCard(preview, { operationId, api, newKey = () => gl
     }
     if (reply?.result?.status === 'committed') {
       card.dataset.state = 'saved';
-      // Design slice 3 answer 5: a missed section marker is never shown as a failed save.
+      // Design slice 3 answer 5 / F2: saved stays true; a missed marker (state_recorded:false) is never shown as a failed save.
       status.textContent = reply.settings_section
-        ? t(reply.settings_section.saved === false ? 'onboarding.guided.savedMarkerMissed' : 'onboarding.guided.settingsSaved')
+        ? t(reply.settings_section.state_recorded === false ? 'onboarding.guided.savedMarkerMissed' : 'onboarding.guided.settingsSaved')
         : t('onboarding.guided.saved');
       approve.remove();
       onSaved?.(reply);

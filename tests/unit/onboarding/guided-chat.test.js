@@ -208,9 +208,9 @@ describe('the full-screen chat (§15 ruling 7)', () => {
     expect(keys).toEqual(['key-0-abcdef', 1]);
   });
 
-  it('Design slice 3 answer 5: saved:false still reads as saved; a failed Approve can be retried with the same key', async () => {
+  it('Design slice 3 answer 5 / F2: state_recorded:false still reads as saved; a failed Approve can be retried with the same key', async () => {
     const api = fakeApi({ approve: vi.fn().mockRejectedValueOnce(Object.assign(new Error('x'), { status: 502, code: 'hosted-login-failed' }))
-      .mockResolvedValueOnce({ result: { status: 'committed' }, settings_section: { section: 'grazing', state: 'answered', saved: false } }) });
+      .mockResolvedValueOnce({ result: { status: 'committed' }, settings_section: { section: 'grazing', state: 'answered', saved: true, state_recorded: false } }) });
     const card = renderPreviewCard(SETTINGS_PREVIEW, { operationId: OP, api, newKey: () => 'key-same-abcdef' });
     q(card, 'guided-approve').click();
     await flush();

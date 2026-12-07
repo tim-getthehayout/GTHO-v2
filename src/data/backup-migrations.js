@@ -465,4 +465,15 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 64;
     return b;
   },
+  // 064 → 065 (#437 PR D Phase 1a, held): assistant_conversations.session_id defaults to
+  // null (absent-only; a supplied value is kept). The other 065 objects are connector RPCs,
+  // CHECKs and policies, none in BACKUP_TABLES.
+  64: (b) => {
+    for (const row of b.tables.assistant_conversations || []) {
+      if (!Object.hasOwn(row, 'session_id')) row.session_id = null;
+    }
+    b.schema_version = 65;
+    for (const op of b.tables.operations || []) op.schema_version = 65;
+    return b;
+  },
 };

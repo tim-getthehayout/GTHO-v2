@@ -17,7 +17,9 @@ import {
   isOffered, isWritableTable, tableInfo, describeTable, readableColumns,
 } from './catalog.js';
 import { RestError } from './rest.js';
-import { RELEASED_SCHEMA_VERSION, CONNECTOR_WRITES_SCHEMA_VERSION } from '../../../data/schema-release.js';
+import {
+  RELEASED_SCHEMA_VERSION, CONNECTOR_WRITES_SCHEMA_VERSION, ONBOARDING_PR_D_SCHEMA_VERSION,
+} from '../../../data/schema-release.js';
 import {
   windowOutlivesEvent,
   windowStartsBeforeEvent,
@@ -28,8 +30,27 @@ import {
 import { eventCloseValidation, findGroupDayOverlapsFromWindows } from '../../../calcs/window-close-rules.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_ROWS = 200;
-const MAX_PAYLOAD_BYTES = 262144;
+/**
+ * Row and stored-payload caps by tool. bulk_insert (PR D, migration 065) is the only tool with
+ * 400 rows and 1 MiB; insert / update / archive keep 200 rows and 256 KiB (S0 ruling 4).
+ * The database CHECKs and connector_apply_rows / connector_log_writes enforce the same numbers.
+ */
+export const TOOL_LIMITS = Object.freeze({
+  insert: Object.freeze({ rows: 200, payloadBytes: 262144 }),
+  update: Object.freeze({ rows: 200, payloadBytes: 262144 }),
+  archive: Object.freeze({ rows: 200, payloadBytes: 262144 }),
+  bulk_insert: Object.freeze({ rows: 400, payloadBytes: 1048576 }),
+});
+/** Q-D6 A: the tables bulk_insert accepts (farms and operations are excluded). */
+export const BULK_INSERT_TABLES = Object.freeze([
+  'locations', 'groups', 'animal_classes', 'animals', 'animal_group_memberships',
+  'feed_types', 'forage_types', 'batches',
+]);
+/** Rows per page in a trimmed bulk_insert preview (counts, one page, per-row errors). */
+export const BULK_PREVIEW_PAGE_ROWS = 25;
+/** Per-row errors and warnings returned to the model are capped; counts stay exact. */
+export const BULK_PREVIEW_MAX_ISSUES = 100;
+const SOURCE_DOCUMENT_MAX = 120;
 const ALWAYS_SERVER_SET = Object.freeze(SERVER_SET_COLUMNS.filter((c) => c !== 'farm_id'));
 
 const FARM_TABLES = Object.freeze([
@@ -176,7 +197,7 @@ function stripOwnerOnly(table, after) {
 }
 
 function previewLabel(tool, table, count) {
-  const verb = tool === 'insert' ? 'Insert' : tool === 'update' ? 'Update' : 'Archive';
+  const verb = tool === 'insert' || tool === 'bulk_insert' ? 'Insert' : tool === 'update' ? 'Update' : 'Archive';
   const noun = count === 1 ? table : table;
   const text = `${verb} ${count} ${noun}`;
   return text.length <= 120 ? text : text.slice(0, 120);
@@ -219,15 +240,42 @@ async function markCommittedWithRetry(markCommitted, result) {
   throw lastErr;
 }
 
-function requireRowList(rows) {
-  if (!Array.isArray(rows) || rows.length < 1) throw new ToolError('validation', 'rows must be a list of 1–200 items.');
-  if (rows.length > MAX_ROWS) throw new ToolError('too_large', `rows must be at most ${MAX_ROWS}.`);
+function requireRowList(rows, tool = 'insert') {
+  const max = TOOL_LIMITS[tool].rows;
+  if (!Array.isArray(rows) || rows.length < 1) throw new ToolError('validation', `rows must be a list of 1–${max} items.`);
+  if (rows.length > max) throw new ToolError('too_large', `rows must be at most ${max}.`);
   return rows;
 }
 
-function assertPayloadSize(payload) {
+function assertPayloadSize(payload, tool = 'insert') {
   const bytes = new TextEncoder().encode(canonicalJson(payload)).length;
-  if (bytes > MAX_PAYLOAD_BYTES) throw new ToolError('too_large', 'That preview is too large. Split it into smaller batches.');
+  if (bytes > TOOL_LIMITS[tool].payloadBytes) throw new ToolError('too_large', 'That preview is too large. Split it into smaller batches.');
+}
+
+export function isOnboardingConnection(begin) {
+  return begin?.connection?.kind === 'onboarding';
+}
+
+/**
+ * §3.6: on an onboarding connection every insert / update / archive / bulk_insert names its
+ * source document (1–120 characters). Other connections do not take one (returns null).
+ */
+export function sourceDocumentFor(begin, value) {
+  if (!isOnboardingConnection(begin)) return null;
+  const text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+  if (text.length < 1 || text.length > SOURCE_DOCUMENT_MAX) {
+    throw new ToolError('validation', `source_document is required on onboarding saves: name the document the rows came from, 1–${SOURCE_DOCUMENT_MAX} characters.`);
+  }
+  return text;
+}
+
+/** Onboarding saves need migration 065 (source tagging, onboarding-live check). */
+function assertOnboardingSchema(begin) {
+  if (!isOnboardingConnection(begin)) return;
+  const stamp = Number(begin?.schema_version);
+  if (!Number.isInteger(stamp) || stamp < ONBOARDING_PR_D_SCHEMA_VERSION) {
+    throw new ToolError('writes_not_enabled', 'Saving during onboarding is not enabled on this farm yet.');
+  }
 }
 
 function catalogTypeCheck(table, stamp, column, value) {
@@ -242,23 +290,35 @@ function catalogTypeCheck(table, stamp, column, value) {
   return null;
 }
 
-async function issueToken(db, begin, { tool, table, rows, readVersions, label, payload }) {
+async function issueToken(db, begin, { tool, table, rows, readVersions, label, payload, sourceDocument = null }) {
   const hash = await sha256Hex(canonicalJson(payload));
+  const params = {
+    p_preview_call_id: begin.call_id,
+    p_tool: tool,
+    p_target_table: table,
+    p_payload_hash: hash,
+    p_read_versions: readVersions,
+    p_row_count: rows.length,
+    p_label: label,
+    p_payload: payload,
+  };
+  // Only sent when set, so a farm assistant on a 064 database still resolves the 8-argument RPC.
+  if (sourceDocument != null) params.p_source_document = sourceDocument;
   try {
-    return await db.rpc('connector_issue_confirm_token', {
-      p_preview_call_id: begin.call_id,
-      p_tool: tool,
-      p_target_table: table,
-      p_payload_hash: hash,
-      p_read_versions: readVersions,
-      p_row_count: rows.length,
-      p_label: label,
-      p_payload: payload,
-    });
+    return await db.rpc('connector_issue_confirm_token', params);
   } catch (err) {
     const text = rpcMessage(err);
     if (/look-only/.test(text)) {
       throw new ToolError('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
+    }
+    if (/bulk-insert-onboarding-only/.test(text)) {
+      throw new ToolError('not_onboarding', 'bulk_insert is only available during farm onboarding.');
+    }
+    if (/source-document-(required|too-long)/.test(text)) {
+      throw new ToolError('validation', `source_document is required on onboarding saves: name the document the rows came from, 1–${SOURCE_DOCUMENT_MAX} characters.`);
+    }
+    if (/payload_check|row_count_check/.test(text)) {
+      throw new ToolError('too_large', 'That preview is too large. Split it into smaller batches.');
     }
     throw err;
   }
@@ -299,8 +359,35 @@ export async function previewInsert(args, { begin, db }) {
   if (accessLevelOf(begin) !== 'can_save') {
     throw new ToolError('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
   }
+  assertOnboardingSchema(begin);
   const table = requireWritableTable(args.table, begin.schema_version);
   const input = requireRowList(args.rows);
+  const sourceDocument = sourceDocumentFor(begin, args.source_document);
+  const previews = await resolveInsertRows(table, input, begin, db);
+
+  if (blockingValidation(previews)) {
+    throw new ToolError('validation', 'The preview has validation problems. Nothing was saved.', { rows: publicValidation(previews) });
+  }
+  const publicRows = publicValidation(previews);
+  const payload = {
+    operation_id: begin.farm.operation_id,
+    actor_user_id: db.actorUserId,
+    tool: 'insert',
+    table,
+    rows: publicRows.map((r) => ({ id: r.id, before: r.before, after: r.after })),
+    read_versions: {},
+  };
+  assertPayloadSize(payload);
+  const label = previewLabel('insert', table, publicRows.length);
+  const issued = await issueToken(db, begin, { tool: 'insert', table, rows: publicRows, readVersions: {}, label, payload, sourceDocument });
+  return finishPreview(begin, {
+    tool: 'insert', table, rows: publicRows,
+    token: issued?.token, tokenHint: issued?.token_hint, expiresAt: issued?.expires_at,
+  });
+}
+
+/** Resolves insert rows exactly as the insert tool does (entity create / validate / shape). */
+async function resolveInsertRows(table, input, begin, db) {
   const operationId = begin.farm.operation_id;
   const mod = ENTITY_MODULES[table];
   const previews = [];
@@ -378,26 +465,102 @@ export async function previewInsert(args, { begin, db }) {
     await appendWindowWriteValidation(table, begin, db, preview.after, preview.validation, null, batchAfters);
     await appendLactationWriteValidation(table, begin, db, preview.after, preview.validation);
   }
+  return previews;
+}
 
-  if (blockingValidation(previews)) {
-    throw new ToolError('validation', 'The preview has validation problems. Nothing was saved.', { rows: publicValidation(previews) });
+/** One row of a trimmed bulk preview: its 1-based number in the call and what will be saved. */
+function bulkPageRow(preview, index) {
+  return { row: index + 1, id: preview.id, after: preview.after, defaulted: preview.defaulted, left_blank: preview.left_blank };
+}
+
+/** Per-row issues with the row numbers of the call (1-based), capped for the model. */
+function bulkIssues(previews, blocking) {
+  const issues = [];
+  let total = 0;
+  previews.forEach((p, i) => {
+    for (const v of p.validation || []) {
+      if (!v.message) continue;
+      if ((v.blocking !== false) !== blocking) continue;
+      total += 1;
+      if (issues.length < BULK_PREVIEW_MAX_ISSUES) issues.push({ row: i + 1, column: v.column ?? null, message: v.message });
+    }
+  });
+  return { issues, total, truncated: total > issues.length };
+}
+
+/**
+ * PR D §3.6 / S0 rulings 4–5: onboarding-only bulk insert of 1–400 rows into one Q-D6 table.
+ * Rows resolve exactly as insert does. Any blocking validation refuses the whole preview (no
+ * token) with row numbers. The model gets a trimmed reply: counts, one page of rows and the
+ * per-row errors / warnings; the full resolved rows stay in the token payload only.
+ * Dedupe (Q-D5) and the duplicates / skipped counts land with the import runner (D2).
+ */
+export async function previewBulkInsert(args, { begin, db }) {
+  if (!isOnboardingConnection(begin)) {
+    throw new ToolError('not_onboarding', 'bulk_insert is only available during farm onboarding.');
+  }
+  assertWriteEnabled(begin);
+  assertCeiling(begin);
+  assertOnboardingSchema(begin);
+  const table = typeof args.table === 'string' ? args.table : '';
+  if (!BULK_INSERT_TABLES.includes(table)) {
+    throw new ToolError('table_not_allowed', `bulk_insert accepts only: ${BULK_INSERT_TABLES.join(', ')}.`);
+  }
+  requireWritableTable(table, begin.schema_version);
+  const sourceDocument = sourceDocumentFor(begin, args.source_document);
+  const input = requireRowList(args.rows, 'bulk_insert');
+  const previews = await resolveInsertRows(table, input, begin, db);
+  const errors = bulkIssues(previews, true);
+  const warnings = bulkIssues(previews, false);
+  const counts = {
+    rows: previews.length,
+    to_add: errors.total ? 0 : previews.length,
+    rows_with_errors: previews.filter((p) => (p.validation || []).some((v) => v.blocking !== false && v.message)).length,
+    errors: errors.total,
+    warnings: warnings.total,
+  };
+  if (errors.total) {
+    throw new ToolError('validation', `${counts.rows_with_errors} of ${counts.rows} rows have problems. Nothing was saved.`, {
+      counts, errors: errors.issues, errors_truncated: errors.truncated,
+    });
   }
   const publicRows = publicValidation(previews);
   const payload = {
-    operation_id: operationId,
+    operation_id: begin.farm.operation_id,
     actor_user_id: db.actorUserId,
-    tool: 'insert',
+    tool: 'bulk_insert',
     table,
-    rows: publicRows.map((r) => ({ id: r.id, before: r.before, after: r.after })),
+    source_document: sourceDocument,
+    rows: publicRows.map((r) => ({ id: r.id, before: null, after: r.after })),
     read_versions: {},
   };
-  assertPayloadSize(payload);
-  const label = previewLabel('insert', table, publicRows.length);
-  const issued = await issueToken(db, begin, { tool: 'insert', table, rows: publicRows, readVersions: {}, label, payload });
-  return finishPreview(begin, {
-    tool: 'insert', table, rows: publicRows,
-    token: issued?.token, tokenHint: issued?.token_hint, expiresAt: issued?.expires_at,
+  assertPayloadSize(payload, 'bulk_insert');
+  const label = previewLabel('bulk_insert', table, publicRows.length);
+  const issued = await issueToken(db, begin, {
+    tool: 'bulk_insert', table, rows: publicRows, readVersions: {}, label, payload, sourceDocument,
   });
+  const totalPages = Math.max(1, Math.ceil(previews.length / BULK_PREVIEW_PAGE_ROWS));
+  return {
+    result: {
+      label,
+      table,
+      tool: 'bulk_insert',
+      source_document: sourceDocument,
+      counts,
+      page: 1,
+      page_size: BULK_PREVIEW_PAGE_ROWS,
+      total_pages: totalPages,
+      rows: previews.slice(0, BULK_PREVIEW_PAGE_ROWS).map(bulkPageRow),
+      errors: [],
+      warnings: warnings.issues,
+      warnings_truncated: warnings.truncated,
+      token: issued?.token ?? null,
+      token_hint: issued?.token_hint ?? null,
+      expires_at: issued?.expires_at ?? null,
+    },
+    rows: previews.length,
+    table,
+  };
 }
 
 async function loadRow(db, begin, table, id) {
@@ -599,8 +762,10 @@ export async function previewUpdate(args, { begin, db, now }) {
   if (accessLevelOf(begin) !== 'can_save') {
     throw new ToolError('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
   }
+  assertOnboardingSchema(begin);
   const table = requireWritableTable(args.table, begin.schema_version);
   const input = requireRowList(args.rows);
+  const sourceDocument = sourceDocumentFor(begin, args.source_document);
   const operationId = begin.farm.operation_id;
   const mod = ENTITY_MODULES[table];
   const previews = [];
@@ -666,7 +831,7 @@ export async function previewUpdate(args, { begin, db, now }) {
   };
   assertPayloadSize(payload);
   const label = previewLabel('update', table, publicRows.length);
-  const issued = await issueToken(db, begin, { tool: 'update', table, rows: publicRows, readVersions, label, payload });
+  const issued = await issueToken(db, begin, { tool: 'update', table, rows: publicRows, readVersions, label, payload, sourceDocument });
   return finishPreview(begin, {
     tool: 'update', table, rows: publicRows,
     token: issued?.token, tokenHint: issued?.token_hint, expiresAt: issued?.expires_at,
@@ -684,7 +849,9 @@ export async function previewArchive(args, { begin, db, now }) {
   if (!isWritableTable(table)) throw new ToolError('not_writable', `The assistant cannot save to ${table}.`);
   const info = tableInfo(table);
   if (!info.archivable) throw new ToolError('not_archivable', `${table} cannot be archived. File a gap if the farmer needs this row removed.`);
+  assertOnboardingSchema(begin);
   const input = requireRowList(args.rows);
+  const sourceDocument = sourceDocumentFor(begin, args.source_document);
   const operationId = begin.farm.operation_id;
   const nowIso = nowIsoFrom(now);
   const previews = [];
@@ -717,7 +884,7 @@ export async function previewArchive(args, { begin, db, now }) {
   };
   assertPayloadSize(payload);
   const label = previewLabel('archive', table, publicRows.length);
-  const issued = await issueToken(db, begin, { tool: 'archive', table, rows: publicRows, readVersions, label, payload });
+  const issued = await issueToken(db, begin, { tool: 'archive', table, rows: publicRows, readVersions, label, payload, sourceDocument });
   return finishPreview(begin, {
     tool: 'archive', table, rows: publicRows,
     token: issued?.token, tokenHint: issued?.token_hint, expiresAt: issued?.expires_at,
@@ -848,6 +1015,13 @@ export async function commitPreview(args, { begin, db }) {
       if (/look-only/.test(text)) await fail('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
       if (/restore-in-progress/.test(text)) await fail('restore_in_progress', 'A restore is in progress on this farm. Try again when it finishes.');
       if (/connector-conflict/.test(text)) await fail('conflict', 'This row changed since the preview. Preview the save again.');
+      const bulkRow = /connector-bulk-row (\d+): ([^\n]*)/.exec(text);
+      if (bulkRow) {
+        const row = Number(bulkRow[1]);
+        await finishFailed('validation', `Row ${row} was refused by the database. Nothing was saved.`);
+        throw new ToolError('validation', `Row ${row} was refused by the database. Nothing was saved.`, { row, reason: bulkRow[2].split(/\s+connector-bulk-row \d+:/)[0].trim().slice(0, 200) });
+      }
+      if (/connector-bulk-failed/.test(text)) await fail('validation', 'The database refused this batch. Nothing was saved.');
       throw err;
     }
 
@@ -925,7 +1099,7 @@ export async function fileFeedback(args, { begin, db }) {
     filed_at: nowIso,
   };
   if (db.actorUserId) row.submitter_id = db.actorUserId;
-  const preview = await previewInsert({ table: 'submissions', rows: [row] }, { begin, db });
+  const preview = await previewInsert({ table: 'submissions', rows: [row], source_document: args?.source_document }, { begin, db });
   return preview;
 }
 

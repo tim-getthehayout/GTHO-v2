@@ -15,7 +15,10 @@ import { RestError } from './rest.js';
 import { RELEASED_SCHEMA_VERSION } from '../../../data/schema-release.js';
 import { ToolError, UnknownToolError } from './tools-errors.js';
 import { NAMED_READ_NAMES, NAMED_READ_DEFS, NAMED_READ_HANDLERS } from './named-reads.js';
-import { previewInsert, previewUpdate, previewArchive, commitPreview, reportGap, fileFeedback } from './writes.js';
+import {
+  previewInsert, previewUpdate, previewArchive, previewBulkInsert, commitPreview, reportGap, fileFeedback,
+  BULK_INSERT_TABLES, TOOL_LIMITS,
+} from './writes.js';
 
 export { ToolError, UnknownToolError };
 
@@ -25,7 +28,13 @@ export const TOOL_NAMES = Object.freeze([
   'report_gap', 'file_feedback',
   ...NAMED_READ_NAMES,
 ]);
-const WRITE_TOOLS = Object.freeze(['insert', 'update', 'archive', 'commit', 'file_feedback']);
+/**
+ * PR D: tools only the in-app onboarding assistant (gtho-onboarding, in-process) may call.
+ * They are never listed or accepted on the MCP connector surface.
+ */
+export const ONBOARDING_ONLY_TOOL_NAMES = Object.freeze(['bulk_insert']);
+export const ONBOARDING_TOOL_NAMES = Object.freeze([...TOOL_NAMES, ...ONBOARDING_ONLY_TOOL_NAMES]);
+const WRITE_TOOLS = Object.freeze(['insert', 'update', 'archive', 'bulk_insert', 'commit', 'file_feedback']);
 export const FILTER_OPS = Object.freeze(['eq', 'in', 'gte', 'lte', 'is_null']);
 export const DEFAULT_PAGE_ROWS = 100;
 const MAX_FILTERS = 20;
@@ -161,6 +170,43 @@ export const TOOL_DEFS = Object.freeze([
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   ...NAMED_READ_DEFS,
+]);
+
+const sourceDocumentProp = {
+  type: 'string', minLength: 1, maxLength: 120,
+  description: 'Required during onboarding: the document the rows came from (a file name, or "Typed by the farmer").',
+};
+const withSourceDocument = (def) => ({
+  ...def,
+  inputSchema: {
+    ...def.inputSchema,
+    properties: { ...def.inputSchema.properties, source_document: sourceDocumentProp },
+    required: [...def.inputSchema.required, 'source_document'],
+  },
+});
+
+/** PR D §3.6 / S0 rulings 4–5: onboarding-only bulk insert (1–400 rows, one Q-D6 table). */
+export const BULK_INSERT_TOOL_DEF = Object.freeze({
+  name: 'bulk_insert', title: 'Bulk insert rows (onboarding)',
+  description: `Preview inserting 1–${TOOL_LIMITS.bulk_insert.rows} rows into one of: ${BULK_INSERT_TABLES.join(', ')}. `
+    + 'The reply is trimmed to counts, the first page of rows and per-row errors (row numbers are positions in rows, starting at 1). '
+    + 'Any row with an error refuses the whole preview. Nothing is saved until the farmer approves and you call commit with the token; '
+    + 'the commit saves every row or none.',
+  inputSchema: schema({
+    table: { type: 'string', enum: [...BULK_INSERT_TABLES], description: 'One table per call.' },
+    source_document: sourceDocumentProp,
+    rows: {
+      type: 'array', minItems: 1, maxItems: TOOL_LIMITS.bulk_insert.rows, items: { type: 'object' },
+      description: 'New rows as column-name objects. Do not set id, operation_id, created_at or updated_at.',
+    },
+  }, ['table', 'source_document', 'rows']),
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+});
+
+/** The onboarding surface: the connector tools (saves name a source document) plus bulk_insert. */
+export const ONBOARDING_TOOL_DEFS = Object.freeze([
+  ...TOOL_DEFS.map((def) => (['insert', 'update', 'archive', 'file_feedback'].includes(def.name) ? withSourceDocument(def) : def)),
+  BULK_INSERT_TOOL_DEF,
 ]);
 
 /** 060 §7.0: connector_caller() messages → §10 error codes. */
@@ -312,7 +358,9 @@ const TOOLS = {
       farm: begin.farm,
       connection: begin.connection,
       onboarding_session: begin.onboarding_session ?? null,
-      limits: { ...LIMITS },
+      limits: begin.connection?.kind === 'onboarding'
+        ? { ...LIMITS, bulk_insert_rows: TOOL_LIMITS.bulk_insert.rows }
+        : { ...LIMITS },
       tables: offeredTables(begin.schema_version),
       schema_version: begin.schema_version,
       ceiling: RELEASED_SCHEMA_VERSION,
@@ -366,6 +414,7 @@ const TOOLS = {
     return { result: { row: rows[0] }, rows: 1, table };
   },
   insert: (args, ctx) => previewInsert(args, ctx),
+  bulk_insert: (args, ctx) => previewBulkInsert(args, ctx),
   update: (args, ctx) => previewUpdate(args, ctx),
   archive: (args, ctx) => previewArchive(args, ctx),
   commit: (args, ctx) => commitPreview(args, ctx),
@@ -376,10 +425,14 @@ const TOOLS = {
 
 /**
  * Runs one tools/call. Returns {envelope, isError} or {authFailure: true}.
- * @param {{name: string, args: object, db: ReturnType<import('./rest.js').createBotDb>, now?: () => number}} input
+ * `surface` is 'connector' (the MCP endpoint; the default) or 'onboarding' (gtho-onboarding,
+ * in-process), which also accepts ONBOARDING_ONLY_TOOL_NAMES.
+ * @param {{name: string, args: object, db: ReturnType<import('./rest.js').createBotDb>, now?: () => number,
+ *          surface?: 'connector' | 'onboarding'}} input
  */
-export async function runToolCall({ name, args, db, now = () => Date.now() }) {
-  if (!TOOL_NAMES.includes(name)) throw new UnknownToolError(`Unknown tool: ${String(name).slice(0, 64)}`);
+export async function runToolCall({ name, args, db, now = () => Date.now(), surface = 'connector' }) {
+  const allowed = surface === 'onboarding' ? ONBOARDING_TOOL_NAMES : TOOL_NAMES;
+  if (!allowed.includes(name)) throw new UnknownToolError(`Unknown tool: ${String(name).slice(0, 64)}`);
   if (args !== undefined && (args === null || typeof args !== 'object' || Array.isArray(args))) {
     return { envelope: envelope(null, errorPayload('validation', 'Arguments must be an object.')), isError: true };
   }

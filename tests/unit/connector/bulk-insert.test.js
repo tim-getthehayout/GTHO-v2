@@ -1,0 +1,229 @@
+/**
+ * @file #437 PR D Phase 1a — onboarding-only bulk_insert, caps keyed by tool, source_document
+ * tagging and the trimmed preview. Brief: session_briefs/ONBOARDING_PR_D_2026-12-06.md §3.6,
+ * §4 T34–T36, T39, T55 and the S0 rulings in §12 (2026-12-06 ~8:10 PM ET).
+ *
+ * Success paths mock the compiled ceiling to 65 so an onboarding farm at stamp 65 is not
+ * schema_ahead (migration 065 is held; RELEASED stays 64). Synthetic ids only.
+ * The SQL side (CHECKs, set-based apply, row naming, G1, G5) is tests/sql/run-onboarding-pr-d-065.mjs.
+ */
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('../../../src/data/schema-release.js', async (orig) => {
+  const actual = await orig();
+  return { ...actual, RELEASED_SCHEMA_VERSION: 65 };
+});
+
+import {
+  runToolCall, TOOL_DEFS, TOOL_NAMES, ONBOARDING_TOOL_DEFS, ONBOARDING_TOOL_NAMES, UnknownToolError,
+} from '../../../src/features/connector/server/tools.js';
+import { createBotDb } from '../../../src/features/connector/server/rest.js';
+import {
+  canonicalJson, TOOL_LIMITS, BULK_INSERT_TABLES, BULK_PREVIEW_PAGE_ROWS,
+} from '../../../src/features/connector/server/writes.js';
+import {
+  createFakeSupabase, writeBegin, botJwt, OP_A, TOKEN_A, SUPABASE_URL, ANON, GATE,
+} from './fake-supabase.js';
+
+const SESSION = '00000000-0000-4000-8000-00000000a901';
+const onboardingBegin = (overrides = {}) => writeBegin({
+  schema_version: 65,
+  connection: { ...writeBegin().connection, kind: 'onboarding', client: 'gtho_hosted', label: 'Onboarding' },
+  onboarding_session: { id: SESSION, expires_at: '2026-12-13T12:00:00Z' },
+  ...overrides,
+});
+const dbFor = (fake) => createBotDb({ fetch: fake.fetch, supabaseUrl: SUPABASE_URL, anonKey: ANON, gateKey: GATE, token: botJwt() });
+const onb = (fake, name, args) => runToolCall({ name, args: { intent: 'import the herd', ...args }, db: dbFor(fake), now: () => 1_000, surface: 'onboarding' });
+const rpcNames = (fake) => fake.requests.filter((r) => r.path.startsWith('/rest/v1/rpc/')).map((r) => r.path.split('/').pop());
+const rpcBody = (fake, name) => fake.requests.find((r) => r.path === `/rest/v1/rpc/${name}`)?.body;
+const errorOf = (out) => out.envelope.error;
+const resultOf = (out) => out.envelope.result;
+
+/** 400 dairy head, as in the S0 fixture: tag, name, sex, notes, birth date. */
+function dairyHerd(count = 400) {
+  return Array.from({ length: count }, (_, i) => ({
+    tag_num: `D${String(i + 1).padStart(4, '0')}`,
+    name: `Cow ${i + 1}`,
+    sex: 'female',
+    eid: `8400030${String(10000000 + i)}`,
+    notes: 'Holstein, registered, from the spring herd sheet',
+    birth_date: `20${String(18 + (i % 6)).padStart(2, '0')}-0${(i % 9) + 1}-1${i % 9}`,
+  }));
+}
+
+describe('surfaces', () => {
+  it('bulk_insert is never listed or accepted on the MCP connector surface', async () => {
+    expect(TOOL_NAMES).not.toContain('bulk_insert');
+    expect(TOOL_DEFS.map((d) => d.name)).not.toContain('bulk_insert');
+    const fake = createFakeSupabase({ begin: () => onboardingBegin() });
+    await expect(runToolCall({ name: 'bulk_insert', args: { intent: 'x' }, db: dbFor(fake) })).rejects.toBeInstanceOf(UnknownToolError);
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  it('the onboarding surface adds bulk_insert and requires source_document on saves', () => {
+    expect(ONBOARDING_TOOL_NAMES).toContain('bulk_insert');
+    const by = Object.fromEntries(ONBOARDING_TOOL_DEFS.map((d) => [d.name, d]));
+    expect(by.bulk_insert.inputSchema.properties.table.enum).toEqual([...BULK_INSERT_TABLES]);
+    expect(by.bulk_insert.inputSchema.properties.rows.maxItems).toBe(400);
+    for (const name of ['insert', 'update', 'archive', 'bulk_insert', 'file_feedback']) {
+      expect(by[name].inputSchema.required).toContain('source_document');
+      expect(by[name].inputSchema.properties.source_document.maxLength).toBe(120);
+    }
+    // The MCP defs are unchanged: no source_document, insert stays 200.
+    const mcp = Object.fromEntries(TOOL_DEFS.map((d) => [d.name, d]));
+    expect(mcp.insert.inputSchema.properties.source_document).toBeUndefined();
+    expect(mcp.insert.inputSchema.properties.rows.maxItems).toBe(200);
+  });
+
+  it('caps are keyed by tool (S0 ruling 4)', () => {
+    expect(TOOL_LIMITS.bulk_insert).toEqual({ rows: 400, payloadBytes: 1048576 });
+    for (const t of ['insert', 'update', 'archive']) expect(TOOL_LIMITS[t]).toEqual({ rows: 200, payloadBytes: 262144 });
+    expect(BULK_INSERT_TABLES).toEqual(['locations', 'groups', 'animal_classes', 'animals', 'animal_group_memberships', 'feed_types', 'forage_types', 'batches']);
+  });
+});
+
+describe('bulk_insert refusals before a token', () => {
+  it('a farm assistant connection gets not_onboarding', async () => {
+    const fake = createFakeSupabase({ begin: () => writeBegin({ schema_version: 65 }) });
+    const out = await onb(fake, 'bulk_insert', { table: 'animals', source_document: 'Herd.xlsx', rows: dairyHerd(2) });
+    expect(errorOf(out).code).toBe('not_onboarding');
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
+  });
+
+  it('an onboarding farm below stamp 65 is writes_not_enabled', async () => {
+    const fake = createFakeSupabase({ begin: () => onboardingBegin({ schema_version: 64 }) });
+    const out = await onb(fake, 'bulk_insert', { table: 'animals', source_document: 'Herd.xlsx', rows: dairyHerd(2) });
+    expect(errorOf(out).code).toBe('writes_not_enabled');
+  });
+
+  it('a table outside Q-D6 is table_not_allowed; a look-only login is look_only', async () => {
+    let fake = createFakeSupabase({ begin: () => onboardingBegin() });
+    let out = await onb(fake, 'bulk_insert', { table: 'events', source_document: 'Herd.xlsx', rows: [{}] });
+    expect(errorOf(out).code).toBe('table_not_allowed');
+    fake = createFakeSupabase({ begin: () => onboardingBegin({ connection: { ...onboardingBegin().connection, access_level: 'look_only' } }) });
+    out = await onb(fake, 'bulk_insert', { table: 'animals', source_document: 'Herd.xlsx', rows: dairyHerd(2) });
+    expect(errorOf(out).code).toBe('look_only');
+  });
+
+  it('T39: source_document missing, blank or over 120 characters is validation', async () => {
+    for (const source of [undefined, '   ', 'x'.repeat(121)]) {
+      const fake = createFakeSupabase({ begin: () => onboardingBegin() });
+      const out = await onb(fake, 'bulk_insert', { table: 'animals', source_document: source, rows: dairyHerd(2) });
+      expect(errorOf(out).code).toBe('validation');
+      expect(errorOf(out).message).toMatch(/source_document/);
+      expect(rpcNames(fake)).not.toContain('connector_issue_confirm_token');
+    }
+  });
+
+  it('T36: 401 rows is too_large with no token', async () => {
+    const fake = createFakeSupabase({ begin: () => onboardingBegin() });
+    const out = await onb(fake, 'bulk_insert', { table: 'animals', source_document: 'Herd.xlsx', rows: dairyHerd(401) });
+    expect(errorOf(out).code).toBe('too_large');
+    expect(rpcNames(fake)).not.toContain('connector_issue_confirm_token');
+  });
+
+  it('T36 / T55: a blocking error on any row refuses the whole preview with row numbers', async () => {
+    const herd = dairyHerd(400);
+    herd[136].sex = '';
+    herd[299].sex = 7;
+    const fake = createFakeSupabase({ begin: () => onboardingBegin() });
+    const out = await onb(fake, 'bulk_insert', { table: 'animals', source_document: 'Herd.xlsx', rows: herd });
+    const err = errorOf(out);
+    expect(err.code).toBe('validation');
+    expect(err.message).toBe('2 of 400 rows have problems. Nothing was saved.');
+    expect(err.counts).toMatchObject({ rows: 400, to_add: 0, rows_with_errors: 2 });
+    expect(err.errors.map((e) => e.row)).toEqual([137, 300]);
+    expect(err.errors[0]).toMatchObject({ column: 'sex' });
+    expect(rpcNames(fake)).not.toContain('connector_issue_confirm_token');
+  });
+});
+
+describe('T55: a 400-row dairy preview and commit', () => {
+  it('issues one bulk_insert token for 400 rows over 256 KiB, and the reply is trimmed to counts, a page and errors', async () => {
+    const fake = createFakeSupabase({ begin: () => onboardingBegin() });
+    const started = performance.now();
+    const out = await onb(fake, 'bulk_insert', { table: 'animals', source_document: ' Herd   sheet.xlsx ', rows: dairyHerd(400) });
+    const ms = performance.now() - started;
+    expect(out.isError).toBe(false);
+    const issue = rpcBody(fake, 'connector_issue_confirm_token');
+    expect(issue).toMatchObject({ p_tool: 'bulk_insert', p_target_table: 'animals', p_row_count: 400, p_source_document: 'Herd sheet.xlsx' });
+    expect(issue.p_payload.rows).toHaveLength(400);
+    expect(issue.p_payload.source_document).toBe('Herd sheet.xlsx');
+    const stored = new TextEncoder().encode(canonicalJson(issue.p_payload)).length;
+    expect(stored).toBeGreaterThan(262144);
+    expect(stored).toBeLessThanOrEqual(1048576);
+    const result = resultOf(out);
+    expect(result).toMatchObject({
+      tool: 'bulk_insert', table: 'animals', source_document: 'Herd sheet.xlsx',
+      counts: { rows: 400, to_add: 400, rows_with_errors: 0, errors: 0 },
+      page: 1, page_size: BULK_PREVIEW_PAGE_ROWS, total_pages: 16, errors: [], token: 'tok-preview-1',
+    });
+    expect(result.rows).toHaveLength(BULK_PREVIEW_PAGE_ROWS);
+    expect(result.rows[0].row).toBe(1);
+    expect(result.rows[0].after.tag_num).toBe('D0001');
+    const replyBytes = JSON.stringify(out.envelope).length;
+    expect(replyBytes).toBeLessThan(stored / 5);
+    // Preview CPU for 400 rows (fake network): well inside the function's budget.
+    expect(ms).toBeLessThan(2000);
+  });
+
+  it('commit applies the stored rows with op bulk_insert and reports 400 saved', async () => {
+    const rows = dairyHerd(400).map((r, i) => ({ id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, before: null, after: { ...r, operation_id: OP_A } }));
+    const payload = { operation_id: OP_A, actor_user_id: null, tool: 'bulk_insert', table: 'animals', source_document: 'Herd.xlsx', rows, read_versions: {} };
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson(payload)))
+      .then((b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join(''));
+    const fake = createFakeSupabase({
+      begin: () => onboardingBegin(),
+      consume: () => ({ status: 'ok', token_id: TOKEN_A, tool: 'bulk_insert', target_table: 'animals', payload, payload_hash: hash, read_versions: {} }),
+    });
+    const out = await onb(fake, 'commit', { token: 'tok-preview-1', idempotency_key: 'idem-bulk-0001' });
+    expect(out.isError).toBe(false);
+    const apply = rpcBody(fake, 'connector_apply_rows');
+    expect(apply).toMatchObject({ p_op: 'bulk_insert', p_table: 'animals' });
+    expect(apply.p_rows).toHaveLength(400);
+    expect(resultOf(out)).toMatchObject({ status: 'committed', tool: 'bulk_insert', row_count: 400, label: 'Insert 400 animals' });
+  });
+
+  it('a database refusal fails the whole call and names the row', async () => {
+    const rows = [{ id: '00000000-0000-4000-8000-000000000001', before: null, after: { sex: 'female' } }];
+    const payload = { operation_id: OP_A, actor_user_id: null, tool: 'bulk_insert', table: 'animals', source_document: 'Herd.xlsx', rows, read_versions: {} };
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson(payload)))
+      .then((b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join(''));
+    const finishes = [];
+    const fake = createFakeSupabase({
+      begin: () => onboardingBegin(),
+      consume: () => ({ status: 'ok', token_id: TOKEN_A, tool: 'bulk_insert', target_table: 'animals', payload, payload_hash: hash, read_versions: {} }),
+      apply: () => new Response(JSON.stringify({ code: '23503', message: 'connector-bulk-row 250: insert or update on table "animals" violates foreign key constraint "animals_class_id_fkey"' }), { status: 409, headers: { 'Content-Type': 'application/json' } }),
+      finishCommit: (body) => { finishes.push(body); },
+    });
+    const out = await onb(fake, 'commit', { token: 'tok-preview-1', idempotency_key: 'idem-bulk-0002' });
+    expect(errorOf(out)).toMatchObject({ code: 'validation', message: 'Row 250 was refused by the database. Nothing was saved.', row: 250 });
+    expect(errorOf(out).reason).toBe('insert or update on table "animals" violates foreign key constraint "animals_class_id_fkey"');
+    expect(finishes.map((f) => f.p_status)).toEqual(['failed']);
+  });
+});
+
+describe('source_document on onboarding insert / update / archive (§3.6)', () => {
+  it('onboarding insert sends p_source_document; a farm assistant insert does not', async () => {
+    let fake = createFakeSupabase({ begin: () => onboardingBegin() });
+    let out = await onb(fake, 'insert', { table: 'locations', rows: [{ name: 'North paddock', type: 'land' }] });
+    expect(errorOf(out).code).toBe('validation');
+    fake = createFakeSupabase({ begin: () => onboardingBegin() });
+    out = await onb(fake, 'insert', { table: 'locations', source_document: 'Typed by the farmer', rows: [{ name: 'North paddock', type: 'land' }] });
+    expect(out.isError).toBe(false);
+    expect(rpcBody(fake, 'connector_issue_confirm_token').p_source_document).toBe('Typed by the farmer');
+    fake = createFakeSupabase({ begin: () => writeBegin({ schema_version: 65 }) });
+    out = await runToolCall({ name: 'insert', args: { intent: 'x', table: 'locations', source_document: 'ignored', rows: [{ name: 'North paddock', type: 'land' }] }, db: dbFor(fake), now: () => 1 });
+    expect(out.isError).toBe(false);
+    expect(rpcBody(fake, 'connector_issue_confirm_token')).not.toHaveProperty('p_source_document');
+  });
+
+  it('the context reply shows the bulk_insert row cap only to an onboarding login', async () => {
+    let fake = createFakeSupabase({ begin: () => onboardingBegin() });
+    let out = await onb(fake, 'context', {});
+    expect(resultOf(out).limits.bulk_insert_rows).toBe(400);
+    fake = createFakeSupabase({ begin: () => writeBegin({ schema_version: 65 }) });
+    out = await runToolCall({ name: 'context', args: { intent: 'x' }, db: dbFor(fake), now: () => 1 });
+    expect(resultOf(out).limits).not.toHaveProperty('bulk_insert_rows');
+  });
+});

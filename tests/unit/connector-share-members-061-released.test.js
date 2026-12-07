@@ -33,19 +33,19 @@ describe('061 released markers', () => {
   it('the compiled ceiling is 64 and the held set is empty; the staged proof names the one column', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(64);
     expect(CURRENT_SCHEMA_VERSION).toBe(64);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([65]);
     expect(CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION).toBe(61);
     expect(STAGED_COLUMNS[61]).toEqual({ farm_settings: ['connector_share_member_names'] });
     expect(STAGED_COLUMNS[60]).toEqual({});
     expect(Object.values(STAGED_TABLES).flat()).not.toContain('farm_settings');
   });
 
-  it('061 is present and unchanged from its SHA-256; 064 is the newest held file', () => {
+  it('061 is present and unchanged from its SHA-256; 065 (held) is the newest file', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
     expect(files).toContain('061_connector_share_member_names.sql');
     expect(files).toContain('062_todo_assign_to_all.sql');
     expect(files).toContain('063_animal_lactation_periods.sql');
-    expect(files.at(-1)).toBe('064_connector_writes.sql');
+    expect(files.at(-1)).toBe('065_onboarding_pr_d.sql');
     expect(files.filter((f) => f.startsWith('058_'))).toEqual([]);
     const sql = repo('supabase/migrations/061_connector_share_member_names.sql');
     expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS connector_share_member_names boolean NOT NULL DEFAULT false/);

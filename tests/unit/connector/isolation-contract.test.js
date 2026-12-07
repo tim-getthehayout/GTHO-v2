@@ -35,15 +35,16 @@ describe('T8 writable list (§4.6)', () => {
 });
 
 describe('T17 no leftovers', () => {
-  it('registers no delete, bulk_insert or undo tool (the six named reads are C2); 064 and deploy register no cron', () => {
+  it('the MCP surface registers no delete, bulk_insert or undo tool (bulk_insert is onboarding-only, PR D); 064, 065 and deploy register no cron', () => {
     expect(TOOL_NAMES).not.toContain('delete');
     expect(TOOL_NAMES).not.toContain('bulk_insert');
     expect(TOOL_NAMES).not.toContain('undo');
     expect(RELEASED_SCHEMA_VERSION).toBe(64);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([65]);
     expect(CONNECTOR_WRITES_SCHEMA_VERSION).toBe(64);
     const sql = readFileSync(resolve('supabase/migrations/064_connector_writes.sql'), 'utf8');
     expect(sql).not.toMatch(/cron\.schedule|pg_cron/);
+    expect(readFileSync(resolve('supabase/migrations/065_onboarding_pr_d.sql'), 'utf8')).not.toMatch(/cron\.schedule|pg_cron/);
     const deploy = readFileSync(resolve('.github/workflows/deploy.yml'), 'utf8');
     expect(deploy).not.toMatch(/connector_retention_sweep/);
   });

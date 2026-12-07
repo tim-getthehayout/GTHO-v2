@@ -87,11 +87,21 @@ export const LACTATION_PERIODS_SCHEMA_VERSION = 63;
 // ledger 20261205115703, stamp 64; look-only trio on all 94 tables). This
 // release PR raises the ceiling to 64 and clears the held set.
 export const CONNECTOR_WRITES_SCHEMA_VERSION = 64;
-export const HELD_SCHEMA_VERSIONS = [];
+// #437 PR D Phase 1a (065): bulk_insert caps keyed by tool, the set-based bulk insert,
+// source_document tagging, the onboarding-live check (G1) and the transcript session link
+// (G5, assistant_conversations.session_id). Written only, not applied; the compiled ceiling
+// stays 64 until a Tim card and a verified backup (ONBOARDING_PR_D_2026-12-06.md §12).
+// The browser never writes session_id (the gtho-onboarding function will, with the service
+// role), so no entity field is gated here; STAGED_COLUMNS[65] proves the column on restore.
+export const ONBOARDING_PR_D_SCHEMA_VERSION = 65;
+export const HELD_SCHEMA_VERSIONS = [65];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 065 (#437 PR D Phase 1a, held): the G5 transcript session link. assistant_conversations
+  // is in BACKUP_TABLES, so a backup that carries session_id is refused below the ceiling.
+  65: { assistant_conversations: ['session_id'] },
   // 064 (#437 PR C1, released): RPC, policy and connector_connections columns only.
   // None of the connector tables are in BACKUP_TABLES. Empty proof so a ceiling
   // of 64 can pass serverHasStagedColumns.

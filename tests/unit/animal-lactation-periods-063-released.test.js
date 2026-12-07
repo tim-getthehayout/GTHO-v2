@@ -31,7 +31,7 @@ describe('063 released markers', () => {
   it('the compiled ceiling is 64 and the held set is empty; staged proof names the table and columns', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(64);
     expect(CURRENT_SCHEMA_VERSION).toBe(64);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([65]);
     expect(LACTATION_PERIODS_SCHEMA_VERSION).toBe(63);
     expect(isLactationPeriodsReleased()).toBe(true);
     expect(isLactationPeriodsReleased(62)).toBe(false);
@@ -43,10 +43,10 @@ describe('063 released markers', () => {
     expect(STAGED_COLUMNS[63][TABLE]).toEqual(STAGED_COLS);
   });
 
-  it('063 is present; 060, 061 and 062 SHAs are unchanged; 064 is the newest migration file', () => {
+  it('063 is present; 060, 061 and 062 SHAs are unchanged; 065 (held) is the newest migration file', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
     expect(files).toContain('063_animal_lactation_periods.sql');
-    expect(files.at(-1)).toBe('064_connector_writes.sql');
+    expect(files.at(-1)).toBe('065_onboarding_pr_d.sql');
     expect(sha('supabase/migrations/060_bot_connector.sql')).toBe(
       'a0208bcd2b92e33cabfdadddc829f14fbe9d1a125b32f613148e374754d5e448',
     );

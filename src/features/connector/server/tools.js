@@ -483,8 +483,15 @@ const SURFACES = Object.freeze({ connector: TOOL_NAMES, onboarding: ONBOARDING_T
 export async function runToolCall({ name, args, db, now = () => Date.now(), surface = 'connector' }) {
   const allowed = Object.hasOwn(SURFACES, surface) ? SURFACES[surface] : [];
   if (!allowed.includes(name)) throw new UnknownToolError(`Unknown tool: ${String(name).slice(0, 64)}`);
-  return executeTool({ name, args, db, now });
+  return executeTool({ name, args, db, now, grant: null });
 }
+
+/**
+ * Design rule 1 for D1b-2 (second guard): proof that a commit came through runOnboardingApprove.
+ * Module-private and never exported, so neither the tool loop nor the MCP endpoint can forge it;
+ * commitPreview refuses an onboarding connection's commit without it.
+ */
+const FARMER_APPROVE = Symbol('farmer-approve');
 
 /**
  * §14 ruling 5: the farmer's Approve, the only save on an onboarding connection. Commits one
@@ -496,11 +503,11 @@ export async function runToolCall({ name, args, db, now = () => Date.now(), surf
 export async function runOnboardingApprove({ previewId, idempotencyKey, db, now = () => Date.now() }) {
   return executeTool({
     name: 'commit', args: { intent: 'The farmer approved this preview in the app', preview_id: previewId, idempotency_key: idempotencyKey },
-    db, now,
+    db, now, grant: FARMER_APPROVE,
   });
 }
 
-async function executeTool({ name, args, db, now }) {
+async function executeTool({ name, args, db, now, grant }) {
   if (args !== undefined && (args === null || typeof args !== 'object' || Array.isArray(args))) {
     return { envelope: envelope(null, errorPayload('validation', 'Arguments must be an object.')), isError: true };
   }
@@ -537,7 +544,7 @@ async function executeTool({ name, args, db, now }) {
   const started = now();
   let outcome;
   try {
-    const out = await TOOLS[name](rest, { begin, db, now });
+    const out = await TOOLS[name](rest, { begin, db, now, farmerApproved: grant === FARMER_APPROVE });
     outcome = {
       status: 'ok', payload: { result: out.result }, rows: out.rows,
       summary: { tool: name, ...(out.table ? { table: out.table } : {}), rows: out.rows, ...(out.more ? { more: true } : {}) },

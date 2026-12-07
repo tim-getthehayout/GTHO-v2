@@ -964,11 +964,16 @@ function rpcMessage(err) {
   return `${err?.message ?? ''} ${err?.body?.details ?? ''} ${err?.body?.message ?? ''}`;
 }
 
-export async function commitPreview(args, { begin, db }) {
+export async function commitPreview(args, { begin, db, farmerApproved = false }) {
   assertWriteEnabled(begin, { beforeConsume: true });
   // §14 ruling 5: an onboarding login commits by preview id only (065 consume looks it up by its
   // hash); a farm assistant by its token only.
   const onboarding = isOnboardingConnection(begin);
+  // Second guard (Design, D1b-2 rule 1): an onboarding connection saves only through the farmer's
+  // Approve (the onboarding approve path in tools.js), never through a tool call on any surface.
+  if (onboarding && farmerApproved !== true) {
+    throw new ToolError('validation', "Only the farmer's Approve in the app can save this preview.");
+  }
   if (onboarding && args.token !== undefined) throw new ToolError('validation', 'Commit with the preview_id the preview returned.');
   if (!onboarding && args.preview_id !== undefined) throw new ToolError('validation', 'token is required.');
   const token = onboarding ? args.preview_id : args.token;

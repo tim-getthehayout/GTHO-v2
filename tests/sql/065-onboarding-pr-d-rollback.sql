@@ -469,6 +469,52 @@ ALTER TABLE public.connector_confirm_tokens DROP CONSTRAINT IF EXISTS connector_
 ALTER TABLE public.connector_confirm_tokens ADD CONSTRAINT connector_confirm_tokens_row_count_check
   CHECK (row_count BETWEEN 1 AND 200);
 
+-- 065 §11 (§15 ruling 1): restore the 040 entry reserve body; drop the onboarding reserve, the
+-- monthly count and the onboarding index. Onboarding reservations, if any, stay as history.
+DROP INDEX IF EXISTS public.assistant_billing_reservations_onboarding_idx;
+DROP FUNCTION IF EXISTS public.assistant_onboarding_month_requests(text);
+DROP FUNCTION IF EXISTS public.assistant_onboarding_reserve(uuid, uuid, text, integer, integer, integer);
+-- 040 assistant_billing_reserve (verbatim body).
+CREATE OR REPLACE FUNCTION public.assistant_billing_reserve(p_operation uuid, p_purpose text, p_request text, p_kind text)
+RETURNS SETOF assistant_billing_reservations LANGUAGE plpgsql SECURITY INVOKER SET search_path = public AS $$
+DECLARE policy assistant_billing_policies; existing assistant_billing_reservations;
+  monthly_start timestamptz; used_requests bigint; used_audio numeric; rate_count bigint;
+BEGIN
+  PERFORM public.assistant_assert_restore_unfenced(p_operation);
+  INSERT INTO assistant_billing_policies (operation_id, billing_timezone) SELECT id, timezone FROM operations WHERE id = p_operation ON CONFLICT (operation_id) DO NOTHING;
+  SELECT * INTO policy FROM assistant_billing_policies WHERE operation_id = p_operation FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'billing-policy-required'; END IF;
+  SELECT * INTO existing FROM assistant_billing_reservations WHERE operation_id = p_operation AND request_ref = p_request;
+  -- A replayed reservation is not a second grant of provider access.
+  IF FOUND THEN
+    IF p_kind = 'settlement' AND existing.kind = 'settlement' AND existing.purpose = p_purpose THEN RETURN NEXT existing; RETURN; END IF;
+    RAISE EXCEPTION 'billing-request-already-reserved';
+  END IF;
+  IF p_kind NOT IN ('request','settlement') THEN RAISE EXCEPTION 'invalid-reservation-kind'; END IF;
+  IF p_kind = 'request' THEN
+    IF policy.billing_timezone IS NULL THEN RAISE EXCEPTION 'billing-calendar-timezone-required'; END IF;
+    monthly_start := date_trunc('month', now() AT TIME ZONE policy.billing_timezone) AT TIME ZONE policy.billing_timezone;
+    -- Unknown provider usage does not block new requests. It stays unknown (NULL,
+    -- never zero or estimated) in assistant_billing_unreconciled_usage until the
+    -- deferred server-side reconciliation fills it. Meanwhile the request still
+    -- counts once toward the rate window and monthly request cap (below), and its
+    -- unknown audio/tokens add nothing to the caps (sum ignores NULL).
+    SELECT count(*) INTO rate_count FROM assistant_billing_reservations WHERE operation_id = p_operation
+      AND kind = 'request' AND created_at > now() - make_interval(secs => policy.rate_window_seconds);
+    SELECT coalesce(sum(greatest(CASE WHEN r.kind = 'request' THEN 1 ELSE 0 END, coalesce(u.request_count, 0))),0) INTO used_requests
+      FROM assistant_billing_reservations r LEFT JOIN assistant_billing_usage u ON u.operation_id = r.operation_id AND u.lease = r.lease
+      WHERE r.operation_id = p_operation AND r.created_at >= monthly_start;
+    SELECT coalesce(sum(audio_minutes),0) INTO used_audio FROM assistant_billing_usage WHERE operation_id = p_operation AND created_at >= monthly_start;
+    IF rate_count >= policy.rate_requests OR used_requests >= policy.monthly_requests OR used_audio >= policy.monthly_audio_minutes
+    THEN RAISE EXCEPTION 'billing-cap-reached'; END IF;
+  END IF;
+  RETURN QUERY INSERT INTO assistant_billing_reservations (operation_id,purpose,request_ref,kind,routing)
+    VALUES (p_operation,p_purpose,p_request,p_kind,'shared') RETURNING *;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.assistant_billing_reserve(uuid,text,text,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.assistant_billing_reserve(uuid,text,text,text) TO service_role;
+
 UPDATE public.operations SET schema_version = 64 WHERE schema_version = 65;
 
 COMMIT;

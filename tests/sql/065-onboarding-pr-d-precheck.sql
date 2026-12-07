@@ -44,7 +44,10 @@ SELECT
     WHERE c.conrelid = 'public.connector_calls'::regclass AND c.conname = 'connector_calls_args_check')
     AS current_args_check,
   (SELECT count(*) FROM public.connector_confirm_tokens t WHERE t.consumed_at IS NULL AND t.expires_at > now())
-    AS tokens_unconsumed_unexpired_now;
+    AS tokens_unconsumed_unexpired_now,
+  -- §15 ruling 1f: expected 0 (no onboarding reservation can exist before 065).
+  (SELECT count(*) FROM public.assistant_billing_reservations WHERE purpose = 'onboarding')
+    AS onboarding_reservations_expect_0;
 
 SELECT 'connector_confirm_tokens' AS source, t.id, t.tool, t.row_count,
        octet_length(t.payload::text) AS bytes, t.created_at, t.expires_at, t.consumed_at, t.commit_status

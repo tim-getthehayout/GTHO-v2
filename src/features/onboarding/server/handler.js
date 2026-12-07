@@ -24,6 +24,17 @@
  *                                          onboarding connection. Commits the preview as the hosted
  *                                          login, all or nothing (§14 ruling 5). The model's tool
  *                                          surface has no commit.
+ *   POST {action:'turn', operation_id, text}
+ *                                          owner only: one farmer turn, answered as
+ *                                          text/event-stream (§15 rulings 2 to 4; turn.js). 409
+ *                                          turn-in-progress while another turn runs; 429
+ *                                          onboarding-limit-rate / onboarding-limit-session.
+ *
+ * §15 ruling 2d: while the onboarding key, model or limits are missing or invalid (or the bundled
+ * prompt is not there yet, ruling 6) eligibility answers guided:false and Start and turns answer
+ * 503 setup-assistant-paused; End and the session list still work. §15 ruling 1g: Start refuses a
+ * new session (503 guided-setup-monthly-stop) once this month's onboarding requests reach
+ * monthlyRequestStop; a running session continues to its own cap.
  *
  * Previews are named by an opaque preview id (065 stores its hash beside the confirm token). The
  * confirm token itself never leaves the database, so it never reaches the browser or the model.
@@ -45,7 +56,11 @@ import { botEmailOf, createBotLogin, botMemberRow } from '../../connector/server
 import { runToolCall, runOnboardingApprove } from '../../connector/server/tools.js';
 import { BULK_PREVIEW_MAX_PAGE, PREVIEW_ID } from '../../connector/server/writes.js';
 import { withHostedDb } from './hosted-login.js';
-import { ONBOARDING_LABEL, SESSION_DAYS, EXTEND_DAYS, MAX_SESSION_DAYS, allowlisted } from './config.js';
+import { ONBOARDING_LABEL, SESSION_DAYS, EXTEND_DAYS, MAX_SESSION_DAYS, ONBOARDING_MONTH_TIMEZONE, allowlisted } from './config.js';
+import { ONBOARDING_PROMPT } from './prompt-bundle.js';
+import { createStreamingRespond } from './provider.js';
+import { createOwnerDb } from './transcript.js';
+import { createTurnRunner, MAX_TURN_TEXT } from './turn.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HUMAN_ROLES = Object.freeze(['owner', 'admin', 'team_member']);
@@ -68,12 +83,26 @@ export function publicSession(row) {
 
 /**
  * @param {{config: object, fetch: typeof fetch, randomUUID?: () => string, now?: () => Date,
- *          log?: (entry: object) => void, random?: (n: number) => Uint8Array}} deps
+ *          log?: (entry: object) => void, random?: (n: number) => Uint8Array,
+ *          prompt?: {version: string, instructions: string} | null, respond?: Function,
+ *          turnOptions?: object}} deps
  */
-export function createOnboardingHandler({ config, fetch: fetchFn, randomUUID = () => crypto.randomUUID(), now = () => new Date(), log = () => {}, random }) {
+export function createOnboardingHandler({
+  config, fetch: fetchFn, randomUUID = () => crypto.randomUUID(), now = () => new Date(), log = () => {}, random,
+  prompt = ONBOARDING_PROMPT, respond, turnOptions = {},
+}) {
   const admin = createAdminClient({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, serviceKey: config.serviceKey });
   const audit = (row) => admin.insert('connector_audit_events', { detail: {}, ...row });
   const hosted = { admin, config, fetch: fetchFn, random };
+  // §15 ruling 2d and 6: the model loop runs only with its key, model, limits and the prompt.
+  const assistant = config.assistant ?? null;
+  const guidedReady = !!assistant && typeof prompt?.instructions === 'string' && prompt.instructions.length > 0
+    && typeof prompt?.version === 'string';
+  const runTurn = guidedReady ? createTurnRunner({
+    admin, hosted, withHostedDb, prompt, model: assistant.textModel, limits: assistant.limits, randomUUID, now, log,
+    respond: respond ?? createStreamingRespond({ apiKey: assistant.apiKey, fetch: fetchFn }),
+    ...turnOptions,
+  }) : null;
 
   async function refuse(operationId, caller, reason, status, code) {
     // A person of this farm is audited; a stranger to the farm is not (provision's rule).
@@ -102,6 +131,17 @@ export function createOnboardingHandler({ config, fetch: fetchFn, randomUUID = (
 
   function requireEnabled() {
     if (!config.enabled) throw httpError(503, 'onboarding-paused');
+  }
+
+  function requireGuidedReady() {
+    if (!guidedReady) throw httpError(503, 'setup-assistant-paused');
+  }
+
+  /** §15 ruling 1g: a soft GTHO-wide stop on new sessions (the per-farm caps are the hard bound). */
+  async function requireUnderMonthlyStop() {
+    const used = Number(await admin.rpc('assistant_onboarding_month_requests', { p_timezone: ONBOARDING_MONTH_TIMEZONE }));
+    if (!Number.isFinite(used)) throw httpError(502, 'start-failed');
+    if (used >= assistant.limits.monthlyRequestStop) throw httpError(503, 'guided-setup-monthly-stop');
   }
 
   const sessionsOf = (operationId) => admin.select('onboarding_sessions', new URLSearchParams({
@@ -191,7 +231,7 @@ export function createOnboardingHandler({ config, fetch: fetchFn, randomUUID = (
     const user = await admin.userFromToken(token);
     if (!user?.id) throw httpError(401, 'unauthenticated');
     if (user.app_metadata?.gtho_bot === true) throw httpError(403, 'connected-assistant-refused');
-    return json({ guided: config.enabled && allowlisted(config.guidedUsers, user.id) });
+    return json({ guided: config.enabled && guidedReady && allowlisted(config.guidedUsers, user.id) });
   }
 
   async function listSessions(request, operationId) {
@@ -201,7 +241,8 @@ export function createOnboardingHandler({ config, fetch: fetchFn, randomUUID = (
     return json({
       sessions: rows.map(publicSession),
       enabled: config.enabled,
-      can_start: caller.role === 'owner' && config.enabled && allowlisted(config.operations, operationId) && !active,
+      assistant_ready: guidedReady,
+      can_start: caller.role === 'owner' && config.enabled && guidedReady && allowlisted(config.operations, operationId) && !active,
     });
   }
 
@@ -259,7 +300,9 @@ export function createOnboardingHandler({ config, fetch: fetchFn, randomUUID = (
     const existing = await activeSession(operationId, caller.user.id);
     await requireAllowlisted(operationId, caller);
     requireEnabled();
+    requireGuidedReady();
     if (existing) throw httpError(409, 'session-active');
+    await requireUnderMonthlyStop();
 
     const connectionId = randomUUID();
     const sessionId = randomUUID();
@@ -380,6 +423,22 @@ export function createOnboardingHandler({ config, fetch: fetchFn, randomUUID = (
     return json(out.envelope);
   }
 
+  /** §15 rulings 2 to 4: one farmer turn, streamed. I1 order as approve, then the guided gate. */
+  async function turn(request, operationId, body) {
+    const caller = await requireOwner(request, operationId);
+    const row = await activeSession(operationId, caller.user.id);
+    await requireAllowlisted(operationId, caller);
+    requireEnabled();
+    requireGuidedReady();
+    if (!row) throw httpError(409, 'onboarding-session-ended');
+    const text = typeof body?.text === 'string' ? body.text.trim() : '';
+    if (!text) throw httpError(400, 'text-required');
+    if (text.length > MAX_TURN_TEXT) throw httpError(413, 'text-too-long');
+    // §15 ruling 4: the transcript is written as the owner (their own JWT), never the service role.
+    const ownerDb = createOwnerDb({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, token: bearer(request) });
+    return runTurn({ operationId, session: row, ownerDb, text });
+  }
+
   async function route(request) {
     const url = new URL(request.url);
     if (request.method === 'GET' && /\/eligibility\/?$/.test(url.pathname)) return eligibility(request);
@@ -395,6 +454,7 @@ export function createOnboardingHandler({ config, fetch: fetchFn, randomUUID = (
       case 'end': return end(request, operationId);
       case 'preview_page': return previewPage(request, operationId, body);
       case 'approve': return approve(request, operationId, body);
+      case 'turn': return turn(request, operationId, body);
       default: throw httpError(400, 'action-invalid');
     }
   }

@@ -3,6 +3,7 @@
  * Used so a failed typed request still leaves attributable turns (OI-0206). */
 import * as TranscriptTurns from '../../../entities/assistant-transcript-turns.js';
 import { acceptPendingClarification } from '../../../entities/assistant-pending-clarification.js';
+import { isSessionConversation } from '../../../data/onboarding-transcripts.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const requireData = ({ data, error }) => { if (error) throw new Error('assistant-persistence-failed'); return data; };
@@ -11,6 +12,8 @@ export async function persistTranscriptTurns({ client, scope, conversationRef, t
   if (!client || !scope?.operationId || !conversationRef || !Array.isArray(turns)) {
     throw new Error('transcript-persist-args-required');
   }
+  // §15 ruling 4: a guided-setup conversation is written only by gtho-onboarding, never here.
+  if (await isSessionConversation(client, scope.operationId, conversationRef)) return;
   const existing = requireData(await client.from('assistant_transcript_turns').select('id, turn_index').eq('operation_id', scope.operationId).eq('conversation_id', conversationRef)) ?? [];
   const haveIndex = new Set((existing || []).map(row => row.turn_index));
   for (let i = 0; i < turns.length; i++) {

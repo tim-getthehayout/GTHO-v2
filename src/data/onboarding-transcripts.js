@@ -67,3 +67,28 @@ export function scopeAwayFromSessions(query, table, sessionIds, version = RELEAS
   if (table === SESSION_TURNS_TABLE && sessionIds.length) return query.not('conversation_id', 'in', `(${sessionIds.join(',')})`);
   return query;
 }
+
+/**
+ * §15 ruling 4: the entry assistant's own lists skip onboarding conversations. Returns a pull query
+ * factory for `table` that leaves out conversations with a session_id and their turns (other
+ * tables pass through). Inert before 065 is released (the column does not exist yet).
+ * @returns {Promise<() => object>}
+ */
+export async function pullQueryAwayFromSessions(client, table, makeQuery, version = RELEASED_SCHEMA_VERSION) {
+  if (!sessionColumnReleased(version)) return makeQuery;
+  if (table === SESSION_CONVERSATIONS_TABLE) return () => makeQuery().is('session_id', null);
+  if (table !== SESSION_TURNS_TABLE) return makeQuery;
+  const { data, error } = await client.from(SESSION_CONVERSATIONS_TABLE).select('id').not('session_id', 'is', null);
+  if (error) throw new Error(`Failed to read onboarding conversations: ${error.message}`);
+  const ids = (data || []).map(row => row.id);
+  return ids.length ? () => makeQuery().not('conversation_id', 'in', `(${ids.join(',')})`) : makeQuery;
+}
+
+/** §15 ruling 4: true when this conversation belongs to a guided-setup session (skip it). */
+export async function isSessionConversation(client, operationId, conversationId, version = RELEASED_SCHEMA_VERSION) {
+  if (!sessionColumnReleased(version)) return false;
+  const { data, error } = await client.from(SESSION_CONVERSATIONS_TABLE).select('session_id')
+    .eq('operation_id', operationId).eq('id', conversationId).maybeSingle();
+  if (error) throw new Error('assistant-persistence-failed');
+  return data?.session_id != null;
+}

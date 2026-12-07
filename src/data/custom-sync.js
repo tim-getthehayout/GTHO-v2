@@ -8,6 +8,7 @@ import { RELEASED_SCHEMA_VERSION } from './schema-release.js';
 import { SyncAdapter } from './sync-adapter.js';
 import { supabase } from './supabase-client.js';
 import { fetchAllPages } from './supabase-pagination.js';
+import { pullQueryAwayFromSessions } from './onboarding-transcripts.js';
 import { logger } from '../utils/logger.js';
 import { nextWriteOrder } from './write-order.js';
 import { markEntries, ackMark, clearMark, listUnacked, readUnacked, UNACKED_KEY } from './unacked.js';
@@ -386,7 +387,14 @@ export class CustomSync extends SyncAdapter {
   /** #485: paginated (order by id, 1,000-row pages); a failed page returns [] — never a partial table. */
   async pull(table, since) {
     if (!supabase) return [];
-    const { data, error, offset } = await fetchAllPages(() => supabase.from(table).select('*').gt('updated_at', since));
+    let query;
+    try {
+      query = await pullQueryAwayFromSessions(supabase, table, () => supabase.from(table).select('*').gt('updated_at', since));
+    } catch (err) {
+      logger.error('sync', `pull failed for ${table}`, { error: err.message });
+      return [];
+    }
+    const { data, error, offset } = await fetchAllPages(query);
     if (error) {
       logger.error('sync', `pull failed for ${table}`, { error: error.message, offset });
       return [];
@@ -404,7 +412,16 @@ export class CustomSync extends SyncAdapter {
    */
   async pullAll(table, options = {}) {
     if (!supabase) return [];
-    const { data, error, offset, superseded } = await fetchAllPages(() => supabase.from(table).select('*'), { isCurrent: options.isCurrent });
+    let query;
+    try {
+      // §15 ruling 4: onboarding conversations and their turns stay out of the device store.
+      query = await pullQueryAwayFromSessions(supabase, table, () => supabase.from(table).select('*'));
+    } catch (err) {
+      logger.error('sync', `pullAll failed for ${table}`, { error: err.message });
+      if (options.strict) throw err;
+      return [];
+    }
+    const { data, error, offset, superseded } = await fetchAllPages(query, { isCurrent: options.isCurrent });
     if (superseded) return [];
     if (error) {
       logger.error('sync', `pullAll failed for ${table}`, { error: error.message, offset });

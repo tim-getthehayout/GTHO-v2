@@ -505,6 +505,10 @@ for (const marker of [
   "WHERE t.token_hash = v_hash AND t.preview_handle_hash IS NULL",
   "'access_changed','assignee_left','onboarding_extended'",
   'UPDATE public.operations SET schema_version = 65 WHERE schema_version < 65;',
+  "IF p_purpose = 'onboarding' THEN RAISE EXCEPTION 'billing-purpose-reserved'; END IF;",
+  'CREATE OR REPLACE FUNCTION public.assistant_onboarding_reserve(p_operation uuid, p_session uuid, p_request text,',
+  'CREATE OR REPLACE FUNCTION public.assistant_onboarding_month_requests(p_timezone text)',
+  "ON public.assistant_billing_reservations (created_at) WHERE purpose = 'onboarding';",
 ]) assert.ok(migration065.includes(marker), `065 SQL must contain "${marker}"`);
 assert.ok(!/CREATE TABLE/i.test(migration065), '065 adds no table');
 assert.ok(!/cron\.schedule/i.test(migration065), '065 registers no scheduled job (G2 is in the function)');
@@ -518,6 +522,10 @@ for (const marker of [
   '-- 064 connector_consume_confirm_token (found by the token only).',
   'DROP FUNCTION IF EXISTS public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text, jsonb);',
   'DROP FUNCTION IF EXISTS public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text);',
+  'DROP FUNCTION IF EXISTS public.assistant_onboarding_reserve(uuid, uuid, text, integer, integer, integer);',
+  'DROP FUNCTION IF EXISTS public.assistant_onboarding_month_requests(text);',
+  'DROP INDEX IF EXISTS public.assistant_billing_reservations_onboarding_idx;',
+  '-- 040 assistant_billing_reserve (verbatim body).',
 ]) assert.ok(rollback065.includes(marker), `065 rollback must contain "${marker}"`);
 
 // ---- build: 001–059, 060, seed, 061, 062/063 if present, 064, 065 ---------------------------
@@ -1131,6 +1139,7 @@ await check('C6 (§13 ruling 9) the read-only pre-check: zero on the 064 catalog
   assert.equal(Number(summary.tokens_failing_row_count_check), 0);
   assert.equal(Number(summary.tokens_failing_payload_check), 0);
   assert.equal(Number(summary.calls_failing_args_check), 0);
+  assert.equal(Number(summary.onboarding_reservations_expect_0), 0);
   for (const k of ['already_has_source_document', 'already_has_session_id', 'already_has_onboarding_live_policy', 'already_has_065_functions']) assert.equal(summary[k], false, k);
   assert.equal(summary.max_schema_version, 64);
   assert.equal(summary.current_row_count_check, 'CHECK (((row_count >= 1) AND (row_count <= 200)))');
@@ -1160,7 +1169,128 @@ await check('C7 the pre-check run after 065 reports it as already applied', asyn
   assert.equal(summary.max_schema_version, 65);
 });
 
+// ---- §15 ruling 1: onboarding limits (purpose 'onboarding' in the 040 billing tables) ----------
+const LIM = { rate: 30, window: 600, session: 1500 };
+async function asService(db) { await db.exec('RESET ROLE; SET ROLE service_role'); }
+async function sqlTry(db, sql, params) {
+  try { return { ok: true, rows: (await db.query(sql, params)).rows }; }
+  catch (err) { return { ok: false, code: sqlState(err), message: err.message, detail: err.detail ?? null }; }
+}
+const onbReserve = (db, { op = OPA, session = SESSION.onbA, ref, rate = LIM.rate, window = LIM.window, cap = LIM.session } = {}) =>
+  sqlTry(db, 'SELECT * FROM public.assistant_onboarding_reserve($1, $2, $3, $4, $5, $6)', [op, session, ref, rate, window, cap]);
+const entryReserve = (db, { op = OPA, purpose = 'conversation', ref }) =>
+  sqlTry(db, "SELECT * FROM public.assistant_billing_reserve($1, $2, $3, 'request')", [op, purpose, ref]);
+async function limitsFixture(db) {
+  await priv(db, "UPDATE public.operations SET timezone = 'America/New_York' WHERE id IN ($1, $2)", [OPA, OPB]);
+  await asService(db);
+}
+const capDetail = (r, detail, label) => {
+  assert.equal(r.ok, false, `${label}: expected a refusal`);
+  assert.match(r.message, /onboarding-cap-reached/, label);
+  assert.equal(r.detail, detail, label);
+};
+
+await check('L1 40 onboarding reservations (and their audio) leave the entry caps untouched (T31)', async (db) => {
+  await limitsFixture(db);
+  for (let i = 0; i < 40; i++) assert.ok((await onbReserve(db, { ref: `onb-${i}`, rate: 100 })).ok, `onb ${i}`);
+  const [lease] = await priv(db, "SELECT lease FROM public.assistant_billing_reservations WHERE operation_id = $1 AND purpose = 'onboarding' LIMIT 1", [OPA]);
+  await priv(db, `INSERT INTO public.assistant_billing_usage (operation_id, lease, purpose, request_count, audio_minutes, bill_shared, failed)
+    VALUES ($1, $2, 'onboarding', 5000, 10000, true, false)`, [OPA, lease.lease]);
+  await priv(db, 'UPDATE public.assistant_billing_policies SET rate_requests = 1, monthly_requests = 1, monthly_audio_minutes = 1 WHERE operation_id = $1', [OPA]);
+  const first = await entryReserve(db, { ref: 'entry-1' });
+  assert.ok(first.ok, `entry reserve after 40 onboarding rows: ${first.message}`);
+  const second = await entryReserve(db, { ref: 'entry-2' });
+  assert.match(second.message ?? '', /billing-cap-reached/, 'the entry cap still counts entry rows');
+});
+
+await check('L2 entry reservations leave the onboarding rate and session caps untouched', async (db) => {
+  await limitsFixture(db);
+  for (let i = 0; i < 30; i++) assert.ok((await entryReserve(db, { ref: `entry-${i}` })).ok, `entry ${i}`);
+  assert.match((await entryReserve(db, { ref: 'entry-30' })).message ?? '', /billing-cap-reached/);
+  assert.ok((await onbReserve(db, { ref: 'onb-1', rate: 1, cap: 1 })).ok, 'onboarding still has its own caps');
+});
+
+await check('L3 the entry reserve refuses purpose onboarding (only the onboarding reserve may use it)', async (db) => {
+  await limitsFixture(db);
+  const r = await entryReserve(db, { purpose: 'onboarding', ref: 'x-1' });
+  assert.equal(r.ok, false);
+  assert.match(r.message, /billing-purpose-reserved/);
+  assert.equal(await privCount(db, "SELECT count(*)::int AS n FROM public.assistant_billing_reservations WHERE purpose = 'onboarding'"), 0);
+});
+
+await check('L4 the onboarding reserve refuses an ended, expired, other-farm or missing session, and bad limits', async (db) => {
+  await limitsFixture(db);
+  for (const [label, args] of [
+    ['ended', { session: SESSION.ended1, ref: 'e-1' }],
+    ['other farm', { op: OPB, ref: 'e-2' }],
+    ['missing', { session: uuid('5', 99), ref: 'e-3' }],
+  ]) {
+    const r = await onbReserve(db, args);
+    assert.equal(r.ok, false, label);
+    assert.match(r.message, /onboarding-session-not-live/, label);
+  }
+  for (const bad of [{ rate: 0 }, { window: -1 }, { cap: 0 }, { rate: null }]) {
+    assert.match((await onbReserve(db, { ref: 'bad', ...bad })).message ?? '', /invalid-onboarding-limits/, JSON.stringify(bad));
+  }
+  await priv(db, "UPDATE public.onboarding_sessions SET expires_at = now() - interval '1 second' WHERE id = $1", [SESSION.onbA]);
+  assert.match((await onbReserve(db, { ref: 'e-4' })).message ?? '', /onboarding-session-not-live/, 'expired');
+  assert.equal(await privCount(db, "SELECT count(*)::int AS n FROM public.assistant_billing_reservations WHERE purpose = 'onboarding'"), 0);
+});
+
+await check('L5 the rate cap and the session cap (since started_at, counting usage request_count) each trip; a replay is refused', async (db) => {
+  await limitsFixture(db);
+  for (let i = 0; i < 3; i++) assert.ok((await onbReserve(db, { ref: `r-${i}`, rate: 3 })).ok);
+  capDetail(await onbReserve(db, { ref: 'r-3', rate: 3 }), 'rate', 'rate cap');
+  // Session cap: the 3 rows above, one with usage request_count 4, count 1 + 1 + 4 = 6.
+  const [lease] = await priv(db, "SELECT lease FROM public.assistant_billing_reservations WHERE request_ref = 'r-0'");
+  await priv(db, `INSERT INTO public.assistant_billing_usage (operation_id, lease, purpose, request_count, bill_shared, failed)
+    VALUES ($1, $2, 'onboarding', 4, true, false)`, [OPA, lease.lease]);
+  // A row from before this session started does not count.
+  await priv(db, `INSERT INTO public.assistant_billing_reservations (operation_id, purpose, request_ref, kind, routing, created_at)
+    VALUES ($1, 'onboarding', 'old-1', 'request', 'shared', now() - interval '30 days')`, [OPA]);
+  assert.ok((await onbReserve(db, { ref: 's-1', rate: 100, cap: 7 })).ok, 'session total 6 < 7');
+  capDetail(await onbReserve(db, { ref: 's-2', rate: 100, cap: 7 }), 'session', 'session cap');
+  const replay = await onbReserve(db, { ref: 's-1', rate: 100, cap: 100 });
+  assert.match(replay.message ?? '', /billing-request-already-reserved/);
+  const [row] = await priv(db, "SELECT purpose, kind, routing FROM public.assistant_billing_reservations WHERE request_ref = 's-1'");
+  assert.deepEqual(row, { purpose: 'onboarding', kind: 'request', routing: 'shared' });
+});
+
+await check('L6 the monthly count adds every farm this calendar month (America/New_York) and nothing older', async (db) => {
+  await limitsFixture(db);
+  assert.ok((await onbReserve(db, { ref: 'm-1' })).ok);
+  assert.ok((await onbReserve(db, { ref: 'm-2' })).ok);
+  const [lease] = await priv(db, "SELECT lease FROM public.assistant_billing_reservations WHERE request_ref = 'm-1'");
+  await priv(db, `INSERT INTO public.assistant_billing_usage (operation_id, lease, purpose, request_count, bill_shared, failed)
+    VALUES ($1, $2, 'onboarding', 4, true, false)`, [OPA, lease.lease]);
+  await priv(db, `INSERT INTO public.assistant_billing_reservations (operation_id, purpose, request_ref, kind, routing)
+    VALUES ($1, 'onboarding', 'm-b', 'request', 'shared')`, [OPB]);
+  await priv(db, `INSERT INTO public.assistant_billing_reservations (operation_id, purpose, request_ref, kind, routing, created_at)
+    VALUES ($1, 'onboarding', 'm-old', 'request', 'shared', now() - interval '45 days')`, [OPB]);
+  assert.ok((await entryReserve(db, { ref: 'entry-1' })).ok);
+  const [{ n }] = (await db.query("SELECT public.assistant_onboarding_month_requests('America/New_York') AS n")).rows;
+  assert.equal(Number(n), 4 + 1 + 1, 'OPA (4 + 1) + OPB (1); the old row and the entry row are left out');
+});
+
+await check('L7 authenticated and anon cannot execute the onboarding reserve or the monthly count; the partial index exists', async (db) => {
+  await limitsFixture(db);
+  for (const role of ['authenticated', 'anon']) {
+    if (role === 'authenticated') await person(db, 'ownerA'); else await as(db, 'anon');
+    for (const sql of ["SELECT * FROM public.assistant_onboarding_reserve($1, $2, 'p-1', 30, 600, 1500)", "SELECT public.assistant_onboarding_month_requests('America/New_York')"]) {
+      const r = await sqlTry(db, sql, sql.includes('$1') ? [OPA, SESSION.onbA] : []);
+      assert.equal(r.ok, false, `${role}: ${sql}`);
+      assert.equal(r.code, '42501', `${role}: ${r.code} ${r.message}`);
+    }
+  }
+  const [idx] = await priv(db, "SELECT indexdef FROM pg_indexes WHERE indexname = 'assistant_billing_reservations_onboarding_idx'");
+  assert.match(idx.indexdef, /\(created_at\) WHERE \(purpose = 'onboarding'::text\)/);
+  const fns = await priv(db, `SELECT p.proname, p.prosecdef, pg_get_function_identity_arguments(p.oid) AS args FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public' AND p.proname IN ('assistant_billing_reserve', 'assistant_onboarding_reserve', 'assistant_onboarding_month_requests') ORDER BY 1`);
+  assert.deepEqual(fns.map((f) => [f.proname, f.prosecdef]), [['assistant_billing_reserve', false], ['assistant_onboarding_month_requests', false], ['assistant_onboarding_reserve', false]]);
+  assert.equal(fns.find((f) => f.proname === 'assistant_billing_reserve').args, 'p_operation uuid, p_purpose text, p_request text, p_kind text');
+});
+
 // ---- report ------------------------------------------------------------------------------------
-console.log(`OK ${passed} checks (${results.filter((r) => /^C/.test(r)).length} catalog, ${results.filter((r) => /^[BGP]/.test(r)).length} B/G/P-id); connector gate ${GATE_BUILT ? 'built' : 'removed'}`);
+console.log(`OK ${passed} checks (${results.filter((r) => /^C/.test(r)).length} catalog, ${results.filter((r) => /^[BGLP]/.test(r)).length} B/G/L/P-id); connector gate ${GATE_BUILT ? 'built' : 'removed'}`);
 for (const db of [fixtureDb, pre065, pre064, after061, seeded060, base059]) await db.close();
 process.exit(0);

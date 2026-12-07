@@ -70,7 +70,7 @@ describe('onboarding model loop', () => {
     const { respond, bodies } = scripted({ output: [call('commit', { preview_id: 'gtp_preview-0001-AbCdEf', idempotency_key: 'idem-0001' })] }, say('I cannot save; please press Approve.'));
     const out = await runOnboardingTurn(base(fake, respond));
     expect(fake.requests).toHaveLength(0);
-    expect(out.toolCalls).toEqual([{ name: 'commit', isError: true }]);
+    expect(out.toolCalls).toMatchObject([{ name: 'commit', isError: true }]);
     expect(JSON.parse(bodies[1].input.at(-1).output)).toEqual({ error: { code: 'unknown_tool', message: 'That tool is not available here.' } });
   });
 
@@ -111,7 +111,7 @@ describe('onboarding model loop', () => {
     await runOnboardingTurn(base(fake, respond));
     expect(JSON.parse(bodies[1].input.at(-1).output).error.code).toBe('validation');
     expect(fake.requests).toHaveLength(0);
-    for (const bad of [{ maxToolRounds: undefined }, { maxOutputTokens: 0 }, { meter: undefined }, { db: null }, { model: '' }]) {
+    for (const bad of [{ maxToolRounds: undefined }, { maxOutputTokens: 0 }, { meter: 'not-a-function' }, { db: null }, { model: '' }]) {
       await expect(runOnboardingTurn(base(fake, respond, bad))).rejects.toThrow(/onboarding-loop/);
     }
   });

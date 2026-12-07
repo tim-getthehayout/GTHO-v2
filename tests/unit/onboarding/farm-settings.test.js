@@ -307,7 +307,7 @@ describe('T18: section states in the transcript', () => {
 });
 
 it('§16 ruling 1: slice 3 adds a tool and an action, so the function version is a minor bump', () => {
-  expect(ONBOARDING_FUNCTION_VERSION).toBe('0.2.1'); // slice 4 patch on top of slice 3's minor
+  expect(ONBOARDING_FUNCTION_VERSION).toBe('0.2.0');
 });
 
 it('the onboarding function\'s import graph stays store-free and DOM-free (server bundle)', async () => {

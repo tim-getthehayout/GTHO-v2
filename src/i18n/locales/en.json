@@ -912,14 +912,14 @@
       "approveError": {
         "gone": "This card is no longer available. Ask the assistant to show it again.",
         "expired": "This card has expired. Ask the assistant to show it again.",
-        "used": "This card was already approved.",
+        "used": "This was already saved. You don’t need to approve it again.",
         "changed": "Something changed since this card was made, so nothing was saved. Ask the assistant to show it again.",
         "refused": "This couldn't be saved as it is, so nothing was saved. Ask the assistant to check it and show it again.",
         "tooLarge": "This is too much to save at once. Ask the assistant to split it into smaller parts.",
         "rateLimited": "Too many saves in a short time. Wait a minute, then press Approve again.",
         "generic": "That didn't save. Press Approve again in a moment, or ask the assistant to show it again."
       },
-      "cardsGone": "Cards from before a reload or a dropped connection are no longer shown. Just ask again and the assistant will show them again."
+      "cardsGone": "Review cards from earlier in this chat are no longer shown. Just ask again and the assistant will show them again."
     }
   },
   "firstLoad": {

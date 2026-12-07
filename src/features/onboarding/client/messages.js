@@ -49,6 +49,7 @@ export const errorKey = (code) => ERROR_KEYS[code] ?? GENERIC_ERROR_KEY;
  */
 export const APPROVE_ERROR_KEYS = Object.freeze({
   not_found: 'onboarding.guided.approveError.gone',
+  preview_unavailable: 'onboarding.guided.approveError.gone', // preview_page: saved, expired or never existed
   token_expired: 'onboarding.guided.approveError.expired',
   token_used: 'onboarding.guided.approveError.used',
   token_mismatch: 'onboarding.guided.approveError.changed',

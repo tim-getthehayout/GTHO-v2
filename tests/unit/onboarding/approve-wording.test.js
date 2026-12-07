@@ -24,8 +24,8 @@ const qa = (root, id) => [...root.querySelectorAll(`[data-testid="${id}"]`)];
 const flush = async () => { for (let i = 0; i < 10; i += 1) await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); };
 const INTERNAL = /confirm token|token|preview id|gtp_|internal|look-only|assistant client|connector/i;
 
-/** Every envelope code the commit path (writes.js commitPreview, tools.js executeTool) can return. */
-const COMMIT_CODES = ['not_found', 'token_expired', 'token_used', 'token_mismatch', 'conflict', 'validation', 'too_large', 'internal', 'look_only', 'restore_in_progress', 'rate_limited', 'refused', 'not_connected', 'connector_gate_closed', 'one_farm_per_account', 'wrong_client', 'onboarding_session_ended'];
+/** Every envelope code the commit path (writes.js commitPreview, tools.js executeTool) and preview_page can return. */
+const COMMIT_CODES = ['not_found', 'preview_unavailable', 'token_expired', 'token_used', 'token_mismatch', 'conflict', 'validation', 'too_large', 'internal', 'look_only', 'restore_in_progress', 'rate_limited', 'refused', 'not_connected', 'connector_gate_closed', 'one_farm_per_account', 'wrong_client', 'onboarding_session_ended'];
 
 describe('Approve errors in plain words (slice 5 item 1)', () => {
   it('every commit-path code maps to English with no internal words; the rest share the generic line', () => {
@@ -37,13 +37,16 @@ describe('Approve errors in plain words (slice 5 item 1)', () => {
     }
     for (const code of ['internal', 'look_only', 'refused', 'not_connected', 'wrong_client', 'anything_new']) expect(approveErrorKey(code), code).toBe(APPROVE_GENERIC_ERROR_KEY);
     expect(t(approveErrorKey('token_expired'))).toBe('This card has expired. Ask the assistant to show it again.');
+    // Slice 6 (Design comment 4100 on #680): exact wording, typographic apostrophe.
+    expect(t(approveErrorKey('token_used'))).toBe('This was already saved. You don’t need to approve it again.');
+    expect(approveErrorKey('preview_unavailable')).toBe(approveErrorKey('not_found'));
     expect(Object.keys(APPROVE_ERROR_KEYS).every((c) => COMMIT_CODES.includes(c))).toBe(true);
   });
 
   it('the commit-path codes listed here are the ones the server can send', () => {
     const writes = readFileSync('src/features/connector/server/writes.js', 'utf8');
     const tools = readFileSync('src/features/connector/server/tools.js', 'utf8');
-    for (const code of ['not_found', 'token_expired', 'token_used', 'token_mismatch', 'conflict', 'restore_in_progress', 'look_only']) expect(writes, code).toContain(`'${code}'`);
+    for (const code of ['not_found', 'preview_unavailable', 'token_expired', 'token_used', 'token_mismatch', 'conflict', 'restore_in_progress', 'look_only']) expect(writes, code).toContain(`'${code}'`);
     for (const code of ['rate_limited', 'onboarding_session_ended', 'wrong_client']) expect(tools, code).toContain(code);
   });
 
@@ -59,12 +62,12 @@ describe('Approve errors in plain words (slice 5 item 1)', () => {
   });
 
   it('a preview_page envelope error shows plain words too', async () => {
-    const api = { previewPage: vi.fn(async () => ({ error: { code: 'not_found', message: 'That confirm token was not found.' } })) };
+    const api = { previewPage: vi.fn(async () => ({ error: { code: 'preview_unavailable', message: 'That preview is no longer available (it was saved, expired or never existed). Run the preview again.' } })) };
     const card = renderPreviewCard(PREVIEW, { operationId: OP, api, newKey: () => 'key-wording-0002' });
     q(card, 'guided-preview-next').click();
     await flush();
     expect(q(card, 'guided-preview-status').textContent).toBe('This card is no longer available. Ask the assistant to show it again.');
-    expect(card.textContent).not.toMatch(/token/i);
+    expect(card.textContent).not.toMatch(/token|Run the preview/i);
   });
 
   it('a 502 hosted-login-failed on Approve has its own line', async () => {
@@ -118,7 +121,7 @@ describe('own lines for restore-in-progress, session-changed and hosted-login-fa
 });
 
 describe('cards are gone after a reload or a broken stream (slice 5 item 2)', () => {
-  const CARDS_GONE = 'Cards from before a reload or a dropped connection are no longer shown. Just ask again and the assistant will show them again.';
+  const CARDS_GONE = 'Review cards from earlier in this chat are no longer shown. Just ask again and the assistant will show them again.';
   const baseApi = (over) => ({ sessions: vi.fn(async () => ({ sessions: [SESSION], can_start: false })), history: vi.fn(async () => []), ...over });
 
   it('opening a session with earlier turns says so; a new session shows the intro instead', async () => {

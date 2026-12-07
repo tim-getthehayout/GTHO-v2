@@ -12,6 +12,7 @@ import { getSyncAdapter } from './store.js';
 import { REFERENCE_TABLES } from './backup-import.js';
 import { ASSISTANT_TABLES, SERVER_ASSISTANT_TABLES } from '../features/assistant/schema.js';
 import { logger } from '../utils/logger.js';
+import { excludeOnboardingTranscripts } from './onboarding-transcripts.js';
 
 /**
  * Tables included in the backup per §5.3.
@@ -220,6 +221,10 @@ export async function exportOperationBackup(operationId, onProgress) {
       await new Promise(resolve => setTimeout(resolve, 0));
     }
   }
+
+  // #437 PR D brief §13 ruling 3: onboarding transcripts never leave the server in a backup.
+  const excluded = excludeOnboardingTranscripts(tables);
+  totalRows -= excluded.conversations + excluded.turns;
 
   // Get operation record for schema_version and name
   const opRow = (tables.operations || [])[0];

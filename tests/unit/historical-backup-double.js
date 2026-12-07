@@ -13,17 +13,25 @@ export function makeBackupClient(db) {
         upsert(rows, opts) { operation = 'upsert'; payload = rows; options = opts; return query; },
         delete() { operation = 'delete'; return query; },
         eq(key, value) { filters.push([key, value]); return query; },
+        // #437 PR D (065): `is(col, null)` and `not(col, 'is', null)` / `not(col, 'in', '(a,b)')`.
+        is(key, value) { filters.push(row => (value === null ? row[key] == null : row[key] === value)); return query; },
+        not(key, op, value) {
+          if (op === 'is') filters.push(row => (value === null ? row[key] != null : row[key] !== value));
+          else if (op === 'in') { const list = String(value).replace(/^\(|\)$/g, '').split(','); filters.push(row => !list.includes(String(row[key]))); }
+          else throw new Error(`double: unsupported not(${op})`);
+          return query;
+        },
         order() { return query; },
         range(start, end) { page = [start, end]; return query; },
         limit(n) { zeroProof = n === 0; return query; },
         then(resolve, reject) {
           return Promise.resolve().then(() => {
-            db.calls.push({ table, operation, filters: [...filters], payload: structuredClone(payload) });
+            db.calls.push({ table, operation, filters: filters.filter(f => typeof f !== 'function'), scoped: filters.some(f => typeof f === 'function'), payload: structuredClone(payload) });
             if (db.missingTables.includes(table)) return { data: null, count: null, error: { code: '42P01', message: `relation "${table}" does not exist` } };
             if (zeroProof) { db.proofs.push({ table, columns: selection }); return { data: [], error: null }; }
             const rows = db.rows[table] || [];
             if (operation !== 'select') db.rows[table] = rows;
-            const matches = row => filters.every(([key, value]) => row[key] === value);
+            const matches = row => filters.every(f => (typeof f === 'function' ? f(row) : row[f[0]] === f[1]));
             if (operation === 'delete') db.rows[table] = rows.filter(row => !matches(row));
             if (operation === 'update') rows.filter(matches).forEach(row => Object.assign(row, structuredClone(payload)));
             if (operation === 'insert' || operation === 'upsert') {

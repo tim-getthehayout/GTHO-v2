@@ -45,8 +45,8 @@ export const DEFAULT_FARM_NAME = 'Demo Dairy';
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const UUID_ONLY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Tables never cloned (not in the browser restore set). */
-export const EXCLUDED_TABLES = new Set(['operation_members', 'app_logs', 'release_notes', ...SERVER_ASSISTANT_TABLES]);
+/** Tables never cloned (not in the browser restore set). onboarding_sessions: #437 PR D §13 ruling 3. */
+export const EXCLUDED_TABLES = new Set(['operation_members', 'app_logs', 'release_notes', 'onboarding_sessions', ...SERVER_ASSISTANT_TABLES]);
 /** Browser tables emitted empty: personal transcripts/feedback and member-bound rows. */
 export const EMPTIED_TABLES = new Set([
   ...ASSISTANT_TABLES.filter(table => !SERVER_ASSISTANT_TABLES.has(table)),

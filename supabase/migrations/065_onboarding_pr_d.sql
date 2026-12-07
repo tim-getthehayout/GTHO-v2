@@ -1,0 +1,635 @@
+-- WRITTEN ONLY / NOT APPLIED. Apply gate: Design PASS, a Tim card and one verified backup.
+-- Never run this from a build session; prod v2 is SELECT-only for GTHO Build.
+-- Held release (060 / 064 pattern): HELD_SCHEMA_VERSIONS = [65], the compiled ceiling stays 64.
+-- 058 stays empty. #630 shipped with no migration, so its 065 reservation is released (brief §12 ruling 4).
+-- Rollback SQL is tests/sql/065-onboarding-pr-d-rollback.sql; it is not a migration file.
+-- Migration 065 (#437 PR D, Phase 1a): the S0-rulings migration (M1 to M3 come later).
+-- Brief: session_briefs/ONBOARDING_PR_D_2026-12-06.md §3.6, §9 and §12 (Design's S0 rulings,
+-- 2026-12-06 ~8:10 PM ET): one internal OAuth client (Option 1), G1 hardened by migration,
+-- G2 in the gtho-onboarding function (no SQL here), caps keyed by tool, a set-based all-or-nothing
+-- bulk insert under full RLS, and G5 transcripts.
+-- Objects (exactly these; no new table):
+--   1. bulk_insert-only caps: connector_confirm_tokens.row_count 1..400 and payload 1 MiB when
+--      tool = 'bulk_insert' (insert / update / archive stay 1..200 and 256 KiB);
+--      connector_calls.args 1 MiB when tool = 'bulk_insert' (the full call args are still stored).
+--   2. connector_confirm_tokens.source_document text (1..120), bound to the token at preview.
+--   3. connector_session_live(): false for an onboarding login whose session is not active and
+--      unexpired (G1). connector_can_save() replaced to require it.
+--   4. CONNECTOR ONBOARDING LIVE restrictive policy (FOR ALL) on every public base table, so
+--      direct table access by an onboarding login checks the session like the functions do (G1).
+--   5. connector_issue_confirm_token replaced (9 arguments; p_source_document DEFAULT NULL so an
+--      8-argument caller still resolves): bulk_insert only on an onboarding connection; an
+--      onboarding connection must name a source document on every token.
+--   6. connector_commit_token(): the pending token bound to a commit call (tool, table, source).
+--   7. connector_log_writes replaced: 400 entries for a bulk_insert commit (else 200); the source
+--      document comes from the token, not from the caller's rows.
+--   8. connector_apply_rows replaced: op 'bulk_insert' needs its pending bulk_insert token, takes
+--      1..400 rows, validates every row first (reports row numbers), then one multi-row INSERT in
+--      the same transaction under full RLS. If the database refuses the batch the whole call
+--      fails and the failing row is named when a per-row probe can find it.
+--   9. assistant_conversations.session_id (nullable FK to onboarding_sessions). Conversations with
+--      a session_id, and their transcript turns, are owner-only to read, insert, update and delete
+--      (restrictive policies; §13 ruling 2). The hosted login stays refused (060 bot guards) and
+--      the service role is unaffected. Existing non-onboarding transcripts keep their access (G5).
+--  10. Stamp 65.
+-- Do not amend 060, 061 or 064.
+BEGIN;
+
+-- 1. Caps keyed by tool. Constraint names are the 060 / 064 ones (row_count is 060's auto name).
+ALTER TABLE public.connector_confirm_tokens
+  DROP CONSTRAINT IF EXISTS connector_confirm_tokens_row_count_check;
+ALTER TABLE public.connector_confirm_tokens
+  ADD CONSTRAINT connector_confirm_tokens_row_count_check
+  CHECK (row_count BETWEEN 1 AND 200 OR (tool = 'bulk_insert' AND row_count BETWEEN 1 AND 400));
+ALTER TABLE public.connector_confirm_tokens
+  DROP CONSTRAINT IF EXISTS connector_confirm_tokens_payload_check;
+ALTER TABLE public.connector_confirm_tokens
+  ADD CONSTRAINT connector_confirm_tokens_payload_check
+  CHECK (payload IS NULL OR octet_length(payload::text) <= 262144
+         OR (tool = 'bulk_insert' AND octet_length(payload::text) <= 1048576));
+ALTER TABLE public.connector_calls
+  DROP CONSTRAINT IF EXISTS connector_calls_args_check;
+ALTER TABLE public.connector_calls
+  ADD CONSTRAINT connector_calls_args_check
+  CHECK (octet_length(args::text) <= 262144 OR (tool = 'bulk_insert' AND octet_length(args::text) <= 1048576));
+
+-- 2. Source document label bound to the token (§3.6). No SELECT policy, as for the rest of the row.
+ALTER TABLE public.connector_confirm_tokens
+  ADD COLUMN IF NOT EXISTS source_document text;
+ALTER TABLE public.connector_confirm_tokens
+  DROP CONSTRAINT IF EXISTS connector_confirm_tokens_source_document_check;
+ALTER TABLE public.connector_confirm_tokens
+  ADD CONSTRAINT connector_confirm_tokens_source_document_check
+  CHECK (source_document IS NULL OR char_length(source_document) BETWEEN 1 AND 120);
+COMMENT ON COLUMN public.connector_confirm_tokens.source_document IS
+  '#437 PR D / 065: the source document named at preview. Stamped into connector_writes.source_document at apply.';
+
+-- 3. G1: an onboarding login is live only while its connection is active and its session is
+--    active and unexpired. Any other caller (person or farm assistant) gets true. Never raises.
+CREATE OR REPLACE FUNCTION public.connector_session_live()
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT NOT EXISTS (
+           SELECT 1 FROM public.connector_connections c
+           WHERE c.bot_user_id = auth.uid() AND c.kind = 'onboarding')
+      OR EXISTS (
+           SELECT 1 FROM public.connector_connections c
+           JOIN public.onboarding_sessions s ON s.connection_id = c.id
+           WHERE c.bot_user_id = auth.uid() AND c.kind = 'onboarding' AND c.revoked_at IS NULL
+             AND s.status = 'active' AND s.expires_at > now());
+$$;
+REVOKE ALL ON FUNCTION public.connector_session_live() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.connector_session_live() TO authenticated;
+
+-- 3. connector_can_save: 064 body plus the session check.
+CREATE OR REPLACE FUNCTION public.connector_can_save()
+RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_op  uuid;
+BEGIN
+  IF v_uid IS NULL OR NOT public.is_bot() THEN
+    RETURN false;
+  END IF;
+  IF NOT public.connector_gate_open() THEN
+    RETURN false;
+  END IF;
+  IF NOT public.connector_session_live() THEN
+    RETURN false;
+  END IF;
+  v_op := public.bot_operation_id();
+  IF v_op IS NULL THEN
+    RETURN false;
+  END IF;
+  RETURN EXISTS (
+    SELECT 1 FROM public.connector_connections c
+    WHERE c.bot_user_id = v_uid
+      AND c.operation_id = v_op
+      AND c.revoked_at IS NULL
+      AND c.access_level = 'can_save');
+EXCEPTION WHEN OTHERS THEN
+  RETURN false;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.connector_can_save() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.connector_can_save() TO authenticated;
+
+-- 5. Issue a confirm token. DROP the 064 8-argument signature; the new one keeps the same first
+--    eight arguments and adds p_source_document DEFAULT NULL.
+DROP FUNCTION IF EXISTS public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb);
+CREATE OR REPLACE FUNCTION public.connector_issue_confirm_token(
+  p_preview_call_id uuid, p_tool text, p_target_table text, p_payload_hash text,
+  p_read_versions jsonb, p_row_count integer, p_label text, p_payload jsonb,
+  p_source_document text DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_conn    public.connector_connections;
+  v_token   text;
+  v_id      uuid;
+  v_expires timestamptz;
+  v_source  text := NULLIF(btrim(p_source_document), '');
+BEGIN
+  v_conn := public.connector_caller();
+  IF NOT public.connector_can_save() THEN
+    RAISE EXCEPTION 'look-only' USING ERRCODE = '42501';
+  END IF;
+  IF p_tool = 'bulk_insert' AND v_conn.kind IS DISTINCT FROM 'onboarding' THEN
+    RAISE EXCEPTION 'bulk-insert-onboarding-only' USING ERRCODE = '42501';
+  END IF;
+  IF v_conn.kind = 'onboarding' AND v_source IS NULL THEN
+    RAISE EXCEPTION 'source-document-required' USING ERRCODE = '22023';
+  END IF;
+  IF v_source IS NOT NULL AND char_length(v_source) > 120 THEN
+    RAISE EXCEPTION 'source-document-too-long' USING ERRCODE = '22023';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.connector_calls c
+    WHERE c.id = p_preview_call_id AND c.connection_id = v_conn.id
+      AND c.actor_user_id = auth.uid() AND c.status = 'started') THEN
+    RAISE EXCEPTION 'connector_issue_confirm_token: preview call is not open for this assistant' USING ERRCODE = '42501';
+  END IF;
+  v_token := 'gtc_' || rtrim(translate(encode(extensions.gen_random_bytes(32), 'base64'), '+/', '-_'), '=');
+  INSERT INTO public.connector_confirm_tokens (
+    operation_id, connection_id, actor_user_id, preview_call_id, tool, target_table, payload_hash,
+    token_hash, token_hint, label, row_count, read_versions, payload, source_document, expires_at)
+  VALUES (
+    v_conn.operation_id, v_conn.id, auth.uid(), p_preview_call_id, p_tool, p_target_table, p_payload_hash,
+    encode(extensions.digest(v_token, 'sha256'), 'hex'), substr(v_token, 5, 8), p_label, p_row_count,
+    COALESCE(p_read_versions, '{}'::jsonb), p_payload, v_source, now() + interval '10 minutes')
+  RETURNING id, expires_at INTO v_id, v_expires;
+  RETURN jsonb_build_object('token', v_token, 'token_id', v_id, 'token_hint', substr(v_token, 5, 8), 'expires_at', v_expires);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.connector_issue_confirm_token(uuid, text, text, text, jsonb, integer, text, jsonb, text) TO authenticated;
+
+-- 6. The pending token bound to this caller's commit call, or NULL. apply_rows is SECURITY INVOKER
+--    and cannot read connector_confirm_tokens itself (no SELECT policy), so it asks here.
+CREATE OR REPLACE FUNCTION public.connector_commit_token(p_commit_call_id uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_conn public.connector_connections;
+  v_out  jsonb;
+BEGIN
+  v_conn := public.connector_caller();
+  SELECT jsonb_build_object('tool', t.tool, 'target_table', t.target_table, 'source_document', t.source_document)
+    INTO v_out
+    FROM public.connector_confirm_tokens t
+   WHERE t.commit_call_id = p_commit_call_id
+     AND t.connection_id = v_conn.id
+     AND t.actor_user_id = auth.uid()
+     AND t.commit_status = 'pending'
+   ORDER BY t.consumed_at DESC NULLS LAST
+   LIMIT 1;
+  RETURN v_out;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.connector_commit_token(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.connector_commit_token(uuid) TO authenticated;
+
+-- 7. Log before/after rows: 064 body, plus the bulk_insert cap and the token's source document.
+CREATE OR REPLACE FUNCTION public.connector_log_writes(p_call_id uuid, p_rows jsonb)
+RETURNS integer LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_conn  public.connector_connections;
+  v_call  public.connector_calls;
+  v_count integer;
+  v_key   text;
+  v_tok   jsonb;
+  v_cap   integer := 200;
+BEGIN
+  v_conn := public.connector_caller();
+  SELECT c.* INTO v_call FROM public.connector_calls c
+  WHERE c.id = p_call_id AND c.connection_id = v_conn.id AND c.actor_user_id = auth.uid()
+    AND c.tool IN ('commit','undo','bulk_insert') AND c.created_at > now() - interval '5 minutes';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'connector_log_writes: call is not open for this assistant' USING ERRCODE = '42501';
+  END IF;
+  v_tok := public.connector_commit_token(p_call_id);
+  IF v_call.tool = 'bulk_insert' OR (v_tok ->> 'tool') = 'bulk_insert' THEN
+    v_cap := 400;
+  END IF;
+  IF p_rows IS NULL OR jsonb_typeof(p_rows) <> 'array' OR jsonb_array_length(p_rows) > v_cap THEN
+    RAISE EXCEPTION 'connector_log_writes: rows must be an array of at most % entries', v_cap USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO public.connector_writes (
+    call_id, operation_id, connection_id, onboarding_session_id, source_document, entity, row_id, op, "before", "after")
+  SELECT v_call.id, v_call.operation_id, v_call.connection_id, v_call.onboarding_session_id,
+         CASE WHEN v_tok IS NULL THEN r ->> 'source_document' ELSE v_tok ->> 'source_document' END, r ->> 'entity', (r ->> 'row_id')::uuid, r ->> 'op',
+         NULLIF(r -> 'before', 'null'::jsonb), r -> 'after'
+  FROM jsonb_array_elements(p_rows) r;
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+
+  IF v_call.workflow_key IS NULL THEN
+    SELECT CASE
+      WHEN EXISTS (
+        SELECT 1 FROM jsonb_array_elements(p_rows) r
+        WHERE r ->> 'entity' = 'event_paddock_windows' AND r ->> 'op' IN ('create','update'))
+        THEN 'move_close'
+      WHEN EXISTS (
+        SELECT 1 FROM jsonb_array_elements(p_rows) r
+        WHERE r ->> 'entity' = 'event_feed_checks' AND r ->> 'op' = 'create')
+        THEN 'feed_check'
+      WHEN EXISTS (
+        SELECT 1 FROM jsonb_array_elements(p_rows) r
+        WHERE r ->> 'entity' = 'event_feed_entries' AND r ->> 'op' = 'create')
+        THEN 'delivery'
+      ELSE NULL
+    END INTO v_key;
+    IF v_key IS NOT NULL THEN
+      UPDATE public.connector_calls c SET workflow_key = v_key
+      WHERE c.id = v_call.id AND c.workflow_key IS NULL;
+    END IF;
+  END IF;
+
+  RETURN v_count;
+END;
+$$;
+
+-- 5. Atomic apply (G4). SECURITY INVOKER so every RLS policy, the connector gate and every
+--    table trigger apply to the bot exactly as for a direct write. No delete operation (Dl=A).
+-- 8. Atomic apply: 064 body, plus op 'bulk_insert' (set-based, 1..400, token-bound).
+CREATE OR REPLACE FUNCTION public.connector_apply_rows(
+  p_commit_call_id uuid, p_op text, p_table text, p_rows jsonb)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_denied constant text[] := ARRAY[
+    'operations', 'operation_members', 'user_preferences', 'release_notes',
+    'connector_connections', 'connector_audit_events', 'connector_confirm_tokens',
+    'connector_calls', 'connector_writes', 'connector_gaps', 'connector_weekly_summaries',
+    'connector_capture_optins', 'connector_capture_optin_log', 'connector_reviewers',
+    'onboarding_sessions',
+    'assistant_billing_policies', 'assistant_billing_reservations', 'assistant_billing_settlements',
+    'assistant_billing_usage', 'assistant_conversations', 'assistant_execution_results',
+    'assistant_field_mappings', 'assistant_proposal_revisions', 'assistant_proposals',
+    'assistant_restore_fences', 'assistant_review_cards', 'assistant_review_confirmations',
+    'assistant_session_checkpoints', 'assistant_session_locks', 'assistant_testing_audio',
+    'assistant_testing_consents', 'assistant_transcript_turns', 'app_logs'
+  ];
+  v_op_id   uuid;
+  v_reg     regclass;
+  v_table   text;
+  v_n       integer;
+  v_i       integer;
+  v_row     jsonb;
+  v_id      uuid;
+  v_before  jsonb;
+  v_after   jsonb;
+  v_locked  jsonb;
+  v_ids     uuid[] := ARRAY[]::uuid[];
+  v_log     jsonb := '[]'::jsonb;
+  v_cols    text[];
+  v_set     text;
+  v_changed text[];
+  v_col     text;
+  v_log_op  text;
+  v_ins     text;
+  v_sel     text;
+  v_touched integer;
+  v_cap     integer := 200;
+  v_tok     jsonb;
+  v_keys    text;
+  v_first   text;
+  v_afters  jsonb;
+  v_state   text;
+  v_msg     text;
+  v_bad     integer;
+BEGIN
+  IF NOT public.connector_can_save() THEN
+    RAISE EXCEPTION 'look-only' USING ERRCODE = '42501';
+  END IF;
+  IF public.connector_restore_in_progress() THEN
+    RAISE EXCEPTION 'restore-in-progress' USING ERRCODE = 'P0001';
+  END IF;
+  IF p_op IS NULL OR p_op NOT IN ('insert', 'update', 'archive', 'bulk_insert') THEN
+    RAISE EXCEPTION 'connector_apply_rows: op must be insert, update, archive or bulk_insert' USING ERRCODE = '22023';
+  END IF;
+  IF p_table IS NULL OR p_table !~ '^[a-z][a-z0-9_]*$' OR p_table = ANY (v_denied) THEN
+    RAISE EXCEPTION 'connector_apply_rows: table is not allowed' USING ERRCODE = '42501';
+  END IF;
+  v_reg := to_regclass(format('public.%I', p_table));
+  IF v_reg IS NULL OR NOT EXISTS (
+       SELECT 1 FROM pg_class c
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE c.oid = v_reg AND n.nspname = 'public' AND c.relkind = 'r') THEN
+    RAISE EXCEPTION 'connector_apply_rows: table is not allowed' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (
+       SELECT 1 FROM pg_attribute a
+       WHERE a.attrelid = v_reg AND a.attname = 'operation_id' AND a.attnum > 0 AND NOT a.attisdropped) THEN
+    RAISE EXCEPTION 'connector_apply_rows: table is not allowed' USING ERRCODE = '42501';
+  END IF;
+  v_table := p_table;
+  -- 065: the 400-row cap belongs to bulk_insert only, and only with its pending token.
+  IF p_op = 'bulk_insert' THEN
+    v_tok := public.connector_commit_token(p_commit_call_id);
+    IF (v_tok ->> 'tool') IS DISTINCT FROM 'bulk_insert' OR (v_tok ->> 'target_table') IS DISTINCT FROM p_table THEN
+      RAISE EXCEPTION 'connector_apply_rows: bulk_insert needs its pending bulk_insert token' USING ERRCODE = '42501';
+    END IF;
+    v_cap := 400;
+  END IF;
+  IF p_rows IS NULL OR jsonb_typeof(p_rows) <> 'array'
+     OR jsonb_array_length(p_rows) < 1 OR jsonb_array_length(p_rows) > v_cap THEN
+    RAISE EXCEPTION 'connector_apply_rows: rows must be an array of 1 to % entries', v_cap USING ERRCODE = '22023';
+  END IF;
+  v_op_id := public.bot_operation_id();
+  IF v_op_id IS NULL THEN
+    RAISE EXCEPTION 'one-farm-per-account' USING ERRCODE = '42501';
+  END IF;
+
+  v_n := jsonb_array_length(p_rows);
+
+  -- 065 bulk_insert: validate every row first (row numbers are 1-based), then one multi-row
+  -- INSERT. Same transaction, same RLS, policies and triggers as a direct insert.
+  IF p_op = 'bulk_insert' THEN
+    FOR v_i IN 0 .. v_n - 1 LOOP
+      v_row := p_rows -> v_i;
+      v_after := v_row -> 'after';
+      IF v_after IS NULL OR jsonb_typeof(v_after) <> 'object' THEN
+        RAISE EXCEPTION 'connector-bulk-row %: needs an after object', v_i + 1 USING ERRCODE = '22023';
+      END IF;
+      IF NULLIF(v_row -> 'before', 'null'::jsonb) IS NOT NULL THEN
+        RAISE EXCEPTION 'connector-bulk-row %: bulk_insert rows have no before', v_i + 1 USING ERRCODE = '22023';
+      END IF;
+      v_keys := COALESCE(v_row ->> 'id', v_after ->> 'id');
+      IF v_keys IS NULL OR v_keys !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+        RAISE EXCEPTION 'connector-bulk-row %: needs a UUID id', v_i + 1 USING ERRCODE = '22023';
+      END IF;
+      IF (v_after ->> 'id') IS NOT NULL AND (v_after ->> 'id') IS DISTINCT FROM v_keys THEN
+        RAISE EXCEPTION 'connector-bulk-row %: id does not match', v_i + 1 USING ERRCODE = '22023';
+      END IF;
+      IF v_after ? 'operation_id'
+         AND (v_after ->> 'operation_id') IS DISTINCT FROM v_op_id::text THEN
+        RAISE EXCEPTION 'connector-bulk-row %: operation_id is not this farm''s', v_i + 1 USING ERRCODE = '42501';
+      END IF;
+      SELECT string_agg(k, ',' ORDER BY k) INTO v_keys
+        FROM jsonb_object_keys(v_after || jsonb_build_object('operation_id', v_op_id, 'id', v_keys)) k;
+      IF v_i = 0 THEN
+        v_first := v_keys;
+      ELSIF v_keys IS DISTINCT FROM v_first THEN
+        RAISE EXCEPTION 'connector-bulk-row %: has different columns from row 1', v_i + 1 USING ERRCODE = '22023';
+      END IF;
+    END LOOP;
+
+    SELECT jsonb_agg((e.r -> 'after') || jsonb_build_object(
+             'operation_id', v_op_id, 'id', COALESCE(e.r ->> 'id', e.r -> 'after' ->> 'id')) ORDER BY e.n)
+      INTO v_afters
+      FROM jsonb_array_elements(p_rows) WITH ORDINALITY e(r, n);
+
+    SELECT COALESCE(array_agg(k ORDER BY k), ARRAY[]::text[])
+      INTO v_cols
+      FROM jsonb_object_keys(v_afters -> 0) k
+     WHERE EXISTS (
+       SELECT 1 FROM pg_attribute a
+       WHERE a.attrelid = v_reg AND a.attname = k AND a.attnum > 0 AND NOT a.attisdropped);
+    SELECT string_agg(format('%I', c), ', '), string_agg(format('r.%I', c), ', ')
+      INTO v_ins, v_sel
+      FROM unnest(v_cols) c;
+
+    BEGIN
+      EXECUTE format(
+        'INSERT INTO public.%I (%s) SELECT %s FROM jsonb_populate_recordset(NULL::public.%I, $1) r',
+        v_table, v_ins, v_sel, v_table)
+        USING v_afters;
+      GET DIAGNOSTICS v_touched = ROW_COUNT;
+    EXCEPTION WHEN OTHERS THEN
+      -- The batch was refused and rolled back. Find the first row the database refuses on its
+      -- own (in order, so a duplicate inside the batch names the later row), then fail the
+      -- whole call. QUERY_CANCELED (statement_timeout) is not caught by OTHERS.
+      GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+      v_bad := NULL;
+      FOR v_i IN 0 .. v_n - 1 LOOP
+        BEGIN
+          EXECUTE format(
+            'INSERT INTO public.%I (%s) SELECT %s FROM jsonb_populate_record(NULL::public.%I, $1) r',
+            v_table, v_ins, v_sel, v_table)
+            USING v_afters -> v_i;
+        EXCEPTION WHEN OTHERS THEN
+          GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+          v_bad := v_i + 1;
+          EXIT;
+        END;
+      END LOOP;
+      IF v_bad IS NULL THEN
+        RAISE EXCEPTION 'connector-bulk-failed: %', v_msg USING ERRCODE = v_state;
+      END IF;
+      RAISE EXCEPTION 'connector-bulk-row %: %', v_bad, v_msg USING ERRCODE = v_state;
+    END;
+    IF v_touched IS DISTINCT FROM v_n THEN
+      RAISE EXCEPTION 'connector-bulk-failed: inserted % of % rows', v_touched, v_n USING ERRCODE = 'P0001';
+    END IF;
+
+    SELECT jsonb_agg(jsonb_build_object(
+             'entity', v_table, 'row_id', (x.a ->> 'id')::uuid, 'op', 'create', 'before', NULL, 'after', x.a)
+             ORDER BY x.n),
+           array_agg((x.a ->> 'id')::uuid ORDER BY x.n)
+      INTO v_log, v_ids
+      FROM jsonb_array_elements(v_afters) WITH ORDINALITY x(a, n);
+    PERFORM public.connector_log_writes(p_commit_call_id, v_log);
+    RETURN jsonb_build_object('row_count', v_n, 'ids', to_jsonb(v_ids));
+  END IF;
+
+  FOR v_i IN 0 .. v_n - 1 LOOP
+    v_row := p_rows -> v_i;
+    v_id := COALESCE((v_row ->> 'id')::uuid, (v_row -> 'after' ->> 'id')::uuid);
+    v_before := NULLIF(v_row -> 'before', 'null'::jsonb);
+    v_after := v_row -> 'after';
+    IF v_after IS NULL OR jsonb_typeof(v_after) <> 'object' THEN
+      RAISE EXCEPTION 'connector_apply_rows: each row needs an after object' USING ERRCODE = '22023';
+    END IF;
+    IF v_after ? 'operation_id'
+       AND (v_after ->> 'operation_id') IS DISTINCT FROM v_op_id::text THEN
+      RAISE EXCEPTION 'connector_apply_rows: operation_id is not this farm''s' USING ERRCODE = '42501';
+    END IF;
+    v_after := v_after || jsonb_build_object('operation_id', v_op_id);
+    IF v_id IS NOT NULL THEN
+      v_after := v_after || jsonb_build_object('id', v_id);
+    END IF;
+
+    SELECT COALESCE(array_agg(k), ARRAY[]::text[])
+      INTO v_cols
+      FROM jsonb_object_keys(v_after) k
+     WHERE EXISTS (
+       SELECT 1 FROM pg_attribute a
+       WHERE a.attrelid = v_reg AND a.attname = k AND a.attnum > 0 AND NOT a.attisdropped);
+
+    IF p_op = 'insert' THEN
+      IF v_cols IS NULL OR array_length(v_cols, 1) IS NULL THEN
+        RAISE EXCEPTION 'connector_apply_rows: insert row has no columns' USING ERRCODE = '22023';
+      END IF;
+      SELECT string_agg(format('%I', c), ', '), string_agg(format('r.%I', c), ', ')
+        INTO v_ins, v_sel
+        FROM unnest(v_cols) c;
+      EXECUTE format(
+        'INSERT INTO public.%I (%s) SELECT %s FROM jsonb_populate_record(NULL::public.%I, $1) r RETURNING id',
+        v_table, v_ins, v_sel, v_table)
+        USING v_after INTO v_id;
+      v_log_op := 'create';
+      v_log := v_log || jsonb_build_array(jsonb_build_object(
+        'entity', v_table, 'row_id', v_id, 'op', v_log_op, 'before', NULL, 'after', v_after));
+      v_ids := array_append(v_ids, v_id);
+    ELSE
+      IF v_id IS NULL THEN
+        RAISE EXCEPTION 'connector_apply_rows: update and archive need a row id' USING ERRCODE = '22023';
+      END IF;
+      IF v_before IS NULL OR jsonb_typeof(v_before) <> 'object' THEN
+        RAISE EXCEPTION 'connector_apply_rows: update and archive need a before object' USING ERRCODE = '22023';
+      END IF;
+      EXECUTE format(
+        'SELECT to_jsonb(t) FROM public.%I t WHERE t.id = $1 FOR UPDATE',
+        v_table)
+        USING v_id INTO v_locked;
+      IF v_locked IS NULL THEN
+        RAISE EXCEPTION 'connector-conflict' USING ERRCODE = 'P0001';
+      END IF;
+      IF (v_locked ->> 'operation_id') IS DISTINCT FROM v_op_id::text THEN
+        RAISE EXCEPTION 'connector_apply_rows: operation_id is not this farm''s' USING ERRCODE = '42501';
+      END IF;
+      -- Per-key compare (not jsonb @>, which is a subset test and misses
+      -- extra keys inside jsonb columns such as locations.geojson).
+      -- Only keys present in the preview snapshot are compared, so columns
+      -- the preview did not load do not false-conflict with to_jsonb(row).
+      IF EXISTS (
+        SELECT 1
+          FROM jsonb_object_keys(v_before) k
+         WHERE (v_locked -> k) IS DISTINCT FROM (v_before -> k)
+      ) THEN
+        RAISE EXCEPTION 'connector-conflict' USING ERRCODE = 'P0001';
+      END IF;
+
+      v_changed := ARRAY[]::text[];
+      FOR v_col IN SELECT key FROM jsonb_each(v_after) LOOP
+        IF v_col IN ('id', 'operation_id') THEN
+          CONTINUE;
+        END IF;
+        IF NOT EXISTS (
+             SELECT 1 FROM pg_attribute a
+             WHERE a.attrelid = v_reg AND a.attname = v_col AND a.attnum > 0 AND NOT a.attisdropped) THEN
+          RAISE EXCEPTION 'connector_apply_rows: column is not allowed' USING ERRCODE = '42501';
+        END IF;
+        IF (v_after -> v_col) IS DISTINCT FROM (v_locked -> v_col) THEN
+          v_changed := array_append(v_changed, v_col);
+        END IF;
+      END LOOP;
+
+      IF p_op = 'archive' THEN
+        FOREACH v_col IN ARRAY COALESCE(v_changed, ARRAY[]::text[]) LOOP
+          IF v_col NOT IN ('archived', 'archived_at', 'deleted_at', 'updated_at') THEN
+            RAISE EXCEPTION 'connector_apply_rows: archive may only change archive columns' USING ERRCODE = '22023';
+          END IF;
+        END LOOP;
+        v_log_op := 'archive';
+      ELSE
+        v_log_op := 'update';
+      END IF;
+
+      IF v_changed IS NOT NULL AND array_length(v_changed, 1) IS NOT NULL THEN
+        SELECT string_agg(format('%I = r.%I', c, c), ', ') INTO v_set FROM unnest(v_changed) c;
+        EXECUTE format(
+          'UPDATE public.%I t SET %s FROM jsonb_populate_record(NULL::public.%I, $1) r WHERE t.id = $2 AND t.operation_id = $3',
+          v_table, v_set, v_table)
+          USING v_after, v_id, v_op_id;
+        GET DIAGNOSTICS v_touched = ROW_COUNT;
+        IF v_touched = 0 THEN
+          RAISE EXCEPTION 'connector-conflict' USING ERRCODE = 'P0001';
+        END IF;
+      END IF;
+      v_log := v_log || jsonb_build_array(jsonb_build_object(
+        'entity', v_table, 'row_id', v_id, 'op', v_log_op, 'before', v_before, 'after', v_after));
+      v_ids := array_append(v_ids, v_id);
+    END IF;
+  END LOOP;
+
+  PERFORM public.connector_log_writes(p_commit_call_id, v_log);
+  RETURN jsonb_build_object('row_count', coalesce(array_length(v_ids, 1), 0), 'ids', to_jsonb(v_ids));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.connector_apply_rows(uuid, text, text, jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.connector_apply_rows(uuid, text, text, jsonb) TO authenticated;
+
+-- 4. G1: CONNECTOR ONBOARDING LIVE restrictive policy on every public base table. People and
+--    farm assistants are unaffected (connector_session_live() is true for them). An onboarding
+--    login past expires_at, or whose session ended, reads and writes nothing even before the daily
+--    sweep runs. A later migration that adds a public table must add this policy too.
+-- >>> CONNECTOR ONBOARDING LIVE >>>
+DO $live$
+DECLARE
+  t text;
+BEGIN
+  FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename LOOP
+    EXECUTE format('DROP POLICY IF EXISTS connector_onboarding_live ON public.%I', t);
+    EXECUTE format(
+      'CREATE POLICY connector_onboarding_live ON public.%I AS RESTRICTIVE FOR ALL TO authenticated '
+      'USING (NOT (SELECT public.is_bot()) OR (SELECT public.connector_session_live())) '
+      'WITH CHECK (NOT (SELECT public.is_bot()) OR (SELECT public.connector_session_live()))', t);
+  END LOOP;
+END
+$live$;
+-- <<< END CONNECTOR ONBOARDING LIVE <<<
+
+-- 9. G5 transcripts. The onboarding chat (§9: owner-only) is stored in the existing transcript
+--    tables with the session it belongs to. Existing rows keep session_id NULL and their access.
+ALTER TABLE public.assistant_conversations
+  ADD COLUMN IF NOT EXISTS session_id uuid REFERENCES public.onboarding_sessions(id);
+CREATE INDEX IF NOT EXISTS assistant_conversations_session_id_idx
+  ON public.assistant_conversations (session_id) WHERE session_id IS NOT NULL;
+COMMENT ON COLUMN public.assistant_conversations.session_id IS
+  '#437 PR D / 065: the onboarding session this conversation belongs to. Non-null rows and their turns are owner-only (read, insert, update, delete) and are excluded from backup, export, restore and the demo clone.';
+
+-- True when the conversation belongs to an onboarding session. SECURITY DEFINER so a member who
+-- cannot see the conversation row still gets the right answer for its turns.
+CREATE OR REPLACE FUNCTION public.assistant_conversation_is_onboarding(p_operation_id uuid, p_conversation_id uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.assistant_conversations c
+    WHERE c.operation_id = p_operation_id AND c.id = p_conversation_id AND c.session_id IS NOT NULL);
+$$;
+REVOKE ALL ON FUNCTION public.assistant_conversation_is_onboarding(uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.assistant_conversation_is_onboarding(uuid, uuid) TO authenticated;
+
+-- Restrictive owner-only policies (§13 ruling 2): read, insert, update and delete. A non-owner
+-- member can neither see a session conversation nor create one, move a conversation into a
+-- session, or add, change or delete its turns. session_id IS NULL rows keep their 040 access.
+DROP POLICY IF EXISTS assistant_conversations_onboarding_owner_select ON public.assistant_conversations;
+CREATE POLICY assistant_conversations_onboarding_owner_select ON public.assistant_conversations
+  AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (session_id IS NULL OR public.is_operation_owner(operation_id));
+DROP POLICY IF EXISTS assistant_conversations_onboarding_owner_insert ON public.assistant_conversations;
+CREATE POLICY assistant_conversations_onboarding_owner_insert ON public.assistant_conversations
+  AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (session_id IS NULL OR public.is_operation_owner(operation_id));
+DROP POLICY IF EXISTS assistant_conversations_onboarding_owner_update ON public.assistant_conversations;
+CREATE POLICY assistant_conversations_onboarding_owner_update ON public.assistant_conversations
+  AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (session_id IS NULL OR public.is_operation_owner(operation_id))
+  WITH CHECK (session_id IS NULL OR public.is_operation_owner(operation_id));
+DROP POLICY IF EXISTS assistant_conversations_onboarding_owner_delete ON public.assistant_conversations;
+CREATE POLICY assistant_conversations_onboarding_owner_delete ON public.assistant_conversations
+  AS RESTRICTIVE FOR DELETE TO authenticated
+  USING (session_id IS NULL OR public.is_operation_owner(operation_id));
+DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_select ON public.assistant_transcript_turns;
+CREATE POLICY assistant_transcript_turns_onboarding_owner_select ON public.assistant_transcript_turns
+  AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (NOT public.assistant_conversation_is_onboarding(operation_id, conversation_id)
+         OR public.is_operation_owner(operation_id));
+DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_insert ON public.assistant_transcript_turns;
+CREATE POLICY assistant_transcript_turns_onboarding_owner_insert ON public.assistant_transcript_turns
+  AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (NOT public.assistant_conversation_is_onboarding(operation_id, conversation_id)
+              OR public.is_operation_owner(operation_id));
+DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_update ON public.assistant_transcript_turns;
+CREATE POLICY assistant_transcript_turns_onboarding_owner_update ON public.assistant_transcript_turns
+  AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (NOT public.assistant_conversation_is_onboarding(operation_id, conversation_id)
+         OR public.is_operation_owner(operation_id))
+  WITH CHECK (NOT public.assistant_conversation_is_onboarding(operation_id, conversation_id)
+              OR public.is_operation_owner(operation_id));
+DROP POLICY IF EXISTS assistant_transcript_turns_onboarding_owner_delete ON public.assistant_transcript_turns;
+CREATE POLICY assistant_transcript_turns_onboarding_owner_delete ON public.assistant_transcript_turns
+  AS RESTRICTIVE FOR DELETE TO authenticated
+  USING (NOT public.assistant_conversation_is_onboarding(operation_id, conversation_id)
+         OR public.is_operation_owner(operation_id));
+
+-- 10. Stamp.
+UPDATE public.operations SET schema_version = 65 WHERE schema_version < 65;
+
+COMMIT;

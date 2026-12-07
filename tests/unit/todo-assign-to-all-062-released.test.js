@@ -29,7 +29,7 @@ describe('062 released markers', () => {
   it('the compiled ceiling is 64 and the held set is empty; the staged proof names the one column', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(64);
     expect(CURRENT_SCHEMA_VERSION).toBe(64);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([65]);
     expect(ASSIGN_TO_ALL_SCHEMA_VERSION).toBe(62);
     expect(isAssignToAllReleased()).toBe(true);
     expect(isAssignToAllReleased(61)).toBe(false);
@@ -40,11 +40,11 @@ describe('062 released markers', () => {
     expect(Object.values(STAGED_TABLES).flat()).not.toContain('todos');
   });
 
-  it('062 is present; 060 and 061 are unchanged; 064 is the newest held file', () => {
+  it('062 is present; 060 and 061 are unchanged; 065 (held) is the newest file', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
     expect(files).toContain('062_todo_assign_to_all.sql');
     expect(files).toContain('063_animal_lactation_periods.sql');
-    expect(files.at(-1)).toBe('064_connector_writes.sql');
+    expect(files.at(-1)).toBe('065_onboarding_pr_d.sql');
     expect(files).toContain('061_connector_share_member_names.sql');
     expect(sha('supabase/migrations/061_connector_share_member_names.sql')).toBe(
       'f6e347f014f9f51a0bf17c1b678f19a459d2b3bc6ce2d20ca553622a3953a6a7',

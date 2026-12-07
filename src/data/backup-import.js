@@ -16,6 +16,7 @@ import { pullAllRemoteReplacing } from './pull-remote.js';
 import { SYNC_REGISTRY } from './sync-registry.js';
 import { RELEASED_SCHEMA_VERSION, STAGED_COLUMNS, isTableReleased } from './schema-release.js';
 import { logger } from '../utils/logger.js';
+import { excludeOnboardingTranscripts, fetchSessionConversationIds, scopeAwayFromSessions } from './onboarding-transcripts.js';
 
 const SUPPORTED_FORMAT_VERSION = 1;
 const CURRENT_SCHEMA_VERSION = RELEASED_SCHEMA_VERSION;
@@ -191,16 +192,17 @@ export function migrateBackupForward(backup) {
   return { migrated: from !== current, from, to: current };
 }
 
-async function deleteTableRows(table, operationId) {
+async function deleteTableRows(table, operationId, sessionIds = []) {
   if (REFERENCE_TABLES.has(table) || UNIT_TABLES.includes(table)) return;
   if (!isTableReleased(table, CURRENT_SCHEMA_VERSION)) return;
   if (table === 'operations') return;
   if (table === 'operation_members') return;
 
-  const { error } = await supabase
+  // #437 PR D §13 ruling 3: a restore leaves onboarding transcripts on the server untouched.
+  const { error } = await scopeAwayFromSessions(supabase
     .from(table)
     .delete()
-    .eq('operation_id', operationId);
+    .eq('operation_id', operationId), table, sessionIds, CURRENT_SCHEMA_VERSION);
   if (error) throw new Error(`Delete failed on ${table}: ${error.message}`);
 }
 
@@ -350,7 +352,7 @@ async function insertTableRows(table, rows, operationId) {
   }
 }
 
-async function parityCheck(backup, operationId) {
+async function parityCheck(backup, operationId, sessionIds = []) {
   const mismatches = [];
 
   for (const table of BROWSER_FK_ORDER) {
@@ -363,7 +365,7 @@ async function parityCheck(backup, operationId) {
     let query = supabase.from(table).select('*', { count: 'exact', head: true });
     if (!isGlobal) {
       const filterCol = table === 'operations' ? 'id' : 'operation_id';
-      query = query.eq(filterCol, operationId);
+      query = scopeAwayFromSessions(query.eq(filterCol, operationId), table, sessionIds, CURRENT_SCHEMA_VERSION);
     }
     const { count, error } = await query;
 
@@ -461,6 +463,8 @@ export async function importOperationBackup(backup, operationId, onProgress, opt
     const migrated = migrateBackupForward(backup);
     if (migrated.error) return { success: false, error: migrated.error };
   }
+  // #437 PR D §13 ruling 3: never restore an onboarding transcript or write a session_id.
+  excludeOnboardingTranscripts(backup.tables);
   const scopeRows = Object.values(backup.tables).flat().filter(row => row && typeof row === 'object');
   if (scopeRows.some(row => row.operation_id != null && row.operation_id !== operationId)) return { success: false, error: 'Restore refused: custom rows belong to another operation.' };
   try {
@@ -518,13 +522,20 @@ async function restoreBrowserTables(backup,operationId,progress,options,validati
   // #489: no download in here — the safety backup was saved before the fence.
   checkRestoreCancelled(options);
   progress('Replacing data', 'Detaching self-links', 20);
+  // #437 PR D §13 ruling 3: onboarding transcripts on the server are left as they are.
+  let sessionIds;
+  try {
+    sessionIds = await fetchSessionConversationIds(supabase, operationId, CURRENT_SCHEMA_VERSION);
+  } catch (err) {
+    return { success: false, error: err.message, autoBackupFileName };
+  }
   // Break only nullable self-links; retained values come from the backup on restore.
   // This is wholesale restore, NOT finished-at retention cleanup.
   for (const [table, columns] of Object.entries(TWO_PASS_TABLES)) {
     checkRestoreCancelled(options);
     try {
       const changes = Object.fromEntries(columns.map(column => [column, null]));
-      const { error } = await supabase.from(table).update(changes).eq('operation_id', operationId);
+      const { error } = await scopeAwayFromSessions(supabase.from(table).update(changes).eq('operation_id', operationId), table, sessionIds, CURRENT_SCHEMA_VERSION);
       if (error) throw error;
     } catch (err) {
       return { success: false, error: `Detach failed on ${table}: ${err.message}`, autoBackupFileName };
@@ -540,7 +551,7 @@ async function restoreBrowserTables(backup,operationId,progress,options,validati
     progress('Replacing data', `Deleting ${table}`, 25 + Math.round((stepsDone / totalSteps) * 50));
     try {
       checkRestoreCancelled(options);
-      await deleteTableRows(table, operationId);
+      await deleteTableRows(table, operationId, sessionIds);
     } catch (err) {
       logger.error('backup', 'import failed', { stage: 'delete', table, error: err.message });
       return { success: false, error: `Delete failed on ${table}: ${err.message}`, autoBackupFileName };
@@ -576,7 +587,7 @@ async function restoreBrowserTables(backup,operationId,progress,options,validati
   }
 
   progress('Verifying', '', 90);
-  const parityResult = await parityCheck(backup, operationId);
+  const parityResult = await parityCheck(backup, operationId, sessionIds);
 
   const totalRows = BROWSER_FK_ORDER.reduce((sum, t) => sum + (backup.tables[t] || []).length, 0);
   if (parityResult.pass) {

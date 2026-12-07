@@ -18,13 +18,16 @@ export const SECTION_STATE_UNTOUCHED = 'untouched';
 export const SECTION_STATE_READ_LIMIT = 500;
 const APPEND_ATTEMPTS = 5;
 
-/** The tool-turn text of a section state. `tool` is 'settings_section' (farmer) or 'approve'. */
 /** The 'approved' tool turn for a committed Approve: table, row count and the 8-character preview hint. */
 export function approvedTurnText(result, previewId) {
   const hint = typeof previewId === 'string' ? previewId.replace(/^gtp_/, '').slice(0, 8) : null;
   return toolTurnText({ tool: 'approve', status: 'approved', table: result?.table ?? null, row_count: Number.isInteger(result?.row_count) ? result.row_count : null, preview_hint: hint });
 }
 
+/** The two writers of a section state: the farmer's settings_section action and a settings Approve. */
+export const SECTION_STATE_WRITERS = Object.freeze(['settings_section', 'approve']);
+
+/** The tool-turn text of a section state. `tool` is 'settings_section' (farmer) or 'approve'. */
 export function sectionStateText(tool, section, state) {
   return toolTurnText({ tool, status: 'ok', table: 'farm_settings', section, state });
 }
@@ -37,7 +40,10 @@ export function statesFromTurns(rows) {
     if (row.speaker !== 'tool') continue;
     let v;
     try { v = JSON.parse(row.text); } catch { continue; }
-    if (!v || !SETTINGS_SECTION_IDS.includes(v.section) || !SETTINGS_SECTION_STATES.includes(v.state)) continue;
+    // Design N3: only turns written by those two paths count, as defense in depth beside toolSummary
+    // never setting `state`.
+    if (!v || !SECTION_STATE_WRITERS.includes(v.tool) || v.status !== 'ok' || v.table !== 'farm_settings') continue;
+    if (!SETTINGS_SECTION_IDS.includes(v.section) || !SETTINGS_SECTION_STATES.includes(v.state)) continue;
     if (!out.has(v.section)) out.set(v.section, v.state);
   }
   return out;

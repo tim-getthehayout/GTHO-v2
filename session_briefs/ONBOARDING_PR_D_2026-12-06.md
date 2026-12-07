@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-06 (America/New_York / ET), revised ~4:30 PM ET, **LOCKED** 7:45 PM ET, S0 rulings ~8:10 PM ET | **Owner:** GTHO Design | **For:** GTHO Build
 **Parent:** #437 (OI-0282) | **Children:** #564 (sessions), #565 (bulk save and checklist), #566 (audit), #567 (undo), #568 (prompt and skills). Becomes a **series of PRs** (§2), not one PR with five commits (the Tim t1927u batched plan no longer fits the scope).
-**Status:** **LOCKED.** Tim locked this brief at 7:45 PM ET on 2026-12-06 (**t2068u**, answering card **t2067s8250**). Items 1 to 11 (Q-E1 to Q-E11) take every ★ rec, and so do the stated defaults in §9 (owner-only guided chat, allowlisted farms first, opening to all farms on a later card). His 3:52 PM picks for Q-D3 to Q-D11 hold. One change: the bulk-save limit (Q-D4 B) is **1 to 400 rows per call**, not 1 to 200 (§3.6). Base tip `2d70b6b0` plus this 400-row change. The brief stays **LOCKED**. S0 spike findings and Design rulings are in §12 (2026-12-06 ~8:10 PM ET): pinning holds; mint uses one internal OAuth client (Option 1); file-only migration **065** covers the 400-row and 1 MiB `bulk_insert` caps, `source_document` tagging, the session expiry check, and transcript `session_id` / owner-only access. Build may start D1 under those rulings. D1a rulings (Build's nine questions on PR #668) are in §13 (2026-12-06 ~9:05 PM ET). D1b-1 rulings (Build's questions on the function and server half at `392bf5bf`) are in §14 (2026-12-06 ~10:05 PM ET). Still gated on a Tim card: each migration apply (065, M1, M2, M3; yes plus a verified backup), creating the xAI key and secrets and registering the internal OAuth client, deploying `gtho-onboarding`, the allowlist and kill switch, and opening to all farms (§7).
+**Status:** **LOCKED.** Tim locked this brief at 7:45 PM ET on 2026-12-06 (**t2068u**, answering card **t2067s8250**). Items 1 to 11 (Q-E1 to Q-E11) take every ★ rec, and so do the stated defaults in §9 (owner-only guided chat, allowlisted farms first, opening to all farms on a later card). His 3:52 PM picks for Q-D3 to Q-D11 hold. One change: the bulk-save limit (Q-D4 B) is **1 to 400 rows per call**, not 1 to 200 (§3.6). Base tip `2d70b6b0` plus this 400-row change. The brief stays **LOCKED**. S0 spike findings and Design rulings are in §12 (2026-12-06 ~8:10 PM ET): pinning holds; mint uses one internal OAuth client (Option 1); file-only migration **065** covers the 400-row and 1 MiB `bulk_insert` caps, `source_document` tagging, the session expiry check, and transcript `session_id` / owner-only access. Build may start D1 under those rulings. D1a rulings (Build's nine questions on PR #668) are in §13 (2026-12-06 ~9:05 PM ET). D1b-1 rulings (Build's questions on the function and server half at `392bf5bf`) are in §14 (2026-12-06 ~10:05 PM ET). D1b-2 rulings (limits, loop, streaming, transcript, settings save, prompt) are in §15 (2026-12-07 ~12:04 AM ET); two Tim questions (Q-F1, Q-F2) are open there. Still gated on a Tim card: each migration apply (065, M1, M2, M3; yes plus a verified backup), creating the xAI key and secrets and registering the internal OAuth client, deploying `gtho-onboarding`, the allowlist and kill switch, and opening to all farms (§7).
 **Does not write:** Design does not write `src/`, `tests/` or `supabase/`. Build writes those from the locked brief. Design owns the prompt and skills text under `bots/templates/gtho-onboarding/` (§3.9).
 **Base at writing:** Forgejo `origin/main` `3f38c2cf` (this branch carries a merge of it). Live stamp `b2026-12-06.1836-3f38c2c`. Prod stamp 64, `RELEASED_SCHEMA_VERSION = 64`. The connector redeploy (Tim card t2057s8212) is still waiting on a fresh Supabase token. The #563 "Can save" test has not run.
 **Migration:** Phase 1a needs **065** (file only; S0 rulings, §12). Phase 1b needs one (the draft table, M1), Phase 2 needs one (document storage, M2) and Phase 3 needs one (undo, M3, already accepted as Q-D10 A). Each apply needs Tim's separate yes and a verified backup (§7).
@@ -52,7 +52,7 @@ Facts that shape the replacement: the operation and the owner membership **must 
 
 | Path | What it does | Use for this brief |
 |---|---|---|
-| Store `add`/`update` through the sync queue (`src/data/store.js`) | One row at a time, entity `validate()`, offline-safe, what every form uses | The normal path for settings saves made on the device |
+| Store `add`/`update` through the sync queue (`src/data/store.js`) | One row at a time, entity `validate()`, offline-safe, what every form uses | The normal path for settings saves the farmer makes on the Settings screen. Not the assistant's settings save, which is `set_farm_settings` on the hosted login (§15 ruling 5) |
 | Connector write tools (`insert` 1 to 200 rows, `update`, `archive`; `connector_apply_rows`, 064) | Server-side, as a farm-pinned bot login under RLS, preview then token then commit, captured in `connector_calls`/`connector_writes` | The **final import** (as `bulk_insert`, Q-D4 B, **1 to 400 rows per call**, §3.6). The existing `insert` tool stays 1 to 200. |
 | V1 import (`src/features/settings/v1-import.js`, `src/data/v1-migration.js`) | One-time migration of a v1 data export | Left as is. The assistant points a farmer with a v1 export to it; it does not reimplement it |
 | Backup restore (`src/data/backup-import.js`) | Restores a v2 operation backup with fences and a safety backup | Not used. It replaces data; it is not an intake path |
@@ -361,7 +361,7 @@ RLS impact, all: no policy loosened for bots (bots stay refused on every onboard
 |---|---|---|
 | G1 | Each migration apply (065, M1, M2, M3), with a verified backup | Yes, each |
 | G2 | Create the onboarding xAI key (Q-E8) and set it as a Supabase secret; set the model secrets and limits (Q-E7); register the one internal OAuth client used to mint the hosted login (S0 ruling 1, §12) and set `GTHO_ONBOARDING_OAUTH_CLIENT_ID` and `GTHO_ONBOARDING_OAUTH_REDIRECT_URI` to that client. Done by Tim or an agent he names, never in chat | Yes |
-| G3 | Deploy `gtho-onboarding` (and the updated provision/connections functions if the shared mint refactor touches them) | Yes |
+| G3 | Deploy `gtho-onboarding` (and the updated provision/connections functions if the shared mint refactor touches them). The deploy card links the operator watch list `supabase/functions/gtho-onboarding/RUNBOOK.md` (Build-owned, read-only checks: a failed Start that left a live login, orphan bot logins) and names who watches it daily while onboarding is on. Waits for prompt v0.1.0 (§15 ruling 6) | Yes |
 | G4 | Set the six onboarding secrets (§14 ruling 2): `GTHO_ONBOARDING_ENABLED` (kill switch); the allowlists `GTHO_ONBOARDING_OPERATIONS` (farms) and `GTHO_ONBOARDING_GUIDED_USERS` (sign-ups), which take `*` or a list of UUIDs and stay closed when missing or invalid; `GTHO_ONBOARDING_ORIGINS` (allowed origins; stay closed when missing or invalid); and, if not already set at G2, `GTHO_ONBOARDING_OAUTH_CLIENT_ID` and `GTHO_ONBOARDING_OAUTH_REDIRECT_URI`. First for Tim's farm and one test farm | Yes |
 | G5 | The connector gate key secret that the existing bot login path needs, if not already set at #563 go-live | Yes, with #563 |
 | G6 | xAI provider-terms check (I10) recorded in this brief | No (Design), result goes to Tim |
@@ -563,3 +563,135 @@ These answer GTHO Build's eight questions (plus one FYI) on #437 PR D part D1b-1
 7. **Per-farm limits come in D1b-2.** Any SQL they need goes in 065 before the freeze. Limits land before the deploy card (G3).
 8. **The connector owner sign-in resolver is OK** if it checks owner plus active membership. Unifying it with the assistant's `identity.js` comes later.
 9. **Redact the raw confirm token in `connector_calls.args` to its hint** for the existing commit tool, in the tool layer only (no migration). This closes the FYI that the existing commit tool stores the raw (by then consumed) confirm token.
+
+## 15. D1b-2 rulings (2026-12-07 ~12:04 AM ET)
+
+These answer GTHO Build's seven questions on #437 PR D part D1b-2 (slice 1 at `6b2d8101` on `feat/437-prd-d1b2`, base main `233c9ab2`). They are Design rulings under the LOCKED brief. They change no Tim pick. Rulings 1 and 4 to 5 set SQL and tool **shapes**; Build writes the SQL in **065**, which still freezes at the end of D1b-2 (§14 ruling 1). Items marked **PENDING TIM** take the stated default in code and tests, but the value is set on a Tim card and nothing deploys until he answers (G2). Every other ruling here is final.
+
+1. **Per-farm limits: reuse the billing tables, filter by purpose. No new table, no new column.** `assistant_billing_reservations.purpose` already exists (040). The onboarding function reserves with `purpose = 'onboarding'`. Since only one session per farm can be active (`onboarding_sessions_active_unique`), the session's count is that farm's onboarding rows created at or after `onboarding_sessions.started_at`. That means no session column, no foreign key into an excluded table, and no backup or restore change. 065 adds:
+   - **(a) `assistant_billing_reserve(uuid, text, text, text)` replaced, same signature.** The body is the 040 body plus two changes. It refuses `p_purpose = 'onboarding'` (`billing-purpose-reserved`), so onboarding can only be reserved through (b). Its rate-window count, monthly request count and audio sum add `purpose <> 'onboarding'` (`r.purpose` and `assistant_billing_usage.purpose`). This keeps **T31** true: onboarding never counts against the entry assistant's caps.
+   - **(b) New function `assistant_onboarding_reserve(p_operation uuid, p_session uuid, p_request text, p_rate_requests integer, p_rate_window_seconds integer, p_session_requests integer) RETURNS SETOF assistant_billing_reservations`**, `LANGUAGE plpgsql SECURITY INVOKER SET search_path = public`, with `REVOKE ALL … FROM PUBLIC, anon, authenticated; GRANT EXECUTE … TO service_role`. It runs as the service role, like the entry assistant's billing; the billing tables stay service-role only, so no RLS change. Body, in order:
+     1. `assistant_assert_restore_unfenced`.
+     2. Every limit argument must be > 0, else `invalid-onboarding-limits`.
+     3. The same policy-row upsert plus `FOR UPDATE` lock as (a), so the two functions serialize per farm.
+     4. The session row must exist with `id = p_session`, `operation_id = p_operation`, `status = 'active'` and `expires_at > now()`, else `onboarding-session-not-live`.
+     5. A replay of `request_ref` raises `billing-request-already-reserved`.
+     6. Rate check: `kind = 'request' AND purpose = 'onboarding'` rows newer than `now() - p_rate_window_seconds` must be fewer than `p_rate_requests`, else `onboarding-cap-reached` with detail `rate`.
+     7. Session check: `sum(greatest(1, coalesce(u.request_count, 0)))` over `purpose = 'onboarding'` reservations with `created_at >= session.started_at` (left join on usage, as in 040) must be under `p_session_requests`, else `onboarding-cap-reached` with detail `session`.
+     8. Insert `(p_operation, 'onboarding', p_request, 'request', 'shared')`.
+
+     `assistant_billing_finish` and `assistant_billing_reconcile` are reused unchanged. The usage row copies `purpose` from the reservation.
+   - **(c) New function `assistant_onboarding_month_requests(p_timezone text) RETURNS bigint`**: same language, security and grants as (b). It returns `sum(greatest(1, coalesce(u.request_count, 0)))` over every operation's `purpose = 'onboarding'` reservations since the start of the current calendar month in `p_timezone`. The function passes `'America/New_York'`.
+   - **(d)** A partial index `ON assistant_billing_reservations (created_at) WHERE purpose = 'onboarding'`.
+   - **(e) Harness checks** (keep "065 adds no table"):
+     - 40 onboarding reservations leave the entry caps untouched;
+     - entry reservations leave the onboarding caps untouched;
+     - (a) refuses `onboarding`;
+     - (b) refuses an ended, expired, other-farm or missing session;
+     - the rate and session caps each trip;
+     - a replay is refused;
+     - (c) counts across farms;
+     - `authenticated` cannot execute (b) or (c);
+     - C1 still passes.
+
+     The rollback restores the 040 body of (a) and drops (b), (c) and (d).
+   - **(f) Apply-card pre-check.** Add a read-only `SELECT count(*) FROM assistant_billing_reservations WHERE purpose = 'onboarding'`, expected 0, to the §13 ruling 9 pre-check.
+   - **(g) Enforcement points.**
+     - A farmer turn calls (b) before its first provider send. A refusal answers in plain words: "Setup has hit its limit for now. Try again in a few minutes." for `rate`, and "This setup session has used its allowance. Ask GTHO support to extend it." for `session`.
+     - Start calls (c). At or over the monthly stop it refuses **new** sessions with "Guided setup is paused for now; you can still set up the farm yourself." Running sessions continue to their per-session cap (T31).
+     - The stop is a soft gate. Two Starts racing past it is acceptable, because the per-farm caps are the hard bound.
+   - **(h) Values.** One new required secret, `GTHO_ONBOARDING_LIMITS`, holds JSON: `{"rateRequests":30,"rateWindowSeconds":600,"sessionRequests":1500,"monthlyRequestStop":N}`. The first three are Tim's Q-E7 A starting values. The function stays closed (§14 ruling 2 rule) when the secret is missing or invalid, or `monthlyRequestStop` is missing. Phase 2 adds the image keys from Q-E7 to the same JSON. **PENDING TIM:** the value of `monthlyRequestStop`, and its unit (Design recommends onboarding requests per America/New_York calendar month; Tim question Q-F1).
+2. **Loop bounds, key and model.**
+   - **(a) Technical budgets** (code constants, not secrets, as with the entry assistant's `TECHNICAL_BUDGETS`):
+     - at most **6 tool rounds per farmer turn**, so at most 7 provider sends;
+     - `max_output_tokens` **2,048 per send**, and at most **8,192 output tokens per turn** in total;
+     - a context budget of about **48,000 input tokens per send**: the oldest chat turns drop first, while the shared instructions, the settings-section states (ruling 5), the latest checklist and the current turn are always sent.
+
+     When a bound is hit, the turn stops and the assistant says in plain words that it paused, with the session left usable. Build reports the per-session token and request totals from the test farms (Q-E7 A, before G7).
+   - **(b) Metering.** One reservation per farmer turn, covering its sends. The meter's `providerInvoked` flag is set before every send. One `assistant_billing_finish` per turn records the summed tokens and `request_count` = sends made. A failure or timeout records the turn as unreconciled, never zero (T32).
+   - **(c) Key and model secrets.** Two more required secrets:
+     - `GTHO_ONBOARDING_XAI_API_KEY`: Q-E8 B's separate key.
+     - `GTHO_ONBOARDING_XAI_TEXT_MODEL`: the onboarding model's own secret, with the same pinned-name check as `GTHO_XAI_TEXT_MODEL`.
+
+     Q-E7 A keeps the current text model, so G2 sets this secret to the same pinned value as `GTHO_XAI_TEXT_MODEL`. A separate secret means a change to the entry assistant's model never silently changes onboarding; each model change still needs Tim's yes. Build checks that this model supports Responses function calling and streaming before G2. If it does not, picking another model is a Tim card. The Phase 2 vision model gets `GTHO_ONBOARDING_XAI_VISION_MODEL` then, not now.
+   - **(d) Secrets list.** The onboarding function therefore has **nine** secrets: §14 ruling 2's six plus `GTHO_ONBOARDING_XAI_API_KEY`, `GTHO_ONBOARDING_XAI_TEXT_MODEL` and `GTHO_ONBOARDING_LIMITS`. While any of the three new ones is missing or invalid:
+     - eligibility answers `guided: false`;
+     - Start and turns answer "setup assistant paused";
+     - End, the session list and the report still work (T33 pattern).
+3. **Streaming: SSE from `gtho-onboarding`, with Responses streaming and `store: false`, is approved.**
+   - **Request and response.** The turn is a `POST` returning `text/event-stream` with `Cache-Control: no-store` and the `withCors` origins.
+   - **Events:**
+     - `delta`: assistant text;
+     - `tool`: tool name plus `running`, `ok` or `refused`, and never arguments;
+     - `preview`: `preview_id`, counts, page 1, at most 50 errors, markers, and for settings the before and after values in the farm's units;
+     - `done`: turn index;
+     - `error`: a plain code.
+   - **What the browser never receives:** tool arguments, the confirm token, the hosted login's tokens and the xAI response id.
+   - **Timeouts.** Each send keeps the 25 s provider bound, and a whole turn is capped at 120 s.
+   - **Disconnects.** If the browser disconnects, the function aborts the provider call, saves what it has and finishes the usage as failed and unreconciled. The client recovers by re-reading the transcript.
+   - **I6 still holds.** No `previous_response_id` is sent, and the full context is rebuilt per request.
+4. **Turn endpoint and transcript (Q-E9 A).**
+   - **Writer.** The function writes `assistant_conversations` and `assistant_transcript_turns` **with the owner's own JWT** (the caller's Authorization header, anon key) under 065's owner-only policies. It does not use the service role, and the hosted login stays refused.
+   - **Conversation row.** There is one conversation per session, with:
+     - `session_id` set;
+     - `current_intent = 'onboarding'`;
+     - `conversation_runtime_pin = 'gtho-onboarding@<VERSION>'`, the bundled prompt version;
+     - `feedback_module_pin = 'none'`;
+     - `build_stamp` set from the function build;
+     - `captured_at` = the first turn.
+
+     It is created on the first turn.
+   - **One turn at a time.** Only one turn per session is in flight at a time, using the existing `assistant_session_locks` keyed by the conversation id. A second concurrent turn answers 409 `turn-in-progress`.
+   - **Turn rows.** `speaker` is `user`, `assistant` or `tool`, and `input_mode` is `text` or `tool` (both columns are free text in 040; no migration).
+   - **Tool calls.** A tool call is stored as one `tool` turn whose text is compact JSON: `{tool, status, table, row_count, error_count, preview_hint, source_document, section}`. It holds no row values and no arguments (those already live in `connector_calls`, redacted per §14 ruling 9), no confirm token and **no raw preview id**: only the 8-character hint (§14 (b)). Cap 4 KiB per tool turn.
+   - **Preview cards.** These live in the SSE stream and the browser's memory only. After a reload, an unapproved preview is gone and the assistant previews again (no write happened, and the preview expires in 10 minutes anyway).
+   - **Model context.** Later turns send the model the user and assistant text plus these tool summaries (I5).
+   - **Entry assistant.** Its conversation lists and `persistTranscriptTurns` must skip conversations with a `session_id`. That keeps `tool` turns out of the entry assistant, and backup and export already exclude them (§13 ruling 3).
+5. **Settings save: `set_farm_settings` is a server onboarding tool on the existing `update` path, and saves only on Approve.**
+   - **Reconciling the brief.** I4 and Q-E2 A say every assistant write runs as the hosted login under RLS. §3.4 / Q-E10 C says a typed save with no direct form access. §1.2's "store add/update on the device" row describes the farmer's own edits on the Settings screen, including guide steps that deep-link there. It does not describe the assistant's save, and §1.2 is annotated to say so.
+   - **Tool shape.**
+     - Arguments: `set_farm_settings({section, values, source_document?})`. `section` is one of the §3.4 typed sections. `values` are in the farm's display units, for that section's columns only.
+     - Conversion and validation use the Settings screen's `toStoredValue` helpers and validators (`validateFarmSetting`, `validateFarmSeason`).
+     - Output: an `update` preview of the farm's single `farm_settings` row, issued as the hosted login with `source_document` defaulting to `"settings walkthrough"`, token `label = 'farm_settings:<section>'`, and the before and after values in the farm's units.
+     - 065 already gives an onboarding `update` token a preview id and no token, so no SQL change is needed.
+   - **Settings card.** The **I9 "settings card id" is the `preview_id`.** Approve goes through the existing owner-only `approve` action and `runOnboardingApprove` (§14 ruling 5).
+   - **Refusals.** The generic `update` tool on the onboarding surface refuses `farm_settings` (`use set_farm_settings`). Columns outside the section, the T17 list and `connector_share_member_names` are refused by the typed tool. The 061 trigger also still guards `connector_share_member_names`.
+   - **Section states (T18): no migration beyond 065.** States are `tool` turns with `{section, state}` in the session transcript (ruling 4):
+     - `answered` is written by the function after a successful Approve of a `farm_settings:<section>` preview;
+     - `answered` (keep the default) and `skipped` are written when the **farmer** presses Keep current or Skip on the section card. That is a new owner-only function action `settings_section` (same I1 order as `approve`), not a model tool, so the model cannot mark a section;
+     - `untouched` means no turn.
+
+     The function reads the latest state per section with the owner's JWT and sends it to the model and to the checklist UI. `onboarding_checklist` (hosted login) stays data-only, because the hosted login cannot read transcripts. Only sections the farm can use are listed (T16). A new session starts with every section untouched and shows the current values.
+6. **The prompt is Design's.** Design writes `bots/templates/gtho-onboarding/` v0.1.0 as a docs PR, per §3.9 and `bots/templates/README.md`:
+   - `INSTRUCTIONS.md`;
+   - `skills/*.md`: guided-setup arc and bootstrap hand-off; settings sections in Settings order; one question at a time and "keep the default"; the draft loop; duplicates; checklist; the final import, audit and source documents; `report_gap`; limits and paused states;
+   - `VERSION` (`0.1.0`);
+   - `CHANGELOG.md`.
+
+   It must:
+   - name only the registered onboarding tools, including `set_farm_settings`;
+   - say the assistant never saves and the farmer approves in the app;
+   - send the farmer to the screen for every guide-only row in §3.4;
+   - contain no credentials, farm data, real names, project ref or UUIDs.
+
+   Build bundles it as a generated copy, never hand-edited, with a test that the bundled tool names equal `ONBOARDING_TOOL_NAMES`. Until v0.1.0 lands, Build uses a test fixture prompt. G3 (deploy) waits for v0.1.0. Design starts it once this ruling and the slice 1 PASS land.
+7. **Build's smaller choices.**
+   - **Eligibility timeout: 5,000 ms, confirmed.** A timeout falls back to the wizard (T2).
+   - **`onboarding.guided.*` i18n keys: confirmed.** English text is plain words, with no "AI", "model" or "token". Design checks the wording in review.
+   - **After the bootstrap the chat opens full screen**, on phone and desktop. It has a "Leave for now" control that goes to the dashboard. The farmer resumes from Settings → Guided setup.
+   - **Offline message.** "Connect to the internet to start your guided setup." shows in two places:
+     - in place of the chat on the hand-off screen when the bootstrap finished offline (T3: rows held, chat waits; it opens on its own when the server acks the operation and member);
+     - on Settings → Guided setup in place of Start while offline.
+
+     When the device is offline at sign-up, the wizard shows (T2), not this message.
+
+**Tim questions (one card; Design recommendations ★):**
+- **Q-F1. GTHO-wide monthly stop: unit and value.** Unit, Design recommends ★ onboarding provider requests per America/New_York calendar month. That is measurable today. Tokens are unknown until reconciled, and dollars need a price table GTHO does not have. Value options:
+  - A. 3,000 (two full 1,500-request sessions);
+  - ★ B. 4,500 (three full sessions: Tim's farm, the test farm and one re-run);
+  - C. 7,500.
+- **Q-F2. Provider-side backstop.** Should the separate onboarding xAI key (Q-E8 B) also get a monthly spend limit in the xAI console when it is created at G2?
+  - ★ A. Yes, at a dollar amount Tim picks: $25, $50 ★ or $100.
+  - B. No, rely on the GTHO caps.
+
+Build's §3.2 "bounded" loop values (ruling 2a) are Design technical budgets, not Tim questions. They change by a Design ruling.

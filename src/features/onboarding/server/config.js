@@ -66,6 +66,8 @@ export const ONBOARDING_RUNTIME = 'gtho-onboarding';
  * function. 0.1.0 is its first versioned value (D1b-2 slice 2, the first PR with a turn path).
  */
 export const ONBOARDING_FUNCTION_VERSION = '0.1.0';
+/** The session conversation's build_stamp. */
+export const ONBOARDING_BUILD_STAMP = `${ONBOARDING_RUNTIME}-fn@${ONBOARDING_FUNCTION_VERSION}`;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const present = (v) => typeof v === 'string' && v.trim().length > 0;

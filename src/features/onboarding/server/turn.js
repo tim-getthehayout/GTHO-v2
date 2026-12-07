@@ -19,7 +19,7 @@ import { httpError } from '../../assistant/server/http.js';
 import { runOnboardingTurn, estimateTokens, providerTools } from './model-loop.js';
 import { ProviderError } from './provider.js';
 import { ensureConversation, loadTurns, createTurnWriter, contextFromTurns, toolTurnText } from './transcript.js';
-import { ONBOARDING_TURN_BUDGETS, ONBOARDING_RUNTIME, ONBOARDING_FUNCTION_VERSION, plannedInputTokens } from './config.js';
+import { ONBOARDING_TURN_BUDGETS, ONBOARDING_RUNTIME, ONBOARDING_BUILD_STAMP, plannedInputTokens } from './config.js';
 
 export const MAX_TURN_TEXT = 4000;
 /** A lock older than the turn cap plus this margin belongs to a turn that died; it is cleared. */
@@ -57,7 +57,7 @@ export function createTurnRunner(deps) {
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t),
   } = deps;
   const runtimePin = `${ONBOARDING_RUNTIME}@${prompt.version}`;
-  const buildStamp = `${ONBOARDING_RUNTIME}-fn@${ONBOARDING_FUNCTION_VERSION}`;
+  const buildStamp = ONBOARDING_BUILD_STAMP;
 
   async function acquireLock(operationId, ref, owner) {
     const take = () => admin.rpc('assistant_lock_acquire', { p_operation: operationId, p_ref: ref, p_owner: owner });
@@ -150,7 +150,8 @@ export function createTurnRunner(deps) {
               budgetTokens: Math.max(1, planned - fixed - HISTORY_HEADROOM_TOKENS), estimate: estimateTokens,
             });
             const result = await withHostedDb(hosted, session, (db) => runTurn({
-              respond, meter: () => {}, db, model, instructions: prompt.instructions, input,
+              // No send meter here; progress.sends counts each send before it goes out, and finishUsage reads it.
+              respond, db, model, instructions: prompt.instructions, input,
               maxToolRounds: budgets.maxToolRounds, maxOutputTokens: budgets.maxOutputTokensPerSend,
               maxTurnOutputTokens: budgets.maxOutputTokensPerTurn, maxInputTokens: planned,
               signal: abort.signal, now: () => now().getTime(), progress,

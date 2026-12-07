@@ -111,7 +111,7 @@ describe('onboarding model loop', () => {
     await runOnboardingTurn(base(fake, respond));
     expect(JSON.parse(bodies[1].input.at(-1).output).error.code).toBe('validation');
     expect(fake.requests).toHaveLength(0);
-    for (const bad of [{ maxToolRounds: undefined }, { maxOutputTokens: 0 }, { meter: undefined }, { db: null }, { model: '' }]) {
+    for (const bad of [{ maxToolRounds: undefined }, { maxOutputTokens: 0 }, { meter: 'not-a-function' }, { db: null }, { model: '' }]) {
       await expect(runOnboardingTurn(base(fake, respond, bad))).rejects.toThrow(/onboarding-loop/);
     }
   });

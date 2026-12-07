@@ -6,7 +6,8 @@
  * maxToolRounds and maxOutputTokens (the values are policy, passed in; this module sets none).
  * Every tool call goes through runToolCall with surface 'onboarding' as the session's hosted login,
  * so `commit` is never reachable (the only save is the farmer's Approve). Every provider call is
- * reported to `meter` before it is sent, so a failed or timed-out call is still counted.
+ * counted in `progress.sends` before it is sent (and reported to the optional `meter`), so a failed
+ * or timed-out call is still counted.
  *
  * Stateless (I5, I6): the whole context is sent on every call with `store: false` and no
  * `previous_response_id`; nothing is kept between calls or farms in this module.
@@ -17,6 +18,7 @@
  * the caller can read after a throw (sends made, usage so far, tool summaries, text so far).
  */
 import { runToolCall, ONBOARDING_TOOL_DEFS, UnknownToolError } from '../../connector/server/tools.js';
+import { INPUT_ESTIMATE_HEADROOM } from './config.js';
 
 /** The onboarding tools in the xAI Responses API function-tool shape. */
 export function providerTools(defs = ONBOARDING_TOOL_DEFS) {
@@ -103,10 +105,19 @@ export function estimateTokens(value) {
 }
 
 /**
+ * Design §16 (slice 2 N1): a send's output tokens when the provider reports no usage, estimated
+ * from the streamed text and any tool calls, plus the same 10% headroom (characters/4 can undercount).
+ */
+export function estimateOutputTokens(text, calls = []) {
+  const raw = estimateTokens(text ?? '') + (calls.length ? estimateTokens(calls.map((c) => [c?.name ?? null, c?.arguments ?? null])) : 0);
+  return Math.ceil((raw * Math.round((1 + INPUT_ESTIMATE_HEADROOM) * 100)) / 100);
+}
+
+/**
  * Runs one farmer turn.
  * @param {{
  *   respond: (body: object, opts: {signal?: AbortSignal, onDelta?: (t: string) => void}) => Promise<object>,
- *   meter: (event: {round: number}) => void | Promise<void>,
+ *   meter?: (event: {round: number}) => void | Promise<void>,  // optional; progress.sends always counts
  *   db: object,                                   // the session's hosted-login db (createBotDb)
  *   model: string, instructions: string, input: object[],
  *   maxToolRounds: number, maxOutputTokens: number, maxTurnOutputTokens?: number,
@@ -119,7 +130,7 @@ export function estimateTokens(value) {
  *   toolCalls: object[], rounds: number, sends: number, usage: {input: number, output: number, measured: boolean}}>}
  */
 export async function runOnboardingTurn({
-  respond, meter, db, model, instructions, input, maxToolRounds, maxOutputTokens, maxTurnOutputTokens, maxInputTokens,
+  respond, meter = () => {}, db, model, instructions, input, maxToolRounds, maxOutputTokens, maxTurnOutputTokens, maxInputTokens,
   signal, now, onDelta = () => {}, onTool = () => {}, onPreview = () => {}, progress = {},
 }) {
   if (typeof respond !== 'function' || typeof meter !== 'function' || !db) throw new Error('onboarding-loop-bindings-required');
@@ -135,6 +146,8 @@ export async function runOnboardingTurn({
   const toolCalls = [];
   const usage = { input: 0, output: 0, measured: true };
   const turnCap = maxTurnOutputTokens ?? Infinity;
+  // Output spent toward the per-turn cap: measured where the provider reports it, else estimated (N1).
+  let spent = 0;
   Object.assign(progress, { sends: 0, usage, toolCalls, previews, text: '' });
   const finish = (status, text, round) => {
     progress.text = text;
@@ -144,7 +157,7 @@ export async function runOnboardingTurn({
   // Rounds = provider calls that may still ask for tools; one more call is allowed to answer.
   for (let round = 1; round <= maxToolRounds + 1; round += 1) {
     const last = round > maxToolRounds;
-    const left = turnCap - usage.output;
+    const left = turnCap - spent;
     if (left <= 0) return finish('output_budget_exhausted', progress.text, round - 1);
     if (maxInputTokens !== undefined && instructionTokens + estimateTokens(items) > maxInputTokens) {
       return finish('context_budget_exhausted', progress.text, round - 1);
@@ -160,15 +173,17 @@ export async function runOnboardingTurn({
       signal,
       onDelta: (t) => { sendText += t; progress.text = `${progress.text}${t}`; onDelta(t); },
     });
-    if (response?.usage && Number.isFinite(response.usage.input) && Number.isFinite(response.usage.output)) {
-      usage.input += response.usage.input;
-      usage.output += response.usage.output;
-    } else if (response?.usage === null) {
-      usage.measured = false;
-    }
     const text = outputText(response);
     if (text && !sendText) progress.text = `${progress.text}${text}`;
     const calls = (response?.output ?? []).filter((item) => item?.type === 'function_call');
+    if (response?.usage && Number.isFinite(response.usage.input) && Number.isFinite(response.usage.output)) {
+      usage.input += response.usage.input;
+      usage.output += response.usage.output;
+      spent += response.usage.output;
+    } else {
+      if (response?.usage === null) usage.measured = false;
+      spent += estimateOutputTokens(sendText || text, calls);
+    }
     if (!calls.length || last) {
       return finish(calls.length ? 'tool_rounds_exhausted' : 'answered', progress.text, round);
     }

@@ -13,8 +13,8 @@ vi.mock('../../../src/data/schema-release.js', async (orig) => ({ ...(await orig
 
 import { createStreamingRespond, sseRecords, ProviderError } from '../../../src/features/onboarding/server/provider.js';
 import { toolTurnText, contextFromTurns, conversationIdFor, TOOL_TURN_MAX_BYTES, TOOL_RESULT_PREFIX } from '../../../src/features/onboarding/server/transcript.js';
-import { runOnboardingTurn, estimateTokens, previewEvent, previewHint, FORBIDDEN_INPUT_ROLES } from '../../../src/features/onboarding/server/model-loop.js';
-import { ONBOARDING_TURN_BUDGETS, ONBOARDING_FUNCTION_VERSION, INPUT_ESTIMATE_HEADROOM, plannedInputTokens } from '../../../src/features/onboarding/server/config.js';
+import { runOnboardingTurn, estimateTokens, estimateOutputTokens, previewEvent, previewHint, FORBIDDEN_INPUT_ROLES } from '../../../src/features/onboarding/server/model-loop.js';
+import { ONBOARDING_TURN_BUDGETS, ONBOARDING_FUNCTION_VERSION, ONBOARDING_BUILD_STAMP, INPUT_ESTIMATE_HEADROOM, plannedInputTokens } from '../../../src/features/onboarding/server/config.js';
 import { ONBOARDING_PROMPT } from '../../../src/features/onboarding/server/prompt-bundle.js';
 import { readTemplate, renderBundle, TEMPLATE_DIR, BUNDLE_FILE } from '../../../scripts/bundle-onboarding-prompt.mjs';
 import { ONBOARDING_TOOL_NAMES, TOOL_NAMES } from '../../../src/features/connector/server/tools.js';
@@ -236,5 +236,60 @@ describe('Design slice 2 answers 1, 3 and 5', () => {
   it('ONBOARDING_FUNCTION_VERSION is a non-empty semver-shaped string', () => {
     expect(typeof ONBOARDING_FUNCTION_VERSION).toBe('string');
     expect(ONBOARDING_FUNCTION_VERSION).toMatch(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
+  });
+
+  it('build_stamp is gtho-onboarding-fn@ plus the semver ONBOARDING_FUNCTION_VERSION', () => {
+    expect(ONBOARDING_BUILD_STAMP).toBe(`gtho-onboarding-fn@${ONBOARDING_FUNCTION_VERSION}`);
+    expect(ONBOARDING_BUILD_STAMP).toMatch(/^gtho-onboarding-fn@(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
+  });
+
+});
+
+describe('Design slice 2 notes N1 and N2', () => {
+  const db = { rpc: vi.fn(), select: vi.fn() };
+  const textReply = (text, usage) => ({ output: [{ type: 'message', content: [{ type: 'output_text', text }] }], ...(usage === undefined ? {} : { usage }) });
+  const toolReply = (usage) => ({ output: [{ type: 'function_call', call_id: 'c1', name: 'no_such_tool', arguments: JSON.stringify({ intent: 'x', note: 'y'.repeat(400) }) }], ...(usage === undefined ? {} : { usage }) });
+
+  it('estimates output from the streamed text (plus 10%) when the provider reports no usage', () => {
+    expect(estimateOutputTokens('a'.repeat(400))).toBe(110);
+    expect(estimateOutputTokens('', [{ name: 'n', arguments: 'x'.repeat(100) }])).toBeGreaterThan(Math.ceil(100 / 4));
+  });
+
+  it('the per-turn output cap holds with no provider usage (estimated from the stream)', async () => {
+    const bodies = [];
+    const respond = vi.fn(async (body, { onDelta }) => {
+      bodies.push(body);
+      if (bodies.length === 1) { onDelta('z'.repeat(3600)); return toolReply(null); }
+      return textReply('more', null);
+    });
+    const out = await runOnboardingTurn({ respond, db, model: 'm', instructions: 'i', input: [{ role: 'user', content: 'hi' }], maxToolRounds: 3, maxOutputTokens: 2048, maxTurnOutputTokens: 1000 });
+    // 3600 chars ≈ 900 tokens, ×1.1 ≥ 990, plus the tool call: the cap of 1000 is spent after one send.
+    expect(out.status).toBe('output_budget_exhausted');
+    expect(bodies).toHaveLength(1);
+    expect(out.usage.measured).toBe(false);
+  });
+
+  it('a later send asks only for what the estimate leaves', async () => {
+    const bodies = [];
+    const respond = vi.fn(async (body, { onDelta }) => {
+      bodies.push(body);
+      if (bodies.length === 1) { onDelta('z'.repeat(400)); return toolReply(); }
+      return textReply('ok');
+    });
+    await runOnboardingTurn({ respond, db, model: 'm', instructions: 'i', input: [{ role: 'user', content: 'hi' }], maxToolRounds: 3, maxOutputTokens: 2048, maxTurnOutputTokens: 1000 });
+    expect(bodies[1].max_output_tokens).toBe(1000 - estimateOutputTokens('z'.repeat(400), [toolReply().output[0]]));
+  });
+
+  it('meter is optional; progress.sends counts every send before it goes out', async () => {
+    const progress = {};
+    const respond = vi.fn(async () => { throw new Error('send failed'); });
+    await expect(runOnboardingTurn({ respond, db, model: 'm', instructions: 'i', input: [{ role: 'user', content: 'hi' }], maxToolRounds: 1, maxOutputTokens: 10, progress }))
+      .rejects.toThrow('send failed');
+    expect(progress.sends).toBe(1);
+  });
+
+  it('turn.js passes no meter to the loop', () => {
+    const src = readFileSync(new URL('../../../src/features/onboarding/server/turn.js', import.meta.url), 'utf8');
+    expect(src).not.toMatch(/meter\s*:/);
   });
 });

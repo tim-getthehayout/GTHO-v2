@@ -13,7 +13,7 @@ vi.mock('../../../src/data/schema-release.js', async (orig) => {
 });
 
 import { createOnboardingHandler, publicSession } from '../../../src/features/onboarding/server/handler.js';
-import { readOnboardingConfig, parseIdAllowlist, allowlisted, readOnboardingOrigins, parseOnboardingLimits, readGuidedAssistant } from '../../../src/features/onboarding/server/config.js';
+import { readOnboardingConfig, parseIdAllowlist, allowlisted, readOnboardingOrigins, parseOnboardingLimits, readGuidedAssistant, ONBOARDING_FUNCTION_VERSION } from '../../../src/features/onboarding/server/config.js';
 import { conversationIdFor } from '../../../src/features/onboarding/server/transcript.js';
 import { BAN_DURATION } from '../../../src/features/connector/server/config.js';
 import { tokenSubject } from '../../../src/features/onboarding/server/hosted-login.js';
@@ -799,7 +799,7 @@ describe('§15 rulings 2 to 4: one streamed farmer turn', () => {
     expect(bodies[0].input.at(-1)).toEqual({ role: 'user', content: 'We run 40 cows on North 40.' });
     // Conversation row per §15 ruling 4, written with the owner's own JWT.
     const [conv] = world.db.assistant_conversations;
-    expect(conv).toMatchObject({ operation_id: OP_A, session_id: IDS[1], current_intent: 'onboarding', feedback_module_pin: 'none', conversation_runtime_pin: 'gtho-onboarding@0.0.0-test', build_stamp: 'gtho-onboarding-fn@0.1.0', captured_at: new Date(T0).toISOString() });
+    expect(conv).toMatchObject({ operation_id: OP_A, session_id: IDS[1], current_intent: 'onboarding', feedback_module_pin: 'none', conversation_runtime_pin: 'gtho-onboarding@0.0.0-test', build_stamp: `gtho-onboarding-fn@${ONBOARDING_FUNCTION_VERSION}`, captured_at: new Date(T0).toISOString() });
     expect(world.db.assistant_transcript_turns.map((t) => [t.turn_index, t.speaker, t.input_mode])).toEqual([[0, 'user', 'text'], [1, 'assistant', 'text']]);
     expect(ownerRequests(world).every((r) => r.token === 'owner-jwt' && r.headers.apikey === ANON)).toBe(true);
     // One reservation (service role, the configured limits) and one finish with the summed usage.

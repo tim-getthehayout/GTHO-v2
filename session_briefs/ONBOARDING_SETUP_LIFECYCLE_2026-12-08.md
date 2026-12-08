@@ -233,7 +233,7 @@ Options as they were offered (for the record): Q-L1 A only the farmer decides, b
 - L11. The checklist card and list: counts match the function; non-owners see no buttons; offline shows nothing and breaks nothing.
 - L12. Q-L5 C: no scheduled job deletes draft rows by age; the owner's Clear draft removes the farm's unsent draft rows and leaves imported farm rows alone; a non-owner cannot clear; the model has no clear tool; the per-farm cap (5,000 rows or 8 MiB) refuses the next draft row with the plain message. **These are #565 tests**, listed here so the rule is not lost; P6f has no draft table.
 - L13. Cross-farm isolation with two farms: farm A's items, state and draft never appear for farm B (RLS test and a function test with interleaved requests, I5).
-- L14. Prompt bundle test still passes with v0.2.0 (tool names equal `ONBOARDING_TOOL_NAMES`).
+- L14. The prompt bundle test still passes (bundled tool names equal `ONBOARDING_TOOL_NAMES`). Prompt v0.2.0 is Design's and comes after P6f lands (§9); P6f does not change the prompt.
 
 ## 14. Queue placement
 

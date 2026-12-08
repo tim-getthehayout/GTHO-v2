@@ -365,7 +365,7 @@ describe('L2: state changes only through the owner actions', () => {
   it('setup refuses a non-member, a bot login and anon (§16.1 errors)', async () => {
     const world = createWorld({ tables: FARM() });
     const handler = makeHandler(world);
-    expect(await setupOf(handler, 'ownerb-jwt')).toEqual({ status: 403, body: { error: 'not-a-member' } });
+    expect(await setupOf(handler, 'ownerb-jwt')).toEqual({ status: 403, body: { error: 'membership-required' } });
     expect(await setupOf(handler, 'bot-jwt')).toEqual({ status: 403, body: { error: 'connected-assistant-refused' } });
     expect((await setupOf(handler, null)).status).toBe(401);
     expect((await send(handler, 'owner-jwt', { action: 'setup' })).body).toEqual({ error: 'operation-required' });
@@ -708,7 +708,7 @@ describe('L13: two farms stay apart', () => {
     expect(states(a.body)).toMatchObject({ grazing: 'answered', feeding: 'todo', groups: 'skipped' });
     expect(states(b.body)).toMatchObject({ grazing: 'todo', feeding: 'skipped', groups: 'todo' });
     expect([a.body.status, b.body.status]).toEqual(['in_progress', 'dismissed']);
-    expect(await setupOf(handler, 'ownerb-jwt', OP_A)).toEqual({ status: 403, body: { error: 'not-a-member' } });
+    expect(await setupOf(handler, 'ownerb-jwt', OP_A)).toEqual({ status: 403, body: { error: 'membership-required' } });
     expect((await item(handler, 'season', 'skipped', 'ownerb-jwt', OP_A)).status).toBe(403);
   });
 });

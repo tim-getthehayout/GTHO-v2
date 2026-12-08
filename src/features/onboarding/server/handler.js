@@ -618,7 +618,7 @@ export function createOnboardingHandler({
   /** §16.1: any accepted human of the farm. */
   async function requireSetupPerson(request, operationId) {
     const caller = await resolveCaller(admin, request, operationId);
-    if (!HUMAN_ROLES.includes(caller.role)) throw httpError(403, 'not-a-member');
+    if (!HUMAN_ROLES.includes(caller.role)) throw httpError(403, 'membership-required');
     return caller;
   }
 

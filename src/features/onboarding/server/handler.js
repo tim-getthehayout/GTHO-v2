@@ -691,15 +691,20 @@ export function createOnboardingHandler({
     if (open.length && body?.confirm_skip_open !== true) return json({ error: 'setup-open-items', open_items: open }, 409);
     const db = ownerDbOf(request);
     const uid = caller.user.id;
-    for (const id of open) await setupStore.setItem(db, operationId, id, 'skipped', uid);
+    // The status change comes first and is conditional on the status the caller read (§5 "Stale
+    // writes"): if another request changed it, answer 409 before any item is skipped, audit row or
+    // session end.
     // The guard allows not_started → in_progress → completed, so a farm finished before any
     // item takes both steps.
     let life = view.life;
     if (life.status === 'not_started') {
-      await setupStore.setStatus(db, operationId, life, 'in_progress', uid);
+      if (!(await setupStore.setStatus(db, operationId, life, 'in_progress', uid))) throw httpError(409, 'setup-status-changed');
       life = await setupStore.read(db, operationId);
     }
-    await setupStore.setStatus(db, operationId, life, 'completed', uid, { completed_at: now().toISOString(), completed_by: uid });
+    if (!(await setupStore.setStatus(db, operationId, life, 'completed', uid, { completed_at: now().toISOString(), completed_by: uid }))) {
+      throw httpError(409, 'setup-status-changed');
+    }
+    for (const id of open) await setupStore.setItem(db, operationId, id, 'skipped', uid);
     await audit({
       operation_id: operationId, connection_id: null, actor_user_id: uid, action: 'setup_finished',
       client: 'gtho_hosted', detail: { skipped_items: open },
@@ -723,7 +728,10 @@ export function createOnboardingHandler({
     if (view.life.status === 'dismissed') return json(view.body);
     if (view.life.status === 'completed') throw httpError(409, 'setup-completed');
     const uid = caller.user.id;
-    await setupStore.setStatus(ownerDbOf(request), operationId, view.life, 'dismissed', uid, { dismissed_at: now().toISOString(), dismissed_by: uid });
+    // Conditional on the status the caller read (§5 "Stale writes"): a stale Dismiss is 409, no audit row.
+    if (!(await setupStore.setStatus(ownerDbOf(request), operationId, view.life, 'dismissed', uid, { dismissed_at: now().toISOString(), dismissed_by: uid }))) {
+      throw httpError(409, 'setup-status-changed');
+    }
     await audit({
       operation_id: operationId, connection_id: null, actor_user_id: uid, action: 'setup_dismissed', client: 'gtho_hosted', detail: {},
     });

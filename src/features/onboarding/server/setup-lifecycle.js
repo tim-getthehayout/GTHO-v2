@@ -141,20 +141,29 @@ export function createSetupStore({ admin, now }) {
     return read(ownerDb, operationId);
   }
 
-  /** Owner status change along the guard's transitions; a missing (restored) row is inserted. */
+  /**
+   * Owner status change along the guard's transitions; a missing (restored) row is inserted.
+   * Returns false when the row no longer has the status the caller read (a stale write, §5
+   * "Stale writes"): nothing was changed.
+   */
   async function setStatus(ownerDb, operationId, current, next, actorId, extra = {}) {
     const at = now().toISOString();
     const patch = { status: next, status_changed_by: actorId, ...extra };
     if (!current.row) {
       try {
         await ownerDb.insert('operation_setup', { operation_id: operationId, status_changed_at: at, ...patch });
-        return;
+        return true;
       } catch (err) {
         if (!isConflict(err)) throw err;
+        // A row appeared since the read (another request created it): stale unless it already
+        // holds the status this write wanted.
+        const now_ = await read(ownerDb, operationId);
+        return now_.row?.status === next;
       }
     }
     // Conditional on the status the caller saw, so a stale side effect never undoes a newer change.
-    await ownerDb.update('operation_setup', new URLSearchParams({ operation_id: `eq.${operationId}`, status: `eq.${current.status}` }), patch);
+    const changed = await ownerDb.update('operation_setup', new URLSearchParams({ operation_id: `eq.${operationId}`, status: `eq.${current.status}` }), patch);
+    return changed.length > 0;
   }
 
   async function storedItems(db, operationId) {

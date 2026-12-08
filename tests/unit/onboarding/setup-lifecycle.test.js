@@ -691,6 +691,67 @@ describe('L8: Finish (Q-L1 B)', () => {
   });
 });
 
+describe('Stale Finish / Dismiss (§5 "Stale writes", follow-up)', () => {
+  // Another request (a second tab) changes the farm's status after this request read it and
+  // before its conditional status update lands.
+  const raceOnce = (change, { method = 'PATCH', nth = 1, on = 'operation_setup' } = {}) => {
+    let fired = false;
+    let seen = 0;
+    return ({ path, method: m, db }) => {
+      if (!fired && path === `/rest/v1/${on}` && m === method && (seen += 1) === nth) {
+        fired = true;
+        change(db);
+      }
+      return null;
+    };
+  };
+  const setupAudit = (world) => actions(world).filter((a) => a.startsWith('setup_'));
+
+  it('a Finish whose status changed mid-request is 409 setup-status-changed: no audit row, no items skipped, session not ended', async () => {
+    const { world, handler } = await started({ tables: FARM(), fail: raceOnce((db) => {
+      Object.assign(db.operation_setup.find((r) => r.operation_id === OP_A), { status: 'dismissed', dismissed_at: 'x', dismissed_by: OWNER });
+    }, { nth: 2 }) });
+    const res = await send(handler, 'owner-jwt', { action: 'setup_finish', operation_id: OP_A, confirm_skip_open: true });
+    expect(res).toEqual({ status: 409, body: { error: 'setup-status-changed' } });
+    expect(rowOf(world).status).toBe('dismissed');
+    expect(setupAudit(world)).toEqual([]);
+    expect(world.db.operation_setup_items.filter((r) => r.state === 'skipped')).toEqual([]);
+    expect(world.db.onboarding_sessions[0].status).toBe('active');
+    expect(actions(world)).not.toContain('onboarding_end');
+  });
+
+  it('a Finish from a lazy not_started row whose status changed mid-request is 409: nothing skipped, no audit row', async () => {
+    // The row is created lazily by the owner's setup read (not_started). Finish then reads it and
+    // its conditional not_started → in_progress update loses to a Dismiss that landed in between.
+    const world = createWorld({ tables: FARM(), fail: raceOnce((db) => {
+      Object.assign(db.operation_setup.find((r) => r.operation_id === OP_A), { status: 'dismissed', dismissed_at: 'x', dismissed_by: OWNER });
+    }) });
+    const handler = makeHandler(world);
+    const res = await send(handler, 'owner-jwt', { action: 'setup_finish', operation_id: OP_A, confirm_skip_open: true });
+    expect(res).toEqual({ status: 409, body: { error: 'setup-status-changed' } });
+    expect(rowOf(world).status).toBe('dismissed');
+    expect(setupAudit(world)).toEqual([]);
+    expect(world.db.operation_setup_items).toEqual([]);
+  });
+
+  it('a Dismiss whose status changed mid-request is 409 setup-status-changed: no audit row, status kept', async () => {
+    // nth 2: Start's own status write is the first PATCH.
+    const { world, handler } = await started({ tables: FARM(), fail: raceOnce((db) => {
+      Object.assign(db.operation_setup.find((r) => r.operation_id === OP_A), { status: 'completed', completed_at: 'x', completed_by: OWNER });
+    }, { nth: 2 }) });
+    const res = await send(handler, 'owner-jwt', { action: 'setup_dismiss', operation_id: OP_A });
+    expect(res).toEqual({ status: 409, body: { error: 'setup-status-changed' } });
+    expect(rowOf(world).status).toBe('completed');
+    expect(setupAudit(world)).toEqual([]);
+  });
+
+  it('without a race, Finish and Dismiss still work', async () => {
+    const { world, handler } = await started({ tables: FARM() });
+    expect((await send(handler, 'owner-jwt', { action: 'setup_dismiss', operation_id: OP_A })).status).toBe(200);
+    expect(setupAudit(world)).toEqual(['setup_dismissed']);
+  });
+});
+
 describe('Dismiss (Q-L2 A) and L9 Reopen', () => {
   it('dismiss records who and when, audits once, does not end a running session; idempotent', async () => {
     const { world, handler } = await started({ tables: FARM() });

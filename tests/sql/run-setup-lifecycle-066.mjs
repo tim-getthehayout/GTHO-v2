@@ -825,7 +825,8 @@ await check('L10 (on a DB that has farms) applying 066 marks each existing farm 
 
 await check('L10c the completed_pair CHECK: a backfill row may have completed_by NULL; a non-backfill row (status_reason NULL or other) may not', async (db) => {
   const def = (await priv(db, "SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'operation_setup_completed_pair'"))[0].def;
-  // Postgres prints `x IS NOT DISTINCT FROM y` as `NOT (x IS DISTINCT FROM y)`.\n  assert.match(def, /\(NOT \(status_reason IS DISTINCT FROM 'existing_farm'::text\)\) AND \(completed_at IS NOT NULL\) AND \(completed_by IS NULL\)/);
+  // Postgres prints `x IS NOT DISTINCT FROM y` as `NOT (x IS DISTINCT FROM y)`.
+  assert.match(def, /\(NOT \(status_reason IS DISTINCT FROM 'existing_farm'::text\)\) AND \(completed_at IS NOT NULL\) AND \(completed_by IS NULL\)/);
   await person(db, 'ownerA');
   assert.ok((await ins(db, 'operation_setup', { operation_id: OPA, status: 'not_started' })).ok);
   await priv(db, "UPDATE public.operation_setup SET status = 'in_progress' WHERE operation_id = $1", [OPA]);

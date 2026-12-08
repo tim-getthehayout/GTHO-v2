@@ -51,19 +51,22 @@ export async function loadDataAreas(db, operationId) {
   const [locations, groups, classes, animals, memberships, feedTypes, batches] = await Promise.all([
     selectAll(db, 'locations', { select: 'id,area_hectares,archived', ...op }),
     selectAll(db, 'groups', { select: 'id', ...op, archived_at: 'is.null' }),
-    selectAll(db, 'animal_classes', { select: 'id,default_weight_kg,dmi_pct', ...op }),
-    selectAll(db, 'animals', { select: 'id,class_id', ...op }),
+    selectAll(db, 'animal_classes', { select: 'id,default_weight_kg,dmi_pct,archived', ...op }),
+    selectAll(db, 'animals', { select: 'id,class_id,active', ...op }),
     selectAll(db, 'animal_group_memberships', { select: 'id,animal_id', ...op, date_left: 'is.null' }),
     selectAll(db, 'feed_types', { select: 'id,archived', ...op }),
     selectAll(db, 'batches', { select: 'id,archived', ...op }),
   ]);
   const activeLocations = locations.filter(notArchived);
+  // Dec 8 Build clarification Q4: archived or inactive rows never count (animals.active null = active).
+  const activeClasses = classes.filter(notArchived);
+  const activeAnimals = animals.filter((a) => a.active !== false);
   const open = new Set(memberships.map((m) => m.animal_id));
   return new Map([
     ['locations', activeLocations.length > 0 && activeLocations.every((l) => Number(l.area_hectares) > 0)],
     ['groups', groups.length > 0],
-    ['animal_classes', classes.length > 0 && classes.every((c) => filled(c.default_weight_kg) && filled(c.dmi_pct))],
-    ['animals', animals.length > 0 && animals.every((a) => filled(a.class_id) && open.has(a.id))],
+    ['animal_classes', activeClasses.length > 0 && activeClasses.every((c) => filled(c.default_weight_kg) && filled(c.dmi_pct))],
+    ['animals', activeAnimals.length > 0 && activeAnimals.every((a) => filled(a.class_id) && open.has(a.id))],
     ['feed_types', feedTypes.filter(notArchived).length > 0],
     ['batches', batches.filter(notArchived).length > 0],
   ]);

@@ -811,12 +811,33 @@ await check('P1 the read-only pre-check on the 065 fixture: 2 farms, max 65, thr
 }, { from: seeded065 });
 
 // ---- L10: the backfill (Q-L3 A) -------------------------------------------------------------
-await check('L10 applying 066 to farms that exist marks each completed (existing_farm, completed_at set) and stamps 66', async (db) => {
+await check('L10 (on a DB that has farms) applying 066 marks each existing farm completed, existing_farm, completed_at set, completed_by NULL, and stamps 66', async (db) => {
+  const before = (await priv(db, 'SELECT count(*)::int AS n FROM public.operations'))[0].n;
+  assert.ok(before >= 2, 'the fixture has farms before 066 runs');
+  assert.equal((await priv(db, "SELECT to_regclass('public.operation_setup') AS t"))[0].t, null);
   await apply066(db);
-  const r = await priv(db, 'SELECT operation_id, status, status_reason, completed_at IS NOT NULL AS has_at FROM public.operation_setup ORDER BY operation_id');
-  assert.deepEqual(r.map((x) => [x.operation_id, x.status, x.status_reason, x.has_at]), [[OPA, 'completed', 'existing_farm', true], [OPB, 'completed', 'existing_farm', true]]);
+  const r = await priv(db, 'SELECT operation_id, status, status_reason, completed_at IS NOT NULL AS has_at, completed_by FROM public.operation_setup ORDER BY operation_id');
+  assert.equal(r.length, before, 'one lifecycle row per existing farm');
+  assert.deepEqual(r.map((x) => [x.operation_id, x.status, x.status_reason, x.has_at, x.completed_by]),
+    [[OPA, 'completed', 'existing_farm', true, null], [OPB, 'completed', 'existing_farm', true, null]]);
   assert.deepEqual((await priv(db, 'SELECT DISTINCT schema_version FROM public.operations')).map((x) => x.schema_version), [66]);
 }, { from: seeded065 });
+
+await check('L10c the completed_pair CHECK: a backfill row may have completed_by NULL; a non-backfill row (status_reason NULL or other) may not', async (db) => {
+  const def = (await priv(db, "SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'operation_setup_completed_pair'"))[0].def;
+  // Postgres prints `x IS NOT DISTINCT FROM y` as `NOT (x IS DISTINCT FROM y)`.\n  assert.match(def, /\(NOT \(status_reason IS DISTINCT FROM 'existing_farm'::text\)\) AND \(completed_at IS NOT NULL\) AND \(completed_by IS NULL\)/);
+  await person(db, 'ownerA');
+  assert.ok((await ins(db, 'operation_setup', { operation_id: OPA, status: 'not_started' })).ok);
+  await priv(db, "UPDATE public.operation_setup SET status = 'in_progress' WHERE operation_id = $1", [OPA]);
+  const bad = await priv(db, "SELECT status_reason FROM public.operation_setup WHERE operation_id = $1", [OPA]);
+  assert.equal(bad[0].status_reason, null);
+  let code = null;
+  try {
+    await priv(db, "UPDATE public.operation_setup SET status = 'completed', completed_at = now(), completed_by = NULL WHERE operation_id = $1", [OPA]);
+  } catch (err) { code = sqlState(err); }
+  assert.equal(code, '23514', 'a non-backfill row needs completed_by with completed_at');
+  await priv(db, "UPDATE public.operation_setup SET status_reason = 'existing_farm', status = 'completed', completed_at = now(), completed_by = NULL WHERE operation_id = $1", [OPA]);
+});
 
 // ---- report ---------------------------------------------------------------------------------
 for (const db of [lifecycleDb, seeded065, empty066, empty065, base059]) await db.close();

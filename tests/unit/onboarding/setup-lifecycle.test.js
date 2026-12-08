@@ -591,6 +591,43 @@ describe('L7: checklist items', () => {
     expect(await selectAll(fakeDb(many), 'animals', { operation_id: `eq.${OP_A}` }, 2)).toHaveLength(5);
   });
 
+  it('Q4 (Dec 8): archived-only classes and inactive-only animals do not count; archived classes and inactive animals never block done', async () => {
+    const fakeDb = (tables) => ({
+      async select(table, params) {
+        return (tables[table] ?? []).filter((r) => [...params].every(([k, v]) => {
+          if (['select', 'order', 'limit', 'offset'].includes(k)) return true;
+          if (v === 'is.null') return r[k] == null;
+          return v.startsWith('eq.') ? String(r[k]) === v.slice(3) : true;
+        })).slice(Number(params.get('offset') ?? 0), Number(params.get('offset') ?? 0) + Number(params.get('limit') ?? 1e9));
+      },
+    });
+    const all = (m) => Object.fromEntries(m);
+    const archivedOnly = { animal_classes: [{ id: 'c1', operation_id: OP_A, default_weight_kg: 500, dmi_pct: 2.5, archived: true }] };
+    expect(all(await loadDataAreas(fakeDb(archivedOnly), OP_A)).animal_classes).toBe(false);
+    const inactiveOnly = { animals: [{ id: 'a1', operation_id: OP_A, class_id: 'c1', active: false }] };
+    expect(all(await loadDataAreas(fakeDb(inactiveOnly), OP_A)).animals).toBe(false);
+    const mixed = {
+      animal_classes: [
+        { id: 'c1', operation_id: OP_A, default_weight_kg: 500, dmi_pct: 2.5, archived: false },
+        { id: 'c2', operation_id: OP_A, default_weight_kg: null, dmi_pct: null, archived: true },
+      ],
+      animals: [
+        { id: 'a1', operation_id: OP_A, class_id: 'c1', active: true },
+        { id: 'a2', operation_id: OP_A, class_id: 'c1', active: null },
+        { id: 'a3', operation_id: OP_A, class_id: null, active: false },
+      ],
+      animal_group_memberships: [{ id: 'm1', operation_id: OP_A, animal_id: 'a1', date_left: null }, { id: 'm2', operation_id: OP_A, animal_id: 'a2', date_left: null }],
+    };
+    const m = all(await loadDataAreas(fakeDb(mixed), OP_A));
+    expect([m.animal_classes, m.animals]).toEqual([true, true]);
+    // cull_date is not a filter: an active animal with a cull_date still counts.
+    const culled = {
+      animals: [{ id: 'a1', operation_id: OP_A, class_id: 'c1', active: true, cull_date: '2026-01-01' }],
+      animal_group_memberships: [{ id: 'm1', operation_id: OP_A, animal_id: 'a1', date_left: null }],
+    };
+    expect(all(await loadDataAreas(fakeDb(culled), OP_A)).animals).toBe(true);
+  });
+
   it('buildChecklist and the model item use item ids only', () => {
     const list = buildChecklist({ settingsOffered: ['grazing'], stored: new Map([['grazing', 'skipped'], ['groups', 'skipped']]), dataDone: new Map([['groups', true]]) });
     expect(list.progress).toEqual({ done: 2, total: 7 });

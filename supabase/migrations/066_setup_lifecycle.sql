@@ -17,7 +17,15 @@ CREATE TABLE IF NOT EXISTS public.operation_setup (
   dismissed_by       uuid,
   created_at         timestamptz NOT NULL DEFAULT now(),
   updated_at         timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT operation_setup_completed_pair CHECK ((completed_at IS NULL) = (completed_by IS NULL)),
+  -- Dec 8 Build clarification Q1: a backfill row (status_reason = 'existing_farm') may have
+  -- completed_at set and completed_by NULL (no person finished it). IS NOT DISTINCT FROM, not '=',
+  -- because a CHECK passes on NULL and status_reason is NULL on every row that is not a backfill.
+  CONSTRAINT operation_setup_completed_pair CHECK (
+    (completed_at IS NULL AND completed_by IS NULL)
+    OR (completed_at IS NOT NULL AND completed_by IS NOT NULL)
+    OR (status_reason IS NOT DISTINCT FROM 'existing_farm'
+        AND completed_at IS NOT NULL AND completed_by IS NULL)
+  ),
   CONSTRAINT operation_setup_dismissed_pair CHECK ((dismissed_at IS NULL) = (dismissed_by IS NULL))
 );
 COMMENT ON TABLE public.operation_setup IS
@@ -177,6 +185,7 @@ SELECT o.id, 'completed', 'existing_farm', now()
 FROM public.operations o
 ON CONFLICT (operation_id) DO NOTHING;
 -- completed_by stays NULL for backfilled rows (no person finished them).
+-- Allowed by operation_setup_completed_pair (third branch, step 1). completed_at = now() is kept.
 
 -- 8. Stamp.
 UPDATE public.operations SET schema_version = 66 WHERE schema_version < 66;

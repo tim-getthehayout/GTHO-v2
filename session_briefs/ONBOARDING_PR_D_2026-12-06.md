@@ -737,9 +737,9 @@ These answer GTHO Build's five questions on D1b-2 slice 2 (`55f2add7` on `feat/4
 
    When the provider returns no usage, estimate the turn's output from its text so the 8,192-token turn cap still holds.
 
-## 17. G6 xAI provider-terms check (I10) and Q-P2 farmer data-use wording (Design, 2026-12-08 ~7:40 AM ET) — PROPOSED, for Tim
+## 17. G6 xAI provider-terms check (I10) and Q-P2 farmer data-use wording (Design, 2026-12-08 ~7:40 AM ET) — answered by Tim (card t2092s8362, 6:23 PM ET); ZDR confirmation still open
 
-Closes the first two items §15 (2026-12-07 item 7) lists as owed before G7: the G6 xAI terms check (I10) and the Q-P2 data-use wording. The `bulk_insert` size ruling is still owed. Nothing here changes a locked decision, and nothing here is approval of any build, deploy, secret change or go-live step. The test sign-up path is unchanged. Status: **PROPOSED**; the three decisions in §17.5 go to Tim through Orchestrator.
+Closes the first two items §15 (2026-12-07 item 7) lists as owed before G7: the G6 xAI terms check (I10) and the Q-P2 data-use wording. The `bulk_insert` size ruling is still owed. Nothing here changes a locked decision, and nothing here is approval of any build, deploy, secret change or go-live step. The test sign-up path is unchanged. Status: the three decisions in §17.5 were answered by Tim on card t2092s8362 (2026-12-08 6:23 PM ET, via Orchestrator); see **§17.7**. The ZDR confirmation (Q-X1) is still open.
 
 ### 17.1 Sources (public pages, read 2026-12-08)
 
@@ -815,7 +815,7 @@ The vendor's legal pages now name the company **SpaceX Super Intelligence LLC ("
 
 **F9. Region.** S6: "The default endpoint, `https://api.x.ai`, does not guarantee a processing region." The US endpoint serves only `grok-4.7` and `grok-4.6`, so not the pinned onboarding model.
 
-### 17.4 Q-P2 farmer-facing data-use wording (PROPOSED)
+### 17.4 Q-P2 farmer-facing data-use wording (short notice APPROVED verbatim, Tim card t2092s8362 Q-X2)
 
 Written to be true under both ZDR states, so it holds whichever way Q-X1 goes. It names no provider brand (F6). Phase 1 only: no photos or files. §9 item 9's upload notice (Phase 2) will reuse the longer text with a file line added.
 
@@ -841,7 +841,7 @@ Wording checks:
 - "GTHO's people look at another farm's setup only as that farm allows": the Sf=A capture opt-in rule (§3.7).
 - "GTHO does not use your conversations or farm records to train any AI": §3.2 and V2_INFRASTRUCTURE line 485 ("Storing transcripts or audio needs explicit consent, retention, deletion, and access rules first").
 
-### 17.5 Decisions for Tim (plain-language options; ★ = Design rec)
+### 17.5 Decisions for Tim (plain-language options; ★ = Design rec) — answered, see §17.7
 
 **Q-X1. Should the provider's "zero data retention" be switched on for the AI account before setup opens to all farms?** The provider's terms since September 22, 2026 say personal data may only be sent through its zero-retention option, and call it a material breach otherwise. Farm and operation names can be people's names, and farmers type freely.
 - **A ★. Yes, if Tim's AI account offers it.** Tim checks the Zero Data Retention row in the console's Team Settings. If it shows, Tim turns it on (console setting, no code change, no redeploy). Build confirms the `x-zero-data-retention` response header reads `"true"`. If the onboarding key shares a team with the entry assistant's key, both get it; onboarding uses none of the features ZDR turns off, and Build checks the entry assistant's features.
@@ -860,7 +860,36 @@ Wording checks:
 ### 17.6 Effect on G7
 
 - **No terms finding forbids G7.** Commercial use on behalf of farmers is allowed (F1), and there is no training by default (F2).
-- **Before G7, Q-X1 must be answered** (possible personal data vs the ZDR-only rule, F5). If Tim picks A and ZDR is on, the risk is closed. Until then G6 counts as **checked, with one open decision**.
+- **Before G7, Q-X1 must be answered** (possible personal data vs the ZDR-only rule, F5). If Tim picks A and ZDR is on, the risk is closed. Until then G6 counts as **checked, with one open decision**. *(Update 6:23 PM ET: Tim answered Q-X1; the ZDR confirmation is the open gate, §17.7.)*
 - **Q-X2 (wording) should be approved before G7**, because the AUP asks for transparency about AI use (F6) and §9 item 9 promises the notice.
 - **Q-X3 (GTHO's own user terms)** is a contract obligation on GTHO (S1 §2), not a technical gate. Tim decides whether it holds G7.
 - The other G7 conditions are unchanged: two signed-off audits, undo shipped, the cost check (§7 G7), and the lifecycle locks Q-L1 to Q-L5 if that brief is adopted.
+
+### 17.7 Tim's answers (card t2092s8362, 2026-12-08 6:23 PM ET, relayed by Orchestrator)
+
+Tim's exact answers, as relayed:
+
+| Question | Tim's answer | What it means |
+|---|---|---|
+| **Q-X1** ZDR | "Yes, I'll switch it on in the xAI console and Build confirms it works (recommended)" | Tim turns on zero data retention himself in the provider's console. After Tim says it is on, Build confirms the `x-zero-data-retention` response header reads `"true"` and checks that nothing breaks (onboarding, and the entry assistant if its key is on the same team). |
+| **Q-X2** farmer notice | "Use it as written (recommended)" | The §17.4 short notice is **approved verbatim** (below). |
+| **Q-X3** GTHO terms and AUP | "No, have Design draft short ones for me to review (recommended)" | GTHO has no terms or AUP. Design drafts short versions for Tim's review before G7: [`GTHO_TERMS_OF_USE_DRAFT_2026-12-08.md`](GTHO_TERMS_OF_USE_DRAFT_2026-12-08.md) and [`GTHO_ACCEPTABLE_USE_POLICY_DRAFT_2026-12-08.md`](GTHO_ACCEPTABLE_USE_POLICY_DRAFT_2026-12-08.md). Both are **DRAFT, not legal advice, Tim to review**. |
+
+**Approved notice (Q-X2, verbatim), shown at the start of guided setup above "Start guided setup":**
+
+> Guided setup is an AI assistant. To answer you, GTHO sends what you type or paste here, and the farm settings and records the assistant looks up, to an outside AI service. That service does not use them to train its AI; its copy is deleted within 30 days. Nothing is saved to your farm until you press Approve.
+
+The longer Settings → Guided setup / help paragraph in §17.4 was in the same §17.4 draft. Tim's relayed answer does not quote it. Design treats it as approved as written, unchanged; if Tim meant only the short notice, he says so and the longer paragraph stays a draft.
+
+**New open gate (Q-X1): ZDR on and confirmed.** This is open until all three have happened:
+1. Tim turns on ZDR in the provider's console and says it is on.
+2. Build confirms the response header `x-zero-data-retention` = `"true"` (read-only check).
+3. Build checks that nothing breaks.
+
+**Until then, no personal data goes to the provider.** The provider's terms and DPA allow personal data only through ZDR (F5), and a guided-setup message can carry personal data (farm or owner names, anything typed). So until Build confirms ZDR, guided setup should not be used by any farm that could send personal data, which includes the test sign-up if it happens first. The test sign-up path itself is unchanged by this note, and nothing is switched off; whether the test sign-up waits for the ZDR confirmation is Tim's call, and turning guided setup off is a Tim card.
+
+**Status after these answers:**
+- G6 (xAI terms check, I10): **recorded and answered**, except the ZDR confirmation above.
+- Q-P2 (farmer data-use wording): **approved** (Q-X2). Build adds the approved notice in a small client PR; that PR is not started by this note.
+- Q-X3: drafts written, **waiting for Tim's review**.
+- G7 conditions now include: the ZDR confirmation (Q-X1), and Tim's review of the GTHO terms and AUP drafts (Q-X3), alongside the existing ones (two signed-off audits, undo, the cost check, the `bulk_insert` ruling).

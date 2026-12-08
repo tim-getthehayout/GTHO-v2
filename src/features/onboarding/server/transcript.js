@@ -40,6 +40,23 @@ export function createOwnerDb({ fetch: fetchFn, supabaseUrl, anonKey, token }) {
         method: 'POST', headers: headers({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify(row),
       });
     },
+    /** #437 P6f: PATCH with filters as the caller; returns the changed rows RLS lets them see. */
+    async update(table, params, patch) {
+      const body = await call(fetchFn, `${supabaseUrl}/rest/v1/${table}?${params}`, {
+        method: 'PATCH', headers: headers({ 'Content-Type': 'application/json', Prefer: 'return=representation' }), body: JSON.stringify(patch),
+      });
+      return Array.isArray(body) ? body : [];
+    },
+    /** #437 P6f: insert or update on the given conflict columns, as the caller. */
+    async upsert(table, row, onConflict) {
+      await call(fetchFn, `${supabaseUrl}/rest/v1/${table}?${new URLSearchParams({ on_conflict: onConflict })}`, {
+        method: 'POST', headers: headers({ 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(row),
+      });
+    },
+    /** #437 P6f: DELETE with filters, as the caller. */
+    async remove(table, params) {
+      await call(fetchFn, `${supabaseUrl}/rest/v1/${table}?${params}`, { method: 'DELETE', headers: headers({ Prefer: 'return=minimal' }) });
+    },
   };
 }
 

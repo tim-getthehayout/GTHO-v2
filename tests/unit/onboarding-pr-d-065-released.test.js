@@ -29,7 +29,7 @@ describe('065 released markers', () => {
   it('the compiled ceiling is 65 and the held set is empty; the staged proof names assistant_conversations.session_id', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(65);
     expect(CURRENT_SCHEMA_VERSION).toBe(65);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([66]);
     expect(ONBOARDING_PR_D_SCHEMA_VERSION).toBe(65);
     expect(STAGED_COLUMNS[65]).toEqual({ assistant_conversations: ['session_id'] });
     expect(STAGED_COLUMNS[64]).toEqual({});
@@ -39,7 +39,7 @@ describe('065 released markers', () => {
 
   it('065 is the last migration and unchanged since its apply; 060, 061, 062, 064 and 065 stay at their applied SHA-256', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
-    expect(files.at(-1)).toBe('065_onboarding_pr_d.sql');
+    expect(files.at(-1)).toBe('066_setup_lifecycle.sql');
     expect(files.filter((f) => f.startsWith('058_'))).toEqual([]);
     const sql = repo('supabase/migrations/065_onboarding_pr_d.sql');
     expect(sql).toMatch(/WRITTEN ONLY \/ NOT APPLIED/);

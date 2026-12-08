@@ -919,7 +919,44 @@
         "rateLimited": "Too many saves in a short time. Wait a minute, then press Approve again.",
         "generic": "That didn't save. Press Approve again in a moment, or ask the assistant to show it again."
       },
-      "cardsGone": "Review cards from earlier in this chat are no longer shown. Just ask again and the assistant will show them again."
+      "cardsGone": "Review cards from earlier in this chat are no longer shown. Just ask again and the assistant will show them again.",
+      "card": {
+        "titleStart": "Finish setting up your farm",
+        "titleContinue": "Continue setting up your farm",
+        "progress": "{done} of {total} done",
+        "start": "Start setup",
+        "continue": "Continue",
+        "dismiss": "Don't show this again"
+      },
+      "dismissConfirm": "Stop showing setup on your dashboard? Your progress is kept, and you can open guided setup again any time from Settings → Guided setup.",
+      "dismissYes": "Don't show again",
+      "dismissNo": "Keep showing",
+      "finish": "Finish setup",
+      "finishOffer": "Everything on your checklist is done or skipped. Finish setup?",
+      "finishConfirmOpen": "Finish setup? These are still open and will be marked skipped: {items}. You can open setup again later from Settings → Guided setup.",
+      "finishConfirm": "Finish setup? The setup card will no longer show on your dashboard. You can open setup again later from Settings → Guided setup.",
+      "finishYes": "Finish setup",
+      "finishNo": "Not yet",
+      "finished": "Setup finished.",
+      "setupStatus": {
+        "not_started": "Not started",
+        "in_progress": "In progress",
+        "completed": "Finished",
+        "dismissed": "Hidden from dashboard"
+      },
+      "reopen": "Set up again",
+      "continueSetup": "Continue setup",
+      "reopenNote": "Your checklist is kept as you left it.",
+      "item": {
+        "locations": "Paddocks",
+        "groups": "Groups",
+        "animal_classes": "Animal classes",
+        "animals": "Animals",
+        "feed_types": "Feed types",
+        "batches": "Feed on hand",
+        "farmCreated": "Farm created"
+      },
+      "dontUse": "We don't use this"
     }
   },
   "firstLoad": {

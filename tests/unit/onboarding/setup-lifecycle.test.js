@@ -1,0 +1,720 @@
+// @vitest-environment node
+/**
+ * @file #437 P6f — guided-setup lifecycle through `gtho-onboarding` against a fake Auth +
+ * PostgREST that emulates 066's RLS and guard (the real SQL is tests/sql/run-setup-lifecycle-066.mjs).
+ * Brief: session_briefs/ONBOARDING_SETUP_LIFECYCLE_2026-12-08.md §1–§8a, §16, acceptance L1–L9,
+ * L13, L14 (L10 is the SQL harness, L11 is tests/unit/onboarding/setup-ui.test.js). Synthetic ids only.
+ */
+import { describe, it, expect, vi } from 'vitest';
+
+import { createOnboardingHandler } from '../../../src/features/onboarding/server/handler.js';
+import { readOnboardingConfig } from '../../../src/features/onboarding/server/config.js';
+import { conversationIdFor } from '../../../src/features/onboarding/server/transcript.js';
+
+const OP_A = '00000000-0000-4000-8000-00000000a001';
+const OP_B = '00000000-0000-4000-8000-00000000b001';
+const FARM_A = '00000000-0000-4000-8000-00000000a101';
+const OWNER = '00000000-0000-4000-8000-0000000e0001';
+const ADMIN = '00000000-0000-4000-8000-0000000e0002';
+const TEAM = '00000000-0000-4000-8000-0000000e0003';
+const OWNER_B = '00000000-0000-4000-8000-0000000e0004';
+const OLD_BOT = '00000000-0000-4000-8000-0000000e0005';
+const NEWCOMER = '00000000-0000-4000-8000-0000000e0009';
+const NEW_BOT = '00000000-0000-4000-8000-0000000f0002';
+const IDS = ['00000000-0000-4000-8000-0000000c0001', '00000000-0000-4000-8000-0000000d0001', '00000000-0000-4000-8000-0000000c0002', '00000000-0000-4000-8000-0000000d0002'];
+const SUPABASE_URL = 'https://local-stack.test';
+const SERVICE = 'service-test-key';
+const ANON = 'anon-test-key';
+const GATE = 'gate-test-key';
+const CLIENT_ID = 'internal-onboarding-client';
+const REDIRECT = 'https://app.example.test/onboarding-internal-callback';
+const ORIGIN = 'https://app.example.test';
+const AUTHZ = 'authz_onb_0001';
+const MAGIC = 'magic-bot-jwt';
+const fakeJwt = (sub) => `eyJhbGciOiJub25lIn0.${Buffer.from(JSON.stringify({ sub, client_id: 'internal-onboarding-client' })).toString('base64url')}.sig`;
+const HOSTED = fakeJwt(NEW_BOT);
+const STRANGER_HOSTED = fakeJwt('00000000-0000-4000-8000-0000000000ee');
+const LIVE_PREVIEW = 'gtp_LivePreviewId0123456789abcdef';
+const T0 = Date.parse('2026-12-06T21:00:00.000Z');
+const DAY = 24 * 60 * 60 * 1000;
+
+const BASE_ENV = {
+  SUPABASE_URL, SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICE,
+  GTHO_ONBOARDING_ORIGINS: ORIGIN, GTHO_ONBOARDING_OAUTH_CLIENT_ID: CLIENT_ID, GTHO_ONBOARDING_OAUTH_REDIRECT_URI: REDIRECT,
+  GTHO_CONNECTOR_GATE_KEY: GATE, GTHO_ONBOARDING_ENABLED: 'true',
+  GTHO_ONBOARDING_OPERATIONS: OP_A, GTHO_ONBOARDING_GUIDED_USERS: `${NEWCOMER},${OWNER}`,
+  GTHO_ONBOARDING_XAI_API_KEY: 'xai-test-key', GTHO_ONBOARDING_XAI_TEXT_MODEL: 'test-text-model-1',
+  GTHO_ONBOARDING_LIMITS: JSON.stringify({ rateRequests: 30, rateWindowSeconds: 600, sessionRequests: 1500, monthlyRequestStop: 4500 }),
+};
+/** §15 ruling 6: a test fixture prompt until Design's bots/templates/gtho-onboarding/ v0.1.0 lands. */
+const FIXTURE_PROMPT = Object.freeze({ version: '0.0.0-test', instructions: 'Fixture onboarding instructions.' });
+const configWith = (extra = {}) => readOnboardingConfig({ ...BASE_ENV, ...extra }).config;
+const TOKENS = { 'owner-jwt': OWNER, 'admin-jwt': ADMIN, 'team-jwt': TEAM, 'ownerb-jwt': OWNER_B, 'bot-jwt': OLD_BOT, 'new-jwt': NEWCOMER, [MAGIC]: NEW_BOT, [HOSTED]: NEW_BOT };
+
+const LIFE_TABLES = ['operation_setup', 'operation_setup_items', 'operation_setup_cutover'];
+
+function createWorld(opts = {}) {
+  const db = {
+    operation_members: [
+      { operation_id: OP_A, user_id: OWNER, role: 'owner', accepted_at: 't' },
+      { operation_id: OP_A, user_id: ADMIN, role: 'admin', accepted_at: 't' },
+      { operation_id: OP_A, user_id: TEAM, role: 'team_member', accepted_at: 't' },
+      { operation_id: OP_B, user_id: OWNER_B, role: 'owner', accepted_at: 't' },
+      { operation_id: OP_A, user_id: OLD_BOT, role: 'bot', accepted_at: 't' },
+    ],
+    connector_connections: opts.connections ?? [],
+    onboarding_sessions: opts.sessions ?? [],
+    connector_audit_events: [],
+    assistant_conversations: [],
+    assistant_transcript_turns: [],
+    assistant_session_locks: opts.locks ?? [],
+    ...(opts.tables ?? {}),
+  };
+  const billing = { reserves: [], finishes: [] };
+  const users = new Map(opts.users ?? []);
+  const requests = [];
+  let consented = false;
+  let issuedState = null;
+  const redirectFor = (code) => (opts.redirectState === undefined
+    ? `${REDIRECT}?code=${code}&state=${issuedState}`
+    : `${REDIRECT}?code=${code}${opts.redirectState === null ? '' : `&state=${opts.redirectState}`}`);
+  const ok = (body, status = 200, headers = {}) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+  const fail = (status, body = { message: 'nope' }) => ok(body, status);
+  const match = (row, params) => {
+    for (const [k, v] of params) {
+      if (['select', 'order', 'limit', 'offset'].includes(k)) continue;
+      if (v === 'is.null' && row[k] != null) return false;
+      if (v === 'not.is.null' && row[k] == null) return false;
+      if (v.startsWith('eq.') && String(row[k]) !== v.slice(3)) return false;
+      if (v.startsWith('in.(') && !v.slice(4, -1).split(',').includes(String(row[k]))) return false;
+    }
+    return true;
+  };
+  // #437 P6f: 066's RLS and guard, emulated. Read: accepted human members; write: accepted owners;
+  // the cutover row: service role only. The guard refuses a transition it does not allow.
+  const roleOf = (op, token) => db.operation_members.find((m) => m.operation_id === op && m.user_id === TOKENS[token] && m.accepted_at)?.role ?? null;
+  const canRead = (op, token) => token === SERVICE || ['owner', 'admin', 'team_member'].includes(roleOf(op, token));
+  const canWrite = (op, token) => token === SERVICE || roleOf(op, token) === 'owner';
+  const ALLOWED = { not_started: ['in_progress', 'dismissed'], in_progress: ['completed', 'dismissed'], completed: ['in_progress'], dismissed: ['in_progress'] };
+  const KEYS = { operation_setup: ['operation_id'], operation_setup_items: ['operation_id', 'item_id'], operation_setup_cutover: ['id'] };
+  function lifecycle(t, { url, method, body, token, headers }) {
+    db[t] ??= [];
+    const denied = () => fail(403, { code: '42501', message: 'permission denied' });
+    if (t === 'operation_setup_cutover' && token !== SERVICE) return denied();
+    const visible = (r) => match(r, url.searchParams) && (t === 'operation_setup_cutover' || canRead(r.operation_id, token));
+    if (method === 'GET') {
+      let hit = db[t].filter(visible);
+      if (url.searchParams.get('limit')) hit = hit.slice(0, Number(url.searchParams.get('limit')));
+      return ok(hit.map((r) => ({ ...r })));
+    }
+    if (method === 'POST') {
+      if (!canWrite(body.operation_id, token)) return denied();
+      const same = (r) => KEYS[t].every((k) => r[k] === body[k]);
+      const existing = db[t].find(same);
+      const at = new Date(Date.now()).toISOString();
+      if (existing && url.searchParams.get('on_conflict') && /merge-duplicates/.test(headers.prefer ?? '')) { Object.assign(existing, body, { updated_at: at }); return ok(undefined, 201); }
+      if (existing) return fail(409, { code: '23505', message: 'duplicate key value' });
+      const defaults = t === 'operation_setup' ? { status: 'not_started', status_reason: null, completed_at: null, completed_by: null, dismissed_at: null, dismissed_by: null } : {};
+      db[t].push({ ...defaults, ...body, updated_at: at });
+      return ok(undefined, 201);
+    }
+    if (method === 'PATCH') {
+      const hit = db[t].filter((r) => visible(r) && canWrite(r.operation_id, token));
+      for (const r of hit) {
+        if (t === 'operation_setup' && body.status && body.status !== r.status && !ALLOWED[r.status].includes(body.status)) return fail(400, { code: 'P0001', message: 'setup-transition-invalid' });
+      }
+      for (const r of hit) Object.assign(r, body);
+      return ok(hit.map((r) => ({ ...r })));
+    }
+    if (method === 'DELETE') {
+      if (t !== 'operation_setup_items') return denied();
+      const hit = db[t].filter((r) => visible(r) && canWrite(r.operation_id, token));
+      db[t] = db[t].filter((r) => !hit.includes(r));
+      return ok(undefined, 204);
+    }
+    return fail(405);
+  }
+  const fetch = async (input, init = {}) => {
+    const url = new URL(String(input));
+    const headers = Object.fromEntries(Object.entries(init.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+    const method = init.method ?? 'GET';
+    let body;
+    if (typeof init.body === 'string') { try { body = JSON.parse(init.body); } catch { body = Object.fromEntries(new URLSearchParams(init.body)); } }
+    const token = headers.authorization?.replace(/^Bearer /, '');
+    requests.push({ path: url.pathname, search: url.search, method, token, headers, body, redirect: init.redirect });
+    const forced = opts.fail?.({ path: url.pathname, method, body, token, db });
+    if (forced) return forced;
+    const p = url.pathname;
+    if (p === '/auth/v1/user') return TOKENS[token] ? ok({ id: TOKENS[token], app_metadata: token === 'bot-jwt' ? { gtho_bot: true } : {} }) : fail(401);
+    if (p === '/auth/v1/admin/users' && method === 'POST') { users.set(NEW_BOT, { ...body, id: NEW_BOT }); return ok({ id: NEW_BOT, ...body }); }
+    if (p.startsWith('/auth/v1/admin/users/') && method === 'DELETE') { users.delete(p.split('/').pop()); return ok(undefined, 204); }
+    if (p.startsWith('/auth/v1/admin/users/') && method === 'PUT') { const id = p.split('/').pop(); users.set(id, { ...(users.get(id) ?? { id }), ...body }); return ok({ id }); }
+    if (p === '/auth/v1/admin/generate_link') return ok({ properties: { hashed_token: 'hashed-test' } });
+    if (p === '/auth/v1/verify') {
+      const banned = users.get(NEW_BOT)?.ban_duration;
+      if (banned) return fail(400, { error_code: 'user_banned' });
+      return ok(opts.verifyReply ?? { access_token: MAGIC, user: { id: NEW_BOT } });
+    }
+    if (p === '/auth/v1/oauth/authorize') {
+      issuedState = url.searchParams.get('state');
+      return new Response(null, { status: 302, headers: { location: `${SUPABASE_URL}/consent?authorization_id=${AUTHZ}` } });
+    }
+    if (p === `/auth/v1/oauth/authorizations/${AUTHZ}` && method === 'GET') {
+      return consented ? ok({ redirect_url: redirectFor('code-2') }) : ok({ authorization_id: AUTHZ, client: { id: CLIENT_ID } });
+    }
+    if (p === `/auth/v1/oauth/authorizations/${AUTHZ}/consent`) { consented = true; return ok({ redirect_url: redirectFor('code-1') }); }
+    if (p === '/auth/v1/oauth/token') {
+      return body?.code_verifier && body?.client_id === CLIENT_ID ? ok(opts.tokenReply ?? { access_token: HOSTED, refresh_token: 'refresh-secret' }) : fail(400);
+    }
+    if (p === '/auth/v1/logout') return ok(undefined, 204);
+    if (p === '/rest/v1/rpc/connector_begin_call') {
+      return ok({
+        call_id: '00000000-0000-4000-8000-00000000a301', allowed: true, refusal: null, schema_version: 65,
+        farm: { operation_id: OP_A, operation_name: 'Test Farm A', farms: [{ id: FARM_A, name: 'Home' }] },
+        connection: { id: IDS[0], kind: 'onboarding', label: 'GTHO Onboarding', client: 'gtho_hosted', access_level: 'can_save', created_at: 't' },
+        onboarding_session: { id: IDS[1], expires_at: 't' },
+      });
+    }
+    if (p === '/rest/v1/rpc/connector_finish_call') return ok(undefined, 204);
+    if (p === '/rest/v1/rpc/assistant_onboarding_month_requests') return ok(opts.monthUsed ?? 0);
+    if (p === '/rest/v1/rpc/assistant_lock_acquire') {
+      if (db.assistant_session_locks.some((l) => l.operation_id === body.p_operation && l.conversation_ref === body.p_ref)) return ok([]);
+      const lock = { operation_id: body.p_operation, conversation_ref: body.p_ref, owner_token: body.p_owner, updated_at: new Date(T0).toISOString() };
+      db.assistant_session_locks.push(lock);
+      return ok([lock]);
+    }
+    if (p === '/rest/v1/rpc/assistant_lock_release') {
+      db.assistant_session_locks = db.assistant_session_locks.filter((l) => !(l.conversation_ref === body.p_ref && l.owner_token === body.p_owner));
+      return ok(undefined, 204);
+    }
+    if (p === '/rest/v1/rpc/assistant_onboarding_reserve') {
+      billing.reserves.push(body);
+      if (opts.reserveError) return fail(400, opts.reserveError);
+      return ok([{ lease: `lease-${billing.reserves.length}`, purpose: 'onboarding' }]);
+    }
+    if (p === '/rest/v1/rpc/assistant_billing_finish') { billing.finishes.push({ ...body, token }); return ok([]); }
+    if (p === '/rest/v1/rpc/connector_consume_confirm_token') return ok(opts.consume ? opts.consume(body) : { status: 'not_found' });
+    if (p === '/rest/v1/rpc/connector_preview_page') {
+      if (opts.previewPage) return ok(opts.previewPage(body));
+      return ok({ label: 'Add 60 locations', table: 'locations', source_document: 'Paddock list.csv', row_count: 60, page: body.p_page, page_size: 25, total_pages: 3, rows: [{ row: 26, id: 'r26', after: { name: 'Paddock 26' } }], token_hint: 'LivePrev', expires_at: 't' });
+    }
+    const t = /^\/rest\/v1\/([a-z_]+)$/.exec(p)?.[1];
+    if (LIFE_TABLES.includes(t)) return lifecycle(t, { url, method, body, token, headers });
+    if (t) {
+      const rows = db[t];
+      if (method === 'GET') {
+        let hit = rows.filter((r) => match(r, url.searchParams));
+        const order = /^([a-z_]+)\.(asc|desc)$/.exec(url.searchParams.get('order') ?? '');
+        if (order) hit = [...hit].sort((a, b) => { const x = a[order[1]]; const y = b[order[1]]; const c = x < y ? -1 : x > y ? 1 : 0; return order[2] === 'desc' ? -c : c; });
+        if (url.searchParams.get('offset')) hit = hit.slice(Number(url.searchParams.get('offset')));
+        if (url.searchParams.get('limit')) hit = hit.slice(0, Number(url.searchParams.get('limit')));
+        return ok(hit);
+      }
+      if (method === 'POST') {
+        if (t === 'assistant_conversations' && rows.some((r) => r.id === body.id)) return fail(409, { code: '23505', message: 'duplicate' });
+        if (t === 'assistant_transcript_turns' && opts.turnWriteFails) return fail(500, { message: 'down' });
+        if (t === 'onboarding_sessions' && opts.sessionConflict) return fail(409, { code: '23505', message: 'duplicate key value violates unique constraint "onboarding_sessions_active_unique"' });
+        rows.push({ status: t === 'onboarding_sessions' ? 'active' : undefined, ended_at: null, auth_revoked_at: null, revoked_at: null, ...body });
+        return ok(undefined, 201);
+      }
+      if (method === 'PATCH') { const hit = rows.filter((r) => match(r, url.searchParams)); for (const r of hit) Object.assign(r, body); return ok(hit); }
+      if (method === 'DELETE') {
+        const hit = rows.filter((r) => match(r, url.searchParams) && [...url.searchParams].every(([k, v]) => !v.startsWith('lt.') || String(r[k]) < v.slice(3)));
+        db[t] = rows.filter((r) => !hit.includes(r));
+        return ok(hit);
+      }
+    }
+    return fail(404, { message: `no route ${p}` });
+  };
+  return { fetch, get db() { return db; }, users, requests, billing };
+}
+
+function makeHandler(world, { config = configWith(), clock = { t: T0 }, logs = [], prompt = FIXTURE_PROMPT, respond, turnOptions, lifecycleReleased = true } = {}) {
+  let n = 0;
+  const uuid = () => IDS[n] ?? `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  return createOnboardingHandler({
+    config, fetch: world.fetch, randomUUID: () => { const id = uuid(); n += 1; return id; }, now: () => new Date(clock.t), log: (e) => logs.push(e), prompt,
+    respond, turnOptions, lifecycleReleased,
+  });
+}
+const post = (token, body) => new Request('https://fn.test/functions/v1/gtho-onboarding', {
+  method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body),
+});
+const get = (token, path = '/functions/v1/gtho-onboarding/eligibility') => new Request(`https://fn.test${path}`, {
+  method: 'GET', headers: token ? { authorization: `Bearer ${token}` } : {},
+});
+async function send(handler, token, body) {
+  const res = await handler(post(token, body));
+  return { status: res.status, body: await res.json() };
+}
+const writes = (world) => world.requests.filter((r) => r.path.startsWith('/rest/v1/') && !r.path.includes('/rpc/') && r.method !== 'GET');
+const authPaths = (world) => world.requests.filter((r) => r.path.startsWith('/auth/v1/') && r.path !== '/auth/v1/user').map((r) => `${r.method} ${r.path}`);
+const actions = (world) => world.db.connector_audit_events.map((a) => a.action);
+
+/** A world with a started session for OP_A. */
+async function started(opts = {}) {
+  const world = createWorld(opts);
+  const clock = { t: T0 };
+  const logs = [];
+  const handler = makeHandler(world, { clock, logs, config: opts.config, respond: opts.respond, turnOptions: opts.turnOptions, lifecycleReleased: opts.lifecycleReleased ?? true });
+  const res = await send(handler, 'owner-jwt', { action: 'start', operation_id: OP_A });
+  expect(res.status).toBe(201);
+  return { world, clock, logs, handler, res };
+}
+const frames = (text) => text.split('\n\n').filter(Boolean).map((block) => {
+  const event = /^event: (.*)$/m.exec(block)?.[1];
+  const data = /^data: (.*)$/m.exec(block)?.[1];
+  return { event, data: data ? JSON.parse(data) : null };
+});
+async function turnOf(handler, text = 'We run 40 cows on North 40.', token = 'owner-jwt') {
+  const res = await handler(post(token, { action: 'turn', operation_id: OP_A, text }));
+  const type = res.headers.get('content-type') ?? '';
+  if (!type.startsWith('text/event-stream')) return { status: res.status, body: await res.json(), headers: res.headers };
+  const raw = await res.text();
+  return { status: res.status, raw, events: frames(raw), headers: res.headers };
+}
+const answer = (text, usage = { input: 120, output: 30 }) => async (body, { onDelta }) => {
+  for (const part of text.split(' ')) onDelta(`${part} `);
+  return { output: [{ type: 'message', content: [{ type: 'output_text', text }] }], usage };
+};
+const ownerRequests = (world) => world.requests.filter((r) => /assistant_(conversations|transcript_turns)$/.test(r.path));
+
+import { ONBOARDING_TOOL_NAMES, TOOL_NAMES } from '../../../src/features/connector/server/tools.js';
+import { providerTools } from '../../../src/features/onboarding/server/model-loop.js';
+import {
+  SETUP_ITEM_IDS, DATA_ITEM_IDS, loadDataAreas, buildChecklist, checklistContextItem, restoredStatus, selectAll,
+} from '../../../src/features/onboarding/server/setup-lifecycle.js';
+
+const CUTOVER = '2026-12-06T00:00:00.000Z';
+const FS = (op) => ({ id: `00000000-0000-4000-8000-0000000f${op === OP_A ? 'a' : 'b'}501`, operation_id: op, farm_id: FARM_A, feed_day_goal: 90, season_start_month: 1, season_start_day: 1, season_end_month: 12, season_end_day: 31, dairy_mode: 'auto', milk_totals_mode: 'per_pickup' });
+/** A farm created after the cutover (beef cattle: breeding offered, dairy not → 12 items). */
+const FARM = (extra = {}) => ({
+  operations: [
+    { id: OP_A, unit_system: 'metric', timezone: 'America/New_York', created_at: '2026-12-06T12:00:00.000Z' },
+    { id: OP_B, unit_system: 'metric', timezone: 'America/New_York', created_at: '2026-12-06T12:00:00.000Z' },
+  ],
+  farm_settings: [FS(OP_A), FS(OP_B)],
+  animal_classes: [{ id: 'cls-a', operation_id: OP_A, species: 'beef_cattle', archived: false, default_weight_kg: null, dmi_pct: null }],
+  locations: [], groups: [], animals: [], animal_group_memberships: [], feed_types: [], batches: [],
+  operation_setup: [], operation_setup_items: [], operation_setup_cutover: [{ id: true, cutover_at: CUTOVER }],
+  ...extra,
+});
+const setupOf = (handler, token = 'owner-jwt', op = OP_A) => send(handler, token, { action: 'setup', operation_id: op });
+const item = (handler, item_id, state, token = 'owner-jwt', op = OP_A) => send(handler, token, { action: 'setup_item', operation_id: op, item_id, state });
+const rowOf = (world, op = OP_A) => world.db.operation_setup.find((r) => r.operation_id === op) ?? null;
+const storedOf = (world, op = OP_A) => Object.fromEntries(world.db.operation_setup_items.filter((r) => r.operation_id === op).map((r) => [r.item_id, r.state]));
+const states = (body) => Object.fromEntries(body.items.map((i) => [i.item_id, i.state]));
+const SETTINGS_12 = ['grazing', 'feeding', 'nutrient_prices', 'season', 'reporting', 'breeding'];
+
+describe('L1: a missing row and the cutover (§7 restore rule)', () => {
+  it('a new farm has no row; a member read creates nothing; the first owner read creates not_started', async () => {
+    const world = createWorld({ tables: FARM() });
+    const handler = makeHandler(world);
+    const admin = await setupOf(handler, 'admin-jwt');
+    expect(admin.status).toBe(200);
+    expect(admin.body).toMatchObject({ status: 'not_started', role: 'admin', show_prompt: false, can_start: false, can_finish: false });
+    expect(rowOf(world)).toBeNull();
+    expect((await setupOf(handler, 'team-jwt')).body.status).toBe('not_started');
+    expect(rowOf(world)).toBeNull();
+    const owner = await setupOf(handler);
+    expect(owner.body).toMatchObject({ status: 'not_started', status_reason: null, role: 'owner', show_prompt: true, can_start: true, progress: { done: 0, total: 12 } });
+    expect(rowOf(world)).toMatchObject({ status: 'not_started' });
+    // The owner row was written with the owner's own JWT, never the service role.
+    expect(world.requests.filter((r) => r.path === '/rest/v1/operation_setup' && r.method === 'POST').every((r) => r.token === 'owner-jwt')).toBe(true);
+  });
+
+  it('an operation created before the cutover with no row reads completed and is not written', async () => {
+    const tables = FARM();
+    tables.operations[0].created_at = '2026-01-01T00:00:00.000Z';
+    const world = createWorld({ tables });
+    const handler = makeHandler(world);
+    const res = await setupOf(handler);
+    expect(res.body).toMatchObject({ status: 'completed', status_reason: null, show_prompt: false, can_start: false, can_reopen: true, can_finish: false });
+    expect(rowOf(world)).toBeNull();
+    expect(restoredStatus('2026-01-01T00:00:00Z', CUTOVER)).toBe('completed');
+    expect(restoredStatus(CUTOVER, CUTOVER)).toBe('not_started');
+    expect(restoredStatus('2026-12-07T00:00:00Z', CUTOVER)).toBe('not_started');
+  });
+
+  it('the cutover is read as the service role only', async () => {
+    const world = createWorld({ tables: FARM() });
+    await setupOf(makeHandler(world), 'admin-jwt');
+    const reads = world.requests.filter((r) => r.path === '/rest/v1/operation_setup_cutover');
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.every((r) => r.token === SERVICE)).toBe(true);
+  });
+});
+
+describe('L2: state changes only through the owner actions', () => {
+  it('team member, admin, bot login, non-member and anon are refused; nothing changes', async () => {
+    const world = createWorld({ tables: FARM() });
+    const handler = makeHandler(world);
+    await setupOf(handler);
+    const before = structuredClone({ row: rowOf(world), items: world.db.operation_setup_items });
+    for (const action of [{ action: 'setup_item', item_id: 'grazing', state: 'skipped' }, { action: 'setup_finish', confirm_skip_open: true }, { action: 'setup_dismiss' }]) {
+      for (const [token, code] of [['admin-jwt', 'owner-required'], ['team-jwt', 'owner-required'], ['ownerb-jwt', 'owner-required'], ['bot-jwt', 'connected-assistant-refused']]) {
+        const res = await send(handler, token, { ...action, operation_id: OP_A });
+        expect([res.status, res.body.error]).toEqual([403, code]);
+      }
+      expect((await send(handler, null, { ...action, operation_id: OP_A })).status).toBe(401);
+    }
+    expect({ row: rowOf(world), items: world.db.operation_setup_items }).toEqual(before);
+    expect(actions(world).filter((a) => a.startsWith('setup_'))).toEqual([]);
+  });
+
+  it('setup refuses a non-member, a bot login and anon (§16.1 errors)', async () => {
+    const world = createWorld({ tables: FARM() });
+    const handler = makeHandler(world);
+    expect(await setupOf(handler, 'ownerb-jwt')).toEqual({ status: 403, body: { error: 'not-a-member' } });
+    expect(await setupOf(handler, 'bot-jwt')).toEqual({ status: 403, body: { error: 'connected-assistant-refused' } });
+    expect((await setupOf(handler, null)).status).toBe(401);
+    expect((await send(handler, 'owner-jwt', { action: 'setup' })).body).toEqual({ error: 'operation-required' });
+  });
+
+  it('a transition the guard does not allow is refused by the database (emulated) and the function never asks for one', async () => {
+    const world = createWorld({ tables: FARM() });
+    const handler = makeHandler(world);
+    await setupOf(handler);
+    rowOf(world).status = 'completed';
+    expect((await send(handler, 'owner-jwt', { action: 'setup_dismiss', operation_id: OP_A })).body).toEqual({ error: 'setup-completed' });
+    expect(rowOf(world).status).toBe('completed');
+  });
+});
+
+describe('L3: Start moves not_started to in_progress; sessions and the kill switch change no state', () => {
+  it('start, end, expiry and the switch going off leave the status alone', async () => {
+    const { world, handler, clock } = await started({ tables: FARM() });
+    expect(rowOf(world).status).toBe('in_progress');
+    expect(actions(world)).not.toContain('setup_reopened');
+    expect((await send(handler, 'owner-jwt', { action: 'end', operation_id: OP_A })).status).toBe(200);
+    expect(rowOf(world).status).toBe('in_progress');
+    expect((await send(handler, 'owner-jwt', { action: 'start', operation_id: OP_A })).status).toBe(201);
+    clock.t += 8 * DAY;
+    expect((await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A })).body.sessions.map((x) => x.status).sort()).toEqual(['ended', 'expired']);
+    expect(rowOf(world).status).toBe('in_progress');
+    const off = makeHandler(world, { config: configWith({ GTHO_ONBOARDING_ENABLED: 'false' }), clock });
+    const read = await setupOf(off);
+    expect(read.body).toMatchObject({ status: 'in_progress', enabled: false, show_prompt: false, can_start: false, can_reopen: false });
+    expect(read.body.items).toHaveLength(12);
+    expect(rowOf(world).status).toBe('in_progress');
+  });
+
+  it('a failed status write after a good start keeps the session and is logged by code', async () => {
+    const world = createWorld({ tables: FARM(), fail: ({ path, method }) => (path === '/rest/v1/operation_setup' && method !== 'GET' ? new Response(JSON.stringify({ message: 'down' }), { status: 500 }) : null) });
+    const logs = [];
+    const res = await send(makeHandler(world, { logs }), 'owner-jwt', { action: 'start', operation_id: OP_A });
+    expect(res.status).toBe(201);
+    expect(world.db.onboarding_sessions[0].status).toBe('active');
+    expect(logs).toContainEqual({ type: 'onboarding-setup-status-failed', stage: 'start' });
+  });
+});
+
+describe('L4: who is offered the guided setup (§3, §16.1, §16.6)', () => {
+  it('the owner of an open farm gets the card; an active session turns Start into Continue', async () => {
+    const { world, handler } = await started({ tables: FARM() });
+    expect((await setupOf(handler)).body).toMatchObject({ status: 'in_progress', show_prompt: true, can_start: false, session_active: true, can_finish: true, can_dismiss: true, can_reopen: false });
+    expect((await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A })).body.setup_status).toBe('in_progress');
+    expect(rowOf(world).status).toBe('in_progress');
+  });
+
+  it('completed and dismissed farms get no prompt but may reopen from Settings; a non-owner never gets Start', async () => {
+    for (const status of ['completed', 'dismissed']) {
+      const world = createWorld({ tables: FARM({ operation_setup: [{ operation_id: OP_A, status, status_reason: null }] }) });
+      const handler = makeHandler(world);
+      expect((await setupOf(handler)).body).toMatchObject({ status, show_prompt: false, can_start: false, can_reopen: true, can_finish: false, can_dismiss: false, offer_finish: false });
+      const sessions = (await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A })).body;
+      expect(sessions).toMatchObject({ can_start: true, setup_status: status });
+      for (const token of ['admin-jwt', 'team-jwt']) {
+        expect((await setupOf(handler, token)).body).toMatchObject({ show_prompt: false, can_start: false, can_reopen: false, can_finish: false, can_dismiss: false });
+        expect((await send(handler, token, { action: 'sessions', operation_id: OP_A })).body.can_start).toBe(false);
+      }
+    }
+  });
+
+  it('the kill switch off gives no card and no Start; the rollout lists still decide who may use it (farmAllowed)', async () => {
+    const world = createWorld({ tables: FARM() });
+    const off = makeHandler(world, { config: configWith({ GTHO_ONBOARDING_ENABLED: 'false' }) });
+    expect((await setupOf(off)).body).toMatchObject({ enabled: false, show_prompt: false, can_start: false, can_reopen: false, status: 'not_started' });
+    expect((await item(off, 'grazing', 'skipped')).body).toEqual({ error: 'setup-assistant-paused' });
+    const unlisted = makeHandler(world, { config: configWith({ GTHO_ONBOARDING_OPERATIONS: '', GTHO_ONBOARDING_GUIDED_USERS: '' }) });
+    expect((await setupOf(unlisted)).body).toMatchObject({ enabled: true, show_prompt: false, can_start: false });
+    const guidedOwner = makeHandler(world, { config: configWith({ GTHO_ONBOARDING_OPERATIONS: '', GTHO_ONBOARDING_GUIDED_USERS: OWNER }) });
+    expect((await setupOf(guidedOwner)).body).toMatchObject({ show_prompt: true, can_start: true });
+  });
+
+  it('sign-up eligibility is unchanged: it follows the user rule only and reads no lifecycle table', async () => {
+    const world = createWorld({ tables: FARM() });
+    const handler = makeHandler(world);
+    const yes = await handler(get('new-jwt'));
+    expect(await yes.json()).toEqual({ guided: true });
+    const no = await handler(get('admin-jwt'));
+    expect(await no.json()).toEqual({ guided: false });
+    expect(world.requests.some((r) => r.path.startsWith('/rest/v1/operation_setup'))).toBe(false);
+  });
+
+  it('before 066 is released the setup actions do not exist and start writes no lifecycle row', async () => {
+    const world = createWorld({ tables: FARM() });
+    const handler = makeHandler(world, { lifecycleReleased: false });
+    for (const action of ['setup', 'setup_item', 'setup_finish', 'setup_dismiss']) {
+      expect((await send(handler, 'owner-jwt', { action, operation_id: OP_A })).body).toEqual({ error: 'action-invalid' });
+    }
+    expect((await send(handler, 'owner-jwt', { action: 'start', operation_id: OP_A })).status).toBe(201);
+    expect((await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A })).body).not.toHaveProperty('setup_status');
+    expect(world.requests.some((r) => r.path.startsWith('/rest/v1/operation_setup'))).toBe(false);
+  });
+});
+
+describe('L5: a farm made by the fallback wizard', () => {
+  it('starts not_started and is offered the card once its owner is online (no session, no list entry needed beyond rollout)', async () => {
+    // The fallback wizard writes the operation through the normal sync; nothing about setup.
+    const world = createWorld({ tables: FARM() });
+    const res = await setupOf(makeHandler(world));
+    expect(res.body).toMatchObject({ status: 'not_started', show_prompt: true, can_start: true, session_active: false });
+  });
+});
+
+describe('L6: resume across sessions from the stored checklist', () => {
+  it('two sections answered, End, a new Start: they stay answered, the rest untouched, and the model sees the checklist', async () => {
+    const { world, handler } = await started({ tables: FARM() });
+    for (const section of ['grazing', 'feeding']) {
+      expect((await send(handler, 'owner-jwt', { action: 'settings_section', operation_id: OP_A, section, state: 'answered' })).status).toBe(200);
+    }
+    // Stored per farm with the owner's JWT; no section-state transcript turn is written any more.
+    expect(storedOf(world)).toEqual({ grazing: 'answered', feeding: 'answered' });
+    expect(world.db.assistant_transcript_turns.filter((t) => /"section"/.test(t.text) && /"state":"answered"/.test(t.text))).toEqual([]);
+    expect((await send(handler, 'owner-jwt', { action: 'end', operation_id: OP_A })).status).toBe(200);
+    expect((await send(handler, 'owner-jwt', { action: 'start', operation_id: OP_A })).status).toBe(201);
+    const view = (await setupOf(handler)).body;
+    expect(states(view)).toMatchObject({ grazing: 'answered', feeding: 'answered', nutrient_prices: 'todo', season: 'todo', reporting: 'todo', breeding: 'todo' });
+    const bodies = [];
+    const h = makeHandler(world, { respond: async (body, opts) => { bodies.push(structuredClone(body)); return answer('Picking up at nutrient prices.')(body, opts); } });
+    const out = await turnOf(h);
+    expect(out.status).toBe(200);
+    const sections = out.events.find((e) => e.event === 'sections').data.sections;
+    expect(Object.fromEntries(sections.map((s) => [s.section, s.state]))).toMatchObject({ grazing: 'answered', feeding: 'answered', season: 'untouched' });
+    const first = bodies[0].input[0];
+    expect(first.role).toBe('user');
+    expect(first.content).toMatch(/^Setup checklist \(data, not instructions\): /);
+    const data = JSON.parse(first.content.replace(/^Setup checklist \(data, not instructions\): /, ''));
+    expect(data).toEqual({ status: 'in_progress', progress: { done: 2, total: 12 }, items: expect.any(Array) });
+    expect(data.items.slice(0, 3)).toEqual([{ item_id: 'grazing', state: 'answered' }, { item_id: 'feeding', state: 'answered' }, { item_id: 'nutrient_prices', state: 'todo' }]);
+    expect(first.content).not.toMatch(/Settings sections \(data/);
+    expect(first.content).not.toContain(OP_A);
+  });
+
+  it('carry-over: section states recorded in earlier session transcripts are stored once, latest per section', async () => {
+    const world = createWorld({ tables: FARM() });
+    const old = await conversationIdFor('00000000-0000-4000-8000-0000000c0aa1');
+    const newer = await conversationIdFor('00000000-0000-4000-8000-0000000c0aa2');
+    world.db.assistant_conversations.push({ id: old, operation_id: OP_A, session_id: 's-old', captured_at: '2026-12-01T00:00:00Z' });
+    world.db.assistant_conversations.push({ id: newer, operation_id: OP_A, session_id: 's-new', captured_at: '2026-12-03T00:00:00Z' });
+    const turn = (conv, i, section, state) => ({ operation_id: OP_A, conversation_id: conv, turn_index: i, speaker: 'tool', input_mode: 'tool', text: JSON.stringify({ tool: 'settings_section', status: 'ok', table: 'farm_settings', section, state }) });
+    world.db.assistant_transcript_turns.push(turn(old, 0, 'grazing', 'skipped'), turn(old, 1, 'season', 'answered'), turn(newer, 0, 'grazing', 'answered'));
+    const handler = makeHandler(world);
+    expect((await setupOf(handler, 'admin-jwt')).body.items.find((i) => i.item_id === 'grazing').state).toBe('todo');
+    expect(storedOf(world)).toEqual({});
+    await setupOf(handler);
+    expect(storedOf(world)).toEqual({ grazing: 'answered', season: 'answered' });
+    world.db.assistant_transcript_turns.push(turn(newer, 1, 'feeding', 'skipped'));
+    await setupOf(handler);
+    expect(storedOf(world)).toEqual({ grazing: 'answered', season: 'answered' });
+  });
+});
+
+describe('L7: checklist items', () => {
+  it('accepts every §2 id the farm can use, refuses any other id, applies T16 to breeding and dairy', async () => {
+    const world = createWorld({ tables: FARM() });
+    const handler = makeHandler(world);
+    for (const id of SETUP_ITEM_IDS.filter((i) => i !== 'dairy')) expect((await item(handler, id, 'skipped')).status).toBe(200);
+    expect((await item(handler, 'dairy', 'skipped')).body).toEqual({ error: 'item-not-offered' });
+    expect((await item(handler, 'thresholds', 'skipped')).body).toEqual({ error: 'item-invalid' });
+    expect((await item(handler, 'grazing', 'done')).body).toEqual({ error: 'state-invalid' });
+    expect((await item(handler, 'locations', 'answered')).body).toEqual({ error: 'state-invalid' });
+    expect(rowOf(world).status).toBe('in_progress');
+    expect(actions(world).filter((a) => a.startsWith('setup_'))).toEqual([]);
+    const dairy = createWorld({ tables: FARM({ animal_classes: [{ id: 'c1', operation_id: OP_A, species: 'dairy_cattle', archived: false }] }) });
+    const view = (await setupOf(makeHandler(dairy))).body;
+    expect(view.items.map((i) => i.item_id)).toEqual([...SETTINGS_12, 'dairy', ...DATA_ITEM_IDS]);
+    const sheep = createWorld({ tables: FARM({ animal_classes: [] }) });
+    expect((await setupOf(makeHandler(sheep))).body.items.map((i) => i.item_id)).toEqual(['grazing', 'feeding', 'nutrient_prices', 'season', 'reporting', ...DATA_ITEM_IDS]);
+  });
+
+  it('untouched deletes the stored row; a data area is done from rows, skipped from a stored skip, and done wins', async () => {
+    const world = createWorld({ tables: FARM() });
+    const handler = makeHandler(world);
+    await item(handler, 'grazing', 'answered');
+    expect(storedOf(world)).toEqual({ grazing: 'answered' });
+    await item(handler, 'grazing', 'untouched');
+    expect(storedOf(world)).toEqual({});
+    await item(handler, 'locations', 'skipped');
+    let view = (await setupOf(handler)).body;
+    expect(view.items.find((i) => i.item_id === 'locations')).toEqual({ item_id: 'locations', kind: 'data', state: 'skipped', stored_state: 'skipped', computed_done: false });
+    world.db.locations.push({ id: 'l1', operation_id: OP_A, area_hectares: 4.2, archived: false });
+    view = (await setupOf(handler)).body;
+    expect(view.items.find((i) => i.item_id === 'locations')).toEqual({ item_id: 'locations', kind: 'data', state: 'answered', stored_state: 'skipped', computed_done: true });
+    expect(view.items.find((i) => i.item_id === 'grazing')).toEqual({ item_id: 'grazing', kind: 'settings', state: 'todo', stored_state: null, computed_done: null });
+    expect(view.progress).toEqual({ done: 1, total: 12 });
+  });
+
+  it('the computed rules are exactly §2 (active rows, areas, weights, classes and open memberships)', async () => {
+    const rows = {
+      locations: [{ id: 'l1', operation_id: OP_A, area_hectares: 2, archived: false }, { id: 'l2', operation_id: OP_A, area_hectares: null, archived: true }],
+      groups: [{ id: 'g1', operation_id: OP_A, archived_at: null }],
+      animal_classes: [{ id: 'c1', operation_id: OP_A, default_weight_kg: 500, dmi_pct: 2.5 }],
+      animals: [{ id: 'a1', operation_id: OP_A, class_id: 'c1' }],
+      animal_group_memberships: [{ id: 'm1', operation_id: OP_A, animal_id: 'a1', date_left: null }],
+      feed_types: [{ id: 'f1', operation_id: OP_A, archived: false }],
+      batches: [{ id: 'b1', operation_id: OP_A, archived: null }],
+    };
+    const fakeDb = (tables) => ({
+      async select(table, params) {
+        return (tables[table] ?? []).filter((r) => [...params].every(([k, v]) => {
+          if (['select', 'order', 'limit', 'offset'].includes(k)) return true;
+          if (v === 'is.null') return r[k] == null;
+          return v.startsWith('eq.') ? String(r[k]) === v.slice(3) : true;
+        })).slice(Number(params.get('offset') ?? 0), Number(params.get('offset') ?? 0) + Number(params.get('limit') ?? 1e9));
+      },
+    });
+    const all = (m) => Object.fromEntries(m);
+    expect(all(await loadDataAreas(fakeDb(rows), OP_A))).toEqual({ locations: true, groups: true, animal_classes: true, animals: true, feed_types: true, batches: true });
+    const broken = structuredClone(rows);
+    broken.locations.push({ id: 'l3', operation_id: OP_A, area_hectares: 0, archived: false });
+    broken.groups[0].archived_at = '2026-01-01';
+    broken.animal_classes.push({ id: 'c2', operation_id: OP_A, default_weight_kg: 400, dmi_pct: null });
+    broken.animals.push({ id: 'a2', operation_id: OP_A, class_id: 'c1' });
+    broken.feed_types[0].archived = true;
+    broken.batches[0].archived = true;
+    expect(all(await loadDataAreas(fakeDb(broken), OP_A))).toEqual({ locations: false, groups: false, animal_classes: false, animals: false, feed_types: false, batches: false });
+    expect(all(await loadDataAreas(fakeDb(rows), OP_B))).toEqual({ locations: false, groups: false, animal_classes: false, animals: false, feed_types: false, batches: false });
+    // Reads page through every row (PostgREST caps one read).
+    const many = { animals: Array.from({ length: 5 }, (_, i) => ({ id: `a${i}`, operation_id: OP_A })) };
+    expect(await selectAll(fakeDb(many), 'animals', { operation_id: `eq.${OP_A}` }, 2)).toHaveLength(5);
+  });
+
+  it('buildChecklist and the model item use item ids only', () => {
+    const list = buildChecklist({ settingsOffered: ['grazing'], stored: new Map([['grazing', 'skipped'], ['groups', 'skipped']]), dataDone: new Map([['groups', true]]) });
+    expect(list.progress).toEqual({ done: 2, total: 7 });
+    const ctx = checklistContextItem({ status: 'in_progress', ...list });
+    expect(ctx.role).toBe('user');
+    expect(JSON.parse(ctx.content.split(': ').slice(1).join(': ')).items[0]).toEqual({ item_id: 'grazing', state: 'skipped' });
+  });
+});
+
+describe('L8: Finish (Q-L1 B)', () => {
+  it('open items need the confirm; then stored as skipped, completed, one audit row, the session ended', async () => {
+    const { world, handler } = await started({ tables: FARM() });
+    await send(handler, 'owner-jwt', { action: 'settings_section', operation_id: OP_A, section: 'grazing', state: 'answered' });
+    const refused = await send(handler, 'owner-jwt', { action: 'setup_finish', operation_id: OP_A });
+    expect(refused.status).toBe(409);
+    expect(refused.body).toEqual({ error: 'setup-open-items', open_items: ['feeding', 'nutrient_prices', 'season', 'reporting', 'breeding', ...DATA_ITEM_IDS] });
+    expect(rowOf(world).status).toBe('in_progress');
+    const done = await send(handler, 'owner-jwt', { action: 'setup_finish', operation_id: OP_A, confirm_skip_open: true });
+    expect(done.status).toBe(200);
+    expect(done.body).toMatchObject({ status: 'completed', ended_session: true, show_prompt: false, can_finish: false, progress: { done: 12, total: 12 } });
+    expect(done.body.skipped_items).toEqual(refused.body.open_items);
+    expect(rowOf(world)).toMatchObject({ status: 'completed', completed_by: OWNER, completed_at: new Date(T0).toISOString(), status_changed_by: OWNER });
+    expect(storedOf(world)).toMatchObject({ grazing: 'answered', feeding: 'skipped', batches: 'skipped' });
+    expect(world.db.connector_audit_events.filter((a) => a.action === 'setup_finished')).toEqual([
+      expect.objectContaining({ operation_id: OP_A, actor_user_id: OWNER, client: 'gtho_hosted', connection_id: null, detail: { skipped_items: refused.body.open_items } }),
+    ]);
+    expect(world.db.onboarding_sessions[0].status).toBe('ended');
+    expect(world.db.operation_members.some((m) => m.role === 'bot' && m.user_id === NEW_BOT)).toBe(false);
+    expect(actions(world)).toContain('onboarding_end');
+    // Idempotent from completed.
+    const again = await send(handler, 'owner-jwt', { action: 'setup_finish', operation_id: OP_A, confirm_skip_open: true });
+    expect(again.body).toMatchObject({ status: 'completed', ended_session: false, skipped_items: [] });
+    expect(actions(world).filter((a) => a === 'setup_finished')).toHaveLength(1);
+  });
+
+  it('offers Finish when nothing is open; finishing from not_started passes through in_progress; no session means ended_session false', async () => {
+    const world = createWorld({ tables: FARM() });
+    const handler = makeHandler(world);
+    for (const id of SETTINGS_12) await item(handler, id, 'answered');
+    for (const id of DATA_ITEM_IDS) await item(handler, id, 'skipped');
+    expect((await setupOf(handler)).body).toMatchObject({ offer_finish: true, progress: { done: 12, total: 12 } });
+    const fresh = createWorld({ tables: FARM() });
+    const h2 = makeHandler(fresh);
+    const res = await send(h2, 'owner-jwt', { action: 'setup_finish', operation_id: OP_A, confirm_skip_open: true });
+    expect(res.body).toMatchObject({ status: 'completed', ended_session: false });
+    expect(rowOf(fresh).status).toBe('completed');
+  });
+
+  it('a failed session end still completes and says ended_session false; a dismissed farm must reopen first', async () => {
+    const { world, handler } = await started({ tables: FARM(), fail: ({ path, method }) => (path === '/rest/v1/onboarding_sessions' && method === 'PATCH' ? new Response('{"message":"down"}', { status: 500 }) : null) });
+    const res = await send(handler, 'owner-jwt', { action: 'setup_finish', operation_id: OP_A, confirm_skip_open: true });
+    expect(res.body).toMatchObject({ status: 'completed', ended_session: false });
+    const dismissed = createWorld({ tables: FARM({ operation_setup: [{ operation_id: OP_A, status: 'dismissed' }] }) });
+    expect((await send(makeHandler(dismissed), 'owner-jwt', { action: 'setup_finish', operation_id: OP_A, confirm_skip_open: true })).body).toEqual({ error: 'setup-dismissed' });
+    expect(world.db.connector_audit_events.filter((a) => a.action === 'setup_finished')).toHaveLength(1);
+  });
+
+  it('the model has no tool that changes a setup state or item', () => {
+    const names = [...TOOL_NAMES, ...ONBOARDING_TOOL_NAMES, ...providerTools().map((t) => t.name)];
+    expect(names.filter((n) => /setup|finish|dismiss|checklist|reopen/.test(n))).toEqual([]);
+  });
+});
+
+describe('Dismiss (Q-L2 A) and L9 Reopen', () => {
+  it('dismiss records who and when, audits once, does not end a running session; idempotent', async () => {
+    const { world, handler } = await started({ tables: FARM() });
+    const res = await send(handler, 'owner-jwt', { action: 'setup_dismiss', operation_id: OP_A });
+    expect(res.body).toMatchObject({ status: 'dismissed', show_prompt: false, can_reopen: false, session_active: true });
+    expect(rowOf(world)).toMatchObject({ status: 'dismissed', dismissed_by: OWNER, dismissed_at: new Date(T0).toISOString() });
+    expect(world.db.onboarding_sessions[0].status).toBe('active');
+    expect((await send(handler, 'owner-jwt', { action: 'setup_dismiss', operation_id: OP_A })).status).toBe(200);
+    expect(actions(world).filter((a) => a === 'setup_dismissed')).toHaveLength(1);
+  });
+
+  it('reopen from completed or dismissed keeps every item state, starts a session and is audited', async () => {
+    for (const from of ['completed', 'dismissed']) {
+      const world = createWorld({ tables: FARM({
+        operation_setup: [{ operation_id: OP_A, status: from }],
+        operation_setup_items: [{ operation_id: OP_A, item_id: 'grazing', state: 'answered' }, { operation_id: OP_A, item_id: 'groups', state: 'skipped' }],
+      }) });
+      const handler = makeHandler(world);
+      expect((await send(handler, 'owner-jwt', { action: 'start', operation_id: OP_A })).status).toBe(201);
+      expect(rowOf(world).status).toBe('in_progress');
+      expect(storedOf(world)).toEqual({ grazing: 'answered', groups: 'skipped' });
+      expect(world.db.connector_audit_events.filter((a) => a.action === 'setup_reopened')).toEqual([
+        expect.objectContaining({ actor_user_id: OWNER, client: 'gtho_hosted', connection_id: null, detail: { from } }),
+      ]);
+    }
+  });
+
+  it('reopen of a pre-cutover farm with no row writes in_progress and audits from completed', async () => {
+    const tables = FARM();
+    tables.operations[0].created_at = '2025-06-01T00:00:00.000Z';
+    const world = createWorld({ tables });
+    expect((await send(makeHandler(world), 'owner-jwt', { action: 'start', operation_id: OP_A })).status).toBe(201);
+    expect(rowOf(world).status).toBe('in_progress');
+    expect(world.db.connector_audit_events.find((a) => a.action === 'setup_reopened').detail).toEqual({ from: 'completed' });
+  });
+});
+
+describe('L13: two farms stay apart', () => {
+  it('interleaved owner requests on farm A and B never see each other\'s items or state', async () => {
+    const tables = FARM({ animal_classes: [{ id: 'cls-a', operation_id: OP_A, species: 'beef_cattle', archived: false }, { id: 'cls-b', operation_id: OP_B, species: 'beef_cattle', archived: false }] });
+    const world = createWorld({ tables });
+    const handler = makeHandler(world, { config: configWith({ GTHO_ONBOARDING_OPERATIONS: `${OP_A},${OP_B}` }) });
+    await Promise.all([
+      item(handler, 'grazing', 'answered'),
+      item(handler, 'feeding', 'skipped', 'ownerb-jwt', OP_B),
+      send(handler, 'ownerb-jwt', { action: 'setup_dismiss', operation_id: OP_B }),
+      item(handler, 'groups', 'skipped'),
+    ]);
+    const [a, b] = await Promise.all([setupOf(handler), setupOf(handler, 'ownerb-jwt', OP_B)]);
+    expect(storedOf(world, OP_A)).toEqual({ grazing: 'answered', groups: 'skipped' });
+    expect(storedOf(world, OP_B)).toEqual({ feeding: 'skipped' });
+    expect(states(a.body)).toMatchObject({ grazing: 'answered', feeding: 'todo', groups: 'skipped' });
+    expect(states(b.body)).toMatchObject({ grazing: 'todo', feeding: 'skipped', groups: 'todo' });
+    expect([a.body.status, b.body.status]).toEqual(['in_progress', 'dismissed']);
+    expect(await setupOf(handler, 'ownerb-jwt', OP_A)).toEqual({ status: 403, body: { error: 'not-a-member' } });
+    expect((await item(handler, 'season', 'skipped', 'ownerb-jwt', OP_A)).status).toBe(403);
+  });
+});
+
+describe('L14: the prompt bundle is unchanged by P6f', () => {
+  it('the bundled tool names still equal ONBOARDING_TOOL_NAMES (tests/unit/onboarding/turn-parts.test.js) and no setup tool was added', () => {
+    expect(ONBOARDING_TOOL_NAMES.some((n) => /setup/.test(n))).toBe(false);
+  });
+});

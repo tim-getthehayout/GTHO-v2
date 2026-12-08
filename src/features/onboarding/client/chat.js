@@ -16,6 +16,7 @@ import { el, clear } from '../../../ui/dom.js';
 import { t } from '../../../i18n/i18n.js';
 import { pausedKey, errorKey } from './messages.js';
 import { renderPreviewCard } from './preview-card.js';
+import { isSetupLifecycleReleased, renderFinishControl } from './setup-checklist.js';
 
 /** §15 ruling 4: the function refuses longer farmer messages (413). */
 export const MAX_MESSAGE_CHARS = 4000;
@@ -26,13 +27,15 @@ const STATE_KEYS = { answered: 'onboarding.guided.state.answered', skipped: 'onb
 
 /**
  * @param {{operationId: string, api: object, onLeave: () => void, root?: HTMLElement,
- *          isOnline?: () => boolean, isReady?: () => boolean, setTimer?: Function, clearTimer?: Function}} opts
+ *          isOnline?: () => boolean, isReady?: () => boolean, setTimer?: Function, clearTimer?: Function,
+ *          lifecycleReleased?: number}} opts
+ * #437 P6f (once 066 is released): Finish setup sits under the checklist (§17), from `setup`.
  * @returns {{close: () => void, element: HTMLElement}}
  */
 export function openGuidedChat({
   operationId, api, onLeave, root = document.body,
   isOnline = () => globalThis.navigator?.onLine !== false, isReady = () => true,
-  setTimer = (fn, ms) => setInterval(fn, ms), clearTimer = (id) => clearInterval(id),
+  setTimer = (fn, ms) => setInterval(fn, ms), clearTimer = (id) => clearInterval(id), lifecycleReleased,
 }) {
   let poll = null;
   let session = null;
@@ -107,6 +110,14 @@ export function openGuidedChat({
   // ---- the chat ------------------------------------------------------------------------------
   const checklist = el('div', { className: 'guided-checklist', 'data-testid': 'guided-checklist', style: { display: 'none' } });
   const messages = el('div', { className: 'guided-messages', 'data-testid': 'guided-messages', 'aria-live': 'polite' });
+  const finishSlot = el('div', { 'data-testid': 'guided-finish-slot' });
+  async function renderFinish() {
+    clear(finishSlot);
+    if (!isSetupLifecycleReleased(lifecycleReleased) || typeof api.setup !== 'function') return;
+    let setup;
+    try { setup = await api.setup(operationId); } catch { return; }
+    finishSlot.appendChild(renderFinishControl({ api, operationId, setup, onDone: () => {} }));
+  }
   const toolLine = el('div', { className: 'guided-tool form-hint', 'data-testid': 'guided-tool' });
   const input = el('textarea', { className: 'auth-input guided-input', 'data-testid': 'guided-input', rows: '2', maxlength: String(MAX_MESSAGE_CHARS), placeholder: t('onboarding.guided.inputPlaceholder') });
   const sendButton = el('button', { type: 'button', className: 'btn btn-green', 'data-testid': 'guided-send' }, [t('onboarding.guided.send')]);
@@ -141,6 +152,7 @@ export function openGuidedChat({
       const reply = await api.settingsSection(operationId, section, state);
       if (Array.isArray(reply?.settings_sections)) sections = reply.settings_sections;
       renderChecklist();
+      renderFinish();
     } catch (err) {
       messages.appendChild(note(errorKey(err?.code)));
     }
@@ -214,6 +226,8 @@ export function openGuidedChat({
     sendButton.onclick = sendTurn;
     input.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendTurn(); } };
     main.appendChild(checklist);
+    main.appendChild(finishSlot);
+    renderFinish();
     main.appendChild(messages);
     main.appendChild(toolLine);
     main.appendChild(el('div', { className: 'guided-compose' }, [input, sendButton]));

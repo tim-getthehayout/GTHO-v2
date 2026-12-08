@@ -27,6 +27,7 @@ import { openEventDetailSheet } from '../events/detail.js';
 import { renderDmiChart as renderDmiChartComponent } from '../../ui/dmi-chart.js';
 import { getLiveWindowHeadCount, getLiveWindowAvgWeight, sumMembershipHeads, animalHeadCount, groupDayDmi, groupDayExcretionRates, dmiBasisNote } from '../../calcs/window-helpers.js';
 import { renderOverdueWeaningCard } from '../animals/lactation-ui.js';
+import { renderSetupCard } from '../onboarding/client/setup-card.js';
 import { getEventStartDate } from '../events/event-start.js';
 import { buildDmi8ChartContext, computeDmi8Days } from '../events/dmi-chart-context.js';
 import { computeEventDmiActual } from '../../calcs/event-dmi-actual.js';
@@ -113,6 +114,9 @@ function renderDashboardNow(container) {
   }
 
   const screenEl = el('div', { 'data-testid': 'dashboard-screen' }, [
+    // #437 P6f §17: the setup card is the first block, above the stats (empty unless show_prompt).
+    renderSetupCard(operations[0].id),
+
     // Stats row
     el('div', { 'data-testid': 'dashboard-stats' }),
 

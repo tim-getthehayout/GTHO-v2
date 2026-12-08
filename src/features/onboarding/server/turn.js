@@ -57,7 +57,7 @@ export function reserveRefusal(err) {
 export function createTurnRunner(deps) {
   const {
     admin, hosted, withHostedDb, respond, prompt, model, limits, randomUUID, now, log,
-    budgets = ONBOARDING_TURN_BUDGETS, runTurn = runOnboardingTurn,
+    budgets = ONBOARDING_TURN_BUDGETS, runTurn = runOnboardingTurn, setupChecklist = null,
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t),
   } = deps;
   const { runtimePin, buildStamp } = conversationPins(prompt);
@@ -125,8 +125,11 @@ export function createTurnRunner(deps) {
       const last = history.length ? history[history.length - 1].turn_index : -1;
       writer = createTurnWriter(ownerDb, { operationId, conversationId: conversation.id, nextIndex: last + 1 });
       await writer.write('user', text, 'text');
-      // §15 ruling 5: section states come from the transcript, read as the owner.
-      states = await loadSectionStates(ownerDb, { operationId, conversationId: conversation.id });
+      // §15 ruling 5: section states come from the transcript, read as the owner. #437 P6f: once
+      // the lifecycle is released they are the farm's stored items (owner JWT), across sessions.
+      states = setupChecklist
+        ? await setupChecklist.loadStates(ownerDb, operationId)
+        : await loadSectionStates(ownerDb, { operationId, conversationId: conversation.id });
     } catch (err) {
       await finishUsage(operationId, reservation.lease, { sends: 0, usage: { input: 0, output: 0, measured: true }, failed: true });
       await releaseLock(operationId, conversation.id, lockOwner);
@@ -156,9 +159,13 @@ export function createTurnRunner(deps) {
               // as the hosted login; the checklist gets the same list. A read failure sends none.
               let sectionsItem = null;
               try {
-                const sections = settingsSectionsList(await loadSettingsFacts(db, operationId, now().getTime()), states);
+                const facts = await loadSettingsFacts(db, operationId, now().getTime());
+                const sections = settingsSectionsList(facts, states);
                 send('sections', { sections });
-                sectionsItem = sectionsContextItem(sections);
+                // #437 P6f §16.7: the farm checklist item replaces the sections item.
+                sectionsItem = setupChecklist
+                  ? await setupChecklist.contextItem({ db, ownerDb, operationId, facts, states })
+                  : sectionsContextItem(sections);
               } catch (err) {
                 if (err instanceof RestError && err.status === 401) throw err;
                 log({ type: 'onboarding-sections-failed' });

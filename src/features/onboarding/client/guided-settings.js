@@ -11,13 +11,20 @@ import { isGuidedSetupReleased } from '../guided-gate.js';
 import { getOnboardingApi } from './api.js';
 import { errorKey } from './messages.js';
 import { openGuidedChat } from './chat.js';
+import { isSetupLifecycleReleased, renderSetupChecklist, renderFinishControl } from './setup-checklist.js';
+
+/** §16.6 / §17: the Settings start button's label by the farm's setup status. */
+const START_KEYS = { in_progress: 'onboarding.guided.continueSetup', completed: 'onboarding.guided.reopen', dismissed: 'onboarding.guided.reopen' };
 
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString() : '—');
 
 /**
  * @param {string} operationId
  * @param {() => Promise<string|null>} getRole
- * @param {{api?: object, released?: number, confirmFn?: Function, isOnline?: () => boolean, openChat?: Function}} [deps]
+ * #437 P6f (once 066 is released): the farm's setup status, the full checklist for every member
+ * (read-only for non-owners), Finish for the owner, and Start labelled Start / Continue setup /
+ * Set up again (Reopen, §16.5).
+ * @param {{api?: object, released?: number, lifecycleReleased?: number, confirmFn?: Function, isOnline?: () => boolean, openChat?: Function}} [deps]
  * @returns {HTMLElement|null}
  */
 export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
@@ -40,6 +47,17 @@ export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
       return;
     }
     if (action === 'start') { await chat(); return; }
+    await load();
+  }
+
+  async function setItem(itemId, state) {
+    status.textContent = '';
+    try {
+      await (deps.api ?? await getOnboardingApi()).setupItem(operationId, itemId, state);
+    } catch (err) {
+      status.textContent = t(errorKey(err?.code));
+      return;
+    }
     await load();
   }
 
@@ -69,8 +87,19 @@ export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
       body.appendChild(el('div', { className: 'form-hint', 'data-testid': 'guided-settings-unavailable' }, [t(errorKey(err?.code))]));
       return;
     }
+    let setup = null;
+    if (isSetupLifecycleReleased(deps.lifecycleReleased ?? deps.released)) {
+      try { setup = await (deps.api ?? await getOnboardingApi()).setup(operationId); } catch { setup = null; }
+    }
     clear(body);
     const owner = role === 'owner';
+    if (setup) {
+      body.appendChild(el('div', { className: 'form-hint', 'data-testid': 'setup-status', dataset: { status: String(setup.status) } }, [
+        t(`onboarding.guided.setupStatus.${setup.status}`),
+      ]));
+      body.appendChild(renderSetupChecklist(setup, { owner, onItem: (itemId, state) => setItem(itemId, state) }));
+      if (owner) body.appendChild(renderFinishControl({ api: deps.api ?? await getOnboardingApi(), operationId, setup, onDone: () => load() }));
+    }
     const sessions = reply.sessions ?? [];
     const active = sessions.find((s) => s.status === 'active');
     const list = el('div', { 'data-testid': 'guided-sessions' }, sessions.length
@@ -89,7 +118,9 @@ export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
       if (!atMax) buttons.appendChild(el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'guided-extend', onClick: () => act('extend') }, [t('onboarding.guided.extend')]));
       buttons.appendChild(el('button', { type: 'button', className: 'btn btn-red btn-sm', 'data-testid': 'guided-end', onClick: () => act('end', 'onboarding.guided.endConfirm') }, [t('onboarding.guided.end')]));
     } else if (reply.can_start) {
-      buttons.appendChild(el('button', { type: 'button', className: 'btn btn-green btn-sm', 'data-testid': 'guided-settings-start', onClick: () => act('start') }, [t('onboarding.guided.start')]));
+      const startKey = START_KEYS[reply.setup_status] ?? 'onboarding.guided.start';
+      buttons.appendChild(el('button', { type: 'button', className: 'btn btn-green btn-sm', 'data-testid': 'guided-settings-start', onClick: () => act('start') }, [t(startKey)]));
+      if (startKey === 'onboarding.guided.reopen') body.appendChild(el('div', { className: 'form-hint', 'data-testid': 'setup-reopen-note' }, [t('onboarding.guided.reopenNote')]));
     } else if (reply.enabled === false || reply.assistant_ready === false) {
       body.appendChild(el('div', { className: 'form-hint', 'data-testid': 'guided-settings-paused' }, [t('onboarding.guided.error.assistantPaused')]));
     }

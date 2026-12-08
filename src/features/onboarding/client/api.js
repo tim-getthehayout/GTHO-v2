@@ -41,6 +41,26 @@ export function createOnboardingApi({ supabaseUrl, anonKey, getAccessToken, fetc
       return post({ action: 'approve', operation_id: operationId, preview_id: previewId, idempotency_key: idempotencyKey });
     },
     settingsSection(operationId, section, state) { return post({ action: 'settings_section', operation_id: operationId, section, state }); },
+    /** #437 P6f §16.1: the farm's setup state and checklist (any accepted person). */
+    setup(operationId) { return post({ action: 'setup', operation_id: operationId }); },
+    /** §16.2 (owner): answered | skipped | untouched. */
+    setupItem(operationId, itemId, state) { return post({ action: 'setup_item', operation_id: operationId, item_id: itemId, state }); },
+    /**
+     * §16.3 (owner). A 409 setup-open-items carries the open item ids on the error (`openItems`).
+     */
+    async setupFinish(operationId, confirmSkipOpen = false) {
+      const response = await send({ action: 'setup_finish', operation_id: operationId, confirm_skip_open: confirmSkipOpen === true });
+      let json = null;
+      try { json = await response.json(); } catch { /* empty body */ }
+      if (!response.ok) {
+        const err = new OnboardingApiError(response.status, json?.error ?? 'request-failed');
+        if (Array.isArray(json?.open_items)) err.openItems = json.open_items;
+        throw err;
+      }
+      return json;
+    },
+    /** §16.4 (owner): "Don't show this again". */
+    setupDismiss(operationId) { return post({ action: 'setup_dismiss', operation_id: operationId }); },
     /**
      * One farmer turn. A refusal before the stream (409, 413, 429, 503 …) throws OnboardingApiError;
      * otherwise each event goes to onEvent({event, data}) in order.

@@ -194,7 +194,7 @@ describe('OI-0251 Ap: schema 50 released', () => {
   it('050 is released at the real ceiling 65; held set empty; staged 50 proof kept; the toggle writes', () => {
     expect(ARCHIVED_METRICS_SCHEMA_VERSION).toBe(50);
     expect(RELEASED_SCHEMA_VERSION).toBe(65);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([66]);
     expect(STAGED_COLUMNS[50]).toEqual({ farm_settings: ['include_archived_locations_in_metrics'] });
     expect(isArchivedMetricsSettingReleased()).toBe(true);
     expect(isArchivedMetricsSettingReleased(49)).toBe(false);

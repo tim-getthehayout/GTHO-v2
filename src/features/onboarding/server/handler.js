@@ -32,6 +32,23 @@
  *                                          settings section this farm can use (T16, T18). Not a
  *                                          model tool. Writes a tool turn {section, state} as the
  *                                          owner; answers the section list with every state.
+ *   POST {action:'setup', operation_id}     #437 P6f §16.1: any accepted person — the farm's setup state,
+ *                                          the checklist (stored items plus computed data areas),
+ *                                          show_prompt / can_start / can_reopen / can_finish /
+ *                                          can_dismiss / offer_finish. The owner's first read
+ *                                          creates the not_started row (§7); a member's never does.
+ *   POST {action:'setup_item', operation_id, item_id, state}
+ *                                          owner only (§16.2): answered | skipped | untouched.
+ *   POST {action:'setup_finish', operation_id, confirm_skip_open}
+ *                                          owner only (§16.3, Q-L1 B): open items stored as
+ *                                          skipped, status completed, the active session ended as
+ *                                          End does, audit setup_finished.
+ *   POST {action:'setup_dismiss', operation_id}
+ *                                          owner only (§16.4, Q-L2 A): status dismissed, audit
+ *                                          setup_dismissed; a running session is not ended.
+ *   Reopen (§16.5) is `start` on a completed or dismissed farm: in_progress, audit setup_reopened.
+ *   The four setup actions exist only once the client releases 066 (isSetupLifecycleReleased);
+ *   before that they answer 400 action-invalid and every other action behaves as at 065.
  *   POST {action:'turn', operation_id, text}
  *                                          owner only: one farmer turn, answered as
  *                                          text/event-stream (§15 rulings 2 to 4; turn.js). 409
@@ -78,6 +95,11 @@ import {
 } from '../../connector/server/farm-settings.js';
 import { ToolError } from '../../connector/server/tools-errors.js';
 import { appendTurn, approvedTurnText, loadSectionStates, sectionStateText, settingsSectionsList } from './settings-states.js';
+import { isSetupLifecycleReleased } from '../../../data/schema-release.js';
+import {
+  SETUP_ITEM_IDS, SETUP_ITEM_STATES, DATA_ITEM_IDS, createSetupStore, loadDataAreas, buildChecklist, checklistContextItem,
+  isOpenStatus,
+} from './setup-lifecycle.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -117,7 +139,7 @@ export function publicSession(row) {
  */
 export function createOnboardingHandler({
   config, fetch: fetchFn, randomUUID = () => crypto.randomUUID(), now = () => new Date(), log = () => {}, random,
-  prompt = ONBOARDING_PROMPT, respond, turnOptions = {},
+  prompt = ONBOARDING_PROMPT, respond, turnOptions = {}, lifecycleReleased = isSetupLifecycleReleased(),
 }) {
   const admin = createAdminClient({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, serviceKey: config.serviceKey });
   const audit = (row) => admin.insert('connector_audit_events', { detail: {}, ...row });
@@ -126,9 +148,21 @@ export function createOnboardingHandler({
   const assistant = config.assistant ?? null;
   const guidedReady = !!assistant && typeof prompt?.instructions === 'string' && prompt.instructions.length > 0
     && typeof prompt?.version === 'string';
+  // #437 P6f: the lifecycle tables (066) are read and written only once the ceiling reaches 66.
+  const setupStore = lifecycleReleased ? createSetupStore({ admin, now }) : null;
+  /** §16.7: the model's checklist item, built from the stored states and the computed data areas. */
+  const setupChecklist = setupStore ? {
+    loadStates: (ownerDb, operationId) => setupStore.storedItems(ownerDb, operationId),
+    async contextItem({ db, ownerDb, operationId, facts, states }) {
+      const life = await setupStore.read(ownerDb, operationId);
+      const list = buildChecklist({ settingsOffered: availableSections(facts), stored: states, dataDone: await loadDataAreas(db, operationId) });
+      return checklistContextItem({ status: life.status, ...list });
+    },
+  } : null;
   const runTurn = guidedReady ? createTurnRunner({
     admin, hosted, withHostedDb, prompt, model: assistant.textModel, limits: assistant.limits, randomUUID, now, log,
     respond: respond ?? createStreamingRespond({ apiKey: assistant.apiKey, fetch: fetchFn }),
+    setupChecklist,
     ...turnOptions,
   }) : null;
 
@@ -266,12 +300,22 @@ export function createOnboardingHandler({
     const caller = await requirePerson(request, operationId);
     const rows = await settle(operationId, caller.user.id);
     const active = rows.some((r) => r.status === 'active');
-    return json({
+    const out = {
       sessions: rows.map(publicSession),
       enabled: config.enabled,
       assistant_ready: guidedReady,
       can_start: caller.role === 'owner' && config.enabled && guidedReady && farmAllowed(config, operationId, caller) && !active,
-    });
+    };
+    // §16.6: the label of the Settings button ("Start guided setup", "Continue setup", "Set up again").
+    if (setupStore) {
+      try {
+        out.setup_status = (await setupStore.read(ownerDbOf(request), operationId)).status;
+      } catch {
+        out.setup_status = null;
+        log({ type: 'onboarding-setup-read-failed' });
+      }
+    }
+    return json(out);
   }
 
   /** Runs a clean-up step, retrying once; true when it went through. */
@@ -376,12 +420,40 @@ export function createOnboardingHandler({
         client: 'gtho_hosted', oauth_client_id: config.oauthClientId,
         detail: { onboarding_session_id: sessionId, expires_at: row.expires_at, member_user_id: caller.user.id },
       });
-      return json({ session: publicSession(row) }, 201);
     } catch (err) {
       await abandonStart(ctx);
       log({ type: 'onboarding-start-failed', stage: ctx.stage, status: err?.status ?? null });
       if (uniqueViolation(err) && (ctx.stage === 'session' || ctx.stage === 'connection')) throw httpError(409, 'session-active');
       throw err?.status && err.code && !(err instanceof RestError) ? err : httpError(502, 'start-failed');
+    }
+    if (setupStore) await statusOnStart(request, operationId, caller);
+    return json({ session: publicSession(row) }, 201);
+  }
+
+  /**
+   * §16.5 Reopen: after the session exists, a completed or dismissed farm becomes in_progress
+   * (audit setup_reopened {from}); a not_started farm becomes in_progress (no audit). Item states
+   * are never cleared. The session already stands, so a failed status write is logged, not undone.
+   */
+  async function statusOnStart(request, operationId, caller) {
+    try {
+      const db = ownerDbOf(request);
+      const life = await setupStore.ensure(db, operationId);
+      if (life.status === 'in_progress') return;
+      // Stale (§5 "Stale writes", Design Dec 8): another request changed the status since it was
+      // read, so answer 409 before the setup_reopened audit row. The session already stands.
+      if (!(await setupStore.setStatus(db, operationId, life, 'in_progress', caller.user.id))) {
+        throw httpError(409, 'setup-status-changed');
+      }
+      if (life.status === 'completed' || life.status === 'dismissed') {
+        await audit({
+          operation_id: operationId, connection_id: null, actor_user_id: caller.user.id, action: 'setup_reopened',
+          client: 'gtho_hosted', detail: { from: life.status },
+        });
+      }
+    } catch (err) {
+      if (err?.code === 'setup-status-changed') throw err;
+      log({ type: 'onboarding-setup-status-failed', stage: 'start' });
     }
   }
 
@@ -473,11 +545,18 @@ export function createOnboardingHandler({
     let stateRecorded = false;
     let sections = null;
     try {
-      const conversationId = await sectionConversation(ownerDb, operationId, row);
-      if (conversationId) {
-        await appendTurn(ownerDb, { operationId, conversationId, speaker: 'tool', text: sectionStateText('approve', out.section, 'answered'), inputMode: 'tool' });
+      if (setupStore) {
+        // #437 P6f §16.2: the Approve writes the farm's stored item, not a transcript state turn.
+        await recordSettingsItem(ownerDb, operationId, out.section, 'answered', caller.user.id);
         stateRecorded = true;
-        if (out.facts) sections = settingsSectionsList(out.facts, await loadSectionStates(ownerDb, { operationId, conversationId }));
+        if (out.facts) sections = settingsSectionsList(out.facts, await setupStore.storedItems(ownerDb, operationId));
+      } else {
+        const conversationId = await sectionConversation(ownerDb, operationId, row);
+        if (conversationId) {
+          await appendTurn(ownerDb, { operationId, conversationId, speaker: 'tool', text: sectionStateText('approve', out.section, 'answered'), inputMode: 'tool' });
+          stateRecorded = true;
+          if (out.facts) sections = settingsSectionsList(out.facts, await loadSectionStates(ownerDb, { operationId, conversationId }));
+        }
       }
     } catch {
       log({ type: 'onboarding-section-state-failed' });
@@ -519,11 +598,149 @@ export function createOnboardingHandler({
     }
     if (!availableSections(facts).includes(body.section)) throw httpError(400, 'section-not-offered');
     const ownerDb = ownerDbOf(request);
+    if (setupStore) {
+      // #437 P6f §16.2: the farm's stored item, so this and setup_item agree.
+      await recordSettingsItem(ownerDb, operationId, body.section, body.state, caller.user.id);
+      const stored = await setupStore.storedItems(ownerDb, operationId);
+      return json({ section: body.section, state: body.state, settings_sections: settingsSectionsList(facts, stored) });
+    }
     const conversationId = await sectionConversation(ownerDb, operationId, row);
     if (!conversationId) throw httpError(503, 'setup-assistant-paused');
     await appendTurn(ownerDb, { operationId, conversationId, speaker: 'tool', text: sectionStateText('settings_section', body.section, body.state), inputMode: 'tool' });
     const sections = settingsSectionsList(facts, await loadSectionStates(ownerDb, { operationId, conversationId }));
     return json({ section: body.section, state: body.state, settings_sections: sections });
+  }
+
+  // ---- #437 P6f: setup lifecycle (§16) ---------------------------------------------------------
+
+  /** A stored item write by the owner; a not_started farm becomes in_progress (no audit row). */
+  async function recordSettingsItem(ownerDb, operationId, itemId, state, actorId) {
+    const life = await setupStore.ensure(ownerDb, operationId);
+    await setupStore.setItem(ownerDb, operationId, itemId, state, actorId);
+    if (life.status === 'not_started') await setupStore.setStatus(ownerDb, operationId, life, 'in_progress', actorId);
+  }
+
+  /** §16.1: any accepted human of the farm. */
+  async function requireSetupPerson(request, operationId) {
+    const caller = await resolveCaller(admin, request, operationId);
+    if (!HUMAN_ROLES.includes(caller.role)) throw httpError(403, 'membership-required');
+    return caller;
+  }
+
+  /**
+   * The farm's setup view: lifecycle (restore rule; the owner's read creates the row and runs the
+   * one-time carry-over, §7), stored items, the computed data areas (the hosted login while a
+   * session is active, else the caller's JWT) and the §16.1 flags.
+   */
+  async function setupView(request, caller, operationId) {
+    const owner = caller.role === 'owner';
+    const db = ownerDbOf(request);
+    const rows = await settle(operationId, caller.user.id);
+    const active = rows.find((r) => r.status === 'active') ?? null;
+    const life = owner ? await setupStore.ensure(db, operationId) : await setupStore.read(db, operationId);
+    if (owner) {
+      try { await setupStore.carryOver(db, operationId, caller.user.id); } catch { log({ type: 'onboarding-setup-carry-over-failed' }); }
+    }
+    const stored = await setupStore.storedItems(db, operationId);
+    const readFarm = async (farmDb) => ({
+      facts: await loadSettingsFacts(farmDb, operationId, now().getTime()),
+      dataDone: await loadDataAreas(farmDb, operationId),
+    });
+    let farm;
+    try {
+      farm = active ? await withHostedDb(hosted, active, readFarm) : await readFarm(db);
+    } catch (err) {
+      if (err instanceof ToolError) throw httpError(409, 'farm-settings-unavailable');
+      throw err;
+    }
+    const { items, progress } = buildChecklist({ settingsOffered: availableSections(farm.facts), stored, dataDone: farm.dataDone });
+    const open = isOpenStatus(life.status);
+    const may = config.enabled && guidedReady && owner && farmAllowed(config, operationId, caller);
+    const showPrompt = may && open;
+    const body = {
+      status: life.status, status_reason: life.status_reason ?? null, role: caller.role,
+      enabled: config.enabled, assistant_ready: guidedReady, session_active: !!active,
+      show_prompt: showPrompt, can_start: showPrompt && !active,
+      can_finish: owner && open, can_dismiss: owner && open, can_reopen: may && !open && !active,
+      offer_finish: owner && open && items.every((i) => i.state !== 'todo'),
+      progress, items,
+    };
+    return { body, life, items, active };
+  }
+
+  async function setup(request, operationId) {
+    const caller = await requireSetupPerson(request, operationId);
+    return json((await setupView(request, caller, operationId)).body);
+  }
+
+  async function setupItem(request, operationId, body) {
+    const caller = await requireOwner(request, operationId);
+    if (!config.enabled) throw httpError(503, 'setup-assistant-paused');
+    if (!SETUP_ITEM_IDS.includes(body?.item_id)) throw httpError(400, 'item-invalid');
+    if (!SETUP_ITEM_STATES.includes(body?.state)) throw httpError(400, 'state-invalid');
+    const view = await setupView(request, caller, operationId);
+    if (!view.items.some((i) => i.item_id === body.item_id)) throw httpError(400, 'item-not-offered');
+    if (body.state === 'answered' && DATA_ITEM_IDS.includes(body.item_id)) throw httpError(400, 'state-invalid');
+    const db = ownerDbOf(request);
+    await setupStore.setItem(db, operationId, body.item_id, body.state, caller.user.id);
+    if (view.life.status === 'not_started') await setupStore.setStatus(db, operationId, view.life, 'in_progress', caller.user.id);
+    return json((await setupView(request, caller, operationId)).body);
+  }
+
+  async function setupFinish(request, operationId, body) {
+    const caller = await requireOwner(request, operationId);
+    const view = await setupView(request, caller, operationId);
+    if (view.life.status === 'completed') return json({ ...view.body, ended_session: false, skipped_items: [] });
+    if (view.life.status === 'dismissed') throw httpError(409, 'setup-dismissed');
+    const open = view.items.filter((i) => i.state === 'todo').map((i) => i.item_id);
+    if (open.length && body?.confirm_skip_open !== true) return json({ error: 'setup-open-items', open_items: open }, 409);
+    const db = ownerDbOf(request);
+    const uid = caller.user.id;
+    // The status change comes first and is conditional on the status the caller read (§5 "Stale
+    // writes"): if another request changed it, answer 409 before any item is skipped, audit row or
+    // session end.
+    // The guard allows not_started → in_progress → completed, so a farm finished before any
+    // item takes both steps.
+    let life = view.life;
+    if (life.status === 'not_started') {
+      if (!(await setupStore.setStatus(db, operationId, life, 'in_progress', uid))) throw httpError(409, 'setup-status-changed');
+      life = await setupStore.read(db, operationId);
+    }
+    if (!(await setupStore.setStatus(db, operationId, life, 'completed', uid, { completed_at: now().toISOString(), completed_by: uid }))) {
+      throw httpError(409, 'setup-status-changed');
+    }
+    for (const id of open) await setupStore.setItem(db, operationId, id, 'skipped', uid);
+    await audit({
+      operation_id: operationId, connection_id: null, actor_user_id: uid, action: 'setup_finished',
+      client: 'gtho_hosted', detail: { skipped_items: open },
+    });
+    let ended = false;
+    if (view.active) {
+      try {
+        await endSession(view.active, { status: 'ended', revokeReason: 'onboarding_ended', action: 'onboarding_end', actorId: uid });
+        ended = true;
+      } catch {
+        log({ type: 'onboarding-setup-finish-end-failed' });
+      }
+    }
+    const fresh = await setupView(request, caller, operationId);
+    return json({ ...fresh.body, ended_session: ended, skipped_items: open });
+  }
+
+  async function setupDismiss(request, operationId) {
+    const caller = await requireOwner(request, operationId);
+    const view = await setupView(request, caller, operationId);
+    if (view.life.status === 'dismissed') return json(view.body);
+    if (view.life.status === 'completed') throw httpError(409, 'setup-completed');
+    const uid = caller.user.id;
+    // Conditional on the status the caller read (§5 "Stale writes"): a stale Dismiss is 409, no audit row.
+    if (!(await setupStore.setStatus(ownerDbOf(request), operationId, view.life, 'dismissed', uid, { dismissed_at: now().toISOString(), dismissed_by: uid }))) {
+      throw httpError(409, 'setup-status-changed');
+    }
+    await audit({
+      operation_id: operationId, connection_id: null, actor_user_id: uid, action: 'setup_dismissed', client: 'gtho_hosted', detail: {},
+    });
+    return json((await setupView(request, caller, operationId)).body);
   }
 
   /** §15 rulings 2 to 4: one farmer turn, streamed. I1 order as approve, then the guided gate. */
@@ -559,8 +776,18 @@ export function createOnboardingHandler({
       case 'approve': return approve(request, operationId, body);
       case 'settings_section': return settingsSection(request, operationId, body);
       case 'turn': return turn(request, operationId, body);
-      default: throw httpError(400, 'action-invalid');
+      default: break;
     }
+    if (setupStore) {
+      switch (body?.action) {
+        case 'setup': return setup(request, operationId);
+        case 'setup_item': return setupItem(request, operationId, body);
+        case 'setup_finish': return setupFinish(request, operationId, body);
+        case 'setup_dismiss': return setupDismiss(request, operationId);
+        default: break;
+      }
+    }
+    throw httpError(400, 'action-invalid');
   }
 
   return async (request) => {

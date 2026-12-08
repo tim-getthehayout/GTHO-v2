@@ -64,9 +64,10 @@ export const ONBOARDING_RUNTIME = 'gtho-onboarding';
  * The function's own version (semver), stamped on each session conversation's build_stamp as
  * `gtho-onboarding-fn@<version>`. Design slice 2 answer 1: bump it in any PR that changes the
  * function. 0.1.0 is its first versioned value (D1b-2 slice 2, the first PR with a turn path);
- * 0.2.0 adds set_farm_settings and the settings_section action (slice 3, §16 ruling 1: minor).
+ * 0.2.0 adds set_farm_settings and the settings_section action (slice 3, §16 ruling 1: minor);
+ * 0.3.0 adds the setup, setup_item, setup_finish and setup_dismiss actions (#686 P6f: minor).
  */
-export const ONBOARDING_FUNCTION_VERSION = '0.2.0';
+export const ONBOARDING_FUNCTION_VERSION = '0.3.0';
 /** The session conversation's build_stamp. */
 export const ONBOARDING_BUILD_STAMP = `${ONBOARDING_RUNTIME}-fn@${ONBOARDING_FUNCTION_VERSION}`;
 

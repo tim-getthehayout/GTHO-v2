@@ -97,11 +97,22 @@ export const CONNECTOR_WRITES_SCHEMA_VERSION = 64;
 // The browser never writes session_id (the gtho-onboarding function will, with the service
 // role), so no entity field is gated here; STAGED_COLUMNS[65] proves the column on restore.
 export const ONBOARDING_PR_D_SCHEMA_VERSION = 65;
-export const HELD_SCHEMA_VERSIONS = [];
+// #437 P6f (066): the guided-setup lifecycle (operation_setup, operation_setup_items,
+// operation_setup_cutover), its guard triggers, three audit actions and the backfill of every
+// existing operation to completed. Written only, not applied; the compiled ceiling stays 65 until
+// a Tim card and a verified backup (ONBOARDING_SETUP_LIFECYCLE_2026-12-08.md §7). The three
+// tables are server state read through gtho-onboarding: not in BACKUP_TABLES, not in the sync
+// registry, so STAGED_TABLES has no entry and STAGED_COLUMNS[66] is an empty proof. The function
+// and the app use the lifecycle only once the ceiling reaches 66 (isSetupLifecycleReleased).
+export const SETUP_LIFECYCLE_SCHEMA_VERSION = 66;
+export const HELD_SCHEMA_VERSIONS = [66];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 066 (#437 P6f, held): server-only lifecycle tables, none in BACKUP_TABLES. Empty proof so a
+  // ceiling of 66 can pass serverHasStagedColumns.
+  66: {},
   // 065 (#437 PR D Phase 1a, released): the G5 transcript session link. assistant_conversations
   // is in BACKUP_TABLES, so a backup that carries session_id is refused below the ceiling.
   65: { assistant_conversations: ['session_id'] },
@@ -230,4 +241,9 @@ export function isAssignToAllReleased(ceiling = RELEASED_SCHEMA_VERSION) {
 /** #612 Part 2: true once animal_lactation_periods (063) is released in this build. */
 export function isLactationPeriodsReleased(ceiling = RELEASED_SCHEMA_VERSION) {
   return ceiling >= LACTATION_PERIODS_SCHEMA_VERSION;
+}
+
+/** #437 P6f: the guided-setup lifecycle (066) is used only once the client releases 66. */
+export function isSetupLifecycleReleased(ceiling = RELEASED_SCHEMA_VERSION) {
+  return Number.isInteger(ceiling) && ceiling >= SETUP_LIFECYCLE_SCHEMA_VERSION;
 }

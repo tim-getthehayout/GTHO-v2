@@ -63,7 +63,7 @@ Screen names in the "Where it is fixed" column are approximate; Build lists the 
 Not items: the bootstrap (shown as a first row, "Farm created", always done, not counted), the optional treatment and input lists (offered by the assistant, §3.5 and skill 01 step 6, never required), and every guide-only row of §3.4.
 
 **Two kinds of state.**
-- **Stored** (new, §7): an item's `answered` or `skipped`, written only by the owner's tap or the owner's Approve. A Settings item `answered` stays answered even if the value is later edited; a farmer who wants to redo it taps Reopen on that row (sets it back to untouched).
+- **Stored** (new, §7): an item's `answered` or `skipped`, written only by the owner's tap or the owner's Approve. A Settings item `answered` stays answered even if the value is later edited; a farmer who wants to redo it taps Reopen on that row (sets it back to untouched). *(Superseded Dec 8, Build clarification Q3: there is no per-item Reopen; a skipped or done item is redone by working it again in the chat, and the only reopen is the farm-level "Set up again" in Settings → Guided setup.)*
 - **Computed on read** (as §3.6 already says): whether a data area has rows. Nothing about data counts is stored, so it can never go stale. A data area shows as done when the computed rule holds, as skipped when the stored skip exists, and as to-do otherwise. A stored skip and a computed done can both be true; done wins in the display.
 
 **Progress** is `done or skipped` over total items for this farm (T16 gating decides the total). It is advice and a display, not a gate: nothing is blocked by an unresolved item (§9 item 3 stays true for the assistant's tools).
@@ -71,8 +71,8 @@ Not items: the bootstrap (shown as a first row, "Farm created", always done, not
 **Computed rules for the data areas (exact, so Build does not choose).** Read as the hosted login when a session is active, otherwise with the caller's JWT (members can read their farm). "Active" means not archived.
 - `locations`: at least one active location (`locations.archived` false or null) **and** every active location has `area_hectares` greater than 0.
 - `groups`: at least one active group (`groups.archived_at` null).
-- `animal_classes`: at least one class, and every class has `default_weight_kg` and `dmi_pct` filled.
-- `animals`: at least one animal, and every animal has `class_id` and an open `animal_group_memberships` row (`date_left` null).
+- `animal_classes`: at least one **active** class (`animal_classes.archived` false or null), and every active class has `default_weight_kg` and `dmi_pct` filled. *(Dec 8, Build clarification Q4.)*
+- `animals`: at least one **active** animal (`animals.active` true or null; the column defaults to true), and every active animal has `class_id` and an open `animal_group_memberships` row (`date_left` null). `animals` has no `archived` column. *(Dec 8, Build clarification Q4.)*
 - `feed_types`: at least one active feed type (`feed_types.archived` false or null).
 - `batches`: at least one active inventory batch (`batches.archived` false or null).
 Counts are of rows in the farm's operation; a multi-farm operation counts all its farms (D1).
@@ -130,6 +130,7 @@ Tim picked **C**, "Keep them until the farmer clears them", not the recommended 
 - **Finish** (`setup_finish`, owner only; a function action, not a model tool). **Q-L1 B (locked):** once every checklist item is done or skipped, the app offers "Finish setup"; the farmer can also finish early. It records `completed_at` and `completed_by`, sets state `completed`, and **ends the active session** the same way End does (bot member removed, login banned, connection revoked; idempotent). Any item still to-do at that moment is stored as `skipped` (the confirm text lists them first, in plain words), so Reopen shows the true picture.
 - **Dismiss** (`setup_dismiss`, owner only). **Q-L2 A (locked):** the card has "Don't show this again" (with a confirm), and the owner can reopen from Settings → Guided setup any time, keeping progress. It records `dismissed_at` and `dismissed_by`. It does not end a running session (the farmer ends it with End as today).
 - **Reopen** (owner only): Start from Settings → Guided setup on a `completed` or `dismissed` farm sets `in_progress`, clears nothing, and starts a session. Audited (new audit actions, §7).
+- **Stale writes (Build choice (c), accepted Dec 8).** Every status write (`setup_item` side effect, `setup_finish`, `setup_dismiss`, Reopen through `start`) is conditional on the status the caller read: the update is `... WHERE status = <status read>`, and a 0-row result means a newer write won, so the stale write is rejected and the client re-reads `setup`. This stops a stale `setup_item` from undoing a Dismiss. The database guard's transition check stays as the second line.
 - **Suppression** means: no setup card, no "Continue" row on the dashboard, no auto-open after sign-in, and `show_prompt` false in the function's answer. It does **not** remove Settings → Guided setup, the session list or the audit (members still read the report).
 - **The assistant cannot declare a farm complete.** It may say "that was the last item; press Finish setup when you're ready". It has no tool for it (I9 holds; S8 stays true).
 
@@ -176,7 +177,7 @@ Why remove rather than keep an override: a per-farm or per-user list is the "tem
 ### 8a. Daily watcher changes and the session-count N (Design ruling)
 
 The daily watcher (parent §15, 2026-12-07 item 6) gains two read-only checks once the lifecycle ships, and they matter most after G7:
-1. **Prompt shown to a finished farm:** count of `completed` or `dismissed` farms that were shown the setup card. Should be **zero**. Any non-zero is reported to Orchestrator.
+1. **Prompt shown to a finished farm:** no new log line (Dec 8, Build clarification Q7). Showing the card is not logged, so the watcher cannot count it. This is covered instead by the server rule (`show_prompt` is false whenever status is `completed` or `dismissed`, §16.1) plus tests **L4** (completed and dismissed farms get `show_prompt` false) and **L10** (backfilled farms show no card). Design's review of the P6f PR checks both.
 2. **Sessions per farm (cost signal), N = 3.** Report every farm with **more than 3 guided-setup sessions started in a rolling 30 days**. Why 3: Q-F1 B sized the 4,500 monthly stop as about three full 1,500-request sessions a month across all farms, so one farm starting a fourth session in 30 days is the point where resumed sessions change the cost picture (§4a). It is a report line, not a block: nothing is refused because of it. Turning the assistant off stays a Tim card.
 3. The old "non-allowlisted eligibility" check stays until the two lists are removed (D4).
 
@@ -285,7 +286,7 @@ Rules:
 - `offer_finish` = `can_finish` AND every listed item is `answered` or `skipped` (Q-L1 B nudge).
 - Kill switch off: `enabled` false, `show_prompt`, `can_start`, `can_reopen` false; `status` and `items` are still returned so Settings can show progress read-only.
 - Missing row: apply the §7 restore rule (before cutover: `completed` with `status_reason` null; at or after: `not_started`). A member's read never creates a row. The first **owner** `setup` read for a farm at or after the cutover creates the `not_started` row.
-- Errors: 401 `unauthenticated`; 403 `not-a-member`, `connected-assistant-refused`; 400 `operation-required`.
+- Errors: 401 `unauthenticated`; 403 `membership-required`, `connected-assistant-refused`; 400 `operation-required`.
 
 ### 16.2 `setup_item` — the owner sets one checklist item (owner only)
 
@@ -298,7 +299,7 @@ Rules:
 - `item_id` must be one of the §2 ids **and** offered to this farm (T16), else 400 `item-invalid` or 400 `item-not-offered`.
 - `untouched` deletes the stored row. `answered` is allowed for **settings** items only; a data item answers 400 `state-invalid` for `answered` (its done state is computed from rows). `skipped` is allowed for every item ("We don't use this" for data areas).
 - Side effect: if the farm's status is `not_started`, it becomes `in_progress` (no audit row; only Finish, Dismiss and Reopen are audited).
-- Not a model tool. The existing `settings_section` action and a settings Approve also write the stored settings item (`answered` or `skipped`), so both paths agree.
+- Not a model tool. The existing `settings_section` action and a settings Approve also write the stored settings item (`answered` or `skipped`), so both paths agree. *(Dec 8, Build choice (d), accepted: once 066 is released, Approve, Keep current and Skip each save the checklist item as a stored row, with the one-time carry-over from the old transcript section states, §7.)*
 
 ### 16.3 `setup_finish` — the owner finishes setup (owner only, Q-L1 B)
 
@@ -327,7 +328,7 @@ Reopen is the existing **`start`** action from Settings → Guided setup. Change
 ### 16.6 Eligibility change
 
 - **`GET /eligibility` (sign-up, no farm yet): unchanged** in request and response, `{ "guided": <bool> }`. It still depends on the kill switch, readiness and `GUIDED_USERS`.
-- **Per-farm prompt:** decided by `setup.show_prompt` (§16.1), not by `GET /eligibility`. The dashboard card and the post-bootstrap hand-off call `setup`.
+- **Per-farm prompt:** decided by `setup.show_prompt` (§16.1), not by `GET /eligibility`. The dashboard card calls `setup`. The post-sign-up (post-bootstrap) hand-off does **not** call `setup` (Dec 8, Build clarification Q5).
 - **`listSessions.can_start`** (Settings → Guided setup Start): owner AND enabled AND ready AND `farmAllowed` AND no active session. It does **not** depend on the lifecycle status, because a `completed` or `dismissed` farm can still start from Settings (Reopen). The `sessions` response adds `setup_status` (`not_started | in_progress | completed | dismissed`) so Settings can label the button ("Start guided setup", "Continue setup", "Set up again", §17).
 
 ### 16.7 The model's checklist data item
@@ -366,6 +367,51 @@ It replaces `sectionsContextItem`. It contains no ids other than item ids, no na
 | Draft, #565 only: draft full | `onboarding.guided.draft.full` | Your draft is full. Import it or clear it to add more. |
 
 Placement: the dashboard card is the **first block inside `dashboard-screen`**, above `dashboard-stats` (`src/features/dashboard/index.js`). It is shown only when `setup.show_prompt` is true, never offline, and never for admins or team members. Settings → Guided setup shows the full checklist to every member, read-only for non-owners, and the session list as today.
+
+## Dec 8 Build clarifications (Design, 2026-12-08 ~9:15 AM ET)
+
+Build built P6f locally (`feat/686-setup-lifecycle`, head `790b2ed6`, not pushed) from this brief and the 066 appendix at `c9a508a4`, and reported one blocker plus seven questions. These are Design clarifications of the LOCKED brief (Tim card t2090s8349). They lock no new product choice and change no Tim answer; where a ruling touches LOCKED text, the text is annotated in place and named below. **Applying 066 still needs Tim's card and a verified backup.**
+
+**Q1 — backfill and the `completed_pair` CHECK (blocker).** In appendix step 7 the backfill inserts `status = 'completed'`, `status_reason = 'existing_farm'`, `completed_at = now()` and leaves `completed_by` NULL, but `operation_setup_completed_pair` required `(completed_at IS NULL) = (completed_by IS NULL)`, so 066 failed with 23514 on any DB that has farms (Build's harness L10: 16/17). **Ruling:** relax the CHECK so the pair rule still holds, except that a system backfill row may have `completed_at` set and `completed_by` NULL. Backfilled rows keep `completed_at = now()`. The appendix now reads:
+
+```sql
+CONSTRAINT operation_setup_completed_pair CHECK (
+  (completed_at IS NULL AND completed_by IS NULL)
+  OR (completed_at IS NOT NULL AND completed_by IS NOT NULL)
+  OR (status_reason IS NOT DISTINCT FROM 'existing_farm'
+      AND completed_at IS NOT NULL AND completed_by IS NULL)
+),
+```
+
+`IS NOT DISTINCT FROM` is used instead of `=` on purpose: a Postgres CHECK passes when its expression is NULL, and `status_reason` is NULL on every row that is not a backfill, so `status_reason = 'existing_farm'` would let a non-backfill row with `completed_at` set and `completed_by` NULL through. Design walked the rest of the appendix for the backfill row: no other CHECK, trigger or audit insert trips on it (`status_reason` allows `'existing_farm'`; the dismissed pair is untouched; `operation_setup_guard` allows an INSERT with no JWT subject and checks transitions only on UPDATE; step 7 writes no audit row). **Harness:** L10 must pass on a DB that has farms, and must check each backfilled row is `completed` / `existing_farm` / `completed_at` set / `completed_by` NULL. Build re-copies the appendix and re-runs the gates. After a Reopen, a backfilled row keeps `status_reason = 'existing_farm'` and its `completed_at`, which the third branch allows (§5: Reopen "clears nothing").
+
+**Q2 — membership error code.** The setup actions (`setup`, `setup_item`, `setup_finish`, `setup_dismiss`, Reopen through `start`) use the existing 403 **`membership-required`** code, not `not-a-member`. §16.1 is corrected in place. The existing handler already throws `membership-required` (`src/features/onboarding/server/handler.js`).
+
+**Q3 — no per-item Reopen.** There is no per-item Reopen button. A skipped or done item is redone by working it again in the chat (a new Approve, Keep current, Skip, or "We don't use this"), and the only reopen is the **farm-level** Reopen in Settings → Guided setup (`start`, §5, §16.5). §17 already has that copy: `onboarding.guided.reopen` = "Set up again", with `onboarding.guided.reopenNote` = "Your checklist is kept as you left it.", so no new copy is added. The §2 "Stored" bullet ("taps Reopen on that row") is annotated as superseded. `setup_item` can still be sent with `state: "untouched"` (§16.2), which deletes the stored row; that is not a button and nothing in this ruling removes it.
+
+**Q4 — §2 counts leave out archived or inactive rows.** Every computed data-area rule leaves out archived or inactive rows wherever the schema has such a flag, so a farm whose only rows are archived does not count as done. Real columns (checked read-only in `supabase/migrations`):
+- `locations.archived` (boolean, default false; 002) — already in §2.
+- `groups.archived_at` (timestamptz, NULL = active; 024 replaced the old `groups.archived` boolean) — already in §2.
+- `animal_classes.archived` (boolean, default false; 003) — **added** to §2.
+- `animals.active` (boolean, default true; 003) — **added** to §2. `animals` has no `archived` column. `animals.cull_date` (date; 003) is not used as a filter here, because the app's inactive flag is `active`.
+- `feed_types.archived` (boolean, default false; 004) — already in §2.
+- `batches.archived` (boolean, default false; 004) — already in §2.
+
+If a farm has more than one `farm_settings` row, 409 **`farm-settings-unavailable`** is correct (the existing handler code); keep it.
+
+**Q5 — post-sign-up hand-off.** It is intended that the post-sign-up (post-bootstrap) hand-off does not call `setup`. The lifecycle row is created lazily by `start` or the first setup action. §16.6 is corrected in place (it said the hand-off calls `setup`). See the tension note below about the owner `setup` read.
+
+**Q6 — connector look-only policies.** It is intended that 066 adds no connector look-only policies (`connector_look_only_insert/update/delete`, as 063 does for `animal_lactation_periods`) on the three setup tables. A later connector OI can add them.
+
+**Q7 — watcher "prompt shown to a finished farm".** No new log line. The check is covered by the server rule (`show_prompt` false for `completed` and `dismissed`) plus tests **L4** and **L10**. §8a item 1 is reworded. The N = 3 sessions-per-farm check (rolling 30 days) stays with the daily watcher routine, not this PR.
+
+**Accepted Build choices:**
+- (a) Function version **0.3.0** (minor bump for the new actions).
+- (b) `BACKUP_MIGRATIONS[65]` stamps the envelope **and each `operations` row** to 66, like steps 62 to 64. The appendix's client-release line is updated.
+- (c) Status writes are guarded by the status the caller read; a stale write is rejected (added to §5).
+- (d) Once 066 is released, Approve, Keep current and Skip save the checklist item, with the one-time carry-over from the old transcript section states (added to §16.2; carry-over already in §7).
+
+**Tension to note (not changed).** Q5 says the row is created lazily by `start` or the first setup action. The LOCKED text is slightly wider: §7 restore rule, §16.1 and test **L1** say the row is created (`not_started`) on the first **owner** action **or owner `setup` read** for a farm created after the cutover. The dashboard card calls `setup`, so an owner opening the dashboard would create the row under the LOCKED text. Either reading is harmless for the farmer (a lazy `not_started` row changes nothing they see), so Design leaves the LOCKED text as is. If Build already made a plain owner `setup` read not create the row, that is acceptable under Q5; Design checks it in the P6f review.
 
 ## Ready-for-build gate (Design's walk, re-run 2026-12-08 after Tim's lock on card t2090s8349; AGENTS.md and Homelab/project-framework AGENTS.md §3)
 

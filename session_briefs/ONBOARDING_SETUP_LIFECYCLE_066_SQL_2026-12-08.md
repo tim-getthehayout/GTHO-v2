@@ -38,7 +38,15 @@ CREATE TABLE IF NOT EXISTS public.operation_setup (
   dismissed_by       uuid,
   created_at         timestamptz NOT NULL DEFAULT now(),
   updated_at         timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT operation_setup_completed_pair CHECK ((completed_at IS NULL) = (completed_by IS NULL)),
+  -- Dec 8 Build clarification Q1: a backfill row (status_reason = 'existing_farm') may have
+  -- completed_at set and completed_by NULL (no person finished it). IS NOT DISTINCT FROM, not '=',
+  -- because a CHECK passes on NULL and status_reason is NULL on every row that is not a backfill.
+  CONSTRAINT operation_setup_completed_pair CHECK (
+    (completed_at IS NULL AND completed_by IS NULL)
+    OR (completed_at IS NOT NULL AND completed_by IS NOT NULL)
+    OR (status_reason IS NOT DISTINCT FROM 'existing_farm'
+        AND completed_at IS NOT NULL AND completed_by IS NULL)
+  ),
   CONSTRAINT operation_setup_dismissed_pair CHECK ((dismissed_at IS NULL) = (dismissed_by IS NULL))
 );
 COMMENT ON TABLE public.operation_setup IS
@@ -198,6 +206,7 @@ SELECT o.id, 'completed', 'existing_farm', now()
 FROM public.operations o
 ON CONFLICT (operation_id) DO NOTHING;
 -- completed_by stays NULL for backfilled rows (no person finished them).
+-- Allowed by operation_setup_completed_pair (third branch, step 1). completed_at = now() is kept.
 
 -- 8. Stamp.
 UPDATE public.operations SET schema_version = 66 WHERE schema_version < 66;
@@ -240,7 +249,7 @@ Read-only SELECTs, run before apply. Like the 065 pre-check, wrap them in `BEGIN
 
 ## Client release pieces Build owes in the same PR (AGENTS.md migration rule 6)
 
-- `BACKUP_MIGRATIONS` entry `65: (b) => { b.schema_version = 66; return b; },` (no-op: the new tables are not in backups).
+- `BACKUP_MIGRATIONS` entry `65` stamps the envelope `b.schema_version = 66` **and each `operations` row** to 66, like steps 62 to 64 (Build choice (b), accepted Dec 8). No table content changes: the new tables are not in backups.
 - The three tables are **not** added to `BACKUP_TABLES` or the sync registry. Add a test that asserts that.
 - V2_MIGRATION_PLAN §5.3 and §5.3a rows for 066 (docs, with the PR).
 
@@ -249,3 +258,5 @@ Read-only SELECTs, run before apply. Like the 065 pre-check, wrap them in `BEGIN
 - `EXECUTE FUNCTION` needs PostgreSQL 14 or later (Supabase runs 15 or later). If the harness rejects it, use `EXECUTE PROCEDURE`, which every version accepts.
 - The guard treats a caller with no JWT subject (`auth.uid()` NULL) as the server. PostgREST never runs `authenticated` without a subject, and `anon` has no grants, so this is the service role or the table owner only.
 - `operation_setup_items` allows DELETE by an owner: that is how an item goes back to "untouched".
+- **Backfill and the CHECK (Dec 8 Build clarification Q1).** The first version of `operation_setup_completed_pair` required `completed_at` and `completed_by` both set or both NULL, while step 7 inserts `completed_at = now()` with `completed_by` NULL, so 066 failed with 23514 on any DB that has farms (Build's harness L10). The CHECK is now relaxed only for `status_reason = 'existing_farm'` rows. No other constraint, trigger or audit insert in this appendix trips on the backfill row: `status_reason` allows `'existing_farm'`; `operation_setup_dismissed_pair` is not touched by the backfill; `operation_setup_guard` allows an INSERT with no JWT subject (the migration runs as the table owner) and checks transitions only on UPDATE; step 7 writes no `connector_audit_events` row.
+- **Harness note (L10).** L10 must pass **on a DB that has farms** (at least one `operations` row before 066 runs), and must assert that each backfilled row is `status = 'completed'`, `status_reason = 'existing_farm'`, `completed_at` set and `completed_by` NULL. The runner is in `deploy.yml`, so a failure here also fails Pages.

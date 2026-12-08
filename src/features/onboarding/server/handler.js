@@ -440,14 +440,19 @@ export function createOnboardingHandler({
       const db = ownerDbOf(request);
       const life = await setupStore.ensure(db, operationId);
       if (life.status === 'in_progress') return;
-      await setupStore.setStatus(db, operationId, life, 'in_progress', caller.user.id);
+      // Stale (§5 "Stale writes", Design Dec 8): another request changed the status since it was
+      // read, so answer 409 before the setup_reopened audit row. The session already stands.
+      if (!(await setupStore.setStatus(db, operationId, life, 'in_progress', caller.user.id))) {
+        throw httpError(409, 'setup-status-changed');
+      }
       if (life.status === 'completed' || life.status === 'dismissed') {
         await audit({
           operation_id: operationId, connection_id: null, actor_user_id: caller.user.id, action: 'setup_reopened',
           client: 'gtho_hosted', detail: { from: life.status },
         });
       }
-    } catch {
+    } catch (err) {
+      if (err?.code === 'setup-status-changed') throw err;
       log({ type: 'onboarding-setup-status-failed', stage: 'start' });
     }
   }

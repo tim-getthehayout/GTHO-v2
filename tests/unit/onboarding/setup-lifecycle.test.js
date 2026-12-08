@@ -691,6 +691,51 @@ describe('L8: Finish (Q-L1 B)', () => {
   });
 });
 
+describe('Stale start / Reopen (§5 "Stale writes", follow-up; Design Dec 8)', () => {
+  // Another request changes the farm's status after start read it and before its conditional
+  // status update lands (the nth PATCH on operation_setup inside start).
+  const raceOnPatch = (change, nth) => {
+    let fired = false;
+    let seen = 0;
+    return ({ path, method, db }) => {
+      if (!fired && path === '/rest/v1/operation_setup' && method === 'PATCH' && (seen += 1) === nth) {
+        fired = true;
+        change(db);
+      }
+      return null;
+    };
+  };
+
+  it('a Reopen whose status changed mid-request is 409 setup-status-changed, with no setup_reopened audit row and the newer status kept', async () => {
+    for (const from of ['completed', 'dismissed']) {
+      const world = createWorld({
+        tables: FARM({ operation_setup: [{ operation_id: OP_A, status: from }] }),
+        fail: raceOnPatch((db) => {
+          // A Finish or Dismiss from another tab lands in between.
+          Object.assign(db.operation_setup.find((r) => r.operation_id === OP_A), { status: from === 'completed' ? 'dismissed' : 'completed' });
+        }, 1),
+      });
+      const res = await send(makeHandler(world), 'owner-jwt', { action: 'start', operation_id: OP_A });
+      expect(res).toEqual({ status: 409, body: { error: 'setup-status-changed' } });
+      expect(rowOf(world).status).toBe(from === 'completed' ? 'dismissed' : 'completed');
+      expect(actions(world).filter((a) => a.startsWith('setup_'))).toEqual([]);
+    }
+  });
+
+  it('a start on a not_started farm whose status changed mid-request is 409 setup-status-changed and keeps the newer status', async () => {
+    const world = createWorld({
+      tables: FARM({ operation_setup: [{ operation_id: OP_A, status: 'not_started' }] }),
+      fail: raceOnPatch((db) => {
+        Object.assign(db.operation_setup.find((r) => r.operation_id === OP_A), { status: 'dismissed', dismissed_at: 'x', dismissed_by: OWNER });
+      }, 1),
+    });
+    const res = await send(makeHandler(world), 'owner-jwt', { action: 'start', operation_id: OP_A });
+    expect(res).toEqual({ status: 409, body: { error: 'setup-status-changed' } });
+    expect(rowOf(world).status).toBe('dismissed');
+    expect(actions(world).filter((a) => a.startsWith('setup_'))).toEqual([]);
+  });
+});
+
 describe('Stale Finish / Dismiss (§5 "Stale writes", follow-up)', () => {
   // Another request (a second tab) changes the farm's status after this request read it and
   // before its conditional status update lands.

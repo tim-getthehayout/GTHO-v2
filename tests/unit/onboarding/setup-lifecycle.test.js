@@ -719,6 +719,9 @@ describe('Stale start / Reopen (§5 "Stale writes", follow-up; Design Dec 8)', (
       expect(res).toEqual({ status: 409, body: { error: 'setup-status-changed' } });
       expect(rowOf(world).status).toBe(from === 'completed' ? 'dismissed' : 'completed');
       expect(actions(world).filter((a) => a.startsWith('setup_'))).toEqual([]);
+      // §16.5 order (Design F2): the session start created before the status write stands.
+      expect(world.db.onboarding_sessions.filter((x) => x.operation_id === OP_A && x.status === 'active')).toHaveLength(1);
+      expect(actions(world)).toContain('onboarding_start');
     }
   });
 
@@ -733,6 +736,8 @@ describe('Stale start / Reopen (§5 "Stale writes", follow-up; Design Dec 8)', (
     expect(res).toEqual({ status: 409, body: { error: 'setup-status-changed' } });
     expect(rowOf(world).status).toBe('dismissed');
     expect(actions(world).filter((a) => a.startsWith('setup_'))).toEqual([]);
+    expect(world.db.onboarding_sessions.filter((x) => x.operation_id === OP_A && x.status === 'active')).toHaveLength(1);
+    expect(actions(world)).toContain('onboarding_start');
   });
 });
 

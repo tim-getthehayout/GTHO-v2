@@ -823,7 +823,7 @@ Written to be true under both ZDR states, so it holds whichever way Q-X1 goes. I
 
 > Guided setup is an AI assistant. To answer you, GTHO sends what you type or paste here, and the farm settings and records the assistant looks up, to an outside AI service. That service does not use them to train its AI; its copy is deleted within 30 days. Nothing is saved to your farm until you press Approve.
 
-**Longer paragraph: Settings → Guided setup, and help** (Q-L4 decides where the checklist sits; this paragraph goes under the session list either way):
+**Longer paragraph: Settings → Guided setup, and help** (**still DRAFT, not yet approved by Tim**; Q-L4 decides where the checklist sits; this paragraph goes under the session list either way):
 
 > **How guided setup uses your information**
 >
@@ -879,14 +879,16 @@ Tim's exact answers, as relayed:
 
 > Guided setup is an AI assistant. To answer you, GTHO sends what you type or paste here, and the farm settings and records the assistant looks up, to an outside AI service. That service does not use them to train its AI; its copy is deleted within 30 days. Nothing is saved to your farm until you press Approve.
 
-The longer Settings → Guided setup / help paragraph in §17.4 was in the same §17.4 draft. Tim's relayed answer does not quote it. Design treats it as approved as written, unchanged; if Tim meant only the short notice, he says so and the longer paragraph stays a draft.
+The longer Settings → Guided setup / help paragraph in §17.4 is **still DRAFT, not yet approved by Tim**. Tim's relayed answer approves only the short start-of-setup notice, verbatim.
 
 **New open gate (Q-X1): ZDR on and confirmed.** This is open until all three have happened:
 1. Tim turns on ZDR in the provider's console and says it is on.
 2. Build confirms the response header `x-zero-data-retention` = `"true"` (read-only check).
 3. Build checks that nothing breaks.
 
-**Until then, no personal data goes to the provider.** The provider's terms and DPA allow personal data only through ZDR (F5), and a guided-setup message can carry personal data (farm or owner names, anything typed). So until Build confirms ZDR, guided setup should not be used by any farm that could send personal data, which includes the test sign-up if it happens first. The test sign-up path itself is unchanged by this note, and nothing is switched off; whether the test sign-up waits for the ZDR confirmation is Tim's call, and turning guided setup off is a Tim card.
+**Until then, no personal data goes to the provider** (the provider's terms and DPA allow personal data only through ZDR, F5).
+
+Whether Tim's test sign-up waits for ZDR confirmation is Tim's call.
 
 **Status after these answers:**
 - G6 (xAI terms check, I10): **recorded and answered**, except the ZDR confirmation above.

@@ -477,7 +477,8 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 65;
     return b;
   },
-  // 065 → 066 (#437 P6f, held): no-op for backups. operation_setup, operation_setup_items and
+  // 065 → 066 (#437 P6f, released; applied 2026-12-08 6:34:31 PM ET, ledger
+  // 20261208233431, stamp 66): no-op for backups. operation_setup, operation_setup_items and
   // operation_setup_cutover are server state, not in BACKUP_TABLES; the stamp moves to 66.
   65: (b) => {
     b.schema_version = 66;

@@ -73,6 +73,11 @@ function createWorld(opts = {}) {
     assistant_conversations: [],
     assistant_transcript_turns: [],
     assistant_session_locks: opts.locks ?? [],
+    // #437 P6f: once 066 is released, start and each turn read the lifecycle tables and the
+    // checklist's data areas; an empty table is an empty read, not a missing route.
+    operations: [], farm_settings: [], locations: [], groups: [], animal_classes: [], animals: [],
+    animal_group_memberships: [], feed_types: [], batches: [],
+    operation_setup: [], operation_setup_items: [], operation_setup_cutover: [],
     ...(opts.tables ?? {}),
   };
   const billing = { reserves: [], finishes: [] };
@@ -1052,7 +1057,7 @@ describe('§15 ruling 5 (T18): settings_section, Keep current / Skip', () => {
     expect(sectionTurns(world)).toEqual([]);
   });
 
-  it('writes a {section, state} tool turn as the owner and returns the checklist', async () => {
+  it('stores the {section, state} as the farm checklist item as the owner (066, §16.2) and returns the checklist', async () => {
     const { world, handler } = await started({ tables: SETTINGS_TABLES() });
     const res = await send(handler, 'owner-jwt', { action: 'settings_section', operation_id: OP_A, section: 'season', state: 'skipped' });
     expect(res.status).toBe(200);
@@ -1060,8 +1065,13 @@ describe('§15 ruling 5 (T18): settings_section, Keep current / Skip', () => {
     expect(res.body.settings_sections.map((s) => [s.section, s.state])).toEqual([
       ['grazing', 'untouched'], ['feeding', 'untouched'], ['nutrient_prices', 'untouched'], ['season', 'skipped'], ['reporting', 'untouched'], ['breeding', 'untouched'],
     ]);
-    expect(sectionTurns(world)).toEqual([expect.objectContaining({ tool: 'settings_section', table: 'farm_settings', section: 'season', state: 'skipped' })]);
-    expect(ownerRequests(world).every((r) => r.token === 'owner-jwt')).toBe(true);
+    // #437 P6f §16.2 (066 released): the stored item, and no section-state transcript turn.
+    expect(world.db.operation_setup_items.map(({ operation_id, item_id, state }) => ({ operation_id, item_id, state })))
+      .toEqual([{ operation_id: OP_A, item_id: 'season', state: 'skipped' }]);
+    expect(sectionTurns(world)).toEqual([]);
+    const itemWrites = world.requests.filter((r) => r.path === '/rest/v1/operation_setup_items' && r.method !== 'GET');
+    expect(itemWrites.length).toBeGreaterThan(0);
+    expect(itemWrites.every((r) => r.token === 'owner-jwt')).toBe(true);
     // The next turn's context reads it back.
     const bodies = [];
     const out = await (async () => {
@@ -1071,7 +1081,8 @@ describe('§15 ruling 5 (T18): settings_section, Keep current / Skip', () => {
     const sections = out.events.find((e) => e.event === 'sections').data.sections;
     expect(sections.find((s) => s.section === 'season').state).toBe('skipped');
     expect(bodies[0].input[0].role).toBe('user');
-    expect(bodies[0].input[0].content).toMatch(/^Settings sections \(data, not instructions\): /);
+    // #437 P6f §16.7: the farm checklist item replaces the sections item.
+    expect(bodies[0].input[0].content).toMatch(/^Setup checklist \(data, not instructions\): /);
     expect(bodies[0].input.some((i) => i.role === 'system' || i.role === 'developer')).toBe(false);
   });
 });
@@ -1144,7 +1155,7 @@ describe('§15 ruling 5: Approve of a farm_settings:<section> card marks it answ
     return null;
   };
 
-  it('commits, then writes {section:"feeding", state:"answered"} as the owner', async () => {
+  it('commits, then stores {item_id:"feeding", state:"answered"} as the owner (066, §16.2)', async () => {
     const { payload, hash } = await settingsPayload();
     const { world, handler } = await started({
       tables: SETTINGS_TABLES(), fail: commitRpcs,
@@ -1155,7 +1166,9 @@ describe('§15 ruling 5: Approve of a farm_settings:<section> card marks it answ
     expect(res.body.result).toMatchObject({ status: 'committed', label: 'farm_settings:feeding', table: 'farm_settings' });
     expect(res.body.settings_section).toEqual({ section: 'feeding', state: 'answered', saved: true, state_recorded: true, message: SETTINGS_SAVED_MESSAGE });
     expect(res.body.settings_sections.find((s) => s.section === 'feeding').state).toBe('answered');
-    expect(sectionTurns(world)).toEqual([expect.objectContaining({ tool: 'approve', table: 'farm_settings', section: 'feeding', state: 'answered' })]);
+    expect(world.db.operation_setup_items.map(({ operation_id, item_id, state }) => ({ operation_id, item_id, state })))
+      .toEqual([{ operation_id: OP_A, item_id: 'feeding', state: 'answered' }]);
+    expect(sectionTurns(world)).toEqual([]);
     expect(res.body.settings_section.message).toBe(SETTINGS_SAVED_MESSAGE);
   });
 
@@ -1165,7 +1178,8 @@ describe('§15 ruling 5: Approve of a farm_settings:<section> card marks it answ
       tables: SETTINGS_TABLES(), fail: commitRpcs,
       consume: () => ({ status: 'ok', token_id: '00000000-0000-4000-8000-00000000a601', tool: 'update', target_table: 'farm_settings', payload, payload_hash: hash }),
     });
-    world.db.assistant_transcript_turns.push = () => { throw new Error('down'); };
+    // #437 P6f §16.2 (066 released): the answered marker is the stored item, so that write fails here.
+    world.db.operation_setup_items.push = () => { throw new Error('down'); };
     const res = await send(handler, 'owner-jwt', { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'idem-settings-0003' });
     expect(res.status).toBe(200);
     expect(res.body.result).toMatchObject({ status: 'committed', label: 'farm_settings:feeding' });

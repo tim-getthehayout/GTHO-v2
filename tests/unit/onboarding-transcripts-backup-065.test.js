@@ -3,12 +3,12 @@
  * sessions and onboarding transcripts (assistant_conversations rows with a non-null session_id,
  * plus their assistant_transcript_turns) are excluded from backup, admin export, restore and the
  * demo clone in Phase 1. A restore never writes session_id, so the onboarding_sessions FK can't
- * break a restore into another project or the demo clone. Runs at a mocked ceiling 65 (065 is
- * now released; the real ceiling is 65).
+ * break a restore into another project or the demo clone. Runs at a mocked ceiling 66 (065 and 066
+ * are now released; the real ceiling is 66).
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 const db = vi.hoisted(() => ({ rows: {}, calls: [], proofs: [], missingTables: [] }));
-vi.mock('../../src/data/schema-release.js', async (orig) => ({ ...(await orig()), RELEASED_SCHEMA_VERSION: 65 }));
+vi.mock('../../src/data/schema-release.js', async (orig) => ({ ...(await orig()), RELEASED_SCHEMA_VERSION: 66 }));
 vi.mock('../../src/data/supabase-client.js', async () => {
   const { makeBackupClient } = await import('./historical-backup-double.js');
   return { supabase: makeBackupClient(db) };
@@ -41,8 +41,8 @@ afterEach(() => { setSyncAdapter(null); vi.restoreAllMocks(); });
 const insertedRows = table => db.calls.filter(c => c.table === table && c.operation === 'insert').flatMap(c => c.payload || []);
 
 describe('065 onboarding transcripts stay out of backups (§13 ruling 3)', () => {
-  it('runs at a mocked ceiling 65; onboarding_sessions is not a backup or restore table', () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(65);
+  it('runs at a mocked ceiling 66; onboarding_sessions is not a backup or restore table', () => {
+    expect(CURRENT_SCHEMA_VERSION).toBe(66);
     expect(BACKUP_TABLES).not.toHaveProperty('onboarding_sessions');
     expect(FK_ORDER).not.toContain('onboarding_sessions');
     expect(BACKUP_TABLES).toHaveProperty('assistant_conversations');
@@ -143,7 +143,7 @@ describe('065 onboarding transcripts stay out of backups (§13 ruling 3)', () =>
     expect(result, result.error).toMatchObject({ success: true });
     expect(db.rows.assistant_conversations.map(r => r.id)).toEqual([PLAIN]);
     expect(db.rows.assistant_conversations[0]).not.toHaveProperty('session_id');
-    expect(db.rows.operations[0].schema_version).toBe(65);
+    expect(db.rows.operations[0].schema_version).toBe(66);
   });
 
   it('the demo clone drops onboarding_sessions and every transcript, and its output passes the restore dry run', async () => {

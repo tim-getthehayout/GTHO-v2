@@ -23,16 +23,16 @@ beforeEach(() => {
 });
 afterEach(() => { setSyncAdapter(null); vi.restoreAllMocks(); });
 
-it('045–050 are released: ceiling 65; held set empty; staged manifests kept as proofs', () => {
-  expect(RELEASED_SCHEMA_VERSION).toBe(65);
-  expect(HELD_SCHEMA_VERSIONS).toEqual([66]);
+it('045–050 are released: ceiling 66; held set empty; staged manifests kept as proofs', () => {
+  expect(RELEASED_SCHEMA_VERSION).toBe(66);
+  expect(HELD_SCHEMA_VERSIONS).toEqual([]);
   expect(Object.keys(STAGED_COLUMNS[45])).toEqual(HISTORICAL_TABLES);
   expect(STAGED_TABLES[45]).toEqual(HISTORICAL_TABLES);
   for (const table of HISTORICAL_TABLES) expect(isTableReleased(table)).toBe(true);
 });
 
 it('released export reads both tables filtered by operation', async () => {
-  expect(CURRENT_SCHEMA_VERSION).toBe(65);
+  expect(CURRENT_SCHEMA_VERSION).toBe(66);
   const mine = historicalRows(OP), theirs = historicalRows(OTHER);
   db.rows.operations = [{ id: OP, name: 'Farm', schema_version: 45 }];
   for (const table of HISTORICAL_TABLES) db.rows[table] = [...mine[table], ...theirs[table].map(row => ({ ...row, id: `${row.id}-x` }))];
@@ -63,7 +63,7 @@ it('restores a 44 backup at 50 with both tables empty', async () => {
   const result = await importOperationBackup(backup, OP, null, { skipAutoBackup: true });
   expect(result, result.error).toMatchObject({ success: true });
   for (const table of HISTORICAL_TABLES) expect(db.rows[table] || []).toEqual([]);
-  expect(db.rows.operations[0].schema_version).toBe(65);
+  expect(db.rows.operations[0].schema_version).toBe(66);
 });
 
 it('refuses restore at 45 when a 045 column cannot be proven', async () => {

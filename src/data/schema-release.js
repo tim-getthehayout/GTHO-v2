@@ -13,10 +13,10 @@
  * connector), schema 61 (#437 PR B, connector share member names),
  * schema 62 (#600 All assignee), schema 63 (#612 Part 2,
  * animal_lactation_periods), schema 64 (#437 PR C1, connector write
- * tools) and schema 65 (#437 PR D Phase 1a, onboarding) are released after
- * verified apply.
+ * tools), schema 65 (#437 PR D Phase 1a, onboarding) and schema 66 (#437
+ * P6f, guided-setup lifecycle) are released after verified apply.
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 65;
+export const RELEASED_SCHEMA_VERSION = 66;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -99,18 +99,23 @@ export const CONNECTOR_WRITES_SCHEMA_VERSION = 64;
 export const ONBOARDING_PR_D_SCHEMA_VERSION = 65;
 // #437 P6f (066): the guided-setup lifecycle (operation_setup, operation_setup_items,
 // operation_setup_cutover), its guard triggers, three audit actions and the backfill of every
-// existing operation to completed. Written only, not applied; the compiled ceiling stays 65 until
-// a Tim card and a verified backup (ONBOARDING_SETUP_LIFECYCLE_2026-12-08.md §7). The three
+// existing operation to completed. Released after the verified apply of 066 on v2 prod
+// (2026-12-08 6:34:31 PM ET, ledger 20261208233431 setup_lifecycle, both operations stamped 66;
+// backup gtho-v2-prod-2026-12-08-pre-066, verified first: 94 tables, 15,156 rows, PGlite restore
+// 0 mismatches; Tim card t2094s8367; file SHA-256
+// 58cc0d222ac06c95a9aefe75609f68c3cf32eabfd4f690a333149e5ef5523a3d). The backfill set both
+// operations completed / existing_farm with completed_by NULL. This release PR raises the ceiling
+// to 66 and clears the held set. The three
 // tables are server state read through gtho-onboarding: not in BACKUP_TABLES, not in the sync
 // registry, so STAGED_TABLES has no entry and STAGED_COLUMNS[66] is an empty proof. The function
 // and the app use the lifecycle only once the ceiling reaches 66 (isSetupLifecycleReleased).
 export const SETUP_LIFECYCLE_SCHEMA_VERSION = 66;
-export const HELD_SCHEMA_VERSIONS = [66];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 066 (#437 P6f, held): server-only lifecycle tables, none in BACKUP_TABLES. Empty proof so a
+  // 066 (#437 P6f, released): server-only lifecycle tables, none in BACKUP_TABLES. Empty proof so a
   // ceiling of 66 can pass serverHasStagedColumns.
   66: {},
   // 065 (#437 PR D Phase 1a, released): the G5 transcript session link. assistant_conversations

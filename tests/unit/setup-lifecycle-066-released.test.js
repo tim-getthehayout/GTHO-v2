@@ -1,10 +1,16 @@
 /**
- * @file #437 P6f — migration 066 (guided-setup lifecycle) is held. Brief
- * session_briefs/ONBOARDING_SETUP_LIFECYCLE_2026-12-08.md §7 and the SQL appendix
- * ONBOARDING_SETUP_LIFECYCLE_066_SQL_2026-12-08.md. RELEASED stays 65, HELD [66], STAGED_COLUMNS[66]
- * is an empty proof, BACKUP_MIGRATIONS[65] stamps 66, the three tables are not in BACKUP_TABLES,
- * STAGED_TABLES or the sync registry, the file is the appendix text verbatim, and 065 keeps its
- * applied SHA-256. The SQL itself is covered by tests/sql/run-setup-lifecycle-066.mjs (PGlite).
+ * @file #437 P6f — migration 066 (guided-setup lifecycle) is RELEASED.
+ * Applied to v2 prod 2026-12-08 6:34:31 PM ET (ledger 20261208233431 setup_lifecycle, both
+ * operations stamped 66; backup gtho-v2-prod-2026-12-08-pre-066, verified first: 94 tables,
+ * 15,156 rows, PGlite restore 0 mismatches; Tim card t2094s8367). The backfill set both
+ * operations completed / existing_farm with completed_by NULL. This release PR raises the ceiling
+ * to 66 and clears the held set.
+ * Brief session_briefs/ONBOARDING_SETUP_LIFECYCLE_2026-12-08.md §7 and the SQL appendix
+ * ONBOARDING_SETUP_LIFECYCLE_066_SQL_2026-12-08.md. STAGED_COLUMNS[66] stays as an empty proof,
+ * BACKUP_MIGRATIONS[65] stamps 66, the three tables are not in BACKUP_TABLES, STAGED_TABLES or the
+ * sync registry, the file is the appendix text verbatim and keeps its applied SHA-256, and 065
+ * keeps its applied SHA-256. The SQL itself is covered by tests/sql/run-setup-lifecycle-066.mjs
+ * (PGlite).
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -16,7 +22,7 @@ import {
 import { BACKUP_MIGRATIONS } from '../../src/data/backup-migrations.js';
 import { BACKUP_TABLES } from '../../src/data/backup-export.js';
 import { SYNC_REGISTRY } from '../../src/data/sync-registry.js';
-import { CURRENT_SCHEMA_VERSION, validateBackup } from '../../src/data/backup-import.js';
+import { CURRENT_SCHEMA_VERSION, validateBackup, migrateBackupForward } from '../../src/data/backup-import.js';
 
 const repo = (rel) => readFileSync(resolve(process.cwd(), rel), 'utf8');
 const sha = (rel) => createHash('sha256').update(readFileSync(resolve(process.cwd(), rel))).digest('hex');
@@ -31,15 +37,15 @@ function appendixBlock(heading) {
   return text.slice(start, text.indexOf('```', start));
 }
 
-describe('066 held markers', () => {
-  it('RELEASED stays 65; 66 is held; the staged proof is empty; the lifecycle is not released', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(65);
-    expect(CURRENT_SCHEMA_VERSION).toBe(65);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([66]);
+describe('066 released markers', () => {
+  it('the compiled ceiling is 66 and the held set is empty; the staged proof is empty; the lifecycle is released', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(66);
+    expect(CURRENT_SCHEMA_VERSION).toBe(66);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(SETUP_LIFECYCLE_SCHEMA_VERSION).toBe(66);
     expect(STAGED_COLUMNS[66]).toEqual({});
-    expect(isSetupLifecycleReleased()).toBe(false);
-    expect(isSetupLifecycleReleased(66)).toBe(true);
+    expect(isSetupLifecycleReleased()).toBe(true);
+    expect(isSetupLifecycleReleased(65)).toBe(false);
   });
 
   it('the three tables are not in BACKUP_TABLES, STAGED_TABLES or the sync registry', () => {
@@ -66,6 +72,7 @@ describe('066 held markers', () => {
     expect(pre).toMatch(/^ROLLBACK;/m);
     expect(pre).not.toMatch(/\b(INSERT|UPDATE|DELETE|ALTER|CREATE|DROP)\b/);
     expect(sha('supabase/migrations/065_onboarding_pr_d.sql')).toBe('c7a62cfb307799626093b66961509b9835a92babb6ffe2862e06bfb9d75b6892');
+    expect(sha('supabase/migrations/066_setup_lifecycle.sql')).toBe('58cc0d222ac06c95a9aefe75609f68c3cf32eabfd4f690a333149e5ef5523a3d');
   });
 
   it('BACKUP_MIGRATIONS[65] stamps 66 and changes nothing else', () => {
@@ -74,9 +81,11 @@ describe('066 held markers', () => {
     expect(out).toEqual({ schema_version: 66, tables: { operations: [{ id: OP, schema_version: 66 }], animals: [{ id: 'a1' }] } });
   });
 
-  it('a 65 backup is accepted; a 66 stamp is refused while 066 is held', () => {
+  it('a 65 backup migrates forward to 66; a 66 stamp is accepted, 67 is not', () => {
     const b65 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 65, operation_id: OP, tables: { operations: [{ schema_version: 65 }] } };
     expect(validateBackup(b65).valid).toBe(true);
-    expect(validateBackup({ ...b65, schema_version: 66, tables: { operations: [{ schema_version: 66 }] } }).valid).toBe(false);
+    expect(migrateBackupForward(structuredClone(b65))).toMatchObject({ migrated: true, from: 65, to: 66 });
+    expect(validateBackup({ ...b65, schema_version: 66, tables: { operations: [{ schema_version: 66 }] } }).valid).toBe(true);
+    expect(validateBackup({ ...b65, schema_version: 67, tables: { operations: [{ schema_version: 67 }] } }).valid).toBe(false);
   });
 });

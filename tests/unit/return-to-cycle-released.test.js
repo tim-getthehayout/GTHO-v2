@@ -31,10 +31,10 @@ const COLS48 = [
 ];
 
 describe('return-to-cycle released at schema 49', () => {
-  it('runs at the real ceiling 65 with an empty held set and staged 48 proof kept', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(65);
-    expect(CURRENT_SCHEMA_VERSION).toBe(65);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([66]);
+  it('runs at the real ceiling 66 with an empty held set and staged 48 proof kept', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(66);
+    expect(CURRENT_SCHEMA_VERSION).toBe(66);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(STAGED_COLUMNS[48]).toEqual({ farm_settings: COLS48 });
     expect(areReturnToCycleSettingsReleased()).toBe(true);
     expect(areReturnToCycleSettingsReleased(47)).toBe(false);

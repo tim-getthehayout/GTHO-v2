@@ -24,9 +24,9 @@ const OP = '00000000-0000-4000-8000-0000000064aa';
 
 describe('064 released markers (T16)', () => {
   it('the compiled ceiling is 64 and the held set is empty; the staged proof is empty', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(65);
-    expect(CURRENT_SCHEMA_VERSION).toBe(65);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([66]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(66);
+    expect(CURRENT_SCHEMA_VERSION).toBe(66);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(CONNECTOR_WRITES_SCHEMA_VERSION).toBe(64);
     expect(STAGED_COLUMNS[64]).toEqual({});
     expect(STAGED_COLUMNS[62]).toEqual({ todos: ['assign_to_all'] });
@@ -76,13 +76,14 @@ describe('064 released markers (T16)', () => {
     expect(BACKUP_TABLES).not.toHaveProperty('connector_writes');
   });
 
-  it('a 62 backup migrates forward to 65; 63–65 stamps are accepted, 66 is not', () => {
+  it('a 62 backup migrates forward to 66; 63–66 stamps are accepted, 67 is not', () => {
     const b62 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 62, operation_id: OP, tables: { operations: [{ schema_version: 62 }] } };
     expect(validateBackup(b62).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b62))).toMatchObject({ migrated: true, from: 62, to: 65 });
+    expect(migrateBackupForward(structuredClone(b62))).toMatchObject({ migrated: true, from: 62, to: 66 });
     expect(validateBackup({ ...b62, schema_version: 63 }).valid).toBe(true);
     expect(validateBackup({ ...b62, schema_version: 64 }).valid).toBe(true);
     expect(validateBackup({ ...b62, schema_version: 65 }).valid).toBe(true);
-    expect(validateBackup({ ...b62, schema_version: 66 }).valid).toBe(false);
+    expect(validateBackup({ ...b62, schema_version: 66 }).valid).toBe(true);
+    expect(validateBackup({ ...b62, schema_version: 67 }).valid).toBe(false);
   });
 });

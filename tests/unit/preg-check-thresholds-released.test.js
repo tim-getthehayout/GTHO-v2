@@ -25,10 +25,10 @@ const COLS47 = [
 ];
 
 describe('preg-check thresholds released at schema 47', () => {
-  it('runs at the real ceiling 65 with an empty held set and staged 47 proof kept', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(65);
-    expect(CURRENT_SCHEMA_VERSION).toBe(65);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([66]);
+  it('runs at the real ceiling 66 with an empty held set and staged 47 proof kept', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(66);
+    expect(CURRENT_SCHEMA_VERSION).toBe(66);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(STAGED_COLUMNS[47]).toEqual({ farm_settings: COLS47 });
   });
 

@@ -29,9 +29,9 @@ const STAGED_COLS = ['operation_id', 'animal_id', 'head_count', 'start_date', 'e
 
 describe('063 released markers', () => {
   it('the compiled ceiling is 64 and the held set is empty; staged proof names the table and columns', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(65);
-    expect(CURRENT_SCHEMA_VERSION).toBe(65);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([66]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(66);
+    expect(CURRENT_SCHEMA_VERSION).toBe(66);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(LACTATION_PERIODS_SCHEMA_VERSION).toBe(63);
     expect(isLactationPeriodsReleased()).toBe(true);
     expect(isLactationPeriodsReleased(62)).toBe(false);
@@ -92,18 +92,19 @@ describe('063 released markers', () => {
     expect(from62.tables.animal_lactation_periods).toEqual([]);
   });
 
-  it('a 62 backup migrates forward 62→63→64→65; 63–65 stamps are accepted, 66 is not', () => {
+  it('a 62 backup migrates forward 62→63→64→65→66; 63–66 stamps are accepted, 67 is not', () => {
     const base = { format: 'gtho-v2-backup', format_version: 1, schema_version: 62, operation_id: OP, tables: { operations: [{ schema_version: 62 }] } };
     expect(validateBackup(base).valid).toBe(true);
     const forwarded = structuredClone(base);
-    expect(migrateBackupForward(forwarded)).toMatchObject({ migrated: true, from: 62, to: 65 });
-    expect(forwarded.schema_version).toBe(65);
-    expect(forwarded.tables.operations[0].schema_version).toBe(65);
+    expect(migrateBackupForward(forwarded)).toMatchObject({ migrated: true, from: 62, to: 66 });
+    expect(forwarded.schema_version).toBe(66);
+    expect(forwarded.tables.operations[0].schema_version).toBe(66);
     expect(forwarded.tables.animal_lactation_periods).toEqual([]);
     expect(validateBackup({ ...base, schema_version: 63 }).valid).toBe(true);
     expect(validateBackup({ ...base, schema_version: 64 }).valid).toBe(true);
     expect(validateBackup({ ...base, schema_version: 65 }).valid).toBe(true);
-    expect(validateBackup({ ...base, schema_version: 66 }).valid).toBe(false);
+    expect(validateBackup({ ...base, schema_version: 66 }).valid).toBe(true);
+    expect(validateBackup({ ...base, schema_version: 67 }).valid).toBe(false);
 
     const withTable = {
       format: 'gtho-v2-backup', format_version: 1, schema_version: 63, operation_id: OP,

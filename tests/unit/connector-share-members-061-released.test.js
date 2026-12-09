@@ -31,9 +31,9 @@ beforeAll(() => setLocale('en', enLocale));
 
 describe('061 released markers', () => {
   it('the compiled ceiling is 64 and the held set is empty; the staged proof names the one column', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(65);
-    expect(CURRENT_SCHEMA_VERSION).toBe(65);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([66]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(66);
+    expect(CURRENT_SCHEMA_VERSION).toBe(66);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION).toBe(61);
     expect(STAGED_COLUMNS[61]).toEqual({ farm_settings: ['connector_share_member_names'] });
     expect(STAGED_COLUMNS[60]).toEqual({});
@@ -76,16 +76,17 @@ describe('061 released markers', () => {
     expect(BACKUP_TABLES).not.toContain('connector_connections');
   });
 
-  it('a 60 backup migrates forward to 65; 61–65 stamps are accepted, 66 is not', () => {
+  it('a 60 backup migrates forward to 66; 61–66 stamps are accepted, 67 is not', () => {
     const b60 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 60, operation_id: OP, tables: { operations: [{ schema_version: 60 }] } };
     expect(validateBackup(b60).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b60))).toMatchObject({ migrated: true, from: 60, to: 65 });
+    expect(migrateBackupForward(structuredClone(b60))).toMatchObject({ migrated: true, from: 60, to: 66 });
     expect(validateBackup({ ...b60, schema_version: 61 }).valid).toBe(true);
     expect(validateBackup({ ...b60, schema_version: 62 }).valid).toBe(true);
     expect(validateBackup({ ...b60, schema_version: 63 }).valid).toBe(true);
     expect(validateBackup({ ...b60, schema_version: 64 }).valid).toBe(true);
     expect(validateBackup({ ...b60, schema_version: 65 }).valid).toBe(true);
-    expect(validateBackup({ ...b60, schema_version: 66 }).valid).toBe(false);
+    expect(validateBackup({ ...b60, schema_version: 66 }).valid).toBe(true);
+    expect(validateBackup({ ...b60, schema_version: 67 }).valid).toBe(false);
   });
 
   it('the entity sends and reads the field now that 61 is released', () => {

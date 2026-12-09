@@ -736,3 +736,162 @@ These answer GTHO Build's five questions on D1b-2 slice 2 (`55f2add7` on `feat/4
    - **Token estimates:** characters / 4 is the estimate, with about **10% headroom**. Either multiply the estimate by 1.1 or budget to 90% of each limit. This applies to the input budget per send and to any output estimate.
 
    When the provider returns no usage, estimate the turn's output from its text so the 8,192-token turn cap still holds.
+
+## 17. G6 xAI provider-terms check (I10) and Q-P2 farmer data-use wording (Design, 2026-12-08 ~7:40 AM ET) — answered by Tim (card t2092s8362, 6:23 PM ET); ZDR confirmation still open
+
+Closes the first two items §15 (2026-12-07 item 7) lists as owed before G7: the G6 xAI terms check (I10) and the Q-P2 data-use wording. The `bulk_insert` size ruling is still owed. Nothing here changes a locked decision, and nothing here is approval of any build, deploy, secret change or go-live step. The test sign-up path is unchanged. Status: the three decisions in §17.5 were answered by Tim on card t2092s8362 (2026-12-08 6:23 PM ET, via Orchestrator); see **§17.7**. The ZDR confirmation (Q-X1) is still open.
+
+### 17.1 Sources (public pages, read 2026-12-08)
+
+The vendor's legal pages now name the company **SpaceX Super Intelligence LLC ("SpaceXSI")**; x.ai/legal addresses redirect to spacexsi.com/legal. These pages are the xAI legal pages (x.ai/legal), and "Grok" is the model brand. Below, the company is called the provider.
+
+| # | Document | URL | Version |
+|---|---|---|---|
+| S1 | Terms of Service — Enterprise | https://x.ai/legal/terms-of-service-enterprise | Last updated October 27, 2026 |
+| S2 | Acceptable Use Policy | https://x.ai/legal/acceptable-use-policy | Effective August 14, 2026 |
+| S3 | Privacy Policy | https://x.ai/legal/privacy-policy | Last updated October 27, 2026 |
+| S4 | Data Processing Addendum (DPA) | https://x.ai/legal/data-processing-addendum | Effective September 22, 2026 |
+| S5 | Enterprise FAQs | https://x.ai/legal/faq-enterprise | Page says "Last updated: February 25, 2025" |
+| S6 | Developer docs, Security FAQ (training, 30-day retention, ZDR) | https://docs.x.ai/developers/faq/security | current |
+| S7 | Developer docs, Responses API reference (`store`) | https://docs.x.ai/developers/rest-api-reference/inference/responses | "Last updated: October 20, 2026" |
+| S8 | Brand Guidelines (content attribution) | https://x.ai/legal/brand-guidelines | current |
+
+### 17.2 What GTHO sends to the provider (read-only check of `origin/main` `2f10ceaa`)
+
+- **Model:** `GTHO_ONBOARDING_XAI_TEXT_MODEL` = `grok-4.20-0309-non-reasoning` (§15, 2026-12-07 item 2). Endpoint `https://api.x.ai/v1` (`src/features/assistant/server/config.js:30`), the Responses API.
+- **Each send** (`model-loop.js:168`, `provider.js:78`): `model`, `instructions` (the shared prompt bundle, I8), `input`, `tools` (function tools only), `tool_choice`, `max_output_tokens`, `stream: true`, **`store: false`**; `previous_response_id` is deleted (I6). No `safety_identifier`, no Files, Collections, Batch or server-side tools (no matches in `src/features/onboarding`).
+- **What is in `input`** (`turn.js`, `transcript.js` `contextFromTurns`, `settings-states.js` `sectionsContextItem`):
+  - the farm's Settings sections with their current values;
+  - this session's earlier turns: the farmer's typed or pasted text, the assistant's replies, and compact tool-result summaries (which can carry farmer-typed `source_document` labels);
+  - during the turn, the results of the model's tool calls on this farm's own data (`context`, `list`, `get`, the named reads, preview results). `context` includes member names only if the owner turned on sharing.
+  - No account email, phone number or login is sent by the code; the prompt tells the assistant never to ask for an email or phone number (`INSTRUCTIONS.md`).
+  - **Photos, scans and files are not sent** in this version (Phase 2; skill `07-documents-and-photos.md`: "In this version you cannot see files or photos").
+- **What GTHO itself keeps** (separate from the provider):
+  - the setup conversation in `assistant_conversations` / `assistant_transcript_turns`, owner-only when it has a session (065);
+  - the audit records in `connector_calls` / `connector_writes` / `connector_gaps`: kept 90 days, and onboarding calls until 90 days after sign-off (060 sweep, §3.7);
+  - the draft: purged 30 days after the session ends (§3.5; the lifecycle brief proposes N days after the last change, Q-L5, not locked).
+  - **Not found:** any automatic deletion period for the setup conversation itself. The farmer wording below therefore gives no number for it.
+
+### 17.3 Findings
+
+**F1. Commercial use on behalf of end users: allowed.** S1 §1.1 grants the customer the right to "(b) use SpaceXSI's application programming interfaces (" APIs") to develop integrations between the Services and Customer's own products or services (each, a " Bundled Service"); and (c) distribute or otherwise make the Bundled Service available to Customer's end users (" End Users")." Also: "Customer remains fully responsible and liable for all acts and omissions of its End Users."
+
+**F2. Training on API inputs and outputs: not by default; opt-in in exchange for credits.**
+- S1 §3.1: "SpaceXSI will not use any User Content to train any foundation models, large language models, or other artificial intelligence systems or to develop any new products, services, or features, subject to disclosures to Customer and Customer-controlled user settings."
+- S6: "SpaceXSI never trains on your API inputs or outputs without your explicit permission."
+- S5: "No, we do not use your business data, including inputs (prompts) or outputs (answers), for training our models. In some instances we may offer free credits in exchange for you agreeing to permit us to train on your business data."
+- Caveat, S1 §3.3: "Except when Customer elects to use SpaceXSI's Zero Data Retention-enabled APIs (" ZDR-Enabled API" or " ZDR"), SpaceXSI may create and use, for any lawful purpose, de-identified and/or aggregated data derived from Customer's use of the Services that is irreversibly anonymized using industry-standard techniques, cannot be re-identified, and neither contains nor reveals any User Content or Confidential Information".
+- This matches the brief's own rule (§3.2 "The same AI and training"): GTHO does not fine-tune or train on farm conversations.
+
+**F3. Retention at the provider: 30 days by default.**
+- S6: "By default, all API requests and responses are stored on our servers (encrypted at rest) for 30 days for auditing purposes in the event of suspected abuse or misuse. SpaceXSI does not train on this data, and it is automatically deleted after 30 days."
+- S1 §3.4: "All User Content will be automatically and permanently deleted no later than 30 days after the end of the interaction or session in which it was submitted unless a different retention period is: (a) explicitly agreed in an Order Form, Documentation, or conspicuous notices within the Services or otherwise selected by Customer via self-service tools made available by SpaceXSI; (b) required by applicable law; or (c) reasonably necessary for safety, security, compliance, moderation, abuse prevention, or investigation of suspected violations of this Agreement, in each of which cases SpaceXSI will retain only the minimum data necessary and will permanently delete it promptly when the justification no longer applies."
+- S5 adds that a limited number of authorized personnel may review data "when legally required, such as investigating security incidents and potential misuse of our services".
+- **`store: false` is not zero retention.** S7 defines `store` as "Whether to store the input message(s) and model response for later retrieval." It stops the response being kept for later retrieval or continuation (I6). No provider page found says it switches off the 30-day audit retention. Only the team-level ZDR setting does (F4).
+
+**F4. Zero Data Retention (ZDR): exists, team-wide, self-serve for a team admin.**
+- S6: "ZDR ensures that API request inputs (i.e., your prompt) and outputs (i.e., the tokens generated by the LLM) are never persisted to disk. The 30-day audit retention described above does not apply to ZDR-enabled teams." "Applied at a team level: If enabled, ZDR is team-wide. There is no ability to enable ZDR for specific API keys." "Once enabled, ZDR applies automatically to all API requests made with that team's API keys—no code changes are required."
+- S1 §3.4: under ZDR, content is deleted "upon the earlier of (a) one hour after completion of the applicable inference request; or (b) delivery of the response".
+- Features ZDR turns off (S6): per-key request logging, stateful Responses, Files, Collections, Batch, deferred completions, stored image and video outputs, voice call history. GTHO onboarding uses none of them today (`store: false`, function tools only, no files). **Phase 2:** uploaded files sent by `file_id` would be blocked under ZDR, but images sent inline in the request are not listed as blocked; Build checks this when Phase 2 is specced.
+- S6 warns: "For most customers, we do not recommend enabling ZDR."
+
+**F5. Personal data must go only through ZDR. This is the main risk.**
+- S1 §11.2: "Customer represents and warrants that it will not intentionally submit, and will use reasonable efforts to prevent Permitted Users and End Users from submitting any Personal Data to the Services except through SpaceXSI's ZDR-Enabled API."
+- S4 §2.1: "Customer agrees that it will process Personal Data through the Services only using SpaceXSI's ZDR-Enabled API ... SpaceXSI requires that Customer does not submit Personal Data to SpaceXSI's non-ZDR Services. Customer's failure to use the ZDR-Enabled API to process Personal Data as required will constitute a material breach of the Agreement."
+- Whether a guided-setup message contains personal data cannot be ruled out: farm and operation names can be a person's name or a family name; the farmer types or pastes freely (owner names on herd lists, contacts in notes); member names go in `context` if sharing is on. **Not verified:** whether the xAI team that holds `GTHO_ONBOARDING_XAI_API_KEY` has ZDR on, and whether it is the same team as the entry assistant's key. Only Tim, signed in to the console, can see this. Every API response carries `x-zero-data-retention` (`"true"`/`"false"`, S6), so Build can read it without the console (read-only check, no secret change).
+
+**F6. End-user disclosure and terms requirements imposed on GTHO.**
+- S1 §2: "Customer represents, warrants, and covenants that it has and will maintain legally enforceable terms of service and an acceptable use policy with all Permitted Users and End Users that are no less protective of SpaceXSI and the Services than this Agreement and the AUP." **No GTHO terms of service or privacy notice was found in the repo** (`public/`, `src/`, `index.html` searched). Unknown whether one exists elsewhere.
+- S2 (AUP) prohibits "Misleading others or not being transparent regarding your use of AI". The guided setup screens (`startIntro`, `chatIntro`) do not say the guide is AI, and the prompt tells the assistant not to say "AI" unless the farmer does. The Q-P2 notice in §17.4 closes this for the start screen.
+- Attribution: S5 says "We do ask that you attribute the generated work to Grok as provided in SpaceXSI's Brand Guidelines"; S8 says "please attribute them ... by displaying one of the following phrases ...: Written with Grok / Created with Grok". This is a request ("please"), not a requirement. But S1 §12 says "Neither Party may use the other's name, logos, or marks without the other Party's written pre-approval in each case (email to suffice)." **So the Q-P2 wording names no provider brand**; it says "an outside AI service".
+
+**F7. Other restrictions relevant to our use.**
+- Automated decisions: S2 prohibits "Making high-stakes automated decisions that affect a person's safety, legal or material rights, or well-being (such as making financial credit, educational, employment, housing, insurance, legal, medical, or other important decisions ...)". Guided setup is not high-stakes, and nothing saves without the farmer's Approve (I9; review item S8 in §10). No issue.
+- Minors: S1 note: "These terms are for enterprise (business) users of the SpaceXSI API and related SpaceXSI Services (including Grok) who are at least 18 years old." S5: "You must be 18 years old or older to use the SpaceXSI API." These bind the account holder (GTHO). No clause found that restricts end users by age. Whether GTHO has an age rule for its own users was not checked.
+- Agricultural data: **no restriction found** in S1 to S6.
+- Competition: S5: the API may not be used "to develop or run any service similar to or competitive with any SpaceXSI service." GTHO is a farm app; no issue.
+
+**F8. Data processing agreement: exists.** S4, effective September 22, 2026, "incorporated into and forms a part of the Terms of Service - Enterprise". S1 §11.1: when personal data is submitted, the provider "will process such data as a processor on Customer's behalf, and SpaceXSI's Data Processing Addendum ... shall automatically apply." S5: "our Data Processing Addendum (DPA) applies and is automatically incorporated". S3 (Privacy Policy) does not cover API data: "This Privacy Policy does not apply to data that we process on behalf of customers of our business offerings, such as the SpaceXSI API". Under ZDR it notes the provider keeps nothing, so it cannot answer data-subject or audit requests about that content; GTHO keeps its own copies (§17.2).
+
+**F9. Region.** S6: "The default endpoint, `https://api.x.ai`, does not guarantee a processing region." The US endpoint serves only `grok-4.7` and `grok-4.6`, so not the pinned onboarding model.
+
+### 17.4 Q-P2 farmer-facing data-use wording (short notice APPROVED verbatim, Tim card t2092s8362 Q-X2)
+
+Written to be true under both ZDR states, so it holds whichever way Q-X1 goes. It names no provider brand (F6). Phase 1 only: no photos or files. §9 item 9's upload notice (Phase 2) will reuse the longer text with a file line added.
+
+**Short notice: at the start of guided setup, above "Start guided setup"** (copy key to be named by Build; placement only, no new screen):
+
+> Guided setup is an AI assistant. To answer you, GTHO sends what you type or paste here, and the farm settings and records the assistant looks up, to an outside AI service. That service does not use them to train its AI; its copy is deleted within 30 days. Nothing is saved to your farm until you press Approve.
+
+**Longer paragraph: Settings → Guided setup, and help** (**still DRAFT, not yet approved by Tim**; Q-L4 decides where the checklist sits; this paragraph goes under the session list either way):
+
+> **How guided setup uses your information**
+>
+> Guided setup is an AI assistant. Each time you send a message, GTHO sends the assistant's instructions, your messages in this setup session, and the farm settings and records the assistant looks up to answer you (such as paddocks, groups, animals and feed) to an outside AI service that writes the replies. The AI service does not use this information to train its AI. It keeps a copy for up to 30 days for safety and abuse checks, then deletes it.
+>
+> GTHO keeps your setup conversation and the record of what was saved, so you can look back at your setup and its audit. Only the farm owner can read the setup conversation. Every farm member can read the audit. GTHO's people look at another farm's setup only as that farm allows. GTHO does not use your conversations or farm records to train any AI.
+>
+> Nothing is saved to your farm until you press Approve on the card the assistant shows you. Please don't type passwords, card numbers or other people's contact details into the chat.
+
+Wording checks:
+- "an outside AI service": true; the service is the provider's Grok API (F1).
+- "does not use them to train its AI": F2. The de-identified-data caveat (S1 §3.3) is about data that "neither contains nor reveals any User Content"; if Tim wants it named, add to the longer text: "The service may keep anonymous usage statistics that don't identify your farm."
+- "deleted within 30 days": F3. Under ZDR it is sooner, so "within 30 days" stays true.
+- "Only the farm owner can read the setup conversation": 065 owner-only policies for session transcripts (§17.2).
+- "GTHO's people look at another farm's setup only as that farm allows": the Sf=A capture opt-in rule (§3.7).
+- "GTHO does not use your conversations or farm records to train any AI": §3.2 and V2_INFRASTRUCTURE line 485 ("Storing transcripts or audio needs explicit consent, retention, deletion, and access rules first").
+
+### 17.5 Decisions for Tim (plain-language options; ★ = Design rec) — answered, see §17.7
+
+**Q-X1. Should the provider's "zero data retention" be switched on for the AI account before setup opens to all farms?** The provider's terms since September 22, 2026 say personal data may only be sent through its zero-retention option, and call it a material breach otherwise. Farm and operation names can be people's names, and farmers type freely.
+- **A ★. Yes, if Tim's AI account offers it.** Tim checks the Zero Data Retention row in the console's Team Settings. If it shows, Tim turns it on (console setting, no code change, no redeploy). Build confirms the `x-zero-data-retention` response header reads `"true"`. If the onboarding key shares a team with the entry assistant's key, both get it; onboarding uses none of the features ZDR turns off, and Build checks the entry assistant's features.
+- B. No. Keep the default 30-day retention and accept the contract risk. The farmer wording stays as drafted.
+- C. Ask the provider (enterprise support) in writing whether farm setup data counts as personal data, and decide after the answer.
+
+**Q-X2. Approve the Q-P2 farmer wording in §17.4?**
+- **A ★. Approve as drafted** (short start notice plus Settings/help paragraph). Build adds it in a small client PR, shown at the start of guided setup.
+- B. Approve, but name the AI service (for example "Grok"). Needs care with S1 §12 (marks need written pre-approval).
+- C. Change the wording (Tim says what).
+
+**Q-X3. The provider requires GTHO to have its own terms of service and acceptable-use policy for its users, "no less protective" of the provider (S1 §2). None was found in the repo.**
+- **A ★. Tim confirms whether GTHO has user terms somewhere else.** If not, Design drafts a short user terms and acceptable-use note for Tim to review before G7. This is not legal advice; Tim decides whether a lawyer reads it.
+- B. Leave it; G7 goes ahead without checking.
+
+### 17.6 Effect on G7
+
+- **No terms finding forbids G7.** Commercial use on behalf of farmers is allowed (F1), and there is no training by default (F2).
+- **Before G7, Q-X1 must be answered** (possible personal data vs the ZDR-only rule, F5). If Tim picks A and ZDR is on, the risk is closed. Until then G6 counts as **checked, with one open decision**. *(Update 6:23 PM ET: Tim answered Q-X1; the ZDR confirmation is the open gate, §17.7.)*
+- **Q-X2 (wording) should be approved before G7**, because the AUP asks for transparency about AI use (F6) and §9 item 9 promises the notice.
+- **Q-X3 (GTHO's own user terms)** is a contract obligation on GTHO (S1 §2), not a technical gate. Tim decides whether it holds G7.
+- The other G7 conditions are unchanged: two signed-off audits, undo shipped, the cost check (§7 G7), and the lifecycle locks Q-L1 to Q-L5 if that brief is adopted.
+
+### 17.7 Tim's answers (card t2092s8362, 2026-12-08 6:23 PM ET, relayed by Orchestrator)
+
+Tim's exact answers, as relayed:
+
+| Question | Tim's answer | What it means |
+|---|---|---|
+| **Q-X1** ZDR | "Yes, I'll switch it on in the xAI console and Build confirms it works (recommended)" | Tim turns on zero data retention himself in the provider's console. After Tim says it is on, Build confirms the `x-zero-data-retention` response header reads `"true"` and checks that nothing breaks (onboarding, and the entry assistant if its key is on the same team). |
+| **Q-X2** farmer notice | "Use it as written (recommended)" | The §17.4 short notice is **approved verbatim** (below). |
+| **Q-X3** GTHO terms and AUP | "No, have Design draft short ones for me to review (recommended)" | GTHO has no terms or AUP. Design drafts short versions for Tim's review before G7: [`GTHO_TERMS_OF_USE_DRAFT_2026-12-08.md`](GTHO_TERMS_OF_USE_DRAFT_2026-12-08.md) and [`GTHO_ACCEPTABLE_USE_POLICY_DRAFT_2026-12-08.md`](GTHO_ACCEPTABLE_USE_POLICY_DRAFT_2026-12-08.md). Both are **DRAFT, not legal advice, Tim to review**. |
+
+**Approved notice (Q-X2, verbatim), shown at the start of guided setup above "Start guided setup":**
+
+> Guided setup is an AI assistant. To answer you, GTHO sends what you type or paste here, and the farm settings and records the assistant looks up, to an outside AI service. That service does not use them to train its AI; its copy is deleted within 30 days. Nothing is saved to your farm until you press Approve.
+
+The longer Settings → Guided setup / help paragraph in §17.4 is **still DRAFT, not yet approved by Tim**. Tim's relayed answer approves only the short start-of-setup notice, verbatim.
+
+**New open gate (Q-X1): ZDR on and confirmed.** This is open until all three have happened:
+1. Tim turns on ZDR in the provider's console and says it is on.
+2. Build confirms the response header `x-zero-data-retention` = `"true"` (read-only check).
+3. Build checks that nothing breaks.
+
+**Until then, no personal data goes to the provider** (the provider's terms and DPA allow personal data only through ZDR, F5).
+
+Whether Tim's test sign-up waits for ZDR confirmation is Tim's call.
+
+**Status after these answers:**
+- G6 (xAI terms check, I10): **recorded and answered**, except the ZDR confirmation above.
+- Q-P2 (farmer data-use wording): **approved** (Q-X2). Build adds the approved notice in a small client PR; that PR is not started by this note.
+- Q-X3: drafts written, **waiting for Tim's review**.
+- G7 conditions now include: the ZDR confirmation (Q-X1), and Tim's review of the GTHO terms and AUP drafts (Q-X3), alongside the existing ones (two signed-off audits, undo, the cost check, the `bulk_insert` ruling).

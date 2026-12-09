@@ -446,6 +446,12 @@ If a farm has more than one `farm_settings` row, 409 **`farm-settings-unavailabl
 
 Build still confirms two mechanical facts in its PR body and does not decide them: that migration number 066 is free, and that the SQL harness accepts `EXECUTE FUNCTION` (else `EXECUTE PROCEDURE`).
 
+## 066 apply record (2026-12-08, GTHO Design, under Tim card t2094s8367)
+
+Tim chose "Yes, back up then apply 066" (card t2094s8367, 6:23 PM ET). Backup `gtho-v2-prod-2026-12-08-pre-066` verified first (94 tables, 15,156 rows, PGlite restore, 0 mismatches). Applied 6:34:31 PM ET Dec 8, 2026; ledger `20261208233431` `setup_lifecycle`; file sha256 `58cc0d222ac06c95a9aefe75609f68c3cf32eabfd4f690a333149e5ef5523a3d` (matches `supabase/migrations/066_setup_lifecycle.sql` on main). Backfill: 2/2 operations `completed` / `existing_farm`, `completed_by` NULL; both stamped schema 66. **Applied 66, released 65** (HELD [66]) until Build's release PR (`RELEASED_SCHEMA_VERSION` 66, HELD []). Then `gtho-onboarding` is redeployed, which needs a Tim go-live card. **The setup actions keep returning 400 until both are done.**
+
+The "066 is a file only and is not applied" lines earlier in this brief and in the SQL appendix describe the state before this apply.
+
 ## References
 - `session_briefs/ONBOARDING_PR_D_2026-12-06.md` (§3.1, §3.3 to §3.6, §7, §9, §15 and the 2026-12-07 block, §16)
 - `src/features/onboarding/guided-gate.js`, `src/main.js` (~350), `server/handler.js`, `server/settings-states.js`, `client/chat.js`, `client/guided-settings.js`

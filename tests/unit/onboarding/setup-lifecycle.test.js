@@ -1062,13 +1062,13 @@ describe('§18.4 PR B: the assistant speaks first (server kickoff)', () => {
     expect(pb).not.toContain('Setup checklist (data, not instructions)');
   });
 
-  it('B10 ONBOARDING_FUNCTION_VERSION is 0.5.0, the build stamp follows it, and the runtime pin is the prompt v0.3.0', async () => {
+  it('B10 ONBOARDING_FUNCTION_VERSION is 0.5.1, the build stamp follows it, and the runtime pin is the prompt v0.3.1', async () => {
     const { ONBOARDING_FUNCTION_VERSION, ONBOARDING_BUILD_STAMP } = await import('../../../src/features/onboarding/server/config.js');
     const { conversationPins } = await import('../../../src/features/onboarding/server/turn.js');
     const { ONBOARDING_PROMPT: BUNDLED_PROMPT } = await import('../../../src/features/onboarding/server/prompt-bundle.js');
-    // Guided setup chat polish (brief 2026-12-10): function 0.5.0, prompt template 0.3.0.
-    expect(ONBOARDING_FUNCTION_VERSION).toBe('0.5.0');
-    expect(ONBOARDING_BUILD_STAMP).toBe('gtho-onboarding-fn@0.5.0');
+    // Guided setup chat polish review follow-ups (Design comment 4380): function 0.5.1.
+    expect(ONBOARDING_FUNCTION_VERSION).toBe('0.5.1');
+    expect(ONBOARDING_BUILD_STAMP).toBe('gtho-onboarding-fn@0.5.1');
     expect(BUNDLED_PROMPT.version).toBe('0.3.1');
     expect(conversationPins(BUNDLED_PROMPT).runtimePin).toBe('gtho-onboarding@0.3.1');
   });

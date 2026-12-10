@@ -38,6 +38,8 @@ The app does **not** block any of this today: the move and place wizards close t
 |---|---|---|
 | Locations G-3, Mar 4–9, NPK lb | 195.8 | **97.9** |
 | Locations F-1, Jul 18–27 | 97.4 | **95.7** |
+
+Note (2026-12-10 1:10 PM ET, #707 review): with OI-0305 B code (one window per group per event-day), F-1 reads **94.0** (the remaining same-day pair for group bc5f02fd on Jul 27 counts once) and Corral year 427.7 → **425.7** (group c1ba308e, Dec 1, 3 windows count once). Both are correct under §3.4. These are pre-E (untimed close 0 h) figures; E (noon default) moves untimed close/open days again, and the #707 PR body carries the final figures.
 | Locations G-2, Mar 9–20 | 220.1 | **200.9** |
 | Locations G-2, Mar 19–26: NPK / stored feed | 50.8 / 3,474.7 lb | **31.7 / 1,649.9 lb** |
 | G-2 full year (Jan 1 – Dec 10): NPK / MAP-3 bale NPK / stored feed | 568.9 / 242.7 / 29,305.5 | **549.8 / 223.5** / 29,305.5 |

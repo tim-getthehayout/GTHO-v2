@@ -40,7 +40,7 @@ Tim t2130u (Dec 10) now asks for the paddock's own share on a paddock's sheet. *
 
 **Primary NPK row (paddock section), multi-paddock events.** Add one row at the end of the paddock DMI & Grazing section, after the last DMI / AUD / days row and any partial notes:
 
-- Label: `NPK (elemental)` (existing `event.detailNpk`), with a scope suffix on multi-paddock events: `NPK (elemental) · this paddock`. New key `event.detailNpkThisPaddock` = "NPK (elemental) · this paddock".
+- Label: `NPK (elemental)` (existing `event.detailNpk`), with a scope suffix on multi-paddock events: `NPK (elemental) · this paddock`. New key `event.detailNpkPaddock` (as built in #707; Design accepts the name) = "NPK (elemental) · this paddock".
 - Value: the same format as today (`event.detailNpkValue` + dollar suffix `event.detailNpkDollar`, card spacing, P₂O₅ / K₂O hover).
 - Source: **the same call the sheet already makes for the paddock's DMI rows** — `computePaddockWindowMetrics` → `runWindowMetrics` (`past-window.js` ~355–373) → `computeLocationMetrics(location, { windowStart: span.start, windowEnd: span.end, events: [event], linkEvents, onlyPaddockWindowId: pw.id })`. Use its `nKg`, `pKg`, `kKg`. No new formula, no new split. The acre share is the Locations NPK-3 share (`shareInPool` over the event's open paddock windows that day, `area_hectares × area_pct / 100`).
 - Dollar value: `NPK-2` on those kg with the same latest `npkPriceHistory` row the event row uses. (Locations itself shows no $ figure; the sheet keeps its $ suffix.)

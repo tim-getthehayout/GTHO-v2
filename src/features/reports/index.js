@@ -4,17 +4,18 @@ import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { getAll, getById } from '../../data/store.js';
 import { getCalcByName } from '../../utils/calc-registry.js';
-import { display, formatMeasure } from '../../utils/units.js';
+import { display, formatMeasure, formatPerArea } from '../../utils/units.js';
 import { fertilizerHover, ELEMENTAL_SUFFIX } from '../../calcs/fertilizer-equivalents.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { daysBetweenInclusive, getLocalTodayStr } from '../../utils/date-utils.js';
-import { groupWindowPresenceDays } from '../../calcs/partial-day-demand.js';
-import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi, groupDayExcretionRates } from '../../calcs/window-helpers.js';
+import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi } from '../../calcs/window-helpers.js';
 import { getEventStartDate } from '../events/event-start.js';
-import { DEFAULT_EXCRETION_RATES } from '../../calcs/excretion-defaults.js';
 import { getReportsTab, setReportsTab } from './report-tab-state.js';
 import { deriveBullExposureIntervals, damsDueWithin } from '../../calcs/bull-exposure.js';
 import { renderStoredFeedReportTab } from './stored-feed-report.js';
+import {
+  buildLocationMetricRows, defaultMetricWindow, residualNpkNote,
+} from '../events/rotation-calendar/location-metrics.js';
 
 /** Active tab state lives in report-tab-state.js (#377: the Feed card can pre-select a tab). */
 
@@ -246,8 +247,62 @@ function renderFeedDmiTab() {
   return wrap;
 }
 
+// OI-0301: the device-remembered Locations period (Pb, `gtho_v2_locations_metric_window`
+// in calendar-state.js). Read from device storage, not the in-memory calendar state,
+// because that state is only restored from storage when Locations mounts
+// (`readStateFromUrl`), so a Reports visit before Locations would miss the pick.
+const LOCATIONS_METRIC_WINDOW_KEY = 'gtho_v2_locations_metric_window';
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function readRememberedLocationsWindow() {
+  try {
+    const saved = JSON.parse(globalThis.localStorage?.getItem(LOCATIONS_METRIC_WINDOW_KEY) ?? 'null');
+    if (saved && ISO_DATE_RE.test(saved.start) && ISO_DATE_RE.test(saved.end) && saved.end >= saved.start) {
+      return { start: saved.start, end: saved.end };
+    }
+  } catch { /* device storage unavailable or malformed → farm season */ }
+  return null;
+}
+
+/**
+ * OI-0301: Reports → NPK window = the Locations window: the device-remembered
+ * Locations pick, else the farm season containing today (`defaultMetricWindow`).
+ * Reports has no picker of its own (CALCS brief §13).
+ */
+export function reportsNpkWindow(today = getLocalTodayStr(), farmSettings = null) {
+  return readRememberedLocationsWindow() ?? defaultMetricWindow(today, farmSettings);
+}
+
+/** Store rows `buildLocationMetricRows` reads (same sets the Locations grid passes). */
+function locationMetricsCtxFromStore(windowStart, windowEnd, today, farmSettings) {
+  return {
+    windowStart,
+    windowEnd,
+    today,
+    farmSettings,
+    events: getAll('events'),
+    paddockWindows: getAll('eventPaddockWindows'),
+    groupWindows: getAll('eventGroupWindows'),
+    memberships: getAll('animalGroupMemberships'),
+    animals: getAll('animals'),
+    animalClasses: getAll('animalClasses'),
+    animalWeightRecords: getAll('animalWeightRecords'),
+    calvingRecords: getAll('animalCalvingRecords'),
+    animalLactationPeriods: getAll('animalLactationPeriods'),
+    locations: getAll('locations'),
+    observations: getAll('paddockObservations'),
+    feedEntries: getAll('eventFeedEntries'),
+    feedChecks: getAll('eventFeedChecks'),
+    feedCheckItems: getAll('eventFeedCheckItems'),
+    batches: getAll('batches'),
+    feedTypes: getAll('feedTypes'),
+    batchNutritionalProfiles: getAll('batchNutritionalProfiles'),
+  };
+}
+
 // ---------------------------------------------------------------------------
-// CP-49: NPK Fertility tab
+// CP-49: NPK Fertility tab — OI-0301: per-paddock N/P/K from the Locations rows
+// (`buildLocationMetricRows`), so Reports and Locations show one NPK per paddock.
 // ---------------------------------------------------------------------------
 
 function renderNpkTab() {
@@ -255,104 +310,83 @@ function renderNpkTab() {
 
   const soilTests = getAll('soilTests');
   const npkPrices = getAll('npkPriceHistory');
-  const events = getAll('events');
-  const groupWindows = getAll('eventGroupWindows');
-  const animalClasses = getAll('animalClasses');
-  const memberships = getAll('animalGroupMemberships');
-  const animals = getAll('animals');
-  const animalWeightRecords = getAll('animalWeightRecords');
-  const calvingRecords = getAll('animalCalvingRecords');
-  const animalLactationPeriods = getAll('animalLactationPeriods');
   const todayStr = getLocalTodayStr();
+  const farmSettings = getAll('farmSettings')[0] || null;
 
-  const npk1 = getCalcByName('NPK-1');
   const npk2 = getCalcByName('NPK-2');
 
   // Get current NPK prices (latest entry)
   const sortedPrices = [...npkPrices].sort((a, b) => (b.effectiveDate ?? '').localeCompare(a.effectiveDate ?? ''));
   const currentPrices = sortedPrices[0] ?? { nPricePerKg: 0, pPricePerKg: 0, kPricePerKg: 0 };
 
-  // Compute NPK deposited per paddock from closed events
-  const npkByLocation = new Map(); // locationId → { nKg, pKg, kKg, name }
-  const closedEvents = events.filter(e => e.dateOut);
-
-  for (const event of closedEvents) {
-    const gws = groupWindows.filter(gw => gw.eventId === event.id);
-    const paddockWindows = getAll('eventPaddockWindows').filter(pw => pw.eventId === event.id);
-
-    const dateIn = getEventStartDate(event.id);
-
-    for (const gw of gws) {
-      if (!npk1) continue;
-
-      const now = gw.dateLeft || event.dateOut || todayStr;
-      const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });
-      const liveAvg = getLiveWindowAvgWeight(gw, { memberships, animals, animalClasses, animalWeightRecords, now });
-      const days = groupWindowPresenceDays(gw, {
-        eventStartDate: dateIn,
-        eventDateOut: event.dateOut,
-        eventTimeOut: event.timeOut,
-        throughDate: todayStr,
-      });
-      // OI-0279: class rates from the group's member mix (defaults as before).
-      const exc = groupDayExcretionRates(gw, now, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods }, DEFAULT_EXCRETION_RATES);
-      const npkResult = npk1.fn({
-        headCount: liveHead,
-        avgWeightKg: liveAvg,
-        days,
-        excretionNRate: exc.n,
-        excretionPRate: exc.p,
-        excretionKRate: exc.k,
-      });
-
-      // Attribute to each paddock window of this event
-      const share = paddockWindows.length > 0 ? 1 / paddockWindows.length : 1;
-      for (const pw of paddockWindows) {
-        const existing = npkByLocation.get(pw.locationId) ?? { nKg: 0, pKg: 0, kKg: 0 };
-        const loc = getById('locations', pw.locationId);
-        npkByLocation.set(pw.locationId, {
-          name: loc?.name ?? pw.locationId,
-          nKg: existing.nKg + npkResult.nKg * share,
-          pKg: existing.pKg + npkResult.pKg * share,
-          kKg: existing.kKg + npkResult.kKg * share,
-        });
-      }
-    }
-  }
+  // OI-0301: same rows, same window as Locations (open + closed events, area-weighted
+  // daily share, leftover hay per OI-0276). No closed-event / equal-share loop.
+  const { start: windowStart, end: windowEnd } = reportsNpkWindow(todayStr, farmSettings);
+  const metricRows = buildLocationMetricRows(
+    getAll('locations'),
+    locationMetricsCtxFromStore(windowStart, windowEnd, todayStr, farmSettings),
+  );
 
   wrap.appendChild(sectionHeading(t('reports.npkByPaddock')));
+  // OI-0301: period text line (no picker). Dates as the Locations period bar's date
+  // inputs hold them (YYYY-MM-DD).
+  wrap.appendChild(el('div', {
+    className: 'ft-row-detail',
+    'data-testid': 'reports-npk-period',
+    dataset: { windowStart, windowEnd },
+  }, [`Period: ${windowStart} – ${windowEnd}`]));
   const unitSys = getUnitSystem();
   const npkText = (kg) => formatMeasure(kg, 'npk', { unitSystem: unitSys });
+  const perAreaText = (perHa) => formatPerArea(perHa, 'npk', { unitSystem: unitSys });
 
-  if (npkByLocation.size === 0) {
+  if (metricRows.length === 0) {
     wrap.appendChild(emptyState('reports.noNpkData'));
   } else {
-    for (const [locId, info] of npkByLocation) {
+    for (const row of metricRows) {
+      const locId = row.locationId;
+      // NPK-2 from the corrected (Locations) kg.
       const totalValue = npk2 ? npk2.fn({
-        nKg: info.nKg,
-        pKg: info.pKg,
-        kKg: info.kKg,
+        nKg: row.nKg,
+        pKg: row.pKg,
+        kKg: row.kKg,
         nPricePerKg: currentPrices.nPricePerKg ?? 0,
         pPricePerKg: currentPrices.pPricePerKg ?? 0,
         kPricePerKg: currentPrices.kPricePerKg ?? 0,
       }) : 0;
+
+      const nutrient = (label, kg, perHa) => {
+        const perArea = row.hasArea && perHa != null ? ` (${perAreaText(perHa)})` : '';
+        return `${label}: ${npkText(kg)}${perArea}`;
+      };
+      const hayNote = residualNpkNote(row);
+      const fertNote = fertilizerHover(row.pKg, row.kKg, { unitSystem: unitSys });
+      const title = [hayNote, fertNote].filter(Boolean).join('. ');
 
       wrap.appendChild(el('div', {
         className: 'card',
         'data-testid': `reports-npk-paddock-${locId}`,
         style: { padding: '12px 16px', marginBottom: 'var(--space-3)' },
       }, [
-        el('div', { style: { fontWeight: '600', marginBottom: '4px' } }, [info.name]),
+        el('div', { style: { fontWeight: '600', marginBottom: '4px' } }, [row.locationName || locId]),
         // OI-0278 S4 row 43 (pulled forward by #462): farm unit via the helper.
-        // #462: elemental label + P₂O₅ / K₂O hover.
+        // #462: elemental label + P₂O₅ / K₂O hover. OI-0276: leftover-hay skip note.
         el('div', {
           className: 'ft-row-detail',
           'data-testid': `reports-npk-line-${locId}`,
-          title: fertilizerHover(info.pKg, info.kKg, { unitSystem: unitSys }) || undefined,
+          title: title || undefined,
+          dataset: {
+            nKg: row.nKg ?? '',
+            pKg: row.pKg ?? '',
+            kKg: row.kKg ?? '',
+            nPerHa: row.nPerHa ?? '',
+            pPerHa: row.pPerHa ?? '',
+            kPerHa: row.kPerHa ?? '',
+            ...(hayNote ? { residualNote: 'true' } : {}),
+          },
         }, [
-          `N: ${npkText(info.nKg)} · P: ${npkText(info.pKg)} · K: ${npkText(info.kKg)} ${ELEMENTAL_SUFFIX}`,
+          `${nutrient('N', row.nKg, row.nPerHa)} · ${nutrient('P', row.pKg, row.pPerHa)} · ${nutrient('K', row.kKg, row.kPerHa)} ${ELEMENTAL_SUFFIX}`,
         ]),
-        el('div', { className: 'ft-row-detail' }, [
+        el('div', { className: 'ft-row-detail', 'data-testid': `reports-npk-value-${locId}` }, [
           `${t('reports.fertilizerValue')}: $${totalValue.toFixed(2)}`,
         ]),
       ]));

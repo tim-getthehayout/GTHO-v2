@@ -273,6 +273,28 @@ describe('OI-0301 §13 AC4 — fertilizer value from the corrected kg; soil test
   });
 });
 
+describe('Design review N3 for PR #706 — unknown NPK → fertilizer value "—", known 0.0 → $0.00', () => {
+  it('a paddock whose NPK is unknown shows "—"; a known 0.0 paddock still shows a dollar amount', () => {
+    // Unknown: the only deposition on Small is a closed group window with no avg weight (OI-0249).
+    remove('locations', 'Open', 'locations');
+    remove('events', 'evMulti', 'events');
+    remove('events', 'evHay', 'events');
+    update('eventGroupWindows', 'gwOld', { avgWeightKg: null }, ok, r => r, 'event_group_windows');
+    setMetricWindow('2025-01-01', '2025-12-31'); // Small: evOld only; Big: no events → known 0.0
+    const { rows } = locationsRows();
+    const byId = Object.fromEntries(rows.map(r => [r.locationId, r]));
+    expect(byId.Small.nKg).toBeNull();
+    expect(byId.Small.npkKnown).toBe(false);
+    expect(byId.Big.nKg).toBe(0);
+
+    const root = renderReportsNpk();
+    const value = (id) => root.querySelector(`[data-testid="reports-npk-value-${id}"]`).textContent;
+    expect(root.querySelector('[data-testid="reports-npk-line-Small"]').textContent).toMatch(/^N: — /);
+    expect(value('Small')).toBe('Fertilizer Value: —');
+    expect(value('Big')).toBe('Fertilizer Value: $0.00');
+  });
+});
+
 describe('OI-0301 Design ruling 2 — empty-state wording', () => {
   it('no pasture / mixed-use locations → the new wording', () => {
     for (const id of ['Big', 'Small', 'Open']) remove('locations', id, 'locations');

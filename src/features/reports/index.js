@@ -359,6 +359,7 @@ function renderNpkTab() {
         const perArea = row.hasArea && perHa != null ? ` (${perAreaText(perHa)})` : '';
         return `${label}: ${npkText(kg)}${perArea}`;
       };
+      const npkUnknown = row.nKg == null || row.pKg == null || row.kKg == null;
       const hayNote = residualNpkNote(row);
       const fertNote = fertilizerHover(row.pKg, row.kKg, { unitSystem: unitSys });
       const title = [hayNote, fertNote].filter(Boolean).join('. ');
@@ -388,7 +389,9 @@ function renderNpkTab() {
           `${nutrient('N', row.nKg, row.nPerHa)} · ${nutrient('P', row.pKg, row.pPerHa)} · ${nutrient('K', row.kKg, row.kPerHa)} ${ELEMENTAL_SUFFIX}`,
         ]),
         el('div', { className: 'ft-row-detail', 'data-testid': `reports-npk-value-${locId}` }, [
-          `${t('reports.fertilizerValue')}: $${totalValue.toFixed(2)}`,
+          // Design review N3 for PR #706: unknown NPK (null kg) shows "—", not $0.00.
+          // A known 0.0 NPK is a real zero and still shows $0.00.
+          `${t('reports.fertilizerValue')}: ${npkUnknown ? '—' : `$${totalValue.toFixed(2)}`}`,
         ]),
       ]));
     }

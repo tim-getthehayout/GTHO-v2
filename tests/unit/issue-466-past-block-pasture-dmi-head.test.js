@@ -170,7 +170,7 @@ describe('#466 Dl1 — line 2 says "pasture DMI"; hover lines', () => {
       storedFeedOnly: true, eventId: 'E', onClickBlock: () => {},
       hoverLines: ['Stored feed eaten (event): 6,480 lb DM', 'Goats: 57 hd · Nov 19–23'],
     });
-    expect(node.querySelector('.past-block__line2').textContent).toMatch(/^Pasture 0% · Feed 100% · 0 (lb|kg) pasture DMI · 105–159 hd$/);
+    expect(node.querySelector('.past-block__line2').textContent).toMatch(/^Bale grazed · Pasture 0% · Feed 100% · 0 (lb|kg) pasture DMI · 105–159 hd$/);
     expect(node.title).toBe('Stored feed eaten (event): 6,480 lb DM\nGoats: 57 hd · Nov 19–23');
   });
 });

@@ -108,10 +108,11 @@ describe('R7 show / hide', () => {
     expect(actual).toMatchObject({ show: true, kind: 'stored', checks: 1, amber: true });
     const runout = projectMeasuredRunout(actual, ctx, { now: local(2026, 12, 4, 16, 0) });
     expect(runout.show).toBe(true);
-    // OI-0280 one-check rate (opening delivery -> Dec 3 check) is about 679 kg/day, 37% over the
-    // 494 target; 8.1 bales (1,984 kg) at that rate from Dec 3 3:52 PM runs out about Sun Dec 6.
-    expect(Math.round(runout.overPct)).toBe(37);
-    expect(formatRunoutDate(runout.runOutAt)).toBe('Sun Dec 6');
+    // OI-0280 one-check rate is about 895 kg/day over 1.5 counted days, 81% over the 494 target (noon join,
+    // DEFAULT_UNTIMED_TIME, Tim card t2166s8658; was 679 kg/day, 37%). 8.1 bales (1,984 kg) at that rate
+    // from Dec 3 3:52 PM runs out about Sat Dec 5.
+    expect(Math.round(runout.overPct)).toBe(81);
+    expect(formatRunoutDate(runout.runOutAt)).toBe('Sat Dec 5');
   });
 
   it('a check missing its unit conversion: hidden', () => {

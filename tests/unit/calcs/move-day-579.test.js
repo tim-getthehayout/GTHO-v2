@@ -10,6 +10,13 @@ import '../../../src/calcs/advanced.js';
 import '../../../src/calcs/feed-pools.js';
 import '../../../src/calcs/feed-forage.js';
 import '../../../src/calcs/window-helpers.js';
+import { DEFAULT_UNTIMED_TIME } from '../../../src/calcs/partial-day-demand.js';
+
+// Fraction of a 24 h local day from midnight to DEFAULT_UNTIMED_TIME (noon → 0.5).
+const clockFraction = (clock) => {
+  const [h, m] = clock.split(':').map(Number);
+  return (h * 60 + m) / (24 * 60);
+};
 import { _reset, add, getAll, getById } from '../../../src/data/store.js';
 import * as OperationEntity from '../../../src/entities/operation.js';
 import * as FarmEntity from '../../../src/entities/farm.js';
@@ -213,12 +220,14 @@ describe('#579 / OI-0287 move-day calc (brief §5)', () => {
     expect(m.countedDays).toBe(5);
   });
 
-  it('2. untimed close: close day is 0 h (8.0 AUDs, DMI 90.72)', () => {
+  it('2. untimed close: close day is DEFAULT_UNTIMED_TIME (noon → half day; 9.0 AUDs, DMI 102.06) — brief §3.6 E, card t2166s8658 (was 0 h, 8.0 AUDs)', () => {
     const ctx = seedFixtureF({ timeOut: null });
     const m = computeLocationMetrics(loc(P1), ctx);
-    expect(m.auds).toBeCloseTo(8.0, 6);
-    expect(m.nKg).toBeCloseTo(0.526176, 6);
-    expect(m.dmiKg).toBeCloseTo(90.72, 6);
+    // Open Dec 14 00:00 → close Dec 18 untimed: 4 full days + the untimed close-day fraction.
+    const closeFrac = clockFraction(DEFAULT_UNTIMED_TIME);
+    expect(m.auds).toBeCloseTo(2 * (4 + closeFrac), 6);
+    expect(m.nKg).toBeCloseTo(0.526176 * (4 + closeFrac) / 4, 6);
+    expect(m.dmiKg).toBeCloseTo(90.72 * (4 + closeFrac) / 4, 6);
   });
 
   it('3. Ch1 pool, R1.3: close-day share follows windows closing at or after the close time', () => {
@@ -665,13 +674,14 @@ describe('#579 / OI-0287 — #574 fixture and consumers (brief §5 tests 7, 15�
     expect(raw.dmi).toBeCloseTo(90.72, 6);
   });
 
-  it('17. untimed move: A close day is 0 h, carry 0, split pasture stays per-span', () => {
+  it('17. untimed move: A close day is DEFAULT_UNTIMED_TIME (noon, half day); carry stays 0 because the stored close time is null (brief §3.6 E, card t2166s8658)', () => {
     const ctx = seedMove574({ timed: false });
     const evA = ctx.events.find(e => e.id === SRC);
     const evB = ctx.events.find(e => e.id === DEST);
     const baseA = baseEventAllocationForMetrics(evA, ctx);
     const baseB = baseEventAllocationForMetrics(evB, ctx);
-    expect(baseA.byDate.get('2026-12-02').need).toBeCloseTo(0, 6);
+    const closeDay = baseA.byDate.get('2026-12-02');
+    expect(closeDay.need).toBeCloseTo(closeDay.demand * clockFraction(DEFAULT_UNTIMED_TIME), 6);
     inMetricsPass(() => {
       expect(eventAllocationForMetrics(evA, ctx)).toBe(baseEventAllocationForMetrics(evA, ctx));
       expect(eventAllocationForMetrics(evB, ctx)).toBe(baseEventAllocationForMetrics(evB, ctx));
@@ -683,25 +693,26 @@ describe('#579 / OI-0287 — #574 fixture and consumers (brief §5 tests 7, 15�
     expect(m.dmiKg).not.toBeCloseTo(102.06, 5);
   });
 
-  it('18. unchanged consumers: event NPK, DMI-9 implied pasture, and B 12-02 al1 stay per-span', () => {
+  it('18. unchanged consumers: DMI-9 implied pasture and B 12-02 al1 stay per-span; event NPK uses the Locations day basis (brief §3.6 E)', () => {
     const ctx = seedMove574();
     const evA = ctx.events.find(e => e.id === SRC);
     const evB = ctx.events.find(e => e.id === DEST);
     const npkA = computeEventNpkToDate(evA, { today: '2026-12-10' });
     const npkB = computeEventNpkToDate(evB, { today: '2026-12-10' });
-    // Event NPK already counted the close-day morning (unchanged by #579).
+    // Event NPK counts the close-day morning on the Locations day basis (brief
+    // §3.6 E). Each day's fraction is rounded to 4 decimals, hence precision 4.
     // A: 11-23 → 12-02 14:30 = 9 + 14.5/24 days; B: 12-02 14:30 → 12-10 = 8 + 9.5/24.
     const daysA = 9 + 14.5 / 24;
     const daysB = 8 + 9.5 / 24;
     const nPer = 0.4536 * 0.145;
     const pPer = 0.4536 * 0.041;
     const kPer = 0.4536 * 0.136;
-    expect(npkA.nKg).toBeCloseTo(nPer * daysA, 6);
-    expect(npkA.pKg).toBeCloseTo(pPer * daysA, 6);
-    expect(npkA.kKg).toBeCloseTo(kPer * daysA, 6);
-    expect(npkB.nKg).toBeCloseTo(nPer * daysB, 6);
-    expect(npkB.pKg).toBeCloseTo(pPer * daysB, 6);
-    expect(npkB.kKg).toBeCloseTo(kPer * daysB, 6);
+    expect(npkA.nKg).toBeCloseTo(nPer * daysA, 4);
+    expect(npkA.pKg).toBeCloseTo(pPer * daysA, 4);
+    expect(npkA.kKg).toBeCloseTo(kPer * daysA, 4);
+    expect(npkB.nKg).toBeCloseTo(nPer * daysB, 4);
+    expect(npkB.pKg).toBeCloseTo(pPer * daysB, 4);
+    expect(npkB.kKg).toBeCloseTo(kPer * daysB, 4);
 
     const closeTime = deriveEventCloseTime(DEST, evB.dateOut, evB.timeOut, {
       paddockWindows: ctx.paddockWindows, groupWindows: ctx.groupWindows,

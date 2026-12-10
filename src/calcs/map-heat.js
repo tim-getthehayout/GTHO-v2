@@ -287,7 +287,7 @@ registerCalc({
           pastureDmKg: 1020.6,
           pastureDmPerHa: 255.15,
           areaHectares: 4,
-          countedDays: 9,
+          countedDays: 10, // days touched (Jun 1 to Jun 10); pastureDmKg stays 1020.6 = 9 day-equivalents (noon open and close)
           rank: 1,
         },
       },

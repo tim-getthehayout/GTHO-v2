@@ -322,7 +322,7 @@ describe('MAP-3 regression: MAP-1, MAP-2 and computeLocationMetrics unchanged', 
     expect(map2.hayDmKg).toBeCloseTo(425, 6);
     const heat = computeMapHeat([L1, L2], ctx, { start: WINDOW.windowStart, end: WINDOW.windowEnd });
     expect(heat).toBeTruthy();
-    expect(computeLocationMetrics(L2, ctx).countedDays).toBe(5);
+    expect(computeLocationMetrics(L2, ctx).countedDays).toBe(6); // + untimed close day (noon, brief §3.6 E, card t2166s8658)
   });
 });
 

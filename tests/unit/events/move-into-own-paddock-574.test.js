@@ -781,11 +781,11 @@ describe('#574 OI-0286 — Move into the paddock the closing event holds', () =>
 
     it('test 15: stored DMI, hay, cost, countedDays and allocation are conserved; AUD/NPK/pasture equal one uninterrupted window', () => {
       const { split, continuous, splitDemand, continuousDemand } = runMoveTotalsFixture();
-      expect(continuous.auds).toBeCloseTo(18, 4);
-      expect(continuous.pastureDmiKg).toBeCloseTo(102.06, 5);
-      expect(continuous.nKg).toBeCloseTo(1.183896, 6);
-      expect(continuous.pKg).toBeCloseTo(0.3347568, 6);
-      expect(continuous.kKg).toBeCloseTo(1.1104128, 6);
+      expect(continuous.auds).toBeCloseTo(17.5, 4);
+      expect(continuous.pastureDmiKg).toBeCloseTo(102.06 - 5.67, 5);
+      expect(continuous.nKg).toBeCloseTo(1.183896 * 17.5 / 18, 6);
+      expect(continuous.pKg).toBeCloseTo(0.3347568 * 17.5 / 18, 6);
+      expect(continuous.kKg).toBeCloseTo(1.1104128 * 17.5 / 18, 6);
       // Conserved across the split (real calcs over [2026-11-23, 2026-12-10]).
       expect(split.storedDmiKg).toBeCloseTo(continuous.storedDmiKg, 6);
       expect(split.hayDmKg).toBeCloseTo(continuous.hayDmKg, 6);
@@ -806,10 +806,10 @@ describe('#574 OI-0286 — Move into the paddock the closing event holds', () =>
     // #579: Locations close-day AUD/NPK now count midnight → the Ch1 close instant.
     it('test 15: split AUD and NPK equal one uninterrupted window (#579 Ch1 morning gap)', () => {
       const { split, continuous } = runMoveTotalsFixture();
-      expect(continuous.auds).toBeCloseTo(18, 4);
-      expect(continuous.nKg).toBeCloseTo(1.183896, 6);
-      expect(continuous.pKg).toBeCloseTo(0.3347568, 6);
-      expect(continuous.kKg).toBeCloseTo(1.1104128, 6);
+      expect(continuous.auds).toBeCloseTo(17.5, 4);
+      expect(continuous.nKg).toBeCloseTo(1.183896 * 17.5 / 18, 6);
+      expect(continuous.pKg).toBeCloseTo(0.3347568 * 17.5 / 18, 6);
+      expect(continuous.kKg).toBeCloseTo(1.1104128 * 17.5 / 18, 6);
       expect(split.auds).toBeCloseTo(continuous.auds, 6);
       expect(split.nKg).toBeCloseTo(continuous.nKg, 6);
       expect(split.pKg).toBeCloseTo(continuous.pKg, 6);
@@ -819,7 +819,7 @@ describe('#574 OI-0286 — Move into the paddock the closing event holds', () =>
     // #579: a moved group's move day is one pasture day (carry from A's hay over need).
     it('test 15: split pasture DMI equals one uninterrupted window (#579 per-span pasture)', () => {
       const { split, continuous } = runMoveTotalsFixture();
-      expect(continuous.pastureDmiKg).toBeCloseTo(102.06, 5);
+      expect(continuous.pastureDmiKg).toBeCloseTo(102.06 - 5.67, 5);
       expect(split.pastureDmiKg).toBeCloseTo(continuous.pastureDmiKg, 6);
     });
   });

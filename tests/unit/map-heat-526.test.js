@@ -103,7 +103,8 @@ describe('MAP-1 value = the Locations DMI/ac number', () => {
 
   it('counts days: a Jun 1–10 graze counts 9 days (the close day is not one, and no day twice)', () => {
     const row = run([grazed({ id: 'A' })]).byLocation.get('A');
-    expect(row.countedDays).toBe(9);
+    // Brief §3.6 E, card t2166s8658: the untimed close day (noon) is half a day → counted.
+    expect(row.countedDays).toBe(10);
   });
 
   it('clips days after today (a window ending in the future counts only to today)', () => {
@@ -115,7 +116,7 @@ describe('MAP-1 value = the Locations DMI/ac number', () => {
 
   it('only days inside the window count (a pick that clips the graze)', () => {
     const row = run([grazed({ id: 'A', start: '2026-06-01', end: '2026-06-10' })], { ...WIN, windowStart: '2026-06-06', windowEnd: '2026-06-30' }).byLocation.get('A');
-    expect(row.countedDays).toBe(4); // Jun 6–9
+    expect(row.countedDays).toBe(5); // Jun 6–9 + untimed close day Jun 10 (noon, brief §3.6 E, card t2166s8658)
   });
 
   it('multi-paddock event: the day splits by effective-area share', () => {
@@ -144,7 +145,7 @@ describe('MAP-1 value = the Locations DMI/ac number', () => {
     // Hay covered the whole need on counted days: a KNOWN 0 (not grey), with hay over need reported.
     expect(row.status).toBe('known');
     expect(row.pastureDmPerHa).toBe(0);
-    expect(row.countedDays).toBe(2);
+    expect(row.countedDays).toBe(3); // + untimed close day (noon, brief §3.6 E, card t2166s8658)
     expect(row.hayOverNeedKg).toBeGreaterThan(0);
   });
 });

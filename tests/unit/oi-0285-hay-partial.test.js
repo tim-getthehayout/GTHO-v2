@@ -199,11 +199,12 @@ describe('OI-0285 — hay unknowns use the Zp partial rule', () => {
     const m = computeLocationMetrics(loc, ctx({
       feedEntries: [{ ...openBale, id: 'fe1', eventId: 'ev1', date: '2026-10-05', time: null }],
     }));
-    expect(m.dmiKg).toBeCloseTo(4 * DAY_KG, 6);
+    // Brief §3.6 E, card t2166s8658: untimed open → noon → half open day (4 → 3.5).
+    expect(m.dmiKg).toBeCloseTo(3.5 * DAY_KG, 6);
     expect(m.dmiPartial).toBe(true);
     expect(m.dmiHayUnknown).toBe(true);
     expect(m.storedFeedDmiKg).toBe(0);
-    expect(m.dmiPerHa).toBeCloseTo((4 * DAY_KG) / 4.047, 6);
+    expect(m.dmiPerHa).toBeCloseTo((3.5 * DAY_KG) / 4.047, 6);
   });
 
   it('4b. closed event: measured span then an unmeasured span → measured span keeps its stored feed, partial', () => {
@@ -301,7 +302,8 @@ describe('OI-0285 — 6. per-window metrics + OI-0283 sheet', () => {
     const wm2 = computePaddockWindowMetrics(pwClosed, loc, evClosed, closedSpan, ctx({
       feedEntries: [{ ...openBale, id: 'fe1', eventId: 'ev1', date: '2026-10-05', time: null }],
     }));
-    expect(wm2.dmi).toBeCloseTo(4 * DAY_KG, 6);
+    // Brief §3.6 E, card t2166s8658: untimed open → noon → half open day.
+    expect(wm2.dmi).toBeCloseTo(3.5 * DAY_KG, 6);
     expect(wm2.raw.dmiPartial).toBe(true);
   });
 });

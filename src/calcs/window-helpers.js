@@ -261,36 +261,42 @@ export function resetWarnedDuplicateGroupDays() {
   warnedDuplicateGroupDays.clear();
 }
 
+/**
+ * Preference order for two windows of the same group on one day (OI-0305 B):
+ * positive when `a` is preferred over `b`. Latest-joined wins (dateJoined,
+ * then timeJoined, then createdAt, then id).
+ */
+export function compareGroupWindowDemandPreference(a, b) {
+  const date = (a.dateJoined || '').localeCompare(b.dateJoined || '');
+  if (date) return date;
+  const time = (a.timeJoined || '').localeCompare(b.timeJoined || '');
+  if (time) return time;
+  const created = (a.createdAt || '').localeCompare(b.createdAt || '');
+  if (created) return created;
+  return String(a.id || '').localeCompare(String(b.id || ''));
+}
+
 /** True when `gw` should replace `prior` for the same group on one day. */
 function preferDemandWindow(prior, gw) {
   if (!prior) return true;
-  const date = (gw.dateJoined || '').localeCompare(prior.dateJoined || '');
-  if (date) return date > 0;
-  const time = (gw.timeJoined || '').localeCompare(prior.timeJoined || '');
-  if (time) return time > 0;
-  const created = (gw.createdAt || '').localeCompare(prior.createdAt || '');
-  if (created) return created > 0;
-  return String(gw.id || '').localeCompare(String(prior.id || '')) > 0;
+  return compareGroupWindowDemandPreference(gw, prior) > 0;
 }
 
 /**
- * Farm-wide filter for daily demand: the group windows that count on `dt`.
- * A window counts only if its event exists and is open on `dt` and the
- * window itself is active on `dt` (so each window is clipped to the overlap
- * of its own dates and its event's). A group counts at most once per day:
- * when two windows qualify for the same group, the latest-joined one counts
- * (dateJoined, then timeJoined, then createdAt, then id) and a logger warning
- * (console + log buffer) gives the group name, window count and date (never ids).
- * `events` is an array or an id-keyed map; `groups` (optional) supplies names.
+ * OI-0305 B: the ONE "one window per group per event-day" rule. Of the group
+ * windows that qualify on `dt` (the caller decides which qualify), a group
+ * counts at most once: the latest-joined window is kept (see
+ * `compareGroupWindowDemandPreference`) and a logger warning (console + log
+ * buffer) gives the group name, window count and date (never ids), once per
+ * group-day. Shared by the farm demand filter, the Locations NPK / AUD loop,
+ * MAP-3 and (as `groupWindowKeepFractions`) the event-level NPK.
+ * `groups` (optional) supplies names.
+ * @returns {{ windows: object[], duplicates: number }}
  */
-export function farmDemandWindowsOn(dt, { groupWindows, events, groups } = {}) {
-  const eventById = Array.isArray(events) ? new Map(events.map(e => [e.id, e])) : new Map(Object.entries(events || {}));
+export function dedupeGroupWindowsForEventDay(candidates, dt, { groups } = {}) {
   const byGroup = new Map();
   const counts = new Map();
-  for (const gw of groupWindows || []) {
-    if (gw.dateJoined > dt) continue;
-    if (gw.dateLeft && gw.dateLeft <= dt) continue;
-    if (!eventOpenOn(eventById.get(gw.eventId), dt)) continue;
+  for (const gw of candidates || []) {
     const key = gw.groupId ?? gw.id;
     counts.set(key, (counts.get(key) ?? 0) + 1);
     const prior = byGroup.get(key);
@@ -309,6 +315,79 @@ export function farmDemandWindowsOn(dt, { groupWindows, events, groups } = {}) {
     logger.warn('demand', `${name} has ${n} open windows on ${dt}; counted once`, { windows: n, date: dt });
   }
   return { windows: [...byGroup.values()], duplicates };
+}
+
+/**
+ * OI-0305 B, event-level form of the same rule (for totals that sum presence
+ * time over a whole event rather than per day). For each group with 2+ windows
+ * the preferred window (latest-joined first) counts in full and every lesser
+ * window counts only for the time outside the windows already counted, so no
+ * group-time is counted twice. A lone window, and sequential windows of one
+ * group (left, rejoined later), keep a fraction of 1.
+ * `spanOf(gw)` returns `{ startMs, endMs }` (or null → fraction 1).
+ * @returns {Map<object, number>} gw → fraction of its presence to keep (0–1)
+ */
+export function groupWindowKeepFractions(windows, spanOf) {
+  const fractions = new Map();
+  const byGroup = new Map();
+  for (const gw of windows || []) {
+    fractions.set(gw, 1);
+    const key = gw.groupId ?? gw.id;
+    const list = byGroup.get(key) || [];
+    list.push(gw);
+    byGroup.set(key, list);
+  }
+  for (const list of byGroup.values()) {
+    if (list.length < 2) continue;
+    const ordered = list.slice().sort((a, b) => compareGroupWindowDemandPreference(b, a));
+    const counted = [];
+    for (const gw of ordered) {
+      const span = spanOf(gw);
+      if (!span || !(span.endMs > span.startMs)) continue;
+      const clipped = counted
+        .map(c => [Math.max(c.startMs, span.startMs), Math.min(c.endMs, span.endMs)])
+        .filter(([a, b]) => b > a)
+        .sort((x, y) => x[0] - y[0]);
+      let overlap = 0;
+      let curStart = null;
+      let curEnd = null;
+      for (const [a, b] of clipped) {
+        if (curEnd == null || a > curEnd) {
+          if (curEnd != null) overlap += curEnd - curStart;
+          curStart = a;
+          curEnd = b;
+        } else if (b > curEnd) {
+          curEnd = b;
+        }
+      }
+      if (curEnd != null) overlap += curEnd - curStart;
+      fractions.set(gw, Math.max(0, 1 - overlap / (span.endMs - span.startMs)));
+      counted.push(span);
+    }
+  }
+  return fractions;
+}
+
+/**
+ * Farm-wide filter for daily demand: the group windows that count on `dt`.
+ * A window counts only if its event exists and is open on `dt` and the
+ * window itself is active on `dt` (so each window is clipped to the overlap
+ * of its own dates and its event's). A group counts at most once per day
+ * (`dedupeGroupWindowsForEventDay`): when two windows qualify for the same
+ * group, the latest-joined one counts and a logger warning gives the group
+ * name, window count and date (never ids).
+ * `events` is an array or an id-keyed map; `groups` (optional) supplies names.
+ */
+export function farmDemandWindowsOn(dt, { groupWindows, events, groups } = {}) {
+  const eventById = Array.isArray(events) ? new Map(events.map(e => [e.id, e])) : new Map(Object.entries(events || {}));
+  const qualifying = [];
+  for (const gw of groupWindows || []) {
+    if (gw.dateJoined > dt) continue;
+    if (gw.dateLeft && gw.dateLeft <= dt) continue;
+    if (!eventOpenOn(eventById.get(gw.eventId), dt)) continue;
+    qualifying.push(gw);
+  }
+  return dedupeGroupWindowsForEventDay(qualifying, dt, { groups });
 }
 
 /**

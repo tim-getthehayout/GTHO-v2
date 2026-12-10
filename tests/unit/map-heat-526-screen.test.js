@@ -316,12 +316,15 @@ describe('#526 date range (W1 + pick)', () => {
     // Only Jun… the last 10 days of each graze fall in [-30, today]: still known, fewer days.
     expect(JSON.parse(localStorage.getItem(RANGE_KEY))).toEqual({ start: iso(-30), end: getLocalTodayStr() });
     expect(currentMapRange().isDefault).toBe(false);
-    expect(byName('Pad 05').popup.textContent).toContain('Counted days: 10');
+    // Noon default (Tim card t2166s8658, Design review comment 4335 on PR #707): the
+    // untimed day now counts, so 10 → 11.
+    expect(byName('Pad 05').popup.textContent).toContain('Counted days: 11');
     expect(c.querySelector('[data-testid="map-range-reset"]').disabled).toBe(false);
     click(c, 'map-range-reset');
     expect(localStorage.getItem(RANGE_KEY)).toBeNull();
     expect(c.querySelector('[data-testid="map-range-start"]').value).toBe(defaultMapWindow(getLocalTodayStr()).start);
-    expect(byName('Pad 05').popup.textContent).toContain('Counted days: 20');
+    // Same noon default in the default range (Tim card t2166s8658): 20 → 21.
+    expect(byName('Pad 05').popup.textContent).toContain('Counted days: 21');
   });
 
   it('start after end shows a short message, paints no heat and does not throw', async () => {

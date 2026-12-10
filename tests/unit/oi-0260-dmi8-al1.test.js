@@ -105,7 +105,7 @@ describe('OI-0260 DMI-8 charts use Al1+Cv1+Sp-f (acceptance 1, 3)', () => {
     expect(mid.status).toBe('actual');
     expect(mid.storedDmiKg).toBeCloseTo(al1.storedDmiKg, 8);
     expect(mid.pastureDmiKg).toBeCloseTo(al1.pastureDmiKg, 8);
-    expect(mid.storedDmiKg).toBeCloseTo(dmBales(4) / 10, 8);
+    expect(mid.storedDmiKg).toBeCloseTo(dmBales(4) / 9.5, 8);
     // L1: pasture = demand − hay share
     expect(mid.pastureDmiKg).toBeCloseTo(250 - mid.storedDmiKg, 8);
     expect(mid.deficitKg).toBe(0);
@@ -136,7 +136,7 @@ describe('OI-0260 DMI-8 charts use Al1+Cv1+Sp-f (acceptance 1, 3)', () => {
     const al1 = expectedAl1('2026-10-05', { feedEntries: entries });
     expect(al1.kind).toBe('measured');
     expect(mid.storedDmiKg).toBeCloseTo(al1.storedDmiKg, 8);
-    expect(mid.storedDmiKg).toBeCloseTo(dmBales(7) / 10, 8);
+    expect(mid.storedDmiKg).toBeCloseTo(dmBales(7) / 9.5, 8);
   });
 });
 
@@ -145,7 +145,7 @@ describe('OI-0260 days-remaining / estimated demand use the same allocation (acc
     const dmi8 = runDmi8('2026-10-05');
     const al1 = expectedAl1('2026-10-05');
     // Five measured days at the same hay share, opening remaining = 4 bales.
-    expect(dmi8.remainingStoredDmKg).toBeCloseTo(dmBales(4) - 5 * al1.storedDmiKg, 6);
+    expect(dmi8.remainingStoredDmKg).toBeCloseTo(dmBales(4) - 4.5 * al1.storedDmiKg, 6);
     const projected = projectEventFeedDays({
       dmi8Fn: getCalcByName('DMI-8').fn,
       for4Fn: getCalcByName('FOR-4').fn,
@@ -215,10 +215,10 @@ describe('OI-0260 all-no_pasture days still consume hay (Mt1, acceptance 2)', ()
     const al1 = expectedAl1('2026-10-05', overrides);
     expect(al1.kind).toBe('measured');
     expect(mid.status).toBe('actual');
-    expect(mid.storedDmiKg).toBeCloseTo(dmBales(4) / 10, 8);
+    expect(mid.storedDmiKg).toBeCloseTo(dmBales(4) / 9.5, 8);
     expect(mid.storedDmiKg).toBeCloseTo(al1.storedDmiKg, 8);
     expect(mid.pastureDmiKg).toBe(0);
-    expect(mid.remainingStoredDmKg).toBeCloseTo(dmBales(4) - 5 * mid.storedDmiKg, 6);
+    expect(mid.remainingStoredDmKg).toBeCloseTo(dmBales(4) - 4.5 * mid.storedDmiKg, 6);
     expect(mid.remainingPastureDmKg).toBe(0);
     const projected = projectEventFeedDays({
       dmi8Fn: getCalcByName('DMI-8').fn,
@@ -228,7 +228,7 @@ describe('OI-0260 all-no_pasture days still consume hay (Mt1, acceptance 2)', ()
     });
     expect(projected.visible).toBe(true);
     expect(projected.remainingStoredDmKg).toBeCloseTo(mid.remainingStoredDmKg, 8);
-    expect(projected.days).toBeCloseTo(mid.remainingStoredDmKg / 250, 8);
+    expect(projected.days).toBeCloseTo(mid.remainingStoredDmKg / 250, 2); // projected days rounded to 2 dp
   });
 
   it('corral no_pasture: DMI-8 actual shows hay, remaining stored falls, days-remaining matches', () => {
@@ -251,10 +251,10 @@ describe('OI-0260 all-no_pasture days still consume hay (Mt1, acceptance 2)', ()
     const al1 = expectedAl1('2026-10-05', overrides);
     expect(al1.kind).toBe('measured');
     expect(mid.status).toBe('actual');
-    expect(mid.storedDmiKg).toBeCloseTo(dmBales(4) / 10, 8);
+    expect(mid.storedDmiKg).toBeCloseTo(dmBales(4) / 9.5, 8);
     expect(mid.storedDmiKg).toBeCloseTo(al1.storedDmiKg, 8);
     expect(mid.pastureDmiKg).toBe(0);
-    expect(mid.remainingStoredDmKg).toBeCloseTo(dmBales(4) - 5 * mid.storedDmiKg, 6);
+    expect(mid.remainingStoredDmKg).toBeCloseTo(dmBales(4) - 4.5 * mid.storedDmiKg, 6);
     expect(mid.remainingPastureDmKg).toBe(0);
     const projected = projectEventFeedDays({
       dmi8Fn: getCalcByName('DMI-8').fn,
@@ -264,7 +264,7 @@ describe('OI-0260 all-no_pasture days still consume hay (Mt1, acceptance 2)', ()
     });
     expect(projected.visible).toBe(true);
     expect(projected.remainingStoredDmKg).toBeCloseTo(mid.remainingStoredDmKg, 8);
-    expect(projected.days).toBeCloseTo(mid.remainingStoredDmKg / 250, 8);
+    expect(projected.days).toBeCloseTo(mid.remainingStoredDmKg / 250, 2); // projected days rounded to 2 dp
   });
 });
 

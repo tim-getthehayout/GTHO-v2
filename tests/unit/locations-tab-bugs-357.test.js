@@ -238,14 +238,14 @@ describe('OI-0075 Bug 5 — stored feed DMI matches v1 calcConsumedDMI', () => {
 // Pasture DMI ÷ Total DMI over the period pill (each group-day once). These
 // tests pin the 'All' period at a fixed today.
 const TODAY = '2026-04-01';
-function seedPastureLoc() {
+function seedPastureLoc({ timed = false } = {}) {
   add('locations', LocationEntity.create({
     id: LOC, operationId: OP, farmId: FARM, name: 'North 40',
     type: 'land', landUse: 'pasture', areaHectares: 4, forageTypeId: FORAGE_TYPE,
   }), LocationEntity.validate, LocationEntity.toSupabaseShape, 'locations');
   add('eventPaddockWindows', PaddockWindowEntity.create({
     id: PW, operationId: OP, eventId: EVT, locationId: LOC,
-    dateOpened: '2026-04-01', areaPct: 100,
+    dateOpened: '2026-04-01', areaPct: 100, ...(timed ? { timeOpened: '00:00' } : {}),
   }), PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
 }
 
@@ -268,25 +268,41 @@ describe('OI-0075 Bug 7 / OI-0277 — computePasturePercent (top stat card)', ()
     expect(r.subLabel).toMatch(/no animals/);
   });
 
-  it('computes pasture % as Pasture DMI ÷ Total DMI over the period', () => {
-    // Seed an open event with 10 head × 500 kg × 2.5% DMI over 1 day = 125 kg/day total DMI.
-    // No stored feed. Pasture should be 100%.
+  // Event, paddock window and group window all start at 00:00: an untimed open is noon (half a day, #707,
+  // Tim card t2166s8658), which the next test pins separately.
+  function seedOneDayEvent({ timed }) {
     const evt = { id: EVT, operationId: OP, farmId: FARM, type: 'graze',
-      dateIn: '2026-04-01', dateOut: null };
+      dateIn: '2026-04-01', ...(timed ? { timeIn: '00:00' } : {}), dateOut: null };
     add('events', EventEntity.create(evt),
       EventEntity.validate, EventEntity.toSupabaseShape, 'events');
     add('eventGroupWindows', GroupWindowEntity.create({
       id: GW, operationId: OP, eventId: EVT, groupId: GROUP,
-      animalClassId: CLASS, dateJoined: '2026-04-01',
+      animalClassId: CLASS, dateJoined: '2026-04-01', ...(timed ? { timeJoined: '00:00' } : {}),
       headCount: 10, avgWeightKg: 500,
     }), GroupWindowEntity.validate, GroupWindowEntity.toSupabaseShape, 'event_group_windows');
-    seedPastureLoc();
+    seedPastureLoc({ timed });
+    return evt;
+  }
+
+  it('computes pasture % as Pasture DMI ÷ Total DMI over the period', () => {
+    // Seed an open event with 10 head × 500 kg × 2.5% DMI over 1 day = 125 kg/day total DMI.
+    // No stored feed. Pasture should be 100%.
+    const evt = seedOneDayEvent({ timed: true });
 
     const r = computePasturePercent('All', [evt], { today: TODAY });
     expect(r.pasturePercent).not.toBeNull();
     expect(r.pasturePercent).toBe(100);
     // Color grade: 100% → green.
     expect(r.color).toBe('var(--color-green-base)');
+  });
+
+  it('untimed open (noon): Home total DMI is a whole day but pasture is the noon-weighted half → 50% (OI-0309 Part B)', () => {
+    // Mixed basis, pinned on purpose until OI-0309 moves Home's total DMI to the same noon-weighted basis:
+    // total 125 kg (whole day) vs pasture 62.5 kg (noon default, Tim card t2166s8658).
+    const evt = seedOneDayEvent({ timed: false });
+
+    const r = computePasturePercent('All', [evt], { today: TODAY });
+    expect(r.pasturePercent).toBe(50);
   });
 
   it('shifts to amber band when 50–74% pasture', () => {

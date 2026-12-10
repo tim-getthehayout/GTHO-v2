@@ -44,8 +44,10 @@ describe('#569 Locations flagged-only known hay', () => {
     expect(m.dmiKg).toBe(0);
     expect(m.stripPastureDmiKg).toBe(0);
     expect(m.dmiKnown).toBe(true);
-    expect(m.dmiPartial).toBe(false);
-    expect(m.dmiHayUnknown).toBe(false);
+    // Brief §3.6 E, card t2166s8658: the untimed close day now has a half-day
+    // need, and its hay is unknown (close reading at 00:00), so it is partial.
+    expect(m.dmiPartial).toBe(true);
+    expect(m.dmiHayUnknown).toBe(true);
     // Need stays the herd's computed need: hay shortfall is not turned into pasture.
     expect(DAY_KG * 10).toBeGreaterThan(HAY_DM);
   });
@@ -220,12 +222,12 @@ describe('#569 one shared allocation', () => {
 });
 
 describe('#569 Ch1 untimed close day', () => {
-  it('an untimed close day still counts 0 hours; a timed close counts to the close time', () => {
+  it('an untimed close day counts to DEFAULT_UNTIMED_TIME (noon, half day; brief §3.6 E, card t2166s8658, replacing #541 Ch1 0 h); a timed close counts to the close time', () => {
     const untimedCtx = locCtx(closedBaleEvent());
     const untimedAlloc = eventAllocationForMetrics(untimedCtx.events[0], untimedCtx);
     const untimedClose = untimedAlloc.byDate.get('2026-10-11');
-    expect(untimedClose.frac).toBe(0);
-    expect(untimedClose.need).toBe(0);
+    expect(untimedClose.frac).toBe(0.5);
+    expect(untimedClose.need).toBeCloseTo(untimedClose.demand * 0.5, 6);
     expect(untimedClose.hay).toBe(0);
     const untimed = computeLocationMetrics(L1, untimedCtx);
     expect(untimed.storedFeedDmiKg).toBeCloseTo(HAY_DM, 6);

@@ -19,7 +19,8 @@ import { getAll, getById } from '../../../data/store.js';
 import { display, formatMeasure, formatPerArea } from '../../../utils/units.js';
 import { getLocalTodayStr } from '../../../utils/date-utils.js';
 import { getEventStartDate } from '../event-start.js';
-import { computeEventNpkToDate, formatEventNpkValue } from '../../../calcs/event-npk.js';
+import { computeEventNpkToDate, formatEventNpkValue, npkDollarValue } from '../../../calcs/event-npk.js';
+import { partialSuffix } from './bale-npk-display.js';
 import {
   pastWindowSpan, computePaddockWindowMetrics, headRangeInWindow, formatHeadRange, headCountAtWindowEnd,
   computeEventTotalMetrics,
@@ -91,7 +92,20 @@ export function buildPwDmiStats(pw, loc, event, { today = getLocalTodayStr() } =
   let pasturePct = wm.pasturePct;
   let feedPct = wm.feedPct;
   if (wm.storedFeedOnly) { pasturePct = 0; feedPct = 100; }
+  // OI-0305 A: this paddock window's NPK share, straight from the same
+  // window-scoped Locations call (NPK-3 acre share + OI-0276 leftover hay).
+  // Unknown stays unknown (— on the sheet), never 0.
+  const npkKnown = raw.npkKnown !== false && raw.nKg != null && raw.pKg != null && raw.kKg != null;
+  const npk = {
+    known: npkKnown,
+    partial: !!raw.npkPartial,
+    nKg: npkKnown ? raw.nKg : null,
+    pKg: npkKnown ? raw.pKg : null,
+    kKg: npkKnown ? raw.kKg : null,
+    value: npkKnown ? npkDollarValue({ nKg: raw.nKg, pKg: raw.pKg, kKg: raw.kKg }) : null,
+  };
   return {
+    npk,
     days: span.days,
     totalKg,
     pastureKg,
@@ -197,6 +211,8 @@ export function buildPastEventDetailModel({ eventId, paddockWindowId, today = ge
   const eventPaddockCount = new Set(getAll('eventPaddockWindows')
     .filter(w => w.eventId === eventId).map(w => w.locationId).filter(Boolean)).size;
 
+  const dmiStats = buildPwDmiStats(pw, loc, event, { today });
+
   return {
     eventId,
     paddockWindowId,
@@ -212,9 +228,13 @@ export function buildPastEventDetailModel({ eventId, paddockWindowId, today = ge
     isOpen,
     unitSys,
     eventPaddockCount,
-    dmiStats: buildPwDmiStats(pw, loc, event, { today }),
+    dmiStats,
     eventTotalStats: buildEventTotalDmiStats(event, { today }),
     npk: computeEventNpkToDate(event, { today }),
+    // OI-0305 A: this paddock window's NPK share (null when the window has no location).
+    paddockNpk: dmiStats?.npk ?? null,
+    // OI-0305 D: stored-feed-only (bale-grazed) window → "Bale grazed" chip.
+    baleGrazed: !!pw.noPasture,
     opening: openObs ? {
       forageHeightCm: openObs.forageHeightCm ?? null,
       forageCoverPct: openObs.forageCoverPct ?? null,
@@ -275,12 +295,34 @@ function row(label, value, testid) {
   ]);
 }
 
-/** OI-0291: hide the NPK row when the event has no group windows. */
-function appendEventNpkRow(contentEl, model, testid) {
+/**
+ * OI-0291: hide the NPK row when the event has no group windows.
+ * OI-0305 A: on a multi-paddock event the event figure is labeled "whole event".
+ */
+function appendEventNpkRow(contentEl, model, testid, { label } = {}) {
   const npk = model.npk;
   if (!npk?.hasGroups) return;
-  const fmt = formatEventNpkValue(npk, model.unitSys);
+  const fmt = formatEventNpkValue(npk, model.unitSys, label ? { label } : undefined);
   const node = row(fmt.label, fmt.text, testid);
+  if (fmt.hover) node.setAttribute('title', fmt.hover);
+  contentEl.appendChild(node);
+}
+
+/**
+ * OI-0305 A: this paddock window's own NPK share (Locations path) as the
+ * primary NPK row of the paddock section. Unknown → "—"; partial → the
+ * Locations "(partial)" marker. Shown only on 2+ paddock events with groups.
+ */
+function appendPaddockNpkRow(contentEl, model, testid) {
+  const p = model.paddockNpk;
+  if (!p || !model.npk?.hasGroups) return;
+  const label = t('event.detailNpkPaddock');
+  if (!p.known) {
+    contentEl.appendChild(row(label, '—', testid));
+    return;
+  }
+  const fmt = formatEventNpkValue(p, model.unitSys, { label });
+  const node = row(label, fmt.text + partialSuffix({ npkPartial: p.partial }), testid);
   if (fmt.hover) node.setAttribute('title', fmt.hover);
   contentEl.appendChild(node);
 }
@@ -321,7 +363,18 @@ function renderContent(model) {
 
   // Key event / PW fields (Dt1): location, groups, dates
   contentEl.appendChild(sectionTitle(t('event.pastEventFields'), 'past-event-detail-fields-heading'));
-  contentEl.appendChild(row(t('event.location'), model.locationName, 'past-event-detail-location'));
+  const locationRow = row(t('event.location'), model.locationName, 'past-event-detail-location');
+  if (model.baleGrazed) {
+    // OI-0305 D: display-only chip next to the paddock name of a stored-feed-only window.
+    locationRow.querySelector('[data-testid="past-event-detail-location-value"]').appendChild(el('span', {
+      style: {
+        marginLeft: '8px', padding: '1px 8px', borderRadius: '10px', fontSize: '11px', fontWeight: '500',
+        background: 'var(--color-tan-light)', color: 'var(--text)',
+      },
+      'data-testid': 'past-event-detail-bale-grazed-chip',
+    }, [t('event.baleGrazedPrefix')]));
+  }
+  contentEl.appendChild(locationRow);
   contentEl.appendChild(row(t('event.groups'), model.groupNames, 'past-event-detail-groups'));
   if (model.head) {
     contentEl.appendChild(row(t('event.headCount'), model.head.label, 'past-event-detail-head'));
@@ -465,6 +518,8 @@ function renderDmiSection(contentEl, model) {
   if (s.dmiBasisNote) contentEl.appendChild(noteLine(s.dmiBasisNote, 'past-event-detail-dmi-basis'));
   // OI-0291: on a single-paddock event this section is the event total, so NPK sits here.
   if (!model.eventTotalStats) appendEventNpkRow(contentEl, model, 'past-event-detail-dmi-npk');
+  // OI-0305 A: on a multi-paddock event the paddock section carries its own NPK share.
+  else appendPaddockNpkRow(contentEl, model, 'past-event-detail-dmi-npk-paddock');
 
   // #541 Sx2: event total directly below the (unchanged) paddock section.
   const e = model.eventTotalStats;
@@ -482,7 +537,9 @@ function renderDmiSection(contentEl, model) {
     ].filter(Boolean)));
     renderDmiRows(contentEl, e, us, 'past-event-detail-event-total');
     // OI-0291: event-level NPK (not a paddock share) after the last event-total DMI row.
-    appendEventNpkRow(contentEl, model, 'past-event-detail-event-total-npk');
+    appendEventNpkRow(contentEl, model, 'past-event-detail-event-total-npk', {
+      label: t('event.detailNpkWholeEvent', { n: e.paddockCount }),
+    });
   }
 }
 

@@ -205,8 +205,10 @@ describe('OI-0277 Pasture DMI + Pasture %', () => {
   it('all-pasture: Pasture DMI = Total DMI → 100 % green', () => {
     seed({ today: TODAY });
     const r = computeHomeDmi('7d', { today: TODAY });
-    expect(r.pastureDmiKg).toBeCloseTo(6 * DAY_KG, 6);
-    expect(r.pasturePercent).toBe(100);
+    // Brief §3.6 E, card t2166s8658: B's untimed open (noon) is half a day (6 → 5.5).
+    expect(r.pastureDmiKg).toBeCloseTo(5.5 * DAY_KG, 6);
+    // Home total DMI still uses the old whole-day basis (OI-0309): 5.5 / 6 → 92 %.
+    expect(r.pasturePercent).toBe(92);
     expect(r.color).toBe('var(--color-green-base)');
   });
 
@@ -231,11 +233,14 @@ describe('OI-0277 Pasture DMI + Pasture %', () => {
   it('archived (setting off) and non-pasture land are excluded from Pasture DMI', () => {
     // OI-0251 Ap: archived counts unless the farm setting is explicitly off.
     seed({ today: TODAY, bArchived: true });
-    expect(computeHomeDmi('3d', { today: TODAY, ctx: { ...homeDmiCtxFromStore(), farmSettings: { includeArchivedLocationsInMetrics: false } } }).pasturePercent).toBe(0);
+    expect(computeHomeDmi('3d', { today: TODAY, ctx: { ...homeDmiCtxFromStore(), farmSettings: { includeArchivedLocationsInMetrics: false } } }).pasturePercent).toBe(17);
+    // Brief §3.6 E, card t2166s8658: B's untimed join (noon) is half a day, and A's untimed close
+    // day (noon) is now counted; with archived included the pasture share is 100 %.
     expect(computeHomeDmi('3d', { today: TODAY, ctx: { ...homeDmiCtxFromStore(), farmSettings: null } }).pasturePercent).toBe(100);
     seed({ today: TODAY, bLandUse: 'crop' });
     const r = computeHomeDmi('3d', { today: TODAY });
-    expect(r.pastureDmiKg).toBe(0);
+    // Brief §3.6 E, card t2166s8658: A's untimed close day (noon) is now counted → half a day of A.
+    expect(r.pastureDmiKg).toBeCloseTo(0.5 * DAY_KG, 6);
     expect(r.color).toBe('var(--color-red-base)');
     seed({ today: TODAY, bLandUse: 'mixed_use' });
     expect(computeHomeDmi('3d', { today: TODAY }).pasturePercent).toBe(100);
@@ -255,7 +260,7 @@ describe('OI-0277 Pasture DMI + Pasture %', () => {
     seed({ today: TODAY });
     const events = getAll('events');
     const r = computePasturePercent('7d', events, { today: TODAY });
-    expect(r.pasturePercent).toBe(100);
+    expect(r.pasturePercent).toBe(92);
     expect(r.subLabel).toBe('1 closed \u00B7 1 open');
     expect(computePasturePercent('7d', [], { homeDmi: { pasturePercent: null, totalDmiKg: 0 } }).subLabel).toBe('no grazing events');
     expect(computePasturePercent('7d', events, { homeDmi: { pasturePercent: null, totalDmiKg: 0 } }).subLabel).toBe('no animals on events');
@@ -292,10 +297,11 @@ describe('OI-0277 / OI-0278 S2 — Home desktop tiles (compact, farm unit)', () 
     const pasture = q('dashboard-pasture-dmi');
     expect(total).toBeTruthy();
     expect(pasture).toBeTruthy();
-    const expected = formatMeasure(6 * DAY_KG, 'weight', { unitSystem: 'imperial', compact: true });
-    expect(expected).toBe('1.7k lb');
+    const expected = formatMeasure(5.5 * DAY_KG, 'weight', { unitSystem: 'imperial', compact: true });
+    expect(expected).toBe('1.5k lb');
+    // Total DMI (old whole-day basis, OI-0309) stays 1.7k; Pasture DMI follows noon (1.5k).
     expect(total.textContent).toContain('1.7k lb');
-    expect(pasture.textContent).toContain('1.7k lb');
+    expect(pasture.textContent).toContain('1.5k lb');
     expect(total.textContent).not.toMatch(/lbs/);
     expect(total.title).toMatch(/each group-day counted once/);
     expect(pasture.title).toMatch(/pasture and mixed-use land only/);

@@ -144,7 +144,8 @@ describe('OI-0251 Ap: Period totals strip + Home pasture DMI', () => {
     const offRows = buildLocationMetricRows([live, hist], { ...ctx, farmSettings: { includeArchivedLocationsInMetrics: false } });
     expect(onRows.map(r => r.locationId)).toEqual(['L1', 'SH']);
     expect(offRows.map(r => r.locationId)).toEqual(['L1']);
-    expect(aggregatePeriodTotals(onRows).pastureDmiKg).toBeCloseTo(70 * 45.36 * 0.025, 3);
+    // Brief §3.6 E, card t2166s8658: Mar 4 is the untimed open day → noon → half day.
+    expect(aggregatePeriodTotals(onRows).pastureDmiKg).toBeCloseTo(70 * 45.36 * 0.025 / 2, 3);
   });
 
   it('(e) no-area Sheep history: per-area figures are — (null), not 0', () => {

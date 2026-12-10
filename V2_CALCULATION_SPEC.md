@@ -500,7 +500,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 - Formula: `adaPerAc = auds / areaAcres`
 - Source: Standard pasture accounting
 
-**Lactation status: Dry / Lactating Status** (registry `src/calcs/lactation.js`; added to the spec 2026-12-10, OI-0297 R8/R9) — Build renames the id to `ANI-LAC` with `Lactation status` kept as an alias for one release
+**ANI-LAC: Dry / Lactating Status** (registry `src/calcs/lactation.js`; added to the spec 2026-12-10, OI-0297 R8/R9; renamed from `Lactation status` in OI-0297 P1, PR #699 — the registry still resolves `Lactation status` as an alias for one release)
 - Computes: Derived dry or lactating status of one animal on a day, from calving and weaning records
 - Inputs: animal (animals row), dateStr (YYYY-MM-DD), ctx ({ calvingRecords, animals, animalClasses })
 - Output: status

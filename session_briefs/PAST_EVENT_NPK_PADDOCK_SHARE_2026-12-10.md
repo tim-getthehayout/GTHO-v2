@@ -162,6 +162,18 @@ Each single row: `event-npk` 116.7 lb vs Locations 97.9 lb. The gap is the untim
 - Tests: fixture with two identical group windows → counted once in Locations NPK/AUD and in `computeEventNpkToDate`; a legitimate sequential same-group pair (left, rejoined later) unchanged; the existing duplicate-warning log still fires once per group-day.
 - MAP-3 (`computeBaleNpk`) says it uses "the same slice `computeLocationMetrics`": check it uses the deduped loop; if it has its own loop, apply the same helper.
 
+### 3.6 E — Event NPK uses the Locations day basis (added 2026-12-10 12:58 PM ET, rides in OI-0305)
+
+Trigger: Tim t2158u / t2160u — G-3 Mar 4–9 summary dialog NPK is higher than MAP-3 bale view. Mechanism (verified, §3.3): not hours vs days for timed moves. Both paths use real hours when times exist. The gap is the **untimed close**: `computeEventNpkToDate` (via `groupWindowPresenceDays` / `presenceHours`) treats a missing close time as 23:59 and counts almost all of the close day (5.958 d → 116.7 lb); Locations / MAP-3 count an untimed close day as 0 h (#541 Ch1) → 5 d → 97.9 lb. A second, smaller gap is the fall-back DST day (§2.4).
+
+Ruling: **the Locations basis is correct** and is the single rule. One day-presence function (the one Locations uses: per-local-day fraction, actual hours when times are recorded, each day ÷ its own length, untimed close day = 0 h per #541 Ch1) is the only NPK presence basis.
+
+- `computeEventNpkToDate` must call that same function (export it; do not copy it), applied per day after the §3.4 dedupe.
+- Scope: NPK only. Do not change `groupWindowPresenceDays` semantics for its other callers (partial-day demand / DMI, reports, dashboard, dev-mode audit). If the cleanest route is a new export, add one; list any caller you leave on the old basis in the PR body.
+- Every place that shows an event's NPK uses it: past-event sheet (single- and multi-paddock), event detail (~1127), the calendar/schedule summary dialog.
+- Acceptance: G-3 2fc46038 event NPK = **97.9 lb**, equal to Locations and MAP-3. 56e907d1 whole-event row = **376.9 lb**, equal to the G-1 + G-2 paddock sum. Tests: timed close mid-day counts actual hours; untimed close counts 0 on the close day; fall-back DST day counts 1.0; a parity test that event NPK equals the sum of its paddock rows.
+- To get exact hours on a past move, record the move time; no data change is part of this item.
+
 ### 3.5 Optional prod data cleanup (Tim card, verified backup first)
 
 Deleting the extra duplicate rows is **not required** once the code dedupe lands, and it is a prod data write. If Tim wants the data clean: back up and verify, then delete only exact-duplicate rows, keeping the earliest-created row of each identical set (2fc46038: one of the two; 440435d1: one of the two Jul 27 rows; eeb2febe: two of the three identical Nov 6 Sheep rows), on Down East Beef and Lamb and, if wanted, the demo clone. Card through Orchestrator.
@@ -196,7 +208,7 @@ Offline run: one-day windows on G-2 give MAP-2 = Locations stored feed for each 
 
 ## 6. Follow-ups (not in this PR)
 
-- **Close-day / DST basis of `computeEventNpkToDate`:** align the event-level helper with the Locations close-day rule (untimed close 0 h) and per-local-day fractions (DST), or accept the labeled difference. Needs a Design decision; affects event detail (`detail.js` ~1127) too.
+- ~~**Close-day / DST basis of `computeEventNpkToDate`:**~~ Moved into this PR as §3.6 E (2026-12-10). align the event-level helper with the Locations close-day rule (untimed close 0 h) and per-local-day fractions (DST), or accept the labeled difference. Needs a Design decision; affects event detail (`detail.js` ~1127) too.
 - Single-paddock sheet NPK row stays `computeEventNpkToDate` (see above).
 
 ---

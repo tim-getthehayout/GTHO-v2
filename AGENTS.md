@@ -115,6 +115,7 @@ These extend the rules above. They do not replace them.
 - Either role may log in `IMPROVEMENTS.md`. A completed `TASKS.md` item is checked in the same session.
 - A commit that cites `OI-NNNN` must also update `OPEN_ITEMS.md` in that commit. Close sibling items on the same path or symbol in that commit. A schema bump or dropped column closes now-moot items that name the retired symbol.
 - After a Pages deploy, name the build stamp Tim should see in the header. Match the short sha from the successful deploy, not the last local commit if deploy failed.
+- **Calculations available to the assistant (Tim t2103u, 2026-12-10, standing rule):** "All calculations done in the app should be available to the assistant. By feed I also mean dm from pasture and stored feed for livestock". Design: a brief that adds or changes a calculated value names its registry id and the `gtho-mcp` read tool (or existing tool block) that returns it. Build: a PR is not done until that value is readable by the assistant through the same registered calc, or the calc's `connector` metadata says `planned` with an OI and phase (allowed only while OI-0297 is open). Brief: `session_briefs/CALCS_AVAILABLE_TO_ASSISTANT_2026-12-10.md`.
 
 ---
 
@@ -214,6 +215,8 @@ store.addEvent(data)  // validate → mutate → persist → queue sync → noti
 
 Derived values (DMI, NPK, cost, status, days on pasture) are never stored. They are computed via registered calculations. See V2_CALCULATION_SPEC.md.
 
+**Standing rule (Tim t2103u, 2026-12-10):** "All calculations done in the app should be available to the assistant. By feed I also mean dm from pasture and stored feed for livestock". Because derived values are never stored, the table tools cannot see them; each one reaches the assistant through a named read that calls the same registered calc. One source of truth: the calc registry metadata feeds the Settings → Calculations screen, the connector's `calc_catalog` tool and the generated §4.0 index in V2_CALCULATION_SPEC.md.
+
 ### Logging
 
 No `console.error` in feature code. Use `logger.error(category, message, context)` from `src/utils/logger.js`. `console.*` is only acceptable in logger.js itself and in test files.
@@ -283,6 +286,7 @@ Before committing code, verify these consistency checks:
 3. **Store ↔ Entity alignment:** Every entity type in the store's state must have a corresponding entity file. Store actions must use `validate()` before persisting and `toSupabaseShape()` before syncing.
 4. **Doc ↔ Code alignment:** If code deviates from the design docs, flag it — don't silently diverge. If intentional, note it in OPEN_ITEMS.md for GTHO Design to update the spec.
 5. **Calc registry:** Every formula function must have a matching `registerCalc()` call. Registry metadata must match the actual implementation.
+   - **Assistant availability (Tim t2103u):** "All calculations done in the app should be available to the assistant. By feed I also mean dm from pasture and stored feed for livestock". Every registered calc carries `connector` metadata (`tools`, `folded` or, while OI-0297 is open, `planned`); every named read's `CALC_IDS` are registered ids. `tests/unit/calc-catalog-sync.test.js` (OI-0297 Phase 1) must pass: registry ids == V2_CALCULATION_SPEC §4 entry ids, the generated §4.0 block is current (`scripts/gen-calc-index.mjs`), and registry ⇄ connector `calc_ids` agree. A value shown to a farmer that is computed outside the registry fails this item.
 6. **Pure-insert flow invariants (OI-0115):** Some flows must NEVER mutate their parent entity — they're architecturally pure INSERTs. Protect these with grep-based pre-commit contracts:
    - `grep -rn "update('events'" src/features/events/submove.js` — must return 0 matches. Sub-move Open + Sub-move Close + Advance Strip are pure INSERT/UPDATE on `event_paddock_windows`; they must not touch the parent event.
    - Any subscription handler that writes to the store (e.g. detail.js's `dateInInput` change listener) must guard against phantom firing during a parent re-render cascade: check `elem.isConnected` before writing, and compare the new value to the render-time snapshot to reject no-op phantom events. Without these guards, a re-render that tears down the element can trigger a browser-fired `change` with a browser-default value — silently corrupting the store.

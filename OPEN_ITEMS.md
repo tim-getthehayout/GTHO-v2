@@ -58,6 +58,8 @@
 | OI-0245 | Confirmed-bred due range: postpartum earliest + exposure capped by confirmed_bred_date as latest | **SPEC LOCKED / READY FOR BUILD** 2026-11-21 ~9:55 AM ET (Tim, via Orchestrator, card **t776u** answering **t775s3213**) — **B0+R1+E1+L1+P-a(cattle45/sheep25/goat25)+S1+U0+X1**. Design rec on tip `52026be` with **S0→S1** (editable return-to-cycle). Shared dueBand for all due lines; migration **048** (file-only; RELEASED stays **47**); editors beside Preg check settings / Farm Settings (Ps0 + Pg0-style). Docs tip `dc90185` now on main. After docs land; 048 apply = separate Tim yes+backup; no reopen 047; no exposure-row write. [brief](session_briefs/CONFIRMED_BRED_DUE_RANGE_2026-11-21.md) |
 | #621 (#613 follow-up) | Home card (dashboard): honour no_pasture (Mt1) in aggregateOpenPaddockForage / pickPreGraze callers | **QUEUED TO BUILD** 2026-12-04 3:00 PM ET. A bale-graze / no_pasture event should show 100% stored, no est. pasture, and no forage-height capacity blockers. Follow-up from PR #620 / #613 (Tim t1995u). No SQL, no migration. |
 | OI-0296 | Connector read tool `paddock_nutrient_deposition`: N / P / K deposited per paddock, same numbers as the Locations screen (assistants wrongly said it does not exist) | **PROPOSED / READY FOR BUILD on Orchestrator's slot call** 2026-12-10. Brief [CONNECTOR_PADDOCK_NUTRIENT_DEPOSITION_2026-12-10.md](session_briefs/CONNECTOR_PADDOCK_NUTRIENT_DEPOSITION_2026-12-10.md). One read-only named read in `gtho-mcp` wrapping `computeLocationMetrics` / `aggregatePeriodTotals` (calc ids `NPK-1`, `MAP-1`, `MAP-3`), parity-tested against the app. No SQL, no migration, no schema release; `gtho-mcp` redeploy is a Tim go-live card. DM production is not an app calc (only DM eaten is); Q1 and Q2 in the brief are non-blocking. |
+| OI-0297 | All app calculations available to the assistant (Tim t2103u): exposure audit (5 of 66 exposed), calc catalog repair, registry/catalog/connector sync test, `calc_catalog` tool, Settings → Calculations screen (Tim t2105u) | **PROPOSED / READY FOR BUILD in phases P1–P4** 2026-12-10. Brief [CALCS_AVAILABLE_TO_ASSISTANT_2026-12-10.md](session_briefs/CALCS_AVAILABLE_TO_ASSISTANT_2026-12-10.md). Folds OI-0296 (P2), OI-0144, OI-0020; parks EST-1 (OI-0070). Tim Q1 (screen visibility) non-blocking. |
+| OI-0298 | Richer event audit linked to the calcs each event feeds, so an expert can verify inputs and results (Tim t2105u: "No now") | **FUTURE — not built, not scheduled** 2026-12-10. |
 | OI-0295 | Feed bars label calculated consumption instead of measured from feed checks (#655) | **SPEC LOCKED / READY FOR BUILD** 2026-12-06 8:42 AM ET (Parts 1 and 2, one PR). **Part 1** locked 2026-12-06 (Design position under Tim **t2049u**, 8:09 AM ET: "there is still a bug in the display bars show the calculated consumption above them and not the measured consumption based on feed checks"). **Part 2 locked A** (Tim **t2052s8194**, 8:38 AM ET: "A: keep calculated days, add a measured-rate runout line on hay-only events"); **B and C rejected**. **D0**, no SQL. The `DMI — LAST 3 DAYS` chart (`src/ui/dmi-chart.js`: Home card, Field mode, Event Detail) labels measured days with the day's calculated need (`totalDmiKg`) while the bar is drawn from measured hay eaten; J3-3 Dec 2 / Dec 3 bars were 1,928 / 1,951 lb DM under a printed 1,089. **R1** measured-day label = hay eaten (+ implied pasture on grazing days; deficit excluded), `hay N` line on grazing bars, `+N over target` when hay > need. **R2** scale from the drawn stack so label and bar always agree. **R3** estimates (after the last check, or no check yet) stay calculated and labelled `(est.) · Forecast`. **R4** additive DMI-8 `measured` flag so legacy-path days after the last check are not labelled Actual. **R5** hover text. **R6** Home card shows `Stored feed projected out · ~0.00 days after today` when the projection is 0 (hidden today on no_pasture events); **amended 2026-12-06 (Design ruling 4, PR #660):** on a mixed event with forage data missing it reads `Stored feed projected out · pasture not measured` with no days figure, and only when stored feed is known out (projection, or `eventStoredFeedDm` `remainingKnown` with a zero at the latest check); no check or an unknown conversion shows no line. **R7** (A): calculated days unchanged (including the connector); on stored-only events whose measured hay is more than 10% off target, add a run-out line at the OI-0280 hay-eaten rate (Home, Field mode, Event Detail; timed walk from the latest check + later deliveries). Refs OI-0280, OI-0119, OI-0209, OI-0256. [brief](session_briefs/FEED_BARS_MEASURED_CONSUMPTION_2026-12-06.md) |
 | OI-0294 | Dated bulk-lot head-count history so past DMI uses that day's lot size (follow-up from #612) | **QUEUED, after #612 Part 2** 2026-12-04 8:24 PM ET. Tim **t2008s8015**: "Q1 A: yes, dated lactation entries; head-count history later." Today `animalHeadCount` uses the current `bulk_head_count` for every past day. Part 2 (OI-0293) only logs lactating cohorts and still caps at today's lot size. This follow-up adds dated total-head (and likely weight) history for a bulk lot so past DMI-8 demand uses the lot size from that day, including when heads are sold or added and when the lot is dry. Male and female stay separate lots; group memberships already have dates. Not in the Part 2 PR. Forgejo issue to be opened by Git Bridge. Refs #612. |
 | OI-0293 | Dry / lactating status drives DMI (beef, dairy, ewes, nannies) (#612) | **PART 1 LIVE** (PR #624, `254f24e7`); **PART 2 BUILT / READY FOR REVIEW** 2026-12-04 (held 063, file only, SHA-256 df7543a3…a18a45f7; RELEASED stays 62). Part 1: derived `lactationStatusOn` for individuals; no SQL; Q-A1 A (`DEPARTED_OFFSPRING_COUNTS_AS_WEANED=false`). Prod weanings after backup `gtho-v2-prod-2026-12-04-pre-612-wean`: 7 calf rows (dams 7, 99, 44, 9, 6, 31, 65) now dry; 14 2026 calvers still lactating; Shenk already dry. Part 2 locked: Tim **t2008s8015** 8:13 PM ET "Q1 A: yes, dated lactation entries; head-count history later"; Tim **t2000s7963** "Q2 A: a Lambing / kidding button on the lot where I enter the date and how many (Design's recommendation)". Female bulk lot dated lactation log; DMI-8 splits the lot as of each day; total head stays at today's lot count. Held migration **063** `animal_lactation_periods` (file only; Tim card + verified backup to apply). **064 is reserved for #437 PR C**; if 064 lands first, 063 adds the connector look-only policy trio. Head-count history is **OI-0294**. [brief](session_briefs/DRY_LACTATING_STATUS_612_2026-12-04.md) |
@@ -270,11 +272,33 @@ OI-0210 — Assistant entry across the whole app (schema-driven). Status: being 
 
 
 
+### OI-0298 — Richer event audit linked to the calcs each event feeds (future)
+
+**Added:** 2026-12-10 | **Area:** dev tools / event audit / calc registry | **Priority:** future (Tim t2105u, 8:00 AM ET, via Orchestrator)
+
+**Status:** **FUTURE — not built, not scheduled.** Tim: "No now but we should also create more robust event audit capability that is connected to the relevant calcs so an expert can see events and the calculations to verify."
+
+**Idea (not a spec):** from an event, an expert sees every registered calc that event feeds, with the actual inputs read, the intermediate values and the result, side by side with the Calculations screen entry (equation, source). Builds on the dev event audit (OI-0138, `src/features/dev-mode/audit.js`), the registry `screens` / `method` metadata added by OI-0297 P1, and the deferred per-calc `explain()` (OI-0142). Open questions for a later design session: who sees it (dev only vs advisors), whether it covers paddocks and periods as well as events, and whether it becomes a connector read. Nothing in OI-0297 P1–P4 should block it.
+
+### OI-0297 — All app calculations available to the assistant: audit, catalog repair, sync test, Calculations screen
+
+**Added:** 2026-12-10 | **Area:** calc registry / `gtho-mcp` connector / V2_CALCULATION_SPEC / Settings | **Priority:** Tim standing rule t2103u + t2105u, via Orchestrator
+
+**Status:** **PROPOSED / READY FOR BUILD in phases** (P1 foundation + screen + `calc_catalog`; P2 nutrients = OI-0296; P3 feed: pasture DM and stored feed; P4 animals, cost, milk), one PR each, on Orchestrator's slot call. D0, no SQL. Docs side (spec repair R1–R4, R6, R8, R12, §4.0 index, §4.P, §4.U; AGENTS.md rule) landed with this brief.
+
+**Rule (verbatim):** "All calculations done in the app should be available to the assistant. By feed I also mean dm from pasture and stored feed for livestock"
+
+**Gap:** the connector exposes 5 of 66 registered calcs (`REC-1`, `FED-8`, `DMI-8`, `FOR-4`, `FED-6`); 11 calcs shown to farmers are not registered; the spec said 46 formulas and differed from the registry in 7 places (SUR-2/BRC-1, DMI-9, FOR-3, DMI-4, 4 missing animal entries, EST-1 never built); 30 registry `source` fields cite only the spec.
+
+**Fix:** registry metadata shape with required `connector` field (single source of truth for the screen, the spec §4.0 generated index and `calc_catalog`); sync test `tests/unit/calc-catalog-sync.test.js`; register the 11; new named reads per phase; Settings → Tools → Calculations screen replacing the Reports "Calc reference" tab. Visibility: every member, not dev-gated (Design recommendation; Tim Q1).
+
+**Brief:** `session_briefs/CALCS_AVAILABLE_TO_ASSISTANT_2026-12-10.md`.
+
 ### OI-0296 — Connector read tool: N / P / K deposited per paddock
 
 **Added:** 2026-12-10 | **Area:** connector (`gtho-mcp` named reads) / NPK calcs | **Priority:** Orchestrator relay of Tim t2101u, 2026-12-10 ~7:48 AM ET
 
-**Status:** **PROPOSED / READY FOR BUILD** on Orchestrator's slot call. D0, no SQL.
+**Status:** **PROPOSED / READY FOR BUILD** on Orchestrator's slot call. D0, no SQL. **2026-12-10: folded into OI-0297 as Phase 2** (adds registered `LOC-1` / `LOC-2` for `computeLocationMetrics` / `aggregatePeriodTotals`, `NPK-6` bag equivalents); the tool contract in its brief is unchanged.
 
 **Gap:** Farm Assistant told Tim GTHO has no tool for what grazing animals deposit and that the amendments, manure, soil test and N-P-K tables are empty. Tim: "Yes it does that's how we calculate NPK per pasture?!" The number is calculated on read (`computeLocationMetrics`, calc `NPK-1`) and never stored, so the generic table tools cannot see it.
 
@@ -3150,6 +3174,8 @@ This is exactly what produced the orphan `01b1617f` event Tim cleaned up this se
 
 ### OI-0144 — Calc registry incomplete: register `days-on-pasture`, cost calc(s), and NPK residual so the OI-0138 audit can surface them; principle restated — every formula the app computes must live in the registry
 **Added:** 2026-05-01 | **Area:** v2-build / calcs / registry / dev-tools | **Priority:** P3 (architectural completion; unblocks OI-0138 Phase 5 from showing fewer calc cards than originally intended; does not block field testing or any user-facing flow)
+
+**Status 2026-12-10:** folded into **OI-0297** (registry made complete and checked by a sync test; the 11 unregistered calcs get ids in P2–P4). Close with OI-0297 P4. Earlier status follows.
 
 **Status:** open — DESIGN REQUIRED, narrow scope. Surfaced 2026-05-01 when Claude Code began Phase 5 of OI-0138 and grep'd the calc registry for the seven MVP names listed in the spec; only four (DMI-2, DMI-3, DMI-8, FOR-1) returned matches. The other three (`days-on-pasture`, cost, NPK residual) live inline in feature code — i.e., they exist as JavaScript expressions in dashboard / event-detail / report code but are not registered formulas via `registerCalc()`.
 
@@ -7584,7 +7610,7 @@ Check constraints: `entry_type = 'removal'` → `destination_type IS NOT NULL`; 
 ### OI-0070 — EST-1: Estimated vs Actual Pasture Accuracy Comparison
 **Added:** 2026-04-16 | **Area:** v2-design / calcs | **Priority:** P2
 **Checkpoint:** post-UI-sprint
-**Status:** open — spec'd, build later
+**Status:** open — spec'd, build later. **2026-12-10:** EST-1 parked in V2_CALCULATION_SPEC §4.P (OI-0297 R12) so the catalog sync test compares built calcs only; design kept intact. Needs Tim to schedule.
 
 **Problem:** No way to compare pre-graze estimates (how long the pasture should last) with actual outcomes (how long it did last). This feedback loop is essential for tuning forage type parameters over time.
 
@@ -8148,6 +8174,7 @@ The "Import from v1" option in Settings → Import (CP-57) is a one-time migrati
 ### OI-0020 — Calc Reference Console Destination (Reports → Settings)
 **Added:** 2026-04-13 | **Area:** v2-design → v2-build | **Priority:** P3
 **Checkpoint:** post-CP-54 (future)
+**Status 2026-12-10:** folded into **OI-0297 P1** — Tim t2105u asked for the screen in Settings near the dev event audit; built as Settings → Tools → Calculations, Reports tab removed (this item's fix path). Close with OI-0297 P1.
 
 The Calc Reference console (renders all registered formulas grouped by domain) currently lives in Reports and is reached as a tab alongside the six report tabs listed in §4.6. It is a developer/audit surface, not a user-facing report. The right long-term home is **Settings → Developer** (or equivalent), which keeps Reports focused on user-facing analytics.
 

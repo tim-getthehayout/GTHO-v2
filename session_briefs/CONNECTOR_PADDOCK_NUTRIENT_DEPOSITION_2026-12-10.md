@@ -3,6 +3,7 @@
 **Date:** 2026-12-10 (America/New_York / ET) | **Owner:** GTHO Design | **For:** GTHO Build
 **Parent:** #437 (farm connector, `gtho-mcp`) / #441 queue. **OI:** OI-0296 (new). Forgejo issue to be opened by Homelab Git Bridge; use "Refs" only.
 **Status:** **PROPOSED, READY FOR BUILD on Orchestrator's slot call** (no Tim decision needed to start Part A; Q1 and Q2 in §10 are non-blocking). Requested by Orchestrator 2026-12-10 ~7:48 AM ET after Tim's Farm Assistant chat (t2101u).
+**2026-12-10 ~8:30 AM ET update:** this tool is **Phase 2 of OI-0297** (`session_briefs/CALCS_AVAILABLE_TO_ASSISTANT_2026-12-10.md`, Tim t2103u standing rule). Contract unchanged. P2 also registers `computeLocationMetrics` as `LOC-1` and `aggregatePeriodTotals` as `LOC-2` (so `calc_ids` lists them beside `NPK-1` / `MAP-1` / `MAP-3`) and `NPK-6` fertilizer-bag equivalents; P1 (registry `connector` metadata, sync test, `calc_catalog`, Calculations screen) merges first.
 **Does not write:** Design does not write `src/`, `tests/` or `supabase/`. Build writes those from this brief.
 **Base at writing:** `origin/main` `1b834944` (RELEASED 66, HELD []).
 **No SQL, no migration, no RLS, no CHECK change, no schema release.** Confirmed in §8.

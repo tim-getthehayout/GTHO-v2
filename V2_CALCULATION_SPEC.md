@@ -2,8 +2,10 @@
 
 **Status:** APPROVED
 **Source:** Prior CALCULATION_REGISTRY.md + interactive design sessions
-**Purpose:** Catalog every formula in the app (46 formulas across 13 domains, counting DMI-9 (approved, not yet built), MAP-1, MAP-2 and MAP-3; see the Change Log), document the registerCalc() pattern, specify the reference console, and flag v1 bugs to fix. Claude Code implements calculations from this spec.
+**Purpose:** Catalog every formula in the app (the code registry is the count: **66 registered calcs** on 2026-12-10, listed in the generated §4.0 index; see the Change Log and OI-0297), MAP-1, MAP-2 and MAP-3; see the Change Log), document the registerCalc() pattern, specify the reference console, and flag v1 bugs to fix. Claude Code implements calculations from this spec.
 
+
+**Standing rule (Tim t2103u, 2026-12-10, via Orchestrator):** "All calculations done in the app should be available to the assistant. By feed I also mean dm from pasture and stored feed for livestock". Every calculated value the app shows a farmer is readable through a `gtho-mcp` read tool (its own tool or a block in an existing one) computed by the same registered calc, and every registered calc declares how the connector exposes it (`connector` metadata, §1). The registry is the single source of truth for this catalog, the in-app Calculations screen (§2) and the connector's `calc_catalog` tool; a sync test keeps the three in step (brief `session_briefs/CALCS_AVAILABLE_TO_ASSISTANT_2026-12-10.md` §5).
 ---
 
 ## 1. The registerCalc() Pattern
@@ -57,9 +59,11 @@ getCalcByName(name)             // → Calc | undefined
 
 ---
 
-## 2. Reference Console (Admin)
+## 2. Reference Console (Admin) — the Calculations screen
 
 A non-technical screen in Settings where all registered calculations are displayed. Purpose: allow Tim and advisors to audit formulas without reading code.
+
+**2026-12-10 (Tim t2105u; OI-0297, folds OI-0020):** built as **Settings → Tools → Calculations** (`#/settings/calculations`, deep link `?id=<calc>`), next to the Dev tools row that leads to the dev event audit. It reads only registry metadata and shows id, title, description, equation, inputs with units, output unit, source and ruling, example, screens and whether the assistant can read it. It replaces the Reports "Calc reference" tab. Visibility: every member, not dev-gated (Design recommendation, open Tim question Q1 in the brief). PDF export below stays later.
 
 ### 2.1 Features
 
@@ -113,6 +117,83 @@ Unknown-class and missing-rate fallback (#459): `DEFAULT_EXCRETION_RATES = { n: 
 ---
 
 ## 4. Formula Catalog
+
+### 4.0 Registry index (generated)
+
+Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 1). Build regenerates this block, by script only, in the same PR that changes the registry; the sync test fails if it is stale or if the ids below differ from the `**ID:` entries in §4.1–§4.13. Prose entries below stay hand-written by Design. Until the script lands, Design wrote this block from a registry dump of `origin/main` `1b834944` (2026-12-10).
+
+<!-- calc-index:start -->
+| Calc | Category | Output unit | Assistant (connector) |
+|---|---|---|---|
+| `ANI-1` | animal | mixed | planned (OI-0297) |
+| `ANI-2` | animal | animal-days | planned (OI-0297) |
+| `ANI-3` | animal | ISO date | planned (OI-0297) |
+| `ANI-ADA` | animal | AU-days/ac | planned (OI-0297) |
+| `ANI-AU` | animal | AU | planned (OI-0297) |
+| `ANI-AUD` | animal | AU-days | planned (OI-0297) |
+| `Lactation status` | animal | status | planned (OI-0297) |
+| `CAP-1` | capacity | kg / fraction / hours / kg | planned (OI-0297) |
+| `CST-1` | cost | $ | planned (OI-0297) |
+| `CST-2` | cost | $/unit | planned (OI-0297) |
+| `CST-3` | cost | $ | planned (OI-0297) |
+| `DMI-1` | dmi | kg | planned (OI-0297) |
+| `DMI-1a` | dmi | units (display .toFixed(1)) | planned (OI-0297) |
+| `DMI-2` | dmi | kg/day | planned (OI-0297) |
+| `DMI-3` | dmi | kg/day | planned (OI-0297) |
+| `DMI-4` | dmi | kg / % | planned (OI-0297) |
+| `DMI-5` | dmi | kg/day | planned (OI-0297) |
+| `DMI-6` | dmi | kg / % | planned (OI-0297) |
+| `DMI-7` | dmi | kg | planned (OI-0297) |
+| `DMI-8` | dmi | kg | `event_feed_outlook` |
+| `DMI-9` | dmi | kg DM | planned (OI-0297) |
+| `FED-1` | feed | % | planned (OI-0297) |
+| `FED-10` | feed | kg DM / $ | planned (OI-0297) |
+| `FED-11` | feed | kg DM/day, % | planned (OI-0297) |
+| `FED-12` | feed | kg DM / $ | planned (OI-0297) |
+| `FED-13` | feed | count / $ / % | planned (OI-0297) |
+| `FED-14` | feed | % | planned (OI-0297) |
+| `FED-15` | feed | kg DM/day | planned (OI-0297) |
+| `FED-16` | feed | kg DM / days | planned (OI-0297) |
+| `FED-17` | feed | batch unit | planned (OI-0297) |
+| `FED-18` | feed | kg DM/day | planned (OI-0297) |
+| `FED-19` | feed | kg DM/day, % | planned (OI-0297) |
+| `FED-2` | feed | kg | planned (OI-0297) |
+| `FED-20` | feed | kg DM | planned (OI-0297) |
+| `FED-21` | feed | kg DM | planned (OI-0297) |
+| `FED-22` | feed | kg DM | planned (OI-0297) |
+| `FED-23` | feed | kg DM, $ | planned (OI-0297) |
+| `FED-24` | feed | — | planned (OI-0297) |
+| `FED-3` | feed | kg | planned (OI-0297) |
+| `FED-4` | feed | kg | planned (OI-0297) |
+| `FED-5` | feed | kg | planned (OI-0297) |
+| `FED-6` | feed | kg DM / units / $ | `event_feed_outlook` |
+| `FED-7` | feed | kg DM/day | planned (OI-0297) |
+| `FED-8` | feed | kg DM | `feed_inventory` |
+| `FED-9` | feed | $ | planned (OI-0297) |
+| `FOR-1` | forage | kg | planned (OI-0297) |
+| `FOR-2` | forage | AUDs | planned (OI-0297) |
+| `FOR-3` | forage | days | planned (OI-0297) |
+| `FOR-4` | forage | days | `event_feed_outlook` |
+| `FOR-5` | forage | % | planned (OI-0297) |
+| `FOR-6` | forage | kg / enum | planned (OI-0297) |
+| `MAP-1` | map | kg DM/ha (canonical) | planned (OI-0297) |
+| `MAP-2` | map | days; kg DM; kg DM/ha (canonical) | planned (OI-0297) |
+| `MAP-3` | map | days; kg elemental; kg/ha (canonical) | planned (OI-0297) |
+| `NPK-1` | npk | kg | planned (OI-0297) |
+| `NPK-2` | npk | $ | planned (OI-0297) |
+| `NPK-3` | npk | kg | planned (OI-0297) |
+| `NPK-4` | npk | kg | planned (OI-0297) |
+| `REC-1` | recovery | ISO date | `paddock_readiness` |
+| `BRC-1` | survey | sq ft / % | planned (OI-0297) |
+| `SUR-1` | survey | classification | planned (OI-0297) |
+| `TIM-1` | time | days | folded |
+| `TIM-2` | time | days | folded |
+| `TIM-3` | time | hours | folded |
+| `UNT-1` | unit | converted | folded |
+| `UNT-2` | unit | display unit | folded |
+<!-- calc-index:end -->
+
+66 registered. Not in this index: §4.P (planned, not built) and §4.U (shown in the app, not yet registered).
 
 ### 4.1 NPK Domain (4 formulas)
 
@@ -180,8 +261,9 @@ Unknown-class and missing-rate fallback (#459): `DEFAULT_EXCRETION_RATES = { n: 
 
 **DMI-4: Pasture vs Stored Feed Split**
 - Computes: How much DMI came from pasture vs stored feed
-- Inputs: total DMI demand (DMI-3), stored feed consumed (DMI-1)
+- Inputs: total DMI demand (DMI-3), stored feed consumed (DMI-1), optional available pasture DM (FOR-1)
 - Output: { pasture_dmi_kg, stored_dmi_kg, pasture_pct }
+- Formula (registry, OI-0297 R6): `pasture_dmi_kg = min(available_pasture, max(0, total_dmi − stored_consumed))`; `pasture_pct = pasture_dmi / total_dmi × 100`. Pasture never goes negative and never exceeds the FOR-1 estimate when one is passed; demand beyond it stays with stored feed.
 - Note: Mass balance approach — assumes full daily intake met. Reasonable approximation.
 
 **DMI-5: Daily Stored DMI by Date** (registry in `src/calcs/feed-forage.js`; shared split `elapsedDayShares` / `localInstantMs` in `src/calcs/feed-pools.js`; OI-0227 D, PR #79)
@@ -318,7 +400,7 @@ Unknown-class and missing-rate fallback (#459): `DEFAULT_EXCRETION_RATES = { n: 
 
 - **v2-only:** No v1 equivalent. V1's chart was purely visual with no source split and no deficit representation.
 
-**DMI-9: Implied Pasture DMI over a Window or Period** (OI-0225, **APPROVED** Tim 2026-11-17 9:18 AM ET via Orchestrator — not built yet; spec in `session_briefs/IMPLIED_PASTURE_DMI_2026-11-17.md`)
+**DMI-9: Implied Pasture DMI over a Window or Period** (OI-0225, **APPROVED** Tim 2026-11-17 9:18 AM ET via Orchestrator — **registered** in `src/calcs/feed-run-rate.js` (window lane); lanes not yet built are marked below (OI-0297 R4); spec in `session_briefs/IMPLIED_PASTURE_DMI_2026-11-17.md`)
 - Computes: farm-wide pasture intake implied by mass balance — predicted herd DMI minus stored feed over the same days — in lb DM/day (herd), lb DM/head/day (per species) and % of demand, split cattle / sheep / total. The farm-wide, multi-day sibling of DMI-4 (event) and DMI-7 (paddock). Headline of the shared run-rate panel (OI-0224) and of the OI-0221 budget view.
 - Inputs: the FED-6 inputs (window lane) or the OI-0221 period inputs (period lane); `historical_animal_basis` and `historical_feedings` (045, OI-0222) once applied and written.
 - Lanes:
@@ -354,6 +436,7 @@ Unknown-class and missing-rate fallback (#459): `DEFAULT_EXCRETION_RATES = { n: 
 - Output: days (number, 2 decimal places) = `Math.round((available_dm / group_dmi) * 100) / 100`
 - **Display rule:** Always show 2 decimal places (e.g., `1.25`, `3.00`). Applies everywhere this value is rendered — dashboard card, event detail, move wizard capacity line.
 - v1 bug: Used `Math.floor()` returning integers — lost precision on fractional days. **v2 fix:** 2 decimal places.
+- Rounding (OI-0297 R5): `days = round2(available_dm_kg / group_dmi_kg_per_day)` (two decimals, as built and shown, e.g. 8.8). The registry formula string `floor(...)` and `output.type: integer` are wrong and Build corrects them; behaviour does not change.
 
 **FOR-4: Days Remaining (Active Event)**
 - Computes: How many more days animals can stay on current location
@@ -377,7 +460,7 @@ Unknown-class and missing-rate fallback (#459): `DEFAULT_EXCRETION_RATES = { n: 
 - **Strip grazing:** Same rule as FOR-1 — each strip has its own close observation and its own forecast curve. The whole-paddock forecast = sum of strip forecasts at `target_date`.
 - **Used by:** rotation calendar Estimated Status View (gradient rendering) and CAP-1 (demand-side coverage).
 
-### 4.4 Animal Metrics Domain (3 formulas)
+### 4.4 Animal Metrics Domain (7 formulas)
 
 **ANI-1: Group Totals**
 - Computes: Aggregated head count, total live weight, daily DMI target
@@ -395,6 +478,34 @@ Unknown-class and missing-rate fallback (#459): `DEFAULT_EXCRETION_RATES = { n: 
 - Inputs: birth_date, weaning_age_days (from animal_classes)
 - Output: target_date
 - v1 bug: Hardcoded by species. **v2 fix:** Configurable per class.
+
+**ANI-AU: Animal Units** (registry `src/calcs/core.js`; added to the spec 2026-12-10, OI-0297 R8/R9)
+- Computes: Convert head count + average live weight to Animal Units
+- Inputs: headCount (head), avgWeightKg (kg)
+- Output: AU
+- Formula: `au = (headCount × avgWeightKg) / 453.6`
+- Source: 1 AU = 1000 lb base cow = 453.6 kg (USDA NRCS standard)
+
+**ANI-AUD: Animal-Unit-Days** (registry `src/calcs/core.js`; added to the spec 2026-12-10, OI-0297 R8/R9)
+- Computes: Animal-Unit-Days for a window — AU multiplied by duration in days
+- Inputs: au (AU), days (days)
+- Output: AU-days
+- Formula: `auds = au × days`
+- Source: Standard livestock accounting
+
+**ANI-ADA: AU-Days per Acre (stocking density)** (registry `src/calcs/core.js`; added to the spec 2026-12-10, OI-0297 R8/R9)
+- Computes: Stocking density expressed as AU-days per acre
+- Inputs: auds (AU-days), areaAcres (acres)
+- Output: AU-days/ac
+- Formula: `adaPerAc = auds / areaAcres`
+- Source: Standard pasture accounting
+
+**Lactation status: Dry / Lactating Status** (registry `src/calcs/lactation.js`; added to the spec 2026-12-10, OI-0297 R8/R9) — Build renames the id to `ANI-LAC` with `Lactation status` kept as an alias for one release
+- Computes: Derived dry or lactating status of one animal on a day, from calving and weaning records
+- Inputs: animal (animals row), dateStr (YYYY-MM-DD), ctx ({ calvingRecords, animals, animalClasses })
+- Output: status
+- Formula: `lactating from latest calved_at ≤ day until dried_off_date, or (non-dairy) until all same-day offspring are weaned; stillbirth starts dairy only; a departed calf does not end it (Q-A1 A)`
+- Source: V2_CALCULATION_SPEC.md §4.2 DMI-2; session_briefs/DRY_LACTATING_STATUS_612_2026-12-04.md
 
 ### 4.5 Cost Domain (3 formulas)
 
@@ -414,7 +525,7 @@ Unknown-class and missing-rate fallback (#459): `DEFAULT_EXCRETION_RATES = { n: 
 - Output: value in $
 - Same price history lookup as NPK-2.
 
-### 4.6 Feed Residual Domain (7 formulas + 1 helper)
+### 4.6 Feed Residual Domain (24 formulas)
 
 **FED-1: Effective Feed Residual**
 - Computes: Current remaining feed from latest check
@@ -690,9 +801,9 @@ These three contracts also live in CLAUDE.md "Architecture Audit — Before Ever
 - Output: { label, color } — poor ≤30 red, fair 31-50 amber, good 51-70 green, excellent >70 teal
 - **v2 enhancement (post-launch):** Make thresholds configurable per farm on farm_settings if farmers request customization. Hardcoded for initial release — breakpoints are standard in pasture assessment.
 
-**SUR-2: Bale-Ring Cover (`survey.baleRingCover`)**
+**BRC-1: Bale-Ring Cover** (formerly listed here as SUR-2 / `survey.baleRingCover`; the code registers `BRC-1`, OI-0297 R3)
 - Computes: forage cover % for a paddock, derived from a count of bale-ring residue footprints. Used as an auto-fill helper inside the survey paddock card (V2_UX_FLOWS.md §7.4) — the user types a ring count, the calc fills `forageCoverPct`, the user can still override.
-- Registered via `registerCalc({ id: 'survey.baleRingCover', … })` in `src/calc/survey-bale-ring.js`.
+- Registered via `registerCalc({ name: 'BRC-1', … })` in `src/calcs/survey-bale-ring.js`.
 - Inputs:
   - `ringCount` — integer ≥ 0, the user-entered count of bale-ring footprints visible across the paddock
   - `ringDiameterFt` — numeric, default 12.0 (per `farm_settings.bale_ring_residue_diameter_cm` converted to feet at read-time; see V2_INFRASTRUCTURE.md §1.4 for the unit pattern, and note that `_cm` is the metric-internal storage column post-OI-0111 / migration 027)
@@ -740,7 +851,68 @@ These three contracts also live in CLAUDE.md "Architecture Audit — Before Ever
 - **Strip grazing:** `dm_available_kg` sums across strips via the FOR-6 strip-grazing rule.
 - **v2-only:** No v1 equivalent. New for CP-54.
 
-### 4.12 Accuracy Domain (1 formula)
+### 4.12 Accuracy Domain (0 built)
+
+EST-1 is parked in §4.P (OI-0297 R12; OI-0070 stays open).
+
+---
+
+### 4.13 Map Domain (3 formulas)
+
+**MAP-1: Pasture DM per Acre by Paddock** (#526; Tim t1803u request, locked t1806s7168, 2026-12-01 6:28 AM ET; brief `session_briefs/MAP_HEAT_526_2026-12-01.md`)
+- Computes: implied pasture dry matter eaten on one paddock over a date window, per acre. This is the map-layer number for the Pasture heat and Bale-grazing top 10 views on `#/map`. It is the same implied-pasture-per-area math as the Locations list **DMI/ac** column (`computeLocationMetrics` / `dmiPerHa` in `location-metrics.js`) for the same window; the map's default window is the last 12 months, while the list defaults to the farm season (or the calendar year). Canonical unit is kg DM/ha; the screen shows lb DM/acre in imperial and kg DM/ha in metric (OI-0278).
+- Inputs: the location; inclusive `windowStart` / `windowEnd` (YYYY-MM-DD, farm-local); `today` (farm-local, `getLocalTodayStr`); paddock windows, group windows, memberships, animals, classes, weights; feed entries, checks and check items, batches and feed types. Days after `today` are clipped and not counted (same clip as location metrics).
+- Formula (per paddock, per day, then roll up):
+  - For each farm-local day `d` in `[windowStart, min(windowEnd, today)]` on which the paddock has an open land grazing window: take each group on an event that is open on that paddock that day. Implied pasture for the group = `max(0, need(d) − hay eaten(d))`. A group on pasture with no hay counts 100% of its need as pasture. Hay over need is reported separately and is not netted across days or groups (the 11-18 / #515 floor). **#541:** those daily amounts come from the one event-wide F1 allocation, sliced to this paddock and this window; hay is never re-spread over the map's date range. **Ch1:** a paddock open at the event close includes that day's hours up to the close time, and that day counts in `countedDays`.
+  - Need is the same group-window DMI as DMI-2 / DMI-9 / location metrics (`groupWindowsDailyDmiKg`: head × weight × class DMI%). A paddock-day with an open window but no usable weight is dropped (Unknown, never 0), same F1 / OI-0249 / OI-0285 rules as location metrics, including: an open event with hay out and no feed check yet counts as hay eaten 0 (pasture = full need) and is flagged "Feed check needed"; a closed event never measured, or missing unit / DM, stays Unknown and does not count as 0.
+  - Multi-paddock (and strip) days split that day's implied pasture by effective-area share (`area_hectares × area_pct / 100`), the same share `computeLocationMetrics` already uses for DMI-7-style paddock attribution (OI-0256 Mx1: `no_pasture` windows stay out of the pasture pool).
+  - `pastureDmKg` = the sum of those daily paddock shares over counted days. `pastureDmPerHa` = `pastureDmKg ÷ area_hectares` when area is finite and > 0; otherwise Unknown. Display converts per OI-0278.
+- **Default window (W1 + pick, Tim t1806s7168):** start = the farm-local date 12 calendar months before today; end = today; both inclusive. Example: today 2026-12-01 → 2025-12-01 through 2026-12-01. The user can pick another start and end. A start after the end yields no values (empty window), not a crash. "Reset" returns to the last-12-months default.
+- **Eligibility for the bale-grazing ranking (Tim: "pasture or mixed use"):** the existing X1 set, `isManagementLocation`: `type = 'land'` and `land_use` is `'pasture'` or `'mixed_use'`. Unset `land_use` on land defaults to pasture (same as `landUseLabel` / OI-0271). Crop land, confinement, and storage are excluded. Archived locations are not drawn on the map (today's `#/map` filter) and are left out of the heat and the top 10. Stored value is `mixed_use`, never `mixed-use`.
+- **Rule:** Unknown, never 0. A known 0 (counted days, hay covered the need) is a real value: lightest green on the pasture heat, and a top bale-grazing candidate. Grey "no data" is only for eligible paddocks with no counted days, or with no usable acres. Compute-on-read. No schema change, no migration, no RLS.
+- **Output (per location, for the window):** `{ status: 'known' | 'unknown', pastureDmKg, pastureDmPerHa, areaHectares, countedDays, hayOverNeedKg, feedCheckNeeded, rank }` — `rank` is 1–10 or null (see bale-grazing). `countedDays` must be on the output so the popup can show it (expose it from `computeLocationMetrics` if it is not already).
+- **Display — Pasture heat (5 quintile bins):** among eligible paddocks with `status = 'known'`, sort by `pastureDmPerHa` ascending, split that sorted list into 5 equal-count groups (remainder on the high end) and take the last value of each of the first four groups as the cut values, and assign each paddock by value against the cuts, so equal values always share a bin and ties fall in the lower bin. Bins may be uneven or empty (#526 ruling, 2026-12-01). Colour, least → most: `#EAF3DE` (`--color-green-light`), `#C1DC9C` (midpoint of light and light-2; Design default, the family has four tokens for five bins), `#97C459` (`--color-green-light-2`), `#639922` (`--color-green-base`), `#3B6D11` (`--color-green-dark`). Legend shows each bin's range in the user's per-area unit. Fewer than 5 known paddocks: the paddock at sorted position i (0-based) takes the i-th lightest colour, and tied values take the lowest position of their tie group, with no dense re-ranking (e.g. values [0, 0, 5] → bins 0, 0, 2). Eligible unknown / no-acreage paddocks fill grey `#EEEDE9` (`--bg3`) with stroke `#9C9A94` (`--text3`) and are labelled "No data" or "No acreage" in the popup; they are not in the quintiles. Ineligible locations that have a boundary are outline only (stroke `#9C9A94`, no fill) on this layer.
+- **Display — Bale-grazing top 10:** rank eligible known paddocks by MAP-1 ascending (lowest pasture DM/acre = #1, the top candidate). Ties: larger acres first, then name (locale-default, case-insensitive); still tied → stable by location id. Fill the top 10 with a tan gradient, #1 darkest to #10 lightest, and label 1 through 10 at the centroid. Colours (linear RGB, dark → base for #1–#5, base → light for #5–#10): `#8C7444`, `#9B8150`, `#AB8E5D`, `#BA9B69`, `#C9A875`, `#D1B588`, `#D9C29A`, `#E2CEAD`, `#EADBBF`, `#F2E8D2` (`--color-tan-dark` / `--color-tan-base` / `--color-tan-light`). Fewer than 10 known eligible paddocks: show however many there are, numbered 1..n. All other paddocks on this layer are outline only (no fill, no number). Eligible unknown / no-acreage paddocks are grey "no data" and are excluded from the ranking (N1). A known paddock without a drawable boundary still holds its rank in the calc output but has no fill or number on the map.
+- **Popup (heat layers):** value (or "No data" / "No acreage"), acres, counted days, and — on the bale-grazing layer — the rank (1–10 or "—"). The Normal layer keeps today's popup (name, acres, last grazed).
+- Composites: the implied-pasture daily floor already implemented in `computeLocationMetrics` (F1 / OI-0258 / OI-0285 / #541 event-wide sweep-line allocation, per-day floor, Ch1 close-day hours; **DST:** Ch1 hours are divided by `localHoursInDay` (23/25 h on DST change days), so a full day counts 1, see §4.2 DMI-5 note), which is the paddock-level form of DMI-7 + Tim's implied-pasture rule. Do not reimplement a second formula; wrap or call that function for the map window. No DB / migration / RLS.
+
+**MAP-2: Bale-Grazed Days and Hay per Acre by Paddock** (#533; Tim t1823u request; locked on Orchestrator card t1824s7244, 2026-12-01 2:11 PM ET, Tr3 + Lb1; brief `session_briefs/ANIMALS_FILTER_BALE_GRAZING_532_533_2026-12-01.md`). Depends on MAP-1 only for the shared map window and eligibility; nothing in MAP-1 changes (Tim Mg0).
+- Computes: where and how long bales were actually fed on a paddock over a date window, using the existing 100% stored feed flag `event_paddock_windows.no_pasture` (OI-0256 Lv1; `isNoPasturePw`; checkbox label "100% stored feed (bale grazing)", i18n `event.storedFeedOnly`). Feeds two surfaces: the map **Bale-grazed** layer (`V2_UX_FLOWS.md` §23.8) and the Locations **Bale days** column and filter (`V2_UX_FLOWS.md` §19.10). It is a record of what was fed. It is separate from the MAP-1 Bale-grazing top 10, which ranks where bales could go next.
+- Inputs: the location; inclusive `windowStart` / `windowEnd` (YYYY-MM-DD, farm-local); `today` (farm-local, `getLocalTodayStr`); paddock windows (with `no_pasture`), events, group windows, memberships, animals, classes, weights; feed entries, checks and check items, batches and feed types (the same context MAP-1 and `computeLocationMetrics` take). Days after `today` are clipped and not counted.
+- **Eligibility.** The existing X1 set, `isManagementLocation`: `type = 'land'` and `land_use` `'pasture'` or `'mixed_use'` (unset `land_use` on land counts as pasture). Crop, confinement, storage and archived locations are **ineligible**: the output is `eligible: false` with `baleDays: null` and every hay field null. They are not a zero.
+- **Bale-grazed days (`baleDays`).** For an eligible location, the number of distinct farm-local days `d` in `[windowStart, min(windowEnd, today)]` on which it has at least one **open flagged window**. A window is open on `d` by the existing rule in `openPaddockWindowsOnDate`: `date_opened <= d` and (`date_closed` is null or `date_closed > d`), so a window opened and closed the same day adds none. Two flagged windows open the same day (the same or different events) count that day once. For an eligible paddock `baleDays` is always known: 0 when there are none (Z1: never present in the window shows 0, not "—"). The 0 applies to eligible paddocks only.
+- **Hay fed on bale-grazed days.** The stored-feed attribution that already exists, not a new allocation. For each counted flagged day `d`, take every event that has a flagged window open on this location that day (the **contributors**; two overlapping flagged events give two). For each contributor:
+  1. Take the event's hay for `d` from the F1 / Al1 / Sp-f machinery: `f1MeasuredHayOnEventDay` for the kind, and `prorateSpanHayByDemand` (default Mx-a with the `span-fallback` option for no_pasture-only days; Build does not pass the `always` option) for the event's per-day hay in its measured span. **#453 / #569:** `computeLocationMetrics` uses this same span-fallback and the same flagged-window share, so for a paddock whose every day in the window is flagged-only and known, Locations `storedFeedDmiKg` equals MAP-2 `hayDmKg`.
+  2. The contributor is **known** when the day is a **flagged-only day** for that event (every window of that event open that day is flagged) and either the event's per-day hay has a value for `d` (measured) or the kind is `none` (no hay fed on the event, a known 0). It is **unknown** for an `unknown` kind (closed span never measured, missing unit or DM), a day with no usable demand, or a **mixed day** (a flagged window open beside a grazing window of the same event). On mixed days the existing Mx-a rule keeps hay with the grazing windows; attributing it to the flagged window (the `always` option) is a separate open question from OI-0260, not decided here.
+  3. A known contributor's share of the event's day hay is this paddock's effective-area share among that event's open flagged windows that day (`acreShareAmong`, `area_hectares × area_pct / 100`; the same share as MAP-1 and `prorateSpanHayByDemand`).
+  - **Each paddock-day is in exactly one set, and unknown wins.** If every contributor is known, the day is a `hayDays` day and the sum of the contributors' shares is added to `hayDmKg`. If **any** contributor is unknown, the day goes to `hayLeftOutDays` and **none** of that day's hay is added, not even from the known contributors. So `baleDays = hayDays + hayLeftOutDays`, always, and the hay figure never reads low from a half-known day.
+  - `hayDmKg`: 0 when `baleDays` is 0; null (Unknown, "—") when `baleDays > 0` and `hayDays` is 0; otherwise the sum above. `hayDmPerHa = hayDmKg ÷ area_hectares` when `hayDays > 0` and area is finite and > 0; otherwise null, never 0 (so it is null when `baleDays` is 0 and null when `hayDays` is 0). Display converts per OI-0278 (lb DM/acre in imperial, kg DM/ha in metric; canonical kg DM/ha).
+  - `feedCheckNeeded` = true when a left-out day has an unknown contributor that is an open event with hay out and no feed check since (the OI-0285 B condition, shown as "Feed check needed", same wording as MAP-1).
+- **Window.** The calc takes any window. The map layer uses the same window as MAP-1 (the shared map date range: default last 12 months ending today, pickable; one control for all heat layers). The Locations column and filter use the **Locations metric window** (W1 season window, farm default season, remembered per device, Pb), the same window as every other Locations metric column. The defaults differ for the same reason MAP-1's and DMI/ac's do.
+- **Output (per location, for the window):** `{ eligible, baleDays, hayDays, hayLeftOutDays, hayDmKg, hayDmPerHa, areaHectares, feedCheckNeeded }`. Compute-on-read. No schema change, no migration, no RLS. Sorting and filtering treat an ineligible row as having no value: it sorts after every eligible row in both directions, and the Bale-grazed filter excludes it. (In today's List, crop, confinement and storage render as legacy cards with no metric block, and archived rows are not shown, so "—" for these exists only at the data and formatter level. No new UI is added.)
+- Composites: wraps existing helpers only (`isNoPasturePw`, `openPaddockWindowsOnDate`, the #541 event-wide F1 allocation — or `f1MeasuredHayOnEventDay` for day kind — `acreShareAmong`, `groupWindowsDailyDemand`, `isManagementLocation`). Do not reimplement hay allocation and do not loop overlapping `eventSpans` / `prorateSpanHayByDemand` per span. #533 rebases onto #541 once this lands. Registered with `registerCalc` as `MAP-2`, in a new module (suggested `src/calcs/bale-grazed.js`) imported from `src/main.js`.
+
+**MAP-3: Bale-Grazing NPK by Paddock** (#533 amendment; Tim card t1871s7479, 2026-12-02 7:18 AM ET: "A, but also include NPK stats for all bale grazing events. That is the 'why' behind bale grazing is to improve a paddock."; brief `session_briefs/ANIMALS_FILTER_BALE_GRAZING_532_533_2026-12-01.md` Part D). Reuses the #459 / #462 NPK numbers and the Locations N / P / K attribution; **no new rates, no new allocation, no new price.**
+- Computes: the N, P and K deposited on one paddock **on its bale-grazed days** (the MAP-2 `baleDays` set) over a date window, plus the leftover-hay NPK on that paddock from the bale-grazing events' close readings. Elemental kg is canonical; P and K are elemental (#462), so the P₂O₅ / K₂O hover applies unchanged.
+- Inputs: the location; `windowStart` / `windowEnd`; `today`; an optional `eventId` (event view, below); every input MAP-2 takes, plus `batchNutritionalProfiles` (for leftover-hay percents, as `computeLocationMetrics` already takes them).
+- **Which days.** Exactly the MAP-2 counted days (`baleGrazedDays`: farm-local days in `[windowStart, min(windowEnd, today)]` with an open `no_pasture` window on the paddock; open inclusive, close exclusive). With `eventId`, only days on which **that** event has an open flagged window on the paddock. `baleDays` is the MAP-2 value (or that event's days) and is repeated in the output.
+- **Source 1, manure (NPK-1, per group-day).** For each counted day `d` and each event `E` that has a flagged window open on the paddock that day: for every group window of `E` present on `d` with live head > 0, take the same slice `computeLocationMetrics` takes: live head, live average weight, the TIM-3 presence fraction of that day (`groupPresenceFractionOnDate`), and the group-day class rates from the member mix (`groupDayExcretionRates`, OI-0279; unknown class falls back to `DEFAULT_EXCRETION_RATES`, #459). Run `NPK-1` and multiply by the paddock's effective-area share of **all** windows of `E` open that day (`acreShareInPool` over `openPaddockWindowsOnDate(paddockWindows, { eventId, date })`, flagged and grazing windows alike, OI-0256 Mx1: NPK keeps every open window). A slice with head but no known average weight is an **unknown slice** (OI-0249 Gg / Zp), not 0. Only flagged windows' events count: another event on the same paddock that day with an unflagged window adds nothing here.
+  - **Mixed days** (a flagged window open beside a grazing window of the same event) count by the same area share. Manure does not depend on which feed was eaten, so unlike hay (MAP-2: mixed days are left out) there is nothing to leave out. This keeps MAP-3 a strict subset of the Locations N / P / K for the same window and paddock.
+  - **Hay itself is not an NPK source.** Eaten bales leave as manure (Source 1) and uneaten bales leave as leftover hay (Source 2); adding hay DM × hay % on top would count the same nutrient twice. Hay DM and hay NPK % never enter MAP-3.
+- **Source 2, leftover hay (R1, `residualFeedNpkForLocation`).** Unchanged helper, called with `events` limited to events that have at least one flagged window on this paddock (any date) (or to `eventId`). Close readings dated inside `[windowStart, min(windowEnd, today)]`, positive remaining, DM and weight snapshots, and N / P / K % from the batch profile else the feed type, exactly as for the Locations N / P / K. A residual with no % or no weight / DM adds 0 and sets `residualNpkSkippedNoPct` / `residualNpkSkippedNoWeightDm` (OI-0276 hover note, never partial). Leftover hay counts **only when `baleDays > 0`** in the window (no bale days in the window, no leftover figure).
+- **Totals and Unknown.** `nKg`, `pKg`, `kKg` = Source 1 + Source 2. Zp partial rule exactly as the Locations NPK: known slices sum and `npkPartial = true` when some slices are unknown; the three values are null (Unknown, "—") only when `baleDays > 0` and no slice was known and at least one was unknown. Known none (no group present on the counted days) is 0, not null. `baleDays` 0 gives `nKg = pKg = kKg = 0`, `nPerHa = pPerHa = kPerHa = null`, `npkPartial = false` (nothing to show; the surfaces omit the line).
+- **Per area.** `nPerHa = nKg ÷ area_hectares` (same for P, K) when area is finite and > 0, else null, never 0: the same area basis as `computeLocationMetrics` `nPerHa`. Display converts per OI-0278 (`formatMeasure` / `formatPerArea`, family `npk`: kg and kg/ha metric, lb and lb/ac imperial).
+- **Dollar value.** Where a surface shows one (event view only), it is NPK-2 on the MAP-3 kg with the same price lookup as the existing `detail-npk-line`. No new price source.
+- **Event view.** `computeBaleNpk(location, ctx, { eventId })` with window = the event's life (event start date through `dateOut` or today). One call per flagged paddock of the event; the event total is the sum of the paddocks (null if any paddock is null and none known; partial if any is partial). Because the existing event NPK line uses end-of-period head and class rates and MAP-3 uses each day's, the two can differ slightly. On a fixture with constant groups and every window flagged they agree within display rounding.
+- **Invariants (tests).** (1) For a paddock whose every open day in the window is a flagged day, with no close readings, MAP-3 N / P / K equals `computeLocationMetrics` `nKg / pKg / kKg`. (2) Over any window, MAP-3 manure ≤ the Locations value (a subset). (3) With `eventId` omitted, MAP-3 = the sum over the paddock's flagged events of the `eventId` results. (4) `computeLocationMetrics`, MAP-1 and MAP-2 outputs are byte-identical before and after on a fixture with flagged windows.
+- **Eligibility, window, output.** Eligibility is MAP-2's: ineligible locations return `eligible: false` with every field null. The popup uses the map range (MAP-1 window); the Locations hover and the List summary use the Locations metric window. **Output:** `{ eligible, baleDays, nKg, pKg, kKg, nPerHa, pPerHa, kPerHa, npkPartial, residualNpkSkippedNoPct, residualNpkSkippedNoWeightDm, areaHectares }`. Compute-on-read; no schema change, no migration, no RLS.
+- Composites: wraps only `baleGrazedDays`, `openPaddockWindowsOnDate`, `acreShareInPool`, `groupPresenceFractionOnDate`, `getLiveWindowHeadCount`, `getLiveWindowAvgWeight`, `groupDayExcretionRates`, `NPK-1`, `residualFeedNpkForLocation`, `isManagementLocation`, and NPK-2 for the event view. If the per-day slice loop in `computeLocationMetrics` is shared, extract it as a pure helper and prove the Locations numbers unchanged (invariant 4); otherwise call the same primitives. Contracts (walked 2026-12-02): `locationsById` is a `Map` (`acreShareInPool`, as MAP-2 already passes); the presence test is `groupPresenceFractionOnDate(gw, d, { eventDateOut, eventTimeOut, throughDate: today }) > 0` (no need to export `groupPresentOnDate`); `baleGrazedDays` takes the paddock windows (pass only the event's windows when `eventId` is set); `residualFeedNpkForLocation` takes `windowEnd` already clipped to today. Export-only changes to existing helpers (for example `DEFAULT_EXC`) are allowed. **Unaffected by #541:** MAP-3 reads no hay and no pasture DMI, so the #541 one memoised event-wide F1 allocation and per-day floor do not enter it (that allocation matters to MAP-1 and MAP-2 only); its manure slice is the same per-day NPK loop `computeLocationMetrics` runs, and invariant (1) pins it to that loop on the post-#541 code. Registered with `registerCalc` as `MAP-3`, in a new module (suggested `src/calcs/bale-npk.js`) imported from `src/main.js`.
+
+---
+
+### 4.P Planned, not built (excluded from the sync test)
+
+Parked 2026-12-10 (OI-0297 R12, Design ruling): designed and kept intact, not registered, not on the #441 queue. Building it needs Tim to schedule it (OI-0070).
 
 **EST-1: Event Pasture Accuracy**
 - Computes: Estimated vs actual pasture performance for a closed event. Surfaces as a summary card at event close and as data points in an accuracy trend report. Orchestrates existing calcs — no new formulas, just comparison logic.
@@ -812,58 +984,24 @@ These three contracts also live in CLAUDE.md "Architecture Audit — Before Ever
 
 ---
 
-### 4.13 Map Domain (3 formulas)
 
-**MAP-1: Pasture DM per Acre by Paddock** (#526; Tim t1803u request, locked t1806s7168, 2026-12-01 6:28 AM ET; brief `session_briefs/MAP_HEAT_526_2026-12-01.md`)
-- Computes: implied pasture dry matter eaten on one paddock over a date window, per acre. This is the map-layer number for the Pasture heat and Bale-grazing top 10 views on `#/map`. It is the same implied-pasture-per-area math as the Locations list **DMI/ac** column (`computeLocationMetrics` / `dmiPerHa` in `location-metrics.js`) for the same window; the map's default window is the last 12 months, while the list defaults to the farm season (or the calendar year). Canonical unit is kg DM/ha; the screen shows lb DM/acre in imperial and kg DM/ha in metric (OI-0278).
-- Inputs: the location; inclusive `windowStart` / `windowEnd` (YYYY-MM-DD, farm-local); `today` (farm-local, `getLocalTodayStr`); paddock windows, group windows, memberships, animals, classes, weights; feed entries, checks and check items, batches and feed types. Days after `today` are clipped and not counted (same clip as location metrics).
-- Formula (per paddock, per day, then roll up):
-  - For each farm-local day `d` in `[windowStart, min(windowEnd, today)]` on which the paddock has an open land grazing window: take each group on an event that is open on that paddock that day. Implied pasture for the group = `max(0, need(d) − hay eaten(d))`. A group on pasture with no hay counts 100% of its need as pasture. Hay over need is reported separately and is not netted across days or groups (the 11-18 / #515 floor). **#541:** those daily amounts come from the one event-wide F1 allocation, sliced to this paddock and this window; hay is never re-spread over the map's date range. **Ch1:** a paddock open at the event close includes that day's hours up to the close time, and that day counts in `countedDays`.
-  - Need is the same group-window DMI as DMI-2 / DMI-9 / location metrics (`groupWindowsDailyDmiKg`: head × weight × class DMI%). A paddock-day with an open window but no usable weight is dropped (Unknown, never 0), same F1 / OI-0249 / OI-0285 rules as location metrics, including: an open event with hay out and no feed check yet counts as hay eaten 0 (pasture = full need) and is flagged "Feed check needed"; a closed event never measured, or missing unit / DM, stays Unknown and does not count as 0.
-  - Multi-paddock (and strip) days split that day's implied pasture by effective-area share (`area_hectares × area_pct / 100`), the same share `computeLocationMetrics` already uses for DMI-7-style paddock attribution (OI-0256 Mx1: `no_pasture` windows stay out of the pasture pool).
-  - `pastureDmKg` = the sum of those daily paddock shares over counted days. `pastureDmPerHa` = `pastureDmKg ÷ area_hectares` when area is finite and > 0; otherwise Unknown. Display converts per OI-0278.
-- **Default window (W1 + pick, Tim t1806s7168):** start = the farm-local date 12 calendar months before today; end = today; both inclusive. Example: today 2026-12-01 → 2025-12-01 through 2026-12-01. The user can pick another start and end. A start after the end yields no values (empty window), not a crash. "Reset" returns to the last-12-months default.
-- **Eligibility for the bale-grazing ranking (Tim: "pasture or mixed use"):** the existing X1 set, `isManagementLocation`: `type = 'land'` and `land_use` is `'pasture'` or `'mixed_use'`. Unset `land_use` on land defaults to pasture (same as `landUseLabel` / OI-0271). Crop land, confinement, and storage are excluded. Archived locations are not drawn on the map (today's `#/map` filter) and are left out of the heat and the top 10. Stored value is `mixed_use`, never `mixed-use`.
-- **Rule:** Unknown, never 0. A known 0 (counted days, hay covered the need) is a real value: lightest green on the pasture heat, and a top bale-grazing candidate. Grey "no data" is only for eligible paddocks with no counted days, or with no usable acres. Compute-on-read. No schema change, no migration, no RLS.
-- **Output (per location, for the window):** `{ status: 'known' | 'unknown', pastureDmKg, pastureDmPerHa, areaHectares, countedDays, hayOverNeedKg, feedCheckNeeded, rank }` — `rank` is 1–10 or null (see bale-grazing). `countedDays` must be on the output so the popup can show it (expose it from `computeLocationMetrics` if it is not already).
-- **Display — Pasture heat (5 quintile bins):** among eligible paddocks with `status = 'known'`, sort by `pastureDmPerHa` ascending, split that sorted list into 5 equal-count groups (remainder on the high end) and take the last value of each of the first four groups as the cut values, and assign each paddock by value against the cuts, so equal values always share a bin and ties fall in the lower bin. Bins may be uneven or empty (#526 ruling, 2026-12-01). Colour, least → most: `#EAF3DE` (`--color-green-light`), `#C1DC9C` (midpoint of light and light-2; Design default, the family has four tokens for five bins), `#97C459` (`--color-green-light-2`), `#639922` (`--color-green-base`), `#3B6D11` (`--color-green-dark`). Legend shows each bin's range in the user's per-area unit. Fewer than 5 known paddocks: the paddock at sorted position i (0-based) takes the i-th lightest colour, and tied values take the lowest position of their tie group, with no dense re-ranking (e.g. values [0, 0, 5] → bins 0, 0, 2). Eligible unknown / no-acreage paddocks fill grey `#EEEDE9` (`--bg3`) with stroke `#9C9A94` (`--text3`) and are labelled "No data" or "No acreage" in the popup; they are not in the quintiles. Ineligible locations that have a boundary are outline only (stroke `#9C9A94`, no fill) on this layer.
-- **Display — Bale-grazing top 10:** rank eligible known paddocks by MAP-1 ascending (lowest pasture DM/acre = #1, the top candidate). Ties: larger acres first, then name (locale-default, case-insensitive); still tied → stable by location id. Fill the top 10 with a tan gradient, #1 darkest to #10 lightest, and label 1 through 10 at the centroid. Colours (linear RGB, dark → base for #1–#5, base → light for #5–#10): `#8C7444`, `#9B8150`, `#AB8E5D`, `#BA9B69`, `#C9A875`, `#D1B588`, `#D9C29A`, `#E2CEAD`, `#EADBBF`, `#F2E8D2` (`--color-tan-dark` / `--color-tan-base` / `--color-tan-light`). Fewer than 10 known eligible paddocks: show however many there are, numbered 1..n. All other paddocks on this layer are outline only (no fill, no number). Eligible unknown / no-acreage paddocks are grey "no data" and are excluded from the ranking (N1). A known paddock without a drawable boundary still holds its rank in the calc output but has no fill or number on the map.
-- **Popup (heat layers):** value (or "No data" / "No acreage"), acres, counted days, and — on the bale-grazing layer — the rank (1–10 or "—"). The Normal layer keeps today's popup (name, acres, last grazed).
-- Composites: the implied-pasture daily floor already implemented in `computeLocationMetrics` (F1 / OI-0258 / OI-0285 / #541 event-wide sweep-line allocation, per-day floor, Ch1 close-day hours; **DST:** Ch1 hours are divided by `localHoursInDay` (23/25 h on DST change days), so a full day counts 1, see §4.2 DMI-5 note), which is the paddock-level form of DMI-7 + Tim's implied-pasture rule. Do not reimplement a second formula; wrap or call that function for the map window. No DB / migration / RLS.
+### 4.U Shown in the app, not yet registered (OI-0297 §4; excluded from the sync test until registered)
 
-**MAP-2: Bale-Grazed Days and Hay per Acre by Paddock** (#533; Tim t1823u request; locked on Orchestrator card t1824s7244, 2026-12-01 2:11 PM ET, Tr3 + Lb1; brief `session_briefs/ANIMALS_FILTER_BALE_GRAZING_532_533_2026-12-01.md`). Depends on MAP-1 only for the shared map window and eligibility; nothing in MAP-1 changes (Tim Mg0).
-- Computes: where and how long bales were actually fed on a paddock over a date window, using the existing 100% stored feed flag `event_paddock_windows.no_pasture` (OI-0256 Lv1; `isNoPasturePw`; checkbox label "100% stored feed (bale grazing)", i18n `event.storedFeedOnly`). Feeds two surfaces: the map **Bale-grazed** layer (`V2_UX_FLOWS.md` §23.8) and the Locations **Bale days** column and filter (`V2_UX_FLOWS.md` §19.10). It is a record of what was fed. It is separate from the MAP-1 Bale-grazing top 10, which ranks where bales could go next.
-- Inputs: the location; inclusive `windowStart` / `windowEnd` (YYYY-MM-DD, farm-local); `today` (farm-local, `getLocalTodayStr`); paddock windows (with `no_pasture`), events, group windows, memberships, animals, classes, weights; feed entries, checks and check items, batches and feed types (the same context MAP-1 and `computeLocationMetrics` take). Days after `today` are clipped and not counted.
-- **Eligibility.** The existing X1 set, `isManagementLocation`: `type = 'land'` and `land_use` `'pasture'` or `'mixed_use'` (unset `land_use` on land counts as pasture). Crop, confinement, storage and archived locations are **ineligible**: the output is `eligible: false` with `baleDays: null` and every hay field null. They are not a zero.
-- **Bale-grazed days (`baleDays`).** For an eligible location, the number of distinct farm-local days `d` in `[windowStart, min(windowEnd, today)]` on which it has at least one **open flagged window**. A window is open on `d` by the existing rule in `openPaddockWindowsOnDate`: `date_opened <= d` and (`date_closed` is null or `date_closed > d`), so a window opened and closed the same day adds none. Two flagged windows open the same day (the same or different events) count that day once. For an eligible paddock `baleDays` is always known: 0 when there are none (Z1: never present in the window shows 0, not "—"). The 0 applies to eligible paddocks only.
-- **Hay fed on bale-grazed days.** The stored-feed attribution that already exists, not a new allocation. For each counted flagged day `d`, take every event that has a flagged window open on this location that day (the **contributors**; two overlapping flagged events give two). For each contributor:
-  1. Take the event's hay for `d` from the F1 / Al1 / Sp-f machinery: `f1MeasuredHayOnEventDay` for the kind, and `prorateSpanHayByDemand` (default Mx-a with the `span-fallback` option for no_pasture-only days; Build does not pass the `always` option) for the event's per-day hay in its measured span. **#453 / #569:** `computeLocationMetrics` uses this same span-fallback and the same flagged-window share, so for a paddock whose every day in the window is flagged-only and known, Locations `storedFeedDmiKg` equals MAP-2 `hayDmKg`.
-  2. The contributor is **known** when the day is a **flagged-only day** for that event (every window of that event open that day is flagged) and either the event's per-day hay has a value for `d` (measured) or the kind is `none` (no hay fed on the event, a known 0). It is **unknown** for an `unknown` kind (closed span never measured, missing unit or DM), a day with no usable demand, or a **mixed day** (a flagged window open beside a grazing window of the same event). On mixed days the existing Mx-a rule keeps hay with the grazing windows; attributing it to the flagged window (the `always` option) is a separate open question from OI-0260, not decided here.
-  3. A known contributor's share of the event's day hay is this paddock's effective-area share among that event's open flagged windows that day (`acreShareAmong`, `area_hectares × area_pct / 100`; the same share as MAP-1 and `prorateSpanHayByDemand`).
-  - **Each paddock-day is in exactly one set, and unknown wins.** If every contributor is known, the day is a `hayDays` day and the sum of the contributors' shares is added to `hayDmKg`. If **any** contributor is unknown, the day goes to `hayLeftOutDays` and **none** of that day's hay is added, not even from the known contributors. So `baleDays = hayDays + hayLeftOutDays`, always, and the hay figure never reads low from a half-known day.
-  - `hayDmKg`: 0 when `baleDays` is 0; null (Unknown, "—") when `baleDays > 0` and `hayDays` is 0; otherwise the sum above. `hayDmPerHa = hayDmKg ÷ area_hectares` when `hayDays > 0` and area is finite and > 0; otherwise null, never 0 (so it is null when `baleDays` is 0 and null when `hayDays` is 0). Display converts per OI-0278 (lb DM/acre in imperial, kg DM/ha in metric; canonical kg DM/ha).
-  - `feedCheckNeeded` = true when a left-out day has an unknown contributor that is an open event with hay out and no feed check since (the OI-0285 B condition, shown as "Feed check needed", same wording as MAP-1).
-- **Window.** The calc takes any window. The map layer uses the same window as MAP-1 (the shared map date range: default last 12 months ending today, pickable; one control for all heat layers). The Locations column and filter use the **Locations metric window** (W1 season window, farm default season, remembered per device, Pb), the same window as every other Locations metric column. The defaults differ for the same reason MAP-1's and DMI/ac's do.
-- **Output (per location, for the window):** `{ eligible, baleDays, hayDays, hayLeftOutDays, hayDmKg, hayDmPerHa, areaHectares, feedCheckNeeded }`. Compute-on-read. No schema change, no migration, no RLS. Sorting and filtering treat an ineligible row as having no value: it sorts after every eligible row in both directions, and the Bale-grazed filter excludes it. (In today's List, crop, confinement and storage render as legacy cards with no metric block, and archived rows are not shown, so "—" for these exists only at the data and formatter level. No new UI is added.)
-- Composites: wraps existing helpers only (`isNoPasturePw`, `openPaddockWindowsOnDate`, the #541 event-wide F1 allocation — or `f1MeasuredHayOnEventDay` for day kind — `acreShareAmong`, `groupWindowsDailyDemand`, `isManagementLocation`). Do not reimplement hay allocation and do not loop overlapping `eventSpans` / `prorateSpanHayByDemand` per span. #533 rebases onto #541 once this lands. Registered with `registerCalc` as `MAP-2`, in a new module (suggested `src/calcs/bale-grazed.js`) imported from `src/main.js`.
+| Proposed id | Module / function | Shown on | Phase |
+|---|---|---|---|
+| `LOC-1` | `features/events/rotation-calendar/location-metrics.js` `computeLocationMetrics` | Locations | P2 |
+| `LOC-2` | same file, `aggregatePeriodTotals` | Locations totals | P2 |
+| `NPK-5` | `calcs/event-npk.js` `computeEventNpkToDate` | event card, calendar | P2 |
+| `NPK-6` | `calcs/fertilizer-equivalents.js` | NPK hovers | P2 |
+| `DMI-10` | `calcs/event-dmi-actual.js` (OI-0280) | dashboard event card | P3 |
+| `FED-25` | `calcs/event-feed-days.js` | event card feed remaining | P3 |
+| `FED-26` | `calcs/stored-feed-plan.js` | Feed budget | P3 |
+| `FED-27` | `calcs/f1-close-allocation.js` | event close totals | P3 |
+| `WHT-1` | `calcs/winter-history.js` (#451) | winter hay history | P3 |
+| `MLK-1` | `features/milk/milk-calcs.js` | Milk | P4 |
+| `REP-1` | `calcs/bull-exposure.js` (OI-0243–0245) | pregnancy check | P4 |
 
-**MAP-3: Bale-Grazing NPK by Paddock** (#533 amendment; Tim card t1871s7479, 2026-12-02 7:18 AM ET: "A, but also include NPK stats for all bale grazing events. That is the 'why' behind bale grazing is to improve a paddock."; brief `session_briefs/ANIMALS_FILTER_BALE_GRAZING_532_533_2026-12-01.md` Part D). Reuses the #459 / #462 NPK numbers and the Locations N / P / K attribution; **no new rates, no new allocation, no new price.**
-- Computes: the N, P and K deposited on one paddock **on its bale-grazed days** (the MAP-2 `baleDays` set) over a date window, plus the leftover-hay NPK on that paddock from the bale-grazing events' close readings. Elemental kg is canonical; P and K are elemental (#462), so the P₂O₅ / K₂O hover applies unchanged.
-- Inputs: the location; `windowStart` / `windowEnd`; `today`; an optional `eventId` (event view, below); every input MAP-2 takes, plus `batchNutritionalProfiles` (for leftover-hay percents, as `computeLocationMetrics` already takes them).
-- **Which days.** Exactly the MAP-2 counted days (`baleGrazedDays`: farm-local days in `[windowStart, min(windowEnd, today)]` with an open `no_pasture` window on the paddock; open inclusive, close exclusive). With `eventId`, only days on which **that** event has an open flagged window on the paddock. `baleDays` is the MAP-2 value (or that event's days) and is repeated in the output.
-- **Source 1, manure (NPK-1, per group-day).** For each counted day `d` and each event `E` that has a flagged window open on the paddock that day: for every group window of `E` present on `d` with live head > 0, take the same slice `computeLocationMetrics` takes: live head, live average weight, the TIM-3 presence fraction of that day (`groupPresenceFractionOnDate`), and the group-day class rates from the member mix (`groupDayExcretionRates`, OI-0279; unknown class falls back to `DEFAULT_EXCRETION_RATES`, #459). Run `NPK-1` and multiply by the paddock's effective-area share of **all** windows of `E` open that day (`acreShareInPool` over `openPaddockWindowsOnDate(paddockWindows, { eventId, date })`, flagged and grazing windows alike, OI-0256 Mx1: NPK keeps every open window). A slice with head but no known average weight is an **unknown slice** (OI-0249 Gg / Zp), not 0. Only flagged windows' events count: another event on the same paddock that day with an unflagged window adds nothing here.
-  - **Mixed days** (a flagged window open beside a grazing window of the same event) count by the same area share. Manure does not depend on which feed was eaten, so unlike hay (MAP-2: mixed days are left out) there is nothing to leave out. This keeps MAP-3 a strict subset of the Locations N / P / K for the same window and paddock.
-  - **Hay itself is not an NPK source.** Eaten bales leave as manure (Source 1) and uneaten bales leave as leftover hay (Source 2); adding hay DM × hay % on top would count the same nutrient twice. Hay DM and hay NPK % never enter MAP-3.
-- **Source 2, leftover hay (R1, `residualFeedNpkForLocation`).** Unchanged helper, called with `events` limited to events that have at least one flagged window on this paddock (any date) (or to `eventId`). Close readings dated inside `[windowStart, min(windowEnd, today)]`, positive remaining, DM and weight snapshots, and N / P / K % from the batch profile else the feed type, exactly as for the Locations N / P / K. A residual with no % or no weight / DM adds 0 and sets `residualNpkSkippedNoPct` / `residualNpkSkippedNoWeightDm` (OI-0276 hover note, never partial). Leftover hay counts **only when `baleDays > 0`** in the window (no bale days in the window, no leftover figure).
-- **Totals and Unknown.** `nKg`, `pKg`, `kKg` = Source 1 + Source 2. Zp partial rule exactly as the Locations NPK: known slices sum and `npkPartial = true` when some slices are unknown; the three values are null (Unknown, "—") only when `baleDays > 0` and no slice was known and at least one was unknown. Known none (no group present on the counted days) is 0, not null. `baleDays` 0 gives `nKg = pKg = kKg = 0`, `nPerHa = pPerHa = kPerHa = null`, `npkPartial = false` (nothing to show; the surfaces omit the line).
-- **Per area.** `nPerHa = nKg ÷ area_hectares` (same for P, K) when area is finite and > 0, else null, never 0: the same area basis as `computeLocationMetrics` `nPerHa`. Display converts per OI-0278 (`formatMeasure` / `formatPerArea`, family `npk`: kg and kg/ha metric, lb and lb/ac imperial).
-- **Dollar value.** Where a surface shows one (event view only), it is NPK-2 on the MAP-3 kg with the same price lookup as the existing `detail-npk-line`. No new price source.
-- **Event view.** `computeBaleNpk(location, ctx, { eventId })` with window = the event's life (event start date through `dateOut` or today). One call per flagged paddock of the event; the event total is the sum of the paddocks (null if any paddock is null and none known; partial if any is partial). Because the existing event NPK line uses end-of-period head and class rates and MAP-3 uses each day's, the two can differ slightly. On a fixture with constant groups and every window flagged they agree within display rounding.
-- **Invariants (tests).** (1) For a paddock whose every open day in the window is a flagged day, with no close readings, MAP-3 N / P / K equals `computeLocationMetrics` `nKg / pKg / kKg`. (2) Over any window, MAP-3 manure ≤ the Locations value (a subset). (3) With `eventId` omitted, MAP-3 = the sum over the paddock's flagged events of the `eventId` results. (4) `computeLocationMetrics`, MAP-1 and MAP-2 outputs are byte-identical before and after on a fixture with flagged windows.
-- **Eligibility, window, output.** Eligibility is MAP-2's: ineligible locations return `eligible: false` with every field null. The popup uses the map range (MAP-1 window); the Locations hover and the List summary use the Locations metric window. **Output:** `{ eligible, baleDays, nKg, pKg, kKg, nPerHa, pPerHa, kPerHa, npkPartial, residualNpkSkippedNoPct, residualNpkSkippedNoWeightDm, areaHectares }`. Compute-on-read; no schema change, no migration, no RLS.
-- Composites: wraps only `baleGrazedDays`, `openPaddockWindowsOnDate`, `acreShareInPool`, `groupPresenceFractionOnDate`, `getLiveWindowHeadCount`, `getLiveWindowAvgWeight`, `groupDayExcretionRates`, `NPK-1`, `residualFeedNpkForLocation`, `isManagementLocation`, and NPK-2 for the event view. If the per-day slice loop in `computeLocationMetrics` is shared, extract it as a pure helper and prove the Locations numbers unchanged (invariant 4); otherwise call the same primitives. Contracts (walked 2026-12-02): `locationsById` is a `Map` (`acreShareInPool`, as MAP-2 already passes); the presence test is `groupPresenceFractionOnDate(gw, d, { eventDateOut, eventTimeOut, throughDate: today }) > 0` (no need to export `groupPresentOnDate`); `baleGrazedDays` takes the paddock windows (pass only the event's windows when `eventId` is set); `residualFeedNpkForLocation` takes `windowEnd` already clipped to today. Export-only changes to existing helpers (for example `DEFAULT_EXC`) are allowed. **Unaffected by #541:** MAP-3 reads no hay and no pasture DMI, so the #541 one memoised event-wide F1 allocation and per-day floor do not enter it (that allocation matters to MAP-1 and MAP-2 only); its manure slice is the same per-day NPK loop `computeLocationMetrics` runs, and invariant (1) pins it to that loop on the post-#541 code. Registered with `registerCalc` as `MAP-3`, in a new module (suggested `src/calcs/bale-npk.js`) imported from `src/main.js`.
-
----
+Each gets a §4.x prose entry from Design and a registry entry from Build in its phase, then leaves this table.
 
 ## 5. Critical v1 Bugs — Must Fix in v2
 
@@ -886,6 +1024,7 @@ These three contracts also live in CLAUDE.md "Architecture Audit — Before Ever
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-10 | GTHO Design — OI-0297 calc catalog repair + Tim t2103u / t2105u | Standing rule recorded verbatim in the header. Purpose line: registry is the count (66). New §4.0 generated registry index (connector column). §2: Calculations screen in Settings → Tools (folds OI-0020). §4.4 adds ANI-AU, ANI-AUD, ANI-ADA, Lactation status (to be `ANI-LAC`); §4.6 heading 24; SUR-2 → BRC-1 (`src/calcs/`); DMI-9 heading says registered; DMI-4 floor + FOR-1 cap; FOR-3 round2 note; EST-1 parked to §4.P; new §4.U lists 11 shown-but-unregistered calcs. Brief `session_briefs/CALCS_AVAILABLE_TO_ASSISTANT_2026-12-10.md`. |
 | 2026-12-06 | GTHO Build — #655 / OI-0295 Design rulings on hay N | §4.2 DMI-8 chart labelling: `hay N` only when stored feed is in play that day; omitted on a pure-pasture day. |
 | 2026-12-06 | GTHO Build — #655 / OI-0295 Part 1 (feed bars label measured consumption) | §4.2 DMI-8: new additive output `measured` (true when `actualBars` is set, else false; `status` and every other field unchanged) and the chart labelling rule (measured day label = hay eaten + implied pasture, `+N over target`, estimates stay `(est.) · Forecast`). Brief `session_briefs/FEED_BARS_MEASURED_CONSUMPTION_2026-12-06.md`. Part 2 (R7, Tim t2052s8194 A): `projectMeasuredRunout` measured run-out helper; calculated days and the connector unchanged. No SQL. |
 | 2026-12-04 | #612 / OI-0293 Part 2 as built | DMI-2: female bulk lots split into lactating and dry members from dated `animal_lactation_periods` (held 063, file only; RELEASED stays 62, HELD gains 63). Total head stays at today's lot count (OI-0294 is dated head-count history). Past DMI, DMI-9 and forecast numbers change on read once periods exist. Lambing / kidding and Wean / Dry off write periods in one durable write. Brief `session_briefs/DRY_LACTATING_STATUS_612_2026-12-04.md`. Owner: GTHO Build. |

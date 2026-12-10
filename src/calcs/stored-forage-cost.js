@@ -338,10 +338,15 @@ export function lastWinterFed({ feedingRows = [], from = null, to = null, fallba
 
 registerCalc({
   name: 'FED-9',
+  title: 'Stored-Forage Cost',
   category: 'feed',
   description: 'Stored-forage $ (D5): $ per kg DM from the batch recorded cost, else $56/bale (this season) or $45/bale (last season) for round bales; $ beside the forecast, eaten, fed and savings',
   formula: '$/kg DM = cost per unit ÷ (kg per unit × DM%/100); cost per unit = batch costPerUnit, else 56 (round bale, this season) / 45 (round bale, last season), else unpriced; on-hand $/kg DM = Σ remaining DM × batch $/kg DM ÷ Σ remaining DM; eaten/savings $ = kg × season fed $/kg DM (else on-hand $/kg DM); forecast $ = |forecast kg| × on-hand $/kg DM',
-  source: 'session_briefs/STORED_FORAGE_REST_377_2026-11-28.md (D5, Fh1; LOCK t1752s6901)',
+  source: 'GTHO rule',
+  ruling: 'session_briefs/STORED_FORAGE_REST_377_2026-11-28.md (D5, Fh1; LOCK t1752s6901)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.6',
+  screens: ['feed'],
+  connector: { planned: 'OI-0297 P3' },
   notes: 'Pure. Unknown weight or DM% gives no $ (never a stand-in). On-hand price is unknown when any stocked batch is unpriced. Fed $ with some unpriced DM reports the priced part plus the unpriced DM.',
   inputs: [
     { name: 'summary', type: 'object', unit: '#436 summarizeStoredFeedPlan() output' },
@@ -351,15 +356,58 @@ registerCalc({
     { name: 'today', type: 'string', unit: 'YYYY-MM-DD' },
   ],
   output: { type: 'object', shape: '{ perKgDm, priceSource, usesFallback, seasonToDate, thisMonth, months, forecastCost }', unit: '$' },
+  example: {
+    inputs: {
+      summary: {
+        period: { start: '2027-01-01', end: '2027-01-31' },
+        seasonToDate: { plannedKg: 300, eatenKg: 300, savingsKg: 0, countedDays: 3, tone: 'green' },
+        thisMonth: { plannedKg: 300, eatenKg: 300, savingsKg: 0, countedDays: 3, tone: 'green' },
+        months: [
+          {
+            month: '2027-01',
+            start: '2027-01-01',
+            end: '2027-01-31',
+            days: 31,
+            partial: false,
+            plannedKg: 300,
+            eatenKg: 300,
+            savingsKg: 0,
+            countedDays: 3,
+            tone: 'green',
+          },
+        ],
+        wasteKg: null,
+      },
+      fedByDate: {
+        '2027-01-10': { dmKg: 340, cost: 60, unpricedDmKg: 0, unknownRows: 0, fallbackDmKg: 0 },
+        '2027-01-12': { dmKg: 340, cost: 60, unpricedDmKg: 0, unknownRows: 0, fallbackDmKg: 0 },
+      },
+      today: '2027-01-15',
+      onHandPrice: { perKgDm: 0.18, usesFallback: false, unpricedBatchIds: [] },
+      forecast: { status: 'ok', forecastKg: 5200 },
+    },
+    output: {
+      perKgDm: 0.18,
+      priceSource: 'fed',
+      usesFallback: false,
+      seasonToDate: { fedKg: 680, fedCost: 120, eatenCost: 52.94 },
+      forecastCost: 936,
+    },
+  },
   fn: computeStoredForageCost,
 });
 
 registerCalc({
   name: 'FED-10',
+  title: 'Stored Forage Fed',
   category: 'feed',
   description: 'Stored feed fed (Bu3): hay that left the stack by feeding date — inventory deliveries minus returns to a batch, carries ignored',
   formula: 'fed(d) = Σ deliveries(d) qty × kg/unit × DM% − Σ returns(d) qty × kg/unit × DM%; delivery = inventory_feeding (or legacy no-kind delivery without a source event); return = pool_removal to a batch (or legacy removal to batch); pool_carry / sourceEventId / removal to event ignored',
-  source: 'session_briefs/STORED_FORAGE_REST_377_2026-11-28.md (Bu3; LOCK t1752s6901)',
+  source: 'GTHO rule',
+  ruling: 'session_briefs/STORED_FORAGE_REST_377_2026-11-28.md (Bu3; LOCK t1752s6901)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.6',
+  screens: ['feed'],
+  connector: { planned: 'OI-0297 P3' },
   notes: 'Pure. A row with unknown weight or DM makes the range\'s fed DM unknown (never a stand-in). Shown beside eaten; the #436 savings stays on eaten.',
   inputs: [
     { name: 'entries', type: 'array', unit: 'event_feed_entries (farm events)' },
@@ -367,15 +415,67 @@ registerCalc({
     { name: 'from / to / today', type: 'string', unit: 'YYYY-MM-DD' },
   ],
   output: { type: 'Map', shape: 'date → { dmKg, cost, unpricedDmKg, unknownRows, fallbackDmKg }', unit: 'kg DM / $' },
+  example: {
+    inputs: {
+      entries: [
+        {
+          id: 'e1',
+          batchId: 'b-1',
+          kind: 'inventory_feeding',
+          entryType: 'delivery',
+          date: '2027-01-10',
+          quantity: 1,
+          weightPerUnitKgSnapshot: 400,
+          dmPctSnapshot: 85,
+          unitSnapshot: 'bale',
+        },
+        {
+          id: 'e2',
+          batchId: 'b-1',
+          kind: 'inventory_feeding',
+          entryType: 'delivery',
+          date: '2027-01-12',
+          quantity: 1,
+          weightPerUnitKgSnapshot: 400,
+          dmPctSnapshot: 85,
+          unitSnapshot: 'bale',
+        },
+      ],
+      batches: [
+        {
+          id: 'b-1',
+          feedTypeId: 'ft-hay',
+          unit: 'bale',
+          remaining: 20,
+          weightPerUnitKg: 400,
+          dmPct: 85,
+          purchaseDate: '2027-01-05',
+          costPerUnit: 60,
+        },
+      ],
+      from: '2027-01-01',
+      to: '2027-01-15',
+      today: '2027-01-15',
+    },
+    output: {
+      '2027-01-10': { dmKg: 340, cost: 60, unpricedDmKg: 0, unknownRows: 0, fallbackDmKg: 0 },
+      '2027-01-12': { dmKg: 340, cost: 60, unpricedDmKg: 0, unknownRows: 0, fallbackDmKg: 0 },
+    },
+  },
   fn: storedFedByDate,
 });
 
 registerCalc({
   name: 'FED-11',
+  title: 'Stored-Forage Pace',
   category: 'feed',
   description: 'Stored-forage pace badge (O): eaten per measured day vs planned per measured day over a 7/14/30/60-day window; fed per day beside it with no colour',
   formula: 'pct = (Σ eaten on measured days ÷ measured days) ÷ (Σ planned on the same days ÷ measured days) × 100; tone by round(pct): ≤95 green, 96–105 neutral, >105 amber; fed/day = Σ fed in window ÷ window days',
-  source: 'session_briefs/STORED_FORAGE_REST_377_2026-11-28.md (Bu3, N–S pace; LOCK t1752s6901)',
+  source: 'GTHO rule',
+  ruling: 'session_briefs/STORED_FORAGE_REST_377_2026-11-28.md (Bu3, N–S pace; LOCK t1752s6901)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.6',
+  screens: ['feed'],
+  connector: { planned: 'OI-0297 P3' },
   notes: 'Pure. Window ends today (or the period end) and starts no earlier than the period start. No measured days → no badge ("no feed checks"); planned 0 on the measured days → no %.',
   inputs: [
     { name: 'plan / rows', type: 'object', unit: '#436 plan and lines' },
@@ -385,5 +485,32 @@ registerCalc({
     { name: 'days', type: 'number', unit: '7, 14, 30 or 60' },
   ],
   output: { type: 'object', shape: '{ status, windowDays, countedDays, eatenPerDayKg, plannedPerDayKg, pct, tone, fedPerDayKg }', unit: 'kg DM/day, %' },
+  example: {
+    inputs: {
+      plan: { periodStart: '2027-01-01', periodEnd: '2027-01-31' },
+      rows: [{ startDate: '2027-01-01', endDate: '2027-01-31', plannedKgDmPerDay: 100 }],
+      eatenByDate: {
+        '2027-01-10': { counted: true, eatenKg: 90, needKg: 0 },
+        '2027-01-11': { counted: true, eatenKg: 110, needKg: 0 },
+        '2027-01-12': { counted: true, eatenKg: 100, needKg: 0 },
+      },
+      fedByDate: {
+        '2027-01-10': { dmKg: 340, cost: 60, unpricedDmKg: 0, unknownRows: 0, fallbackDmKg: 0 },
+        '2027-01-12': { dmKg: 340, cost: 60, unpricedDmKg: 0, unknownRows: 0, fallbackDmKg: 0 },
+      },
+      today: '2027-01-15',
+      days: 7,
+    },
+    output: {
+      windowDays: 7,
+      countedDays: 3,
+      fedPerDayKg: 97.14,
+      eatenPerDayKg: 100,
+      plannedPerDayKg: 100,
+      pct: 100,
+      status: 'ok',
+      tone: 'neutral',
+    },
+  },
   fn: computeStoredForagePace,
 });

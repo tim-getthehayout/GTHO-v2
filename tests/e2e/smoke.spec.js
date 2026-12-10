@@ -313,9 +313,10 @@ test.describe('Phase 3.2 + 3.3 Integration Smoke Test', () => {
     await page.locator('[data-testid="reports-tab-season"]').click();
     await expect(page.locator('[data-testid="reports-season"]')).toBeVisible();
 
-    // Reference console tab
-    await page.locator('[data-testid="reports-tab-reference"]').click();
-    await expect(page.locator('[data-testid="reference-console"]')).toBeVisible();
+    // OI-0297 P1: the calculation reference left Reports; it lives in Settings → Tools → Calculations.
+    await expect(page.locator('[data-testid="reports-tab-reference"]')).toHaveCount(0);
+    await page.evaluate(() => { window.location.hash = '#/settings/calculations'; });
+    await expect(page.locator('[data-testid="calculations-screen"]')).toBeVisible();
 
     // Dashboard metrics
     await page.goto('/');

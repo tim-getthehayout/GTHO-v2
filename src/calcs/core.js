@@ -6,10 +6,14 @@ import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
 // NPK-1: Excretion
 registerCalc({
   name: 'NPK-1',
+  title: 'Excretion',
   category: 'npk',
   description: 'Total N, P, K deposited by animals on a location',
   formula: 'N = headCount × avgWeight/1000 × days × nExcRate',
   source: 'USDA NRCS Nutrient Management Standard',
+  specRef: 'V2_CALCULATION_SPEC.md §4.1',
+  screens: ['dashboard', 'event', 'locations', 'reports'],
+  connector: { planned: 'OI-0297 P2' },
   inputs: [
     { name: 'headCount', type: 'integer', unit: 'head' },
     { name: 'avgWeightKg', type: 'number', unit: 'kg' },
@@ -43,10 +47,13 @@ registerCalc({
 // NPK-3: Paddock Attribution
 registerCalc({
   name: 'NPK-3',
+  title: 'Paddock Attribution',
   category: 'npk',
   description: 'Splits event NPK across paddocks proportional to time × effective area',
   formula: 'attributedN = totalN × (duration × effectiveArea) / sumOf(duration × effectiveArea)',
   source: 'NRCS allocation standard',
+  specRef: 'V2_CALCULATION_SPEC.md §4.1',
+  connector: { planned: 'OI-0297 P2' },
   inputs: [
     { name: 'windows', type: 'array', unit: '{ durationHours, areaHectares, areaPct }' },
     { name: 'totalNKg', type: 'number', unit: 'kg' },
@@ -54,6 +61,18 @@ registerCalc({
     { name: 'totalKKg', type: 'number', unit: 'kg' },
   ],
   output: { type: 'array', shape: '{ nKg, pKg, kKg }', unit: 'kg' },
+  example: {
+    inputs: {
+      windows: [
+        { durationHours: 48, areaHectares: 2, areaPct: 100 },
+        { durationHours: 24, areaHectares: 4, areaPct: 100 },
+      ],
+      totalNKg: 100,
+      totalPKg: 20,
+      totalKKg: 80,
+    },
+    output: [{ nKg: 50, pKg: 10, kKg: 40 }, { nKg: 50, pKg: 10, kKg: 40 }],
+  },
   fn({ windows, totalNKg, totalPKg, totalKKg }) {
     const weighted = windows.map(w => {
       const effectiveArea = w.areaHectares * (w.areaPct || 100) / 100;
@@ -72,14 +91,23 @@ registerCalc({
 // ANI-1: Group Totals
 registerCalc({
   name: 'ANI-1',
+  title: 'Group Totals',
   category: 'animal',
   description: 'Aggregated head count, total live weight, daily DMI target',
   formula: 'total_dmi = sum(headCount × avgWeight × dmiPct / 100)',
   source: 'Standard aggregation',
+  specRef: 'V2_CALCULATION_SPEC.md §4.4',
+  connector: { planned: 'OI-0297 P4' },
   inputs: [
     { name: 'entries', type: 'array', unit: '{ headCount, avgWeightKg, dmiPct }' },
   ],
   output: { type: 'object', shape: '{ totalHead, totalWeightKg, avgWeightKg, totalDmiKgPerDay }', unit: 'mixed' },
+  example: {
+    inputs: {
+      entries: [{ headCount: 20, avgWeightKg: 500, dmiPct: 2.5 }, { headCount: 10, avgWeightKg: 300, dmiPct: 3 }],
+    },
+    output: { totalHead: 30, totalWeightKg: 13000, avgWeightKg: 433.33, totalDmiKgPerDay: 340 },
+  },
   fn({ entries }) {
     let totalHead = 0;
     let totalWeight = 0;
@@ -101,14 +129,21 @@ registerCalc({
 // ANI-2: Membership-Weighted Animal Days
 registerCalc({
   name: 'ANI-2',
+  title: 'Membership-Weighted Animal Days',
   category: 'animal',
   description: 'Precise animal-days accounting for mid-event joins/leaves',
   formula: 'animal_days = sum(headCount × daysInWindow)',
   source: 'Standard livestock accounting',
+  specRef: 'V2_CALCULATION_SPEC.md §4.4',
+  connector: { planned: 'OI-0297 P4' },
   inputs: [
     { name: 'windows', type: 'array', unit: '{ headCount, daysInWindow }' },
   ],
   output: { type: 'number', unit: 'animal-days' },
+  example: {
+    inputs: { windows: [{ headCount: 20, daysInWindow: 10 }, { headCount: 5, daysInWindow: 4 }] },
+    output: 220,
+  },
   fn({ windows }) {
     return windows.reduce((sum, w) => sum + w.headCount * w.daysInWindow, 0);
   },
@@ -117,15 +152,22 @@ registerCalc({
 // ANI-3: Weaning Target Date
 registerCalc({
   name: 'ANI-3',
+  title: 'Weaning Target Date',
   category: 'animal',
   description: 'Expected weaning date for calf',
   formula: 'target_date = birth_date + weaning_age_days',
   source: 'Class-specific standards',
+  specRef: 'V2_CALCULATION_SPEC.md §4.4',
+  connector: { planned: 'OI-0297 P4' },
   inputs: [
     { name: 'birthDate', type: 'date', unit: 'ISO date' },
     { name: 'weaningAgeDays', type: 'integer', unit: 'days' },
   ],
   output: { type: 'date', unit: 'ISO date' },
+  example: {
+    inputs: { birthDate: '2026-06-01', weaningAgeDays: 100 },
+    output: '2026-09-09',
+  },
   fn({ birthDate, weaningAgeDays }) {
     const d = new Date(birthDate);
     d.setDate(d.getDate() + weaningAgeDays);
@@ -143,10 +185,14 @@ registerCalc({
 // ANI-AU: Animal Units
 registerCalc({
   name: 'ANI-AU',
+  title: 'Animal Units',
   category: 'animal',
   description: 'Convert head count + average live weight to Animal Units',
   formula: 'au = (headCount × avgWeightKg) / 453.6',
   source: '1 AU = 1000 lb base cow = 453.6 kg (USDA NRCS standard)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.4',
+  screens: ['dashboard', 'event', 'locations'],
+  connector: { planned: 'OI-0297 P4' },
   inputs: [
     { name: 'headCount', type: 'integer', unit: 'head' },
     { name: 'avgWeightKg', type: 'number', unit: 'kg' },
@@ -165,10 +211,14 @@ registerCalc({
 // ANI-AUD: Animal Unit Days
 registerCalc({
   name: 'ANI-AUD',
+  title: 'Animal-Unit-Days',
   category: 'animal',
   description: 'Animal-Unit-Days for a window — AU multiplied by duration in days',
   formula: 'auds = au × days',
   source: 'Standard livestock accounting',
+  specRef: 'V2_CALCULATION_SPEC.md §4.4',
+  screens: ['dashboard', 'locations'],
+  connector: { planned: 'OI-0297 P4' },
   inputs: [
     { name: 'au', type: 'number', unit: 'AU' },
     { name: 'days', type: 'number', unit: 'days' },
@@ -186,10 +236,13 @@ registerCalc({
 // ANI-ADA: Animal-Days per Acre
 registerCalc({
   name: 'ANI-ADA',
+  title: 'AU-Days per Acre (stocking density)',
   category: 'animal',
   description: 'Stocking density expressed as AU-days per acre',
   formula: 'adaPerAc = auds / areaAcres',
   source: 'Standard pasture accounting',
+  specRef: 'V2_CALCULATION_SPEC.md §4.4',
+  connector: { planned: 'OI-0297 P4' },
   inputs: [
     { name: 'auds', type: 'number', unit: 'AU-days' },
     { name: 'areaAcres', type: 'number', unit: 'acres' },
@@ -207,15 +260,22 @@ registerCalc({
 // TIM-1: Days Between (Inclusive)
 registerCalc({
   name: 'TIM-1',
+  title: 'Days Between (Inclusive)',
   category: 'time',
   description: 'Days on pasture where same-day = 1 day',
   formula: 'days = floor(dateB - dateA) + 1',
   source: 'Pasture accounting convention',
+  specRef: 'V2_CALCULATION_SPEC.md §4.7',
+  connector: { folded: 'day counts: applied inside every read that counts days' },
   inputs: [
     { name: 'dateA', type: 'date', unit: 'ISO date' },
     { name: 'dateB', type: 'date', unit: 'ISO date' },
   ],
   output: { type: 'integer', unit: 'days' },
+  example: {
+    inputs: { dateA: '2026-06-01', dateB: '2026-06-10' },
+    output: 10,
+  },
   fn({ dateA, dateB }) {
     const a = new Date(dateA);
     const b = new Date(dateB);
@@ -227,15 +287,22 @@ registerCalc({
 // TIM-2: Days Between (Exact)
 registerCalc({
   name: 'TIM-2',
+  title: 'Days Between (Exact)',
   category: 'time',
   description: 'Fractional days for pro-rata calculations',
   formula: 'fractional_days = dateB - dateA',
   source: 'Financial accounting convention',
+  specRef: 'V2_CALCULATION_SPEC.md §4.7',
+  connector: { folded: 'day counts: applied inside every read that counts days' },
   inputs: [
     { name: 'dateA', type: 'date', unit: 'ISO date' },
     { name: 'dateB', type: 'date', unit: 'ISO date' },
   ],
   output: { type: 'number', unit: 'days' },
+  example: {
+    inputs: { dateA: '2026-06-01', dateB: '2026-06-02T12:00:00Z' },
+    output: 1.5,
+  },
   fn({ dateA, dateB }) {
     const a = new Date(dateA);
     const b = new Date(dateB);
@@ -246,10 +313,13 @@ registerCalc({
 // TIM-3: Paddock Window Duration
 registerCalc({
   name: 'TIM-3',
+  title: 'Paddock Window Duration',
   category: 'time',
   description: 'Time spent in a location, rounded to 0.25h',
   formula: 'hours = (closed - opened) in hours, rounded to 0.25',
   source: 'Time arithmetic standard',
+  specRef: 'V2_CALCULATION_SPEC.md §4.7',
+  connector: { folded: 'day counts: applied inside every read that counts days' },
   inputs: [
     { name: 'dateOpened', type: 'date', unit: 'ISO date' },
     { name: 'timeOpened', type: 'text', unit: 'HH:MM' },
@@ -257,6 +327,10 @@ registerCalc({
     { name: 'timeClosed', type: 'text', unit: 'HH:MM' },
   ],
   output: { type: 'number', unit: 'hours' },
+  example: {
+    inputs: { dateOpened: '2026-06-01', timeOpened: '08:00', dateClosed: '2026-06-02', timeClosed: '14:10' },
+    output: 30.25,
+  },
   fn({ dateOpened, timeOpened, dateClosed, timeClosed }) {
     const openStr = `${dateOpened}T${timeOpened || '00:00'}:00Z`;
     const closeStr = `${dateClosed}T${timeClosed || '23:59'}:00Z`;
@@ -268,10 +342,13 @@ registerCalc({
 // UNT-1: Metric ↔ Imperial Display
 registerCalc({
   name: 'UNT-1',
+  title: 'Metric ↔ Imperial Display',
   category: 'unit',
   description: 'Display conversion for all measurement types',
   formula: 'See units.js conversion table',
   source: 'Standard conversion factors',
+  specRef: 'V2_CALCULATION_SPEC.md §4.10',
+  connector: { folded: 'unit_system: every read returns metric values plus display strings in the farm unit system' },
   inputs: [
     { name: 'value', type: 'number', unit: 'metric' },
     { name: 'measureType', type: 'string', unit: 'weight|area|length|volume|temperature|yieldRate' },
@@ -279,6 +356,10 @@ registerCalc({
   ],
   output: { type: 'number', unit: 'converted' },
   notes: 'Delegates to units.js convert(). Registered for reference console completeness.',
+  example: {
+    inputs: { value: 100, measureType: 'weight', direction: 'toImperial' },
+    output: 220.46,
+  },
   fn({ value, measureType, direction }) {
     // Inline conversion factors matching units.js
     const factors = {

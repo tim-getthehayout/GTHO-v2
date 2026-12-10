@@ -17,7 +17,7 @@ import { runOnboardingTurn, estimateTokens, estimateOutputTokens, previewEvent, 
 import { ONBOARDING_TURN_BUDGETS, ONBOARDING_FUNCTION_VERSION, ONBOARDING_BUILD_STAMP, INPUT_ESTIMATE_HEADROOM, plannedInputTokens } from '../../../src/features/onboarding/server/config.js';
 import { ONBOARDING_PROMPT } from '../../../src/features/onboarding/server/prompt-bundle.js';
 import { readTemplate, renderBundle, TEMPLATE_DIR, BUNDLE_FILE } from '../../../scripts/bundle-onboarding-prompt.mjs';
-import { ONBOARDING_TOOL_NAMES, TOOL_NAMES } from '../../../src/features/connector/server/tools.js';
+import { ONBOARDING_TOOL_NAMES, TOOL_NAMES, ONBOARDING_TOOL_DEFS } from '../../../src/features/connector/server/tools.js';
 
 const streamOf = (text) => new ReadableStream({
   start(c) { const bytes = new TextEncoder().encode(text); c.enqueue(bytes.slice(0, 17)); c.enqueue(bytes.slice(17)); c.close(); },
@@ -190,6 +190,24 @@ describe('§15 ruling 6: the bundled prompt', () => {
     // Design ruling (ii): skill 02 step 4 sends the whole section on every settings preview call.
     expect(text).toContain('with the **whole section** in `values`');
     expect(text).not.toContain('naming only the columns they want to change');
+  });
+
+  it('guided setup chat polish item 6 (Tim t2198u, t2204u): a save/keep/approve request calls set_farm_settings for the whole section; no "can\'t save directly", "refresh" or "reopen" phrasing', () => {
+    const text = ONBOARDING_PROMPT.instructions;
+    const skill02 = text.slice(text.indexOf('<!-- skill: 02-settings-sections.md -->'), text.indexOf('<!-- skill: 03-one-question-at-a-time.md -->'));
+    expect(skill02).toContain('When the farmer asks in words to save, keep or approve a section');
+    expect(skill02).toContain('"please save the feeding and forage settings directly"');
+    expect(skill02).toMatch(/call `set_farm_settings` for that whole section \*\*right then\*\*, even with no changes/);
+    expect(text).toContain('If the farmer says "keep it", "keep as is", "save it", "save directly" or "approve", call `set_farm_settings` for that **whole section** right then');
+    const settingsTool = ONBOARDING_TOOL_DEFS.find((d) => d.name === 'set_farm_settings');
+    expect(settingsTool.description).toContain('asks to save, keep or approve the section, call this tool with the whole section, even if nothing changed');
+    // Banned phrasing, in the prompt bundle and in every onboarding tool description the model sees.
+    const toolText = JSON.stringify(ONBOARDING_TOOL_DEFS);
+    for (const [name, t] of [['prompt bundle', text], ['onboarding tool descriptions', toolText]]) {
+      expect(t, name).not.toMatch(/keep current/i);
+      expect(t, name).not.toMatch(/can(?:no|['’])t save directly/i);
+      expect(t, name).not.toMatch(/refresh|reopen|reload/i);
+    }
   });
 
   it('the generator and the tool-name check work on a fixture template', () => {

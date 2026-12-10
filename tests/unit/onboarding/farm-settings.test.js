@@ -264,9 +264,14 @@ describe('§15 ruling 5: set_farm_settings on the onboarding surface', () => {
     expect(issued).toHaveLength(0);
   });
 
-  it('refuses unchanged values (Keep current is the farmer\'s button) and out-of-section columns', async () => {
-    const same = await call({ section: 'grazing', values: { default_utilization_pct: 65 } }, world());
-    expect(same.envelope.error.code).toBe('no_change');
+  it('item 6 (t2198u): unchanged values still issue the settings card, marked no_changes; out-of-section columns are refused', async () => {
+    const issued = [];
+    const same = await call({ section: 'grazing', values: { default_utilization_pct: 65 } }, world({ issued }));
+    expect(same.envelope.error).toBeUndefined();
+    expect(same.envelope.result).toMatchObject({ label: 'farm_settings:grazing', preview_id: 'gtp_SettingsPreview0123' });
+    expect(same.envelope.result.settings.no_changes).toBe(true);
+    expect(issued).toHaveLength(1);
+    expect(issued[0].p_payload.no_changes).toBe(true);
     const t17 = await call({ section: 'grazing', values: { connector_share_member_names: true } }, world());
     expect(t17.envelope.error.code).toBe('not_writable');
   });
@@ -309,6 +314,40 @@ describe('§15 ruling 5: set_farm_settings on the onboarding surface', () => {
     expect(settingsSectionOfCommit(out.envelope.result)).toBe('feeding');
     expect(settingsSectionOfCommit({ status: 'committed', table: 'locations', tool: 'update', label: 'farm_settings:feeding' })).toBeNull();
     expect(settingsLabel('dairy')).toBe('farm_settings:dairy');
+  });
+
+  it('item 6 (t2198u): the farmer\'s Approve of a no-diff settings card commits without writing farm_settings', async () => {
+    const issued = [];
+    await call({ section: 'grazing', values: { default_utilization_pct: 65 } }, world({ issued }));
+    const payload = issued[0].p_payload;
+    expect(payload.no_changes).toBe(true);
+    const { sha256Hex, canonicalJson } = await import('../../../src/features/connector/server/writes.js');
+    const hash = await sha256Hex(canonicalJson(payload));
+    const approveFake = createFakeSupabase({
+      begin: () => onboardingBegin(),
+      consume: () => ({ status: 'ok', token_id: '00000000-0000-4000-8000-00000000a601', tool: 'update', target_table: 'farm_settings', payload, payload_hash: hash }),
+    });
+    const out = await runOnboardingApprove({ previewId: 'gtp_SettingsPreview0123', idempotencyKey: 'approve-key-nodiff', db: dbOf(approveFake) });
+    expect(out.envelope.result).toMatchObject({ status: 'committed', table: 'farm_settings', label: 'farm_settings:grazing', row_count: 0 });
+    const rpcs = approveFake.requests.map((r) => r.path.split('/rpc/')[1]).filter(Boolean);
+    expect(rpcs).not.toContain('connector_apply_rows');
+    expect(rpcs).toContain('connector_finish_commit');
+  });
+
+  it('item 6: Approve of a settings card with changes still writes farm_settings', async () => {
+    const issued = [];
+    await call({ section: 'feeding', values: { feed_day_goal: 120 } }, world({ issued }));
+    const payload = issued[0].p_payload;
+    expect(payload.no_changes).toBeUndefined();
+    const { sha256Hex, canonicalJson } = await import('../../../src/features/connector/server/writes.js');
+    const hash = await sha256Hex(canonicalJson(payload));
+    const approveFake = createFakeSupabase({
+      begin: () => onboardingBegin(),
+      consume: () => ({ status: 'ok', token_id: '00000000-0000-4000-8000-00000000a601', tool: 'update', target_table: 'farm_settings', payload, payload_hash: hash }),
+    });
+    const out = await runOnboardingApprove({ previewId: 'gtp_SettingsPreview0123', idempotencyKey: 'approve-key-diff', db: dbOf(approveFake) });
+    expect(out.envelope.result).toMatchObject({ status: 'committed', row_count: 1 });
+    expect(approveFake.requests.map((r) => r.path)).toEqual(expect.arrayContaining([expect.stringContaining('connector_apply_rows')]));
   });
 });
 

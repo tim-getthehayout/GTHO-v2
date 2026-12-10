@@ -899,6 +899,8 @@
         "title": "Ready for your review",
         "settingsTitle": "{section} settings: ready for your review",
         "replaced": "Replaced by the newer card below",
+        "noChanges": "No changes",
+        "skipSection": "Skip section",
         "source": "From: {source}",
         "row": "Row {row}:",
         "page": "Page {page} of {total}",

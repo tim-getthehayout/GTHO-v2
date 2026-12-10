@@ -53,14 +53,25 @@ export function valueText(value, unit) {
 export const sectionOfLabel = (label) => (/^farm_settings:([a-z_]+)$/.exec(label ?? '') ?? [])[1] ?? null;
 
 function settingsRows(settings) {
-  return el('div', { className: 'guided-preview-columns', 'data-testid': 'guided-preview-settings' }, (settings.columns ?? []).map((c) => el('div', {
+  // Guided setup chat polish item 6 (Tim t2198u, t2199u): one summary card type for every settings
+  // section. A changed field shows "prior → requested", where prior is the current saved DB value
+  // (the server builds `before` from the stored row on every preview, revisions included). An
+  // unchanged field shows only its value. A card with zero diffs says "No changes".
+  const rows = el('div', { className: 'guided-preview-columns', 'data-testid': 'guided-preview-settings' }, (settings.columns ?? []).map((c) => el('div', {
     className: `guided-preview-column${c.changed ? ' changed' : ''}`, 'data-testid': 'guided-preview-column', dataset: { column: c.column, changed: c.changed ? 'true' : 'false' },
-  }, [
+  }, c.changed ? [
     el('span', { className: 'guided-preview-column-label' }, [columnLabel(c.column)]),
     el('span', { className: 'guided-preview-before', 'data-testid': 'guided-preview-before' }, [valueText(c.before, c.unit)]),
     el('span', { className: 'guided-preview-arrow' }, [' → ']),
     el('span', { className: 'guided-preview-after', 'data-testid': 'guided-preview-after' }, [valueText(c.after, c.unit)]),
+  ] : [
+    el('span', { className: 'guided-preview-column-label' }, [columnLabel(c.column)]),
+    el('span', { className: 'guided-preview-value', 'data-testid': 'guided-preview-value' }, [valueText(c.after ?? c.before, c.unit)]),
   ])));
+  if (settings.no_changes === true) {
+    return el('div', {}, [el('div', { className: 'guided-preview-no-changes form-hint', 'data-testid': 'guided-preview-no-changes' }, [t('onboarding.guided.preview.noChanges')]), rows]);
+  }
+  return rows;
 }
 
 const COUNT_KEYS = ['rows', 'duplicates', 'skipped', 'warnings', 'errors'];
@@ -75,7 +86,7 @@ function rowText(r) {
  * @param {object} preview the stream's preview event
  * @param {{operationId: string, api: object, newKey?: () => string, onSaved?: (reply: object) => void}} deps
  */
-export function renderPreviewCard(preview, { operationId, api, newKey = () => globalThis.crypto.randomUUID(), onSaved }) {
+export function renderPreviewCard(preview, { operationId, api, newKey = () => globalThis.crypto.randomUUID(), onSaved, onSkipped }) {
   const key = newKey();
   const section = sectionOfLabel(preview.label);
   const status = el('div', { className: 'guided-preview-status', 'data-testid': 'guided-preview-status', role: 'status' });
@@ -138,6 +149,7 @@ export function renderPreviewCard(preview, { operationId, api, newKey = () => gl
         ? t(reply.settings_section.state_recorded === false ? 'onboarding.guided.savedMarkerMissed' : 'onboarding.guided.settingsSaved')
         : t('onboarding.guided.saved');
       approve.remove();
+      skipButton?.remove();
       onSaved?.(reply, preview.label ?? null);
       return;
     }
@@ -145,6 +157,33 @@ export function renderPreviewCard(preview, { operationId, api, newKey = () => gl
     // Slice 5: never the envelope's message (written for assistants; it may name the confirm token).
     status.textContent = t(approveErrorKey(reply?.error?.code));
   });
+
+  // Item 6 (Tim t2198u): a settings card carries a secondary "Skip section" button. The farmer
+  // presses it; it marks the section skipped through the owner-only settings_section action and
+  // then starts the after-Approve turn, like Approve.
+  let skipButton = null;
+  if (section && typeof api.settingsSection === 'function') {
+    skipButton = el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'guided-skip-section' }, [t('onboarding.guided.preview.skipSection')]);
+    skipButton.addEventListener('click', async () => {
+      if (skipButton.disabled || card.dataset.state !== 'open') return;
+      skipButton.disabled = true;
+      approve.disabled = true;
+      let reply;
+      try {
+        reply = await api.settingsSection(operationId, section, 'skipped');
+      } catch (err) {
+        skipButton.disabled = false;
+        approve.disabled = false;
+        status.textContent = t(errorKey(err?.code));
+        return;
+      }
+      card.dataset.state = 'skipped';
+      approveRow.hidden = true;
+      status.textContent = t(`onboarding.guided.section.${section}`) + ': ' + t('onboarding.guided.state.skipped');
+      onSkipped?.(reply ?? {}, preview.label ?? null);
+    });
+    approveRow.appendChild(skipButton);
+  }
 
   const title = section
     ? t('onboarding.guided.preview.settingsTitle', { section: t(`onboarding.guided.section.${section}`) })

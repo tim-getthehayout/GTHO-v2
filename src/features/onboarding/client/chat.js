@@ -130,7 +130,7 @@ export function openGuidedChat({
   // earlier card still open on screen marks that earlier card replaced (Approve hidden, muted).
   function appendPreview(data) {
     const preview = data ?? {};
-    const card = renderPreviewCard(preview, { operationId, api, onSaved });
+    const card = renderPreviewCard(preview, { operationId, api, onSaved, onSkipped });
     if (preview.label) {
       for (const earlier of messages.querySelectorAll('[data-testid="guided-preview"][data-state="open"]')) {
         if (earlier !== card && earlier.dataset.label === String(preview.label)) earlier.markReplaced?.();
@@ -181,6 +181,13 @@ export function openGuidedChat({
     // One after-Approve turn per Approve; if a turn is in flight it is queued, never dropped.
     const label = reply?.result?.label ?? cardLabel;
     if (reply?.result?.status === 'committed') queueAfterApprove(typeof label === 'string' && label.trim() ? label : 'the card');
+  }
+
+  // Item 6: Skip section on a settings card marked the section skipped; carry on like an Approve.
+  function onSkipped(reply, cardLabel = null) {
+    if (Array.isArray(reply?.settings_sections)) { sections = reply.settings_sections; renderChecklist(); }
+    const label = typeof cardLabel === 'string' && cardLabel.trim() ? cardLabel : 'the card';
+    queueAfterApprove(label);
   }
 
   const afterApproveQueue = [];

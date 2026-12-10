@@ -117,9 +117,11 @@ export function renderPreviewCard(preview, { operationId, api, newKey = () => gl
     }
   }
 
+  const approveRow = el('div', { className: 'btn-row' });
   const approve = el('button', { type: 'button', className: 'btn btn-green btn-sm', 'data-testid': 'guided-approve' }, [t('onboarding.guided.approve')]);
+  approveRow.appendChild(approve);
   approve.addEventListener('click', async () => {
-    if (approve.disabled) return;
+    if (approve.disabled || card.dataset.state === 'replaced') return;
     approve.disabled = true;
     status.textContent = t('onboarding.guided.saving');
     let reply;
@@ -152,9 +154,19 @@ export function renderPreviewCard(preview, { operationId, api, newKey = () => gl
     el('div', { className: 'guided-preview-title', style: { fontWeight: '600' } }, [title]),
     preview.source_document ? el('div', { className: 'form-hint' }, [t('onboarding.guided.preview.source', { source: String(preview.source_document) })]) : null,
     body,
-    el('div', { className: 'btn-row' }, [approve]),
+    approveRow,
     status,
   ]);
+  if (preview.label) card.dataset.label = String(preview.label);
+  // Guided setup chat polish (brief 2026-12-10, item 4b): a newer card with the same label
+  // supersedes this one. Only an open card is marked; a saved card stays saved.
+  card.markReplaced = () => {
+    if (card.dataset.state !== 'open') return;
+    card.dataset.state = 'replaced';
+    approve.disabled = true;
+    approveRow.hidden = true;
+    card.insertBefore(el('div', { className: 'guided-preview-replaced form-hint', 'data-testid': 'guided-preview-replaced' }, [t('onboarding.guided.preview.replaced')]), approveRow);
+  };
   renderRows(preview.rows, preview.errors);
   return card;
 }

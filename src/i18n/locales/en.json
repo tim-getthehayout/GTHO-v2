@@ -898,6 +898,7 @@
       "preview": {
         "title": "Ready for your review",
         "settingsTitle": "{section} settings: ready for your review",
+        "replaced": "Replaced by the newer card below",
         "source": "From: {source}",
         "row": "Row {row}:",
         "page": "Page {page} of {total}",

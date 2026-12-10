@@ -126,6 +126,19 @@ export function openGuidedChat({
   const input = el('textarea', { className: 'auth-input guided-input', 'data-testid': 'guided-input', rows: '2', maxlength: String(MAX_MESSAGE_CHARS), placeholder: t('onboarding.guided.inputPlaceholder') });
   const sendButton = el('button', { type: 'button', className: 'btn btn-green', 'data-testid': 'guided-send' }, [t('onboarding.guided.send')]);
 
+  // Guided setup chat polish (brief 2026-12-10, item 4b): a preview with the same label as an
+  // earlier card still open on screen marks that earlier card replaced (Approve hidden, muted).
+  function appendPreview(data) {
+    const preview = data ?? {};
+    const card = renderPreviewCard(preview, { operationId, api, onSaved });
+    if (preview.label) {
+      for (const earlier of messages.querySelectorAll('[data-testid="guided-preview"][data-state="open"]')) {
+        if (earlier !== card && earlier.dataset.label === String(preview.label)) earlier.markReplaced?.();
+      }
+    }
+    messages.appendChild(card);
+  }
+
   function bubble(speaker, text) {
     const node = el('div', { className: `guided-bubble guided-bubble-${speaker}`, 'data-testid': `guided-bubble-${speaker}` }, [text]);
     messages.appendChild(node);
@@ -185,7 +198,7 @@ export function openGuidedChat({
         } else if (event === 'tool') {
           toolLine.textContent = data?.status === 'running' ? t('onboarding.guided.working') : '';
         } else if (event === 'preview') {
-          messages.appendChild(renderPreviewCard(data ?? {}, { operationId, api, onSaved }));
+          appendPreview(data);
           answer = null;
         } else if (event === 'sections') {
           if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }
@@ -238,7 +251,7 @@ export function openGuidedChat({
         } else if (event === 'tool') {
           toolLine.textContent = data?.status === 'running' ? t('onboarding.guided.working') : '';
         } else if (event === 'preview') {
-          messages.appendChild(renderPreviewCard(data ?? {}, { operationId, api, onSaved }));
+          appendPreview(data);
           answer = null;
         } else if (event === 'sections') {
           if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }

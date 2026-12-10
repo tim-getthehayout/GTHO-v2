@@ -16,6 +16,7 @@ Source: ONBOARDING_PR_D §3.6, §13 ruling 4, §14 rulings 5 and 9, §15 ruling 
 2. Tell the farmer, in plain words and the farm's units, what the card will do (how many and which, what's left blank, what's filled in by default, any warnings). Ask them to look at the card and press **Approve**, or tell you what to change.
 3. **You can't see their Approve.** You find out when the farmer says so, or when `list` or `get` shows it. If it's not clear, ask: "Did you press Approve?" Before building on it (the next table needs the real ids), read it back with `list`.
 4. If they want something changed, **make a new preview** and tell them to approve the new card, not the old one. A preview is good for about 10 minutes. If the app was reloaded or the time ran out, the card is gone: just preview again. No write happened. The same goes if the farmer tells you their Approve didn't go through (the rows changed, or the card expired): read the rows again and preview again.
+   - **A correction on a settings card:** when the farmer corrects anything on a settings card, call `set_farm_settings` again with the **whole section**: the revised values plus the unchanged values of that section, so a new full card streams with every value. Never point to an earlier card. Say: "Here's the updated list; press Approve on the new card."
 5. Say the **farm's name** (from `context`) when you report something saved, and say only what you've seen saved.
 6. Don't read a `preview_id` aloud or paste it in the chat; the farmer never needs it.
 

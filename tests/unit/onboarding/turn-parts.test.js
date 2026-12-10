@@ -174,6 +174,21 @@ describe('§15 ruling 6: the bundled prompt', () => {
     expect(namedTools(ONBOARDING_PROMPT.instructions)).toEqual([...ONBOARDING_TOOL_NAMES].sort());
   });
 
+  it('guided setup chat polish (brief 2026-12-10, items 2 and 4a): template 0.3.0, explain rule and whole-section re-preview rule present', () => {
+    const template = readTemplate(TEMPLATE_DIR);
+    expect(template.version).toBe('0.3.0');
+    expect(ONBOARDING_PROMPT.version).toBe('0.3.0');
+    const text = ONBOARDING_PROMPT.instructions;
+    expect(text).toContain('### What each record item is');
+    for (const id of ['locations', 'groups', 'animal_classes', 'animals', 'feed_types', 'batches']) {
+      expect(text, id).toContain(`- **${id}**`);
+    }
+    expect(text).toContain("If the farmer asks what an item or setting is, explain it in one to three plain sentences from these lists. Don't change anything or open a preview unless they ask.");
+    expect(text).toContain('call `set_farm_settings` again with the **whole section**');
+    expect(text).toContain('Never point to an earlier card.');
+    expect(text).toContain("Here's the updated list; press Approve on the new card.");
+  });
+
   it('the generator and the tool-name check work on a fixture template', () => {
     const dir = mkdtempSync(join(tmpdir(), 'gtho-onb-prompt-'));
     mkdirSync(join(dir, 'skills'));

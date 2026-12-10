@@ -172,9 +172,60 @@ describe('§16 ruling 2 / T15: the same conversion and validation as the Setting
     const au = card.columns.find((c) => c.column === 'default_au_weight_kg');
     expect(card).toMatchObject({ section: 'grazing', unit_system: 'imperial' });
     expect(au.after).toBeCloseTo(1100, 6);
-    expect(au.before).toBeCloseTo(toDisplayValue(454, FARM_FIELD_DESCRIPTORS[0], 'imperial'), 6);
+    // Guided setup chat polish (brief 2026-12-10, item 3): shown values are rounded to the Settings display precision (1000.897… lbs → 1001).
+    expect(au.before).toBe(1001);
     expect(au).toMatchObject({ unit: 'lbs', changed: true });
     expect(card.columns.find((c) => c.column === 'recovery_required').changed).toBe(false);
+  });
+});
+
+describe('guided setup chat polish (brief 2026-12-10, item 3): shown values rounded to the Settings display precision', () => {
+  const col = (list, name) => list.find((c) => c.column === name);
+
+  it('imperial farm, Tim\'s screenshot fixtures: residual 3.9 in and AU weight 1001 lbs on the card and in the model context', () => {
+    const facts = factsOf();
+    const described = describeSection('grazing', facts);
+    expect(col(described.columns, 'default_au_weight_kg')).toMatchObject({ unit: 'lbs', value: 1001 });
+    expect(col(described.columns, 'default_residual_height_cm')).toMatchObject({ unit: 'in', value: 3.9 });
+    const { changes, fields } = sectionChanges('grazing', { default_residual_height_cm: 4 }, facts);
+    const card = sectionCard('grazing', fields, facts, changes);
+    expect(col(card.columns, 'default_au_weight_kg')).toMatchObject({ before: 1001, after: 1001, changed: false });
+    expect(col(card.columns, 'default_residual_height_cm').before).toBe(3.9);
+    const list = settingsSectionsList(facts, new Map());
+  });
+
+  it('metric farm: AU weight 1 dp, residual 1 dp', () => {
+    const described = describeSection('grazing', factsOf({ unitSystem: 'metric' }));
+    expect(col(described.columns, 'default_au_weight_kg')).toMatchObject({ unit: 'kg', value: 454 });
+    expect(col(described.columns, 'default_residual_height_cm')).toMatchObject({ unit: 'cm', value: 10 });
+    const odd = factsOf({ unitSystem: 'metric', row: fsRow({ default_au_weight_kg: 454.06, default_residual_height_cm: 10.04 }) });
+    const d2 = describeSection('grazing', odd);
+    expect(col(d2.columns, 'default_au_weight_kg').value).toBe(454.1);
+    expect(col(d2.columns, 'default_residual_height_cm').value).toBe(10);
+  });
+
+  it('nutrient prices keep 4 dp; percent and days 0 dp', () => {
+    const facts = factsOf({ row: fsRow({ n_price_per_kg: 1.234567 }) });
+    const prices = describeSection('nutrient_prices', facts);
+    expect(col(prices.columns, 'n_price_per_kg').value).toBe(Number((toDisplayValue(1.234567, FARM_FIELD_DESCRIPTORS.find((f) => f.key === 'nPricePerKg'), 'imperial')).toFixed(4)));
+    const grazing = describeSection('grazing', factsOf({ row: fsRow({ default_utilization_pct: 65.4 }) }));
+    expect(col(grazing.columns, 'default_utilization_pct').value).toBe(65);
+    expect(col(grazing.columns, 'default_recovery_min_days').value % 1).toBe(0);
+  });
+
+  it('stored values are unchanged by a preview: the token payload carries the full stored metric values', async () => {
+    const row = fsRow({ default_residual_height_cm: 10 });
+    const before = JSON.stringify(row);
+    const issued = [];
+    const out = await call({ section: 'grazing', values: { default_au_weight_kg: 1100 } }, world({ issued, row }));
+    expect(out.isError).toBe(false);
+    expect(JSON.stringify(row)).toBe(before);
+    const payloadAfter = issued[0].p_payload.rows[0].after;
+    expect(payloadAfter.default_au_weight_kg).toBeCloseTo(toStoredValue(1100, FARM_FIELD_DESCRIPTORS[0], 'imperial'), 9);
+    expect(payloadAfter.default_residual_height_cm ?? 10).toBe(10);
+    const card = out.envelope.result.settings;
+    expect(col(card.columns, 'default_au_weight_kg').after).toBe(1100);
+    expect(col(card.columns, 'default_residual_height_cm')).toMatchObject({ before: 3.9, after: 3.9, changed: false });
   });
 });
 
@@ -306,8 +357,8 @@ describe('T18: section states in the transcript', () => {
   });
 });
 
-it('§16 ruling 1: slice 3 (0.2.0) and P6f (0.3.0) each add actions, so each is a minor bump', () => {
-  expect(ONBOARDING_FUNCTION_VERSION).toBe('0.4.0');
+it('§16 ruling 1: slice 3 (0.2.0), P6f (0.3.0), kickoff (0.4.0) and shown-value rounding (0.5.0) are each a minor bump', () => {
+  expect(ONBOARDING_FUNCTION_VERSION).toBe('0.5.0');
 });
 
 it('the onboarding function\'s import graph stays store-free and DOM-free (server bundle)', async () => {

@@ -26,6 +26,21 @@ You guide the owner through setup in this order. Move on only when the farmer is
 | `feed_types` | Feed types |
 | `batches` | Feed on hand |
 
+### What each record item is
+
+One plain sentence each, for when the farmer asks what an item is:
+
+- **locations** (Paddocks): the areas of the farm the animals graze or are kept in, each with its size and type.
+- **groups**: sets of animals that are managed and moved together.
+- **animal_classes**: the kinds of animal on the farm (for example cows, calves or ewes), each with a typical weight.
+- **animals**: the individual animals on the farm, each with its tag, class and group.
+- **feed_types**: the kinds of hay, silage or feed the farm uses.
+- **batches**: the hay and feed the farm has on hand (stored feed).
+
+The seven settings sections (`grazing` to `dairy`) are explained in skill **settings-sections**, "What each section means (plain words)".
+
+**If the farmer asks what an item or setting is, explain it in one to three plain sentences from these lists. Don't change anything or open a preview unless they ask.**
+
 - A record item (paddocks to feed on hand) is `answered` when GTHO's own check says the records look complete, `skipped` when the farmer chose "Skip, none to add", and `todo` otherwise. Never show an id or a state word like `todo` to the farmer; say "still to do".
 - If the chat already has earlier turns (the farmer left and came back), **pick up where they stopped**. `answered` and `skipped` items are not asked again unless the farmer asks. `todo` items are still to do. Say briefly where you are picking up and suggest the next step. Do not greet again from scratch.
 

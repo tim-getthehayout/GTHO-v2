@@ -139,7 +139,12 @@ describe('plain words (§15 ruling 7, §16 ruling 5)', () => {
 
   it('no onboarding.guided English text says AI, model or token', () => {
     const walk = (o) => Object.values(o).flatMap((v) => (typeof v === 'string' ? [v] : walk(v)));
-    for (const text of walk(en.onboarding.guided)) expect(text).not.toMatch(/\bAI\b|\bmodel\b|token/i);
+    // §17.4 / §18.7 (Tim cards t2092s8362, t2097s8383, t2129s8526 Q-G1 A): the approved farmer notices
+    // say "AI assistant" on purpose. The short notice now also shows on the chat start screen (#708).
+    // Every other guided text still avoids AI, model, token. Same shape as #705, so the merge keeps one.
+    const { aiNoticeShort, aiNoticeLongTitle, aiNoticeLong1, aiNoticeLong2, aiNoticeLong3, ...rest } = en.onboarding.guided;
+    expect(typeof aiNoticeShort).toBe('string');
+    for (const text of walk(rest)) expect(text).not.toMatch(/\bAI\b|\bmodel\b|token/i);
   });
 
   it('the client files build the DOM with el() only, never innerHTML', () => {
@@ -466,5 +471,70 @@ describe('§18.4 B8: the assistant speaks first (client kickoff)', () => {
   it('the fallback copy is exact', () => {
     expect(en.onboarding.guided.starting).toBe('Starting your setup…');
     expect(en.onboarding.guided.kickoffFailed).toBe("I couldn't start the chat on my own. Type a message to begin.");
+  });
+});
+
+describe('#705 deferred item (Design ruling): §18.7 short notice on the chat start screen', () => {
+  const noSession = () => fakeApi({ sessions: vi.fn(async () => ({ sessions: [], enabled: true, assistant_ready: true, can_start: true })) });
+  function expectNoticeAboveStart(root) {
+    const panel = q(root, 'guided-start-panel');
+    expect(panel).not.toBeNull();
+    const notices = qa(panel, 'guided-ai-notice-short');
+    expect(notices).toHaveLength(1);
+    expect(notices[0].textContent).toBe(en.onboarding.guided.aiNoticeShort);
+    expect(notices[0].classList.contains('guided-ai-notice')).toBe(true);
+    const start = q(panel, 'guided-start');
+    expect(start).not.toBeNull();
+    // notice precedes the Start control in document order
+    expect(notices[0].compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+
+  it('chat start panel (bootstrap hand-off entry): the short notice is above Start', async () => {
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api: noSession(), onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    expectNoticeAboveStart(root);
+  });
+
+  it('Dashboard setup card entry: opening the chat lands on the start panel with the notice above Start', async () => {
+    const { renderSetupCard } = await import('../../../src/features/onboarding/client/setup-card.js');
+    const setup = { status: 'not_started', role: 'owner', enabled: true, assistant_ready: true, session_active: false, show_prompt: true, can_start: true, can_finish: false, can_dismiss: true, progress: { done: 0, total: 12 }, items: [] };
+    const api = { ...noSession(), setup: vi.fn(async () => setup) };
+    const root = document.createElement('div');
+    const card = renderSetupCard(OP, {
+      api, released: 66, isOnline: () => true,
+      openChat: (o) => openGuidedChat({ ...o, root }),
+    });
+    document.body.appendChild(card);
+    await flush();
+    const btn = q(card, 'setup-card-continue');
+    expect(btn).not.toBeNull();
+    btn.click();
+    await flush();
+    expectNoticeAboveStart(root);
+  });
+
+  it('Settings → Guided setup entry: opening the chat lands on the start panel with the notice above Start', async () => {
+    const api = noSession();
+    const root = document.createElement('div');
+    const card = renderGuidedSetupSection(OP, async () => 'owner', {
+      api, released: 66, isOnline: () => true,
+      openChat: (o) => openGuidedChat({ ...o, root }),
+    });
+    document.body.appendChild(card);
+    await flush();
+    const btn = q(card, 'guided-settings-start');
+    expect(btn).not.toBeNull();
+    btn.click();
+    await flush();
+    expectNoticeAboveStart(root);
+  });
+
+  it('the start panel uses the same en.json key as Settings, not a copy', async () => {
+    const { readFileSync } = await import('node:fs');
+    const chat = readFileSync('src/features/onboarding/client/chat.js', 'utf8');
+    expect((chat.match(/onboarding\.guided\.aiNoticeShort/g) ?? []).length).toBe(1);
+    const enText = readFileSync('src/i18n/locales/en.json', 'utf8');
+    expect((enText.match(/"aiNoticeShort":/g) ?? []).length).toBe(1);
   });
 });

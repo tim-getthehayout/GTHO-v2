@@ -68,6 +68,10 @@ export function openGuidedChat({
   function renderStart(reply, errorCode = null) {
     clear(main);
     const box = el('div', { className: 'guided-start', 'data-testid': 'guided-start-panel' }, [el('p', {}, [t('onboarding.guided.startIntro')])]);
+    // §17.4 / §18.3 item 4 as deferred from #705 into #708 (Design ruling): the §18.7 short notice
+    // sits above the Start control on the chat start screen, whichever way the farmer came in
+    // (Dashboard card, Settings → Guided setup, bootstrap hand-off). Same key as Settings.
+    box.appendChild(el('div', { className: 'form-hint guided-ai-notice', 'data-testid': 'guided-ai-notice-short' }, [t('onboarding.guided.aiNoticeShort')]));
     if (reply?.can_start) {
       const button = el('button', { type: 'button', className: 'btn btn-green', 'data-testid': 'guided-start' }, [t('onboarding.guided.start')]);
       button.addEventListener('click', async () => {

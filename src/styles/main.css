@@ -4795,3 +4795,5 @@ body:has(.auth-overlay) .pwa-update-banner {
 .guided-preview-column.changed { font-weight: 600; }
 .guided-preview-column-label { flex: 1 1 100%; }
 .guided-preview-rows { margin: 4px 0; padding-left: 1.2rem; }
+/* §17.4 / §18.7 farmer notice: readable secondary text (--text2). Same rule as #705. */
+.guided-ai-notice { color: var(--text2); margin: var(--space-2) 0; }

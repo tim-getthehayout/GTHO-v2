@@ -809,6 +809,7 @@
       "chatIntro": "Say hello to begin. You can stop at any time and pick up again from Settings → Guided setup.",
       "starting": "Starting your setup…",
       "kickoffFailed": "I couldn't start the chat on my own. Type a message to begin.",
+      "aiNoticeShort": "Guided setup is an AI assistant. To answer you, GTHO sends what you type or paste here, and the farm settings and records the assistant looks up, to an outside AI service. That service does not use them to train its AI; its copy is deleted within 30 days. GTHO may also read saved setup conversations, from your farm and other farms, to improve guided setup. Nothing is saved to your farm until you press Approve.",
       "inputPlaceholder": "Type your answer",
       "send": "Send",
       "working": "Working on it…",

@@ -125,6 +125,26 @@ function installBrowserApis() {
   vi.stubGlobal('cancelIdleCallback', () => { idleQueue.length = 0; });
 }
 
+/**
+ * Drain every idle slice the scheduler queues (bounded). Each slice is capped at SLICE_MS of real
+ * performance.now(), so under CI load one flushIdle() can leave blocks pending (Pages flake at
+ * e25276cf: pending 1, not 0). Looping on the queue, not on a wall-clock wait, is deterministic.
+ */
+const drainIdle = (maxSlices = 50) => {
+  for (let i = 0; i < maxSlices && idleQueue.length; i++) flushIdle();
+};
+/**
+ * Run every queued visible-first macro task (bounded). A slice cut short by the SLICE_MS wall-time
+ * cap re-queues another 0 ms task from inside the running task. In Vitest 4 fake timers,
+ * vi.advanceTimersByTime(0) does not run a 0 ms task queued that way (seen with a clock that jumps
+ * 60 ms per performance.now() call: one pass filled 1 of 2 visible blocks, later passes none),
+ * while vi.runOnlyPendingTimers() does (second visible block filled on the next pass).
+ * Call only after the observer has reported, so the 500 ms no-report fallback is already cleared.
+ */
+const drainMacroTasks = (maxPasses = 50) => {
+  for (let i = 0; i < maxPasses && vi.getTimerCount() > 0; i++) vi.runOnlyPendingTimers();
+};
+
 function mount() {
   const c = document.createElement('div');
   document.body.appendChild(c);
@@ -184,7 +204,7 @@ describe('#445 lazy fill: placeholders, then the same blocks', () => {
     expect(pending(lazy)).toHaveLength(N);
     observers[0].report(blocks(lazy));
     vi.runAllTimers();
-    flushIdle();
+    drainIdle();
     expect(pending(lazy)).toHaveLength(0);
     expect(body(lazy).getAttribute('data-fill-complete')).toBe('1');
     for (const [id, b] of Object.entries(byPw(lazy))) {
@@ -204,7 +224,7 @@ describe('#445 lazy fill: placeholders, then the same blocks', () => {
     const nodes = byPw(c);
     observers[0].report(blocks(c));
     vi.runAllTimers();
-    flushIdle();
+    drainIdle();
     for (const [id, b] of Object.entries(byPw(c))) {
       expect(b).toBe(nodes[id]); // same node: focus, click handler and position are kept
       expect(b.style.left).toBe(before[id].left);
@@ -245,14 +265,14 @@ describe('#445 scheduling: visible first, idle for the rest, short slices', () =
     const [first, second, ...rest] = blocks(c);
     observers[0].report([first, second]);
     expect(idleCalls).toBe(0); // visible work goes first, nothing waits for idle time
-    vi.advanceTimersByTime(0);
+    drainMacroTasks();
     expect(first.hasAttribute('data-pending')).toBe(false);
     expect(second.hasAttribute('data-pending')).toBe(false);
     expect(pending(c)).toHaveLength(rest.length);
     expect(body(c).hasAttribute('data-fill-complete')).toBe(false);
     // The rest wait for an idle slice.
     expect(idleQueue.length).toBeGreaterThan(0);
-    flushIdle();
+    drainIdle();
     expect(pending(c)).toHaveLength(0);
     expect(body(c).getAttribute('data-fill-complete')).toBe('1');
     expect(observers[0].disconnected).toBe(true);
@@ -277,7 +297,7 @@ describe('#445 scheduling: visible first, idle for the rest, short slices', () =
     // when a fill takes more than 16 ms (the Pages flake: pending 3 or 1, not 0).
     // Drain every slice the scheduler queues; do not extend a wall-clock timeout.
     expect(idleQueue.length).toBeGreaterThan(0);
-    for (let i = 0; i < 20 && (pending(c).length || idleQueue.length); i++) flushIdle();
+    drainIdle();
     expect(pending(c)).toHaveLength(0);
     expect(body(c).getAttribute('data-fill-complete')).toBe('1');
   });
@@ -335,7 +355,7 @@ describe('#445 teardown and detached bodies', () => {
     expect(observers).toHaveLength(2);
     observers[1].report(blocks(c));
     vi.runAllTimers();
-    flushIdle();
+    drainIdle();
     expect(pending(c)).toHaveLength(0);
     expect(vi.mocked(computePaddockWindowMetrics)).toHaveBeenCalledTimes(N);
   });
@@ -348,7 +368,7 @@ describe('#445 teardown and detached bodies', () => {
     observers[0].report(nodes);
     c.remove(); // screen left without a teardown
     vi.runAllTimers();
-    flushIdle();
+    drainIdle();
     expect(vi.mocked(computePaddockWindowMetrics)).not.toHaveBeenCalled();
     expect(nodes.every(n => n.hasAttribute('data-pending'))).toBe(true);
     expect(detached.hasAttribute('data-fill-complete')).toBe(false);
@@ -390,7 +410,7 @@ describe('#445 no new listeners, one ResizeObserver, no recompute on re-render',
     const c = mount();
     observers[0].report(blocks(c));
     vi.runAllTimers();
-    flushIdle();
+    drainIdle();
     expect(scrollListeners()).toBe(eagerScroll); // the existing #443 rail listener only; the fill adds none
     expect(resizeObservers).toHaveLength(1);
     expect(observers).toHaveLength(1);
@@ -401,7 +421,7 @@ describe('#445 no new listeners, one ResizeObserver, no recompute on re-render',
     const c = mount();
     observers[0].report(blocks(c));
     vi.runAllTimers();
-    flushIdle();
+    drainIdle();
     expect(vi.mocked(computePaddockWindowMetrics)).toHaveBeenCalledTimes(N);
     vi.mocked(computePaddockWindowMetrics).mockClear();
     renderCalendarGrid(c);
@@ -416,7 +436,7 @@ describe('#445 no new listeners, one ResizeObserver, no recompute on re-render',
     const c = mount();
     observers[0].report(blocks(c));
     vi.runAllTimers();
-    flushIdle();
+    drainIdle();
     vi.mocked(computePaddockWindowMetrics).mockClear();
     bumpMetricsStoreVersion();
     renderCalendarGrid(c);

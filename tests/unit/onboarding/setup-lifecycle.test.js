@@ -840,6 +840,46 @@ describe('Dismiss (Q-L2 A) and L9 Reopen', () => {
   });
 });
 
+describe('guided setup chat polish item 8 (Tim t2211u): a walkthrough started from Settings on a farm already set up never brings back the dashboard card', () => {
+  const CLOSED = '2026-12-05T10:00:00.000Z';
+  const cases = [
+    ['completed', { status: 'completed', status_reason: null, completed_at: CLOSED, completed_by: OWNER }],
+    ['completed (existing_farm backfill)', { status: 'completed', status_reason: 'existing_farm', completed_at: CLOSED, completed_by: null }],
+    ['dismissed', { status: 'dismissed', status_reason: null, dismissed_at: CLOSED, dismissed_by: OWNER }],
+  ];
+  it.each(cases)('%s farm started from Settings: in_progress, show_prompt false, can_start true once no session is active', async (_name, row) => {
+    const world = createWorld({ tables: FARM({ operation_setup: [{ operation_id: OP_A, ...row }] }) });
+    const handler = makeHandler(world);
+    expect((await send(handler, 'owner-jwt', { action: 'start', operation_id: OP_A })).status).toBe(201);
+    const during = (await setupOf(handler)).body;
+    expect(during).toMatchObject({ status: 'in_progress', session_active: true, show_prompt: false, can_start: false });
+    // The reopen keeps the closed stamps (guard and setStatus do not clear them).
+    const stored = rowOf(world);
+    expect(stored.status).toBe('in_progress');
+    if (row.completed_at) expect(stored.completed_at).toBe(CLOSED);
+    if (row.dismissed_at) expect(stored.dismissed_at).toBe(CLOSED);
+    expect((await send(handler, 'owner-jwt', { action: 'end', operation_id: OP_A })).status).toBe(200);
+    const after = (await setupOf(handler)).body;
+    // show_prompt false = the dashboard "Continue setup" card stays hidden (setup-card.js gates on it).
+    expect(after).toMatchObject({ status: 'in_progress', session_active: false, show_prompt: false, can_start: true, can_finish: true });
+  });
+
+  it('a new not_started farm, and an in_progress farm never closed, still have show_prompt true', async () => {
+    const fresh = createWorld({ tables: FARM({ operation_setup: [{ operation_id: OP_A, status: 'not_started' }] }) });
+    expect((await setupOf(makeHandler(fresh))).body).toMatchObject({ status: 'not_started', show_prompt: true, can_start: true });
+    const open = createWorld({ tables: FARM({ operation_setup: [{ operation_id: OP_A, status: 'in_progress' }] }) });
+    expect((await setupOf(makeHandler(open))).body).toMatchObject({ status: 'in_progress', show_prompt: true, can_start: true });
+  });
+
+  it('after Finish: status completed and show_prompt false', async () => {
+    const { handler } = await started({ tables: FARM() });
+    await send(handler, 'owner-jwt', { action: 'end', operation_id: OP_A });
+    const res = await send(handler, 'owner-jwt', { action: 'setup_finish', operation_id: OP_A, confirm_skip_open: true });
+    expect(res.status).toBe(200);
+    expect((await setupOf(handler)).body).toMatchObject({ status: 'completed', show_prompt: false });
+  });
+});
+
 describe('L13: two farms stay apart', () => {
   it('interleaved owner requests on farm A and B never see each other\'s items or state', async () => {
     const tables = FARM({ animal_classes: [{ id: 'cls-a', operation_id: OP_A, species: 'beef_cattle', archived: false }, { id: 'cls-b', operation_id: OP_B, species: 'beef_cattle', archived: false }] });

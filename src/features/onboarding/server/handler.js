@@ -656,11 +656,18 @@ export function createOnboardingHandler({
     const { items, progress } = buildChecklist({ settingsOffered: availableSections(farm.facts), stored, dataDone: farm.dataDone });
     const open = isOpenStatus(life.status);
     const may = config.enabled && guidedReady && owner && farmAllowed(config, operationId, caller);
-    const showPrompt = may && open;
+    // Item 8 (Tim t2211u): a walkthrough started from Settings on a farm that was already finished
+    // or dismissed reopens it to in_progress (statusOnStart), but must not bring back the dashboard
+    // "Continue setup" card. completed_at / dismissed_at are never cleared on reopen (the 066
+    // operation_setup_guard only stamps status_changed_at; setStatus writes only status and the
+    // caller's extra), so they mark "ever closed". can_start no longer depends on show_prompt, so
+    // the Settings start/continue path still works for a reopened farm.
+    const everClosed = !!(life.row?.completed_at || life.row?.dismissed_at);
+    const showPrompt = may && open && !everClosed;
     const body = {
       status: life.status, status_reason: life.status_reason ?? null, role: caller.role,
       enabled: config.enabled, assistant_ready: guidedReady, session_active: !!active,
-      show_prompt: showPrompt, can_start: showPrompt && !active,
+      show_prompt: showPrompt, can_start: may && open && !active,
       can_finish: owner && open, can_dismiss: owner && open, can_reopen: may && !open && !active,
       offer_finish: owner && open && items.every((i) => i.state !== 'todo'),
       progress, items,

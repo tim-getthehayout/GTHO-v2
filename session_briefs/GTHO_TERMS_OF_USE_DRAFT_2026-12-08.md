@@ -1,6 +1,10 @@
 # GTHO Terms of Use — DRAFT
 
-> **DRAFT, not legal advice. Tim to review before G7.** Written by GTHO Design on 2026-12-08 for Tim's review (Tim's Q-X3 answer on card t2092s8362, 6:23 PM ET: "No, have Design draft short ones for me to review"). Nothing here is in effect. Items in **[square brackets]** are placeholders for facts Design does not have (legal entity, address, contact, governing law, dates). Do not publish or show farmers this draft.
+> **DRAFT, not legal advice. Tim to review before G7.**
+>
+> **Update 2026-12-10 11:08 AM ET (Tim, card t2129s8526, Q-G1 A, via Orchestrator):** §3's quoted start notice and §4 now carry the wording approved in ONBOARDING_PR_D §18.7 (see §4). The draft is otherwise unchanged and is still **DRAFT, Tim to review before G7**.
+>
+> Written by GTHO Design on 2026-12-08 for Tim's review (Tim's Q-X3 answer on card t2092s8362, 6:23 PM ET: "No, have Design draft short ones for me to review"). Nothing here is in effect. Items in **[square brackets]** are placeholders for facts Design does not have (legal entity, address, contact, governing law, dates). Do not publish or show farmers this draft.
 
 **Operator:** [GTHO LEGAL ENTITY NAME], [ADDRESS] ("GTHO", "we", "us").
 **Contact:** [CONTACT EMAIL OR ADDRESS].
@@ -23,9 +27,9 @@ GTHO (getthehayout.com) is a farm record-keeping app for grazing, feed and anima
 
 Guided setup uses an **outside AI service** to write its replies. When you use it, this notice is shown at the start:
 
-> Guided setup is an AI assistant. To answer you, GTHO sends what you type or paste here, and the farm settings and records the assistant looks up, to an outside AI service. That service does not use them to train its AI; its copy is deleted within 30 days. Nothing is saved to your farm until you press Approve.
+> Guided setup is an AI assistant. To answer you, GTHO sends what you type or paste here, and the farm settings and records the assistant looks up, to an outside AI service. That service does not use them to train its AI; its copy is deleted within 30 days. GTHO may also read saved setup conversations, from your farm and other farms, to improve guided setup. Nothing is saved to your farm until you press Approve.
 
-*(Approved by Tim verbatim, card t2092s8362, Q-X2.)*
+*(Approved by Tim verbatim, card t2092s8362, Q-X2; **amended by card t2129s8526, Q-G1 A, 2026-12-10 11:08 AM ET**, which added the sentence "GTHO may also read saved setup conversations, from your farm and other farms, to improve guided setup." Design updated this quote to match ONBOARDING_PR_D §17.4.)*
 
 - The assistant can make mistakes. Check every card before you press Approve.
 - The assistant only **previews** changes. Nothing is saved to your farm until you press Approve.
@@ -35,8 +39,7 @@ Guided setup uses an **outside AI service** to write its replies. When you use i
 
 - Your farm's records belong to your farm. GTHO stores them to run the app for you.
 - In guided setup, what you type or paste, and the farm settings and records the assistant looks up, are sent to the outside AI service so it can reply. That service does not use them to train its AI, and its copy is deleted within 30 days.
-- GTHO keeps your setup conversation and the record of what was saved. Only the farm owner can read the setup conversation. Every farm member can read the setup audit. GTHO's people look at another farm's setup only as that farm allows.
-- GTHO does not use your conversations or farm records to train any AI.
+- GTHO keeps your setup conversation and the record of what was saved. Only the farm owner can read the setup conversation. Every farm member can read the setup audit. GTHO may read saved setup conversations, from your farm and other farms, to see where guided setup is confusing or slow and to improve its instructions. Some of that reading may use an outside AI service, with the protections described above. Apart from that, GTHO's people look at another farm's setup only as that farm allows. GTHO does not use your conversations or farm records to train any AI; improving the setup instructions is not training an AI.
 - Please don't type passwords, card numbers or other people's contact details into the chat.
 - [PRIVACY NOTICE LINK, IF A SEPARATE PRIVACY NOTICE IS ADDED.]
 

@@ -13,6 +13,7 @@ import {
   getLiveWindowHeadCount,
   getLiveWindowAvgWeight,
   groupDayExcretionRates,
+  dedupeGroupWindowsForEventDay,
 } from './window-helpers.js';
 import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
 import {
@@ -125,14 +126,21 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
       const npkShare = acreShareInPool(eventOpen, location.id, locationsById);
       if (!(npkShare > 0)) continue;
 
-      const evGws = (groupWindows || []).filter(gw => gw.eventId === evId);
-      for (const gw of evGws) {
+      // OI-0305 B: one window per group per event-day (same rule as Locations).
+      const presentGws = [];
+      const fracByGw = new Map();
+      for (const gw of (groupWindows || []).filter(w => w.eventId === evId)) {
         const frac = groupPresenceFractionOnDate(gw, date, {
           eventDateOut: event.dateOut,
           eventTimeOut: event.timeOut,
           throughDate: today,
         });
         if (!(frac > 0)) continue;
+        fracByGw.set(gw, frac);
+        presentGws.push(gw);
+      }
+      for (const gw of dedupeGroupWindowsForEventDay(presentGws, date).windows) {
+        const frac = fracByGw.get(gw);
         const now = gw.dateLeft || event.dateOut || today;
         const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });
         if (!(liveHead > 0)) continue;

@@ -131,27 +131,38 @@ export function estimatedDemandFraction(date, {
 }
 
 /**
- * Presence duration in hours (TIM-3 family, DST-aware, 0.25 h precision).
- * Open windows with no close date end at local end-of-day of `throughDate`.
+ * Presence interval in epoch ms (same open / close rules as `presenceHours`,
+ * before the 0.25 h rounding). Null when there is no open date or no close.
+ * @returns {{ startMs: number, endMs: number }|null}
  */
-export function presenceHours({
+export function presenceSpanMs({
   dateOpened,
   timeOpened,
   dateClosed = null,
   timeClosed = null,
   throughDate = null,
 } = {}) {
-  if (!dateOpened) return 0;
-  const openMs = localInstantMs(dateOpened, timeOpened);
-  let closeMs;
+  if (!dateOpened) return null;
+  const startMs = localInstantMs(dateOpened, timeOpened);
+  let endMs;
   if (dateClosed) {
-    closeMs = localInstantMs(dateClosed, timeClosed || '23:59');
+    endMs = localInstantMs(dateClosed, timeClosed || '23:59');
   } else if (throughDate) {
-    closeMs = localDayEndMs(throughDate);
+    endMs = localDayEndMs(throughDate);
   } else {
-    return 0;
+    return null;
   }
-  const hours = (closeMs - openMs) / 3600000;
+  return { startMs, endMs };
+}
+
+/**
+ * Presence duration in hours (TIM-3 family, DST-aware, 0.25 h precision).
+ * Open windows with no close date end at local end-of-day of `throughDate`.
+ */
+export function presenceHours(args = {}) {
+  const span = presenceSpanMs(args);
+  if (!span) return 0;
+  const hours = (span.endMs - span.startMs) / 3600000;
   if (!(hours > 0)) return 0;
   return Math.round(hours * 4) / 4;
 }
@@ -161,8 +172,8 @@ export function presenceDays(args) {
   return presenceHours(args) / 24;
 }
 
-/** NPK-1 days for a group window: presence, not TIM-1 inclusive days. */
-export function groupWindowPresenceDays(gw, {
+/** `presenceHours` arguments for a group window (shared by days and span). */
+function groupWindowPresenceArgs(gw, {
   eventStartDate,
   eventDateOut = null,
   eventTimeOut = null,
@@ -173,13 +184,23 @@ export function groupWindowPresenceDays(gw, {
   let closedTime = null;
   if (gw?.dateLeft) closedTime = gw.timeLeft;
   else if (eventDateOut && !gw?.dateLeft) closedTime = eventTimeOut;
-  return presenceDays({
+  return {
     dateOpened,
     timeOpened: gw?.timeJoined,
     dateClosed: closedDate,
     timeClosed: closedTime,
     throughDate,
-  });
+  };
+}
+
+/** NPK-1 days for a group window: presence, not TIM-1 inclusive days. */
+export function groupWindowPresenceDays(gw, opts = {}) {
+  return presenceDays(groupWindowPresenceArgs(gw, opts));
+}
+
+/** The same presence as an interval (ms), for overlap checks (OI-0305 B). */
+export function groupWindowPresenceSpan(gw, opts = {}) {
+  return presenceSpanMs(groupWindowPresenceArgs(gw, opts));
 }
 
 /** NPK-3 durationHours for a paddock window: TIM-3 presence, not days×24. */

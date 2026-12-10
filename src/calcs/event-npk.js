@@ -5,17 +5,45 @@
  * and head / weight / rates use `now = gw.dateLeft || event.dateOut || today`.
  * Do not use computeLocationMetrics or NPK-3 acre-share here (those are
  * paddock-column figures, not event totals).
+ *
+ * OI-0305 B: one window per group per event-time. When a group has 2+
+ * overlapping windows (e.g. a duplicated migration row) the preferred
+ * (latest-joined) window counts in full and the others only for the time
+ * outside it (`groupWindowKeepFractions`, same rule as the Locations loop).
  */
 import { getAll } from '../data/store.js';
 import { getCalcByName } from '../utils/calc-registry.js';
-import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayExcretionRates } from './window-helpers.js';
-import { groupWindowPresenceDays } from './partial-day-demand.js';
+import {
+  getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayExcretionRates, groupWindowKeepFractions,
+} from './window-helpers.js';
+import { groupWindowPresenceDays, groupWindowPresenceSpan } from './partial-day-demand.js';
 import { getEventStartDate } from '../features/events/event-start.js';
 import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
 import { getLocalTodayStr } from '../utils/date-utils.js';
 import { formatMeasure, shortUnit } from '../utils/units.js';
 import { fertilizerHover } from './fertilizer-equivalents.js';
 import { t } from '../i18n/i18n.js';
+
+/**
+ * NPK-2 dollar value of N / P / K kg at the latest `npkPriceHistory` row.
+ * Null when there is no price row (the sheet then shows no $ suffix).
+ * Shared by the event-level row and the OI-0305 paddock-share row.
+ * @param {{ nKg: number, pKg: number, kKg: number }} kg
+ * @returns {number|null}
+ */
+export function npkDollarValue({ nKg, pKg, kKg }) {
+  const npk2 = getCalcByName('NPK-2');
+  if (!npk2) return null;
+  const prices = getAll('npkPriceHistory')
+    .sort((a, b) => (b.effectiveDate || '').localeCompare(a.effectiveDate || ''))[0];
+  if (!prices) return null;
+  return npk2.fn({
+    nKg, pKg, kKg,
+    nPricePerKg: prices.nPricePerKg ?? 0,
+    pPricePerKg: prices.pPricePerKg ?? 0,
+    kPricePerKg: prices.kPricePerKg ?? 0,
+  });
+}
 
 /**
  * @param {object} event
@@ -39,16 +67,18 @@ export function computeEventNpkToDate(event, { today } = {}) {
   let nKg = 0, pKg = 0, kKg = 0;
   if (npk1) {
     const eventStartDate = getEventStartDate(event.id);
+    const presenceOpts = {
+      eventStartDate,
+      eventDateOut: event.dateOut,
+      eventTimeOut: event.timeOut,
+      throughDate: todayStr,
+    };
+    const keep = groupWindowKeepFractions(gws, gw => groupWindowPresenceSpan(gw, presenceOpts));
     for (const gw of gws) {
       const now = gw.dateLeft || event.dateOut || todayStr;
       const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });
       const liveAvg = getLiveWindowAvgWeight(gw, { memberships, animals, animalClasses, animalWeightRecords, now });
-      const days = groupWindowPresenceDays(gw, {
-        eventStartDate,
-        eventDateOut: event.dateOut,
-        eventTimeOut: event.timeOut,
-        throughDate: todayStr,
-      });
+      const days = groupWindowPresenceDays(gw, presenceOpts) * (keep.get(gw) ?? 1);
       const rates = groupDayExcretionRates(gw, now, ctx, DEFAULT_EXCRETION_RATES);
       const result = npk1.fn({
         headCount: liveHead,
@@ -64,20 +94,7 @@ export function computeEventNpkToDate(event, { today } = {}) {
     }
   }
 
-  let value = null;
-  const npk2 = getCalcByName('NPK-2');
-  if (npk2) {
-    const prices = getAll('npkPriceHistory')
-      .sort((a, b) => (b.effectiveDate || '').localeCompare(a.effectiveDate || ''))[0];
-    if (prices) {
-      value = npk2.fn({
-        nKg, pKg, kKg,
-        nPricePerKg: prices.nPricePerKg ?? 0,
-        pPricePerKg: prices.pPricePerKg ?? 0,
-        kPricePerKg: prices.kPricePerKg ?? 0,
-      });
-    }
-  }
+  const value = npkDollarValue({ nKg, pKg, kKg });
 
   return { nKg, pKg, kKg, value, hasGroups: true };
 }
@@ -86,9 +103,10 @@ export function computeEventNpkToDate(event, { today } = {}) {
  * Locked card-spacing display parts for the sheet and event-detail NPK line.
  * @param {{ nKg: number, pKg: number, kKg: number, value: number|null }} totals
  * @param {string} unitSys
+ * @param {{ label?: string }} [opts] - OI-0305: override the row label (paddock / whole-event scope)
  * @returns {{ label: string, text: string, line: string, hover: string|null }}
  */
-export function formatEventNpkValue(totals, unitSys) {
+export function formatEventNpkValue(totals, unitSys, { label: labelOverride } = {}) {
   const nv = (kg) => formatMeasure(kg, 'npk', { unitSystem: unitSys, unitInHeader: true });
   const unit = shortUnit('npk', unitSys);
   const text = t('event.detailNpkValue', {
@@ -97,7 +115,7 @@ export function formatEventNpkValue(totals, unitSys) {
   const dollar = totals.value != null && Number.isFinite(totals.value)
     ? t('event.detailNpkDollar', { value: Number(totals.value).toFixed(2) })
     : '';
-  const label = t('event.detailNpk');
+  const label = labelOverride ?? t('event.detailNpk');
   return {
     label,
     text: text + dollar,

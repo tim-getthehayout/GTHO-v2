@@ -32,6 +32,7 @@ import {
   groupDayExcretionRates,
   dmiBasisNote,
   eventOpenOn,
+  dedupeGroupWindowsForEventDay,
 } from '../../../calcs/window-helpers.js';
 import {
   localDayStartMs,
@@ -960,9 +961,11 @@ export function computeLocationMetrics(location, ctx) {
 
       // #579 R1.4: on the close date, windows leaving that day still count
       // midnight → the event close instant (same as DMI).
-      const gws = (groupWindows || []).filter(gw => gw.eventId === eventId && (
+      // OI-0305 B: one window per group per event-day (shared rule), so a
+      // duplicated group-window row never double counts AUDs or NPK.
+      const gws = dedupeGroupWindowsForEventDay((groupWindows || []).filter(gw => gw.eventId === eventId && (
         groupPresentOnDate(gw, date) || (isCloseDate && gw.dateLeft === date)
-      ));
+      )), date).windows;
       for (const gw of gws) {
         const now = gw.dateLeft || event.dateOut || today;
         const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });

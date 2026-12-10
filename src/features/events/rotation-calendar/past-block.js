@@ -9,6 +9,7 @@
 
 import { el } from '../../../ui/dom.js';
 import { formatMeasure } from '../../../utils/units.js';
+import { t } from '../../../i18n/i18n.js';
 
 /**
  * Build the group label per multi-group rule.
@@ -47,6 +48,15 @@ function renderStripBands(strips, { storedFeedOnly = false } = {}) {
   return container;
 }
 
+
+/**
+ * OI-0305 D: "Bale grazed · " prefix for a stored-feed-only (`no_pasture`) window's
+ * Line 2 and the matching "Event total" line. Display only.
+ */
+export function baleGrazedPrefix() {
+  const label = t('event.baleGrazedPrefix');
+  return `${label === 'event.baleGrazedPrefix' ? 'Bale grazed' : label} · `;
+}
 
 /**
  * Format past-block line 2 Pasture/Feed/DMI/Head.
@@ -91,7 +101,7 @@ export function formatEventTotalLine({
   storedFeedOnly = false,
 }) {
   const metrics = storedFeedOnly
-    ? `Pasture 0% · Feed 100% · ${formatMeasure(dmi || 0, 'weight', { unitSystem })} pasture DMI · ${headLabel || `${headCount} hd`}`
+    ? `${baleGrazedPrefix()}Pasture 0% · Feed 100% · ${formatMeasure(dmi || 0, 'weight', { unitSystem })} pasture DMI · ${headLabel || `${headCount} hd`}`
     : formatPastureFeedDmiLine({ pasturePct, feedPct, dmi, headCount, headLabel, unitSystem, estimate });
   return `${label} · ${metrics}`;
 }
@@ -184,7 +194,7 @@ export function renderPastBlock({
   } else if (storedFeedOnly) {
     // #466 Dl1: same wording as formatPastureFeedDmiLine.
     line2Parts.push(el('span', {}, [
-      `Pasture 0% · Feed 100% · ${formatMeasure(dmi || 0, 'weight')} pasture DMI · ${headLabel || `${headCount} hd`}`,
+      `${baleGrazedPrefix()}Pasture 0% · Feed 100% · ${formatMeasure(dmi || 0, 'weight')} pasture DMI · ${headLabel || `${headCount} hd`}`,
     ]));
   } else {
     line2Parts.push(el('span', {}, [

@@ -1,9 +1,10 @@
 # Past-event sheet: each paddock's NPK share, duplicate group windows, hay scope, "Bale grazed" label (OI-0305)
 
-**Status:** **SPEC'D — READY FOR BUILD** on Orchestrator's slot call (docs only; no code in this branch). No SQL in the code fix. One optional prod data cleanup is a separate Tim card (verified backup first).
+**Status:** **SPEC'D — READY FOR BUILD** on Orchestrator's slot call (docs only; no code in this branch). No SQL in the code fix. The optional prod data cleanup **is done** (OI-0308, card t2155s8619, 2026-12-10 12:35 PM ET; see the note after §1's evidence line).
 **Authority:** Tim **t2130u** (11:14 AM ET Dec 10, via Orchestrator): on the past-event detail sheet each paddock should show its prorated acreage share of NPK. Orchestrator read-only findings on Down East Beef and Lamb (11:16 AM ET): duplicate group windows on G-3, hay mismatch on G-2, bale-grazing label.
 **OI:** **OI-0305** (new). Related: OI-0291 (event NPK on the sheet), OI-0301 (Reports NPK = Locations), OI-0296 (connector `paddock_nutrient_deposition`), OI-0304 (default NPK % for untested hay, branch `docs/oi-0300-lagged-npk-production`).
 **Package:** D0 for the code. Size S–M.
+**After overlap fix 2026-12-10 (12:35 PM ET):** the duplicate group windows on Down East (G-3 `2fc46038`, `440435d1`, `eeb2febe`) were deleted and three overlapping ends were trimmed (OI-0308, Tim card t2155s8619, backup `gtho-v2-prod-2026-12-10-pre-overlap-fix`). Live numbers below that cite G-3, G-2 Mar 19–26, or G-2 / B-3 / G-5 changed; each is marked "after overlap fix". The code dedupe (§3.4) still stands for new data and other farms, but on Down East it no longer moves a number: **live Locations G-3 now reads 97.9**, not 195.8. Fixtures and the 56e907d1 example are unaffected.
 **Evidence:** read-only SQL on v2 prod (GTHO-v2 project) plus offline runs of the app's own calc modules on a read-only export of Down East Beef and Lamb rows (Dec 10, 11:25–11:40 AM ET). Numbers below are **example data from Tim's farm**.
 
 ---
@@ -13,8 +14,8 @@
 | # | Finding | Cause (verified) | Fix |
 |---|---|---|---|
 | A | Past-event sheet shows the whole event's NPK (378.2 lb · $194.38) on both G-1 and G-2 of event 56e907d1 | The sheet's NPK row is `computeEventNpkToDate` (event-level, OI-0291). On 2+ paddock events it sits in the **Event total · N paddocks** block; that block is directly under the paddock section headed "This paddock only (1 of 2 paddocks)", so it reads as the paddock's number | Add the paddock's own NPK share (Locations path) as the primary NPK row in the paddock section; keep the event figure only in the event-total block, labeled |
-| B | G-3 event 2fc46038 shows 233.4 lb ($119.94); Locations shows 195.8 lb | Two causes. (1) Two identical Cow-Calf Herd group-window rows (v1 migration, 2026-04-15): the Locations NPK loop (`location-metrics.js` ~963–1008) and `event-npk.js` both sum every group window. (2) Untimed close: `event-npk` counts the close day to 23:59 (5.958 days); Locations counts an untimed close day as 0 h (#541 Ch1), so 5 days | Code dedupe: one shared "one window per group per event-day" rule for the Locations NPK loop and `event-npk`. Optional prod cleanup of the duplicate rows (Tim card) |
-| C | G-2 event a2350cd7 (Mar 19–26): MAP-2 hay 3,475 lb vs 1,650 lb stored feed | Scope, not formula. MAP-2 and the Locations stored-feed column are **paddock-over-dates**: 3,474.7 lb = 1,824.8 lb from the overlapping bale event e00165ae (G-2 Mar 9–20, on Mar 19) + 1,649.9 lb from a2350cd7. The 1,650 lb is **this paddock window only** (the sheet's stored-feed row) | No calc change. Label the scope where both can be seen |
+| B | G-3 event 2fc46038 shows 233.4 lb ($119.94); Locations shows 195.8 lb | Two causes. (1) Two identical Cow-Calf Herd group-window rows (v1 migration, 2026-04-15): the Locations NPK loop (`location-metrics.js` ~963–1008) and `event-npk.js` both sum every group window. (2) Untimed close: `event-npk` counts the close day to 23:59 (5.958 days); Locations counts an untimed close day as 0 h (#541 Ch1), so 5 days | Code dedupe: one shared "one window per group per event-day" rule for the Locations NPK loop and `event-npk`. Prod cleanup of the duplicate rows **done 2026-12-10** (OI-0308; live G-3 Locations now 97.9, sheet event row 116.7 by code) |
+| C | G-2 event a2350cd7 (Mar 19–26): MAP-2 hay 3,475 lb vs 1,650 lb stored feed (**after overlap fix 2026-12-10: both 1,649.9 lb**, e00165ae now ends Mar 19; the scope labelling stays for other cases) | Scope, not formula. MAP-2 and the Locations stored-feed column are **paddock-over-dates**: 3,474.7 lb = 1,824.8 lb from the overlapping bale event e00165ae (G-2 Mar 9–20, on Mar 19) + 1,649.9 lb from a2350cd7. The 1,650 lb is **this paddock window only** (the sheet's stored-feed row) | No calc change. Label the scope where both can be seen |
 | D | Calendar blocks on bale-grazed windows read "Pasture 0% · Feed 100%" and never say "bale" | `storedFeedOnly` text in `past-block.js` (lines ~94 and ~187) | Prefix "Bale grazed · " on windows flagged `event_paddock_windows.no_pasture` |
 
 ---
@@ -174,7 +175,7 @@ Event a2350cd7, G-2, Mar 19–26, 100% stored feed. Feed: 1 bale Mar 19 + 2 bale
 | Scope | Figure | Value |
 |---|---|---|
 | This paddock window only (sheet stored-feed row; `onlyPaddockWindowId`) | a2350cd7 on G-2 | **1,649.9 lb** |
-| Paddock over dates Mar 19–26 (Locations stored-feed column; MAP-2 `hayDmKg`) | a2350cd7 + e00165ae on Mar 19 | **3,474.7 lb** = 1,649.9 + 1,824.8 |
+| Paddock over dates Mar 19–26 (Locations stored-feed column; MAP-2 `hayDmKg`) | a2350cd7 + e00165ae on Mar 19 | **3,474.7 lb** = 1,649.9 + 1,824.8 (**after overlap fix 2026-12-10: 1,649.9 lb**; e00165ae now closes Mar 19 and its Mar 19 day is the leave day) |
 
 Offline run: one-day windows on G-2 give MAP-2 = Locations stored feed for each day; the Locations call scoped to a2350cd7's window gives 1,649.9 lb.
 
@@ -211,7 +212,7 @@ Offline run: one-day windows on G-2 give MAP-2 = Locations stored feed for each 
 
 **Design recommendation: one small PR for A + B + D ("one NPK per paddock, and each group counted once"), separate from OI-0301.**
 - A, B and D are small, share the sheet and the same tests, and none touches `reports/index.js`, so they need not wait for #699.
-- B changes Locations numbers on events with duplicate group windows (G-3 195.8 → 97.9). OI-0301 makes Reports read Locations, so OI-0301 should land **after** B (or in a later merge) and its parity test then matches the corrected Locations.
+- B changes Locations numbers on events with duplicate group windows (G-3 195.8 → 97.9; on Down East this already happened through the data fix on 2026-12-10, so B's live check there reads 97.9 before the code). OI-0301 makes Reports read Locations, so OI-0301 should land **after** B (or in a later merge) and its parity test then matches the corrected Locations.
 - Keeping OI-0301 separate avoids tying the sheet fix to #699 and keeps B's Locations change reviewable on its own.
 - If Orchestrator prefers one PR for everything, A + B + D + OI-0301 in one PR is acceptable once #699 has merged.
 

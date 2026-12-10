@@ -63,7 +63,7 @@ getCalcByName(name)             // → Calc | undefined
 
 A non-technical screen in Settings where all registered calculations are displayed. Purpose: allow Tim and advisors to audit formulas without reading code.
 
-**2026-12-10 (Tim t2105u; OI-0297, folds OI-0020):** built as **Settings → Tools → Calculations** (`#/settings/calculations`, deep link `?id=<calc>`), next to the Dev tools row that leads to the dev event audit. It reads only registry metadata and shows id, title, description, equation, inputs with units, output unit, source and ruling, example, screens and whether the assistant can read it. It replaces the Reports "Calc reference" tab. Visibility: every member, not dev-gated (Design recommendation, open Tim question Q1 in the brief). PDF export below stays later.
+**2026-12-10 (Tim t2105u; OI-0297, folds OI-0020):** built as **Settings → Tools → Calculations** (`#/settings/calculations`, deep link `?id=<calc>`), next to the Dev tools row that leads to the dev event audit. It reads only registry metadata and shows id, title, description, equation, inputs with units, output unit, source and ruling, example, screens and whether the assistant can read it. It replaces the Reports "Calc reference" tab. Visibility: every member, not dev-gated (Tim Q1 on card t2106s8426, 9:13 AM ET Dec 10: "Every farm member, like the Reports calc tab today (recommended)"). PDF export below stays later.
 
 ### 2.1 Features
 

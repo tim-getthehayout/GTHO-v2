@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-10 (America/New_York / ET) | **Owner:** GTHO Design | **For:** GTHO Build
 **Parent:** #437 (farm connector, `gtho-mcp`) / #441 queue. **OI:** OI-0296 (new). Forgejo issue to be opened by Homelab Git Bridge; use "Refs" only.
-**Status:** **PROPOSED, READY FOR BUILD on Orchestrator's slot call** (no Tim decision needed to start Part A; Q1 and Q2 in §10 are non-blocking). Requested by Orchestrator 2026-12-10 ~7:48 AM ET after Tim's Farm Assistant chat (t2101u).
+**Status:** **PROPOSED, READY FOR BUILD on Orchestrator's slot call** (no Tim decision needed to start Part A; Q1 and Q2 in §10 are non-blocking; both answered on card t2106s8426, 9:13 AM ET Dec 10). Requested by Orchestrator 2026-12-10 ~7:48 AM ET after Tim's Farm Assistant chat (t2101u).
 **2026-12-10 ~8:30 AM ET update:** this tool is **Phase 2 of OI-0297** (`session_briefs/CALCS_AVAILABLE_TO_ASSISTANT_2026-12-10.md`, Tim t2103u standing rule). Contract unchanged. P2 also registers `computeLocationMetrics` as `LOC-1` and `aggregatePeriodTotals` as `LOC-2` (so `calc_ids` lists them beside `NPK-1` / `MAP-1` / `MAP-3`) and `NPK-6` fertilizer-bag equivalents; P1 (registry `connector` metadata, sync test, `calc_catalog`, Calculations screen) merges first.
 **Does not write:** Design does not write `src/`, `tests/` or `supabase/`. Build writes those from this brief.
 **Base at writing:** `origin/main` `1b834944` (RELEASED 66, HELD []).
@@ -38,7 +38,7 @@ Tim asked Farm Assistant to correlate NPK deposition per paddock with dry-matter
 | Map popup / bale-grazing paddock | `src/calcs/bale-npk.js` (`computeBaleNpk`, **MAP-3**, #533) | map window | NPK-1 on the paddock's bale-grazed days plus leftover hay |
 | Reports, NPK tab | `src/features/reports/index.js` `renderNpkTab` | all closed events | NPK-1 per group window, **split equally across the event's paddock windows** |
 
-**Finding (drift, not in scope):** the Reports NPK tab attributes with `1 / paddockWindows.length`, only for closed events, with no leftover hay and no area weighting. That differs from the Locations number, which is area-weighted (NPK-3), counts open events and adds leftover hay. The tool follows **Locations** (it is the per-paddock, per-acre surface Tim means). See Q2.
+**Finding (drift, not in scope):** the Reports NPK tab attributes with `1 / paddockWindows.length`, only for closed events, with no leftover hay and no area weighting. That differs from the Locations number, which is area-weighted (NPK-3), counts open events and adds leftover hay. The tool follows **Locations** (it is the per-paddock, per-acre surface Tim means). See Q2. **answered (card t2106s8426, 9:13 AM ET Dec 10) (card Q3):** "Yes, queue a small fix (recommended)" → OI-0301 (CALCS brief §13).
 
 Display (OI-0278, #462): canonical kg and kg per hectare, shown in the farm's unit system with `formatMeasure(kg, 'npk', { unitSystem })` ("294.4 lb" / "133.5 kg") and `formatPerArea(kgPerHa, 'npk', { unitSystem })` ("29.4 lb/ac" / "33.0 kg/ha"), always labelled **elemental** (`NPK_ELEMENTAL_HEADING` = "N · P · K (elemental)"). Hover adds bag equivalents: P × 2.291 = P₂O₅, K × 1.205 = K₂O (`src/calcs/fertilizer-equivalents.js`).
 
@@ -198,10 +198,10 @@ Everything read is already in the connector's offered tables: `events`, `event_p
 
 - Bump the onboarding bot template (`bots/templates/gtho-onboarding/INSTRUCTIONS.md` line 34 names "six named reads"; it becomes seven) after the code PR merges; the template version and prompt bundle regenerate in Design's own docs pass.
 - `V2_CALCULATION_SPEC.md` §4.1 NPK-1: one line, "Connector: `paddock_nutrient_deposition` returns this number per paddock" (after merge).
-- DM production per paddock per season: a separate Design spec if Tim wants it (Q1).
-- Reports NPK tab vs Locations drift: Q2.
+- DM production per paddock per season: **answered (card t2106s8426, 9:13 AM ET Dec 10) (card Q2):** "Also spec hay harvested and forage growth as new work" → OI-0299 (hay harvested per field) and OI-0300 (forage growth / DM production per paddock), Design specs, not built.
+- Reports NPK tab vs Locations drift: **answered (card t2106s8426, 9:13 AM ET Dec 10) (card Q3):** "Yes, queue a small fix (recommended)" → OI-0301.
 
-## 10. Questions for Tim (non-blocking; Build can start Part A without answers)
+## 10. Questions for Tim — all answered (card t2106s8426, 9:13 AM ET Dec 10)
 
 **Q1. What should "dry-matter production" mean for the correlation Tim asked for?**
 - **A (recommended):** ship now with **DM eaten from pasture** (the Locations DMI and DMI/ac number), clearly labelled as eaten, not grown. Nothing else exists in the app today.
@@ -209,10 +209,14 @@ Everything read is already in the connector's offered tables: `events`, `event_p
 - C: also spec **forage growth** per paddock (needs repeated height readings; sparse today).
 Reason for A: it uses an existing, tested calc, answers "NPK versus DM removed" immediately, and does not invent a formula. B or C are new calcs that need his rules.
 
+**answered (card t2106s8426, 9:13 AM ET Dec 10) (card Q2):** "Also spec hay harvested and forage growth as new work" → ship pasture DM eaten now, labelled eaten (A), and spec hay harvested per field (**OI-0299**) and forage growth / DM production per paddock (**OI-0300**) as new work (B + C).
+
 **Q2. Reports → NPK tab uses a different attribution than Locations (equal split across an event's paddocks, closed events only, no leftover hay). Should Design queue a fix so Reports matches Locations?**
 - **A (recommended):** yes, queue a small follow-up (calc-only, no SQL) so there is one NPK per paddock everywhere.
 - B: leave Reports as is.
 The tool follows Locations either way. Ask him on the next card he already gets; no new card for this alone.
+
+**answered (card t2106s8426, 9:13 AM ET Dec 10) (card Q3):** "Yes, queue a small fix (recommended)" → A. Queued as **OI-0301**; brief section CALCS brief §13.
 
 ## 11. Acceptance criteria
 

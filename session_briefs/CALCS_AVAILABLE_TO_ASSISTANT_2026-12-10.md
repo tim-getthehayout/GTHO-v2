@@ -1,7 +1,7 @@
 # All app calculations available to the assistant: exposure audit, catalog repair, sync gate, Calculations screen
 
 **Date:** 2026-12-10 | **Author:** GTHO Design | **OI:** OI-0297 (umbrella; folds OI-0296, OI-0144, OI-0020; parks OI-0070 / EST-1). Future item: OI-0298 (richer event-to-calc audit, not now).
-**Status:** **PROPOSED / READY FOR BUILD in phases** on Orchestrator's slot call. D0, no SQL, no migration. Phase 1 can start without any Tim answer; the two Tim questions (§9) change only defaults.
+**Status:** **PROPOSED / READY FOR BUILD in phases** on Orchestrator's slot call. D0, no SQL, no migration. Tim answered both §9 questions on card t2106s8426 (9:13 AM ET Dec 10): the Calculations screen is visible to every member; the Reports NPK tab fix is queued (OI-0301).
 **Checked against:** `origin/main` `1b834944` (worktree `GTHO-v2-docs-npk-tool`), read-only, 2026-12-10 ~8:10 AM ET. The registry was loaded in Node (all 17 `registerCalc` modules import cleanly without a browser) and dumped: **66 registered calcs**.
 
 ## 0. Tim's words (the reason for this brief)
@@ -72,7 +72,7 @@ Design fixes the spec side in this docs change (§4.0 index, headings, missing e
 
 Helpers that are **not** calcs and stay out of the catalog: `budget-period.js`, `budget-pool-flag.js`, `farm-season.js`, `feed-pools.js` (method of DMI-5), `feed-state.js`, `location-type.js`, `metrics-memo.js`, `partial-day-demand.js` (method inside DMI-2/LOC-1, OI-0238), `window-*.js`, `excretion-defaults.js` (inputs table of NPK-1). Rule for Build: a function is a calc if its output is shown to a farmer as a number, date or status; otherwise it is a helper and may be named in a calc's `method` field.
 
-Also a correctness note, not changed here: the Reports NPK tab splits `NPK-1` equally across paddock windows and counts closed events only; Locations is area-weighted and includes open events and leftover hay. Tim question Q3 in the OI-0296 brief stands; the connector uses the Locations method (`LOC-1`).
+Also a correctness note, not changed here: the Reports NPK tab splits `NPK-1` equally across paddock windows and counts closed events only; Locations is area-weighted and includes open events and leftover hay. Tim answered this on card t2106s8426 Q3 (9:13 AM ET Dec 10): "Yes, queue a small fix (recommended)". Queued as **OI-0301** (§13). The connector uses the Locations method (`LOC-1`).
 
 ## 5. One source of truth: registry metadata
 
@@ -137,7 +137,7 @@ Full per-calc exposure and gap table: §11.
 - **Header line:** "66 calculations · 5 readable by the assistant · 61 planned" (counts from the registry, so the screen itself shows rule progress).
 - **Search:** one field filtering id, title, description, input names (spec §2.1). PDF export (spec §2.1) stays later; not in this build.
 - **Data:** registry only. No farm rows, no Supabase calls, works offline, no writes. i18n keys for all labels; equations and sources are metadata strings (not translated).
-- **Visibility (Design recommendation, Tim Q1):** **every member, not dev-gated.** Reasons: it shows methods, not farm data; every member already sees the same list in Reports today; spec §2.2 wants advisors (agronomists, nutritionists) to review it without dev rights. The dev event audit stays dev-only. Alternative B: owner/admin only. Alternative C: dev-only under `#/dev/calculations` (then advisors cannot see it).
+- **Visibility (answered (card t2106s8426, 9:13 AM ET Dec 10), Tim Q1: "Every farm member, like the Reports calc tab today (recommended)"):** **every farm member, not dev-gated.** Reasons: it shows methods, not farm data; every member already sees the same list in Reports today; spec §2.2 wants advisors (agronomists, nutritionists) to review it without dev rights. The dev event audit stays dev-only. Alternative B: owner/admin only. Alternative C: dev-only under `#/dev/calculations` (then advisors cannot see it).
 
 ## 8. Phases (one PR each, merged one at a time; P2+ can run beside other #441 items)
 
@@ -148,10 +148,11 @@ Full per-calc exposure and gap table: §11.
 
 Why phases: P1 alone touches every calc file plus a new screen; adding ~10 tools on top would make a review Design cannot do thoroughly as the merge gate. Each later phase is one domain with its own parity tests.
 
-## 9. Questions for Tim (non-blocking; Build uses the recommendation until answered)
+## 9. Questions for Tim — all answered (card t2106s8426, 9:13 AM ET Dec 10)
 
-- **Q1.** Who can open the Calculations screen? **Recommend A: every member** (as in Reports today). B: owner/admin only. C: dev-only.
-- **Q2.** (carried from OI-0296 Q3) Reports NPK tab: switch to the Locations method so the two screens agree? Not part of this batch.
+- **Q1.** Who can open the Calculations screen? **answered (card t2106s8426, 9:13 AM ET Dec 10):** "Every farm member, like the Reports calc tab today (recommended)" → the screen is visible to every farm member, not dev-gated. Options B (owner/admin only) and C (dev-only) not chosen.
+- **Q2.** (card Q3; NPK brief §10 Q2) Reports NPK tab: switch to the Locations method so the two screens agree? **answered (card t2106s8426, 9:13 AM ET Dec 10):** "Yes, queue a small fix (recommended)" → queued as **OI-0301** (§13), separate small PR beside P2.
+- **Card Q2 (DM production, NPK brief §10 Q1).** **answered (card t2106s8426, 9:13 AM ET Dec 10):** "Also spec hay harvested and forage growth as new work" → pasture DM eaten ships now, labelled eaten; new Design-spec items **OI-0299** (hay harvested per field) and **OI-0300** (forage growth / DM production per paddock).
 
 EST-1: no question now (parked, R12). Schedule it later if wanted.
 
@@ -166,7 +167,7 @@ EST-1: no question now (parked, R12). Schedule it later if wanted.
 | Connector: tool in `tools.js`, `activity-data.js`, `context` text, `list_tables` hint; read-only; RLS-scoped; paged | `calc_catalog` | ✓ | ✓ | ✓ |
 | Parity test: tool value == screen value for the same rows | n/a | Locations, event card | dashboard, Feed | Animals, Milk |
 | Server imports store-free only (existing connector test) | ✓ | NPK-5 split, NPK-6 units-core | ✓ | ✓ |
-| Calculations screen: route, Settings Tools row, deep link, search, exposure chip, visibility per Q1, e2e smoke, i18n | ✓ | counts update | counts update | counts update |
+| Calculations screen: route, Settings Tools row, deep link, search, exposure chip, visibility every farm member (Tim Q1 answered), e2e smoke, i18n | ✓ | counts update | counts update | counts update |
 | Reports "Calc reference" tab removed; no `#/reports/reference` left | ✓ | | | |
 | Dev event audit unchanged (picks up new calcs via `getAllCalcs()`) | check | check | check | check |
 | `gtho-mcp` redeploy after merge (Tim card per the current deploy rule, as for the 2026-12-10 `gtho-onboarding` redeploy) | ✓ | ✓ | ✓ | ✓ |
@@ -250,3 +251,33 @@ Plus the 11 unregistered calcs in §4 (all not exposed today).
 ## 12. Not now: richer event-to-calc audit (OI-0298)
 
 Tim: "No now but we should also create more robust event audit capability that is connected to the relevant calcs so an expert can see events and the calculations to verify." Logged as OI-0298, **future, not built**. It builds on this brief's `screens`/`method` metadata and the deferred OI-0142 `explain()`; nothing in P1–P4 should block it.
+
+## 13. Reports NPK tab fix (OI-0301; Tim card t2106s8426 Q3, 9:13 AM ET Dec 10: "Yes, queue a small fix (recommended)")
+
+**Problem.** Reports → NPK (`src/features/reports/index.js` `renderNpkTab`, ~lines 256–363) builds its own per-paddock N/P/K:
+- it loops **closed events only** (`events.filter(e => e.dateOut)`);
+- it takes each group window's `NPK-1` result and splits it **equally** across the event's paddock windows (`share = 1 / paddockWindows.length`), regardless of paddock size, strip `area_pct` or which days the paddock was open;
+- it has **no date window** (all closed events ever) and adds **no leftover hay**.
+
+Locations uses `computeLocationMetrics` / `buildLocationMetricRows` (`src/features/events/rotation-calendar/location-metrics.js`): area-weighted share among the open paddock windows each day (NPK-3), open and closed events, leftover hay (OI-0276 rules), over the Locations window (`state.metricStart` / `metricEnd` in `src/features/events/calendar-state.js`, default `defaultMetricWindow` = farm season containing today). The connector tool `paddock_nutrient_deposition` (OI-0296) follows Locations. So today a farmer (or the assistant) can see two different NPK figures for one paddock.
+
+**Fix (calc-only; no SQL, no migration, no new calc).** Reports → NPK stops computing its own split and renders the rows `buildLocationMetricRows(locations, ctx)` returns for the **same window** Locations shows: the device's remembered Locations pick (`metricStart` / `metricEnd`) or `defaultMetricWindow(today, farmSettings)`. Per paddock: `nKg`, `pKg`, `kKg` and the per-area `nPerHa` / `pPerHa` / `kPerHa`, in the farm unit system with the same elemental label and P₂O₅ / K₂O hover as today; leftover-hay skip notes via `residualNpkNote`. The fertilizer value line (`NPK-2`) stays, priced from the corrected kg. The Reports soil-test section is unchanged. Show the window as a text line above the paddock cards ("Period: <start> – <end>"), using the same formatter the Locations period bar uses. **Design decision on the window:** Reports gets no picker of its own; it follows the Locations pick, so the two screens cannot disagree. If Tim wants a Reports picker later, it must write the same `metricStart` / `metricEnd`.
+
+**Visible change to expect:** Reports NPK numbers change for every farm with more than one paddock per event, open events, leftover hay, or events outside the current season. That is the point of the fix: one number everywhere.
+
+**Affected files (Build):**
+- `src/features/reports/index.js` — `renderNpkTab`: delete the closed-event / equal-share loop (~lines 278–324); call `buildLocationMetricRows`; add the period line.
+- `src/features/events/rotation-calendar/location-metrics.js` — read only, no change expected (`buildLocationMetricRows`, `defaultMetricWindow`, `residualNpkNote`).
+- `src/features/events/calendar-state.js` — read only (`metricStart` / `metricEnd`).
+- Tests: new `tests/unit/reports-npk-parity.test.js` (below); update any existing Reports NPK test that asserts the old split.
+
+**Parity test against Locations.** For one fixture set (multi-paddock event with unequal acres and a strip `area_pct`; one open event; one closed event with leftover hay, one leftover skipped per OI-0276; events inside and outside the season), render the Locations rows and the Reports NPK rows for the same window and assert, per paddock, `nKg` / `pKg` / `kKg` and per-area values are equal (same numbers, null where Locations is null). Repeat with a custom picked window. Once OI-0296 lands, the connector `paddock_nutrient_deposition` result for that window equals both.
+
+**Acceptance criteria.**
+1. For every paddock and the same window, Reports → NPK shows the same N, P and K (and per acre / ha) as Locations.
+2. Open events count; leftover hay follows the OI-0276 rules; the equal split `1 / paddockWindows.length` is gone (`rg -n "1 / paddockWindows.length" src/features/reports` → 0).
+3. Reports shows the period line; with no pick it is the farm season containing today.
+4. Fertilizer value uses the corrected kg; soil tests unchanged.
+5. Parity test green; no SQL, no migration, no connector change.
+
+**Phase placement — Design recommendation: separate small PR (OI-0301), not folded into P2.** Reasons: P2 is the connector tool plus registering `LOC-1` / `LOC-2` / `NPK-5` / `NPK-6` (including a store split for `NPK-5`); adding a user-visible Reports change widens that review. OI-0301 needs none of P2 and not even P1 (the function already exists), so it can go in any #441 slot, before or after P2. Merges still one at a time. Folding into P2 is acceptable if Orchestrator prefers fewer PRs; the acceptance criteria are the same.

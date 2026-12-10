@@ -365,6 +365,10 @@ Sources: `operation_setup_items`, `onboarding_sessions`, `assistant_transcript_t
 
 **Fix:** Reports → NPK renders `buildLocationMetricRows` for the same window Locations shows (the remembered Locations pick or `defaultMetricWindow`); fertilizer value (`NPK-2`) from the corrected kg; period text line; parity test against Locations. Brief: `session_briefs/CALCS_AVAILABLE_TO_ASSISTANT_2026-12-10.md` §13.
 
+**Build (2026-12-10):** built on branch `fix/oi-0301-reports-npk` (Reports → NPK renders `buildLocationMetricRows` for the Locations window; period line; parity test `tests/unit/reports-npk-parity.test.js`). **Held** until guided-setup PR A and OI-0305 land (OI-0305's dedupe changes the Locations figures). Status stays QUEUED until merged.
+
+**Design rulings (2026-12-10, PR comment):** (1) period line dates use `formatShortDate`; (2) empty state "No pasture or mixed-use locations to report NPK for."; (3) same rows as Locations, including 0.0 paddocks and archived pasture when the farm setting includes it. Applied on the branch.
+
 ### OI-0300 — Forage growth / DM production per paddock (new work)
 
 **Added:** 2026-12-10 | **Area:** forage calcs / Locations / connector | **Priority:** Tim card t2106s8426 Q2, 9:13 AM ET, via Orchestrator

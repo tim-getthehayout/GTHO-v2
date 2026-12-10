@@ -30,12 +30,12 @@ beforeEach(async () => {
   resetForms(); setActiveFarm(FARM);
   event = seed('events', EventEntity, { id: 'event', farmId: FARM });
   seed('locations', Location, { id: 'pasture', farmId: FARM, name: 'Yard', type: 'confinement' });
-  seed('eventPaddockWindows', Window, { eventId: event.id, locationId: 'pasture', dateOpened: '2026-11-05' });
+  seed('eventPaddockWindows', Window, { eventId: event.id, locationId: 'pasture', dateOpened: '2026-11-05', timeOpened: '09:00' });
   seed('groups', Group, { id: 'herd', name: 'Herd' });
   seed('animals', Animal, { id: 'cow', tagNum: 'C1' });
   seed('animalWeightRecords', Weight, { animalId: 'cow', weightKg: 500, source: 'manual', recordedAt: '2026-11-01T00:00:00' });
   seed('animalGroupMemberships', Membership, { animalId: 'cow', groupId: 'herd', dateJoined: '2026-11-01' });
-  seed('eventGroupWindows', GroupWindow, { eventId: event.id, groupId: 'herd', dateJoined: '2026-11-05', headCount: 1, avgWeightKg: 500 });
+  seed('eventGroupWindows', GroupWindow, { eventId: event.id, groupId: 'herd', dateJoined: '2026-11-05', timeJoined: '09:00', headCount: 1, avgWeightKg: 500 });
   seed('batches', Batch, { id: 'hay', name: 'Hay', feedTypeId: 'type', unit: 'bale', quantity: 20, remaining: 8, weightPerUnitKg: 100, dmPct: 100 });
   seed('eventFeedEntries', Entry, { id: 'delivery', eventId: event.id, locationId: 'pasture', batchId: 'hay', date: '2026-11-05', time: '10:00', quantity: 12 });
   const opening = seed('eventFeedChecks', Check, { eventId: event.id, date: '2026-11-05', time: '09:00' });

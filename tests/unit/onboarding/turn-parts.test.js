@@ -187,6 +187,9 @@ describe('§15 ruling 6: the bundled prompt', () => {
     expect(text).toContain('call `set_farm_settings` again with the **whole section**');
     expect(text).toContain('Never point to an earlier card.');
     expect(text).toContain("Here's the updated list; press Approve on the new card.");
+    // Design ruling (ii): skill 02 step 4 sends the whole section on every settings preview call.
+    expect(text).toContain('with the **whole section** in `values`');
+    expect(text).not.toContain('naming only the columns they want to change');
   });
 
   it('the generator and the tool-name check work on a fixture template', () => {

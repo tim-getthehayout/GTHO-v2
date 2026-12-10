@@ -753,13 +753,19 @@ export function createOnboardingHandler({
     if (!row) throw httpError(409, 'onboarding-session-ended');
     // §18.4 server 1: kickoff:true with no text opens the chat with the assistant speaking first.
     const kickoff = body?.kickoff === true;
-    if (kickoff && body?.text !== undefined && body?.text !== null) throw httpError(400, 'kickoff-invalid');
+    // Guided setup chat polish item 5 (#711 comment 4356): after_approve:true with the approved
+    // card's label, no text. Unlike the kickoff it is allowed mid-chat.
+    const afterApprove = body?.after_approve === true;
+    if ((kickoff || afterApprove) && body?.text !== undefined && body?.text !== null) throw httpError(400, kickoff ? 'kickoff-invalid' : 'after-approve-invalid');
+    if (kickoff && afterApprove) throw httpError(400, 'after-approve-invalid');
+    const label = typeof body?.label === 'string' ? [...body.label].map((ch) => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? ' ' : ch)).join('').trim().slice(0, 120) : '';
+    if (afterApprove && !label) throw httpError(400, 'after-approve-invalid');
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
-    if (!kickoff && !text) throw httpError(400, 'text-required');
+    if (!kickoff && !afterApprove && !text) throw httpError(400, 'text-required');
     if (text.length > MAX_TURN_TEXT) throw httpError(413, 'text-too-long');
     // §15 ruling 4: the transcript is written as the owner (their own JWT), never the service role.
     const ownerDb = ownerDbOf(request);
-    return runTurn({ operationId, session: row, ownerDb, text, kickoff });
+    return runTurn({ operationId, session: row, ownerDb, text, kickoff, afterApprove, label: afterApprove ? label : null });
   }
 
   async function route(request) {

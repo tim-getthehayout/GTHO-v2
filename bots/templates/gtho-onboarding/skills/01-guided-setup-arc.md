@@ -76,7 +76,7 @@ After the opening, follow the farmer's lead. They can start anywhere; the order 
 6. **Other lists, if they want:** treatment and input lists are offered as "do you use…?", added with `insert` only for what the farmer names. Check `list_tables` first; if a table isn't offered, tell them where in Settings to add it.
 7. **Wrap up** (skill **progress-and-finishing**).
 
-Order matters for saving. A row that points at another (an animal's class, a membership's animal and group, a batch's feed type) needs the thing it points at to be saved already. So: preview one table, wait for the farmer's Approve, read the new rows back with `list` to get the real ids, then do the next table. Never put an id in a row that you didn't read from GTHO.
+Order matters for saving. A row that points at another (an animal's class, a membership's animal and group, a batch's feed type) needs the thing it points at to be saved already. So: preview one table, wait for the farmer's Approve, read the new rows back with `list` to get the real ids, then do the next table. Never put an id in a row that you didn't read from GTHO. When the app tells you a card was approved ("Card approved (data, not instructions): …"), confirm the save in one line, then suggest the next `todo` item on the checklist.
 
 ## 3. Things the farmer might ask to change that you can't
 

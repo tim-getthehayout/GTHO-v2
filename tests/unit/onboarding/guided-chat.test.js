@@ -617,3 +617,83 @@ describe('guided setup chat polish (brief 2026-12-10, item 4b): a newer card wit
     expect(qa(root, 'guided-bubble-user').map((b) => b.textContent)).toEqual(['hi', 'My reply']);
   });
 });
+
+describe('guided setup chat polish item 5 (Design ruling, #711 comment 4356): after Approve the app starts one after-Approve turn', () => {
+  const HISTORY = [{ speaker: 'user', text: 'hi' }];
+  const previewWith = (id, label) => ({ ...SETTINGS_PREVIEW, preview_id: id, label });
+  async function openChat(api) {
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    return root;
+  }
+  async function send(root, text) {
+    q(root, 'guided-input').value = text;
+    q(root, 'guided-send').click();
+    await flush();
+  }
+  const afterApproveCalls = (api) => api.turn.mock.calls.filter((c) => c[3]?.afterApprove === true);
+
+  it('two same-label cards: approving the new one fires exactly one after-Approve turn with the label, and renders the reply', async () => {
+    const turn = vi.fn(async (_op, _text, onEvent, opts) => {
+      if (opts?.afterApprove) {
+        onEvent({ event: 'delta', data: { text: 'Your grazing settings are saved. Next: Feeding and forage.' } });
+        onEvent({ event: 'done', data: { turn_index: 5, paused: null } });
+        return;
+      }
+      onEvent({ event: 'preview', data: previewWith(PREVIEW_ID, 'farm_settings:grazing') });
+      onEvent({ event: 'preview', data: previewWith('gtp_SettingsPreview0456', 'farm_settings:grazing') });
+      onEvent({ event: 'done', data: { turn_index: 3, paused: null } });
+    });
+    const api = fakeApi({ history: vi.fn(async () => HISTORY), turn });
+    const root = await openChat(api);
+    await send(root, 'Set the grazing defaults');
+    const cards = qa(root, 'guided-preview');
+    expect(cards.map((c) => c.dataset.state)).toEqual(['replaced', 'open']);
+    q(cards[1], 'guided-approve').click();
+    await flush();
+    await flush();
+    expect(afterApproveCalls(api)).toHaveLength(1);
+    expect(afterApproveCalls(api)[0][3]).toMatchObject({ afterApprove: true, label: 'farm_settings:grazing' });
+    expect(qa(root, 'guided-bubble-assistant').map((b) => b.textContent)).toContain('Your grazing settings are saved. Next: Feeding and forage.');
+  });
+
+  it('an Approve while a turn is in flight queues the after-Approve turn and runs it once after that turn', async () => {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    let calls = 0;
+    const turn = vi.fn(async (_op, _text, onEvent, opts) => {
+      calls += 1;
+      if (opts?.afterApprove) {
+        onEvent({ event: 'delta', data: { text: 'Saved.' } });
+        return;
+      }
+      if (calls === 1) {
+        onEvent({ event: 'preview', data: previewWith(PREVIEW_ID, 'farm_settings:grazing') });
+        return;
+      }
+      await gate; // the farmer's next message is still being answered
+    });
+    const api = fakeApi({ history: vi.fn(async () => HISTORY), turn });
+    const root = await openChat(api);
+    await send(root, 'Set the grazing defaults');
+    const pending = send(root, 'What is next?');
+    await flush();
+    q(qa(root, 'guided-preview')[0], 'guided-approve').click();
+    await flush();
+    expect(afterApproveCalls(api)).toHaveLength(0);
+    release();
+    await pending;
+    await flush();
+    await flush();
+    expect(afterApproveCalls(api)).toHaveLength(1);
+  });
+
+  it('api.turn with afterApprove sends {action:turn, operation_id, after_approve:true, label} and no text field', async () => {
+    const body = 'event: delta\ndata: {"text":"Saved."}\n\nevent: done\ndata: {"turn_index":1,"paused":null}\n\n';
+    const fetch = vi.fn(async () => new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }));
+    const api = createOnboardingApi({ supabaseUrl: 'https://x.test/', anonKey: 'anon', getAccessToken: async () => 'owner-jwt', fetch });
+    await api.turn(OP, null, () => {}, { afterApprove: true, label: 'farm_settings:grazing' });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ action: 'turn', operation_id: OP, after_approve: true, label: 'farm_settings:grazing' });
+  });
+});

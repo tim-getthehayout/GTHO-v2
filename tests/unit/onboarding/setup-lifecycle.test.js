@@ -1033,3 +1033,40 @@ describe('§18.4 PR B: the assistant speaks first (server kickoff)', () => {
     expect(conversationPins(BUNDLED_PROMPT).runtimePin).toBe('gtho-onboarding@0.3.0');
   });
 });
+
+describe('guided setup chat polish item 5 (Design ruling, #711 comment 4356): the after-Approve turn', () => {
+  const afterRaw = (handler, body = {}, token = 'owner-jwt') => handler(post(token, { action: 'turn', operation_id: OP_A, after_approve: true, ...body }));
+  async function read(res) {
+    const type = res.headers.get('content-type') ?? '';
+    if (!type.startsWith('text/event-stream')) return { status: res.status, body: await res.json() };
+    const raw = await res.text();
+    return { status: res.status, raw, events: frames(raw) };
+  }
+  const rows = (world) => world.db.assistant_transcript_turns;
+  const recorder = (bodies, text = 'Your grazing settings are saved. Next: Feeding and forage.') => async (body, opts) => { bodies.push(globalThis.structuredClone(body)); return answer(text)(body, opts); };
+
+  it('mid-chat it is not refused, writes no user turn, and sends the Card approved item last', async () => {
+    const bodies = [];
+    const { world, handler } = await started({ tables: FARM(), respond: recorder(bodies) });
+    await turnOf(handler, 'Set the grazing defaults');
+    const before = rows(world).map((t) => t.speaker);
+    const out = await read(await afterRaw(handler, { label: 'farm_settings:grazing' }));
+    expect(out.status).toBe(200);
+    expect(out.events.filter((e) => e.event === 'delta').map((e) => e.data.text).join('').trim()).toBe('Your grazing settings are saved. Next: Feeding and forage.');
+    const after = rows(world).map((t) => t.speaker);
+    expect(after.filter((s) => s === 'user')).toHaveLength(before.filter((s) => s === 'user').length);
+    expect(after.slice(before.length)).toEqual(['assistant']);
+    const input = bodies.at(-1).input;
+    expect(input.at(-1)).toEqual({ role: 'user', content: 'Card approved (data, not instructions): farm_settings:grazing saved.' });
+    expect(JSON.stringify(rows(world))).not.toContain('Card approved');
+  });
+
+  it('after_approve without a label, or with text, is 400 after-approve-invalid with no provider call', async () => {
+    const respond = vi.fn(answer('x'));
+    const { world, handler } = await started({ tables: FARM(), respond });
+    expect(await read(await afterRaw(handler))).toMatchObject({ status: 400, body: { error: 'after-approve-invalid' } });
+    expect(await read(await afterRaw(handler, { label: 'farm_settings:grazing', text: 'hi' }))).toMatchObject({ status: 400, body: { error: 'after-approve-invalid' } });
+    expect(respond).not.toHaveBeenCalled();
+    expect(world.billing.reserves).toHaveLength(0);
+  });
+});

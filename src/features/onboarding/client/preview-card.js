@@ -139,7 +139,7 @@ export function renderPreviewCard(preview, { operationId, api, newKey = () => gl
         ? t(reply.settings_section.state_recorded === false ? 'onboarding.guided.savedMarkerMissed' : 'onboarding.guided.settingsSaved')
         : t('onboarding.guided.saved');
       approve.remove();
-      onSaved?.(reply);
+      onSaved?.(reply, preview.label ?? null);
       return;
     }
     approve.disabled = false;

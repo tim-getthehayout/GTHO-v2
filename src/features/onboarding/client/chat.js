@@ -68,6 +68,10 @@ export function openGuidedChat({
   function renderStart(reply, errorCode = null) {
     clear(main);
     const box = el('div', { className: 'guided-start', 'data-testid': 'guided-start-panel' }, [el('p', {}, [t('onboarding.guided.startIntro')])]);
+    // §17.4 / §18.3 item 4 as deferred from #705 into #708 (Design ruling): the §18.7 short notice
+    // sits above the Start control on the chat start screen, whichever way the farmer came in
+    // (Dashboard card, Settings → Guided setup, bootstrap hand-off). Same key as Settings.
+    box.appendChild(el('div', { className: 'form-hint guided-ai-notice', 'data-testid': 'guided-ai-notice-short' }, [t('onboarding.guided.aiNoticeShort')]));
     if (reply?.can_start) {
       const button = el('button', { type: 'button', className: 'btn btn-green', 'data-testid': 'guided-start' }, [t('onboarding.guided.start')]);
       button.addEventListener('click', async () => {
@@ -103,7 +107,7 @@ export function openGuidedChat({
     session = (reply.sessions ?? []).find((s) => s.status === 'active') ?? null;
     if (!session) { renderStart(reply); return; }
     let history;
-    try { history = await api.history(operationId, session.id); } catch { history = []; }
+    try { history = await api.history(operationId, session.id); } catch { history = null; } // §18.4: an unread history is not an empty one; no kickoff on it.
     await renderChat(history);
   }
 
@@ -215,22 +219,84 @@ export function openGuidedChat({
     }
   }
 
+  // §18.4 client: the assistant speaks first. Once per chat open, on an empty transcript only.
+  let kickoffTried = false;
+  async function kickoff() {
+    kickoffTried = true;
+    busy = true;
+    sendButton.disabled = true;
+    const starting = note('onboarding.guided.starting');
+    messages.appendChild(starting);
+    let answer = null;
+    let failed = false;
+    let reloaded = false;
+    try {
+      await api.turn(operationId, null, ({ event, data }) => {
+        if (event === 'delta') {
+          if (!answer) { starting.remove(); answer = bubble('assistant', ''); }
+          answer.textContent += String(data?.text ?? '');
+        } else if (event === 'tool') {
+          toolLine.textContent = data?.status === 'running' ? t('onboarding.guided.working') : '';
+        } else if (event === 'preview') {
+          messages.appendChild(renderPreviewCard(data ?? {}, { operationId, api, onSaved }));
+          answer = null;
+        } else if (event === 'sections') {
+          if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }
+        } else if (event === 'error') {
+          failed = true;
+        }
+      }, { kickoff: true });
+    } catch (err) {
+      failed = true;
+      // Another tab may have started the chat: reload the history before falling back.
+      if (['kickoff-not-needed', 'turn-in-progress'].includes(err?.code)) {
+        try {
+          const again = await api.history(operationId, session?.id);
+          if (again.length) {
+            starting.remove();
+            for (const turn of again) bubble(turn.speaker, turn.text);
+            reloaded = true;
+            failed = false;
+          }
+        } catch { /* fall back below */ }
+      }
+    } finally {
+      toolLine.textContent = '';
+      busy = false;
+      sendButton.disabled = false;
+    }
+    const spoke = answer || reloaded || messages.querySelector('[data-testid="guided-bubble-assistant"]');
+    if (!spoke && !failed) failed = true;
+    starting.remove();
+    if (failed) {
+      // §18.4 client 3: the plain composer and the old hint, plus one plain line. No error wall, no retry.
+      messages.appendChild(note('onboarding.guided.chatIntro'));
+      messages.appendChild(note('onboarding.guided.kickoffFailed'));
+    }
+  }
+
   async function renderChat(history) {
     stopPoll();
     clear(main);
     clear(messages);
-    for (const turn of history) bubble(turn.speaker, turn.text);
+    for (const turn of history ?? []) bubble(turn.speaker, turn.text);
     // Slice 5: after a reload the earlier Approve cards are not shown again; say so plainly.
-    messages.appendChild(note(history.length ? 'onboarding.guided.cardsGone' : 'onboarding.guided.chatIntro'));
+    // §18.4: an empty transcript gets the automatic kickoff instead of the "Say hello" hint.
+    const autoKickoff = history !== null && history.length === 0 && !kickoffTried && typeof api.turn === 'function';
+    if (history?.length) messages.appendChild(note('onboarding.guided.cardsGone'));
+    else if (!autoKickoff) messages.appendChild(note('onboarding.guided.chatIntro'));
     renderChecklist();
     sendButton.onclick = sendTurn;
     input.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendTurn(); } };
     main.appendChild(checklist);
-    main.appendChild(finishSlot);
-    renderFinish();
     main.appendChild(messages);
     main.appendChild(toolLine);
     main.appendChild(el('div', { className: 'guided-compose' }, [input, sendButton]));
+    // Guided chat UI ruling (Dec 10): Finish setup is a secondary action below the composer,
+    // not the green primary at the top. Same control and same can_finish rule as before.
+    main.appendChild(finishSlot);
+    renderFinish();
+    if (autoKickoff) await kickoff();
   }
 
   root.appendChild(overlay);

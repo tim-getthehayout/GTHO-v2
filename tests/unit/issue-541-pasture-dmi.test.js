@@ -242,7 +242,9 @@ describe('#541 synthetic — brief §7 items 5–9 and the Ch1 untimed close', (
       feedCheckItems: [...POOL_A.feedCheckItems, ci('k4', 'hayB', 0)],
     });
     const m = computeLocationMetrics(sLoc, ctx);
-    expect(m.dmiKg).toBeCloseTo(340, 6);
+    // Brief §3.6 E @ 9af54f04, card t2166s8658: untimed open → noon (half open day);
+    // the untimed close day is hay-unknown here and adds nothing.
+    expect(m.dmiKg).toBeCloseTo(290, 6);
     expect(m.storedFeedDmiKg).toBeCloseTo(60, 6);
     const alloc = eventAllocationForMetrics(ev, ctx);
     expect(alloc.dates).toEqual(D);
@@ -252,8 +254,9 @@ describe('#541 synthetic — brief §7 items 5–9 and the Ch1 untimed close', (
     expect(alloc.byDate.get(D[2]).hay).toBeGreaterThan(10); // B's hay lands from its delivery on
     for (const d of D.slice(0, 4)) {
       const day = alloc.byDate.get(d);
-      expect(day.need).toBeCloseTo(100, 6);
-      expect(day.pasture).toBeCloseTo(Math.max(0, 100 - day.hay), 9);
+      // Brief §3.6 E, card t2166s8658: untimed open → noon, so D[0] need is half.
+      expect(day.need).toBeCloseTo(d === D[0] ? 50 : 100, 6);
+      expect(day.pasture).toBeCloseTo(Math.max(0, day.need - day.hay), 9);
     }
   });
 
@@ -271,7 +274,8 @@ describe('#541 synthetic — brief §7 items 5–9 and the Ch1 untimed close', (
     expect(alloc.byDate.get(D[3]).pasture).toBeCloseTo(90, 6);
     expect(alloc.hayOverNeedKg).toBeCloseTo(60, 6);
     const m = computeLocationMetrics(sLoc, ctx);
-    expect(m.dmiKg).toBeCloseTo(90 + 90 + 0 + 90, 6);
+    // Brief §3.6 E, card t2166s8658: untimed open → noon (open-day pasture 40).
+    expect(m.dmiKg).toBeCloseTo(40 + 90 + 0 + 90, 6);
     expect(m.eventHayOverNeedKg).toBeCloseTo(60, 6);
   });
 
@@ -293,28 +297,38 @@ describe('#541 synthetic — brief §7 items 5–9 and the Ch1 untimed close', (
     const cut = localInstantMs(D[2], '13:00');
     const s1 = eventAllocationSlice(alloc, -Infinity, cut);
     const s2 = eventAllocationSlice(alloc, cut, Infinity);
-    expect(s1.need + s2.need).toBeCloseTo(alloc.needKg, 9);
+    // Brief §3.6 E, card t2166s8658: the untimed close day now has need (noon,
+    // half day) but is hay-unknown, so the slice (skipKinds unknown) leaves it out.
+    const unknownNeed = alloc.dates
+      .map(d => alloc.byDate.get(d))
+      .filter(day => day.kind === 'unknown')
+      .reduce((sum, day) => sum + day.need, 0);
+    expect(unknownNeed).toBeCloseTo(50, 6);
+    expect(s1.need + s2.need).toBeCloseTo(alloc.needKg - unknownNeed, 9);
     expect(s1.hay + s2.hay).toBeCloseTo(alloc.storedFeedDmiKg, 9);
   });
 
   it('8. single-pool regression: one pool, no edges → need − hay, stored feed = measured hay', () => {
     const m = computeLocationMetrics(sLoc, sctx(POOL_A).ctx);
-    expect(m.dmiKg).toBeCloseTo(4 * 90, 6);
+    // Brief §3.6 E, card t2166s8658: untimed open → noon; untimed close day hay-unknown.
+    expect(m.dmiKg).toBeCloseTo(40 + 3 * 90, 6);
     expect(m.storedFeedDmiKg).toBeCloseTo(40, 6);
-    expect(m.dmiPartial).toBe(false);
+    // Brief §3.6 E, card t2166s8658: the untimed close day (noon, half) is hay-unknown → partial.
+    expect(m.dmiPartial).toBe(true);
   });
 
-  it('9. R5 open day (no-hay path): opened at 15:10 counts (24 − 15h10m)/24 of the open day', () => {
+  it('9. R5 open day (no-hay path): opened at 15:10 counts (24 − 15h10m)/24 of the open day; untimed close → noon half (brief §3.6 E, card t2166s8658)', () => {
     const m = computeLocationMetrics(sLoc, sctx({ timeOpened: '15:10' }).ctx);
-    expect(m.dmiKg).toBeCloseTo(100 * (24 - (15 + 10 / 60)) / 24 + 3 * 100, 6);
+    expect(m.dmiKg).toBeCloseTo(100 * (24 - (15 + 10 / 60)) / 24 + 3 * 100 + 50, 6);
   });
 
-  it('Ch1: an untimed close counts 0 hours; a timed close counts to the close time (+1 countedDays)', () => {
+  it('Brief §3.6 E (card t2166s8658): an untimed close counts to noon (half day, +1 countedDays), replacing #541 Ch1 0 h; a timed close counts to the close time', () => {
     const untimed = computeLocationMetrics(sLoc, sctx().ctx);
     expect(untimed.dmiKg).toBeCloseTo(400, 6);
-    expect(untimed.countedDays).toBe(4);
+    expect(untimed.countedDays).toBe(5);
     const timed = computeLocationMetrics(sLoc, sctx({ timeOut: '12:00' }).ctx);
-    expect(timed.dmiKg).toBeCloseTo(450, 6);
+    // Brief §3.6 E, card t2166s8658: untimed open → noon, so the timed noon close gives 4 days.
+    expect(timed.dmiKg).toBeCloseTo(400, 6);
     expect(timed.countedDays).toBe(5);
   });
 });

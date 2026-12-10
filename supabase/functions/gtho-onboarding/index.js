@@ -2,6 +2,10 @@
 // the farm-pinned hosted login (brief session_briefs/ONBOARDING_PR_D_2026-12-06.md §3.1–§3.3, §12).
 // Verified Supabase JWT on every request. Serves 503 until the go-live settings exist (Tim cards
 // G2–G5); GTHO_ONBOARDING_ENABLED is the kill switch. Values are never logged; only a setting NAME is.
+// 0.4.0 (§18.4): turn accepts kickoff:true with no text, so the assistant speaks first on a
+// brand-new chat (once per session; no user row; 409 kickoff-not-needed once a user or assistant
+// turn exists; 400 kickoff-invalid with text). Same I1 order, lock, reservation and metering as a
+// normal turn. Needs a redeploy on a Tim go-live card.
 import { createOnboardingHandler } from '../../../src/features/onboarding/server/handler.js';
 import { readOnboardingConfig, readOnboardingOrigins, ONBOARDING_FUNCTION } from '../../../src/features/onboarding/server/config.js';
 import { withCors, json } from '../../../src/features/assistant/server/http.js';

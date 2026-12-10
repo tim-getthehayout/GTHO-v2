@@ -6,7 +6,7 @@ import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 
 const { setLocale } = await import('../../../src/i18n/i18n.js');
 const enLocale = (await import('../../../src/i18n/locales/en.json')).default;
-const { renderAssistantActivitySection, isConnectorWritesReleased, canSeeAssistant } = await import('../../../src/features/connector/activity-list.js');
+const { renderAssistantActivitySection, renderAssistantActivityScreen, ASSISTANT_ACTIVITY_ROUTE, isConnectorWritesReleased, canSeeAssistant } = await import('../../../src/features/connector/activity-list.js');
 const { TOOL_NAMES } = await import('../../../src/features/connector/server/tools.js');
 const { categorizeCall, buildWeeklyItems, createActivityFeed, READ_TOOLS } = await import('../../../src/features/connector/activity-data.js');
 
@@ -93,10 +93,12 @@ function baseTables() {
   };
 }
 
+// OI-0307: the list lives on the screen `#/settings/assistant-activity`; the list cases run there.
 async function mount(role, tables, deps = {}) {
   const api = deps.api ?? { list: vi.fn(async () => ({ connections: connections() })) };
-  const section = renderAssistantActivitySection(OP, async () => role, { db: fakeDb(tables), api, ...deps });
-  document.body.appendChild(section);
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const section = await renderAssistantActivityScreen(container, { operationId: OP, getRole: async () => role, db: fakeDb(tables), api, ...deps });
   await flush();
   return { section, api };
 }
@@ -197,7 +199,7 @@ describe('T15 owner and admin view', () => {
     tables.connector_calls = tables.connector_calls.filter((c) => c.connection_id !== C2);
     tables.connector_gaps = [];
     const db = fakeDb(tables);
-    const section = renderAssistantActivitySection(OP, async () => 'owner', { db, api: { list: async () => ({ connections: connections() }) } });
+    const section = await renderAssistantActivityScreen(document.body, { operationId: OP, getRole: async () => 'owner', db, api: { list: async () => ({ connections: connections() }) } });
     document.body.appendChild(section);
     await flush();
     const filter = section.querySelector('[data-testid="activity-filter"]');
@@ -328,7 +330,7 @@ describe('T15 paging', () => {
 
   it('a failed read shows an error, not a blank list', async () => {
     const db = { from: () => { const q = { select: () => q, eq: () => q, in: () => q, lte: () => q, or: () => q, order: () => q, limit: () => q, range: () => q, then: (res) => Promise.resolve({ data: null, error: { message: 'boom' } }).then(res) }; return q; } };
-    const section = renderAssistantActivitySection(OP, async () => 'team_member', { db });
+    const section = await renderAssistantActivityScreen(document.body, { operationId: OP, getRole: async () => 'team_member', db });
     document.body.appendChild(section);
     await flush();
     expect(section.textContent).toContain('Could not load assistant activity.');
@@ -362,5 +364,82 @@ describe('gates', () => {
     expect(canSeeAssistant('admin')).toBe(true);
     expect(canSeeAssistant('team_member')).toBe(false);
     expect(canSeeAssistant(null)).toBe(false);
+  });
+});
+
+describe('OI-0307 Settings entry card and Assistant activity screen', () => {
+  const LIST_IDS = ['activity-list', 'activity-row', 'activity-filter', 'activity-show-more'];
+
+  it('L1 Settings shows the entry card only: title, intro, Open button, and no list, row, filter or Show more', async () => {
+    const card = renderAssistantActivitySection(OP, async () => 'owner');
+    document.body.appendChild(card);
+    await flush();
+    expect(card.dataset.testid).toBe('settings-assistant-activity');
+    expect(card.querySelector('h3').textContent).toBe('Assistant activity');
+    expect(card.textContent).toContain(enLocale.assistantActivity.intro);
+    const btn = card.querySelector('[data-testid="settings-assistant-activity-link"]');
+    expect(btn.textContent).toBe('Open Assistant activity');
+    expect(btn.className).toBe('btn btn-outline');
+    for (const id of LIST_IDS) expect(card.querySelector(`[data-testid="${id}"]`)).toBeNull();
+  });
+
+  it('L2 Open Assistant activity goes to #/settings/assistant-activity, and the screen shows the list with the owner filter', async () => {
+    window.location.hash = '#/settings';
+    const card = renderAssistantActivitySection(OP, async () => 'team_member');
+    document.body.appendChild(card);
+    await flush();
+    card.querySelector('[data-testid="settings-assistant-activity-link"]').click();
+    expect(window.location.hash).toBe('#/settings/assistant-activity');
+    expect(ASSISTANT_ACTIVITY_ROUTE).toBe('#/settings/assistant-activity');
+    const { readFileSync } = await import('node:fs');
+    const main = readFileSync('src/main.js', 'utf8');
+    expect(main).toMatch(/route\(ASSISTANT_ACTIVITY_ROUTE, \(c\) => renderAssistantActivityScreen\(c\)\)/);
+
+    const { section } = await mount('owner', baseTables());
+    const screen = document.querySelector('[data-testid="assistant-activity-screen"]');
+    expect(screen.firstElementChild.dataset.testid).toBe('assistant-activity-back');
+    expect(section.querySelector('h3').textContent).toBe('Assistant activity');
+    expect(rows(section).length).toBeGreaterThan(0);
+    expect(section.querySelector('[data-testid="activity-filter"]')).not.toBeNull();
+    expect(section.querySelector('[data-testid="activity-assistant"]')).not.toBeNull();
+  });
+
+  it('L3 ← Settings returns to #/settings', async () => {
+    window.location.hash = '#/settings/assistant-activity';
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    await renderAssistantActivityScreen(container, { operationId: OP, getRole: async () => 'team_member', db: fakeDb(baseTables()) });
+    const back = container.querySelector('[data-testid="assistant-activity-back"]');
+    expect(back.textContent).toBe('← Settings');
+    back.click();
+    expect(window.location.hash).toBe('#/settings');
+  });
+
+  it('L4 non-members (unknown role, bot) see neither the entry card nor the screen list', async () => {
+    for (const role of [null, 'bot', undefined]) {
+      document.body.innerHTML = '';
+      const card = renderAssistantActivitySection(OP, async () => role);
+      document.body.appendChild(card);
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const section = await renderAssistantActivityScreen(container, { operationId: OP, getRole: async () => role, db: fakeDb(baseTables()) });
+      await flush();
+      expect(card.isConnected).toBe(false);
+      expect(section.isConnected).toBe(false);
+      expect(document.body.textContent).not.toContain('Assistant looked');
+    }
+  });
+
+  it('L5 the Settings entry card makes no connector activity read and shows no count', async () => {
+    const db = fakeDb(baseTables());
+    const api = { list: vi.fn(async () => ({ connections: connections() })) };
+    for (const role of ['owner', 'admin', 'team_member']) {
+      const card = renderAssistantActivitySection(OP, async () => role, { db, api });
+      document.body.appendChild(card);
+      await flush();
+      expect(card.isConnected).toBe(true);
+    }
+    expect(db.log).toEqual([]);
+    expect(api.list).not.toHaveBeenCalled();
   });
 });

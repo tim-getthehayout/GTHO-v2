@@ -12,7 +12,7 @@
 import { feedSnapshot, poolKey, poolHistory, replayFeedPools, elapsedDayShares, localInstantMs } from './feed-pools.js';
 import { rowInstant } from '../utils/date-utils.js';
 import { openPaddockWindowsOnDate } from './location-type.js';
-import { localDayStartMs, localDayEndMs } from './partial-day-demand.js';
+import { localDayStartMs, localDayEndMs, DEFAULT_UNTIMED_TIME } from './partial-day-demand.js';
 import { passMemo, ref, metricsPassActive } from './metrics-memo.js';
 import { addDays } from '../utils/date-utils.js';
 
@@ -447,7 +447,9 @@ export function prorateSpanHayByDemand({
 /**
  * #541 Ch1: the event's close time — event time out, else the latest time left
  * of a group window leaving on the close date, else the latest time closed of a
- * paddock window closing then. Null when untimed (the close day then counts 0 h).
+ * paddock window closing then. Null when untimed: readers of the Ch1 timeline
+ * then use DEFAULT_UNTIMED_TIME (noon, card t2166s8658). The null is kept so the
+ * #579 move-day carry can still key on a null stored close time.
  */
 export function deriveEventCloseTime(eventId, dateOut, timeOut, { paddockWindows = [], groupWindows = [] } = {}) {
   if (!dateOut) return null;
@@ -569,9 +571,14 @@ function computeEventDmiAllocation({
   const { eventId, openDate } = hayArgs;
   const lastDate = dateOut || through;
   if (!eventId || !openDate || !lastDate || lastDate < openDate) return out;
-  const openMs = localInstantMs(openDate, hayArgs.openTime ?? null);
+  // Brief §3.6 E @ 9af54f04, card t2166s8658: a missing event open or close
+  // time is DEFAULT_UNTIMED_TIME (noon), so that day counts half. The event
+  // open anchor (hayArgs.openTime) takes the noon default too (Design review
+  // comment 4335 on PR #707). The hay-span pool anchors inside
+  // computeF1HaySpans are unchanged (rowInstant midnight; DMI-5, OI-0309).
+  const openMs = localInstantMs(openDate, hayArgs.openTime || DEFAULT_UNTIMED_TIME);
   const endMs = dateOut
-    ? (closeTime ? localInstantMs(dateOut, closeTime) : localDayStartMs(dateOut))
+    ? localInstantMs(dateOut, closeTime || DEFAULT_UNTIMED_TIME)
     : localDayEndMs(through);
   out.openMs = openMs;
   out.endMs = endMs;

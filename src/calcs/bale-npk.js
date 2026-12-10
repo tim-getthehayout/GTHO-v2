@@ -13,14 +13,17 @@ import {
   getLiveWindowHeadCount,
   getLiveWindowAvgWeight,
   groupDayExcretionRates,
+  dedupeGroupWindowsForEventDay,
 } from './window-helpers.js';
 import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
 import {
   isManagementLocation,
   acreShareInPool,
   groupPresenceFractionOnDate,
+  groupPresentOnDate,
   residualFeedNpkForLocation,
 } from '../features/events/rotation-calendar/location-metrics.js';
+import { deriveEventCloseTime, eventWindowsOnDate } from './f1-close-allocation.js';
 
 const isFlagged = (pw) => !!pw?.noPasture;
 
@@ -112,25 +115,58 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
   let npkKnownSlices = 0;
   let npkUnknownSlices = 0;
 
-  for (const date of flaggedDays) {
+  // Brief §3.6 E: MAP-3 uses the Locations close-day rule too. The event close
+  // date is visited (even though baleGrazedDays is close-exclusive) and uses the
+  // Ch1 pool and the derived close time, so an untimed close follows
+  // DEFAULT_UNTIMED_TIME (12:00 noon, Tim card t2166s8658). `baleDays` itself
+  // is unchanged.
+  const npkDays = new Set(flaggedDays);
+  for (const pw of dayPws) {
+    if (!isFlagged(pw) || !pw.dateClosed) continue;
+    const ev = eventsById.get(pw.eventId);
+    if (ev?.dateOut && ev.dateOut === pw.dateClosed && pw.dateClosed >= windowStart && pw.dateClosed <= through) {
+      npkDays.add(pw.dateClosed);
+    }
+  }
+
+  for (const date of npkDays) {
     const openHere = openPaddockWindowsOnDate(dayPws, { date });
     const eventIdsToday = new Set();
     for (const pw of openHere) if (isFlagged(pw)) eventIdsToday.add(pw.eventId);
+    // Close-day candidates: flagged windows of this location closing on the event close date.
+    for (const pw of dayPws) {
+      const ev = eventsById.get(pw.eventId);
+      if (isFlagged(pw) && ev?.dateOut && date === ev.dateOut && pw.dateClosed === date) eventIdsToday.add(pw.eventId);
+    }
 
     for (const evId of eventIdsToday) {
       const event = eventsById.get(evId);
       if (!event) continue;
-      const eventOpen = openPaddockWindowsOnDate(paddockWindows, { eventId: evId, date });
+      const isCloseDate = !!(event.dateOut && date === event.dateOut);
+      const closeTime = isCloseDate
+        ? deriveEventCloseTime(evId, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows })
+        : undefined;
+      const eventOpen = isCloseDate
+        ? eventWindowsOnDate(paddockWindows, { eventId: evId, date, dateOut: event.dateOut, closeTime })
+        : openPaddockWindowsOnDate(paddockWindows, { eventId: evId, date });
       if (!eventOpen.some(pw => isFlagged(pw) && pw.locationId === location.id)) continue;
       const npkShare = acreShareInPool(eventOpen, location.id, locationsById);
       if (!(npkShare > 0)) continue;
 
-      const evGws = (groupWindows || []).filter(gw => gw.eventId === evId);
-      for (const gw of evGws) {
+      // OI-0305 B: one window per group per event-day (same rule as Locations).
+      // Dedupe before the presence fraction, the same order as Locations and
+      // event NPK (Design #707 review at 9cb6e520, item a).
+      const dayGws = dedupeGroupWindowsForEventDay(
+        (groupWindows || []).filter(w => w.eventId === evId && (
+          groupPresentOnDate(w, date) || (isCloseDate && w.dateLeft === date)
+        )), date,
+      ).windows;
+      for (const gw of dayGws) {
         const frac = groupPresenceFractionOnDate(gw, date, {
           eventDateOut: event.dateOut,
           eventTimeOut: event.timeOut,
           throughDate: today,
+          ...(isCloseDate ? { closeTime } : {}),
         });
         if (!(frac > 0)) continue;
         const now = gw.dateLeft || event.dateOut || today;

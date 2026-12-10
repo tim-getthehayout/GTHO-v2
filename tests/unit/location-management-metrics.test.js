@@ -170,7 +170,8 @@ describe('computeLocationMetrics', () => {
       }],
       feedTypes: [{ id: 'hay', unit: 'bale', nPct: 1.5, pPct: 0.2, kPct: 1.0, dmPct: 80 }],
     });
-    expect(deliveriesOnly.dmiKg).toBeCloseTo(4 * 10 * 453.6 * 0.025, 6);
+    // Brief §3.6 E, card t2166s8658: untimed open Oct 1 → noon → half day (4 → 3.5).
+    expect(deliveriesOnly.dmiKg).toBeCloseTo(3.5 * 10 * 453.6 * 0.025, 6);
     expect(deliveriesOnly.dmiKg).toBeLessThan(none.dmiKg);
     expect(deliveriesOnly.dmiPartial).toBe(true);
     expect(deliveriesOnly.storedFeedDmiKg).toBe(0); // raw deliveries never counted as eaten

@@ -5,17 +5,53 @@
  * and head / weight / rates use `now = gw.dateLeft || event.dateOut || today`.
  * Do not use computeLocationMetrics or NPK-3 acre-share here (those are
  * paddock-column figures, not event totals).
+ *
+ * OI-0305 B: one window per group per event-day (the shared
+ * `dedupeGroupWindowsForEventDay` rule, as in the Locations loop).
+ *
+ * Brief §3.6 E: presence is counted per local day on the Locations basis
+ * (`groupPresenceFractionOnDate`): actual hours when times are recorded, each
+ * day ÷ its own length, and an untimed event close uses DEFAULT_UNTIMED_TIME
+ * (12:00 noon, Tim card t2166s8658). The old whole-span `groupWindowPresenceDays` basis (untimed
+ * close to 23:59) is no longer used here.
  */
 import { getAll } from '../data/store.js';
 import { getCalcByName } from '../utils/calc-registry.js';
-import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayExcretionRates } from './window-helpers.js';
-import { groupWindowPresenceDays } from './partial-day-demand.js';
-import { getEventStartDate } from '../features/events/event-start.js';
+import {
+  getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayExcretionRates, dedupeGroupWindowsForEventDay,
+  eventOpenOn,
+} from './window-helpers.js';
+import {
+  groupPresenceFractionOnDate, deriveEventStartDate, eachDateInclusive, groupPresentOnDate,
+} from '../features/events/rotation-calendar/location-metrics.js';
+import { deriveEventCloseTime, eventWindowsOnDate } from './f1-close-allocation.js';
+import { openPaddockWindowsOnDate } from './location-type.js';
 import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
 import { getLocalTodayStr } from '../utils/date-utils.js';
 import { formatMeasure, shortUnit } from '../utils/units.js';
 import { fertilizerHover } from './fertilizer-equivalents.js';
 import { t } from '../i18n/i18n.js';
+
+/**
+ * NPK-2 dollar value of N / P / K kg at the latest `npkPriceHistory` row.
+ * Null when there is no price row (the sheet then shows no $ suffix).
+ * Shared by the event-level row and the OI-0305 paddock-share row.
+ * @param {{ nKg: number, pKg: number, kKg: number }} kg
+ * @returns {number|null}
+ */
+export function npkDollarValue({ nKg, pKg, kKg }) {
+  const npk2 = getCalcByName('NPK-2');
+  if (!npk2) return null;
+  const prices = getAll('npkPriceHistory')
+    .sort((a, b) => (b.effectiveDate || '').localeCompare(a.effectiveDate || ''))[0];
+  if (!prices) return null;
+  return npk2.fn({
+    nKg, pKg, kKg,
+    nPricePerKg: prices.nPricePerKg ?? 0,
+    pPricePerKg: prices.pPricePerKg ?? 0,
+    kPricePerKg: prices.kPricePerKg ?? 0,
+  });
+}
 
 /**
  * @param {object} event
@@ -38,46 +74,66 @@ export function computeEventNpkToDate(event, { today } = {}) {
   const npk1 = getCalcByName('NPK-1');
   let nKg = 0, pKg = 0, kKg = 0;
   if (npk1) {
-    const eventStartDate = getEventStartDate(event.id);
-    for (const gw of gws) {
-      const now = gw.dateLeft || event.dateOut || todayStr;
-      const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });
-      const liveAvg = getLiveWindowAvgWeight(gw, { memberships, animals, animalClasses, animalWeightRecords, now });
-      const days = groupWindowPresenceDays(gw, {
-        eventStartDate,
-        eventDateOut: event.dateOut,
-        eventTimeOut: event.timeOut,
-        throughDate: todayStr,
-      });
-      const rates = groupDayExcretionRates(gw, now, ctx, DEFAULT_EXCRETION_RATES);
-      const result = npk1.fn({
-        headCount: liveHead,
-        avgWeightKg: liveAvg,
-        days,
-        excretionNRate: rates.n,
-        excretionPRate: rates.p,
-        excretionKRate: rates.k,
-      });
-      nKg += result.nKg ?? result.n ?? 0;
-      pKg += result.pKg ?? result.p ?? 0;
-      kKg += result.kKg ?? result.k ?? 0;
+    // Brief §3.6 E: the Locations day basis is the single NPK presence rule.
+    // Same per-day loop as the Locations NPK loop (location-metrics.js), summed
+    // over the event's whole paddock pool (share 1), so the event figure equals
+    // the sum of its paddock rows: per-local-day fraction from the shared
+    // `groupPresenceFractionOnDate` (actual hours when times exist, each day ÷
+    // its own length across DST), the event close day uses the derived close
+    // time or DEFAULT_UNTIMED_TIME, and the §3.4 dedupe runs per day.
+    const paddockWindows = getAll('eventPaddockWindows');
+    const eventStart = deriveEventStartDate(event.id, { paddockWindows, groupWindows: gws, event }) || event.dateIn;
+    if (eventStart) {
+      const decorated = { id: event.id, dateIn: eventStart, dateOut: event.dateOut ?? null };
+      const lastDate = event.dateOut && event.dateOut < todayStr ? event.dateOut : todayStr;
+      for (const date of eachDateInclusive(eventStart, lastDate)) {
+        const isCloseDate = !!(event.dateOut && date === event.dateOut);
+        if (!eventOpenOn(decorated, date) && !isCloseDate) continue;
+        const closeTime = isCloseDate
+          ? deriveEventCloseTime(event.id, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows: gws })
+          : undefined;
+        const eventOpen = isCloseDate
+          ? eventWindowsOnDate(paddockWindows, { eventId: event.id, date, dateOut: event.dateOut, closeTime })
+          : openPaddockWindowsOnDate(paddockWindows, { eventId: event.id, date });
+        // No open paddock window of the event that day → no paddock row, nothing to sum.
+        if (!eventOpen.length) continue;
+
+        const dayGws = dedupeGroupWindowsForEventDay(gws.filter(gw => (
+          groupPresentOnDate(gw, date) || (isCloseDate && gw.dateLeft === date)
+        )), date).windows;
+        for (const gw of dayGws) {
+          const now = gw.dateLeft || event.dateOut || todayStr;
+          const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });
+          if (!(liveHead > 0)) continue;
+          const frac = groupPresenceFractionOnDate(gw, date, {
+            eventDateOut: event.dateOut,
+            eventTimeOut: event.timeOut,
+            throughDate: todayStr,
+            ...(isCloseDate ? { closeTime } : {}),
+          });
+          if (!(frac > 0)) continue;
+          const liveAvg = getLiveWindowAvgWeight(gw, {
+            memberships, animals, animalClasses, animalWeightRecords, now,
+          });
+          if (!(liveAvg > 0)) continue;
+          const rates = groupDayExcretionRates(gw, date, ctx, DEFAULT_EXCRETION_RATES);
+          const result = npk1.fn({
+            headCount: liveHead,
+            avgWeightKg: liveAvg,
+            days: frac,
+            excretionNRate: rates.n,
+            excretionPRate: rates.p,
+            excretionKRate: rates.k,
+          });
+          nKg += result.nKg ?? result.n ?? 0;
+          pKg += result.pKg ?? result.p ?? 0;
+          kKg += result.kKg ?? result.k ?? 0;
+        }
+      }
     }
   }
 
-  let value = null;
-  const npk2 = getCalcByName('NPK-2');
-  if (npk2) {
-    const prices = getAll('npkPriceHistory')
-      .sort((a, b) => (b.effectiveDate || '').localeCompare(a.effectiveDate || ''))[0];
-    if (prices) {
-      value = npk2.fn({
-        nKg, pKg, kKg,
-        nPricePerKg: prices.nPricePerKg ?? 0,
-        pPricePerKg: prices.pPricePerKg ?? 0,
-        kPricePerKg: prices.kPricePerKg ?? 0,
-      });
-    }
-  }
+  const value = npkDollarValue({ nKg, pKg, kKg });
 
   return { nKg, pKg, kKg, value, hasGroups: true };
 }
@@ -86,9 +142,10 @@ export function computeEventNpkToDate(event, { today } = {}) {
  * Locked card-spacing display parts for the sheet and event-detail NPK line.
  * @param {{ nKg: number, pKg: number, kKg: number, value: number|null }} totals
  * @param {string} unitSys
+ * @param {{ label?: string }} [opts] - OI-0305: override the row label (paddock / whole-event scope)
  * @returns {{ label: string, text: string, line: string, hover: string|null }}
  */
-export function formatEventNpkValue(totals, unitSys) {
+export function formatEventNpkValue(totals, unitSys, { label: labelOverride } = {}) {
   const nv = (kg) => formatMeasure(kg, 'npk', { unitSystem: unitSys, unitInHeader: true });
   const unit = shortUnit('npk', unitSys);
   const text = t('event.detailNpkValue', {
@@ -97,7 +154,7 @@ export function formatEventNpkValue(totals, unitSys) {
   const dollar = totals.value != null && Number.isFinite(totals.value)
     ? t('event.detailNpkDollar', { value: Number(totals.value).toFixed(2) })
     : '';
-  const label = t('event.detailNpk');
+  const label = labelOverride ?? t('event.detailNpk');
   return {
     label,
     text: text + dollar,

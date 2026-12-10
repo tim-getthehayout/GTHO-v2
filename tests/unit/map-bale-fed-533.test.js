@@ -324,7 +324,9 @@ describe('#533 C popup', () => {
     const row = computeBaleGrazed(L1, overlapCtx({ unknown: true }));
     expect([row.hayDays, row.hayLeftOutDays, row.baleDays]).toEqual([5, 10, 15]);
     const lines = baleFedPopupLines(row, 'metric');
-    expect(lines[1]).toBe('Hay fed: 51 kg DM/ha (counted on 5 of 15 days)');
+    // Noon default (Tim card t2166s8658, Design review comment 4335 on PR #707): the
+    // untimed span gives 50, not 51, kg DM/ha.
+    expect(lines[1]).toBe('Hay fed: 50 kg DM/ha (counted on 5 of 15 days)');
   });
 
   it('"Feed check needed" when an open event has bales out and no check', () => {

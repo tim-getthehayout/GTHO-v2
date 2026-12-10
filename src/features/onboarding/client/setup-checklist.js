@@ -33,7 +33,7 @@ export function inlineConfirm(host, message, yesKey, noKey) {
 
 /**
  * The checklist rows: "Farm created" first (shown, not counted, D6), then the reply's items in
- * order. Owners get "We don't use this" on an open data area and Keep current / Skip on an open
+ * order. Owners get "Skip, none to add" on an open data area and Keep current / Skip on an open
  * settings section; everyone else sees the list read-only.
  * @param {object} setup the `setup` reply
  * @param {{owner: boolean, onItem?: (itemId: string, state: string) => void}} opts
@@ -73,7 +73,7 @@ export function renderFinishControl({ api, operationId, setup, onDone }) {
   if (!setup?.can_finish) return box;
   if (setup.offer_finish) box.appendChild(el('div', { className: 'form-hint', 'data-testid': 'setup-finish-offer' }, [t('onboarding.guided.finishOffer')]));
   const status = el('div', { className: 'auth-error', 'data-testid': 'setup-finish-error' });
-  const button = el('button', { type: 'button', className: 'btn btn-green btn-sm', 'data-testid': 'setup-finish' }, [t('onboarding.guided.finish')]);
+  const button = el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'setup-finish' }, [t('onboarding.guided.finish')]);
   async function confirmAndFinish(openIds) {
     const message = openIds.length
       ? t('onboarding.guided.finishConfirmOpen', { items: openIds.map(itemLabel).join(', ') })

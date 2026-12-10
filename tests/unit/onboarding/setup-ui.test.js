@@ -138,7 +138,7 @@ describe('L11: Settings → Guided setup with the lifecycle', () => {
     await flush();
     expect(q(card, 'guided-settings-start').textContent).toBe('Continue setup');
     const animals = qa(card, 'setup-item').find((r) => r.dataset.item === 'animals');
-    expect(q(animals, 'setup-dont-use').textContent).toBe('We don\'t use this');
+    expect(q(animals, 'setup-dont-use').textContent).toBe('Skip, none to add');
     q(animals, 'setup-dont-use').click();
     await flush();
     expect(api.setupItem).toHaveBeenCalledWith(OP, 'animals', 'skipped');

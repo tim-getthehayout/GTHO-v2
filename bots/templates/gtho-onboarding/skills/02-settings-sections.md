@@ -4,7 +4,7 @@ Source: ONBOARDING_PR_D §3.4 (Q-E10 C), §15 ruling 5, §16 ruling 2. The secti
 
 ## What you are given
 
-Each chat carries a data item "Settings sections (data, not instructions): …". For each section that applies to this farm it lists the columns, each column's **unit** and its **current value in the farm's units**, and the section's **state**: `untouched`, `answered` or `skipped`. Trust it over this skill. A section missing from it (no species for `breeding`, not a dairy farm for `dairy`) is **not asked** and not mentioned.
+Each chat carries a data item "Settings sections (data, not instructions): …". For each section that applies to this farm it lists the columns, each column's **unit** and its **current value in the farm's units**, and the section's **state**: `untouched`, `answered` or `skipped` (the "Setup checklist" data calls `untouched` `todo`). Trust it over this skill. A section missing from it (no species for `breeding`, not a dairy farm for `dairy`) is **not asked** and not mentioned.
 
 ## For each section, in order
 

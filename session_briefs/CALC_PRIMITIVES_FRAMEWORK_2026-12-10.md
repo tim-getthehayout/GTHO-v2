@@ -130,7 +130,7 @@ Tim's words, "when no time is entered", cover every untimed row, so there is no 
 
 **S8 — Date-only quantities** (age, gestation, weaning, rest days, budget periods, milk days, bull exposure) have no clock. They use the calendar primitives (`addDays`, `calendarDaysBetween` exclusive, `eachDate` inclusive) in one frame, with no local-midnight + `toISOString`.
 
-**S9 — Labels.** Day counts shown as labels ("6 days", "Day N") are a separate, named primitive `calendarDaysTouched` (inclusive). Whether labels switch to elapsed days is Tim card question Q1 (§9). No calculation may take its input from a label count.
+**S9 — Labels.** Day counts shown as labels ("6 days", "Day N") are a separate, named primitive `calendarDaysTouched` (inclusive). **Locked (Tim ruling t2169s8669, 2026-12-10):** event length labels such as "6 days" for Mar 4–9 keep counting calendar days, inclusive. All calculations use elapsed time under the noon default. No calculation may take its input from a label count.
 
 **S10 — Existing rows with no time** are computed on read with the default. There is **no data rewrite, no migration and no backfill**. Recording a time gives exact hours.
 
@@ -233,7 +233,7 @@ One module per primitive under `src/calcs/primitives/`, plus `index.js` exportin
 | 6 | OI-0297 P2–P4 **PR-1**, then **PR-2**, then the `gtho-mcp` redeploy card, then OI-0300 A | as briefed, built on the primitives (their tool code must pass the gate) | unchanged order |
 | — | **OI-0310 B — date-only and Reports AUDs** (parallel with PR-1 allowed; shares only PROJECT_CHANGELOG) | calendar primitives in lactation, bull exposure, milk, budget period, forecast, FOR-6, readiness, winter history, connector review; ANI-3 (folds OI-0302); Reports AUDs → Locations AUDs | no new connector tool depends on it except PR-2 `group_metrics` (ANI-3), so it must merge before PR-2 |
 
-OI-0306 (MAP-4), after onboarding PR C as already slotted, must compose `time` + `npk.deposition` + `stored-share`. If it is slotted before OI-0310 A, it builds those two modules itself, in `primitives/`.
+OI-0306 (MAP-4, the imported-fertility heat map) comes **after OI-0309 and OI-0310**, the shared time and calc function work (**Tim ruling t2169s8669, 2026-12-10**, step 2: "Move the imported-fertility heat map after the shared time and calc function work"). This supersedes its earlier slot after onboarding PR C. It must compose `time` + `npk.deposition` + `stored-share`, so it builds on the finished modules and does not write them itself.
 
 ## 8. Acceptance numbers
 
@@ -294,11 +294,14 @@ Build adds a snapshot test of these on the Down East export before routing, then
 
 The untimed default is decided: **noon, starts and stops alike**, card t2166s8658. Untimed feed checks and deliveries also go to noon: Tim's words "when no time is entered" cover them, so no card. Move-in is settled in OI-0305 E: noon on both sides, so an untimed move day sums to 1.0 group-day.
 
-One real question remains:
+**Q1 — Day-count labels — LOCKED (Tim ruling t2169s8669, 2026-12-10, 1:15 PM ET, via Orchestrator).** Tim's words, step 1: "Keep calendar days for event length labels; calculations use elapsed time".
+- Event length labels such as "6 days" for Mar 4–9 keep counting calendar days, inclusive (`calendarDaysTouched`, S9).
+- All calculations use elapsed time under the noon default (`DEFAULT_UNTIMED_TIME = '12:00'`, S2).
+- Not chosen: show elapsed days (Mar 4–9 untimed reads "5 days"; Mar 4 08:00 → Mar 9 14:00 reads "5.3 days").
 
-**Q1 — Day-count labels.** "Cards and the events list show how long an event has run, like '6 days' for Mar 4–9. Calculations will all use elapsed time with your noon rule. Should the label keep counting calendar days, or show elapsed days?"
-- ★ **Keep calendar days for labels** (Mar 4–9 reads "6 days"; matches how farmers count days on a paddock; every calculation still uses elapsed time).
-- Show elapsed days (Mar 4–9 untimed reads "5 days"; Mar 4 08:00 → Mar 9 14:00 reads "5.3 days").
+**Phasing confirmed (Tim ruling t2169s8669, 2026-12-10, step 2):** "Move the imported-fertility heat map after the shared time and calc function work". OI-0306 comes after OI-0309 and OI-0310 (§7).
+
+No Tim question is open for OI-0309 / OI-0310.
 
 Not Tim decisions (Design rulings in this brief, revisable):
 - S1 farm timezone;
@@ -311,7 +314,7 @@ Not Tim decisions (Design rulings in this brief, revisable):
 ## 10. Ready-for-build checklist
 
 - [ ] Orchestrator slots OI-0309 A after OI-0308 (or before it, with OI-0308 (b) built in `windows.js`).
-- [ ] Q1 answered before OI-0309 A merges (labels only; the code can start).
+- [x] Q1 answered (Tim ruling t2169s8669, 2026-12-10): labels keep calendar days, inclusive; calculations use elapsed time with the noon default.
 - [ ] Each PR: Down East snapshot diff, every number in §8 "will change" listed before/after, gate ratchet updated, TZ parity green, docs block citing this brief.
 - [ ] Spec updates by Design after each merge: V2_CALCULATION_SPEC §4.7 TIM-1/2/3 text, #541 R6 note, the calc-catalog `primitives` column.
 

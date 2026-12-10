@@ -3,7 +3,7 @@
 **Date:** 2026-12-06 (America/New_York / ET), revised ~4:30 PM ET, **LOCKED** 7:45 PM ET, S0 rulings ~8:10 PM ET | **Owner:** GTHO Design | **For:** GTHO Build
 **Parent:** #437 (OI-0282) | **Children:** #564 (sessions), #565 (bulk save and checklist), #566 (audit), #567 (undo), #568 (prompt and skills). Becomes a **series of PRs** (§2), not one PR with five commits (the Tim t1927u batched plan no longer fits the scope).
 **Status:** **LOCKED.** Tim locked this brief at 7:45 PM ET on 2026-12-06 (**t2068u**, answering card **t2067s8250**). Items 1 to 11 (Q-E1 to Q-E11) take every ★ rec, and so do the stated defaults in §9 (owner-only guided chat, allowlisted farms first, opening to all farms on a later card). His 3:52 PM picks for Q-D3 to Q-D11 hold. One change: the bulk-save limit (Q-D4 B) is **1 to 400 rows per call**, not 1 to 200 (§3.6). Base tip `2d70b6b0` plus this 400-row change. The brief stays **LOCKED**. S0 spike findings and Design rulings are in §12 (2026-12-06 ~8:10 PM ET): pinning holds; mint uses one internal OAuth client (Option 1); file-only migration **065** covers the 400-row and 1 MiB `bulk_insert` caps, `source_document` tagging, the session expiry check, and transcript `session_id` / owner-only access. Build may start D1 under those rulings. D1a rulings (Build's nine questions on PR #668) are in §13 (2026-12-06 ~9:05 PM ET). D1b-1 rulings (Build's questions on the function and server half at `392bf5bf`) are in §14 (2026-12-06 ~10:05 PM ET). D1b-2 rulings (limits, loop, streaming, transcript, settings save, prompt) are in §15 (2026-12-07 ~12:04 AM ET); Tim answered its two questions at 10:18 AM ET on 2026-12-07 (card t2078s8298): Q-F1 B, a monthly stop of 4,500 onboarding requests; Q-F2 A, a $50 monthly spend limit on the onboarding xAI key. The 2026-12-07 go-live facts (065 applied, G2 set, the schema-65 hold, the G3/G4 order, guided-owner, and the daily watcher) are also in §15. D1b-2 slice 2 rulings (build stamp, section ids, tool-result replay, device pull, small choices) are in §16. 065 is applied and the G2 secrets are set. Still gated on a Tim card: each remaining migration apply (M1, M2, M3; yes plus a verified backup), the G3/G4 deploy and allowlist (#683 stays unmerged until that card), and opening to all farms (§7).
-**Guided setup polish, greeting and driver (2026-12-10 ~11:05 AM ET, §18):** Tim's Dec 10 test-run direction (t2112u, t2118u, t2119u, t2121u, t2123u, card t2124s8505) recorded. **PR A** (client only, no redeploy): composer fixes, Finish setup demoted below the composer, Start moved to the top of Settings → Guided setup when `not_started`, label "Skip, none to add". **PR B** (needs a `gtho-onboarding` redeploy, Tim go-live card): the assistant speaks first, prompt **v0.2.0**, function `0.4.0`. **PR C** (later, second redeploy card): run-time driver from private Supabase Storage, [`GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md`](GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md). Learning loop: **OI-0303**, not built. **One Tim card open: Q-G1 (§18.8), the approved §17.4 notices don't cover Q4 B.** No locked decision changes; no auto-launch for an existing farm (confirmed, t2119u).
+**Guided setup polish, greeting and driver (2026-12-10 ~11:05 AM ET, §18):** Tim's Dec 10 test-run direction (t2112u, t2118u, t2119u, t2121u, t2123u, card t2124s8505) recorded. **PR A** (client only, no redeploy): composer fixes, Finish setup demoted below the composer, Start moved to the top of Settings → Guided setup when `not_started`, label "Skip, none to add". **PR B** (needs a `gtho-onboarding` redeploy, Tim go-live card): the assistant speaks first, prompt **v0.2.0**, function `0.4.0`. **PR C** (later, second redeploy card): run-time driver from private Supabase Storage, [`GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md`](GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md). Learning loop: **OI-0303**, not built. **Answered 2026-12-10 11:08 AM ET (card t2129s8526, via Orchestrator):** Q-G1 A, the §18.7 wording is applied verbatim to the §17.4 short notice, the §17.4 longer paragraph and Terms draft §3 and §4 (§17.4 marked amended, previous text kept); Q-R1 A, a rollback to the previous approved version needs no card, Tim is told right away (§18.5, §18.9). No Tim card is open from §18. No locked decision changes; no auto-launch for an existing farm (confirmed, t2119u).
 **Does not write:** Design does not write `src/`, `tests/` or `supabase/`. Build writes those from the locked brief. Design owns the prompt and skills text under `bots/templates/gtho-onboarding/` (§3.9).
 **Base at writing:** Forgejo `origin/main` `3f38c2cf` (this branch carries a merge of it). Live stamp `b2026-12-06.1836-3f38c2c`. Prod stamp 64, `RELEASED_SCHEMA_VERSION = 64`. The connector redeploy (Tim card t2057s8212) is still waiting on a fresh Supabase token. The #563 "Can save" test has not run.
 **Migration:** Phase 1a needs **065** (file only; S0 rulings, §12). Phase 1b needs one (the draft table, M1), Phase 2 needs one (document storage, M2) and Phase 3 needs one (undo, M3, already accepted as Q-D10 A). Each apply needs Tim's separate yes and a verified backup (§7).
@@ -816,13 +816,15 @@ The vendor's legal pages now name the company **SpaceX Super Intelligence LLC ("
 
 **F9. Region.** S6: "The default endpoint, `https://api.x.ai`, does not guarantee a processing region." The US endpoint serves only `grok-4.7` and `grok-4.6`, so not the pinned onboarding model.
 
-### 17.4 Q-P2 farmer-facing data-use wording (short notice APPROVED verbatim, Tim card t2092s8362 Q-X2; longer paragraph APPROVED verbatim, Tim card t2097s8383)
+### 17.4 Q-P2 farmer-facing data-use wording (short notice APPROVED verbatim, Tim card t2092s8362 Q-X2; longer paragraph APPROVED verbatim, Tim card t2097s8383; **both amended by card t2129s8526 Q-G1 A, 2026-12-10 11:08 AM ET**)
+
+**Amendment (Tim, card t2129s8526, 2026-12-10 11:08 AM ET, Q-G1 A, "Yes, use Design's wording (recommended)", via Orchestrator):** the short notice and the longer paragraph below now carry the wording proposed in §18.7, verbatim. The short notice gains one sentence; in the longer paragraph two sentences are replaced by four. Everything else is as approved before (cards t2092s8362 and t2097s8383). The previous text of both is kept at the end of this section.
 
 Written to be true under both ZDR states, so it holds whichever way Q-X1 goes. It names no provider brand (F6). Phase 1 only: no photos or files. §9 item 9's upload notice (Phase 2) will reuse the longer text with a file line added.
 
 **Short notice: at the start of guided setup, above "Start guided setup"** (copy key to be named by Build; placement only, no new screen):
 
-> Guided setup is an AI assistant. To answer you, GTHO sends what you type or paste here, and the farm settings and records the assistant looks up, to an outside AI service. That service does not use them to train its AI; its copy is deleted within 30 days. Nothing is saved to your farm until you press Approve.
+> Guided setup is an AI assistant. To answer you, GTHO sends what you type or paste here, and the farm settings and records the assistant looks up, to an outside AI service. That service does not use them to train its AI; its copy is deleted within 30 days. GTHO may also read saved setup conversations, from your farm and other farms, to improve guided setup. Nothing is saved to your farm until you press Approve.
 
 **Longer paragraph: Settings → Guided setup, and help** (**APPROVED verbatim by Tim**, card t2097s8383, 2026-12-09 8:28 AM ET: "Use the §17.4 paragraph as written"; Q-L4 decides where the checklist sits; this paragraph goes under the session list either way):
 
@@ -830,7 +832,7 @@ Written to be true under both ZDR states, so it holds whichever way Q-X1 goes. I
 >
 > Guided setup is an AI assistant. Each time you send a message, GTHO sends the assistant's instructions, your messages in this setup session, and the farm settings and records the assistant looks up to answer you (such as paddocks, groups, animals and feed) to an outside AI service that writes the replies. The AI service does not use this information to train its AI. It keeps a copy for up to 30 days for safety and abuse checks, then deletes it.
 >
-> GTHO keeps your setup conversation and the record of what was saved, so you can look back at your setup and its audit. Only the farm owner can read the setup conversation. Every farm member can read the audit. GTHO's people look at another farm's setup only as that farm allows. GTHO does not use your conversations or farm records to train any AI.
+> GTHO keeps your setup conversation and the record of what was saved, so you can look back at your setup and its audit. Only the farm owner can read the setup conversation. Every farm member can read the audit. GTHO may read saved setup conversations, from your farm and other farms, to see where guided setup is confusing or slow and to improve its instructions. Some of that reading may use an outside AI service, with the protections described above. Apart from that, GTHO's people look at another farm's setup only as that farm allows. GTHO does not use your conversations or farm records to train any AI; improving the setup instructions is not training an AI.
 >
 > Nothing is saved to your farm until you press Approve on the card the assistant shows you. Please don't type passwords, card numbers or other people's contact details into the chat.
 
@@ -839,8 +841,24 @@ Wording checks:
 - "does not use them to train its AI": F2. The de-identified-data caveat (S1 §3.3) is about data that "neither contains nor reveals any User Content"; optional addition to the longer text: "The service may keep anonymous usage statistics that don't identify your farm." **Not added:** Tim approved the paragraph as written (card t2097s8383, 2026-12-09 8:28 AM ET).
 - "deleted within 30 days": F3. Under ZDR it is sooner, so "within 30 days" stays true.
 - "Only the farm owner can read the setup conversation": 065 owner-only policies for session transcripts (§17.2).
-- "GTHO's people look at another farm's setup only as that farm allows": the Sf=A capture opt-in rule (§3.7).
+- "GTHO's people look at another farm's setup only as that farm allows": the Sf=A capture opt-in rule (§3.7). Since card t2129s8526 this sentence starts "Apart from that,", because GTHO may read saved setup conversations of any farm to improve its setup instructions (§18.7).
 - "GTHO does not use your conversations or farm records to train any AI": §3.2 and V2_INFRASTRUCTURE line 485 ("Storing transcripts or audio needs explicit consent, retention, deletion, and access rules first").
+
+**Previous text (before card t2129s8526; kept for the record).**
+
+*Short notice as approved by card t2092s8362 (Q-X2):*
+
+> Guided setup is an AI assistant. To answer you, GTHO sends what you type or paste here, and the farm settings and records the assistant looks up, to an outside AI service. That service does not use them to train its AI; its copy is deleted within 30 days. Nothing is saved to your farm until you press Approve.
+
+*Longer paragraph as approved by card t2097s8383 ("Use the §17.4 paragraph as written"):*
+
+> **How guided setup uses your information**
+>
+> Guided setup is an AI assistant. Each time you send a message, GTHO sends the assistant's instructions, your messages in this setup session, and the farm settings and records the assistant looks up to answer you (such as paddocks, groups, animals and feed) to an outside AI service that writes the replies. The AI service does not use this information to train its AI. It keeps a copy for up to 30 days for safety and abuse checks, then deletes it.
+>
+> GTHO keeps your setup conversation and the record of what was saved, so you can look back at your setup and its audit. Only the farm owner can read the setup conversation. Every farm member can read the audit. GTHO's people look at another farm's setup only as that farm allows. GTHO does not use your conversations or farm records to train any AI.
+>
+> Nothing is saved to your farm until you press Approve on the card the assistant shows you. Please don't type passwords, card numbers or other people's contact details into the chat.
 
 ### 17.5 Decisions for Tim (plain-language options; ★ = Design rec) — answered, see §17.7
 
@@ -935,7 +953,7 @@ Card **t2124s8505** (Tim's selections, as relayed):
 - **Q1 A.** "A private file store in the app's backend, no database change (recommended)": the driver (prompt plus skills) is loaded at run time from a **private Supabase Storage** bucket. No migration.
 - **Q2 A.** "Every change comes to me on a card showing what and why (recommended)": nothing goes live without Tim's yes on a card that shows what changed and why.
 - **Q3 B.** "No, ship the greeting now and redeploy again later": PR B proceeds **now**, without the loader. The loader is PR C with a second redeploy card.
-- **Q4 B.** "Their full setup conversations too, with a disclosure up front": outside farms' full setup conversations may feed the learning loop, with a plain disclosure shown at the start. This changes what the farmer notices must say: see §18.7.
+- **Q4 B.** "Their full setup conversations too, with a disclosure up front": outside farms' full setup conversations may feed the learning loop, with a plain disclosure shown at the start. This changed what the farmer notices must say (see §18.7; the wording was approved by card t2129s8526 Q-G1 A).
 
 **Placement rulings (Design, Dec 10 ~10:52 AM ET, answering Build's two questions; recorded here):**
 
@@ -963,7 +981,7 @@ Read in `src/features/onboarding/server/turn.js`, `handler.js` (`setupChecklist`
 1. **Composer (bugs).** On a wide desktop window the input must take all the free width (`flex: 1 1 auto; min-width: 0`), a normal height of two rows or more, and the placeholder must read left to right on one line. The **Send** button is its normal small size beside the input, never stretched. The "Say hello to begin" line (shown only until PR B lands, then only as the failure fallback, §18.4) is normal body text size with the design system's readable muted colour, **contrast at least 4.5:1** on its background in light and dark. Build picks the existing tokens; no new colour.
 2. **Finish setup in the chat.** Moves **below the composer**, rendered as `btn btn-outline btn-sm` (secondary). It stays visible for the owner while the session is open (as `renderFinishControl` already decides), on phone and desktop, without pushing the composer off screen: the messages area scrolls, and the composer and Finish sit at the bottom. It is **not** shown at the top of an empty session any more. The confirm text and behaviour do not change.
 3. **Settings → Guided setup, status `not_started`.** Order, top to bottom: the status line; the approved **§17.4 short notice**; **Start guided setup** as the primary button (`btn btn-green`, the screen's main action; it is not the small button used for Open or Extend); then the checklist; then the sessions list; then Finish setup (outline, secondary). For other statuses the order stays as today. The Start button keeps its test id `guided-settings-start`, and the dashboard card is unchanged.
-4. **The approved §17.4 wording is not in the code today** (no match under `src/`). It was approved verbatim (cards t2092s8362 and t2097s8383) and §17.8 says Build adds it in a small client PR that was not started. **Ruling:** PR A includes the short notice above Start (copy key chosen by Build, text verbatim from §17.4) unless that small notice PR is already open, in which case the two merge by Design's order. **Do not build the wording until Tim answers Q-G1 (§18.7):** if he approves the proposed addition, Build uses the final wording; if not, the approved text as written. This avoids building the same copy twice.
+4. **The approved §17.4 wording is not in the code today** (no match under `src/`). It was approved verbatim (cards t2092s8362 and t2097s8383) and §17.8 says Build adds it in a small client PR that was not started. **Ruling:** PR A includes the short notice above Start (copy key chosen by Build, text verbatim from §17.4) unless that small notice PR is already open, in which case the two merge by Design's order. **Hold lifted (Tim, card t2129s8526, Q-G1 A, 2026-12-10 11:08 AM ET):** the notice slot may now be built, with the §17.4 short notice **as amended** (it includes "GTHO may also read saved setup conversations, from your farm and other farms, to improve guided setup."). Build copies the text from §17.4 verbatim. The longer paragraph belongs under the session list in Settings → Guided setup (§17.4) and is also part of this notice work if Build has not shipped it.
 5. **Label.** `onboarding.guided.dontUse` changes from "We don't use this" to **"Skip, none to add"**. Keep the key name unless Build prefers a rename (the test id `setup-dont-use` stays). If Tim picks other words through Orchestrator, only this string changes.
 6. **Confirmed, not built:** no automatic launch for an existing `not_started` farm (t2118u, t2119u).
 
@@ -1034,6 +1052,7 @@ Detailed spec: [`GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md`](GUIDED_SETUP_RUNTIM
 
 - The repo folder `bots/templates/gtho-onboarding/` stays the **reviewed source**. A publish step copies a landed version into a **private Supabase Storage bucket** as immutable versioned objects with a sha256, plus an `active` pointer. The function loads the active version (about a 5-minute cache), verifies the hash, rejects a driver that names unregistered tools, and **falls back to the bundled copy** (logged) on any failure. Each session records the version it used (`conversation_runtime_pin`). Rollback is repointing `active`. **No migration, no new secret.**
 - **Only the publish step (service role) writes.** Farmers and the model never write. **Publishing needs Tim's card** (Q2 A). PR B ships first (Q3 B); PR C follows with its own redeploy card and one-time bucket setup (which rides on that card).
+- **Rollback (Tim, card t2129s8526, Q-R1 A, 2026-12-10 11:08 AM ET):** "Yes, roll back and tell me right away (recommended)". Build or Orchestrator **may roll the setup instructions back to the previous approved version without a card**, and **Tim must be told right away**. **Publishing a NEW version still needs Tim's card** (t2124s8505 Q2 A). Detail in the runtime driver brief §3.4, §3.6 and §10.
 - **The self-improvement rule** (added to `INSTRUCTIONS.md` in v0.2.0): the assistant never changes its own instructions; it may say where a step seems confusing or slow and offer `file_feedback`; it never claims to have learned or changed. Any change to the instructions is proposed with evidence to GTHO's owner on a card, and nothing changes without his yes. This is the "check with me" Tim asked for (t2123u).
 - **Order:** PR A and PR B in parallel (different files; PR B owns the server and prompt, PR A owns the client). PR C after PR B is live.
 
@@ -1041,9 +1060,11 @@ Detailed spec: [`GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md`](GUIDED_SETUP_RUNTIM
 
 Tim asked to "learn from each setup that comes through" (t2123u). That is **OI-0303**, **not built and not scheduled** (it needs PR C first). It captures per-session structured signals, drafts a proposal of driver edits weekly with evidence, and changes nothing without Tim's card. Per card t2124s8505 **Q4 B**, outside farms' **full** setup conversations may feed it, with a plain up-front disclosure (§18.7).
 
-**Brief §3.2 ("The same AI and training"), the rule against using farm conversations to train anything "without a separate Tim decision":** Tim's Q4 B is that decision, **for improving the prompt text only**. It is **not** model training, fine-tuning or any provider-side use, and it does not widen anything else. The approved sentence "GTHO does not use your conversations or farm records to train any AI" stays true, but should say plainly that improving the setup instructions is not training an AI (§18.7). §3.2 now carries a pointer here.
+**Brief §3.2 ("The same AI and training"), the rule against using farm conversations to train anything "without a separate Tim decision":** Tim's Q4 B is that decision, **for improving the prompt text only**. It is **not** model training, fine-tuning or any provider-side use, and it does not widen anything else. The approved sentence "GTHO does not use your conversations or farm records to train any AI" stays true, and now says plainly that improving the setup instructions is not training an AI (added by card t2129s8526 Q-G1 A; §18.7). §3.2 now carries a pointer here.
 
-### 18.7 Disclosure check against Q4 B (flag only; approved text is NOT changed by this brief)
+### 18.7 Disclosure check against Q4 B — **APPROVED by Tim (card t2129s8526, Q-G1 A, 2026-12-10 11:08 AM ET): "Yes, use Design's wording (recommended)"**
+
+**Status:** the wording below was proposed as a change to approved text and is now **APPROVED verbatim**. It is applied in §17.4 (short notice and longer paragraph, with the previous text kept for the record) and in the Terms of Use draft §3 (quoted start notice) and §4. The PR A hold on building the notice is **lifted** (§18.3 item 4). *(Original heading: "flag only; approved text is NOT changed by this brief".)*
 
 **What the repo says today.**
 
@@ -1057,13 +1078,13 @@ Tim asked to "learn from each setup that comes through" (t2123u). That is **OI-0
 
 **Answer: no, the current approved notices do not say it, and the longer paragraph would be wrong once the loop reads other farms.**
 
-**PROPOSED (needs a Tim card; this changes approved text). Nothing below is in effect or in the code.**
+**APPROVED verbatim (Tim, card t2129s8526, Q-G1 A).** Not yet in the app's code (the notice slot is not built).
 
 *Short notice, add one sentence before "Nothing is saved…":*
 
 > GTHO may also read saved setup conversations, from your farm and other farms, to improve guided setup.
 
-Full short notice if approved:
+Full short notice as approved (now in §17.4):
 
 > Guided setup is an AI assistant. To answer you, GTHO sends what you type or paste here, and the farm settings and records the assistant looks up, to an outside AI service. That service does not use them to train its AI; its copy is deleted within 30 days. GTHO may also read saved setup conversations, from your farm and other farms, to improve guided setup. Nothing is saved to your farm until you press Approve.
 
@@ -1071,7 +1092,7 @@ Full short notice if approved:
 
 > GTHO may read saved setup conversations, from your farm and other farms, to see where guided setup is confusing or slow and to improve its instructions. Some of that reading may use an outside AI service, with the protections described above. Apart from that, GTHO's people look at another farm's setup only as that farm allows. GTHO does not use your conversations or farm records to train any AI; improving the setup instructions is not training an AI.
 
-The Terms of Use draft §4 would get the same sentences. Nothing else in the approved text changes.
+The Terms of Use draft §4 got the same sentences (and its §3 quote of the start notice got the short-notice sentence). Nothing else in the approved text changes.
 
 **ZDR interaction (§17.3 F5, §17.7, §17.8).** The approved lines "does not use them to train its AI; its copy is deleted within 30 days" stay true under ZDR on or off. But the loop's analysis of outside farms' conversations is **another provider call carrying farm text and possibly personal data**, so it may run only through the **ZDR-enabled** team and key and only **after Q-X1 is on and confirmed** (header `x-zero-data-retention` = `"true"`). Until then the loop may use structured signals only and Tim's own test farm's conversations. A Grok Bot agent reading transcripts would not be on that team, so Design reads only a **de-identified digest** (OI-0303).
 
@@ -1082,4 +1103,20 @@ The Terms of Use draft §4 would get the same sentences. Nothing else in the app
   - B. Yes, but with my own wording (Tim says what).
   - C. No, keep the approved notices as they are. Then the learning loop may read only your own farm's setup conversations.
 
-No other Tim question is needed now. The "Skip, none to add" label is Orchestrator's wording; Tim can change it by saying so. The loader's open question (rollback without a card) is in the runtime driver brief §10 and is not needed until PR C.
+**Answers (Tim, card t2129s8526, 2026-12-10 11:08 AM ET, via Orchestrator):**
+
+| Question | Tim's selection (as relayed) | What it means |
+|---|---|---|
+| **Q-G1** | "Yes, use Design's wording (recommended)" → **A** | The §18.7 wording is applied verbatim to the short notice, the long §17.4 paragraph and the Terms draft (§3 quote and §4). See §17.4 and §18.7. |
+| **Q-R1** (runtime driver brief §10) | "Yes, roll back and tell me right away (recommended)" → **A** | Build or Orchestrator may roll the setup instructions back to the previous approved version without a card, and Tim must be told right away. A new version still needs a card (t2124s8505 Q2 A). See §18.9. |
+
+No Tim question is open from §18 now. The "Skip, none to add" label is Orchestrator's wording; Tim can change it by saying so. The loader's open question (rollback without a card) is in the runtime driver brief §10 and is not needed until PR C.
+
+### 18.9 Tim's answers on card t2129s8526 (2026-12-10 11:08 AM ET, via Orchestrator)
+
+Tim's exact selections, as relayed by Orchestrator:
+
+- **Q-G1 A:** "Yes, use Design's wording (recommended)". Applied in §17.4 (short notice and longer paragraph) and in the Terms of Use draft §3 and §4; marked APPROVED in §18.7. The PR A notice hold is lifted (§18.3 item 4). The wording is **approved text, not yet in the app's code**.
+- **Q-R1 A:** "Yes, roll back and tell me right away (recommended)". **Build or Orchestrator may roll the setup instructions back to the previous approved version without a card, and Tim must be told right away.** "Previous approved version" means the version that was active just before the current one (`previous` in `active.json` of the runtime driver brief). Going back to anything older than that is not a rollback under this answer and needs a card. **Publishing a NEW version still needs Tim's card** (t2124s8505 Q2 A), and so does activating a version that is not the previous approved one. The rollback is logged in the driver's `history/` and the function log, and the person who rolls back tells Orchestrator straight away so Orchestrator tells Tim, with which version was left, which version is active now, why, and who did it. Script detail: runtime driver brief §3.4 and §3.6 (`--rollback`).
+
+Nothing here approves a build, deploy or go-live step. The loop's rules in OI-0303 are unchanged except that the disclosure wording is now approved (the loop still waits for the notice to ship and for ZDR).

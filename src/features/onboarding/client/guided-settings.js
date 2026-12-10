@@ -66,6 +66,8 @@ export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
     openChat({ operationId, api, onLeave: () => load() });
   }
 
+  const finishControl = async (setup) => renderFinishControl({ api: deps.api ?? await getOnboardingApi(), operationId, setup, onDone: () => load() });
+
   async function load() {
     clear(section);
     section.appendChild(el('h3', { className: 'settings-section-title' }, [t('onboarding.guided.settingsTitle')]));
@@ -93,15 +95,26 @@ export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
     }
     clear(body);
     const owner = role === 'owner';
+    const sessions = reply.sessions ?? [];
+    const active = sessions.find((x) => x.status === 'active');
     if (setup) {
       body.appendChild(el('div', { className: 'form-hint', 'data-testid': 'setup-status', dataset: { status: String(setup.status) } }, [
         t(`onboarding.guided.setupStatus.${setup.status}`),
       ]));
+      // §18.3 items 3 and 4: when setup is not started, the order is status line, the §17.4 short
+      // notice, Start (primary), checklist, sessions, Finish (secondary). Other statuses keep
+      // today's order. Notice wording: §18.7 (Tim card t2129s8526 Q-G1 A).
+      const notStarted = setup.status === 'not_started';
+      if (notStarted) {
+        body.appendChild(el('div', { className: 'form-hint guided-ai-notice', 'data-testid': 'guided-ai-notice-short' }, [t('onboarding.guided.aiNoticeShort')]));
+      }
+      const startAtTop = owner && notStarted && !active && reply.can_start === true;
+      if (startAtTop) {
+        body.appendChild(el('button', { type: 'button', className: 'btn btn-green', 'data-testid': 'guided-settings-start', onClick: () => act('start') }, [t('onboarding.guided.start')]));
+      }
       body.appendChild(renderSetupChecklist(setup, { owner, onItem: (itemId, state) => setItem(itemId, state) }));
-      if (owner) body.appendChild(renderFinishControl({ api: deps.api ?? await getOnboardingApi(), operationId, setup, onDone: () => load() }));
+      if (owner && !notStarted) body.appendChild(await finishControl(setup));
     }
-    const sessions = reply.sessions ?? [];
-    const active = sessions.find((s) => s.status === 'active');
     const list = el('div', { 'data-testid': 'guided-sessions' }, sessions.length
       ? sessions.map((s) => el('div', { className: 'form-hint', 'data-testid': 'guided-session', dataset: { status: String(s.status) } }, [
         t(`onboarding.guided.sessionStatus.${['active', 'ended', 'expired'].includes(s.status) ? s.status : 'other'}`), ' · ',
@@ -110,6 +123,14 @@ export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
       ]))
       : [el('div', { className: 'form-hint', 'data-testid': 'guided-sessions-empty' }, [t('onboarding.guided.noSessions')])]);
     body.appendChild(list);
+    if (owner && setup && setup.status === 'not_started') body.appendChild(await finishControl(setup));
+    // §17.4 longer paragraph (Settings → Guided setup, under the session list), §18.7 wording.
+    body.appendChild(el('div', { className: 'guided-ai-notice-long', 'data-testid': 'guided-ai-notice-long' }, [
+      el('div', { className: 'guided-ai-notice-title' }, [t('onboarding.guided.aiNoticeLongTitle')]),
+      el('p', {}, [t('onboarding.guided.aiNoticeLong1')]),
+      el('p', {}, [t('onboarding.guided.aiNoticeLong2')]),
+      el('p', {}, [t('onboarding.guided.aiNoticeLong3')]),
+    ]));
     if (!owner) return;
     const buttons = el('div', { className: 'btn-row' });
     if (active) {
@@ -117,7 +138,7 @@ export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
       const atMax = active.max_expires_at && Date.parse(active.expires_at) >= Date.parse(active.max_expires_at);
       if (!atMax) buttons.appendChild(el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'guided-extend', onClick: () => act('extend') }, [t('onboarding.guided.extend')]));
       buttons.appendChild(el('button', { type: 'button', className: 'btn btn-red btn-sm', 'data-testid': 'guided-end', onClick: () => act('end', 'onboarding.guided.endConfirm') }, [t('onboarding.guided.end')]));
-    } else if (reply.can_start) {
+    } else if (reply.can_start && !(setup && setup.status === 'not_started')) {
       const startKey = START_KEYS[reply.setup_status] ?? 'onboarding.guided.start';
       buttons.appendChild(el('button', { type: 'button', className: 'btn btn-green btn-sm', 'data-testid': 'guided-settings-start', onClick: () => act('start') }, [t(startKey)]));
       if (startKey === 'onboarding.guided.reopen') body.appendChild(el('div', { className: 'form-hint', 'data-testid': 'setup-reopen-note' }, [t('onboarding.guided.reopenNote')]));

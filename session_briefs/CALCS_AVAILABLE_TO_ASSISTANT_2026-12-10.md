@@ -282,6 +282,11 @@ Locations uses `computeLocationMetrics` / `buildLocationMetricRows` (`src/featur
 
 **Phase placement — Design recommendation: separate small PR (OI-0301), not folded into P2.** Reasons: P2 is the connector tool plus registering `LOC-1` / `LOC-2` / `NPK-5` / `NPK-6` (including a store split for `NPK-5`); adding a user-visible Reports change widens that review. OI-0301 needs none of P2 and not even P1 (the function already exists), so it can go in any #441 slot, before or after P2. Merges still one at a time. Folding into P2 is acceptable if Orchestrator prefers fewer PRs; the acceptance criteria are the same.
 
+**Design rulings (2026-12-10 12:38 PM ET, to Build).**
+1. **Period line format.** The Reports NPK period line uses `formatShortDate`, for example "Mar 1, 26", not ISO dates.
+2. **Empty state.** The empty-state text is **"No pasture or mixed-use locations to report NPK for."** It shows only when the farm has no pasture or mixed-use locations, and it replaces "No closed events to compute NPK from."
+3. **Rows.** Reports lists exactly the rows Locations shows, including 0.0 paddocks, and archived pasture when the farm setting includes it.
+
 ## 14. P2–P4 consolidated (2026-12-10, Tim t2154u)
 
 Tim t2154u (12:06 PM ET): "should we consolidate the phases to be more effieicent?" P2, P3 and P4 of §8 are replanned as **one Build round of two code PRs** (PR-1 NPK + feed, PR-2 animals + cost + milk) with **one `gtho-mcp` redeploy card** after both merge. The phase labels in §6, §8, §10 and §11 stay as domain tags (the sync test accepts `OI-0297 P2`–`P4`). Plan, tool scopes, acceptance tests, FOR-6 fix and order vs OI-0301 / OI-0305 / OI-0306: [OI-0297_P2_P4_CONSOLIDATED_2026-12-10.md](OI-0297_P2_P4_CONSOLIDATED_2026-12-10.md).

@@ -959,7 +959,12 @@
         "batches": "Feed on hand",
         "farmCreated": "Farm created"
       },
-      "dontUse": "We don't use this"
+      "dontUse": "Skip, none to add",
+      "aiNoticeShort": "Guided setup is an AI assistant. To answer you, GTHO sends what you type or paste here, and the farm settings and records the assistant looks up, to an outside AI service. That service does not use them to train its AI; its copy is deleted within 30 days. GTHO may also read saved setup conversations, from your farm and other farms, to improve guided setup. Nothing is saved to your farm until you press Approve.",
+      "aiNoticeLongTitle": "How guided setup uses your information",
+      "aiNoticeLong1": "Guided setup is an AI assistant. Each time you send a message, GTHO sends the assistant's instructions, your messages in this setup session, and the farm settings and records the assistant looks up to answer you (such as paddocks, groups, animals and feed) to an outside AI service that writes the replies. The AI service does not use this information to train its AI. It keeps a copy for up to 30 days for safety and abuse checks, then deletes it.",
+      "aiNoticeLong2": "GTHO keeps your setup conversation and the record of what was saved, so you can look back at your setup and its audit. Only the farm owner can read the setup conversation. Every farm member can read the audit. GTHO may read saved setup conversations, from your farm and other farms, to see where guided setup is confusing or slow and to improve its instructions. Some of that reading may use an outside AI service, with the protections described above. Apart from that, GTHO's people look at another farm's setup only as that farm allows. GTHO does not use your conversations or farm records to train any AI; improving the setup instructions is not training an AI.",
+      "aiNoticeLong3": "Nothing is saved to your farm until you press Approve on the card the assistant shows you. Please don't type passwords, card numbers or other people's contact details into the chat."
     }
   },
   "firstLoad": {
@@ -2326,6 +2331,7 @@
   },
   "assistantActivity": {
     "title": "Assistant activity",
+    "open": "Open Assistant activity",
     "intro": "What your connected assistants looked at, previewed, saved, or could not do. Read only.",
     "empty": "No assistant activity yet.",
     "emptyFiltered": "No activity for this assistant.",

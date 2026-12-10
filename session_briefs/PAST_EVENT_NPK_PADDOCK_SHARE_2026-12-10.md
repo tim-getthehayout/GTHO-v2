@@ -1,9 +1,10 @@
 # Past-event sheet: each paddock's NPK share, duplicate group windows, hay scope, "Bale grazed" label (OI-0305)
 
-**Status:** **SPEC'D — READY FOR BUILD** on Orchestrator's slot call (docs only; no code in this branch). No SQL in the code fix. One optional prod data cleanup is a separate Tim card (verified backup first).
+**Status:** **SPEC'D — READY FOR BUILD** on Orchestrator's slot call (docs only; no code in this branch). No SQL in the code fix. The optional prod data cleanup **is done** (OI-0308, card t2155s8619, 2026-12-10 12:35 PM ET; see the note after §1's evidence line).
 **Authority:** Tim **t2130u** (11:14 AM ET Dec 10, via Orchestrator): on the past-event detail sheet each paddock should show its prorated acreage share of NPK. Orchestrator read-only findings on Down East Beef and Lamb (11:16 AM ET): duplicate group windows on G-3, hay mismatch on G-2, bale-grazing label.
 **OI:** **OI-0305** (new). Related: OI-0291 (event NPK on the sheet), OI-0301 (Reports NPK = Locations), OI-0296 (connector `paddock_nutrient_deposition`), OI-0304 (default NPK % for untested hay, branch `docs/oi-0300-lagged-npk-production`).
 **Package:** D0 for the code. Size S–M.
+**After overlap fix 2026-12-10 (12:35 PM ET):** the duplicate group windows on Down East (G-3 `2fc46038`, `440435d1`, `eeb2febe`) were deleted and three overlapping ends were trimmed (OI-0308, Tim card t2155s8619, backup `gtho-v2-prod-2026-12-10-pre-overlap-fix`). Live numbers below that cite G-3, G-2 Mar 19–26, or G-2 / B-3 / G-5 changed; each is marked "after overlap fix". The code dedupe (§3.4) still stands for new data and other farms, but on Down East it no longer moves a number: **live Locations G-3 now reads 97.9**, not 195.8. Fixtures and the 56e907d1 example are unaffected.
 **Evidence:** read-only SQL on v2 prod (GTHO-v2 project) plus offline runs of the app's own calc modules on a read-only export of Down East Beef and Lamb rows (Dec 10, 11:25–11:40 AM ET). Numbers below are **example data from Tim's farm**.
 
 ---
@@ -13,8 +14,8 @@
 | # | Finding | Cause (verified) | Fix |
 |---|---|---|---|
 | A | Past-event sheet shows the whole event's NPK (378.2 lb · $194.38) on both G-1 and G-2 of event 56e907d1 | The sheet's NPK row is `computeEventNpkToDate` (event-level, OI-0291). On 2+ paddock events it sits in the **Event total · N paddocks** block; that block is directly under the paddock section headed "This paddock only (1 of 2 paddocks)", so it reads as the paddock's number | Add the paddock's own NPK share (Locations path) as the primary NPK row in the paddock section; keep the event figure only in the event-total block, labeled |
-| B | G-3 event 2fc46038 shows 233.4 lb ($119.94); Locations shows 195.8 lb | Two causes. (1) Two identical Cow-Calf Herd group-window rows (v1 migration, 2026-04-15): the Locations NPK loop (`location-metrics.js` ~963–1008) and `event-npk.js` both sum every group window. (2) Untimed close: `event-npk` counts the close day to 23:59 (5.958 days); Locations counts an untimed close day as 0 h (#541 Ch1), so 5 days | Code dedupe: one shared "one window per group per event-day" rule for the Locations NPK loop and `event-npk`. Optional prod cleanup of the duplicate rows (Tim card) |
-| C | G-2 event a2350cd7 (Mar 19–26): MAP-2 hay 3,475 lb vs 1,650 lb stored feed | Scope, not formula. MAP-2 and the Locations stored-feed column are **paddock-over-dates**: 3,474.7 lb = 1,824.8 lb from the overlapping bale event e00165ae (G-2 Mar 9–20, on Mar 19) + 1,649.9 lb from a2350cd7. The 1,650 lb is **this paddock window only** (the sheet's stored-feed row) | No calc change. Label the scope where both can be seen |
+| B | G-3 event 2fc46038 shows 233.4 lb ($119.94); Locations shows 195.8 lb | Two causes. (1) Two identical Cow-Calf Herd group-window rows (v1 migration, 2026-04-15): the Locations NPK loop (`location-metrics.js` ~963–1008) and `event-npk.js` both sum every group window. (2) Untimed close: `event-npk` counts the close day to 23:59 (5.958 days); Locations counts an untimed close day as 0 h (#541 Ch1), so 5 days | Code dedupe: one shared "one window per group per event-day" rule for the Locations NPK loop and `event-npk`. Prod cleanup of the duplicate rows **done 2026-12-10** (OI-0308; live G-3 Locations now 97.9, sheet event row 116.7 by code) |
+| C | G-2 event a2350cd7 (Mar 19–26): MAP-2 hay 3,475 lb vs 1,650 lb stored feed (**after overlap fix 2026-12-10: both 1,649.9 lb**, e00165ae now ends Mar 19; the scope labelling stays for other cases) | Scope, not formula. MAP-2 and the Locations stored-feed column are **paddock-over-dates**: 3,474.7 lb = 1,824.8 lb from the overlapping bale event e00165ae (G-2 Mar 9–20, on Mar 19) + 1,649.9 lb from a2350cd7. The 1,650 lb is **this paddock window only** (the sheet's stored-feed row) | No calc change. Label the scope where both can be seen |
 | D | Calendar blocks on bale-grazed windows read "Pasture 0% · Feed 100%" and never say "bale" | `storedFeedOnly` text in `past-block.js` (lines ~94 and ~187) | Prefix "Bale grazed · " on windows flagged `event_paddock_windows.no_pasture` |
 
 ---
@@ -39,7 +40,7 @@ Tim t2130u (Dec 10) now asks for the paddock's own share on a paddock's sheet. *
 
 **Primary NPK row (paddock section), multi-paddock events.** Add one row at the end of the paddock DMI & Grazing section, after the last DMI / AUD / days row and any partial notes:
 
-- Label: `NPK (elemental)` (existing `event.detailNpk`), with a scope suffix on multi-paddock events: `NPK (elemental) · this paddock`. New key `event.detailNpkThisPaddock` = "NPK (elemental) · this paddock".
+- Label: `NPK (elemental)` (existing `event.detailNpk`), with a scope suffix on multi-paddock events: `NPK (elemental) · this paddock`. New key `event.detailNpkPaddock` (as built in #707; Design accepts the name) = "NPK (elemental) · this paddock".
 - Value: the same format as today (`event.detailNpkValue` + dollar suffix `event.detailNpkDollar`, card spacing, P₂O₅ / K₂O hover).
 - Source: **the same call the sheet already makes for the paddock's DMI rows** — `computePaddockWindowMetrics` → `runWindowMetrics` (`past-window.js` ~355–373) → `computeLocationMetrics(location, { windowStart: span.start, windowEnd: span.end, events: [event], linkEvents, onlyPaddockWindowId: pw.id })`. Use its `nKg`, `pKg`, `kKg`. No new formula, no new split. The acre share is the Locations NPK-3 share (`shareInPool` over the event's open paddock windows that day, `area_hectares × area_pct / 100`).
 - Dollar value: `NPK-2` on those kg with the same latest `npkPriceHistory` row the event row uses. (Locations itself shows no $ figure; the sheet keeps its $ suffix.)
@@ -161,6 +162,22 @@ Each single row: `event-npk` 116.7 lb vs Locations 97.9 lb. The gap is the untim
 - Tests: fixture with two identical group windows → counted once in Locations NPK/AUD and in `computeEventNpkToDate`; a legitimate sequential same-group pair (left, rejoined later) unchanged; the existing duplicate-warning log still fires once per group-day.
 - MAP-3 (`computeBaleNpk`) says it uses "the same slice `computeLocationMetrics`": check it uses the deduped loop; if it has its own loop, apply the same helper.
 
+### 3.6 E — One day basis, untimed = 12:00 noon (added 2026-12-10 12:58 PM ET; default changed 1:05 PM ET per Tim card t2166s8658; rides in OI-0305)
+
+Trigger: Tim t2158u / t2160u — G-3 Mar 4–9 summary dialog NPK higher than MAP-3 bale view. Mechanism (verified, §3.3): both paths use real hours when times exist; the gap is the **untimed close** — `computeEventNpkToDate` (`groupWindowPresenceDays` / `presenceHours`) counts it to 23:59 (116.7 lb), Locations / MAP-3 count it as 0 h under #541 Ch1 (97.9 lb). Smaller second gap: the fall-back DST day (§2.4).
+
+**Tim's ruling (card t2166s8658, 1:04 PM ET Dec 10): "Assume 12 noon when no time is entered, so the day counts as half".** This replaces the #541 Ch1 "untimed close = 0 h" rule.
+
+Rule:
+- One exported constant `DEFAULT_UNTIMED_TIME = '12:00'` farm-local, used for **every missing start or stop time** on the paths below: event open / group `timeJoined` / paddock open, and event `timeOut` / group `timeLeft` / paddock `timeClosed` (Ch1 close resolution, `deriveEventCloseTime`). Move-in is included: with noon on only the close side, an untimed move day would count 1.5 group-days across the two events; noon on both sides keeps it at 1.0.
+- One day-presence function (the Locations one: actual hours, each local day ÷ its own length via `localHoursInDay`) is the only presence basis. `computeEventNpkToDate` calls it per day after the §3.4 dedupe (export it; never copy it).
+- Paths that move together in this PR: `deriveEventCloseTime` / Ch1 pool and every reader of it (Locations AUD/NPK loop and F1 event-wide allocation, past blocks and sheet, Home Pasture DMI, MAP-1 countedDays, MAP-3, DMI-8 Actual bars), `computeEventNpkToDate` (sheet single- and multi-paddock, event detail ~1127, schedule summary dialog).
+- Not in this PR (OI-0309 shared duration helper, the app-wide rollout): `groupWindowPresenceDays` for its other callers (partial-day demand, reports, dashboard, dev-mode audit), untimed feed checks (DMI-5 `rowInstant` midnight), TIM-3 estimated cascade, FED-6 / DMI-9 close-day exclusion, connector tools. List any reader of the old basis left in place in the PR body.
+- #579 move-day carry: its "carry = 0 when the close is untimed" condition now keys on whether the stored close time is null (unchanged behaviour); revisit in OI-0309.
+- Existing rows with no time: computed on read with the noon default. No data rewrite, no migration.
+- Acceptance: G-3 2fc46038 event NPK equals Locations and MAP-3 under noon (Build reports the exact figure; Orchestrator's estimate ≈107.8 lb assumes a full first day — if the Mar 4 join is also untimed the first day also counts half). 56e907d1 whole event equals the G-1 + G-2 paddock sum. Tests: untimed close = half the close day; untimed join = half the open day; untimed move day across two events sums to 1.0 group-day; timed close counts actual hours; fall-back DST day counts 1.0; a full timed day counts 1.0; event NPK = sum of paddock rows; changing the constant changes all paths at once. Update #541 / #579 / OI-0260 tests that pin untimed = 0 h, citing this card.
+- Numbers that change on read: every untimed close or open day on Locations NPK/AUD, pasture/stored DMI allocation, MAP-1/MAP-3, DMI-8 Actual bars, and the event NPK row. The PR body lists the before/after on Down East for G-3 and two other untimed events.
+
 ### 3.5 Optional prod data cleanup (Tim card, verified backup first)
 
 Deleting the extra duplicate rows is **not required** once the code dedupe lands, and it is a prod data write. If Tim wants the data clean: back up and verify, then delete only exact-duplicate rows, keeping the earliest-created row of each identical set (2fc46038: one of the two; 440435d1: one of the two Jul 27 rows; eeb2febe: two of the three identical Nov 6 Sheep rows), on Down East Beef and Lamb and, if wanted, the demo clone. Card through Orchestrator.
@@ -174,7 +191,7 @@ Event a2350cd7, G-2, Mar 19–26, 100% stored feed. Feed: 1 bale Mar 19 + 2 bale
 | Scope | Figure | Value |
 |---|---|---|
 | This paddock window only (sheet stored-feed row; `onlyPaddockWindowId`) | a2350cd7 on G-2 | **1,649.9 lb** |
-| Paddock over dates Mar 19–26 (Locations stored-feed column; MAP-2 `hayDmKg`) | a2350cd7 + e00165ae on Mar 19 | **3,474.7 lb** = 1,649.9 + 1,824.8 |
+| Paddock over dates Mar 19–26 (Locations stored-feed column; MAP-2 `hayDmKg`) | a2350cd7 + e00165ae on Mar 19 | **3,474.7 lb** = 1,649.9 + 1,824.8 (**after overlap fix 2026-12-10: 1,649.9 lb**; e00165ae now closes Mar 19 and its Mar 19 day is the leave day) |
 
 Offline run: one-day windows on G-2 give MAP-2 = Locations stored feed for each day; the Locations call scoped to a2350cd7's window gives 1,649.9 lb.
 
@@ -195,7 +212,7 @@ Offline run: one-day windows on G-2 give MAP-2 = Locations stored feed for each 
 
 ## 6. Follow-ups (not in this PR)
 
-- **Close-day / DST basis of `computeEventNpkToDate`:** align the event-level helper with the Locations close-day rule (untimed close 0 h) and per-local-day fractions (DST), or accept the labeled difference. Needs a Design decision; affects event detail (`detail.js` ~1127) too.
+- ~~**Close-day / DST basis of `computeEventNpkToDate`:**~~ Moved into this PR as §3.6 E (2026-12-10). align the event-level helper with the Locations close-day rule (untimed close 0 h) and per-local-day fractions (DST), or accept the labeled difference. Needs a Design decision; affects event detail (`detail.js` ~1127) too.
 - Single-paddock sheet NPK row stays `computeEventNpkToDate` (see above).
 
 ---
@@ -211,7 +228,7 @@ Offline run: one-day windows on G-2 give MAP-2 = Locations stored feed for each 
 
 **Design recommendation: one small PR for A + B + D ("one NPK per paddock, and each group counted once"), separate from OI-0301.**
 - A, B and D are small, share the sheet and the same tests, and none touches `reports/index.js`, so they need not wait for #699.
-- B changes Locations numbers on events with duplicate group windows (G-3 195.8 → 97.9). OI-0301 makes Reports read Locations, so OI-0301 should land **after** B (or in a later merge) and its parity test then matches the corrected Locations.
+- B changes Locations numbers on events with duplicate group windows (G-3 195.8 → 97.9; on Down East this already happened through the data fix on 2026-12-10, so B's live check there reads 97.9 before the code). OI-0301 makes Reports read Locations, so OI-0301 should land **after** B (or in a later merge) and its parity test then matches the corrected Locations.
 - Keeping OI-0301 separate avoids tying the sheet fix to #699 and keeps B's Locations change reviewable on its own.
 - If Orchestrator prefers one PR for everything, A + B + D + OI-0301 in one PR is acceptable once #699 has merged.
 

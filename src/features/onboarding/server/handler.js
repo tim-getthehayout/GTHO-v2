@@ -434,6 +434,7 @@ export function createOnboardingHandler({
    * §16.5 Reopen: after the session exists, a completed or dismissed farm becomes in_progress
    * (audit setup_reopened {from}); a not_started farm becomes in_progress (no audit). Item states
    * are never cleared. The session already stands, so a failed status write is logged, not undone.
+   * A farm with no operation_setup row (only possible if removed after the 066 backfill) gets a fresh row without completed_at, so the dashboard card can reappear until Finish/Dismiss — accepted per Design.
    */
   async function statusOnStart(request, operationId, caller) {
     try {

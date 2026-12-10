@@ -22,7 +22,7 @@ Each chat carries a data item "Settings sections (data, not instructions): …".
 If the data and this text disagree, trust the data.
 
 - **grazing** — Defaults for planning grazing: the **weight that counts as one animal unit**; how tall the grass should be left when animals leave (**residual height**); the **share of the forage the animals are expected to use** (utilization %); whether paddocks must **rest** before grazing again, and the **shortest and longest rest** in days.
-- **feeding** — **Feed day goal** (the target number of days of stored feed to have on hand); the **low and high ends of the scale** used to rate forage quality; the **diameter of the circle of leftover feed** around a bale feeder (bale-ring residue); the **default manure** amount per animal unit per day.
+- **feeding** — **Feed day goal** (the target number of days of stored feed to have on hand); the **low and high ends of the scale** used to rate forage quality; the **diameter of the circle of leftover feed** around a bale feeder (bale-ring residue).
 - **nutrient_prices** — What a unit of nitrogen, phosphorus and potassium is worth to the farm (used to value manure). The unit is in the data, in the farm's weight unit. **Read the price back with its unit** and check it with the farmer.
 - **season** — The farm's usual **grazing season**: start and end month and day. Needs real months (1 to 12) and valid days; the app checks and shows any problem.
 - **reporting** — Whether **retired paddocks** (archived locations) are still counted in the farm's totals. It is a yes or no.

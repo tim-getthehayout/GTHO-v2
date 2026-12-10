@@ -74,7 +74,7 @@ const SECTIONS = Object.freeze({
   },
   feeding: {
     released: () => true,
-    fields: () => ['feedDayGoal', 'forageQualityScaleMin', 'forageQualityScaleMax', 'baleRingResidueDiameterCm', 'defaultManureRateKgPerDay'].map(measure),
+    fields: () => ['feedDayGoal', 'forageQualityScaleMin', 'forageQualityScaleMax', 'baleRingResidueDiameterCm'].map(measure),
   },
   nutrient_prices: { released: () => true, fields: () => ['nPricePerKg', 'pPricePerKg', 'kPricePerKg'].map(measure) },
   season: {

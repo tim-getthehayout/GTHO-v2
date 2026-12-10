@@ -19,7 +19,6 @@ export const COLUMN_LABEL_KEYS = Object.freeze({
   n_price_per_kg: 'settings.nPrice',
   p_price_per_kg: 'settings.pPrice',
   k_price_per_kg: 'settings.kPrice',
-  default_manure_rate_kg_per_day: 'settings.manureRate',
   feed_day_goal: 'settings.feedDayGoal',
   forage_quality_scale_min: 'settings.forageQualityMin',
   forage_quality_scale_max: 'settings.forageQualityMax',

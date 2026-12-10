@@ -6,18 +6,26 @@
  * Do not use computeLocationMetrics or NPK-3 acre-share here (those are
  * paddock-column figures, not event totals).
  *
- * OI-0305 B: one window per group per event-time. When a group has 2+
- * overlapping windows (e.g. a duplicated migration row) the preferred
- * (latest-joined) window counts in full and the others only for the time
- * outside it (`groupWindowKeepFractions`, same rule as the Locations loop).
+ * OI-0305 B: one window per group per event-day (the shared
+ * `dedupeGroupWindowsForEventDay` rule, as in the Locations loop).
+ *
+ * Brief §3.6 E: presence is counted per local day on the Locations basis
+ * (`groupPresenceFractionOnDate`): actual hours when times are recorded, each
+ * day ÷ its own length, and an untimed event close uses DEFAULT_UNTIMED_TIME
+ * (#541 Ch1: 0 h). The old whole-span `groupWindowPresenceDays` basis (untimed
+ * close to 23:59) is no longer used here.
  */
 import { getAll } from '../data/store.js';
 import { getCalcByName } from '../utils/calc-registry.js';
 import {
-  getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayExcretionRates, groupWindowKeepFractions,
+  getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayExcretionRates, dedupeGroupWindowsForEventDay,
+  eventOpenOn,
 } from './window-helpers.js';
-import { groupWindowPresenceDays, groupWindowPresenceSpan } from './partial-day-demand.js';
-import { getEventStartDate } from '../features/events/event-start.js';
+import {
+  groupPresenceFractionOnDate, deriveEventStartDate, eachDateInclusive, groupPresentOnDate,
+} from '../features/events/rotation-calendar/location-metrics.js';
+import { deriveEventCloseTime, eventWindowsOnDate } from './f1-close-allocation.js';
+import { openPaddockWindowsOnDate } from './location-type.js';
 import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
 import { getLocalTodayStr } from '../utils/date-utils.js';
 import { formatMeasure, shortUnit } from '../utils/units.js';
@@ -66,31 +74,62 @@ export function computeEventNpkToDate(event, { today } = {}) {
   const npk1 = getCalcByName('NPK-1');
   let nKg = 0, pKg = 0, kKg = 0;
   if (npk1) {
-    const eventStartDate = getEventStartDate(event.id);
-    const presenceOpts = {
-      eventStartDate,
-      eventDateOut: event.dateOut,
-      eventTimeOut: event.timeOut,
-      throughDate: todayStr,
-    };
-    const keep = groupWindowKeepFractions(gws, gw => groupWindowPresenceSpan(gw, presenceOpts));
-    for (const gw of gws) {
-      const now = gw.dateLeft || event.dateOut || todayStr;
-      const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });
-      const liveAvg = getLiveWindowAvgWeight(gw, { memberships, animals, animalClasses, animalWeightRecords, now });
-      const days = groupWindowPresenceDays(gw, presenceOpts) * (keep.get(gw) ?? 1);
-      const rates = groupDayExcretionRates(gw, now, ctx, DEFAULT_EXCRETION_RATES);
-      const result = npk1.fn({
-        headCount: liveHead,
-        avgWeightKg: liveAvg,
-        days,
-        excretionNRate: rates.n,
-        excretionPRate: rates.p,
-        excretionKRate: rates.k,
-      });
-      nKg += result.nKg ?? result.n ?? 0;
-      pKg += result.pKg ?? result.p ?? 0;
-      kKg += result.kKg ?? result.k ?? 0;
+    // Brief §3.6 E: the Locations day basis is the single NPK presence rule.
+    // Same per-day loop as the Locations NPK loop (location-metrics.js), summed
+    // over the event's whole paddock pool (share 1), so the event figure equals
+    // the sum of its paddock rows: per-local-day fraction from the shared
+    // `groupPresenceFractionOnDate` (actual hours when times exist, each day ÷
+    // its own length across DST), the event close day uses the derived close
+    // time or DEFAULT_UNTIMED_TIME, and the §3.4 dedupe runs per day.
+    const paddockWindows = getAll('eventPaddockWindows');
+    const eventStart = deriveEventStartDate(event.id, { paddockWindows, groupWindows: gws, event }) || event.dateIn;
+    if (eventStart) {
+      const decorated = { id: event.id, dateIn: eventStart, dateOut: event.dateOut ?? null };
+      const lastDate = event.dateOut && event.dateOut < todayStr ? event.dateOut : todayStr;
+      for (const date of eachDateInclusive(eventStart, lastDate)) {
+        const isCloseDate = !!(event.dateOut && date === event.dateOut);
+        if (!eventOpenOn(decorated, date) && !isCloseDate) continue;
+        const closeTime = isCloseDate
+          ? deriveEventCloseTime(event.id, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows: gws })
+          : undefined;
+        const eventOpen = isCloseDate
+          ? eventWindowsOnDate(paddockWindows, { eventId: event.id, date, dateOut: event.dateOut, closeTime })
+          : openPaddockWindowsOnDate(paddockWindows, { eventId: event.id, date });
+        // No open paddock window of the event that day → no paddock row, nothing to sum.
+        if (!eventOpen.length) continue;
+
+        const dayGws = dedupeGroupWindowsForEventDay(gws.filter(gw => (
+          groupPresentOnDate(gw, date) || (isCloseDate && gw.dateLeft === date)
+        )), date).windows;
+        for (const gw of dayGws) {
+          const now = gw.dateLeft || event.dateOut || todayStr;
+          const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });
+          if (!(liveHead > 0)) continue;
+          const frac = groupPresenceFractionOnDate(gw, date, {
+            eventDateOut: event.dateOut,
+            eventTimeOut: event.timeOut,
+            throughDate: todayStr,
+            ...(isCloseDate ? { closeTime } : {}),
+          });
+          if (!(frac > 0)) continue;
+          const liveAvg = getLiveWindowAvgWeight(gw, {
+            memberships, animals, animalClasses, animalWeightRecords, now,
+          });
+          if (!(liveAvg > 0)) continue;
+          const rates = groupDayExcretionRates(gw, date, ctx, DEFAULT_EXCRETION_RATES);
+          const result = npk1.fn({
+            headCount: liveHead,
+            avgWeightKg: liveAvg,
+            days: frac,
+            excretionNRate: rates.n,
+            excretionPRate: rates.p,
+            excretionKRate: rates.k,
+          });
+          nKg += result.nKg ?? result.n ?? 0;
+          pKg += result.pKg ?? result.p ?? 0;
+          kKg += result.kKg ?? result.k ?? 0;
+        }
+      }
     }
   }
 

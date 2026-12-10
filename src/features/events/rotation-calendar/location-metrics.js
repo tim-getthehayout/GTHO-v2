@@ -38,6 +38,7 @@ import {
   localDayStartMs,
   localDayEndMs,
   localHoursInDay,
+  DEFAULT_UNTIMED_TIME,
 } from '../../../calcs/partial-day-demand.js';
 import { localInstantMs, feedSnapshot } from '../../../calcs/feed-pools.js';
 import { openPaddockWindowsOnDate, baleGrazedDays } from '../../../calcs/location-type.js';
@@ -164,13 +165,17 @@ function mapById(rows) {
   return Object.fromEntries(rows.map(r => [r.id, r]));
 }
 
-function groupPresentOnDate(gw, date) {
+export function groupPresentOnDate(gw, date) {
   if (!gw || !date) return false;
   const open = gw.dateJoined || '9999-12-31';
   if (open > date) return false;
   if (gw.dateLeft && gw.dateLeft <= date) return false;
   return true;
 }
+
+// Brief §3.6 E @ 9af54f04 (Tim card t2166s8658): a missing start or stop time
+// is DEFAULT_UNTIMED_TIME = '12:00' farm-local (defined in partial-day-demand.js).
+export { DEFAULT_UNTIMED_TIME };
 
 /**
  * TIM-3 presence fraction (0–1) for a group window on one local calendar day.
@@ -182,20 +187,19 @@ export function groupPresenceFractionOnDate(gw, date, {
   throughDate = null,
   closeTime,
 } = {}) {
-  // #579 R1.5: opt-in close-day fraction (midnight → close instant). MAP-3
-  // does not pass closeTime, so it stays on the close-exclusive path.
   if (closeTime !== undefined && eventDateOut && date === eventDateOut) {
     if (!gw || !date) return 0;
     const openDate = gw.dateJoined;
     if (!openDate || openDate > date) return 0;
     if (gw.dateLeft && gw.dateLeft < date) return 0;
-    if (!closeTime) return 0;
+    // Missing close time → DEFAULT_UNTIMED_TIME (noon, card t2166s8658).
+    const closeClock = closeTime || DEFAULT_UNTIMED_TIME;
     const dayStart = localDayStartMs(date);
     const joinInstant = openDate < date
       ? dayStart
-      : localInstantMs(openDate, gw.timeJoined);
+      : localInstantMs(openDate, gw.timeJoined || DEFAULT_UNTIMED_TIME);
     const from = Math.max(dayStart, joinInstant);
-    const to = localInstantMs(date, closeTime);
+    const to = localInstantMs(date, closeClock);
     if (to <= from) return 0;
     const hours = (to - from) / 3600000;
     const dayHours = localHoursInDay(date);
@@ -208,18 +212,20 @@ export function groupPresenceFractionOnDate(gw, date, {
   if (!groupPresentOnDate(gw, date)) return 0;
   const openDate = gw.dateJoined;
   if (!openDate) return 0;
+  // Missing start / stop times → DEFAULT_UNTIMED_TIME (noon, card t2166s8658),
+  // so an untimed join is half the open day and an untimed move day sums to 1.0.
   const openMs = openDate < date
     ? localDayStartMs(date)
-    : localInstantMs(openDate, gw.timeJoined);
+    : localInstantMs(openDate, gw.timeJoined || DEFAULT_UNTIMED_TIME);
   let closeMs;
   if (gw.dateLeft) {
     closeMs = gw.dateLeft > date
       ? localDayEndMs(date)
-      : localInstantMs(gw.dateLeft, gw.timeLeft || '23:59');
+      : localInstantMs(gw.dateLeft, gw.timeLeft || DEFAULT_UNTIMED_TIME);
   } else if (eventDateOut) {
     closeMs = eventDateOut > date
       ? localDayEndMs(date)
-      : localInstantMs(eventDateOut, eventTimeOut || '23:59');
+      : localInstantMs(eventDateOut, eventTimeOut || DEFAULT_UNTIMED_TIME);
   } else if (throughDate) {
     closeMs = throughDate > date ? localDayEndMs(date) : localDayEndMs(throughDate);
   } else {
@@ -687,6 +693,13 @@ export function eventAllocationForMetrics(event, ctx = {}) {
       return other ? baseEventAllocationForMetrics(other, ctx) : null;
     };
     const isCloseOf = (ev, date) => !!(ev?.dateOut && ev.dateOut === date);
+    // Brief §3.6 E @ 9af54f04: the #579 move-day carry keeps its "carry = 0 when
+    // the close is untimed" rule, keyed on whether the stored close time is null
+    // (deriveEventCloseTime still returns null when untimed). Revisit in OI-0309.
+    const storedCloseTimed = (ev) => !!(ev?.dateOut && deriveEventCloseTime(
+      ev.id, ev.dateOut, ev.timeOut ?? null,
+      { paddockWindows: ctx.paddockWindows || [], groupWindows: ctx.groupWindows || [] },
+    ));
 
     const pastureAdj = new Map();
     const hayOverAdj = new Map();
@@ -706,7 +719,7 @@ export function eventAllocationForMetrics(event, ctx = {}) {
         toShare: eventDayDemandShare(toEvent, link.date, link.groupId, ctx, { isClose: isCloseOf(toEvent, link.date) }),
         toEventOpen: !toEvent?.dateOut,
       });
-      addAdj(hayOverAdj, link.date, carry);
+      if (storedCloseTimed(event)) addAdj(hayOverAdj, link.date, carry);
     }
     for (const link of incoming) {
       const toDay = base.byDate.get(link.date);
@@ -720,7 +733,7 @@ export function eventAllocationForMetrics(event, ctx = {}) {
         toShare: eventDayDemandShare(event, link.date, link.groupId, ctx, { isClose: isCloseOf(event, link.date) }),
         toEventOpen: !event.dateOut,
       });
-      addAdj(pastureAdj, link.date, carry);
+      if (storedCloseTimed(fromEvent)) addAdj(pastureAdj, link.date, carry);
     }
 
     let any = false;

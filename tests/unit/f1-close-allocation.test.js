@@ -245,6 +245,8 @@ describe('Sp-f demand proration and Mx-a', () => {
 });
 
 describe('al1EventDayAllocation (OI-0260 shared helper)', () => {
+  // Brief §3.6 E @ 9af54f04, card t2166s8658: these fixtures have an untimed open (openTime null), now noon,
+  // so the open day counts half (10 → 9.5 day-equivalents; grazing Oct 1–3 → 2.5).
   const hayArgs = {
     eventId: 'ev1',
     openDate: '2026-10-01',
@@ -270,7 +272,7 @@ describe('al1EventDayAllocation (OI-0260 shared helper)', () => {
   it('marks mid-span days measured and prorates hay by demand (Sp-f)', () => {
     const mid = al1EventDayAllocation({ ...common, date: '2026-10-05' });
     expect(mid.kind).toBe('measured');
-    expect(mid.storedDmiKg).toBeCloseTo(dmBales(4) / 10, 8);
+    expect(mid.storedDmiKg).toBeCloseTo(dmBales(4) / 9.5, 8);
     expect(mid.pastureDmiKg).toBeCloseTo(250 - mid.storedDmiKg, 8);
   });
 
@@ -278,7 +280,7 @@ describe('al1EventDayAllocation (OI-0260 shared helper)', () => {
     const tight = new Map(dates.map(d => [d, 10]));
     const mid = al1EventDayAllocation({ ...common, demandByDate: tight, date: '2026-10-05' });
     expect(mid.kind).toBe('measured');
-    expect(mid.storedDmiKg).toBeCloseTo(dmBales(4) / 10, 8);
+    expect(mid.storedDmiKg).toBeCloseTo(dmBales(4) / 9.5, 8);
     expect(mid.pastureDmiKg).toBe(0);
   });
 
@@ -301,7 +303,7 @@ describe('al1EventDayAllocation (OI-0260 shared helper)', () => {
     };
     const mid = al1EventDayAllocation({ ...common, hayArgs: cvArgs, date: '2026-10-05' });
     expect(mid.kind).toBe('measured');
-    expect(mid.storedDmiKg).toBeCloseTo(dmBales(7) / 10, 8);
+    expect(mid.storedDmiKg).toBeCloseTo(dmBales(7) / 9.5, 8);
   });
 
   it('leaves days after the last known span unmeasured (Fw0 hook)', () => {
@@ -352,7 +354,7 @@ describe('noPastureOnlyDayHay (OI-0260 event-chart switch)', () => {
       date: '2026-10-05', dates, hayArgs, demandByDate, paddockWindows: [pw], locationsById,
     });
     expect(mid.kind).toBe('measured');
-    expect(mid.storedDmiKg).toBeCloseTo(dmBales(4) / 10, 8);
+    expect(mid.storedDmiKg).toBeCloseTo(dmBales(4) / 9.5, 8);
     expect(mid.pastureDmiKg).toBe(0);
     let stored = 0;
     for (const date of dates) {
@@ -407,7 +409,7 @@ describe('noPastureOnlyDayHay (OI-0260 event-chart switch)', () => {
     });
     expect(midGraze.kind).toBe('measured');
     // Three grazing days (Oct 1–3) take the whole 4-bale span.
-    expect(midGraze.storedDmiKg).toBeCloseTo(dmBales(4) / 3, 8);
+    expect(midGraze.storedDmiKg).toBeCloseTo(dmBales(4) / 2.5, 8);
     expect(later.kind).toBe('measured');
     expect(later.storedDmiKg).toBe(0);
     expect(later.pastureDmiKg).toBe(0);

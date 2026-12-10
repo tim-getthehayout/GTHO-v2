@@ -8,6 +8,16 @@
  */
 
 import { localInstantMs } from './feed-pools.js';
+
+/**
+ * Brief §3.6 E @ 9af54f04, Tim card t2166s8658 (1:04 PM ET Dec 10):
+ * "Assume 12 noon when no time is entered, so the day counts as half".
+ * Farm-local clock used for every missing start or stop time on the Ch1
+ * presence paths (event open, group timeJoined / timeLeft, paddock open /
+ * close, `deriveEventCloseTime`). Replaces the #541 Ch1 "untimed close = 0 h"
+ * rule. Existing rows are computed on read; no data rewrite.
+ */
+export const DEFAULT_UNTIMED_TIME = '12:00';
 import { passMemo, metricsPassActive } from './metrics-memo.js';
 
 /** Local midnight of YYYY-MM-DD, in ms. */

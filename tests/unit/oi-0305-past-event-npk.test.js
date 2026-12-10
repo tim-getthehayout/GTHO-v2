@@ -30,7 +30,9 @@ import {
 } from '../../src/calcs/window-helpers.js';
 import { groupWindowPresenceDays, groupWindowPresenceSpan } from '../../src/calcs/partial-day-demand.js';
 import { computeBaleNpk } from '../../src/calcs/bale-npk.js';
-import { computeLocationMetrics } from '../../src/features/events/rotation-calendar/location-metrics.js';
+import { computeLocationMetrics, DEFAULT_UNTIMED_TIME, groupPresenceFractionOnDate } from '../../src/features/events/rotation-calendar/location-metrics.js';
+import { localDayStartMs, localHoursInDay } from '../../src/calcs/partial-day-demand.js';
+import { localInstantMs } from '../../src/calcs/feed-pools.js';
 import {
   buildPastEventDetailModel, openPastEventDetailSheet, resetPastEventDetailSheet,
 } from '../../src/features/events/rotation-calendar/past-event-detail-sheet.js';
@@ -53,6 +55,25 @@ const CLS = '00000000-0000-0000-0000-000000305a02';
 const PRICE = '00000000-0000-0000-0000-000000305a03';
 
 const TODAY = '2026-11-10';
+
+/**
+ * Brief §3.6 E: fraction of an untimed event close day that counts, from the
+ * one shared constant (midnight → DEFAULT_UNTIMED_TIME ÷ the day's own
+ * length). '00:00' → 0; '12:00' → 0.5 (0.48 / 0.52 on a DST-change day).
+ */
+function untimedCloseDayFraction(date) {
+  const hours = (localInstantMs(date, DEFAULT_UNTIMED_TIME) - localDayStartMs(date)) / 3600000;
+  return Math.max(0, hours / localHoursInDay(date));
+}
+
+/**
+ * Brief §3.6 E @ 9af54f04, card t2166s8658: an untimed start (event open,
+ * group timeJoined) is DEFAULT_UNTIMED_TIME too, so the open day counts from
+ * noon: 1 − the close-day fraction (0.5 on a 24 h day).
+ */
+function untimedOpenDayFraction(date) {
+  return 1 - untimedCloseDayFraction(date);
+}
 
 beforeAll(() => setLocale('en', enLocale));
 
@@ -357,6 +378,8 @@ describe('OI-0305 B — one window per group per event-day', () => {
   };
   const G3_ONE = { ...G3, groupWindows: [G3.groupWindows[0]] };
   const LB = 2.2046226218;
+  // 31 hd × 421.4 kg × (0.35 + 0.08 + 0.25) per 1000 kg per day, in lb.
+  const G3_DAY_LB = 31 * 421.4 / 1000 * 0.68 * LB;
 
   function locationsLb() {
     const m = windowMetrics(PW_A, '2026-03-20');
@@ -367,32 +390,34 @@ describe('OI-0305 B — one window per group per event-day', () => {
     return (e.nKg + e.pKg + e.kKg) * LB;
   }
 
-  it('G-3-style fixture (pre-fix example, since cleaned in prod): Locations 195.8 → 97.9 lb', () => {
+  it('G-3-style fixture (pre-fix example, since cleaned in prod): Locations counts the duplicated row once (97.9 lb: untimed Mar 4 join and Mar 9 close each count half, noon)', () => {
     seed(G3_ONE);
     const single = locationsLb();
-    expect(single).toBeCloseTo(97.9, 1);
+    expect(single).toBeCloseTo(G3_DAY_LB * (4 + untimedOpenDayFraction('2026-03-04') + untimedCloseDayFraction('2026-03-09')), 1);
     seed(G3);
     expect(getAll('eventGroupWindows')).toHaveLength(2);
     expect(locationsLb()).toBeCloseTo(single, 9);
   });
 
-  it('G-3-style fixture (pre-fix example, since cleaned in prod): the sheet\'s event figure is one window, not two (233.4 → 116.7 lb on an EST clock)', () => {
+  it('G-3-style fixture (pre-fix example, since cleaned in prod): the sheet\'s event figure is one window, not two, on the Locations day basis (§3.6 E)', () => {
     seed(G3_ONE);
     const single = eventLb();
-    const gw = getAll('eventGroupWindows')[0];
-    const days = groupWindowPresenceDays(gw, {
-      eventStartDate: '2026-03-04', eventDateOut: '2026-03-09', eventTimeOut: null, throughDate: '2026-03-20',
-    });
-    // 31 hd × 421.4 kg × (0.35 + 0.08 + 0.25) per 1000 kg per day × days.
-    expect(single).toBeCloseTo(31 * 421.4 / 1000 * 0.68 * days * LB, 6);
     seed(G3);
     expect(eventLb()).toBeCloseTo(single, 9);
-    // Before the fix this was exactly 2 × the single row.
+    // The duplicate would have doubled it.
     expect(eventLb()).not.toBeCloseTo(2 * single, 1);
-    // DST-independent check of the brief's number: 143 h (EST/EDT) → 116.7; 144 h (no DST) → 116.9 … tolerate both.
-    expect(single).toBeGreaterThan(116);
-    expect(single).toBeLessThan(118);
-    // And the sheet row shows the single-window figure.
+    // §3.6 E: the event figure equals Locations. Expected days = 5 full days
+    // (Mar 4–8) + the untimed close day, which follows DEFAULT_UNTIMED_TIME.
+    expect(single).toBeCloseTo(locationsLb(), 6);
+    expect(single).toBeCloseTo(G3_DAY_LB * (4 + untimedOpenDayFraction('2026-03-04') + untimedCloseDayFraction('2026-03-09')), 1);
+    // Old behavior (whole-span groupWindowPresenceDays, untimed close to 23:59): 116.7 lb.
+    const gw = getAll('eventGroupWindows')[0];
+    const oldDays = groupWindowPresenceDays(gw, {
+      eventStartDate: '2026-03-04', eventDateOut: '2026-03-09', eventTimeOut: null, throughDate: '2026-03-20',
+    });
+    expect(G3_DAY_LB * oldDays).toBeGreaterThan(116);
+    expect(G3_DAY_LB * oldDays).toBeLessThan(118);
+    // And the sheet row shows the event figure.
     openPastEventDetailSheet({ eventId: EVT, paddockWindowId: PW_A });
     const ev = computeEventNpkToDate(getById('events', EVT), { today: TODAY });
     expect(rowText('past-event-detail-dmi-npk')).toBe(formatEventNpkValue(ev, 'imperial').text);
@@ -547,5 +572,166 @@ describe('OI-0305 D — "Bale grazed" label', () => {
     openPastEventDetailSheet({ eventId: EVT, paddockWindowId: PW_B });
     expect(document.querySelector('[data-testid="past-event-detail-bale-grazed-chip"]')).toBeNull();
     expect(document.querySelector('[data-testid="past-event-detail-location-value"]').textContent).toBe('P-2');
+  });
+});
+
+describe('OI-0305 E — event NPK uses the Locations day basis (brief §3.6)', () => {
+  const LB = 2.2046226218;
+  const lb = (x) => ((x.nKg ?? 0) + (x.pKg ?? 0) + (x.kKg ?? 0)) * LB;
+  const eventLb = (today = TODAY) => lb(computeEventNpkToDate(getById('events', EVT), { today }));
+  // One day of the single herd in the seed: 10 hd × 450 kg × (0.34 + 0.092 + 0.24).
+  const DAY_LB = 10 * 450 / 1000 * (0.34 + 0.092 + 0.24) * LB;
+
+  function locationsTotalLb(pwIds, today = TODAY) {
+    return pwIds.reduce((sum, id) => sum + lb(windowMetrics(id, today)), 0);
+  }
+  function baleLb(today = TODAY) {
+    const ctx = storeCtx(today);
+    const loc = getById('locations', LOC_A);
+    return lb(computeBaleNpk(loc, { ...ctx, windowStart: '2026-01-01', windowEnd: '2026-12-31' }));
+  }
+
+  it('timed mid-day close counts the actual hours of the close day', () => {
+    // Oct 1 00:00 → Oct 3 12:00: two full days + half of Oct 3.
+    seed({
+      paddocks: [{ id: PW_A, locId: LOC_A, name: 'T-1', areaHa: 2 }],
+      dateIn: '2026-10-01', timeIn: '00:00', dateOut: '2026-10-03', timeOut: '12:00',
+    });
+    expect(eventLb()).toBeCloseTo(DAY_LB * 2.5, 1);
+    expect(eventLb()).toBeCloseTo(locationsTotalLb([PW_A]), 6);
+  });
+
+  it('untimed start and untimed close each count DEFAULT_UNTIMED_TIME (half a day at noon, card t2166s8658)', () => {
+    seed({
+      paddocks: [{ id: PW_A, locId: LOC_A, name: 'U-1', areaHa: 2, noPasture: true }],
+      dateIn: '2026-10-01', timeIn: undefined, dateOut: '2026-10-03', timeOut: null,
+      groupWindows: [{ timeJoined: null, timeLeft: null }],
+    });
+    const expected = DAY_LB * (1 + untimedOpenDayFraction('2026-10-01') + untimedCloseDayFraction('2026-10-03'));
+    expect(eventLb()).toBeCloseTo(expected, 1);
+    expect(eventLb()).toBeCloseTo(locationsTotalLb([PW_A]), 6);
+    expect(eventLb()).toBeCloseTo(baleLb(), 6);
+    if (DEFAULT_UNTIMED_TIME === '00:00') expect(untimedCloseDayFraction('2026-10-03')).toBe(0);
+    if (DEFAULT_UNTIMED_TIME === '12:00') expect(untimedCloseDayFraction('2026-10-03')).toBeCloseTo(0.5, 6);
+  });
+
+  it('the fall-back DST day (Sun Nov 1 2026, 25 h) counts 1.0, not 25/24', () => {
+    // Oct 31 00:00 → Nov 3 00:00 timed: Oct 31, Nov 1 (25 h), Nov 2 = 3.0 days.
+    seed({
+      paddocks: [{ id: PW_A, locId: LOC_A, name: 'D-1', areaHa: 2 }],
+      dateIn: '2026-10-31', timeIn: '00:00', dateOut: '2026-11-03', timeOut: '00:00',
+    });
+    expect(localHoursInDay('2026-11-01')).toBe(25);
+    expect(eventLb()).toBeCloseTo(DAY_LB * 3, 1);
+    expect(eventLb()).toBeCloseTo(locationsTotalLb([PW_A]), 6);
+  });
+
+  it('56e907d1-style fixture: the whole-event figure equals the G-1 + G-2 paddock sum (noon default)', () => {
+    seed({ paddocks: TWO, withPrice: true });
+    const g1 = lb(windowMetrics(PW_A));
+    const g2 = lb(windowMetrics(PW_B));
+    expect(g1 + g2).toBeGreaterThan(0);
+    expect(eventLb()).toBeCloseTo(g1 + g2, 6);
+    // The sheet: paddock row + paddock row = whole-event row.
+    openPastEventDetailSheet({ eventId: EVT, paddockWindowId: PW_A });
+    const whole = rowText('past-event-detail-event-total-npk');
+    const a = rowText('past-event-detail-dmi-npk-paddock');
+    resetPastEventDetailSheet();
+    document.body.innerHTML = '';
+    openPastEventDetailSheet({ eventId: EVT, paddockWindowId: PW_B });
+    const b = rowText('past-event-detail-dmi-npk-paddock');
+    const sum = (t) => t.match(/N([\d.,]+)/)[1];
+    expect(Number(sum(a).replace(',', '')) + Number(sum(b).replace(',', ''))).toBeCloseTo(Number(sum(whole).replace(',', '')), 0);
+  });
+
+  it('G-3-style fixture: event NPK equals Locations and MAP-3 (97.9 lb: untimed join and close each half, noon)', () => {
+    seed({
+      paddocks: [{ id: PW_A, locId: LOC_A, name: 'G-3', areaHa: 4, noPasture: true }],
+      dateIn: '2026-03-04', timeIn: undefined, dateOut: '2026-03-09', timeOut: null,
+      head: 31, weightKg: 421.4, noRates: true,
+      groupWindows: [{ timeJoined: null, timeLeft: null }],
+    });
+    const dayLb = 31 * 421.4 / 1000 * 0.68 * LB;
+    const expected = dayLb * (4 + untimedOpenDayFraction('2026-03-04') + untimedCloseDayFraction('2026-03-09'));
+    const e = eventLb('2026-03-20');
+    expect(e).toBeCloseTo(expected, 1);
+    expect(e).toBeCloseTo(locationsTotalLb([PW_A], '2026-03-20'), 6);
+    expect(e).toBeCloseTo(baleLb('2026-03-20'), 6);
+  });
+
+  it('single-paddock sheet and event detail show the same event figure on the new basis', () => {
+    seed({
+      paddocks: [{ id: PW_A, locId: LOC_A, name: 'S-1', areaHa: 2 }],
+      dateIn: '2026-10-01', timeIn: undefined, dateOut: '2026-10-03', timeOut: null,
+      groupWindows: [{ timeJoined: null, timeLeft: null }],
+    });
+    openPastEventDetailSheet({ eventId: EVT, paddockWindowId: PW_A });
+    const sheet = rowText('past-event-detail-dmi-npk');
+    const ev = computeEventNpkToDate(getById('events', EVT), { today: TODAY });
+    expect(sheet).toBe(formatEventNpkValue(ev, 'imperial').text);
+    expect(eventLb()).toBeCloseTo(locationsTotalLb([PW_A]), 6);
+  });
+});
+
+// ── Brief §3.6 E @ 9af54f04, Tim card t2166s8658: untimed = 12:00 noon ──
+const clockFrac = (clock) => {
+  const [h, m] = clock.split(':').map(Number);
+  return (h * 60 + m) / (24 * 60);
+};
+
+describe('Brief §3.6 E @ 9af54f04 — untimed start/stop = DEFAULT_UNTIMED_TIME (card t2166s8658)', () => {
+  const LB = 2.2046226218;
+  const lb = (x) => ((x.nKg ?? 0) + (x.pKg ?? 0) + (x.kKg ?? 0)) * LB;
+  const eventLb = (today = TODAY) => lb(computeEventNpkToDate(getById('events', EVT), { today }));
+  const DAY_LB = 10 * 450 / 1000 * (0.34 + 0.092 + 0.24) * LB;
+  const locationsTotalLb = (pwIds, today = TODAY) => pwIds.reduce((sum, id) => sum + lb(windowMetrics(id, today)), 0);
+
+  it('untimed join counts half the open day (timed 00:00 open is a full day)', () => {
+    seed({
+      paddocks: [{ id: PW_A, locId: LOC_A, name: 'J-1', areaHa: 2 }],
+      dateIn: '2026-10-01', timeIn: '00:00', dateOut: '2026-10-03', timeOut: '00:00',
+      groupWindows: [{ timeJoined: null }],
+    });
+    // Oct 1 from noon, Oct 2 full, close Oct 3 00:00.
+    expect(eventLb()).toBeCloseTo(DAY_LB * (1 + untimedOpenDayFraction('2026-10-01')), 1);
+    expect(eventLb()).toBeCloseTo(locationsTotalLb([PW_A]), 6);
+    seed({
+      paddocks: [{ id: PW_A, locId: LOC_A, name: 'J-1', areaHa: 2 }],
+      dateIn: '2026-10-01', timeIn: '00:00', dateOut: '2026-10-03', timeOut: '00:00',
+      groupWindows: [{ timeJoined: '00:00' }],
+    });
+    expect(eventLb()).toBeCloseTo(DAY_LB * 2, 1);
+  });
+
+  it('an untimed move day across two events sums to 1.0 group-day (close half + join half)', () => {
+    // Event A closes untimed on Oct 3; event B opens untimed on Oct 3.
+    const gwA = { eventId: 'A', groupId: 'g', dateJoined: '2026-10-01', timeJoined: '00:00', dateLeft: '2026-10-03', timeLeft: null };
+    const gwB = { eventId: 'B', groupId: 'g', dateJoined: '2026-10-03', timeJoined: null, dateLeft: null, timeLeft: null };
+    const a = groupPresenceFractionOnDate(gwA, '2026-10-03', { eventDateOut: '2026-10-03', eventTimeOut: null, closeTime: null });
+    const b = groupPresenceFractionOnDate(gwB, '2026-10-03', { eventDateOut: null, throughDate: '2026-10-10' });
+    expect(a).toBeCloseTo(untimedCloseDayFraction('2026-10-03'), 4);
+    expect(b).toBeCloseTo(untimedOpenDayFraction('2026-10-03'), 4);
+    expect(a + b).toBeCloseTo(1, 4);
+  });
+
+  it('a timed close uses the actual hours; a full timed day counts 1.0', () => {
+    const gw = { eventId: 'A', groupId: 'g', dateJoined: '2026-10-01', timeJoined: '00:00', dateLeft: '2026-10-03', timeLeft: '06:00' };
+    expect(groupPresenceFractionOnDate(gw, '2026-10-03', { eventDateOut: '2026-10-03', eventTimeOut: '06:00', closeTime: '06:00' })).toBeCloseTo(0.25, 4);
+    expect(groupPresenceFractionOnDate(gw, '2026-10-02', { eventDateOut: '2026-10-03', eventTimeOut: '06:00' })).toBe(1);
+  });
+
+  it('partial-day same-group overlap: event NPK uses the Locations rule (latest-joined window per day) and equals the paddock sum', () => {
+    // One group, two rows on Oct 3: 00:00–10:00 and 08:00–18:00 (latest-joined 08:00).
+    const first = { dateJoined: '2026-10-01', timeJoined: '00:00', dateLeft: '2026-10-03', timeLeft: '10:00' };
+    const second = { dateJoined: '2026-10-03', timeJoined: '08:00', dateLeft: '2026-10-05', timeLeft: '18:00' };
+    seed({
+      paddocks: TWO, dateIn: '2026-10-01', timeIn: '00:00', dateOut: '2026-10-05', timeOut: '18:00',
+      groupWindows: [first, second],
+    });
+    const paddockSum = locationsTotalLb([PW_A, PW_B]);
+    expect(eventLb()).toBeCloseTo(paddockSum, 6);
+    // Latest-joined rule: Oct 3 counts the 08:00 row only (08:00 → end of day).
+    const expectedDays = 2 + (1 - clockFrac('08:00')) + 1 + clockFrac('18:00');
+    expect(eventLb()).toBeCloseTo(DAY_LB * expectedDays, 1);
   });
 });

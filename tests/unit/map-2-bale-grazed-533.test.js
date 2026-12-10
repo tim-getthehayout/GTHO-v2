@@ -181,8 +181,10 @@ describe('MAP-2 overlapping flagged events (Design, Dec 1: each day in one set, 
     // #541: ev1's 425 kg is spread from the first delivery (Oct 1 08:00) to the
     // untimed close (Oct 11 00:00) — 9⅔ demand-days — so Oct 1–5 is 14/29 of the
     // total, not 5/10. Oct 6–10 is still left out (unknown wins).
-    expect(r.hayDmKg).toBeCloseTo(425 * 14 / 29, 6);
-    expect(r.hayDmPerHa).toBeCloseTo((425 * 14 / 29) / 4, 6);
+    // Brief §3.6 E, card t2166s8658: the untimed close is noon (Oct 11 12:00),
+    // so Oct 1–5 is 9/19 of ev1's demand-day span.
+    expect(r.hayDmKg).toBeCloseTo(425 * 9 / 19, 6);
+    expect(r.hayDmPerHa).toBeCloseTo((425 * 9 / 19) / 4, 6);
   });
 });
 
@@ -229,8 +231,9 @@ describe('MAP-2 wiring', () => {
     delete m1.storedFeedDmiKg;
     delete m1.eventStoredFeedDmiKg;
     expect(m1).toEqual({
-      locationId: 'L1', locationName: 'L1', areaHectares: 4, hasArea: true, dmiKg: 0, dmiKnown: true, dmiPartial: false,
-      dmiHayUnknown: false, dmiWeightUnknown: false, dmiFeedCheckNeeded: false, auds: 100, audsKnown: true,
+      // Brief §3.6 E, card t2166s8658: untimed close day now half a day; its hay is unknown → partial.
+      locationId: 'L1', locationName: 'L1', areaHectares: 4, hasArea: true, dmiKg: 0, dmiKnown: true, dmiPartial: true,
+      dmiHayUnknown: true, dmiWeightUnknown: false, dmiFeedCheckNeeded: false, auds: 100, audsKnown: true,
       nKg: 12.952200000000001, pKg: 2.7097600000000006, kKg: 10.418959999999998, npkKnown: true, npkPartial: false,
       residualNpkSkippedNoPct: 0, residualNpkSkippedNoWeightDm: 0, avgScore: null, scoreKnown: false,
       eventHayOverNeedKg: 0, stripPastureDmiKg: 0, stripDmiPartial: false,
@@ -239,12 +242,13 @@ describe('MAP-2 wiring', () => {
     });
     expect(stored1).toBeCloseTo(eventStored1, 9);
     expect(m2).toEqual({
+      // Brief §3.6 E, card t2166s8658: untimed close day counted (half) → countedDays 6.
       locationId: 'L2', locationName: 'L2', areaHectares: 4, hasArea: true, dmiKg: 567, dmiKnown: true, dmiPartial: false,
       dmiHayUnknown: false, dmiWeightUnknown: false, dmiFeedCheckNeeded: false, auds: 50, audsKnown: true,
-      nKg: 3.2885999999999997, pKg: 0.9298800000000002, kKg: 3.08448, npkKnown: true, npkPartial: false,
+      nKg: 3.2885999999999997, pKg: 0.92988, kKg: 3.08448, npkKnown: true, npkPartial: false,
       residualNpkSkippedNoPct: 0, residualNpkSkippedNoWeightDm: 0, avgScore: null, scoreKnown: false,
       storedFeedDmiKg: 0, eventStoredFeedDmiKg: 0, eventHayOverNeedKg: 0, stripPastureDmiKg: 567, stripDmiPartial: false,
-      dmiBasisNote: null, eventCount: 1, countedDays: 5, dmiPerHa: 141.75, audsPerHa: 12.5, nPerHa: 0.8221499999999999, pPerHa: 0.23247000000000004,
+      dmiBasisNote: null, eventCount: 1, countedDays: 6, dmiPerHa: 141.75, audsPerHa: 12.5, nPerHa: 0.8221499999999999, pPerHa: 0.23247,
       kPerHa: 0.77112,
     });
   });

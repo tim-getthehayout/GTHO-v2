@@ -172,9 +172,60 @@ describe('§16 ruling 2 / T15: the same conversion and validation as the Setting
     const au = card.columns.find((c) => c.column === 'default_au_weight_kg');
     expect(card).toMatchObject({ section: 'grazing', unit_system: 'imperial' });
     expect(au.after).toBeCloseTo(1100, 6);
-    expect(au.before).toBeCloseTo(toDisplayValue(454, FARM_FIELD_DESCRIPTORS[0], 'imperial'), 6);
+    // Guided setup chat polish (brief 2026-12-10, item 3): shown values are rounded to the Settings display precision (1000.897… lbs → 1001).
+    expect(au.before).toBe(1001);
     expect(au).toMatchObject({ unit: 'lbs', changed: true });
     expect(card.columns.find((c) => c.column === 'recovery_required').changed).toBe(false);
+  });
+});
+
+describe('guided setup chat polish (brief 2026-12-10, item 3): shown values rounded to the Settings display precision', () => {
+  const col = (list, name) => list.find((c) => c.column === name);
+
+  it('imperial farm, Tim\'s screenshot fixtures: residual 3.9 in and AU weight 1001 lbs on the card and in the model context', () => {
+    const facts = factsOf();
+    const described = describeSection('grazing', facts);
+    expect(col(described.columns, 'default_au_weight_kg')).toMatchObject({ unit: 'lbs', value: 1001 });
+    expect(col(described.columns, 'default_residual_height_cm')).toMatchObject({ unit: 'in', value: 3.9 });
+    const { changes, fields } = sectionChanges('grazing', { default_residual_height_cm: 4 }, facts);
+    const card = sectionCard('grazing', fields, facts, changes);
+    expect(col(card.columns, 'default_au_weight_kg')).toMatchObject({ before: 1001, after: 1001, changed: false });
+    expect(col(card.columns, 'default_residual_height_cm').before).toBe(3.9);
+    const list = settingsSectionsList(facts, new Map());
+  });
+
+  it('metric farm: AU weight 1 dp, residual 1 dp', () => {
+    const described = describeSection('grazing', factsOf({ unitSystem: 'metric' }));
+    expect(col(described.columns, 'default_au_weight_kg')).toMatchObject({ unit: 'kg', value: 454 });
+    expect(col(described.columns, 'default_residual_height_cm')).toMatchObject({ unit: 'cm', value: 10 });
+    const odd = factsOf({ unitSystem: 'metric', row: fsRow({ default_au_weight_kg: 454.06, default_residual_height_cm: 10.04 }) });
+    const d2 = describeSection('grazing', odd);
+    expect(col(d2.columns, 'default_au_weight_kg').value).toBe(454.1);
+    expect(col(d2.columns, 'default_residual_height_cm').value).toBe(10);
+  });
+
+  it('nutrient prices keep 4 dp; percent and days 0 dp', () => {
+    const facts = factsOf({ row: fsRow({ n_price_per_kg: 1.234567 }) });
+    const prices = describeSection('nutrient_prices', facts);
+    expect(col(prices.columns, 'n_price_per_kg').value).toBe(Number((toDisplayValue(1.234567, FARM_FIELD_DESCRIPTORS.find((f) => f.key === 'nPricePerKg'), 'imperial')).toFixed(4)));
+    const grazing = describeSection('grazing', factsOf({ row: fsRow({ default_utilization_pct: 65.4 }) }));
+    expect(col(grazing.columns, 'default_utilization_pct').value).toBe(65);
+    expect(col(grazing.columns, 'default_recovery_min_days').value % 1).toBe(0);
+  });
+
+  it('stored values are unchanged by a preview: the token payload carries the full stored metric values', async () => {
+    const row = fsRow({ default_residual_height_cm: 10 });
+    const before = JSON.stringify(row);
+    const issued = [];
+    const out = await call({ section: 'grazing', values: { default_au_weight_kg: 1100 } }, world({ issued, row }));
+    expect(out.isError).toBe(false);
+    expect(JSON.stringify(row)).toBe(before);
+    const payloadAfter = issued[0].p_payload.rows[0].after;
+    expect(payloadAfter.default_au_weight_kg).toBeCloseTo(toStoredValue(1100, FARM_FIELD_DESCRIPTORS[0], 'imperial'), 9);
+    expect(payloadAfter.default_residual_height_cm ?? 10).toBe(10);
+    const card = out.envelope.result.settings;
+    expect(col(card.columns, 'default_au_weight_kg').after).toBe(1100);
+    expect(col(card.columns, 'default_residual_height_cm')).toMatchObject({ before: 3.9, after: 3.9, changed: false });
   });
 });
 
@@ -213,9 +264,14 @@ describe('§15 ruling 5: set_farm_settings on the onboarding surface', () => {
     expect(issued).toHaveLength(0);
   });
 
-  it('refuses unchanged values (Keep current is the farmer\'s button) and out-of-section columns', async () => {
-    const same = await call({ section: 'grazing', values: { default_utilization_pct: 65 } }, world());
-    expect(same.envelope.error.code).toBe('no_change');
+  it('item 6 (t2198u): unchanged values still issue the settings card, marked no_changes; out-of-section columns are refused', async () => {
+    const issued = [];
+    const same = await call({ section: 'grazing', values: { default_utilization_pct: 65 } }, world({ issued }));
+    expect(same.envelope.error).toBeUndefined();
+    expect(same.envelope.result).toMatchObject({ label: 'farm_settings:grazing', preview_id: 'gtp_SettingsPreview0123' });
+    expect(same.envelope.result.settings.no_changes).toBe(true);
+    expect(issued).toHaveLength(1);
+    expect(issued[0].p_payload.no_changes).toBe(true);
     const t17 = await call({ section: 'grazing', values: { connector_share_member_names: true } }, world());
     expect(t17.envelope.error.code).toBe('not_writable');
   });
@@ -258,6 +314,40 @@ describe('§15 ruling 5: set_farm_settings on the onboarding surface', () => {
     expect(settingsSectionOfCommit(out.envelope.result)).toBe('feeding');
     expect(settingsSectionOfCommit({ status: 'committed', table: 'locations', tool: 'update', label: 'farm_settings:feeding' })).toBeNull();
     expect(settingsLabel('dairy')).toBe('farm_settings:dairy');
+  });
+
+  it('item 6 (t2198u): the farmer\'s Approve of a no-diff settings card commits without writing farm_settings', async () => {
+    const issued = [];
+    await call({ section: 'grazing', values: { default_utilization_pct: 65 } }, world({ issued }));
+    const payload = issued[0].p_payload;
+    expect(payload.no_changes).toBe(true);
+    const { sha256Hex, canonicalJson } = await import('../../../src/features/connector/server/writes.js');
+    const hash = await sha256Hex(canonicalJson(payload));
+    const approveFake = createFakeSupabase({
+      begin: () => onboardingBegin(),
+      consume: () => ({ status: 'ok', token_id: '00000000-0000-4000-8000-00000000a601', tool: 'update', target_table: 'farm_settings', payload, payload_hash: hash }),
+    });
+    const out = await runOnboardingApprove({ previewId: 'gtp_SettingsPreview0123', idempotencyKey: 'approve-key-nodiff', db: dbOf(approveFake) });
+    expect(out.envelope.result).toMatchObject({ status: 'committed', table: 'farm_settings', label: 'farm_settings:grazing', row_count: 0 });
+    const rpcs = approveFake.requests.map((r) => r.path.split('/rpc/')[1]).filter(Boolean);
+    expect(rpcs).not.toContain('connector_apply_rows');
+    expect(rpcs).toContain('connector_finish_commit');
+  });
+
+  it('item 6: Approve of a settings card with changes still writes farm_settings', async () => {
+    const issued = [];
+    await call({ section: 'feeding', values: { feed_day_goal: 120 } }, world({ issued }));
+    const payload = issued[0].p_payload;
+    expect(payload.no_changes).toBeUndefined();
+    const { sha256Hex, canonicalJson } = await import('../../../src/features/connector/server/writes.js');
+    const hash = await sha256Hex(canonicalJson(payload));
+    const approveFake = createFakeSupabase({
+      begin: () => onboardingBegin(),
+      consume: () => ({ status: 'ok', token_id: '00000000-0000-4000-8000-00000000a601', tool: 'update', target_table: 'farm_settings', payload, payload_hash: hash }),
+    });
+    const out = await runOnboardingApprove({ previewId: 'gtp_SettingsPreview0123', idempotencyKey: 'approve-key-diff', db: dbOf(approveFake) });
+    expect(out.envelope.result).toMatchObject({ status: 'committed', row_count: 1 });
+    expect(approveFake.requests.map((r) => r.path)).toEqual(expect.arrayContaining([expect.stringContaining('connector_apply_rows')]));
   });
 });
 
@@ -306,8 +396,8 @@ describe('T18: section states in the transcript', () => {
   });
 });
 
-it('§16 ruling 1: slice 3 (0.2.0) and P6f (0.3.0) each add actions, so each is a minor bump', () => {
-  expect(ONBOARDING_FUNCTION_VERSION).toBe('0.4.0');
+it('§16 ruling 1: slice 3 (0.2.0), P6f (0.3.0), kickoff (0.4.0) and shown-value rounding (0.5.0) are each a minor bump', () => {
+  expect(ONBOARDING_FUNCTION_VERSION).toBe('0.5.0');
 });
 
 it('the onboarding function\'s import graph stays store-free and DOM-free (server bundle)', async () => {

@@ -379,6 +379,10 @@ describe('real-stylesheet contrast ≥ 4.5:1 in both schemes', () => {
     { name: '.now-chip', selector: '.now-chip', tag: 'span' },
     { name: '.dash-chip-green', selector: '.dash-chip-green', tag: 'span' },
     { name: '.dash-btn-amber', selector: '.dash-btn-amber', tag: 'button' },
+    // Guided setup chat polish (brief 2026-12-10, item 1): the farmer's bubble was --green-l with
+    // inherited --text (about 1.1:1 in dark mode).
+    { name: '.guided-bubble-user', selector: '.guided-bubble-user', tag: 'div' },
+    { name: '.guided-bubble-assistant', selector: '.guided-bubble-assistant', tag: 'div' },
   ];
 
   const darkSelected = new Set([

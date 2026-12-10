@@ -68,8 +68,10 @@ export const ONBOARDING_RUNTIME = 'gtho-onboarding';
  * 0.3.0 adds the setup, setup_item, setup_finish and setup_dismiss actions (#686 P6f: minor);
  * 0.4.0 adds the turn kickoff (kickoff:true, the assistant speaks first; §18.4: minor) and
  * sends the checklist item and the Settings sections item together, checklist first (§18.2).
+ * 0.5.0 rounds the shown settings values (Settings sections data and settings cards) to the
+ * Settings display precision (guided setup chat polish brief, item 3) and ships prompt 0.3.0.
  */
-export const ONBOARDING_FUNCTION_VERSION = '0.4.0';
+export const ONBOARDING_FUNCTION_VERSION = '0.5.0';
 /** The session conversation's build_stamp. */
 export const ONBOARDING_BUILD_STAMP = `${ONBOARDING_RUNTIME}-fn@${ONBOARDING_FUNCTION_VERSION}`;
 

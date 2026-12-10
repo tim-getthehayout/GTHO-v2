@@ -158,6 +158,7 @@ describe('cards are gone after a reload or a broken stream (slice 5 item 2)', ()
   it('the prompt template is untouched by this slice', () => {
     // Design owns bots/templates/gtho-onboarding; this slice only changes the client.
     // §18.4: prompt v0.2.0 (Design, template commit bd764dd6) ships with PR B.
-    expect(readFileSync('bots/templates/gtho-onboarding/VERSION', 'utf8').trim()).toBe('0.2.0');
+    // Guided setup chat polish (brief 2026-12-10) bumps the template to 0.3.0.
+    expect(readFileSync('bots/templates/gtho-onboarding/VERSION', 'utf8').trim()).toBe('0.3.0');
   });
 });

@@ -901,6 +901,9 @@
       "preview": {
         "title": "Ready for your review",
         "settingsTitle": "{section} settings: ready for your review",
+        "replaced": "Replaced by the newer card below",
+        "noChanges": "No changes",
+        "skipSection": "Skip section",
         "source": "From: {source}",
         "row": "Row {row}:",
         "page": "Page {page} of {total}",
@@ -1912,7 +1915,6 @@
     "nPrice": "N Price",
     "pPrice": "P Price",
     "kPrice": "K Price",
-    "manureRate": "Manure Rate",
     "feedDayGoal": "Feed Day Goal",
     "forageQualityMin": "Forage Quality Min",
     "forageQualityMax": "Forage Quality Max",

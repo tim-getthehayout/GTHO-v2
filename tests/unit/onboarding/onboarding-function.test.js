@@ -160,6 +160,10 @@ function createWorld(opts = {}) {
     }
     if (p === '/rest/v1/rpc/assistant_billing_finish') { billing.finishes.push({ ...body, token }); return ok([]); }
     if (p === '/rest/v1/rpc/connector_consume_confirm_token') return ok(opts.consume ? opts.consume(body) : { status: 'not_found' });
+    if (p === '/rest/v1/rpc/connector_issue_confirm_token') {
+      opts.issued?.push(body);
+      return ok({ preview_id: LIVE_PREVIEW, token_id: '00000000-0000-4000-8000-00000000a601', token_hint: 'LivePrev', expires_at: 't' });
+    }
     if (p === '/rest/v1/rpc/connector_preview_page') {
       if (opts.previewPage) return ok(opts.previewPage(body));
       return ok({ label: 'Add 60 locations', table: 'locations', source_document: 'Paddock list.csv', row_count: 60, page: body.p_page, page_size: 25, total_pages: 3, rows: [{ row: 26, id: 'r26', after: { name: 'Paddock 26' } }], token_hint: 'LivePrev', expires_at: 't' });
@@ -1092,11 +1096,11 @@ describe('N1: set_farm_settings refusals at the handler (a real turn)', () => {
     { output: [{ type: 'function_call', call_id: 'c1', name: 'set_farm_settings', arguments: JSON.stringify({ intent: 'x', ...args }) }], usage: { input: 50, output: 10 } },
     { output: [{ type: 'message', content: [{ type: 'output_text', text: 'Noted.' }] }], usage: { input: 60, output: 5 } },
   ];
-  async function run(tables, args) {
+  async function run(tables, args, extra = {}) {
     const replies = settingsCall(args);
     const bodies = [];
     const respond = async (body) => { bodies.push(globalThis.structuredClone(body)); return replies.shift(); };
-    const { world, handler } = await started({ tables, respond });
+    const { world, handler } = await started({ tables, respond, ...extra });
     const out = await turnOf(handler, 'Set the grazing defaults');
     const output = bodies[1].input.find((i) => i.type === 'function_call_output');
     return { world, out, output: JSON.parse(output.output) };
@@ -1122,11 +1126,31 @@ describe('N1: set_farm_settings refusals at the handler (a real turn)', () => {
     expect(sectionTurns(world)).toEqual([]);
   });
 
-  it('no_change: unchanged values are refused (Keep current is the farmer\'s button), no preview', async () => {
-    const { out, output } = await run(SETTINGS_TABLES(), { section: 'grazing', values: { default_utilization_pct: 65 } });
-    expect(output.error).toMatchObject({ code: 'no_change' });
-    expect(out.events.some((e) => e.event === 'preview')).toBe(false);
-    expect(out.events.find((e) => e.event === 'tool' && e.data.status !== 'running').data).toEqual({ name: 'set_farm_settings', status: 'refused' });
+  it('item 6 (t2198u): unchanged values still stream the settings card, marked no_changes', async () => {
+    const issued = [];
+    const { out, output } = await run(SETTINGS_TABLES(), { section: 'grazing', values: { default_utilization_pct: 65 } }, { issued });
+    expect(output.error).toBeUndefined();
+    const preview = out.events.find((e) => e.event === 'preview');
+    expect(preview.data).toMatchObject({ preview_id: LIVE_PREVIEW, label: 'farm_settings:grazing' });
+    expect(preview.data.settings.no_changes).toBe(true);
+    expect(issued).toHaveLength(1);
+    expect(out.events.find((e) => e.event === 'tool' && e.data.status !== 'running').data).toEqual({ name: 'set_farm_settings', status: 'ok' });
+  });
+
+  // t2204u: Tim typed "please save the feeding and forage settings directly" and got "press Keep
+  // current… refresh or reopen", with no card. The model is scripted here, so this checks the
+  // wiring (a set_farm_settings call on a "save it" turn streams the card), not the model's choice.
+  it('item 6 (t2204u): a "save it" turn whose scripted model calls set_farm_settings streams the summary card', async () => {
+    const issued = [];
+    const replies = settingsCall({ section: 'feeding', values: { feed_day_goal: 90 } });
+    const respond = async () => replies.shift();
+    const { handler } = await started({ tables: SETTINGS_TABLES(), respond, issued });
+    const out = await turnOf(handler, 'please save the feeding and forage settings directly');
+    const preview = out.events.find((e) => e.event === 'preview');
+    expect(preview.data).toMatchObject({ preview_id: LIVE_PREVIEW, label: 'farm_settings:feeding' });
+    expect(preview.data.settings.section).toBe('feeding');
+    expect(preview.data.settings.no_changes).toBe(true);
+    expect(issued).toHaveLength(1);
   });
 });
 

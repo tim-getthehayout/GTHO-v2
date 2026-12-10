@@ -74,7 +74,7 @@ const SECTIONS = Object.freeze({
   },
   feeding: {
     released: () => true,
-    fields: () => ['feedDayGoal', 'forageQualityScaleMin', 'forageQualityScaleMax', 'baleRingResidueDiameterCm', 'defaultManureRateKgPerDay'].map(measure),
+    fields: () => ['feedDayGoal', 'forageQualityScaleMin', 'forageQualityScaleMax', 'baleRingResidueDiameterCm'].map(measure),
   },
   nutrient_prices: { released: () => true, fields: () => ['nPricePerKg', 'pPricePerKg', 'kPricePerKg'].map(measure) },
   season: {
@@ -121,18 +121,30 @@ function unitOf(field, unitSystem) {
   return unitLabel(f.measureType, unitSystem);
 }
 
+/**
+ * Guided setup chat polish (brief 2026-12-10, item 3): a shown number rounded to the Settings
+ * screen's display precision for the farm's unit system, as a number (so 3.9, not
+ * 3.9370100000000003). Display and tool output only; the write path never calls this.
+ */
+function roundShown(value, decimals) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return value;
+  return Number(value.toFixed(decimals));
+}
+/** The Dairy card shows milk density with 2 decimals (dairy-settings.js `toFixed(2)`). */
+const DENSITY_DISPLAY_DECIMALS = 2;
+
 /** What the Settings screen shows for a field: the value in the farm's units, defaults resolved. */
 function shownValue(field, record, unitSystem) {
   const v = record[field.key];
   switch (field.kind) {
-    case 'measure': return toDisplayValue(v ?? null, field.descriptor, unitSystem);
+    case 'measure': return roundShown(toDisplayValue(v ?? null, field.descriptor, unitSystem), field.descriptor?.precision?.[unitSystem] ?? 1);
     case 'season': {
       const s = resolveFarmSeason(record);
       return { seasonStartMonth: s.startMonth, seasonStartDay: s.startDay, seasonEndMonth: s.endMonth, seasonEndDay: s.endDay }[field.key];
     }
     case 'preg': return Number.isFinite(v) ? v : DEFAULT_PREG_CHECK_BY_FAMILY[PREG_KEYS.get(field.key)]?.[field.key.includes('Exposure') ? 'minDaysSinceExposure' : 'minDaysPostCalving'] ?? null;
     case 'rtc': return Number.isFinite(v) ? v : DEFAULT_RETURN_TO_CYCLE_BY_FAMILY[RTC_KEYS.get(field.key)] ?? null;
-    case 'density': return toDisplayValue(resolveDairySettings(record).milkKgPerL, DENSITY_FIELD, unitSystem);
+    case 'density': return roundShown(toDisplayValue(resolveDairySettings(record).milkKgPerL, DENSITY_FIELD, unitSystem), DENSITY_DISPLAY_DECIMALS);
     case 'enum': return resolveDairySettings(record)[field.key];
     case 'bool':
       return field.key === 'includeArchivedLocationsInMetrics' ? v !== false : v === true;

@@ -139,7 +139,11 @@ describe('plain words (§15 ruling 7, §16 ruling 5)', () => {
 
   it('no onboarding.guided English text says AI, model or token', () => {
     const walk = (o) => Object.values(o).flatMap((v) => (typeof v === 'string' ? [v] : walk(v)));
-    for (const text of walk(en.onboarding.guided)) expect(text).not.toMatch(/\bAI\b|\bmodel\b|token/i);
+    // §17.4 / §18.7 (Tim cards t2092s8362, t2097s8383, t2129s8526 Q-G1 A): the approved farmer
+    // notices say "AI assistant" on purpose. Every other guided text still avoids AI, model, token.
+    const { aiNoticeShort, aiNoticeLongTitle, aiNoticeLong1, aiNoticeLong2, aiNoticeLong3, ...rest } = en.onboarding.guided;
+    expect([aiNoticeShort, aiNoticeLongTitle, aiNoticeLong1, aiNoticeLong2, aiNoticeLong3].every((x) => typeof x === 'string')).toBe(true);
+    for (const text of walk(rest)) expect(text).not.toMatch(/\bAI\b|\bmodel\b|token/i);
   });
 
   it('the client files build the DOM with el() only, never innerHTML', () => {

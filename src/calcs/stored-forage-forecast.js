@@ -274,10 +274,15 @@ export function computeStoredForageForecast({
 
 registerCalc({
   name: 'FED-8',
+  title: 'Stored-Forage Season Forecast',
   category: 'feed',
   description: 'Stored-forage season forecast: on-hand DM today minus remaining planned stored DM to the period end (surplus or deficit), the last day on-hand covers, carry-over days past the period end, and count-staleness gating',
   formula: 'forecast = Σ live batches remaining × kg/unit × DM% − Σ planned stored DM(d) for d = tomorrow..period end; planned(d) = pct × need(today, held flat) or the entered kg DM/day, 0 if no line; covers through = last d with balance − planned(d) ≥ 0 walking from tomorrow; carry-over days = floor(leftover ÷ last-day planned DM, else today\'s need)',
-  source: 'session_briefs/STORED_FORAGE_REST_377_2026-11-28.md (Fh1, Hc1, J1; LOCK t1752s6901)',
+  source: 'GTHO rule',
+  ruling: 'session_briefs/STORED_FORAGE_REST_377_2026-11-28.md (Fh1, Hc1, J1; LOCK t1752s6901)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.6',
+  screens: ['feed'],
+  connector: { tools: ['feed_inventory'] },
   notes: 'Pure. Unknown weight or DM% on a stocked (remaining > 0) live batch is unknown, never 1 kg. Empty stock (remaining ≤ 0) does not hide the forecast, is not a location mismatch, and its purchase date is not a count; adjustments on any live batch still count. Hidden (no number) when there is no live stock, the last count is over 60 days old or never, a stocked batch has an unknown weight or DM, or a stocked batch remaining disagrees with located balances. No plan returns no result. Uses the #436 plannedStoredDmKg / needOnDate helpers.',
   inputs: [
     { name: 'plan', type: 'object', unit: '{ periodStart, periodEnd } (#436 stored_feed_plans)' },
@@ -288,5 +293,37 @@ registerCalc({
     { name: 'needForDate', type: 'object', unit: '{ today, demandOpts } for #436 needOnDate' },
   ],
   output: { type: 'object', shape: '{ status, forecastKg, tone, remainingPlannedKg, onHandDmKg, coversThrough, reachesPeriodEnd, carryOverDays, mainBatch, count, blockers }', unit: 'kg DM' },
+  example: {
+    inputs: {
+      plan: { periodStart: '2027-01-01', periodEnd: '2027-01-31' },
+      rows: [{ startDate: '2027-01-01', endDate: '2027-01-31', plannedKgDmPerDay: 100 }],
+      today: '2027-01-15',
+      batches: [
+        {
+          id: 'b-1',
+          feedTypeId: 'ft-hay',
+          unit: 'bale',
+          remaining: 20,
+          weightPerUnitKg: 400,
+          dmPct: 85,
+          purchaseDate: '2027-01-05',
+          costPerUnit: 60,
+        },
+      ],
+      feedTypes: [{ id: 'ft-hay', name: 'Hay', unit: 'bale' }],
+      needForDate: { today: '2027-01-15', demandOpts: {} },
+    },
+    output: {
+      status: 'ok',
+      onHandDmKg: 6800,
+      remainingPlannedKg: 1600,
+      forecastKg: 5200,
+      tone: 'green',
+      coversThrough: '2027-01-31',
+      coveredDays: 16,
+      reachesPeriodEnd: true,
+      carryOverDays: 52,
+    },
+  },
   fn: computeStoredForageForecast,
 });

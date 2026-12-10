@@ -1,5 +1,5 @@
 import { feedSnapshot, isStampedFeedRow } from '../../calcs/feed-pools.js';
-/** @file Reports screen — CP-48 through CP-51, CP-54. Report tabs + reference console. */
+/** @file Reports screen — CP-48 through CP-51, CP-54. Report tabs (the calculation reference moved to Settings → Tools → Calculations, OI-0297). */
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { getAll, getById } from '../../data/store.js';
@@ -9,7 +9,6 @@ import { fertilizerHover, ELEMENTAL_SUFFIX } from '../../calcs/fertilizer-equiva
 import { getUnitSystem } from '../../utils/preferences.js';
 import { daysBetweenInclusive, getLocalTodayStr } from '../../utils/date-utils.js';
 import { groupWindowPresenceDays } from '../../calcs/partial-day-demand.js';
-import { renderReferenceConsole } from './reference-console.js';
 import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi, groupDayExcretionRates } from '../../calcs/window-helpers.js';
 import { getEventStartDate } from '../events/event-start.js';
 import { DEFAULT_EXCRETION_RATES } from '../../calcs/excretion-defaults.js';
@@ -27,7 +26,6 @@ const TABS = [
   { key: 'season',    labelKey: 'reports.tabSeason' },
   { key: 'surveys',   labelKey: 'reports.tabSurveys' },
   { key: 'weaning',   labelKey: 'reports.tabWeaning' },
-  { key: 'reference', labelKey: 'reports.tabReference' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -63,7 +61,6 @@ export function renderReportsScreen(container) {
       case 'season':    contentEl.appendChild(renderSeasonTab()); break;
       case 'surveys':   contentEl.appendChild(renderPlaceholderTab('Pasture Surveys')); break;
       case 'weaning':   contentEl.appendChild(renderPlaceholderTab('Weaning')); break;
-      case 'reference': contentEl.appendChild(renderReferenceConsole()); break;
     }
   };
 

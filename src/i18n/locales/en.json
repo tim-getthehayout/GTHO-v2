@@ -2058,7 +2058,6 @@
     "tabSeason": "Season Summary",
     "tabSurveys": "Pasture Surveys",
     "tabWeaning": "Weaning",
-    "tabReference": "Reference",
     "totals": "Totals",
     "totalFeedDelivered": "Total Feed Delivered",
     "deliveries": "deliveries",
@@ -2099,8 +2098,7 @@
     "noEventData": "No events recorded yet.",
     "noSurveyData": "No paddock observations yet.",
     "unclassified": "Unclassified",
-    "uncategorized": "Uncategorized",
-    "calcRefTitle": "Calculation Reference ({count} formulas)"
+    "uncategorized": "Uncategorized"
   },
   "todos": {
     "title": "Todos",
@@ -2264,8 +2262,43 @@
     "deleteBlockedAction": "View locations",
     "metaLine": "DM {dm}% · N {n} / P {p} / K {k} {unit}"
   },
+  "calculations": {
+    "title": "Calculations",
+    "back": "← Settings",
+    "intro": "Every calculation the app uses: the equation, its inputs, where it comes from and whether the assistant can read it. Methods only; no farm data is shown here.",
+    "counts": "{total} calculations · {readable} readable by the assistant · {folded} applied in every read · {planned} planned",
+    "searchLabel": "Search calculations",
+    "searchPlaceholder": "Search by id, name, description or input",
+    "shown": "{shown} of {total} shown",
+    "noMatch": "No calculations match “{q}”.",
+    "idNotFound": "No calculation has the id {id}.",
+    "noInputs": "No inputs.",
+    "alsoKnownAs": "also known as {names}",
+    "formula": "Equation",
+    "inputs": "Inputs",
+    "output": "Output",
+    "source": "Source",
+    "ruling": "Ruling",
+    "method": "Uses",
+    "example": "Example",
+    "screens": "Seen on",
+    "notes": "Notes",
+    "specRef": "Spec",
+    "farmSetting": "farm setting",
+    "exposure": {
+      "tools": "Assistant: {tools}",
+      "folded": "Applied in every assistant read",
+      "planned": "Assistant: planned ({phase})",
+      "missing": "Assistant: not declared"
+    }
+  },
   "tools": {
     "title": "Tools",
+    "calculations": {
+      "title": "Calculations",
+      "description": "Every calculation the app uses, with its equation and source, and which ones the assistant can read.",
+      "open": "Open Calculations"
+    },
     "backfillCalving": {
       "title": "Backfill calving records from lineage",
       "description": "Creates calving records for calves that have a dam set but no matching record. Safe to re-run.",

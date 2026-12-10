@@ -4,10 +4,15 @@ import { registerCalc } from '../utils/calc-registry.js';
 
 registerCalc({
   name: 'BRC-1',
+  title: 'Bale-Ring Cover',
   category: 'survey',
   description: 'Estimate forage cover % from bale-ring residue count. Reduces cover by the fraction of paddock area occupied by ring footprints.',
   formula: 'coverReducedPct = min(100, (ringCount × π × (d/2)² ) / (paddockAcres × 43560) × 100); computedForageCoverPct = max(0, round(100 - coverReducedPct))',
-  source: 'SP-9 bale-ring residue helper',
+  source: 'GTHO rule',
+  ruling: 'SP-9 bale-ring residue helper',
+  specRef: 'V2_CALCULATION_SPEC.md §4.9',
+  screens: ['survey'],
+  connector: { planned: 'OI-0297 P3' },
   inputs: [
     { name: 'ringCount', type: 'integer', unit: 'rings' },
     { name: 'ringDiameterFt', type: 'number', unit: 'ft', notes: 'Default 12 ft (= 365.76 cm). Callers convert farm_settings.bale_ring_residue_diameter_cm → ft inline; BRC-1 stays imperial-native.' },

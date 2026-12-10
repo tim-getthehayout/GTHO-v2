@@ -41,7 +41,16 @@ export const ONBOARDING_ONLY_TOOL_NAMES = Object.freeze(['bulk_insert', 'preview
  * is not on the onboarding surface; only the farmer's Approve in the app saves, through
  * runOnboardingApprove (called by gtho-onboarding's owner-only approve action, never by the tool loop).
  */
-export const ONBOARDING_TOOL_NAMES = Object.freeze([...TOOL_NAMES.filter((n) => n !== 'commit'), ...ONBOARDING_ONLY_TOOL_NAMES]);
+/**
+ * OI-0297 P1: tools on the MCP connector only. `calc_catalog` is not on the onboarding surface: the bundled
+ * onboarding prompt names exactly the onboarding tools and is Design's template, so adding it there needs a
+ * prompt change and a gtho-onboarding redeploy that P1 does not call for (open question for Design).
+ */
+export const CONNECTOR_ONLY_TOOL_NAMES = Object.freeze(['calc_catalog']);
+export const ONBOARDING_TOOL_NAMES = Object.freeze([
+  ...TOOL_NAMES.filter((n) => n !== 'commit' && !CONNECTOR_ONLY_TOOL_NAMES.includes(n)),
+  ...ONBOARDING_ONLY_TOOL_NAMES,
+]);
 const WRITE_TOOLS = Object.freeze(['insert', 'update', 'archive', 'bulk_insert', 'set_farm_settings', 'commit', 'file_feedback']);
 export const FILTER_OPS = Object.freeze(['eq', 'in', 'gte', 'lte', 'is_null']);
 export const DEFAULT_PAGE_ROWS = 100;
@@ -64,12 +73,12 @@ const schema = (properties, required) => ({
 export const TOOL_DEFS = Object.freeze([
   {
     name: 'context', title: 'Farm context',
-    description: 'Who you are connected as: the farm (operation and farms), this connection, limits, the tables you may use, and the farm\'s schema version. Call it first. Member names appear only when the farm owner has turned sharing on.',
+    description: 'Who you are connected as: the farm (operation and farms), this connection, limits, the tables you may use, and the farm\'s schema version. Call it first. Member names appear only when the farm owner has turned sharing on. Calculated values are not tables: call calc_catalog for the app\'s own list of calculations (equation, inputs, source) and which tool answers each.',
     inputSchema: schema({}, []), annotations: readOnly,
   },
   {
     name: 'list_tables', title: 'List tables',
-    description: 'The farm tables you may read, and write when this farm allows, with whether rows are archived rather than deleted.',
+    description: 'The farm tables you may read, and write when this farm allows, with whether rows are archived rather than deleted. Calculated values are not tables: use the named read tools, and calc_catalog to see what each calculation is.',
     inputSchema: schema({}, []), annotations: readOnly,
   },
   {

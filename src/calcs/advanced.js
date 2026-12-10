@@ -15,10 +15,15 @@ function localCalendarDate(value) {
 // NPK-2: Fertilizer Value
 registerCalc({
   name: 'NPK-2',
+  title: 'Fertilizer Value',
   category: 'npk',
   description: 'Dollar value of deposited NPK, using date-stamped price history',
   formula: 'value = n_kg × n_price + p_kg × p_price + k_kg × k_price',
-  source: 'V2_CALCULATION_SPEC.md §4.1',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.1 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.1',
+  screens: ['dashboard', 'event', 'reports'],
+  connector: { planned: 'OI-0297 P4' },
   notes: 'v2 fix: uses latest npk_price_history.effective_date ≤ event_date for the farm. Falls back to earliest available row if no history before event date.',
   inputs: [
     { name: 'nKg', type: 'number', unit: 'kg' },
@@ -31,7 +36,7 @@ registerCalc({
   output: { type: 'number', unit: '$' },
   example: {
     inputs: { nKg: 55.4, pKg: 15.7, kKg: 52.0, nPricePerKg: 1.50, pPricePerKg: 2.20, kPricePerKg: 0.90 },
-    output: 164.77,
+    output: 164.44,
   },
   fn({ nKg, pKg, kKg, nPricePerKg, pPricePerKg, kPricePerKg }) {
     return nKg * nPricePerKg + pKg * pPricePerKg + kKg * kPricePerKg;
@@ -41,10 +46,14 @@ registerCalc({
 // NPK-4: Amendment NPK
 registerCalc({
   name: 'NPK-4',
+  title: 'Amendment NPK',
   category: 'npk',
   description: 'NPK contribution from fertilizer product or manure application',
   formula: 'n_kg = qty_kg × n_pct/100 (products) or volume_kg × n_composition_pct/100 (manure)',
-  source: 'V2_CALCULATION_SPEC.md §4.1',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.1 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.1',
+  connector: { planned: 'OI-0297 P2' },
   notes: 'v2 fix: bag weight configurable per product (not hardcoded 50 lbs). Manure density configurable (default 8.7 lbs/gal for slurry).',
   inputs: [
     { name: 'qtyKg', type: 'number', unit: 'kg' },
@@ -69,10 +78,14 @@ registerCalc({
 // CST-3: NPK Value per Event
 registerCalc({
   name: 'CST-3',
+  title: 'NPK Value per Event',
   category: 'cost',
   description: 'Dollar value of NPK deposited during an event — same as NPK-2 formula with event-date price lookup',
   formula: 'value = n_kg × n_price + p_kg × p_price + k_kg × k_price',
-  source: 'V2_CALCULATION_SPEC.md §4.5',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.5 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.5',
+  connector: { planned: 'OI-0297 P4' },
   notes: 'v2 fix: uses event-date price snapshot (same npk_price_history lookup as NPK-2). v1 used current prices for all historical events.',
   inputs: [
     { name: 'nKg', type: 'number', unit: 'kg' },
@@ -85,7 +98,7 @@ registerCalc({
   output: { type: 'number', unit: '$' },
   example: {
     inputs: { nKg: 55.4, pKg: 15.7, kKg: 52.0, nPricePerKg: 1.50, pPricePerKg: 2.20, kPricePerKg: 0.90 },
-    output: 164.77,
+    output: 164.44,
   },
   fn({ nKg, pKg, kKg, nPricePerKg, pPricePerKg, kPricePerKg }) {
     return nKg * nPricePerKg + pKg * pPricePerKg + kKg * kPricePerKg;
@@ -95,10 +108,15 @@ registerCalc({
 // REC-1: Recovery Window
 registerCalc({
   name: 'REC-1',
+  title: 'Recovery Window',
   category: 'recovery',
   description: 'When a location is safe to re-graze based on close observation and recovery estimates',
   formula: 'earliest_return = observed_at + recovery_min_days; window_closes = observed_at + recovery_max_days',
-  source: 'V2_CALCULATION_SPEC.md §4.8',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.8 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.8',
+  screens: ['calendar'],
+  connector: { tools: ['paddock_readiness'] },
   notes: 'Strip grazing: each strip has its own close observation. Whole-paddock readiness = all strips past their minimum recovery window.',
   inputs: [
     { name: 'observedAt', type: 'date', unit: 'ISO date' },
@@ -124,10 +142,14 @@ registerCalc({
 // SUR-1: Forage Quality Rating
 registerCalc({
   name: 'SUR-1',
+  title: 'Forage Quality Rating',
   category: 'survey',
   description: 'Color/label classification for a forage quality score (1–100)',
   formula: 'rating = poor (≤30), fair (31-50), good (51-70), excellent (>70)',
-  source: 'V2_CALCULATION_SPEC.md §4.9',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.9 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.9',
+  connector: { planned: 'OI-0297 P3' },
   notes: 'Thresholds hardcoded for initial release — standard pasture assessment breakpoints. Post-launch: configurable per farm on farm_settings.',
   inputs: [
     { name: 'forageQuality', type: 'number', unit: '1-100 score' },
@@ -148,10 +170,14 @@ registerCalc({
 // UNT-2: Manure Volume Display
 registerCalc({
   name: 'UNT-2',
+  title: 'Manure Volume Display',
   category: 'unit',
   description: 'Manure weight to display units using configurable density',
   formula: 'converted = weight_kg / density_kg_per_unit',
-  source: 'V2_CALCULATION_SPEC.md §4.10',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.10 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.10',
+  connector: { folded: 'unit_system: every read returns metric values plus display strings in the farm unit system' },
   notes: 'v2 fix: water density (1 kg/L) replaced with configurable slurry density (default 8.7 lbs/gal ≈ 1.042 kg/L). Supported units: tonnes, gallons, cubicYards, loads.',
   inputs: [
     { name: 'weightKg', type: 'number', unit: 'kg' },

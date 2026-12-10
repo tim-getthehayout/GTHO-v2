@@ -106,10 +106,15 @@ export function aggregateOpenPaddockForage(openPws, {
 // DMI-1: Consumed DM from Feed
 registerCalc({
   name: 'DMI-1',
+  title: 'Consumed DM from Feed',
   category: 'dmi',
   description: 'Total DM consumed from stored feed, adjusted for residual',
   formula: 'consumed_dm = sum(qty × dm_pct/100) - remaining_dm',
-  source: 'V2_CALCULATION_SPEC.md §4.2',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.2 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.2',
+  screens: ['dashboard'],
+  connector: { planned: 'OI-0297 P3' },
   notes: 'v2 fix: residual applied by check date, not array index. event_feed_check_items are time-filtered.',
   inputs: [
     { name: 'entries', type: 'array', unit: '{ qtyKg, dmPct }' },
@@ -118,7 +123,7 @@ registerCalc({
   output: { type: 'number', unit: 'kg' },
   example: {
     inputs: { entries: [{ qtyKg: 100, dmPct: 88 }, { qtyKg: 50, dmPct: 90 }], remainingDmKg: 10 },
-    output: 117,
+    output: 123,
   },
   fn({ entries, remainingDmKg }) {
     const totalDelivered = entries.reduce((sum, e) => sum + e.qtyKg * (e.dmPct / 100), 0);
@@ -129,10 +134,14 @@ registerCalc({
 // DMI-1a: startedUnits Display
 registerCalc({
   name: 'DMI-1a',
+  title: 'startedUnits Display',
   category: 'dmi',
   description: '"Started: X units" shown on feed check sheet — last check remaining + new entries since check',
   formula: 'started_units = last_check_remaining + new_entries_since_check',
-  source: 'V2_CALCULATION_SPEC.md §4.2',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.2 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.2',
+  connector: { planned: 'OI-0297 P3' },
   notes: 'v2 fix: was all-time cumulative. Display with .toFixed(1). Both main sheet AND move wizard must implement.',
   inputs: [
     { name: 'lastCheckRemaining', type: 'number', unit: 'units' },
@@ -151,10 +160,15 @@ registerCalc({
 // DMI-2: Daily DMI Target
 registerCalc({
   name: 'DMI-2',
+  title: 'Daily DMI Target',
   category: 'dmi',
   description: 'Total daily DM demand for a group, lactation-aware',
   formula: 'group_dmi_kg_per_day = headCount × avgWeightKg × (isLactating ? dmiPctLactating : dmiPct) / 100',
-  source: 'V2_CALCULATION_SPEC.md §4.2',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.2 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.2',
+  screens: ['dashboard', 'event', 'feed', 'reports'],
+  connector: { planned: 'OI-0297 P3' },
   notes: 'v2 fix: no lactation adjustment in v1. isLactating comes from lactationStatusOn (calving and weaning records, compute-on-read).',
   inputs: [
     { name: 'headCount', type: 'integer', unit: 'head' },
@@ -177,10 +191,14 @@ registerCalc({
 // DMI-3: Event Daily DMI
 registerCalc({
   name: 'DMI-3',
+  title: 'Event Daily DMI',
   category: 'dmi',
   description: 'Combined daily DMI for all active groups on an event',
   formula: 'total_event_dmi_kg_per_day = sum(groupDmiKgPerDay) for active event_group_windows',
-  source: 'V2_CALCULATION_SPEC.md §4.2',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.2 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.2',
+  connector: { planned: 'OI-0297 P3' },
   inputs: [
     { name: 'groupDmiTargets', type: 'array', unit: '{ groupDmiKgPerDay }' },
   ],
@@ -197,10 +215,15 @@ registerCalc({
 // DMI-4: Pasture vs Stored Feed Split
 registerCalc({
   name: 'DMI-4',
+  title: 'Pasture vs Stored Feed Split',
   category: 'dmi',
   description: 'How much DMI came from pasture vs stored feed (mass balance)',
   formula: 'pasture_dmi_kg = min(available_pasture, max(0, total_dmi - stored_consumed)); pasture_pct = pasture_dmi / total_dmi × 100',
-  source: 'V2_CALCULATION_SPEC.md §4.2',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.2 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.2',
+  screens: ['dashboard'],
+  connector: { planned: 'OI-0297 P3' },
   notes: 'Pasture never goes negative. When availablePastureDmKg is passed, pasture also cannot exceed that FOR-1 estimate; demand beyond it stays with stored feed. storedDmiKg remains the stored-consumed input.',
   inputs: [
     { name: 'totalDmiKg', type: 'number', unit: 'kg' },
@@ -228,10 +251,14 @@ registerCalc({
 // DMI-5: Daily Stored DMI by Date
 registerCalc({
   name: 'DMI-5',
+  title: 'Daily Stored DMI by Date',
   category: 'dmi',
   description: 'Stored feed consumption on a specific date, spreading each interval between feed checks over local days by elapsed time',
   formula: 'intake_i = max(0, prevRemaining + delivered(prev, next] - nextRemaining); daily_stored_kg(d) = Σ_i intake_i × hours(d ∩ interval_i) / hours(interval_i)',
-  source: 'V2_CALCULATION_SPEC.md §4.2; session_briefs/FEED_CHECK_PLAUSIBILITY_2026-11-17.md §3.3',
+  source: 'GTHO rule',
+  ruling: 'session_briefs/FEED_CHECK_PLAUSIBILITY_2026-11-17.md §3.3',
+  specRef: 'V2_CALCULATION_SPEC.md §4.2',
+  connector: { planned: 'OI-0297 P3' },
   notes: 'Shared split elapsedDayShares (feed-pools.js) for the pool path and the older non-pool path. Days are local calendar dates; hours are real elapsed hours (23 h / 25 h on DST days); a missing clock is local midnight, so time-less checks split by whole days. A day is measured only when a check dated on or before it and one dated after it exist. On the first check\'s date, hours before that check take the first interval\'s rate. This registry fn is the one-interval rate with daysBetweenChecks = elapsed hours ÷ 24.',
   inputs: [
     { name: 'prevCheckRemainingKg', type: 'number', unit: 'kg' },
@@ -252,10 +279,14 @@ registerCalc({
 // DMI-6: DMI Variance (Confinement)
 registerCalc({
   name: 'DMI-6',
+  title: 'DMI Variance (Confinement)',
   category: 'dmi',
   description: 'Actual vs expected DMI for confinement events',
   formula: 'variance_kg = actual - expected; variance_pct = variance_kg / expected × 100',
-  source: 'V2_CALCULATION_SPEC.md §4.2',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.2 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.2',
+  connector: { planned: 'OI-0297 P3' },
   inputs: [
     { name: 'actualConsumedKg', type: 'number', unit: 'kg' },
     { name: 'expectedDmiKg', type: 'number', unit: 'kg' },
@@ -277,10 +308,14 @@ registerCalc({
 // DMI-7: Grass DMI by Paddock
 registerCalc({
   name: 'DMI-7',
+  title: 'Grass DMI by Paddock',
   category: 'dmi',
   description: 'Per-paddock grass consumption using mass balance per paddock window',
   formula: 'grass_dmi_kg = window_dmi_kg - stored_feed_in_window_kg',
-  source: 'V2_CALCULATION_SPEC.md §4.2',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.2 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.2',
+  connector: { planned: 'OI-0297 P3' },
   inputs: [
     { name: 'windowDmiKg', type: 'number', unit: 'kg' },
     { name: 'storedFeedInWindowKg', type: 'number', unit: 'kg' },
@@ -298,10 +333,15 @@ registerCalc({
 // FOR-1: Standing Forage DM
 registerCalc({
   name: 'FOR-1',
+  title: 'Standing Forage DM',
   category: 'forage',
   description: 'Harvestable dry matter available for grazing',
   formula: 'available_dm_kg = (forage_height_cm - residual_height_cm) × area_ha × cover_pct/100 × dm_kg_per_cm_per_ha',
-  source: 'V2_CALCULATION_SPEC.md §4.3',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.3 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.3',
+  screens: ['dashboard', 'locations'],
+  connector: { planned: 'OI-0297 P3' },
   notes: 'v2 fix: per-forage-type utilization_pct (not global). Strip grazing: use area_ha × area_pct/100.',
   inputs: [
     { name: 'forageHeightCm', type: 'number', unit: 'cm' },
@@ -326,10 +366,15 @@ registerCalc({
 // FOR-2: Available AUDs
 registerCalc({
   name: 'FOR-2',
+  title: 'Available AUDs',
   category: 'forage',
   description: 'Animal unit days a location can support',
   formula: 'available_auds = available_dm_kg / dm_per_aud_kg',
-  source: 'V2_CALCULATION_SPEC.md §4.3',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.3 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.3',
+  screens: ['dashboard'],
+  connector: { planned: 'OI-0297 P3' },
   inputs: [
     { name: 'availableDmKg', type: 'number', unit: 'kg' },
     { name: 'dmPerAudKg', type: 'number', unit: 'kg/AUD' },
@@ -348,15 +393,20 @@ registerCalc({
 // FOR-3: Estimated Graze Days
 registerCalc({
   name: 'FOR-3',
+  title: 'Estimated Graze Days',
   category: 'forage',
   description: 'How many days a group can graze a location',
-  formula: 'days = floor(available_dm_kg / group_dmi_kg_per_day)',
-  source: 'V2_CALCULATION_SPEC.md §4.3',
+  formula: 'days = round2(available_dm_kg / group_dmi_kg_per_day)',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.3 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.3',
+  screens: ['dashboard'],
+  connector: { planned: 'OI-0297 P3' },
   inputs: [
     { name: 'availableDmKg', type: 'number', unit: 'kg' },
     { name: 'groupDmiKgPerDay', type: 'number', unit: 'kg/day' },
   ],
-  output: { type: 'integer', unit: 'days' },
+  output: { type: 'number', unit: 'days' },
   example: {
     inputs: { availableDmKg: 3520, groupDmiKgPerDay: 400 },
     output: 8.8,
@@ -370,10 +420,15 @@ registerCalc({
 // FOR-4: Days Remaining (Active Event)
 registerCalc({
   name: 'FOR-4',
+  title: 'Days Remaining (Active Event)',
   category: 'forage',
   description: 'How many more days animals can stay on current location',
   formula: 'days_remaining = round2((remaining_stored_dm + forage_estimate_kg) / group_dmi_kg_per_day)',
-  source: 'V2_CALCULATION_SPEC.md §4.3',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.3 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.3',
+  screens: ['dashboard', 'event'],
+  connector: { tools: ['event_feed_outlook'] },
   inputs: [
     { name: 'remainingStoredDmKg', type: 'number', unit: 'kg' },
     { name: 'forageEstimateKg', type: 'number', unit: 'kg' },
@@ -393,10 +448,14 @@ registerCalc({
 // FOR-5: Stocking Efficiency
 registerCalc({
   name: 'FOR-5',
+  title: 'Stocking Efficiency',
   category: 'forage',
   description: 'Actual AUDs used vs estimated AUDs available',
   formula: 'efficiency_pct = actual_auds / estimated_auds × 100',
-  source: 'V2_CALCULATION_SPEC.md §4.3',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.3 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.3',
+  connector: { planned: 'OI-0297 P3' },
   inputs: [
     { name: 'actualAuds', type: 'number', unit: 'AUDs' },
     { name: 'estimatedAuds', type: 'number', unit: 'AUDs' },
@@ -415,10 +474,15 @@ registerCalc({
 // CST-1: Feed Entry Cost
 registerCalc({
   name: 'CST-1',
+  title: 'Feed Entry Cost',
   category: 'cost',
   description: 'Cost of feed deliveries for an event',
   formula: 'cost = sum(qty × cost_per_unit)',
-  source: 'V2_CALCULATION_SPEC.md §4.5',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.5 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.5',
+  screens: ['dashboard', 'event', 'reports'],
+  connector: { planned: 'OI-0297 P4' },
   inputs: [
     { name: 'entries', type: 'array', unit: '{ qtyUnits, costPerUnit }' },
   ],
@@ -435,10 +499,14 @@ registerCalc({
 // CST-2: Batch Unit Cost
 registerCalc({
   name: 'CST-2',
+  title: 'Batch Unit Cost',
   category: 'cost',
   description: 'Unit cost of a batch (bidirectional)',
   formula: 'cost_per_unit = cost_total / quantity_original',
-  source: 'V2_CALCULATION_SPEC.md §4.5',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.5 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.5',
+  connector: { planned: 'OI-0297 P4' },
   inputs: [
     { name: 'costTotal', type: 'number', unit: '$' },
     { name: 'quantityOriginal', type: 'number', unit: 'units' },
@@ -457,10 +525,14 @@ registerCalc({
 // FED-1: Effective Feed Residual
 registerCalc({
   name: 'FED-1',
+  title: 'Effective Feed Residual',
   category: 'feed',
   description: 'Current remaining feed percentage from latest check',
   formula: 'remaining_pct = remaining_quantity / total_delivered × 100',
-  source: 'V2_CALCULATION_SPEC.md §4.6',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.6 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.6',
+  connector: { planned: 'OI-0297 P3' },
   inputs: [
     { name: 'remainingQuantity', type: 'number', unit: 'units' },
     { name: 'totalDelivered', type: 'number', unit: 'units' },
@@ -479,10 +551,14 @@ registerCalc({
 // FED-2: Feed DM Delivered to Date
 registerCalc({
   name: 'FED-2',
+  title: 'Feed DM Delivered to Date',
   category: 'feed',
   description: 'Total DM delivered to a paddock by a cutoff date',
   formula: 'total_dm_kg = sum(qty × dm_pct/100) where entry_date ≤ cutoff_date',
-  source: 'V2_CALCULATION_SPEC.md §4.6',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.6 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.6',
+  connector: { planned: 'OI-0297 P3' },
   notes: 'Time-filtering is critical — do not count future deliveries when computing past checks.',
   inputs: [
     { name: 'entries', type: 'array', unit: '{ qtyKg, dmPct, entryDate }' },
@@ -511,10 +587,14 @@ registerCalc({
 // FED-3: Organic Matter Residual
 registerCalc({
   name: 'FED-3',
+  title: 'Organic Matter Residual',
   category: 'feed',
   description: 'Organic matter remaining from feed (OM ≈ DM × 0.93)',
   formula: 'om_kg = remaining_dm_kg × 0.93',
-  source: 'V2_CALCULATION_SPEC.md §4.6',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.6 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.6',
+  connector: { planned: 'OI-0297 P3' },
   inputs: [
     { name: 'remainingDmKg', type: 'number', unit: 'kg' },
   ],
@@ -531,10 +611,14 @@ registerCalc({
 // FOR-6: Forecast Standing DM at Date
 registerCalc({
   name: 'FOR-6',
+  title: 'Forecast Standing DM at Date',
   category: 'forage',
   description: 'Projected standing dry matter for a paddock at a future date, used by rotation calendar future forecast blocks',
   formula: 'forecast_dm_kg = (growth_cm_per_day × days_since_close × effective_area × cover_pct/100 × dm_kg_per_cm_per_ha) + residual_dm_kg',
-  source: 'V2_CALCULATION_SPEC.md §4.3',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.3 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.3',
+  connector: { planned: 'OI-0297 P3' },
   notes: 'Forecast-only: target_date < observed_at is invalid. Strip grazing: each strip has its own close observation and forecast curve; whole-paddock forecast = sum of strip forecasts.',
   inputs: [
     { name: 'observedAt', type: 'date', unit: 'ISO date', notes: 'Close observation date' },
@@ -555,7 +639,7 @@ registerCalc({
       areaHectares: 2, areaPct: 100, coverPct: 80, dmKgPerCmPerHa: 110,
       growthCmPerDay: 0.5, recoveryMinDays: 21, recoveryMaxDays: 35,
     },
-    output: { forecastDmKg: 1848, confidence: 'min' },
+    output: { forecastDmKg: 2728, confidence: 'min' },
   },
   fn({ observedAt, residualHeightCm, targetDate, areaHectares, areaPct, coverPct, dmKgPerCmPerHa, growthCmPerDay, recoveryMinDays, recoveryMaxDays }) {
     const obsDate = new Date(observedAt);
@@ -586,10 +670,14 @@ registerCalc({
 // FED-4: Manure Batch Remaining
 registerCalc({
   name: 'FED-4',
+  title: 'Manure Batch Remaining',
   category: 'feed',
   description: 'Volume of manure left to apply (min 0)',
   formula: 'remaining_kg = max(0, total_kg - sum(applied_kg))',
-  source: 'V2_CALCULATION_SPEC.md §4.6',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.6 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.6',
+  connector: { planned: 'OI-0297 P3' },
   inputs: [
     { name: 'totalKg', type: 'number', unit: 'kg' },
     { name: 'transactions', type: 'array', unit: '{ appliedKg }' },
@@ -608,10 +696,14 @@ registerCalc({
 // FED-5: Manure Batch Remaining NPK
 registerCalc({
   name: 'FED-5',
+  title: 'Manure Batch Remaining NPK',
   category: 'feed',
   description: 'NPK composition of remaining manure (proportional to volume remaining)',
   formula: 'remaining_npk = total_npk × (remaining_kg / total_kg)',
-  source: 'V2_CALCULATION_SPEC.md §4.6',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.6 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.6',
+  connector: { planned: 'OI-0297 P3' },
   inputs: [
     { name: 'totalNKg', type: 'number', unit: 'kg' },
     { name: 'totalPKg', type: 'number', unit: 'kg' },
@@ -643,10 +735,15 @@ registerCalc({
 // Source-event bridge is date-routed by the caller (not inside DMI-8).
 registerCalc({
   name: 'DMI-8',
+  title: 'Daily DMI Breakdown by Date (3-Day Chart)',
   category: 'dmi',
   description: 'Per-day DMI breakdown via cascade bucket walk (pasture → stored → deficit). Five statuses: actual | estimated | needs_check | no_animals | no_pasture_data.',
   formula: 'See V2_CALCULATION_SPEC.md §4.2 DMI-8 for the full cascade model.',
-  source: 'V2_CALCULATION_SPEC.md §4.2',
+  source: 'GTHO rule',
+  ruling: 'V2_CALCULATION_SPEC.md §4.2 (APPROVED spec; no separate ruling recorded)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.2',
+  screens: ['dashboard', 'event'],
+  connector: { tools: ['event_feed_outlook'] },
   inputs: [
     { name: 'event', type: 'object', unit: '{ id, dateIn, dateOut, sourceEventId } — dateIn is the DERIVED event start (getEventStartDate); caller decorates since events.date_in was dropped in migration 028 (OI-0117)' },
     { name: 'date', type: 'string', unit: 'YYYY-MM-DD' },
@@ -666,6 +763,46 @@ registerCalc({
     { name: 'animalClasses', type: 'object', unit: '{ [classId]: { id, species, role, defaultWeightKg, dmiPct, dmiPctLactating, excretion*Rate } } — every class (OI-0279)' },
   ],
   output: { type: 'object', shape: '{ status, measured?, totalDmiKg?, storedDmiKg?, pastureDmiKg?, deficitKg?, reason?, hint? }', unit: 'kg' },
+  example: {
+    inputs: {
+      event: { id: 'evt-1', dateIn: '2026-04-10', dateOut: null, sourceEventId: null },
+      date: '2026-04-10',
+      groupWindows: [{ headCount: 20, avgWeightKg: 500, animalClassId: null, dateJoined: '2026-04-10', dateLeft: null }],
+      memberships: null,
+      animals: [],
+      animalWeightRecords: [],
+      feedEntries: [],
+      feedChecks: [],
+      feedCheckItems: [],
+      batches: {},
+      paddockWindows: [
+        {
+          id: 'pw-1',
+          eventId: 'evt-1',
+          locationId: 'loc-1',
+          dateOpened: '2026-04-10',
+          dateClosed: null,
+          areaPct: 100,
+        },
+      ],
+      observations: [
+        {
+          id: 'obs-1',
+          locationId: 'loc-1',
+          type: 'open',
+          source: 'event',
+          sourceId: 'pw-1',
+          forageHeightCm: 25,
+          forageCoverPct: 80,
+          createdAt: '2026-04-10T00:00:00Z',
+        },
+      ],
+      forageTypes: { 'loc-1': { dmKgPerCmPerHa: 110, minResidualHeightCm: 5, utilizationPct: 100 } },
+      locations: { 'loc-1': { areaHa: 2 } },
+      animalClasses: {},
+    },
+    output: { status: 'estimated', totalDmiKg: 250, pastureDmiKg: 250, storedDmiKg: 0, deficitKg: 0 },
+  },
   fn({ event, date, groupWindows, memberships, animals, animalWeightRecords,
        calvingRecords, animalLactationPeriods, feedEntries, feedChecks, feedCheckItems, batches, feedTypes,
        paddockWindows, observations, forageTypes, locations, animalClasses }) {

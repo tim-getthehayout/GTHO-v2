@@ -268,12 +268,13 @@ describe('FED-23 variance: actual − budgeted, split into feeding, shrink and o
 });
 
 describe('registry', () => {
-  it('registers FED-19 to FED-24 with a formula and a source', () => {
+  it('registers FED-19 to FED-24 with a formula, and the brief in their ruling (OI-0297 R11 split source / ruling)', () => {
     for (const n of ['FED-19', 'FED-20', 'FED-21', 'FED-22', 'FED-23', 'FED-24']) {
       const calc = getCalc(n);
       expect(calc, n).toBeTruthy();
       expect(calc.formula.length).toBeGreaterThan(20);
-      expect(calc.source).toMatch(/STORED_FORAGE_LOCK_377_SLICE3/);
+      expect(calc.source).toBe('GTHO rule');
+      expect(calc.ruling).toMatch(/STORED_FORAGE_LOCK_377_SLICE3/);
     }
   });
 });

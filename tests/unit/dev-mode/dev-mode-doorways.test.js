@@ -72,6 +72,17 @@ describe('OI-0146 Doorway A — Settings Tools "Dev tools" link', () => {
     expect(card.querySelector('[data-testid="settings-dev-tools-link"]')).toBeFalsy();
   });
 
+  it('OI-0297: the Calculations row sits directly above the Dev tools row, for dev and non-dev alike', async () => {
+    getUser.mockReturnValue({ id: TIM });
+    flagDev(TIM, true);
+    const { renderToolsSection } = await import('../../../src/features/settings/tools-section.js');
+    const card = renderToolsSection(OP);
+    document.body.appendChild(card);
+    const calc = card.querySelector('[data-testid="tools-calculations-row"]');
+    const dev = card.querySelector('[data-testid="settings-dev-tools-link"]').parentElement;
+    expect(calc.nextElementSibling).toBe(dev);
+  });
+
   it('clicking Dev tools navigates to #/dev', async () => {
     getUser.mockReturnValue({ id: TIM });
     flagDev(TIM, true);

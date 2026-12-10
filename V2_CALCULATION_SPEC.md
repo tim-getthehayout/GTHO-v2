@@ -125,67 +125,67 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 <!-- calc-index:start -->
 | Calc | Category | Output unit | Assistant (connector) |
 |---|---|---|---|
-| `ANI-1` | animal | mixed | planned (OI-0297) |
-| `ANI-2` | animal | animal-days | planned (OI-0297) |
-| `ANI-3` | animal | ISO date | planned (OI-0297) |
-| `ANI-ADA` | animal | AU-days/ac | planned (OI-0297) |
-| `ANI-AU` | animal | AU | planned (OI-0297) |
-| `ANI-AUD` | animal | AU-days | planned (OI-0297) |
-| `Lactation status` | animal | status | planned (OI-0297) |
-| `CAP-1` | capacity | kg / fraction / hours / kg | planned (OI-0297) |
-| `CST-1` | cost | $ | planned (OI-0297) |
-| `CST-2` | cost | $/unit | planned (OI-0297) |
-| `CST-3` | cost | $ | planned (OI-0297) |
-| `DMI-1` | dmi | kg | planned (OI-0297) |
-| `DMI-1a` | dmi | units (display .toFixed(1)) | planned (OI-0297) |
-| `DMI-2` | dmi | kg/day | planned (OI-0297) |
-| `DMI-3` | dmi | kg/day | planned (OI-0297) |
-| `DMI-4` | dmi | kg / % | planned (OI-0297) |
-| `DMI-5` | dmi | kg/day | planned (OI-0297) |
-| `DMI-6` | dmi | kg / % | planned (OI-0297) |
-| `DMI-7` | dmi | kg | planned (OI-0297) |
+| `ANI-1` | animal | mixed | planned (OI-0297 P4) |
+| `ANI-2` | animal | animal-days | planned (OI-0297 P4) |
+| `ANI-3` | animal | ISO date | planned (OI-0297 P4) |
+| `ANI-ADA` | animal | AU-days/ac | planned (OI-0297 P4) |
+| `ANI-AU` | animal | AU | planned (OI-0297 P4) |
+| `ANI-AUD` | animal | AU-days | planned (OI-0297 P4) |
+| `ANI-LAC` | animal | status | planned (OI-0297 P4) |
+| `CAP-1` | capacity | kg / fraction / hours / kg | planned (OI-0297 P3) |
+| `CST-1` | cost | $ | planned (OI-0297 P4) |
+| `CST-2` | cost | $/unit | planned (OI-0297 P4) |
+| `CST-3` | cost | $ | planned (OI-0297 P4) |
+| `DMI-1` | dmi | kg | planned (OI-0297 P3) |
+| `DMI-1a` | dmi | units (display .toFixed(1)) | planned (OI-0297 P3) |
+| `DMI-2` | dmi | kg/day | planned (OI-0297 P3) |
+| `DMI-3` | dmi | kg/day | planned (OI-0297 P3) |
+| `DMI-4` | dmi | kg / % | planned (OI-0297 P3) |
+| `DMI-5` | dmi | kg/day | planned (OI-0297 P3) |
+| `DMI-6` | dmi | kg / % | planned (OI-0297 P3) |
+| `DMI-7` | dmi | kg | planned (OI-0297 P3) |
 | `DMI-8` | dmi | kg | `event_feed_outlook` |
-| `DMI-9` | dmi | kg DM | planned (OI-0297) |
-| `FED-1` | feed | % | planned (OI-0297) |
-| `FED-10` | feed | kg DM / $ | planned (OI-0297) |
-| `FED-11` | feed | kg DM/day, % | planned (OI-0297) |
-| `FED-12` | feed | kg DM / $ | planned (OI-0297) |
-| `FED-13` | feed | count / $ / % | planned (OI-0297) |
-| `FED-14` | feed | % | planned (OI-0297) |
-| `FED-15` | feed | kg DM/day | planned (OI-0297) |
-| `FED-16` | feed | kg DM / days | planned (OI-0297) |
-| `FED-17` | feed | batch unit | planned (OI-0297) |
-| `FED-18` | feed | kg DM/day | planned (OI-0297) |
-| `FED-19` | feed | kg DM/day, % | planned (OI-0297) |
-| `FED-2` | feed | kg | planned (OI-0297) |
-| `FED-20` | feed | kg DM | planned (OI-0297) |
-| `FED-21` | feed | kg DM | planned (OI-0297) |
-| `FED-22` | feed | kg DM | planned (OI-0297) |
-| `FED-23` | feed | kg DM, $ | planned (OI-0297) |
-| `FED-24` | feed | — | planned (OI-0297) |
-| `FED-3` | feed | kg | planned (OI-0297) |
-| `FED-4` | feed | kg | planned (OI-0297) |
-| `FED-5` | feed | kg | planned (OI-0297) |
+| `DMI-9` | dmi | kg DM | planned (OI-0297 P3) |
+| `FED-1` | feed | % | planned (OI-0297 P3) |
+| `FED-2` | feed | kg | planned (OI-0297 P3) |
+| `FED-3` | feed | kg | planned (OI-0297 P3) |
+| `FED-4` | feed | kg | planned (OI-0297 P3) |
+| `FED-5` | feed | kg | planned (OI-0297 P3) |
 | `FED-6` | feed | kg DM / units / $ | `event_feed_outlook` |
-| `FED-7` | feed | kg DM/day | planned (OI-0297) |
+| `FED-7` | feed | kg DM/day | planned (OI-0297 P3) |
 | `FED-8` | feed | kg DM | `feed_inventory` |
-| `FED-9` | feed | $ | planned (OI-0297) |
-| `FOR-1` | forage | kg | planned (OI-0297) |
-| `FOR-2` | forage | AUDs | planned (OI-0297) |
-| `FOR-3` | forage | days | planned (OI-0297) |
+| `FED-9` | feed | $ | planned (OI-0297 P3) |
+| `FED-10` | feed | kg DM / $ | planned (OI-0297 P3) |
+| `FED-11` | feed | kg DM/day, % | planned (OI-0297 P3) |
+| `FED-12` | feed | kg DM / $ | planned (OI-0297 P3) |
+| `FED-13` | feed | count / $ / % | planned (OI-0297 P3) |
+| `FED-14` | feed | % | planned (OI-0297 P3) |
+| `FED-15` | feed | kg DM/day | planned (OI-0297 P3) |
+| `FED-16` | feed | kg DM / days | planned (OI-0297 P3) |
+| `FED-17` | feed | batch unit | planned (OI-0297 P3) |
+| `FED-18` | feed | kg DM/day | planned (OI-0297 P3) |
+| `FED-19` | feed | kg DM/day, % | planned (OI-0297 P3) |
+| `FED-20` | feed | kg DM | planned (OI-0297 P3) |
+| `FED-21` | feed | kg DM | planned (OI-0297 P3) |
+| `FED-22` | feed | kg DM | planned (OI-0297 P3) |
+| `FED-23` | feed | kg DM, $ | planned (OI-0297 P3) |
+| `FED-24` | feed | flag | planned (OI-0297 P3) |
+| `FOR-1` | forage | kg | planned (OI-0297 P3) |
+| `FOR-2` | forage | AUDs | planned (OI-0297 P3) |
+| `FOR-3` | forage | days | planned (OI-0297 P3) |
 | `FOR-4` | forage | days | `event_feed_outlook` |
-| `FOR-5` | forage | % | planned (OI-0297) |
-| `FOR-6` | forage | kg / enum | planned (OI-0297) |
-| `MAP-1` | map | kg DM/ha (canonical) | planned (OI-0297) |
-| `MAP-2` | map | days; kg DM; kg DM/ha (canonical) | planned (OI-0297) |
-| `MAP-3` | map | days; kg elemental; kg/ha (canonical) | planned (OI-0297) |
-| `NPK-1` | npk | kg | planned (OI-0297) |
-| `NPK-2` | npk | $ | planned (OI-0297) |
-| `NPK-3` | npk | kg | planned (OI-0297) |
-| `NPK-4` | npk | kg | planned (OI-0297) |
+| `FOR-5` | forage | % | planned (OI-0297 P3) |
+| `FOR-6` | forage | kg / enum | planned (OI-0297 P3) |
+| `MAP-1` | map | kg DM/ha (canonical) | planned (OI-0297 P2) |
+| `MAP-2` | map | days; kg DM; kg DM/ha (canonical) | planned (OI-0297 P2) |
+| `MAP-3` | map | days; kg elemental; kg/ha (canonical) | planned (OI-0297 P2) |
+| `NPK-1` | npk | kg | planned (OI-0297 P2) |
+| `NPK-2` | npk | $ | planned (OI-0297 P4) |
+| `NPK-3` | npk | kg | planned (OI-0297 P2) |
+| `NPK-4` | npk | kg | planned (OI-0297 P2) |
 | `REC-1` | recovery | ISO date | `paddock_readiness` |
-| `BRC-1` | survey | sq ft / % | planned (OI-0297) |
-| `SUR-1` | survey | classification | planned (OI-0297) |
+| `BRC-1` | survey | sq ft / % | planned (OI-0297 P3) |
+| `SUR-1` | survey | classification | planned (OI-0297 P3) |
 | `TIM-1` | time | days | folded |
 | `TIM-2` | time | days | folded |
 | `TIM-3` | time | hours | folded |

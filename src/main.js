@@ -48,6 +48,7 @@ import { renderMilkScreen } from './features/milk/index.js';
 import { renderAnimalsScreen } from './features/animals/index.js';
 import { renderReportsScreen } from './features/reports/index.js';
 import { renderSettingsScreen } from './features/settings/index.js';
+import { renderCalculationsScreen, CALCULATIONS_ROUTE } from './features/settings/calculations.js';
 import { renderApprovePage } from './features/connector/approve-page.js';
 import { renderAssistantReviewPage } from './features/connector/review-page.js';
 import { renderTodosScreen } from './features/todos/index.js';
@@ -446,6 +447,7 @@ function registerAppRoutes() {
   route('#/animals', renderAnimalsScreen);
   route('#/reports', renderReportsScreen);
   route('#/settings', renderSettingsScreen);
+  route(CALCULATIONS_ROUTE, renderCalculationsScreen); // OI-0297 P1: every farm member, registry only
   // #437 PR B P2b: the OAuth approve page (owner only; GO-A′ claim-first on the server).
   route('#/oauth/consent', renderApprovePage);
   // #437 PR C2 (#561): hidden reviewer route, no menu entry; answers "Not available" unless the RPC allows it.

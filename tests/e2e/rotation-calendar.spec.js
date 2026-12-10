@@ -126,10 +126,10 @@ test.describe('CP-54: Rotation Calendar', () => {
     await expect(page.locator('[data-testid="reports-tab-season"]')).toBeVisible();
     await expect(page.locator('[data-testid="reports-tab-surveys"]')).toBeVisible();
     await expect(page.locator('[data-testid="reports-tab-weaning"]')).toBeVisible();
-    await expect(page.locator('[data-testid="reports-tab-reference"]')).toBeVisible();
+    await expect(page.locator('[data-testid="reports-tab-reference"]')).toHaveCount(0); // OI-0297 P1: moved to Settings
 
     // No rotation calendar tab
     const allTabs = await page.locator('[data-testid^="reports-tab-"]').count();
-    expect(allTabs).toBe(7);
+    expect(allTabs).toBe(6);
   });
 });

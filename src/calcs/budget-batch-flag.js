@@ -23,15 +23,24 @@ export function excludedBatchIds(batches, ceiling = RELEASED_SCHEMA_VERSION) {
 
 registerCalc({
   name: 'FED-24',
+  title: 'Batch Budget Flag (Bf1)',
   category: 'feed',
   description: 'Batch budget flag (Bf1): a batch left out of budgeting is left out of on-hand, units, gating, price, fed, last-winter app fed, the main batch, starting hay and receipts; eaten drops a pool only when every delivery into it was excluded',
   formula: 'budgeted(batch) = true while 055 is held, else include_in_budget ≠ false; pool state = excluded when every batch delivery into the event × location × feed type pool is from an excluded batch, mixed when some are, else included; excluded pools leave eaten (Al1), mixed pools count in full with a note; herd need is unchanged',
-  source: 'session_briefs/STORED_FORAGE_LOCK_377_SLICE3_2026-11-28.md (Bf1; Tim t1767s6975)',
+  source: 'GTHO rule',
+  ruling: 'session_briefs/STORED_FORAGE_LOCK_377_SLICE3_2026-11-28.md (Bf1; Tim t1767s6975)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.6',
+  screens: ['feed'],
+  connector: { planned: 'OI-0297 P3' },
   notes: 'Pure. A lock records the excluded batch ids in plan_snapshot; changing the flag never rewrites a lock. While 055 is held every batch is included.',
   inputs: [
     { name: 'batch', type: 'object', unit: '{ includeInBudget }' },
     { name: 'ceiling', type: 'number', unit: 'schema version (default: the released ceiling)' },
   ],
-  output: { type: 'boolean', shape: 'true = counts in the budget', unit: '' },
+  output: { type: 'boolean', shape: 'true = counts in the budget', unit: 'flag' },
+  example: {
+    inputs: { batch: { id: 'b-1', includeInBudget: false }, ceiling: 66 },
+    output: false,
+  },
   fn: isBatchBudgeted,
 });

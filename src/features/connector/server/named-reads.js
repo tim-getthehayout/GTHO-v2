@@ -1,3 +1,4 @@
+/* global btoa, atob */
 /**
  * @file #437 PR C2 P3b (#558) — the six named reads: calculated answers for the farm's own
  * data. Brief: BOT_CONNECTOR_PR_C_2026-12-04.md §5 and Design ruling 2026-12-05 4:17 AM ET.
@@ -19,10 +20,11 @@ import { liveBatches, batchDmFacts, computeOnHandDm, batchRemaining } from '../.
 import { projectEventFeedDays, formatFeedRemainingLabel, FEED_REMAINING_ESTIMATE_CAPTION } from '../../../calcs/event-feed-days.js';
 import { computeFeedRunRate, DEFAULT_RUN_RATE_DAYS } from '../../../calcs/feed-run-rate.js';
 import { getCalcByName } from '../../../utils/calc-registry.js';
+import { calcMetadata, filterCalcs, sortedCalcs } from '../../../utils/calc-catalog.js';
 import { formatMeasure } from '../../../utils/units-core.js';
-// Imported for their registerCalc side effects (REC-1, DMI-8, FOR-4); none touches the store.
-import '../../../calcs/advanced.js';
-import '../../../calcs/feed-forage.js';
+// Imported for their registerCalc side effects: every registered calc (calc_catalog lists them all;
+// REC-1, DMI-8, FOR-4 are computed here). None of these modules touches the store.
+import '../../../calcs/register-all.js';
 import { ToolError } from './tools-errors.js';
 import { createRowLoader } from './read-rows.js';
 
@@ -31,8 +33,27 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const NAMED_READ_NAMES = Object.freeze([
   'animal_reproductive_evidence', 'open_animal_set', 'paddock_grazing_evidence',
-  'paddock_readiness', 'feed_inventory', 'event_feed_outlook',
+  'paddock_readiness', 'feed_inventory', 'event_feed_outlook', 'calc_catalog',
 ]);
+
+/**
+ * OI-0297: the calc ids each named read computes, declared once. A registry calc whose
+ * `connector.tools` names a tool must be listed here for that tool (tests/unit/calc-catalog-sync.test.js
+ * checks both ways), and every handler below reports these as its `calc_ids`.
+ */
+export const CALC_IDS = Object.freeze({
+  animal_reproductive_evidence: Object.freeze([]),
+  open_animal_set: Object.freeze([]),
+  paddock_grazing_evidence: Object.freeze([]),
+  paddock_readiness: Object.freeze(['REC-1']),
+  feed_inventory: Object.freeze(['FED-8']),
+  event_feed_outlook: Object.freeze(['DMI-8', 'FOR-4', 'FED-6']),
+  // calc_catalog describes calcs; it computes none.
+  calc_catalog: Object.freeze([]),
+});
+
+const CATALOG_PAGE_MAX = 25;
+const CATALOG_PAGE_DEFAULT = 10;
 
 const intentProp = {
   type: 'string', minLength: 1, maxLength: 500,
@@ -77,6 +98,17 @@ export const NAMED_READ_DEFS = Object.freeze([
     name: 'event_feed_outlook', title: 'Event feed outlook',
     description: `End-of-today estimate of feed days left for one open event (or every open event), with the reason when it cannot be shown, plus the farm's measured feed run rate.${COMMON}`,
     inputSchema: schema({ event_id: { type: 'string', description: 'Optional event id (a UUID). Default: every open event.' } }, []), annotations: readOnly,
+  },
+  {
+    name: 'calc_catalog', title: 'Calculation catalog',
+    description: `The app's own list of calculations, from the registry that computes them: id, title, category, the equation, inputs (with units), output, the source and ruling it rests on, where farmers see it, a worked example, and which assistant tool answers it. Use it to explain a number with the app's equation and source. Filter by id (an old id such as "Lactation status" also works), category, or q (words in the id, title, description or input names). Pages of ${CATALOG_PAGE_MAX} at most; pass next_cursor back to continue. It reads no farm data: nothing here is a farm value, so it carries no as_of or unit_system.`,
+    inputSchema: schema({
+      id: { type: 'string', description: 'One calc id, e.g. "FED-8". An alias also matches.' },
+      category: { type: 'string', description: 'One category, e.g. "feed", "npk", "dmi".' },
+      q: { type: 'string', maxLength: 200, description: 'Words to find in the id, title, description or input names.' },
+      page_size: { type: 'integer', minimum: 1, maximum: CATALOG_PAGE_MAX, description: `Calcs per page (default ${CATALOG_PAGE_DEFAULT}).` },
+      cursor: { type: 'string', description: 'next_cursor from the previous page of the same filter.' },
+    }, []), annotations: readOnly,
   },
 ]);
 
@@ -173,10 +205,10 @@ async function animalReproductiveEvidence(args, ctx) {
   const facts = await farmFacts({ rows, now: ctx.now });
   const { scope, port } = portFor(rows, ctx.begin, ctx.db);
   const r = await port(scope, 'animal-reproductive-evidence', { animalId });
-  if (r?.state === 'unknown') return finish(facts, { calcIds: [], unknown: [r.reason], animal: null });
+  if (r?.state === 'unknown') return finish(facts, { calcIds: CALC_IDS.animal_reproductive_evidence, unknown: [r.reason], animal: null });
   const unknown = r.open?.state === 'unknown' ? [r.open.reason] : [];
   return finish(facts, {
-    calcIds: [], unknown, rows: 1,
+    calcIds: CALC_IDS.animal_reproductive_evidence, unknown, rows: 1,
     ...snake({
       animal: r.animal, animalClass: r.animalClass, open: r.open,
       breedingRecords: r.breedingRecords, heatRecords: r.heatRecords, calvingRecords: r.calvingRecords, display: r.display,
@@ -192,7 +224,7 @@ async function openAnimalSet(args, ctx) {
   const r = await port(scope, 'open-animal-set', {});
   const unknown = r.unresolvedAnimalIds.length ? ['incomplete-open-set-evidence'] : [];
   return finish(facts, {
-    calcIds: [], unknown, rows: r.animals.length,
+    calcIds: CALC_IDS.open_animal_set, unknown, rows: r.animals.length,
     ...snake({ animals: r.animals, headCount: r.headCount, unresolvedAnimalIds: r.unresolvedAnimalIds, display: r.display }),
   });
 }
@@ -204,10 +236,10 @@ async function paddockGrazingEvidence(args, ctx) {
   const facts = await farmFacts({ rows, now: ctx.now });
   const { scope, port } = portFor(rows, ctx.begin, ctx.db);
   const r = await port(scope, 'paddock-grazing-evidence', { locationId });
-  if (r?.state === 'unknown') return finish(facts, { calcIds: [], unknown: [r.reason], location: null });
+  if (r?.state === 'unknown') return finish(facts, { calcIds: CALC_IDS.paddock_grazing_evidence, unknown: [r.reason], location: null });
   const unknown = r.lastClosed?.state === 'unknown' ? [r.lastClosed.reason] : [];
   return finish(facts, {
-    calcIds: [], unknown, rows: 1,
+    calcIds: CALC_IDS.paddock_grazing_evidence, unknown, rows: 1,
     ...snake({ location: r.location, lastClosed: r.lastClosed, currentWindows: r.currentWindows, display: r.display }),
   });
 }
@@ -252,7 +284,7 @@ async function paddockReadiness(args, ctx) {
       display: { label: readiness.label, readyChip: kind ? READY_CHIP_TEXT[kind] : null },
     });
   });
-  return finish(facts, { calcIds: ['REC-1'], unknown, rows: paddocks.length, table: 'locations', paddocks });
+  return finish(facts, { calcIds: CALC_IDS.paddock_readiness, unknown, rows: paddocks.length, table: 'locations', paddocks });
 }
 
 // ---------------------------------------------------------------- feed_inventory
@@ -281,7 +313,7 @@ async function feedInventory(args, ctx) {
   });
   const partial = onHand.unknown.length > 0;
   return finish(facts, {
-    calcIds: ['FED-8'], unknown, rows: list.length, table: 'batches',
+    calcIds: CALC_IDS.feed_inventory, unknown, rows: list.length, table: 'batches',
     on_hand_dm_kg: onHand.dmKg, on_hand_is_partial: partial, batches: list,
     display: { on_hand_dm: fmt(onHand.dmKg) },
   });
@@ -420,7 +452,7 @@ async function eventFeedOutlook(args, ctx) {
   if (!run.measuredDays) unknown.push('no-measured-feed-days');
   if (lactation.unknown) unknown.push('lactation-periods-not-included');
   return finish(facts, {
-    calcIds: ['DMI-8', 'FOR-4', 'FED-6'], unknown, rows: events.length, table: 'events',
+    calcIds: CALC_IDS.event_feed_outlook, unknown, rows: events.length, table: 'events',
     events,
     run_rate: {
       window_days: run.windowDays, measured_days: run.measuredDays, last_measured_date: run.lastMeasuredDate,
@@ -431,6 +463,68 @@ async function eventFeedOutlook(args, ctx) {
   });
 }
 
+// ---------------------------------------------------------------- calc_catalog (OI-0297 P1)
+
+// UTF-8 in, base64url out: btoa alone throws on characters outside Latin-1, and the registry text uses
+// —, ×, ≤, ° and ₂. TextEncoder / TextDecoder exist in Deno and Node; the byte loop uses neither runtime's extras.
+function toB64(text) {
+  let binary = '';
+  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+/** Throws on anything that is not base64url of UTF-8 JSON; the caller turns that into a validation error. */
+function fromB64(text) {
+  if (!/^[A-Za-z0-9_-]*$/.test(text)) throw new Error('not base64url');
+  const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+  const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+
+function catalogArg(args, name, max) {
+  const value = args?.[name];
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || !value.trim() || value.length > max) throw new ToolError('validation', `${name} must be a non-empty string up to ${max} characters.`);
+  return value.trim();
+}
+
+/** The registry's metadata, read-only. No farm rows are read, so there is no as_of or unit_system. */
+async function calcCatalog(args) {
+  onlyArgs(args, ['id', 'category', 'q', 'page_size', 'cursor']);
+  const id = catalogArg(args, 'id', 80);
+  const category = catalogArg(args, 'category', 40);
+  const q = catalogArg(args, 'q', 200);
+  const pageSize = args.page_size ?? CATALOG_PAGE_DEFAULT;
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > CATALOG_PAGE_MAX) {
+    throw new ToolError('validation', `page_size is 1–${CATALOG_PAGE_MAX}.`);
+  }
+  const key = JSON.stringify([id, category, q]);
+  let offset = 0;
+  if (args.cursor !== undefined && args.cursor !== null) {
+    try {
+      const c = JSON.parse(fromB64(String(args.cursor)));
+      if (c?.v === 1 && Number.isInteger(c.o) && c.o >= 0 && c.k === key) offset = c.o;
+      else throw new Error('foreign cursor');
+    } catch {
+      throw new ToolError('validation', 'cursor does not belong to this filter. Start again without it.');
+    }
+  }
+  const matched = filterCalcs(sortedCalcs(), { id: id ?? undefined, category: category ?? undefined, q: q ?? undefined });
+  const page = matched.slice(offset, offset + pageSize);
+  const more = offset + pageSize < matched.length;
+  return {
+    result: {
+      calc_ids: page.map((calc) => calc.name),
+      unknown: [],
+      total: sortedCalcs().length,
+      matched: matched.length,
+      calcs: page.map(calcMetadata),
+      next_cursor: more ? toB64(JSON.stringify({ v: 1, o: offset + pageSize, k: key })) : null,
+    },
+    rows: page.length,
+    ...(more ? { more: true } : {}),
+  };
+}
+
 export const NAMED_READ_HANDLERS = Object.freeze({
   animal_reproductive_evidence: animalReproductiveEvidence,
   open_animal_set: openAnimalSet,
@@ -438,4 +532,5 @@ export const NAMED_READ_HANDLERS = Object.freeze({
   paddock_readiness: paddockReadiness,
   feed_inventory: feedInventory,
   event_feed_outlook: eventFeedOutlook,
+  calc_catalog: calcCatalog,
 });

@@ -436,6 +436,22 @@ describe('OI-0305 B — one window per group per event-day', () => {
     expect(byDate['2026-10-21']).toBeCloseTo(0.5, 3);
   });
 
+  it('brief §3.1 shapes: identical same-day rows inside a longer row add no group-time beyond the union', () => {
+    // eeb2febe-like: a main row plus 3 identical same-day rows (Nov 6 → Nov 6 09:00).
+    const main = { dateJoined: '2026-11-02', timeJoined: '08:00', dateLeft: '2026-11-16', timeLeft: '12:00' };
+    const dup = { dateJoined: '2026-11-06', timeJoined: '00:00', dateLeft: '2026-11-06', timeLeft: '09:00' };
+    seed({ paddocks: [TWO[0]], dateIn: '2026-11-02', timeIn: '08:00', dateOut: '2026-11-16', timeOut: '12:00', groupWindows: [main, dup, dup, dup] });
+    const gws = getAll('eventGroupWindows');
+    const opts = { eventStartDate: '2026-11-02', eventDateOut: '2026-11-16', eventTimeOut: '12:00', throughDate: TODAY };
+    const fractions = groupWindowKeepFractions(gws, gw => groupWindowPresenceSpan(gw, opts));
+    const hours = gws.reduce((sum, gw) => sum + groupWindowPresenceDays(gw, opts) * 24 * fractions.get(gw), 0);
+    const mainOnly = gws.find(gw => gw.dateLeft === '2026-11-16');
+    expect(hours).toBeCloseTo(groupWindowPresenceDays(mainOnly, opts) * 24, 6);
+    // Of the three identical rows only one counts in full.
+    const dupFractions = gws.filter(gw => gw.dateLeft === '2026-11-06').map(gw => fractions.get(gw)).sort();
+    expect(dupFractions).toEqual([0, 0, 1]);
+  });
+
   it('dedupeGroupWindowsForEventDay keeps the latest-joined window and warns once per group-day', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     const a = { id: 'a', groupId: 'g1', dateJoined: '2026-03-04', createdAt: '2026-04-15T02:07:00Z' };

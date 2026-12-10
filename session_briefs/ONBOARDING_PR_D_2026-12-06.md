@@ -3,6 +3,7 @@
 **Date:** 2026-12-06 (America/New_York / ET), revised ~4:30 PM ET, **LOCKED** 7:45 PM ET, S0 rulings ~8:10 PM ET | **Owner:** GTHO Design | **For:** GTHO Build
 **Parent:** #437 (OI-0282) | **Children:** #564 (sessions), #565 (bulk save and checklist), #566 (audit), #567 (undo), #568 (prompt and skills). Becomes a **series of PRs** (§2), not one PR with five commits (the Tim t1927u batched plan no longer fits the scope).
 **Status:** **LOCKED.** Tim locked this brief at 7:45 PM ET on 2026-12-06 (**t2068u**, answering card **t2067s8250**). Items 1 to 11 (Q-E1 to Q-E11) take every ★ rec, and so do the stated defaults in §9 (owner-only guided chat, allowlisted farms first, opening to all farms on a later card). His 3:52 PM picks for Q-D3 to Q-D11 hold. One change: the bulk-save limit (Q-D4 B) is **1 to 400 rows per call**, not 1 to 200 (§3.6). Base tip `2d70b6b0` plus this 400-row change. The brief stays **LOCKED**. S0 spike findings and Design rulings are in §12 (2026-12-06 ~8:10 PM ET): pinning holds; mint uses one internal OAuth client (Option 1); file-only migration **065** covers the 400-row and 1 MiB `bulk_insert` caps, `source_document` tagging, the session expiry check, and transcript `session_id` / owner-only access. Build may start D1 under those rulings. D1a rulings (Build's nine questions on PR #668) are in §13 (2026-12-06 ~9:05 PM ET). D1b-1 rulings (Build's questions on the function and server half at `392bf5bf`) are in §14 (2026-12-06 ~10:05 PM ET). D1b-2 rulings (limits, loop, streaming, transcript, settings save, prompt) are in §15 (2026-12-07 ~12:04 AM ET); Tim answered its two questions at 10:18 AM ET on 2026-12-07 (card t2078s8298): Q-F1 B, a monthly stop of 4,500 onboarding requests; Q-F2 A, a $50 monthly spend limit on the onboarding xAI key. The 2026-12-07 go-live facts (065 applied, G2 set, the schema-65 hold, the G3/G4 order, guided-owner, and the daily watcher) are also in §15. D1b-2 slice 2 rulings (build stamp, section ids, tool-result replay, device pull, small choices) are in §16. 065 is applied and the G2 secrets are set. Still gated on a Tim card: each remaining migration apply (M1, M2, M3; yes plus a verified backup), the G3/G4 deploy and allowlist (#683 stays unmerged until that card), and opening to all farms (§7).
+**Guided setup polish, greeting and driver (2026-12-10 ~11:05 AM ET, §18):** Tim's Dec 10 test-run direction (t2112u, t2118u, t2119u, t2121u, t2123u, card t2124s8505) recorded. **PR A** (client only, no redeploy): composer fixes, Finish setup demoted below the composer, Start moved to the top of Settings → Guided setup when `not_started`, label "Skip, none to add". **PR B** (needs a `gtho-onboarding` redeploy, Tim go-live card): the assistant speaks first, prompt **v0.2.0**, function `0.4.0`. **PR C** (later, second redeploy card): run-time driver from private Supabase Storage, [`GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md`](GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md). Learning loop: **OI-0303**, not built. **One Tim card open: Q-G1 (§18.8), the approved §17.4 notices don't cover Q4 B.** No locked decision changes; no auto-launch for an existing farm (confirmed, t2119u).
 **Does not write:** Design does not write `src/`, `tests/` or `supabase/`. Build writes those from the locked brief. Design owns the prompt and skills text under `bots/templates/gtho-onboarding/` (§3.9).
 **Base at writing:** Forgejo `origin/main` `3f38c2cf` (this branch carries a merge of it). Live stamp `b2026-12-06.1836-3f38c2c`. Prod stamp 64, `RELEASED_SCHEMA_VERSION = 64`. The connector redeploy (Tim card t2057s8212) is still waiting on a fresh Supabase token. The #563 "Can save" test has not run.
 **Migration:** Phase 1a needs **065** (file only; S0 rulings, §12). Phase 1b needs one (the draft table, M1), Phase 2 needs one (document storage, M2) and Phase 3 needs one (undo, M3, already accepted as Q-D10 A). Each apply needs Tim's separate yes and a verified backup (§7).
@@ -116,7 +117,7 @@ Requirements marked **(Q-E…)** follow the recommended option; they change if T
 
 **Chat auth.** Existing Supabase session; the **owner** of the farm starts and uses the chat (admins and members can read the audit but not talk). Default, see §9.
 
-**"The same AI and training."** One versioned prompt-and-skills text (§3.9), one pinned model setting, for every farm. "Training" means Design improving that text from audits. **No fine-tuning and no use of farm conversations or documents to train anything** without a separate Tim decision (method locks of 2026-11-08 carry over).
+**"The same AI and training."** One versioned prompt-and-skills text (§3.9), one pinned model setting, for every farm. "Training" means Design improving that text from audits. **No fine-tuning and no use of farm conversations or documents to train anything** without a separate Tim decision (method locks of 2026-11-08 carry over). *(2026-12-10: Tim's card t2124s8505 Q4 B is that decision for improving the prompt text only, with an up-front disclosure; still no fine-tuning or model training. See §18.6 and §18.7.)*
 
 **Model call loop.** Native tool calling over the registered tool list, bounded (maximum tool rounds and tokens per turn), streamed to the chat, every provider call metered per farm. A failed or timed-out provider call leaves the session usable and the usage unreconciled (existing rule), never recorded as zero.
 
@@ -907,3 +908,178 @@ Whether Tim's test sign-up waits for ZDR confirmation was Tim's call. **Answered
 **Still open G6/G7 items (unchanged):**
 - **ZDR on and confirmed** (Q-X1): Tim turns on ZDR in the provider's console, then Build confirms the `x-zero-data-retention` header reads `"true"` and checks nothing breaks. Until then, no real users' personal data goes to the provider beyond Tim's own test.
 - **Tim's review** of the DRAFT GTHO Terms of Use and Acceptable Use Policy (Q-X3).
+
+## 18. Guided setup polish, greeting and driver (2026-12-10)
+
+**Date:** 2026-12-10 ~11:05 AM ET | **Owner:** GTHO Design | **For:** GTHO Build | **Base:** Forgejo `origin/main` `9e0da441`. Nothing here changes a locked decision of §1 to §17. It records Tim's Dec 10 test-run direction (t2112u, t2118u, t2119u, t2121u, t2123u, card t2124s8505) and turns it into three Build PRs and one future item. **Docs only; nothing here is approval of a build, deploy, secret change or go-live step.**
+
+| PR | What | Redeploy? | Spec |
+|---|---|---|---|
+| **A** | Guided setup screen polish: composer fixes, Finish setup and Start placement, one button label | **No** (client only) | §18.3 |
+| **B** | The assistant speaks first (server kickoff), the opening turn, prompt **v0.2.0**, full turn-one context | **Yes**: `gtho-onboarding` (Tim go-live card) | §18.4 |
+| **C** | Run-time driver loader (later, its own PR) | **Yes**: second `gtho-onboarding` redeploy (Tim go-live card) | [`GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md`](GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md), §18.5 |
+| Later | Learning loop from real setups | Not built | OI-0303, §18.6 |
+
+### 18.1 Tim's words and decisions (as relayed by Orchestrator)
+
+| Id | Date and time (ET) | Tim, exact words | What it means |
+|---|---|---|---|
+| **t2112u** | Dec 10 | The record-step button "We don't use this" reads as a statement. | The label becomes **"Skip, none to add"**. That wording was **Orchestrator's suggestion, not Tim's**; Tim may change it. **Copy only:** same action (`setup_item` with state `skipped`), same stored state, same test ids. It applies to every data row that shows the button: Paddocks, Groups, Animal classes, Animals, Feed types and Feed on hand (the code shows it on every item of kind `data`, so Animal classes gets it too). Settings rows keep Keep current and Skip. |
+| **t2118u / t2119u** | Dec 10, 10:47 to 10:48 AM | "Isn't it supposed to launch on login ... when logging in the first time after the farm setup steps it should launch a dialog shouldn't it?" Then, after the explanation: "ok thats fine". | **Confirmed, no change.** The guided gate (§3.1, `guided-gate.js`) runs only for people with **no farm**. A farm that already exists and is `not_started` gets the Dashboard card and Settings → Guided setup Start, never an automatic dialog. Tim's test farm was created before `GUIDED_USERS` was set, so it behaved as designed. Tim accepted this. |
+| **t2121u** | Dec 10, 10:50 AM | "it should probably start with teh greeting and the checklist of items and ask teh user where they want to start, with maybe a suggestion as to teh next step" | The assistant speaks first. PR B, §18.4. |
+| **t2123u** | Dec 10, 10:52 AM | "the guided setup should probably use a agent.md or something like that as the driver so no re-deploy is needed to refine the process. Would also be good to be able tro learn from each setup that come sthrough and improve teh process based on actual usage. (and build that concept in to the MD file with some sort of check with me when it wants to make a change" | A run-time driver (PR C), a learning loop (OI-0303), and a rule in `INSTRUCTIONS.md` (v0.2.0) that the assistant never changes its own instructions and that proposed changes go to Tim on a card. |
+| **t2124s8505** | Dec 10, 10:53 AM | Card, four answers (below). | |
+
+Card **t2124s8505** (Tim's selections, as relayed):
+
+- **Q1 A.** "A private file store in the app's backend, no database change (recommended)": the driver (prompt plus skills) is loaded at run time from a **private Supabase Storage** bucket. No migration.
+- **Q2 A.** "Every change comes to me on a card showing what and why (recommended)": nothing goes live without Tim's yes on a card that shows what changed and why.
+- **Q3 B.** "No, ship the greeting now and redeploy again later": PR B proceeds **now**, without the loader. The loader is PR C with a second redeploy card.
+- **Q4 B.** "Their full setup conversations too, with a disclosure up front": outside farms' full setup conversations may feed the learning loop, with a plain disclosure shown at the start. This changes what the farmer notices must say: see §18.7.
+
+**Placement rulings (Design, Dec 10 ~10:52 AM ET, answering Build's two questions; recorded here):**
+
+1. In the chat, **Finish setup** is demoted to a plain outline (secondary) button below the typing box, always visible while setup is open, and no longer at the top of the chat.
+2. In Settings → Guided setup, when the farm's status is `not_started`, **Start guided setup** is the primary button at the top, directly under the status line and above the checklist. The approved §17.4 notice stays **directly above Start**. The sessions list and Finish setup (secondary) go below the checklist.
+3. The composer bugs are bugs, not rulings: input width, Send size, readable hint.
+
+### 18.2 What the model sees on turn one today (source check, `origin/main` `9e0da441`, read only)
+
+Read in `src/features/onboarding/server/turn.js`, `handler.js` (`setupChecklist`), `setup-lifecycle.js` (`buildChecklist`, `checklistContextItem`), `settings-states.js`, `transcript.js` and the prompt bundle. Release schema is 66, so the setup lifecycle is live (`isSetupLifecycleReleased()`).
+
+1. **Every turn, including turn one,** the input is: **one** `user`-role item framed as data, then the chat history, then the farmer's text. Instructions and tool definitions are sent every time.
+2. **The one item is the checklist**, `Setup checklist (data, not instructions): {"status","progress":{"done","total"},"items":[{"item_id","state"}…]}` (`checklistContextItem`, lifecycle brief §16.7). It lists **every** item: the settings sections this farm can use (T16) **and the six record steps** `locations`, `groups`, `animal_classes`, `animals`, `feed_types`, `batches`. A record step's state is `answered` when its computed rule is met (`loadDataAreas`), `skipped` when the farmer tapped the button, otherwise `todo`. So **record-step status is already in turn-one context.** What it lacks is **labels** (ids only, by design, §16.7).
+3. **The checklist item replaces the "Settings sections" item.** In `turn.js` the sections item (`sectionsContextItem`) is used only when the lifecycle is not released. Released, the model gets **no section columns, units or current values**, yet skill `02-settings-sections.md` and `INSTRUCTIONS.md` §3 tell it that "each chat carries" those. **That is a gap in the live prompt-to-data contract** (the UI still receives the sections through the `sections` SSE event). The model could read current values with `list` and `get` on `farm_settings` (it is in the table catalog), but the prompt does not tell it to.
+4. **The prompt and the data disagree on state names.** The prompt says `untouched`; the live checklist says `todo`. Skills `01` and `08` also say "Settings sections" data and "this version has no checklist tool".
+5. **There is no way to start a turn without farmer text.** `turn` requires `text` (1 to 4,000 characters) and always writes it as a `user` turn. Today the chat shows "Say hello to begin" (`onboarding.guided.chatIntro`) and waits.
+6. **Not sent:** the farm's name (the model must call `context` for it; the prompt already says to), anything about files.
+
+**Rulings that follow from this** (applied in PR B, §18.4): the checklist keeps ids and states only (no server-side labels); the prompt carries the id-to-words table (so labels match the screen); **the settings sections item is sent again, beside the checklist item** (this amends lifecycle brief §16.7's "replaces"; order: checklist first, sections second); the prompt is corrected to the live state names.
+
+### 18.3 PR A: screen polish (client only, no redeploy)
+
+**Files in scope (Build confirms):** `src/features/onboarding/client/chat.js`, `setup-checklist.js`, `guided-settings.js`, `src/i18n/locales/en.json`, the stylesheet that holds `.guided-compose` and `.guided-input`, and their tests. **Out of scope:** `src/features/onboarding/server/`, `supabase/`, the prompt, any migration.
+
+1. **Composer (bugs).** On a wide desktop window the input must take all the free width (`flex: 1 1 auto; min-width: 0`), a normal height of two rows or more, and the placeholder must read left to right on one line. The **Send** button is its normal small size beside the input, never stretched. The "Say hello to begin" line (shown only until PR B lands, then only as the failure fallback, §18.4) is normal body text size with the design system's readable muted colour, **contrast at least 4.5:1** on its background in light and dark. Build picks the existing tokens; no new colour.
+2. **Finish setup in the chat.** Moves **below the composer**, rendered as `btn btn-outline btn-sm` (secondary). It stays visible for the owner while the session is open (as `renderFinishControl` already decides), on phone and desktop, without pushing the composer off screen: the messages area scrolls, and the composer and Finish sit at the bottom. It is **not** shown at the top of an empty session any more. The confirm text and behaviour do not change.
+3. **Settings → Guided setup, status `not_started`.** Order, top to bottom: the status line; the approved **§17.4 short notice**; **Start guided setup** as the primary button (`btn btn-green`, the screen's main action; it is not the small button used for Open or Extend); then the checklist; then the sessions list; then Finish setup (outline, secondary). For other statuses the order stays as today. The Start button keeps its test id `guided-settings-start`, and the dashboard card is unchanged.
+4. **The approved §17.4 wording is not in the code today** (no match under `src/`). It was approved verbatim (cards t2092s8362 and t2097s8383) and §17.8 says Build adds it in a small client PR that was not started. **Ruling:** PR A includes the short notice above Start (copy key chosen by Build, text verbatim from §17.4) unless that small notice PR is already open, in which case the two merge by Design's order. **Do not build the wording until Tim answers Q-G1 (§18.7):** if he approves the proposed addition, Build uses the final wording; if not, the approved text as written. This avoids building the same copy twice.
+5. **Label.** `onboarding.guided.dontUse` changes from "We don't use this" to **"Skip, none to add"**. Keep the key name unless Build prefers a rename (the test id `setup-dont-use` stays). If Tim picks other words through Orchestrator, only this string changes.
+6. **Confirmed, not built:** no automatic launch for an existing `not_started` farm (t2118u, t2119u).
+
+**Acceptance checks for PR A (tests):**
+
+- **A1** the chat DOM order is checklist, messages, tool line, composer, finish slot; the finish control carries `btn-outline`; there is no Finish control above the messages.
+- **A2** the composer input has the flexible width styles and the Send button has no full-width style (a style or class assertion; a layout screenshot check in Build's review notes is welcome, not a test).
+- **A3** the hint colour token meets 4.5:1 against its background token in both themes (computed from the tokens).
+- **A4** Settings with status `not_started`, owner, can start: the DOM order is status, notice, Start, checklist, sessions, Finish; Start is `btn-green` without `btn-sm`; for `in_progress`, `completed` and `dismissed` the order is unchanged.
+- **A5** the label reads "Skip, none to add" on every kind `data` row, and clicking it still calls `setup_item` with `skipped` and the same item id; no "We don't use this" string remains anywhere in `src/`.
+- **A6** a non-owner sees the checklist read-only and no Start or Finish, as today.
+- **A7** the guided gate is unchanged: a farm that exists and is `not_started` shows no dialog on login (existing gate tests stay green).
+- **A8** `npm run lint`, the unit tests, and the i18n key parity check stay green.
+
+**PR docs block A (required in the PR body):** "Docs: `session_briefs/ONBOARDING_PR_D_2026-12-06.md` §18.1 to §18.3 (docs tip on `docs/437-guided-greeting-driver`, SHA as landed by Git Bridge)." A line starting "Docs unaffected" is not allowed here.
+
+### 18.4 PR B: the assistant speaks first (needs a `gtho-onboarding` redeploy)
+
+**Goal (t2121u).** When the farmer opens a brand-new setup chat, the assistant has already spoken: a short greeting by farm name, the checklist with done and remaining items, one suggested next step, and the question of where they want to start. No more "Say hello to begin".
+
+**Client.**
+
+1. After a session is active and the chat opens with **no turns at all** in its transcript, the client calls `turn` once with `kickoff: true` and no text, shows a plain "Starting your setup…" line, and streams the assistant's reply into the first bubble exactly as a normal turn.
+2. It never fires when the transcript has any turn (a reload, Continue setup, the farmer coming back).
+3. **Failure falls back to the composer:** on any `error` event or refusal, the chat shows the composer and the old hint text, and one plain line: "I couldn't start the chat on my own. Type a message to begin." (new key). The client tries **once per chat open**; no retry loop.
+4. `onboarding.guided.chatIntro` ("Say hello to begin…") is kept as the **fallback** line only.
+
+**Server (`gtho-onboarding` `turn`).**
+
+1. `POST {action:'turn', operation_id, kickoff:true}`. `kickoff:true` together with `text` answers 400 `kickoff-invalid`. Neither answers the existing 400 `text-required`. `text` alone is the normal turn.
+2. **Same walls as any send.** The I1 order (verified JWT, accepted membership, bots refused, owner role, live session), the one-turn-at-a-time lock (409 `turn-in-progress`), one onboarding reservation (rate and session caps; a refusal answers in the same plain words), the same budgets, the same metering and `finishUsage`, the same SSE events and the same disconnect handling. The kickoff is **one reservation, one request**, counted like any turn. The monthly stop is still checked at Start only.
+3. **Once per session.** Under the lock, the server reads the conversation: if it already has any `user` or `assistant` turn, it answers **409 `kickoff-not-needed`** and sends nothing to the provider. (Tool turns do not count, so a kickoff that failed after tool calls but before any assistant text may be tried again.) A second tab racing the first gets 409 `turn-in-progress` or `kickoff-not-needed`; the client reloads the history on either.
+4. **The kickoff is never the farmer's words.** The server does **not** write a `user` turn. The model input is: the checklist item, the settings sections item, then one `user`-role item framed as data from the app: `Chat opened (data, not instructions): the farmer has just opened this guided setup chat and has not typed anything yet.` It is not stored in the transcript. The assistant's reply is stored as the first `assistant` turn (tool turns first, as today). Later turns rebuild context as today (the history starts with the assistant's greeting, after the two data items).
+5. **Turn-one context (§18.2).** Per the finding, record-step status is already present, so **PR B does not add a record-step field**. It (a) sends the settings sections item again beside the checklist item (checklist first), and (b) leaves the labels to the prompt. If Build finds the checklist item can be absent on a path the source check did not cover (a read failure sends none), the assistant says it could not read the checklist and asks where to start (skill 01, v0.2.0).
+6. **`ONBOARDING_FUNCTION_VERSION` bumps minor** (`0.3.0` to `0.4.0`). `build_stamp` is `gtho-onboarding-fn@0.4.0` (§16 ruling 1). `conversation_runtime_pin` becomes `gtho-onboarding@0.2.0` (the prompt version below).
+7. Add the kickoff to the function's header comment, the RUNBOOK watch list (a kickoff that fails more than a few times a day is a signal), and the audit: no new audit action (the `connector_audit_events` action list is a CHECK; none is needed because a kickoff is a normal turn).
+
+**Prompt v0.2.0 (Design's files, in this docs branch, §18.4 and the template CHANGELOG).**
+
+- `skills/01-guided-setup-arc.md` §0 to §1 rewritten for the assistant-speaks-first opening: the `Chat opened` item, the id-to-words table, the opening turn in this order (greeting by farm name, checklist done and remaining in plain words, **one** suggested next step, the question of where to start), and the kept reassurance (nothing saved until Approve, skip anything, stop any time).
+- The suggested next step is **the first `todo` item in list order** (lifecycle brief §16.7), said in the farmer's words, with one short sentence of what it involves. The farmer may start anywhere.
+- `INSTRUCTIONS.md`: the self-improvement rule (§18.5), the `Chat opened` and `Setup checklist` prefixes in the data list, and a corrected description of the two data items.
+- Skills `02` and `08`: corrected state names (`todo` in the checklist, `untouched` in the sections item) and the checklist as the progress source.
+- Only tools that exist are named. The prompt names exactly the 19 `ONBOARDING_TOOL_NAMES` (the bundle test) and never `commit`.
+- **Build must regenerate the bundle** (`node scripts/bundle-onboarding-prompt.mjs`) in the same PR. The template change alone makes `bundle --check` and the "bundle is fresh" test fail, so the template commit of this docs branch must **not** land on main without PR B (see the branch note in the hand-off).
+
+**Acceptance checks for PR B (tests):**
+
+- **B1** `turn` with `kickoff:true` and no text on an empty conversation streams a reply, writes **no** `user` turn, writes one `assistant` turn at index 0 (or after its tool turns), and one billing reservation and finish.
+- **B2** the model input is exactly: checklist item, sections item, the `Chat opened` item (in that order), then nothing else; the kickoff text never appears in `assistant_transcript_turns`.
+- **B3** `kickoff:true` on a conversation with any `user` or `assistant` turn answers 409 `kickoff-not-needed` with **zero** provider calls and zero reservations.
+- **B4** `kickoff:true` with `text` answers 400 `kickoff-invalid`; neither `kickoff` nor `text` still answers 400 `text-required`.
+- **B5** a non-owner, a member, a bot login, an expired or ended session, and another farm's operation are refused by the I1 order exactly as a normal turn (reuse the existing I1 table tests).
+- **B6** the rate cap, the session cap and the lock apply (a kickoff racing a normal turn leaves one winner).
+- **B7** a provider failure or timeout during a kickoff records the usage as failed and unreconciled (T32), sends an `error` event and leaves the session usable; a following normal turn works.
+- **B8** client: opens with empty history, calls `turn` once with `kickoff:true`, renders the stream; with history it does not call; on error shows the composer and the fallback line; no second automatic call in the same open.
+- **B9** the checklist item and the sections item are both sent on every turn when the lifecycle is released; with the lifecycle not released only the sections item is sent (today's behaviour).
+- **B10** `ONBOARDING_FUNCTION_VERSION` is `0.4.0`, the stamp test passes, the bundle is fresh, the bundled tool names equal `ONBOARDING_TOOL_NAMES`, and the prompt does not name `commit`.
+- **B11** the model-contract test for the opening: given a fixture checklist (some `answered`, some `skipped`, the rest `todo`) the opening turn is checked **by Design on the live model after deploy** (not a unit test): greeting by farm name, done and remaining items in farmer words, one suggestion that is the first `todo` item, a question about where to start, under about 120 words, no ids or codes shown. Build records the transcript for Design's review.
+
+**Go-live.** PR B needs a `gtho-onboarding` redeploy: a **Tim go-live card** through Orchestrator, after Design's PASS and the merge. No migration, no new secret.
+
+**PR docs block B:** "Docs: `session_briefs/ONBOARDING_PR_D_2026-12-06.md` §18.2, §18.4; prompt `bots/templates/gtho-onboarding/` v0.2.0 (docs tip as landed)."
+
+### 18.5 The driver, run-time loading (PR C) and the self-improvement rule
+
+Detailed spec: [`GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md`](GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md). In short, per card t2124s8505:
+
+- The repo folder `bots/templates/gtho-onboarding/` stays the **reviewed source**. A publish step copies a landed version into a **private Supabase Storage bucket** as immutable versioned objects with a sha256, plus an `active` pointer. The function loads the active version (about a 5-minute cache), verifies the hash, rejects a driver that names unregistered tools, and **falls back to the bundled copy** (logged) on any failure. Each session records the version it used (`conversation_runtime_pin`). Rollback is repointing `active`. **No migration, no new secret.**
+- **Only the publish step (service role) writes.** Farmers and the model never write. **Publishing needs Tim's card** (Q2 A). PR B ships first (Q3 B); PR C follows with its own redeploy card and one-time bucket setup (which rides on that card).
+- **The self-improvement rule** (added to `INSTRUCTIONS.md` in v0.2.0): the assistant never changes its own instructions; it may say where a step seems confusing or slow and offer `file_feedback`; it never claims to have learned or changed. Any change to the instructions is proposed with evidence to GTHO's owner on a card, and nothing changes without his yes. This is the "check with me" Tim asked for (t2123u).
+- **Order:** PR A and PR B in parallel (different files; PR B owns the server and prompt, PR A owns the client). PR C after PR B is live.
+
+### 18.6 The learning loop (OI-0303) and brief §3.2
+
+Tim asked to "learn from each setup that comes through" (t2123u). That is **OI-0303**, **not built and not scheduled** (it needs PR C first). It captures per-session structured signals, drafts a proposal of driver edits weekly with evidence, and changes nothing without Tim's card. Per card t2124s8505 **Q4 B**, outside farms' **full** setup conversations may feed it, with a plain up-front disclosure (§18.7).
+
+**Brief §3.2 ("The same AI and training"), the rule against using farm conversations to train anything "without a separate Tim decision":** Tim's Q4 B is that decision, **for improving the prompt text only**. It is **not** model training, fine-tuning or any provider-side use, and it does not widen anything else. The approved sentence "GTHO does not use your conversations or farm records to train any AI" stays true, but should say plainly that improving the setup instructions is not training an AI (§18.7). §3.2 now carries a pointer here.
+
+### 18.7 Disclosure check against Q4 B (flag only; approved text is NOT changed by this brief)
+
+**What the repo says today.**
+
+| Text | Where | Says GTHO may review setup conversations to improve guided setup? |
+|---|---|---|
+| Short notice (APPROVED verbatim, card t2092s8362 Q-X2) | §17.4, §17.7 | **No.** It covers what is sent to the outside AI service, no training, 30-day deletion, and Approve. |
+| Longer paragraph (APPROVED verbatim, card t2097s8383) | §17.4, §17.8 | **No, and one sentence would become untrue:** "GTHO's people look at another farm's setup only as that farm allows." Q4 B lets GTHO read outside farms' conversations for the loop without each farm allowing it. "GTHO does not use your conversations or farm records to train any AI" stays true. |
+| GTHO Terms of Use DRAFT §4 | `GTHO_TERMS_OF_USE_DRAFT_2026-12-08.md` | **No**, same sentence as above (draft, not in effect). |
+| Acceptable Use Policy DRAFT | `GTHO_ACCEPTABLE_USE_POLICY_DRAFT_2026-12-08.md` | Nothing on review (no conflict). |
+| Prompt skill `08` "The audit" | `bots/templates/gtho-onboarding/skills/08-…` | Already says "the farm and the GTHO team review it afterwards to make setup better", about the **audit**; consistent, and it tells the assistant to say nothing about storage or outside companies. No change. |
+
+**Answer: no, the current approved notices do not say it, and the longer paragraph would be wrong once the loop reads other farms.**
+
+**PROPOSED (needs a Tim card; this changes approved text). Nothing below is in effect or in the code.**
+
+*Short notice, add one sentence before "Nothing is saved…":*
+
+> GTHO may also read saved setup conversations, from your farm and other farms, to improve guided setup.
+
+Full short notice if approved:
+
+> Guided setup is an AI assistant. To answer you, GTHO sends what you type or paste here, and the farm settings and records the assistant looks up, to an outside AI service. That service does not use them to train its AI; its copy is deleted within 30 days. GTHO may also read saved setup conversations, from your farm and other farms, to improve guided setup. Nothing is saved to your farm until you press Approve.
+
+*Longer paragraph, replace the sentence "GTHO's people look at another farm's setup only as that farm allows. GTHO does not use your conversations or farm records to train any AI." with:*
+
+> GTHO may read saved setup conversations, from your farm and other farms, to see where guided setup is confusing or slow and to improve its instructions. Some of that reading may use an outside AI service, with the protections described above. Apart from that, GTHO's people look at another farm's setup only as that farm allows. GTHO does not use your conversations or farm records to train any AI; improving the setup instructions is not training an AI.
+
+The Terms of Use draft §4 would get the same sentences. Nothing else in the approved text changes.
+
+**ZDR interaction (§17.3 F5, §17.7, §17.8).** The approved lines "does not use them to train its AI; its copy is deleted within 30 days" stay true under ZDR on or off. But the loop's analysis of outside farms' conversations is **another provider call carrying farm text and possibly personal data**, so it may run only through the **ZDR-enabled** team and key and only **after Q-X1 is on and confirmed** (header `x-zero-data-retention` = `"true"`). Until then the loop may use structured signals only and Tim's own test farm's conversations. A Grok Bot agent reading transcripts would not be on that team, so Design reads only a **de-identified digest** (OI-0303).
+
+### 18.8 Tim questions (one card; Design recommendations ★)
+
+- **Q-G1. Update the approved farmer notices for the learning loop?** The notices Tim approved don't say GTHO may read saved setup conversations, and the longer one says GTHO's people look at another farm's setup only as that farm allows. Your Q4 answer needs both to change before the notice is built or the loop reads another farm.
+  - **A ★.** Yes, use the wording drafted in §18.7 for the start notice, the Settings paragraph and the terms draft.
+  - B. Yes, but with my own wording (Tim says what).
+  - C. No, keep the approved notices as they are. Then the learning loop may read only your own farm's setup conversations.
+
+No other Tim question is needed now. The "Skip, none to add" label is Orchestrator's wording; Tim can change it by saying so. The loader's open question (rollback without a card) is in the runtime driver brief §10 and is not needed until PR C.

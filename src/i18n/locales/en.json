@@ -2328,6 +2328,7 @@
   },
   "assistantActivity": {
     "title": "Assistant activity",
+    "open": "Open Assistant activity",
     "intro": "What your connected assistants looked at, previewed, saved, or could not do. Read only.",
     "empty": "No assistant activity yet.",
     "emptyFiltered": "No activity for this assistant.",

@@ -1,5 +1,6 @@
-/** @file #437 PR C3 (Q-C2 A, Q-C2-vis A) — read-only Assistant activity list in Settings, under
- * Connected assistants. Every farm member sees the list. Only an owner or admin sees which
+/** @file #437 PR C3 (Q-C2 A, Q-C2-vis A) — read-only Assistant activity list.
+ * OI-0307 (Tim t2150u): Settings shows only an entry card, under Connected assistants, and the list
+ * itself is on its own screen, `#/settings/assistant-activity`. Every farm member sees the list. Only an owner or admin sees which
  * assistant did each action (label, and level and member once schema 64 is released) and the
  * filter; they are resolved through the existing gtho-connector-connections list. A member makes
  * no call to that function and never sees a connection id or any stand-in for one.
@@ -9,6 +10,9 @@ import { t } from '../../i18n/i18n.js';
 import { RELEASED_SCHEMA_VERSION, CONNECTOR_WRITES_SCHEMA_VERSION } from '../../data/schema-release.js';
 import { getConnectorApi } from './client/api.js';
 import { createActivityFeed, PAGE_SIZE } from './activity-data.js';
+import { navigate } from '../../ui/router.js';
+
+export const ASSISTANT_ACTIVITY_ROUTE = '#/settings/assistant-activity';
 
 const ROLES = Object.freeze(['owner', 'admin', 'team_member']);
 const SEE_ASSISTANT_ROLES = Object.freeze(['owner', 'admin']);
@@ -93,12 +97,51 @@ function renderItem(item, { connections, canSee, showLevel }) {
 }
 
 /**
+ * OI-0307: the Settings entry card. Same slot as the old inline list (under Connected assistants),
+ * same visibility (every farm member; removed for other roles). It reads no activity: no count,
+ * no last-entry date. One button opens the screen.
  * @param {string} operationId
  * @param {() => Promise<string|null>} getRole current user's role on this farm
- * @param {{db?: object, api?: object, releasedCeiling?: number}} [deps]
  */
-export function renderAssistantActivitySection(operationId, getRole, deps = {}) {
+export function renderAssistantActivitySection(operationId, getRole) {
   const section = el('div', { className: 'card settings-card', 'data-testid': 'settings-assistant-activity', style: { display: 'none' } });
+
+  async function load() {
+    const role = await getRole();
+    if (!ROLES.includes(role)) { section.remove(); return; }
+    section.style.display = '';
+    clear(section);
+    section.appendChild(el('h3', { className: 'settings-section-title' }, [t('assistantActivity.title')]));
+    section.appendChild(el('div', { className: 'form-hint' }, [t('assistantActivity.intro')]));
+    section.appendChild(el('button', {
+      className: 'btn btn-outline', type: 'button', 'data-testid': 'settings-assistant-activity-link',
+      style: { marginTop: 'var(--space-3)' }, onClick: () => navigate(ASSISTANT_ACTIVITY_ROUTE),
+    }, [t('assistantActivity.open')]));
+  }
+
+  section.reload = load;
+  load();
+  return section;
+}
+
+/**
+ * OI-0307: the Assistant activity screen (`#/settings/assistant-activity`), laid out like the
+ * Calculations sub-screen: "← Settings" top-left, then the list exactly as the old Settings card
+ * rendered it (heading, intro, owner/admin assistant filter, rows, before/after, weekly summaries,
+ * Show more, empty states, load-failed). The role check runs here too: non-members get nothing.
+ * @param {HTMLElement} container
+ * @param {{operationId?: string, getRole?: () => Promise<string|null>, db?: object, api?: object, releasedCeiling?: number}} [deps]
+ */
+export async function renderAssistantActivityScreen(container, deps = {}) {
+  const back = el('button', {
+    className: 'btn btn-outline btn-sm', type: 'button', 'data-testid': 'assistant-activity-back',
+    onClick: () => navigate('#/settings'),
+  }, [t('calculations.back')]);
+  const section = el('div', { className: 'card settings-card', 'data-testid': 'assistant-activity-screen-list', style: { display: 'none', marginTop: 'var(--space-3)' } });
+  container.appendChild(el('div', { 'data-testid': 'assistant-activity-screen' }, [back, section]));
+
+  const operationId = deps.operationId ?? (await import('../../data/store.js')).getAll('operations')[0]?.id;
+  const getRole = deps.getRole ?? (async () => (await import('../settings/member-management.js')).getCurrentUserRole(operationId));
 
   async function load() {
     const role = await getRole();
@@ -179,6 +222,6 @@ export function renderAssistantActivitySection(operationId, getRole, deps = {}) 
   }
 
   section.reload = load;
-  load();
+  await load();
   return section;
 }

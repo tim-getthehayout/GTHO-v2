@@ -943,10 +943,12 @@ export async function previewSettingsUpdate({ rowId, changes, section, label, so
   const before = await loadRow(db, begin, table, rowId);
   const readVersions = before.updated_at ? { [rowId]: before.updated_at } : {};
   const after = stampUpdatedAt(table, begin.schema_version, { ...before, ...changes, id: rowId, operation_id: begin.farm.operation_id }, nowIsoFrom(now));
+  // Guided setup chat polish item 6 (Tim t2198u): a whole-section call with zero diffs still
+  // issues the normal settings card, which summarizes the section and says "No changes". The
+  // farmer's Approve on it makes no farm_settings write (see commitPreview); it only marks the
+  // section answered.
   const changed = diffChanged(before, after).filter((c) => c !== 'updated_at');
-  if (!changed.length) {
-    throw new ToolError('no_change', 'Those are already the current values. If the farmer keeps them, they press Keep current on the section.');
-  }
+  const noChanges = !changed.length;
   const payload = {
     operation_id: begin.farm.operation_id,
     actor_user_id: db.actorUserId,
@@ -955,6 +957,8 @@ export async function previewSettingsUpdate({ rowId, changes, section, label, so
     label,
     rows: [{ id: rowId, before, after }],
     read_versions: readVersions,
+    // Item 6: rides in the hashed payload, so Approve can tell a no-diff card without a migration.
+    ...(noChanges ? { no_changes: true } : {}),
   };
   assertPayloadSize(payload);
   const issued = await issueToken(db, begin, { tool: 'update', table, rows: [after], readVersions, label, payload, sourceDocument: source });
@@ -962,7 +966,7 @@ export async function previewSettingsUpdate({ rowId, changes, section, label, so
     result: {
       label, table, tool: 'update', section, row_count: 1, source_document: source,
       rows: [{ id: rowId, before, after, changed: diffChanged(before, after), validation: [] }],
-      settings: card,
+      settings: noChanges ? { ...card, no_changes: true } : card,
       ...previewRef(issued),
     },
     rows: 1,
@@ -1147,8 +1151,13 @@ export async function commitPreview(args, { begin, db, farmerApproved = false })
     if (fenced === true) await fail('restore_in_progress', 'A restore is in progress on this farm. Try again when it finishes.');
 
     let applied;
+    // Item 6 (Tim t2198u): a settings card with no diffs is approved without writing farm_settings.
+    // The token is still consumed and finished as committed, so the Approve reply and the
+    // section-answered marker follow the normal path.
+    const noDiffSettings = payload?.no_changes === true && consumed.target_table === 'farm_settings'
+      && typeof payload?.label === 'string' && payload.label.startsWith('farm_settings:');
     try {
-      applied = await db.rpc('connector_apply_rows', {
+      applied = noDiffSettings ? { row_count: 0, ids: [] } : await db.rpc('connector_apply_rows', {
         p_commit_call_id: begin.call_id,
         p_op: consumed.tool,
         p_table: consumed.target_table,

@@ -840,6 +840,46 @@ describe('Dismiss (Q-L2 A) and L9 Reopen', () => {
   });
 });
 
+describe('guided setup chat polish item 8 (Tim t2211u): a walkthrough started from Settings on a farm already set up never brings back the dashboard card', () => {
+  const CLOSED = '2026-12-05T10:00:00.000Z';
+  const cases = [
+    ['completed', { status: 'completed', status_reason: null, completed_at: CLOSED, completed_by: OWNER }],
+    ['completed (existing_farm backfill)', { status: 'completed', status_reason: 'existing_farm', completed_at: CLOSED, completed_by: null }],
+    ['dismissed', { status: 'dismissed', status_reason: null, dismissed_at: CLOSED, dismissed_by: OWNER }],
+  ];
+  it.each(cases)('%s farm started from Settings: in_progress, show_prompt false, can_start true once no session is active', async (_name, row) => {
+    const world = createWorld({ tables: FARM({ operation_setup: [{ operation_id: OP_A, ...row }] }) });
+    const handler = makeHandler(world);
+    expect((await send(handler, 'owner-jwt', { action: 'start', operation_id: OP_A })).status).toBe(201);
+    const during = (await setupOf(handler)).body;
+    expect(during).toMatchObject({ status: 'in_progress', session_active: true, show_prompt: false, can_start: false });
+    // The reopen keeps the closed stamps (guard and setStatus do not clear them).
+    const stored = rowOf(world);
+    expect(stored.status).toBe('in_progress');
+    if (row.completed_at) expect(stored.completed_at).toBe(CLOSED);
+    if (row.dismissed_at) expect(stored.dismissed_at).toBe(CLOSED);
+    expect((await send(handler, 'owner-jwt', { action: 'end', operation_id: OP_A })).status).toBe(200);
+    const after = (await setupOf(handler)).body;
+    // show_prompt false = the dashboard "Continue setup" card stays hidden (setup-card.js gates on it).
+    expect(after).toMatchObject({ status: 'in_progress', session_active: false, show_prompt: false, can_start: true, can_finish: true });
+  });
+
+  it('a new not_started farm, and an in_progress farm never closed, still have show_prompt true', async () => {
+    const fresh = createWorld({ tables: FARM({ operation_setup: [{ operation_id: OP_A, status: 'not_started' }] }) });
+    expect((await setupOf(makeHandler(fresh))).body).toMatchObject({ status: 'not_started', show_prompt: true, can_start: true });
+    const open = createWorld({ tables: FARM({ operation_setup: [{ operation_id: OP_A, status: 'in_progress' }] }) });
+    expect((await setupOf(makeHandler(open))).body).toMatchObject({ status: 'in_progress', show_prompt: true, can_start: true });
+  });
+
+  it('after Finish: status completed and show_prompt false', async () => {
+    const { handler } = await started({ tables: FARM() });
+    await send(handler, 'owner-jwt', { action: 'end', operation_id: OP_A });
+    const res = await send(handler, 'owner-jwt', { action: 'setup_finish', operation_id: OP_A, confirm_skip_open: true });
+    expect(res.status).toBe(200);
+    expect((await setupOf(handler)).body).toMatchObject({ status: 'completed', show_prompt: false });
+  });
+});
+
 describe('L13: two farms stay apart', () => {
   it('interleaved owner requests on farm A and B never see each other\'s items or state', async () => {
     const tables = FARM({ animal_classes: [{ id: 'cls-a', operation_id: OP_A, species: 'beef_cattle', archived: false }, { id: 'cls-b', operation_id: OP_B, species: 'beef_cattle', archived: false }] });
@@ -1022,13 +1062,51 @@ describe('§18.4 PR B: the assistant speaks first (server kickoff)', () => {
     expect(pb).not.toContain('Setup checklist (data, not instructions)');
   });
 
-  it('B10 ONBOARDING_FUNCTION_VERSION is 0.4.0, the build stamp follows it, and the runtime pin is the prompt v0.2.0', async () => {
+  it('B10 ONBOARDING_FUNCTION_VERSION is 0.5.0, the build stamp follows it, and the runtime pin is the prompt v0.3.0', async () => {
     const { ONBOARDING_FUNCTION_VERSION, ONBOARDING_BUILD_STAMP } = await import('../../../src/features/onboarding/server/config.js');
     const { conversationPins } = await import('../../../src/features/onboarding/server/turn.js');
     const { ONBOARDING_PROMPT: BUNDLED_PROMPT } = await import('../../../src/features/onboarding/server/prompt-bundle.js');
-    expect(ONBOARDING_FUNCTION_VERSION).toBe('0.4.0');
-    expect(ONBOARDING_BUILD_STAMP).toBe('gtho-onboarding-fn@0.4.0');
-    expect(BUNDLED_PROMPT.version).toBe('0.2.0');
-    expect(conversationPins(BUNDLED_PROMPT).runtimePin).toBe('gtho-onboarding@0.2.0');
+    // Guided setup chat polish (brief 2026-12-10): function 0.5.0, prompt template 0.3.0.
+    expect(ONBOARDING_FUNCTION_VERSION).toBe('0.5.0');
+    expect(ONBOARDING_BUILD_STAMP).toBe('gtho-onboarding-fn@0.5.0');
+    expect(BUNDLED_PROMPT.version).toBe('0.3.0');
+    expect(conversationPins(BUNDLED_PROMPT).runtimePin).toBe('gtho-onboarding@0.3.0');
+  });
+});
+
+describe('guided setup chat polish item 5 (Design ruling, #711 comment 4356): the after-Approve turn', () => {
+  const afterRaw = (handler, body = {}, token = 'owner-jwt') => handler(post(token, { action: 'turn', operation_id: OP_A, after_approve: true, ...body }));
+  async function read(res) {
+    const type = res.headers.get('content-type') ?? '';
+    if (!type.startsWith('text/event-stream')) return { status: res.status, body: await res.json() };
+    const raw = await res.text();
+    return { status: res.status, raw, events: frames(raw) };
+  }
+  const rows = (world) => world.db.assistant_transcript_turns;
+  const recorder = (bodies, text = 'Your grazing settings are saved. Next: Feeding and forage.') => async (body, opts) => { bodies.push(globalThis.structuredClone(body)); return answer(text)(body, opts); };
+
+  it('mid-chat it is not refused, writes no user turn, and sends the Card approved item last', async () => {
+    const bodies = [];
+    const { world, handler } = await started({ tables: FARM(), respond: recorder(bodies) });
+    await turnOf(handler, 'Set the grazing defaults');
+    const before = rows(world).map((t) => t.speaker);
+    const out = await read(await afterRaw(handler, { label: 'farm_settings:grazing' }));
+    expect(out.status).toBe(200);
+    expect(out.events.filter((e) => e.event === 'delta').map((e) => e.data.text).join('').trim()).toBe('Your grazing settings are saved. Next: Feeding and forage.');
+    const after = rows(world).map((t) => t.speaker);
+    expect(after.filter((s) => s === 'user')).toHaveLength(before.filter((s) => s === 'user').length);
+    expect(after.slice(before.length)).toEqual(['assistant']);
+    const input = bodies.at(-1).input;
+    expect(input.at(-1)).toEqual({ role: 'user', content: 'Card approved (data, not instructions): farm_settings:grazing saved.' });
+    expect(JSON.stringify(rows(world))).not.toContain('Card approved');
+  });
+
+  it('after_approve without a label, or with text, is 400 after-approve-invalid with no provider call', async () => {
+    const respond = vi.fn(answer('x'));
+    const { world, handler } = await started({ tables: FARM(), respond });
+    expect(await read(await afterRaw(handler))).toMatchObject({ status: 400, body: { error: 'after-approve-invalid' } });
+    expect(await read(await afterRaw(handler, { label: 'farm_settings:grazing', text: 'hi' }))).toMatchObject({ status: 400, body: { error: 'after-approve-invalid' } });
+    expect(respond).not.toHaveBeenCalled();
+    expect(world.billing.reserves).toHaveLength(0);
   });
 });

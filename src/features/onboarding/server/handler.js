@@ -434,6 +434,7 @@ export function createOnboardingHandler({
    * §16.5 Reopen: after the session exists, a completed or dismissed farm becomes in_progress
    * (audit setup_reopened {from}); a not_started farm becomes in_progress (no audit). Item states
    * are never cleared. The session already stands, so a failed status write is logged, not undone.
+   * A farm with no operation_setup row (only possible if removed after the 066 backfill) gets a fresh row without completed_at, so the dashboard card can reappear until Finish/Dismiss — accepted per Design.
    */
   async function statusOnStart(request, operationId, caller) {
     try {
@@ -656,11 +657,18 @@ export function createOnboardingHandler({
     const { items, progress } = buildChecklist({ settingsOffered: availableSections(farm.facts), stored, dataDone: farm.dataDone });
     const open = isOpenStatus(life.status);
     const may = config.enabled && guidedReady && owner && farmAllowed(config, operationId, caller);
-    const showPrompt = may && open;
+    // Item 8 (Tim t2211u): a walkthrough started from Settings on a farm that was already finished
+    // or dismissed reopens it to in_progress (statusOnStart), but must not bring back the dashboard
+    // "Continue setup" card. completed_at / dismissed_at are never cleared on reopen (the 066
+    // operation_setup_guard only stamps status_changed_at; setStatus writes only status and the
+    // caller's extra), so they mark "ever closed". can_start no longer depends on show_prompt, so
+    // the Settings start/continue path still works for a reopened farm.
+    const everClosed = !!(life.row?.completed_at || life.row?.dismissed_at);
+    const showPrompt = may && open && !everClosed;
     const body = {
       status: life.status, status_reason: life.status_reason ?? null, role: caller.role,
       enabled: config.enabled, assistant_ready: guidedReady, session_active: !!active,
-      show_prompt: showPrompt, can_start: showPrompt && !active,
+      show_prompt: showPrompt, can_start: may && open && !active,
       can_finish: owner && open, can_dismiss: owner && open, can_reopen: may && !open && !active,
       offer_finish: owner && open && items.every((i) => i.state !== 'todo'),
       progress, items,
@@ -753,13 +761,19 @@ export function createOnboardingHandler({
     if (!row) throw httpError(409, 'onboarding-session-ended');
     // §18.4 server 1: kickoff:true with no text opens the chat with the assistant speaking first.
     const kickoff = body?.kickoff === true;
-    if (kickoff && body?.text !== undefined && body?.text !== null) throw httpError(400, 'kickoff-invalid');
+    // Guided setup chat polish item 5 (#711 comment 4356): after_approve:true with the approved
+    // card's label, no text. Unlike the kickoff it is allowed mid-chat.
+    const afterApprove = body?.after_approve === true;
+    if ((kickoff || afterApprove) && body?.text !== undefined && body?.text !== null) throw httpError(400, kickoff ? 'kickoff-invalid' : 'after-approve-invalid');
+    if (kickoff && afterApprove) throw httpError(400, 'after-approve-invalid');
+    const label = typeof body?.label === 'string' ? [...body.label].map((ch) => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? ' ' : ch)).join('').trim().slice(0, 120) : '';
+    if (afterApprove && !label) throw httpError(400, 'after-approve-invalid');
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
-    if (!kickoff && !text) throw httpError(400, 'text-required');
+    if (!kickoff && !afterApprove && !text) throw httpError(400, 'text-required');
     if (text.length > MAX_TURN_TEXT) throw httpError(413, 'text-too-long');
     // §15 ruling 4: the transcript is written as the owner (their own JWT), never the service role.
     const ownerDb = ownerDbOf(request);
-    return runTurn({ operationId, session: row, ownerDb, text, kickoff });
+    return runTurn({ operationId, session: row, ownerDb, text, kickoff, afterApprove, label: afterApprove ? label : null });
   }
 
   async function route(request) {

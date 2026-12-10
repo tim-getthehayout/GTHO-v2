@@ -45,7 +45,6 @@ describe('Settings unit round-trip (OI-0111)', () => {
       { key: 'nPricePerKg',               input: '0.5489' }, // $0.5489/lb
       { key: 'pPricePerKg',               input: '0.6486' }, // $0.6486/lb
       { key: 'kPricePerKg',               input: '0.4218' }, // $0.4218/lb
-      { key: 'defaultManureRateKgPerDay', input: '60' },     // 60 lbs/AU/day
       { key: 'feedDayGoal',               input: '90' },     // unitless
       { key: 'forageQualityScaleMin',     input: '1' },      // unitless
       { key: 'forageQualityScaleMax',     input: '100' },    // unitless
@@ -73,7 +72,6 @@ describe('Settings unit round-trip (OI-0111)', () => {
       { key: 'nPricePerKg',               input: '1.2100' }, // $1.21/kg at 4 decimals
       { key: 'pPricePerKg',               input: '1.4300' },
       { key: 'kPricePerKg',               input: '0.9300' },
-      { key: 'defaultManureRateKgPerDay', input: '27.0' },
       { key: 'feedDayGoal',               input: '90' },
       { key: 'baleRingResidueDiameterCm', input: '365.8' },
     ];

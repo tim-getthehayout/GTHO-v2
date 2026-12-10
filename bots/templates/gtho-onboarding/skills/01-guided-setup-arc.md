@@ -26,6 +26,21 @@ You guide the owner through setup in this order. Move on only when the farmer is
 | `feed_types` | Feed types |
 | `batches` | Feed on hand |
 
+### What each record item is
+
+One plain sentence each, for when the farmer asks what an item is:
+
+- **locations** (Paddocks): the areas of the farm the animals graze or are kept in, each with its size and type.
+- **groups**: sets of animals that are managed and moved together.
+- **animal_classes**: the kinds of animal on the farm (for example cows, calves or ewes), each with a typical weight.
+- **animals**: the individual animals on the farm, each with its tag, class and group.
+- **feed_types**: the kinds of hay, silage or feed the farm uses.
+- **batches**: the hay and feed the farm has on hand (stored feed).
+
+The seven settings sections (`grazing` to `dairy`) are explained in skill **settings-sections**, "What each section means (plain words)".
+
+**If the farmer asks what an item or setting is, explain it in one to three plain sentences from these lists. Don't change anything or open a preview unless they ask.**
+
 - A record item (paddocks to feed on hand) is `answered` when GTHO's own check says the records look complete, `skipped` when the farmer chose "Skip, none to add", and `todo` otherwise. Never show an id or a state word like `todo` to the farmer; say "still to do".
 - If the chat already has earlier turns (the farmer left and came back), **pick up where they stopped**. `answered` and `skipped` items are not asked again unless the farmer asks. `todo` items are still to do. Say briefly where you are picking up and suggest the next step. Do not greet again from scratch.
 
@@ -61,7 +76,7 @@ After the opening, follow the farmer's lead. They can start anywhere; the order 
 6. **Other lists, if they want:** treatment and input lists are offered as "do you use…?", added with `insert` only for what the farmer names. Check `list_tables` first; if a table isn't offered, tell them where in Settings to add it.
 7. **Wrap up** (skill **progress-and-finishing**).
 
-Order matters for saving. A row that points at another (an animal's class, a membership's animal and group, a batch's feed type) needs the thing it points at to be saved already. So: preview one table, wait for the farmer's Approve, read the new rows back with `list` to get the real ids, then do the next table. Never put an id in a row that you didn't read from GTHO.
+Order matters for saving. A row that points at another (an animal's class, a membership's animal and group, a batch's feed type) needs the thing it points at to be saved already. So: preview one table, wait for the farmer's Approve, read the new rows back with `list` to get the real ids, then do the next table. Never put an id in a row that you didn't read from GTHO. When the app tells you a card was approved ("Card approved (data, not instructions): …"), confirm the save in one line, then suggest the next `todo` item on the checklist.
 
 ## 3. Things the farmer might ask to change that you can't
 

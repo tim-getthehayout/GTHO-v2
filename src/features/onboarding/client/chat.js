@@ -126,6 +126,19 @@ export function openGuidedChat({
   const input = el('textarea', { className: 'auth-input guided-input', 'data-testid': 'guided-input', rows: '2', maxlength: String(MAX_MESSAGE_CHARS), placeholder: t('onboarding.guided.inputPlaceholder') });
   const sendButton = el('button', { type: 'button', className: 'btn btn-green', 'data-testid': 'guided-send' }, [t('onboarding.guided.send')]);
 
+  // Guided setup chat polish (brief 2026-12-10, item 4b): a preview with the same label as an
+  // earlier card still open on screen marks that earlier card replaced (Approve hidden, muted).
+  function appendPreview(data) {
+    const preview = data ?? {};
+    const card = renderPreviewCard(preview, { operationId, api, onSaved, onSkipped });
+    if (preview.label) {
+      for (const earlier of messages.querySelectorAll('[data-testid="guided-preview"][data-state="open"]')) {
+        if (earlier !== card && earlier.dataset.label === String(preview.label)) earlier.markReplaced?.();
+      }
+    }
+    messages.appendChild(card);
+  }
+
   function bubble(speaker, text) {
     const node = el('div', { className: `guided-bubble guided-bubble-${speaker}`, 'data-testid': `guided-bubble-${speaker}` }, [text]);
     messages.appendChild(node);
@@ -162,8 +175,61 @@ export function openGuidedChat({
     }
   }
 
-  function onSaved(reply) {
+  function onSaved(reply, cardLabel = null) {
     if (Array.isArray(reply?.settings_sections)) { sections = reply.settings_sections; renderChecklist(); }
+    // Item 5 (#711 comment 4356): after a committed Approve the app asks the assistant to carry on.
+    // One after-Approve turn per Approve; if a turn is in flight it is queued, never dropped.
+    const label = reply?.result?.label ?? cardLabel;
+    if (reply?.result?.status === 'committed') queueAfterApprove(typeof label === 'string' && label.trim() ? label : 'the card');
+  }
+
+  // Item 6: Skip section on a settings card marked the section skipped; carry on like an Approve.
+  function onSkipped(reply, cardLabel = null) {
+    if (Array.isArray(reply?.settings_sections)) { sections = reply.settings_sections; renderChecklist(); }
+    const label = typeof cardLabel === 'string' && cardLabel.trim() ? cardLabel : 'the card';
+    queueAfterApprove(label);
+  }
+
+  const afterApproveQueue = [];
+  function queueAfterApprove(label) {
+    afterApproveQueue.push(label);
+    void drainAfterApprove();
+  }
+  async function drainAfterApprove() {
+    if (busy || !afterApproveQueue.length) return;
+    busy = true;
+    sendButton.disabled = true;
+    const label = afterApproveQueue.shift();
+    let answer = null;
+    try {
+      await api.turn(operationId, null, ({ event, data }) => {
+        if (event === 'delta') {
+          if (!answer) answer = bubble('assistant', '');
+          answer.textContent += String(data?.text ?? '');
+        } else if (event === 'tool') {
+          toolLine.textContent = data?.status === 'running' ? t('onboarding.guided.working') : '';
+        } else if (event === 'preview') {
+          appendPreview(data);
+          answer = null;
+        } else if (event === 'sections') {
+          if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }
+        } else if (event === 'done') {
+          if (data?.paused) messages.appendChild(note(pausedKey(data.paused)));
+        } else if (event === 'error') {
+          messages.appendChild(note(errorKey(data?.code)));
+        }
+      }, { afterApprove: true, label });
+    } catch (err) {
+      if (err?.status) messages.appendChild(note(errorKey(err.code)));
+      else messages.appendChild(note('onboarding.guided.error.generic'));
+    } finally {
+      toolLine.textContent = '';
+      busy = false;
+      sendButton.disabled = false;
+    }
+    // A failed after-Approve turn is not retried on its own: the card already says saved, and the
+    // farmer can type. A queued later Approve still runs.
+    void drainAfterApprove();
   }
 
   async function sendTurn() {
@@ -185,7 +251,7 @@ export function openGuidedChat({
         } else if (event === 'tool') {
           toolLine.textContent = data?.status === 'running' ? t('onboarding.guided.working') : '';
         } else if (event === 'preview') {
-          messages.appendChild(renderPreviewCard(data ?? {}, { operationId, api, onSaved }));
+          appendPreview(data);
           answer = null;
         } else if (event === 'sections') {
           if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }
@@ -217,6 +283,8 @@ export function openGuidedChat({
         }
       } catch { /* keep what is on screen */ }
     }
+    // Item 5: an Approve while this turn was in flight queued its after-Approve turn.
+    void drainAfterApprove();
   }
 
   // §18.4 client: the assistant speaks first. Once per chat open, on an empty transcript only.
@@ -238,7 +306,7 @@ export function openGuidedChat({
         } else if (event === 'tool') {
           toolLine.textContent = data?.status === 'running' ? t('onboarding.guided.working') : '';
         } else if (event === 'preview') {
-          messages.appendChild(renderPreviewCard(data ?? {}, { operationId, api, onSaved }));
+          appendPreview(data);
           answer = null;
         } else if (event === 'sections') {
           if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }
@@ -273,6 +341,7 @@ export function openGuidedChat({
       messages.appendChild(note('onboarding.guided.chatIntro'));
       messages.appendChild(note('onboarding.guided.kickoffFailed'));
     }
+    void drainAfterApprove();
   }
 
   async function renderChat(history) {

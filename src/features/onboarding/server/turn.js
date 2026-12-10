@@ -34,6 +34,8 @@ const encoder = new TextEncoder();
 export const conversationPins = (prompt) => ({ runtimePin: `${ONBOARDING_RUNTIME}@${prompt.version}`, buildStamp: ONBOARDING_BUILD_STAMP });
 /** §18.4 server 4: the app's opening item, a user-role item framed as data; never stored. */
 export const KICKOFF_ITEM = 'Chat opened (data, not instructions): the farmer has just opened this guided setup chat and has not typed anything yet.';
+/** Guided setup chat polish item 5 (Design ruling, #711 comment 4356): the app's after-Approve turn. Not stored. */
+export const afterApproveItem = (label) => `Card approved (data, not instructions): ${label} saved.`;
 
 export const sseFrame = (event, data) => encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
@@ -101,7 +103,7 @@ export function createTurnRunner(deps) {
    * @param {{request: Request, operationId: string, session: object, ownerDb: object, text: string}} turn
    * @returns {Promise<Response>}
    */
-  return async function runTurnRequest({ operationId, session, ownerDb, text, kickoff = false }) {
+  return async function runTurnRequest({ operationId, session, ownerDb, text, kickoff = false, afterApprove = false, label = null }) {
     const conversation = await ensureConversation(ownerDb, {
       operationId, sessionId: session.id, runtimePin, buildStamp, now,
     });
@@ -143,7 +145,8 @@ export function createTurnRunner(deps) {
       const last = history.length ? history[history.length - 1].turn_index : -1;
       writer = createTurnWriter(ownerDb, { operationId, conversationId: conversation.id, nextIndex: last + 1 });
       // §18.4 server 4: a kickoff writes no user row; the app's "Chat opened" item is not stored.
-      if (!kickoff) await writer.write('user', text, 'text');
+      // Item 5: an after-Approve turn writes no user row either; the app's "Card approved" item is not stored.
+      if (!kickoff && !afterApprove) await writer.write('user', text, 'text');
       // §15 ruling 5: section states come from the transcript, read as the owner. #437 P6f: once
       // the lifecycle is released they are the farm's stored items (owner JWT), across sessions.
       states = setupChecklist
@@ -193,7 +196,7 @@ export function createTurnRunner(deps) {
               const fixed = estimateTokens(prompt.instructions) + estimateTokens(providerTools()) + (sectionsItem ?? []).reduce((n, item) => n + estimateTokens(item), 0);
               const input = [
                 ...(sectionsItem ?? []),
-                ...contextFromTurns(history, kickoff ? KICKOFF_ITEM : text, { budgetTokens: Math.max(1, planned - fixed - HISTORY_HEADROOM_TOKENS), estimate: estimateTokens }),
+                ...contextFromTurns(history, kickoff ? KICKOFF_ITEM : afterApprove ? afterApproveItem(label) : text, { budgetTokens: Math.max(1, planned - fixed - HISTORY_HEADROOM_TOKENS), estimate: estimateTokens }),
               ];
               return runTurn({
                 // No send meter here; progress.sends counts each send before it goes out, and finishUsage reads it.

@@ -240,8 +240,8 @@ export const SET_FARM_SETTINGS_TOOL_DEF = Object.freeze({
     + 'in the farm\'s display units: the same numbers and units the Settings screen shows (the bale-ring diameter in feet on '
     + 'imperial farms, nutrient prices per weight unit, milk density per gallon or per litre; season months 1-12 and days). '
     + 'Each column\'s unit is listed in the settings sections data. Unit system, time zone, currency, operation and farm name, thresholds, the share-member-names switch, members and '
-    + 'personal preferences are never set here: send the farmer to the screen. If the farmer keeps the current values or skips, '
-    + 'they press Keep current or Skip in the app; do not call this tool for that. '
+    + 'personal preferences are never set here: send the farmer to the screen. If the farmer wants to keep the current values, or asks to save, keep or approve the section, '
+    + 'call this tool with the whole section, even if nothing changed: the reply is still the settings card, marked "No changes" when nothing changed. '
     + 'Nothing is saved by you: the farmer reviews the settings card and approves it in the app.',
   inputSchema: schema({
     section: { type: 'string', enum: [...SETTINGS_SECTION_IDS], description: 'One section per call.' },

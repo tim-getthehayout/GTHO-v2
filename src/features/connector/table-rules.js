@@ -40,7 +40,13 @@ export const PULL_ONLY_TABLES = Object.freeze(['historical_animal_basis', 'histo
 export const ARCHIVE_COLUMNS = Object.freeze(['archived', 'archived_at', 'deleted_at']);
 
 /** §10: `schema_version` is hidden on `operations` (never shown, never editable). */
-export const HIDDEN_COLUMNS = Object.freeze({ operations: Object.freeze(['schema_version']) });
+export const HIDDEN_COLUMNS = Object.freeze({
+  operations: Object.freeze(['schema_version']),
+  // Guided setup chat polish item 7 (Tim card t2197s8770): the unused default manure rate is not
+  // offered to the connector, read or write. The DB column, the entity field and the generated
+  // entity-fields.js / table-catalog.js (checked against the entity and schema) stay.
+  farm_settings: Object.freeze(['default_manure_rate_kg_per_day']),
+});
 
 /** §10 "Writes": the server sets these; the model never supplies them. */
 export const SERVER_SET_COLUMNS = Object.freeze(['id', 'operation_id', 'farm_id', 'created_at', 'updated_at']);

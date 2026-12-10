@@ -4787,7 +4787,10 @@ body:has(.auth-overlay) .pwa-update-banner {
 .guided-checklist-label { flex: 1; }
 .guided-messages { flex: 1; display: flex; flex-direction: column; gap: var(--space-2); }
 .guided-bubble { max-width: 85%; padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.guided-bubble-user { align-self: flex-end; background: var(--green-l); }
+/* Guided setup chat polish (brief 2026-12-10, item 1): --green-l is light in both themes and the
+   text inherited --text, which is light in dark mode (about 1.1:1, so the farmer's own reply looked
+   blank). The tint tokens have a dark override. */
+.guided-bubble-user { align-self: flex-end; background: var(--tint-green); color: var(--on-tint-green); }
 .guided-bubble-assistant { align-self: flex-start; background: var(--bg2); }
 .guided-compose { display: flex; gap: var(--space-2); align-items: flex-end; }
 /* Guided chat UI ruling (Dec 10): the shared .auth-input (width: 100%) and .btn (width: 100%)
@@ -4808,3 +4811,7 @@ body:has(.auth-overlay) .pwa-update-banner {
 .guided-preview-column.changed { font-weight: 600; }
 .guided-preview-column-label { flex: 1 1 100%; }
 .guided-preview-rows { margin: 4px 0; padding-left: 1.2rem; }
+/* Guided setup chat polish (brief 2026-12-10, item 4b): an earlier Approve card whose section got a
+   newer card is muted; its Approve button is hidden and disabled. */
+.guided-preview[data-state="replaced"] { opacity: 0.6; }
+.guided-preview-replaced { font-style: italic; }

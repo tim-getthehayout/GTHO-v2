@@ -193,7 +193,9 @@ describe('the full-screen chat (§15 ruling 7)', () => {
     expect(cols[0].dataset.changed).toBe('true');
     expect(q(cols[0], 'guided-preview-before').textContent).toBe('1001 lbs');
     expect(q(cols[0], 'guided-preview-after').textContent).toBe('1100 lbs');
-    expect(q(cols[1], 'guided-preview-after').textContent).toBe('Yes');
+    expect(cols[1].dataset.changed).toBe('false');
+    expect(q(cols[1], 'guided-preview-value').textContent).toBe('Yes');
+    expect(q(cols[1], 'guided-preview-after')).toBeNull();
     expect(card.textContent).not.toContain(PREVIEW_ID);
     expect(qa(root, 'guided-section').map((r) => [r.dataset.section, r.dataset.state])).toEqual([['grazing', 'untouched'], ['season', 'skipped'], ['feeding', 'answered']]);
     expect(qa(root, 'guided-note').map((n) => n.textContent)).toContain('I paused here; tell me to carry on.');
@@ -535,5 +537,233 @@ describe('#705 deferred item (Design ruling): §18.7 short notice on the chat st
     expect((chat.match(/onboarding\.guided\.aiNoticeShort/g) ?? []).length).toBe(1);
     const enText = readFileSync('src/i18n/locales/en.json', 'utf8');
     expect((enText.match(/"aiNoticeShort":/g) ?? []).length).toBe(1);
+  });
+});
+
+describe('guided setup chat polish (brief 2026-12-10, item 4b): a newer card with the same label replaces the earlier one', () => {
+  const HISTORY = [{ speaker: 'user', text: 'hi' }];
+  const previewWith = (id, label) => ({ ...SETTINGS_PREVIEW, preview_id: id, label });
+  const turnOf = (...previews) => vi.fn(async (_op, _text, onEvent) => {
+    for (const p of previews) onEvent({ event: 'preview', data: p });
+    onEvent({ event: 'done', data: { turn_index: 3, paused: null } });
+  });
+  async function openChat(api) {
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    return root;
+  }
+  async function send(root, text) {
+    q(root, 'guided-input').value = text;
+    q(root, 'guided-send').click();
+    await flush();
+  }
+
+  it('a second preview with the same label marks the first card replaced and hides and disables its Approve', async () => {
+    const api = fakeApi({ history: vi.fn(async () => HISTORY), turn: turnOf(previewWith(PREVIEW_ID, 'farm_settings:grazing')) });
+    const root = await openChat(api);
+    await send(root, 'Set the grazing defaults');
+    api.turn = turnOf(previewWith('gtp_SettingsPreview0456', 'farm_settings:grazing'));
+    await send(root, 'Make the AU weight 1000');
+    const cards = qa(root, 'guided-preview');
+    expect(cards).toHaveLength(2);
+    expect(cards[0].dataset.state).toBe('replaced');
+    expect(q(cards[0], 'guided-preview-replaced').textContent).toBe('Replaced by the newer card below');
+    expect(q(cards[0], 'guided-approve').disabled).toBe(true);
+    expect(q(cards[0], 'guided-approve').closest('.btn-row').hidden).toBe(true);
+    expect(cards[1].dataset.state).toBe('open');
+    expect(q(cards[1], 'guided-preview-replaced')).toBeNull();
+    expect(q(cards[1], 'guided-approve').disabled).toBe(false);
+  });
+
+  it('a preview with a different label does not replace the earlier card', async () => {
+    const api = fakeApi({ history: vi.fn(async () => HISTORY), turn: turnOf(previewWith(PREVIEW_ID, 'farm_settings:grazing'), previewWith('gtp_SettingsPreview0789', 'farm_settings:feeding')) });
+    const root = await openChat(api);
+    await send(root, 'Set the grazing and feeding defaults');
+    const cards = qa(root, 'guided-preview');
+    expect(cards.map((c) => c.dataset.state)).toEqual(['open', 'open']);
+    expect(qa(root, 'guided-preview-replaced')).toHaveLength(0);
+  });
+
+  it('Approve on the new card posts the new preview id; a replaced card does not approve', async () => {
+    const api = fakeApi({ history: vi.fn(async () => HISTORY), turn: turnOf(previewWith(PREVIEW_ID, 'farm_settings:grazing'), previewWith('gtp_SettingsPreview0456', 'farm_settings:grazing')) });
+    const root = await openChat(api);
+    await send(root, 'Set the grazing defaults');
+    const cards = qa(root, 'guided-preview');
+    q(cards[0], 'guided-approve').click();
+    await flush();
+    expect(api.approve).not.toHaveBeenCalled();
+    q(cards[1], 'guided-approve').click();
+    await flush();
+    expect(api.approve).toHaveBeenCalledTimes(1);
+    expect(api.approve.mock.calls[0].slice(0, 2)).toEqual([OP, 'gtp_SettingsPreview0456']);
+  });
+
+  it('a saved earlier card stays saved when a newer card with the same label arrives', async () => {
+    const api = fakeApi({ history: vi.fn(async () => HISTORY), turn: turnOf(previewWith(PREVIEW_ID, 'farm_settings:grazing')) });
+    const root = await openChat(api);
+    await send(root, 'Set the grazing defaults');
+    q(qa(root, 'guided-preview')[0], 'guided-approve').click();
+    await flush();
+    api.turn = turnOf(previewWith('gtp_SettingsPreview0456', 'farm_settings:grazing'));
+    await send(root, 'Change it again');
+    const cards = qa(root, 'guided-preview');
+    expect(cards[0].dataset.state).toBe('saved');
+    expect(q(cards[0], 'guided-preview-replaced')).toBeNull();
+  });
+
+  it("the farmer's own reply is written into the user bubble as text", async () => {
+    const api = fakeApi({ history: vi.fn(async () => HISTORY) });
+    const root = await openChat(api);
+    await send(root, 'My reply');
+    expect(qa(root, 'guided-bubble-user').map((b) => b.textContent)).toEqual(['hi', 'My reply']);
+  });
+});
+
+describe('guided setup chat polish item 5 (Design ruling, #711 comment 4356): after Approve the app starts one after-Approve turn', () => {
+  const HISTORY = [{ speaker: 'user', text: 'hi' }];
+  const previewWith = (id, label) => ({ ...SETTINGS_PREVIEW, preview_id: id, label });
+  async function openChat(api) {
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    return root;
+  }
+  async function send(root, text) {
+    q(root, 'guided-input').value = text;
+    q(root, 'guided-send').click();
+    await flush();
+  }
+  const afterApproveCalls = (api) => api.turn.mock.calls.filter((c) => c[3]?.afterApprove === true);
+
+  it('two same-label cards: approving the new one fires exactly one after-Approve turn with the label, and renders the reply', async () => {
+    const turn = vi.fn(async (_op, _text, onEvent, opts) => {
+      if (opts?.afterApprove) {
+        onEvent({ event: 'delta', data: { text: 'Your grazing settings are saved. Next: Feeding and forage.' } });
+        onEvent({ event: 'done', data: { turn_index: 5, paused: null } });
+        return;
+      }
+      onEvent({ event: 'preview', data: previewWith(PREVIEW_ID, 'farm_settings:grazing') });
+      onEvent({ event: 'preview', data: previewWith('gtp_SettingsPreview0456', 'farm_settings:grazing') });
+      onEvent({ event: 'done', data: { turn_index: 3, paused: null } });
+    });
+    const api = fakeApi({ history: vi.fn(async () => HISTORY), turn });
+    const root = await openChat(api);
+    await send(root, 'Set the grazing defaults');
+    const cards = qa(root, 'guided-preview');
+    expect(cards.map((c) => c.dataset.state)).toEqual(['replaced', 'open']);
+    q(cards[1], 'guided-approve').click();
+    await flush();
+    await flush();
+    expect(afterApproveCalls(api)).toHaveLength(1);
+    expect(afterApproveCalls(api)[0][3]).toMatchObject({ afterApprove: true, label: 'farm_settings:grazing' });
+    expect(qa(root, 'guided-bubble-assistant').map((b) => b.textContent)).toContain('Your grazing settings are saved. Next: Feeding and forage.');
+  });
+
+  it('an Approve while a turn is in flight queues the after-Approve turn and runs it once after that turn', async () => {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    let calls = 0;
+    const turn = vi.fn(async (_op, _text, onEvent, opts) => {
+      calls += 1;
+      if (opts?.afterApprove) {
+        onEvent({ event: 'delta', data: { text: 'Saved.' } });
+        return;
+      }
+      if (calls === 1) {
+        onEvent({ event: 'preview', data: previewWith(PREVIEW_ID, 'farm_settings:grazing') });
+        return;
+      }
+      await gate; // the farmer's next message is still being answered
+    });
+    const api = fakeApi({ history: vi.fn(async () => HISTORY), turn });
+    const root = await openChat(api);
+    await send(root, 'Set the grazing defaults');
+    const pending = send(root, 'What is next?');
+    await flush();
+    q(qa(root, 'guided-preview')[0], 'guided-approve').click();
+    await flush();
+    expect(afterApproveCalls(api)).toHaveLength(0);
+    release();
+    await pending;
+    await flush();
+    await flush();
+    expect(afterApproveCalls(api)).toHaveLength(1);
+  });
+
+  it('api.turn with afterApprove sends {action:turn, operation_id, after_approve:true, label} and no text field', async () => {
+    const body = 'event: delta\ndata: {"text":"Saved."}\n\nevent: done\ndata: {"turn_index":1,"paused":null}\n\n';
+    const fetch = vi.fn(async () => new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }));
+    const api = createOnboardingApi({ supabaseUrl: 'https://x.test/', anonKey: 'anon', getAccessToken: async () => 'owner-jwt', fetch });
+    await api.turn(OP, null, () => {}, { afterApprove: true, label: 'farm_settings:grazing' });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ action: 'turn', operation_id: OP, after_approve: true, label: 'farm_settings:grazing' });
+  });
+});
+
+describe('guided setup chat polish item 6 (Tim t2198u, t2199u): one summary card for every settings section', () => {
+  const NO_DIFF = { ...SETTINGS_PREVIEW, settings: { ...SETTINGS_PREVIEW.settings, no_changes: true, columns: [
+    { column: 'default_au_weight_kg', unit: 'lbs', before: 1001, after: 1001, changed: false },
+    { column: 'recovery_required', unit: null, before: true, after: true, changed: false },
+  ] } };
+
+  it('a changed field shows prior → requested; an unchanged field shows only its value', () => {
+    const card = renderPreviewCard(SETTINGS_PREVIEW, { operationId: OP, api: fakeApi() });
+    const [changed, unchanged] = qa(card, 'guided-preview-column');
+    expect(q(changed, 'guided-preview-before').textContent).toBe('1001 lbs');
+    expect(q(changed, 'guided-preview-after').textContent).toBe('1100 lbs');
+    expect(changed.textContent).toContain('→');
+    expect(q(unchanged, 'guided-preview-value').textContent).toBe('Yes');
+    expect(unchanged.textContent).not.toContain('→');
+    expect(q(card, 'guided-preview-no-changes')).toBeNull();
+  });
+
+  it('a no-diff settings card says "No changes" and carries Approve and Skip section', () => {
+    const card = renderPreviewCard(NO_DIFF, { operationId: OP, api: fakeApi() });
+    expect(q(card, 'guided-preview-no-changes').textContent).toBe('No changes');
+    expect(q(card, 'guided-approve')).not.toBeNull();
+    expect(q(card, 'guided-skip-section').textContent).toBe('Skip section');
+  });
+
+  it('Skip section marks the section skipped through settings_section, then starts one after-Approve turn', async () => {
+    const api = fakeApi();
+    const skipped = [];
+    const card = renderPreviewCard(NO_DIFF, { operationId: OP, api, onSkipped: (reply, label) => skipped.push([label, reply.settings_sections]) });
+    q(card, 'guided-skip-section').click();
+    await flush();
+    expect(api.settingsSection).toHaveBeenCalledWith(OP, 'grazing', 'skipped');
+    expect(api.approve).not.toHaveBeenCalled();
+    expect(card.dataset.state).toBe('skipped');
+    expect(q(card, 'guided-approve').hidden || q(card, 'guided-approve').closest('[hidden]') !== null).toBe(true);
+    expect(skipped).toHaveLength(1);
+    expect(skipped[0][0]).toBe('farm_settings:grazing');
+  });
+
+  it('a non-settings card has no Skip section button', () => {
+    const card = renderPreviewCard({ ...SETTINGS_PREVIEW, label: 'Add 3 paddocks', settings: undefined }, { operationId: OP, api: fakeApi() });
+    expect(q(card, 'guided-skip-section')).toBeNull();
+  });
+
+  it('Skip section in the chat starts one after-Approve turn with the card label', async () => {
+    const turn = vi.fn(async (_op, _text, onEvent, opts) => {
+      if (opts?.afterApprove) {
+        onEvent({ event: 'delta', data: { text: 'Skipped grazing. Next: Feeding and forage.' } });
+        return;
+      }
+      onEvent({ event: 'preview', data: NO_DIFF });
+      onEvent({ event: 'done', data: { turn_index: 3, paused: null } });
+    });
+    const api = fakeApi({ history: vi.fn(async () => [{ speaker: 'user', text: 'hi' }]), turn });
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    q(root, 'guided-input').value = 'keep it';
+    q(root, 'guided-send').click();
+    await flush();
+    q(root, 'guided-skip-section').click();
+    await flush();
+    await flush();
+    const after = api.turn.mock.calls.filter((c) => c[3]?.afterApprove === true);
+    expect(after).toHaveLength(1);
+    expect(after[0][3].label).toBe('farm_settings:grazing');
   });
 });

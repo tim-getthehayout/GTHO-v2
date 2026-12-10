@@ -32,6 +32,9 @@ export const HISTORY_HEADROOM_TOKENS = 8_000;
 const encoder = new TextEncoder();
 /** The session conversation's pins (§15 ruling 4, §16 ruling 1). */
 export const conversationPins = (prompt) => ({ runtimePin: `${ONBOARDING_RUNTIME}@${prompt.version}`, buildStamp: ONBOARDING_BUILD_STAMP });
+/** §18.4 server 4: the app's opening item, a user-role item framed as data; never stored. */
+export const KICKOFF_ITEM = 'Chat opened (data, not instructions): the farmer has just opened this guided setup chat and has not typed anything yet.';
+
 export const sseFrame = (event, data) => encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
 const rpcText = (err) => (err instanceof RestError ? `${err.message} ${err.body?.details ?? ''} ${err.body?.hint ?? ''}` : String(err?.message ?? ''));
@@ -98,12 +101,27 @@ export function createTurnRunner(deps) {
    * @param {{request: Request, operationId: string, session: object, ownerDb: object, text: string}} turn
    * @returns {Promise<Response>}
    */
-  return async function runTurnRequest({ operationId, session, ownerDb, text }) {
+  return async function runTurnRequest({ operationId, session, ownerDb, text, kickoff = false }) {
     const conversation = await ensureConversation(ownerDb, {
       operationId, sessionId: session.id, runtimePin, buildStamp, now,
     });
     const lockOwner = randomUUID();
     if (!(await acquireLock(operationId, conversation.id, lockOwner))) throw httpError(409, 'turn-in-progress');
+    if (kickoff) {
+      // §18.4 server 3: once per session. Under the lock, any user or assistant turn means the
+      // chat already started; tool turns do not count. Nothing is reserved or sent.
+      let prior;
+      try {
+        prior = await loadTurns(ownerDb, { operationId, conversationId: conversation.id });
+      } catch (err) {
+        await releaseLock(operationId, conversation.id, lockOwner);
+        throw err;
+      }
+      if (prior.some((t) => t.speaker === 'user' || t.speaker === 'assistant')) {
+        await releaseLock(operationId, conversation.id, lockOwner);
+        throw httpError(409, 'kickoff-not-needed');
+      }
+    }
     let reservation;
     try {
       const rows = await admin.rpc('assistant_onboarding_reserve', {
@@ -124,7 +142,8 @@ export function createTurnRunner(deps) {
       history = await loadTurns(ownerDb, { operationId, conversationId: conversation.id });
       const last = history.length ? history[history.length - 1].turn_index : -1;
       writer = createTurnWriter(ownerDb, { operationId, conversationId: conversation.id, nextIndex: last + 1 });
-      await writer.write('user', text, 'text');
+      // §18.4 server 4: a kickoff writes no user row; the app's "Chat opened" item is not stored.
+      if (!kickoff) await writer.write('user', text, 'text');
       // §15 ruling 5: section states come from the transcript, read as the owner. #437 P6f: once
       // the lifecycle is released they are the farm's stored items (owner JWT), across sessions.
       states = setupChecklist
@@ -162,18 +181,19 @@ export function createTurnRunner(deps) {
                 const facts = await loadSettingsFacts(db, operationId, now().getTime());
                 const sections = settingsSectionsList(facts, states);
                 send('sections', { sections });
-                // #437 P6f §16.7: the farm checklist item replaces the sections item.
+                // #437 P6f §16.7 as amended by §18.2/§18.4: once the lifecycle is released the
+                // checklist item and the sections item are both sent, checklist first.
                 sectionsItem = setupChecklist
-                  ? await setupChecklist.contextItem({ db, ownerDb, operationId, facts, states })
-                  : sectionsContextItem(sections);
+                  ? [await setupChecklist.contextItem({ db, ownerDb, operationId, facts, states }), sectionsContextItem(sections)]
+                  : [sectionsContextItem(sections)];
               } catch (err) {
                 if (err instanceof RestError && err.status === 401) throw err;
                 log({ type: 'onboarding-sections-failed' });
               }
-              const fixed = estimateTokens(prompt.instructions) + estimateTokens(providerTools()) + (sectionsItem ? estimateTokens(sectionsItem) : 0);
+              const fixed = estimateTokens(prompt.instructions) + estimateTokens(providerTools()) + (sectionsItem ?? []).reduce((n, item) => n + estimateTokens(item), 0);
               const input = [
-                ...(sectionsItem ? [sectionsItem] : []),
-                ...contextFromTurns(history, text, { budgetTokens: Math.max(1, planned - fixed - HISTORY_HEADROOM_TOKENS), estimate: estimateTokens }),
+                ...(sectionsItem ?? []),
+                ...contextFromTurns(history, kickoff ? KICKOFF_ITEM : text, { budgetTokens: Math.max(1, planned - fixed - HISTORY_HEADROOM_TOKENS), estimate: estimateTokens }),
               ];
               return runTurn({
                 // No send meter here; progress.sends counts each send before it goes out, and finishUsage reads it.

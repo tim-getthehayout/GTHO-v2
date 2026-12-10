@@ -9,7 +9,7 @@ These folders hold the shareable Grok Bot templates that a farm adds to its **ow
 | Folder | Template name | Status |
 |---|---|---|
 | [`gtho-farm-assistant/`](gtho-farm-assistant/) | GTHO Farm Assistant | v0.1.0 (#562). Read tools are live with #437 PR B; the save skills are written ahead for PR C. |
-| [`gtho-onboarding/`](gtho-onboarding/) | GTHO Onboarding | v0.1.0 (#568, [ONBOARDING_PR_D_2026-12-06.md](../../session_briefs/ONBOARDING_PR_D_2026-12-06.md) §3.9, §15 ruling 6). **In-app, not a Grok Bot template:** Build bundles it into the `gtho-onboarding` edge function (`scripts/bundle-onboarding-prompt.mjs`); farms never add it to a bot and it is not shared by link. |
+| [`gtho-onboarding/`](gtho-onboarding/) | GTHO Onboarding | v0.2.0 (#568, [ONBOARDING_PR_D_2026-12-06.md](../../session_briefs/ONBOARDING_PR_D_2026-12-06.md) §3.9, §15 ruling 6, §18.4: the assistant speaks first, and never changes its own instructions). A later PR loads landed versions at run time from private Storage ([GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md](../../session_briefs/GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md)); the folder stays the reviewed source. **In-app, not a Grok Bot template:** Build bundles it into the `gtho-onboarding` edge function (`scripts/bundle-onboarding-prompt.mjs`); farms never add it to a bot and it is not shared by link. |
 
 ## Layout of a template folder
 

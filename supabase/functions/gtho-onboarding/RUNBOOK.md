@@ -81,3 +81,22 @@ Watch:
   `previous_response_id`. Input is planned against 90% of the ~48k budget (characters/4).
 - **Stuck turn lock.** A turn holds `assistant_session_locks` (conversation id) while it runs. A lock
   older than 150 s is cleared by the next turn; nothing to do by hand.
+
+## 4. Kickoff: the assistant speaks first (0.4.0, brief §18.4)
+
+On a brand-new chat the client calls `turn` with `kickoff: true` once per chat open, and the
+assistant greets first. A kickoff that cannot run falls back in the chat to the composer with
+"Say hello to begin…" plus "I couldn't start the chat on my own. Type a message to begin." The
+farmer can always type, so a failed kickoff is not an outage, but **a kickoff that fails more than
+a few times a day is a signal**: look at the function logs for provider errors or timeouts, the
+pinned model, and the monthly stop and limits in section 3.
+
+A kickoff is metered like a normal turn, so failed kickoffs show up with the unreconciled turns:
+`select count(*) from assistant_billing_usage where purpose = 'onboarding' and failed`.
+
+Expected refusals, not failures:
+
+- 409 `kickoff-not-needed`: the conversation already has a user or assistant turn (a second tab, or
+  the farmer coming back). The client reloads the history.
+- 409 `turn-in-progress`: another turn holds the lock. The client reloads the history.
+- 400 `kickoff-invalid`: a client sent `kickoff: true` together with `text`.

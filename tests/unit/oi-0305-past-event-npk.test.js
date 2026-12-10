@@ -347,7 +347,7 @@ describe('OI-0305 A — paddock NPK share on the sheet', () => {
 });
 
 describe('OI-0305 B — one window per group per event-day', () => {
-  // The brief's G-3: event Mar 4–9 (untimed close), 100% stored feed, 31 head × 421.4 kg,
+  // Fixture modeled on the brief's G-3 pre-fix example (the live duplicate row was deleted in prod on Dec 10; these tests never read live data): event Mar 4–9 (untimed close), 100% stored feed, 31 head × 421.4 kg,
   // two identical Cow-Calf Herd rows. Class has no own rates → NRCS defaults (0.35/0.08/0.25).
   const G3 = {
     paddocks: [{ id: PW_A, locId: LOC_A, name: 'G-3', areaHa: 4, noPasture: true }],
@@ -367,7 +367,7 @@ describe('OI-0305 B — one window per group per event-day', () => {
     return (e.nKg + e.pKg + e.kKg) * LB;
   }
 
-  it('G-3: Locations 195.8 → 97.9 lb', () => {
+  it('G-3-style fixture (pre-fix example, since cleaned in prod): Locations 195.8 → 97.9 lb', () => {
     seed(G3_ONE);
     const single = locationsLb();
     expect(single).toBeCloseTo(97.9, 1);
@@ -376,7 +376,7 @@ describe('OI-0305 B — one window per group per event-day', () => {
     expect(locationsLb()).toBeCloseTo(single, 9);
   });
 
-  it('G-3: the sheet\'s event figure is one window, not two (233.4 → 116.7 lb on the brief\'s EST clock)', () => {
+  it('G-3-style fixture (pre-fix example, since cleaned in prod): the sheet\'s event figure is one window, not two (233.4 → 116.7 lb on an EST clock)', () => {
     seed(G3_ONE);
     const single = eventLb();
     const gw = getAll('eventGroupWindows')[0];

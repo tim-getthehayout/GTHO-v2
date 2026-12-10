@@ -1,6 +1,6 @@
 # OI-0300 phase A: lagged NPK → pasture production view, and OI-0304: default NPK % for feed types without a forage test
 
-**Date:** 2026-12-10 (America/New_York / ET) | **Owner:** GTHO Design **For:** GTHO Build
+**Date:** 2026-12-10 (America/New_York / ET) | **Owner:** GTHO Design | **For:** GTHO Build
 **OIs:** OI-0300 (forage growth / DM production, now phased), OI-0304 (recast 2026-12-10: default NPK % for feed types without a forage test, §5; the earlier intake-based hay-nutrient credit is deferred). Related: OI-0296 / OI-0297 P2 (`paddock_nutrient_deposition`), OI-0297 P3 (feed), OI-0299 (hay harvested per field), OI-0301 (Reports NPK fix).
 **Status:** **PROPOSED.** Tim answered on 2026-12-10 (t2133u, 11:21 AM ET, in chat via Orchestrator): "ok we should use default numbers in teh absence of forage tests and i am not sure its worth trying to correlate better hay with higher excretion numbers." Result: the intake-based hay-nutrient credit is **deferred (Tim declined)**; OI-0304 is recast as default NPK % (§5); the anchor question is a Design default (§4, §9). No Tim answer is needed to start phase A. Design does not write `src/`, `tests/` or `supabase/`; Build writes those from this brief once locked.
 **No SQL, no migration, no RLS, no schema release** for phase A or B (confirmed in §8). Compute on read, nothing stored (AGENTS.md Compute on Read).

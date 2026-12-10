@@ -94,12 +94,12 @@ describe('transport', () => {
 });
 
 describe('tools/list', () => {
-  it('registers the five read tools, four write tools, two capture tools and six named reads; each requires intent', async () => {
+  it('registers the five read tools, four write tools, two capture tools, six named reads and calc_catalog; each requires intent', async () => {
     const fake = createFakeSupabase();
     const { body } = await run(fake, post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }));
     const names = body.result.tools.map((t) => t.name);
     expect(names).toEqual(['context', 'list_tables', 'describe', 'list', 'get', 'insert', 'update', 'archive', 'commit', 'report_gap', 'file_feedback',
-      'animal_reproductive_evidence', 'open_animal_set', 'paddock_grazing_evidence', 'paddock_readiness', 'feed_inventory', 'event_feed_outlook']);
+      'animal_reproductive_evidence', 'open_animal_set', 'paddock_grazing_evidence', 'paddock_readiness', 'feed_inventory', 'event_feed_outlook', 'calc_catalog']);
     expect(TOOL_NAMES).toEqual(names);
     for (const tool of TOOL_DEFS) {
       expect(tool.inputSchema.required[0]).toBe('intent');

@@ -352,11 +352,17 @@ export function overdueWeaningLots(dateStr, ctx = {}) {
 }
 
 registerCalc({
-  name: 'Lactation status',
+  name: 'ANI-LAC',
+  aliases: ['Lactation status'],
+  title: 'Dry / Lactating Status',
   category: 'animal',
   description: 'Derived dry or lactating status of one animal on a day, from calving and weaning records',
   formula: 'lactating from latest calved_at ≤ day until dried_off_date, or (non-dairy) until all same-day offspring are weaned; stillbirth starts dairy only; a departed calf does not end it (Q-A1 A)',
-  source: 'V2_CALCULATION_SPEC.md §4.2 DMI-2; session_briefs/DRY_LACTATING_STATUS_612_2026-12-04.md',
+  source: 'GTHO rule',
+  ruling: 'session_briefs/DRY_LACTATING_STATUS_612_2026-12-04.md',
+  specRef: 'V2_CALCULATION_SPEC.md §4.4',
+  screens: ['animals', 'feed'],
+  connector: { planned: 'OI-0297 P4' },
   notes: 'Compute-on-read. Nothing stored. Status comes from lactationStatusOn. Blank class lactating % falls back to the dry %. Forecast days use the same function (no auto end at weaning age; no expected-calving forecast).',
   inputs: [
     { name: 'animal', type: 'object', unit: 'animals row' },

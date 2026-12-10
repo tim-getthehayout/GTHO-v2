@@ -30,6 +30,14 @@ describe('Settings > Tools section (OI-0132 Class B)', () => {
     expect(document.body.textContent).toMatch(/Safe to re-run/);
   });
 
+  it('OI-0297: the Calculations row is there for any member (no dev flag) and opens the screen', () => {
+    document.body.appendChild(renderToolsSection(OP));
+    expect(document.querySelector('[data-testid="tools-calculations-row"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid="settings-dev-tools-link"]')).toBeFalsy();
+    document.querySelector('[data-testid="settings-calculations-link"]').click();
+    expect(window.location.hash).toBe('#/settings/calculations');
+  });
+
   it('Run invokes the routine and renders the summary', async () => {
     add('animals', AnimalEntity.create({
       id: DAM, operationId: OP, tagNum: 'DM-1', sex: 'F', active: true,

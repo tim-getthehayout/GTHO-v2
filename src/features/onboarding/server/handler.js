@@ -773,7 +773,11 @@ export function createOnboardingHandler({
     if (text.length > MAX_TURN_TEXT) throw httpError(413, 'text-too-long');
     // §15 ruling 4: the transcript is written as the owner (their own JWT), never the service role.
     const ownerDb = ownerDbOf(request);
-    return runTurn({ operationId, session: row, ownerDb, text, kickoff, afterApprove, label: afterApprove ? label : null });
+    // Review follow-up (Design comment 4380): optional outcome 'skipped' for Skip section; default 'approved'.
+    const outcome = body?.outcome === undefined || body?.outcome === null ? 'approved' : body.outcome;
+    if (outcome !== 'approved' && outcome !== 'skipped') throw httpError(400, 'after-approve-invalid');
+    if (!afterApprove && body?.outcome !== undefined) throw httpError(400, 'after-approve-invalid');
+    return runTurn({ operationId, session: row, ownerDb, text, kickoff, afterApprove, label: afterApprove ? label : null, outcome });
   }
 
   async function route(request) {

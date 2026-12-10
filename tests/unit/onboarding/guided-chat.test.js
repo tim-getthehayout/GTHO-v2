@@ -767,3 +767,73 @@ describe('guided setup chat polish item 6 (Tim t2198u, t2199u): one summary card
     expect(after[0][3].label).toBe('farm_settings:grazing');
   });
 });
+
+describe('guided chat polish review follow-ups (Design comment 4380)', () => {
+  const deferred = () => { let resolve; let reject; const promise = new Promise((res, rej) => { resolve = res; reject = rej; }); return { promise, resolve, reject }; };
+
+  it('while Approve is in flight, Skip section is disabled too; both come back if Approve fails', async () => {
+    const gate = deferred();
+    const api = fakeApi({ approve: vi.fn(() => gate.promise) });
+    const card = renderPreviewCard(SETTINGS_PREVIEW, { operationId: OP, api });
+    q(card, 'guided-approve').click();
+    await flush();
+    expect(q(card, 'guided-approve').disabled).toBe(true);
+    expect(q(card, 'guided-skip-section').disabled).toBe(true);
+    q(card, 'guided-skip-section').click();
+    await flush();
+    expect(api.settingsSection).not.toHaveBeenCalled();
+    gate.reject(Object.assign(new Error('down'), { status: 500, code: 'server' }));
+    await flush();
+    expect(q(card, 'guided-approve').disabled).toBe(false);
+    expect(q(card, 'guided-skip-section').disabled).toBe(false);
+  });
+
+  it('while Skip section is in flight, Approve is disabled too; both come back if Skip fails', async () => {
+    const gate = deferred();
+    const api = fakeApi({ settingsSection: vi.fn(() => gate.promise) });
+    const card = renderPreviewCard(SETTINGS_PREVIEW, { operationId: OP, api });
+    q(card, 'guided-skip-section').click();
+    await flush();
+    expect(q(card, 'guided-skip-section').disabled).toBe(true);
+    expect(q(card, 'guided-approve').disabled).toBe(true);
+    q(card, 'guided-approve').click();
+    await flush();
+    expect(api.approve).not.toHaveBeenCalled();
+    gate.reject(Object.assign(new Error('down'), { status: 500, code: 'server' }));
+    await flush();
+    expect(q(card, 'guided-approve').disabled).toBe(false);
+    expect(q(card, 'guided-skip-section').disabled).toBe(false);
+  });
+
+  it('Skip section in the chat starts one after-Approve turn with outcome skipped; Approve sends no outcome', async () => {
+    const turn = vi.fn(async (_op, _text, onEvent) => {
+      onEvent({ event: 'preview', data: { ...SETTINGS_PREVIEW, preview_id: PREVIEW_ID, label: 'farm_settings:grazing' } });
+      onEvent({ event: 'done', data: { turn_index: 3, paused: null } });
+    });
+    const api = fakeApi({ history: vi.fn(async () => [{ speaker: 'user', text: 'hi' }]), turn });
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    q(root, 'guided-input').value = 'skip grazing';
+    q(root, 'guided-send').click();
+    await flush();
+    q(root, 'guided-skip-section').click();
+    await flush();
+    await flush();
+    const after = api.turn.mock.calls.filter((c) => c[3]?.afterApprove === true);
+    expect(after).toHaveLength(1);
+    expect(after[0][3]).toMatchObject({ afterApprove: true, label: 'farm_settings:grazing', outcome: 'skipped' });
+  });
+
+  it('api.turn sends outcome skipped only when asked', async () => {
+    const body = 'event: done\ndata: {}\n\n';
+    const fetch = vi.fn(async () => new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }));
+    {
+      const api = createOnboardingApi({ supabaseUrl: 'https://x.test/', anonKey: 'anon', getAccessToken: async () => 'owner-jwt', fetch });
+      await api.turn(OP, null, () => {}, { afterApprove: true, label: 'farm_settings:grazing', outcome: 'skipped' });
+      expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ action: 'turn', operation_id: OP, after_approve: true, label: 'farm_settings:grazing', outcome: 'skipped' });
+      await api.turn(OP, null, () => {}, { afterApprove: true, label: 'farm_settings:grazing', outcome: 'approved' });
+      expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ action: 'turn', operation_id: OP, after_approve: true, label: 'farm_settings:grazing' });
+    }
+  });
+});

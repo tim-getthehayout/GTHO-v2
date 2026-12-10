@@ -1069,8 +1069,8 @@ describe('§18.4 PR B: the assistant speaks first (server kickoff)', () => {
     // Guided setup chat polish (brief 2026-12-10): function 0.5.0, prompt template 0.3.0.
     expect(ONBOARDING_FUNCTION_VERSION).toBe('0.5.0');
     expect(ONBOARDING_BUILD_STAMP).toBe('gtho-onboarding-fn@0.5.0');
-    expect(BUNDLED_PROMPT.version).toBe('0.3.0');
-    expect(conversationPins(BUNDLED_PROMPT).runtimePin).toBe('gtho-onboarding@0.3.0');
+    expect(BUNDLED_PROMPT.version).toBe('0.3.1');
+    expect(conversationPins(BUNDLED_PROMPT).runtimePin).toBe('gtho-onboarding@0.3.1');
   });
 });
 
@@ -1099,6 +1099,27 @@ describe('guided setup chat polish item 5 (Design ruling, #711 comment 4356): th
     const input = bodies.at(-1).input;
     expect(input.at(-1)).toEqual({ role: 'user', content: 'Card approved (data, not instructions): farm_settings:grazing saved.' });
     expect(JSON.stringify(rows(world))).not.toContain('Card approved');
+  });
+
+  it('review follow-up (Design comment 4380): outcome skipped sends "Card skipped (data, not instructions): <label>." with the same turn type', async () => {
+    const bodies = [];
+    const { world, handler } = await started({ tables: FARM(), respond: recorder(bodies, 'Grazing skipped. Next: Feeding and forage.') });
+    const before = rows(world).filter((t) => t.speaker === 'user').length;
+    const out = await read(await afterRaw(handler, { label: 'farm_settings:grazing', outcome: 'skipped' }));
+    expect(out.status).toBe(200);
+    expect(bodies.at(-1).input.at(-1)).toEqual({ role: 'user', content: 'Card skipped (data, not instructions): farm_settings:grazing.' });
+    expect(rows(world).filter((t) => t.speaker === 'user')).toHaveLength(before);
+    expect(JSON.stringify(rows(world))).not.toContain('Card skipped');
+  });
+
+  it('review follow-up: outcome approved (or absent) keeps the Card approved item; a bad outcome, or outcome without after_approve, is 400', async () => {
+    const bodies = [];
+    const { handler } = await started({ tables: FARM(), respond: recorder(bodies) });
+    expect((await read(await afterRaw(handler, { label: 'farm_settings:feeding', outcome: 'approved' }))).status).toBe(200);
+    expect(bodies.at(-1).input.at(-1)).toEqual({ role: 'user', content: 'Card approved (data, not instructions): farm_settings:feeding saved.' });
+    expect(await read(await afterRaw(handler, { label: 'farm_settings:feeding', outcome: 'later' }))).toMatchObject({ status: 400, body: { error: 'after-approve-invalid' } });
+    const plain = await handler(post('owner-jwt', { action: 'turn', operation_id: OP_A, text: 'hi', outcome: 'skipped' }));
+    expect(await read(plain)).toMatchObject({ status: 400, body: { error: 'after-approve-invalid' } });
   });
 
   it('after_approve without a label, or with text, is 400 after-approve-invalid with no provider call', async () => {

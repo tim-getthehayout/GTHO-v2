@@ -65,10 +65,10 @@ export function createOnboardingApi({ supabaseUrl, anonKey, getAccessToken, fetc
      * One farmer turn. A refusal before the stream (409, 413, 429, 503 …) throws OnboardingApiError;
      * otherwise each event goes to onEvent({event, data}) in order.
      */
-    async turn(operationId, text, onEvent, { signal, kickoff = false, afterApprove = false, label = null } = {}) {
+    async turn(operationId, text, onEvent, { signal, kickoff = false, afterApprove = false, label = null, outcome = null } = {}) {
       // §18.4: the kickoff sends kickoff:true and no text field.
       // Item 5 (#711 comment 4356): after an Approve the app sends after_approve:true and the card's label, no text field.
-      const body = afterApprove ? { action: 'turn', operation_id: operationId, after_approve: true, label }
+      const body = afterApprove ? { action: 'turn', operation_id: operationId, after_approve: true, label, ...(outcome === 'skipped' ? { outcome: 'skipped' } : {}) }
         : kickoff ? { action: 'turn', operation_id: operationId, kickoff: true } : { action: 'turn', operation_id: operationId, text };
       const response = await send(body, signal);
       const type = response.headers?.get?.('content-type') ?? '';

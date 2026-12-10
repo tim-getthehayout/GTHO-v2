@@ -82,9 +82,12 @@ describe('DMI-8 measured flag', () => {
       expect(byDay[d].measured).toBe(false);
     }
     // Golden (lb DM): every existing field is unchanged by the flag.
+    // Noon join (untimed windows, DEFAULT_UNTIMED_TIME, Tim card t2166s8658): 1935 kg x 24 / 51.87 h = 895.4 kg/day.
+    // Dec 1 is the half day from noon: 987 = 1974 / 2.
     expect(lb(byDay['01'].totalDmiKg)).toBe(1089);
-    expect(lb(byDay['02'].storedDmiKg)).toBe(1928);
-    expect(lb(byDay['03'].storedDmiKg)).toBe(1951);
+    expect(lb(byDay['01'].storedDmiKg)).toBe(987);
+    expect(lb(byDay['02'].storedDmiKg)).toBe(1974);
+    expect(lb(byDay['03'].storedDmiKg)).toBe(1982);
     expect(lb(byDay['02'].totalDmiKg)).toBe(1089); // totalDmiKg stays the calculated need
     expect(byDay['02'].pastureDmiKg).toBe(0);
     expect(byDay['06'].deficitKg).toBeGreaterThan(0);
@@ -126,7 +129,8 @@ describe('DMI-8 measured flag', () => {
     });
     expect(r.status).toBe('actual');
     expect(r.measured).toBe(true);
-    expect(r.storedDmiKg).toBeCloseTo(4 * 500 * 0.8 / 10, 8); // unchanged Al1 value
+    // Noon join (t2166s8658): 1600 kg over 9.5 days (Oct 1 12:00 to Oct 11 00:00) = 168.4211 kg/day.
+    expect(r.storedDmiKg).toBeCloseTo(1600 / 9.5, 4);
   });
 
   it('non-chart statuses do not gain the flag', () => {

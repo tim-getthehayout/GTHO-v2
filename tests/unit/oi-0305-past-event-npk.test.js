@@ -4,6 +4,7 @@
  * session_briefs/PAST_EVENT_NPK_PADDOCK_SHARE_2026-12-10.md @ a1f7ea45.
  * Synthetic ids and data only; the G-3 figures are the brief's example numbers.
  */
+process.env.TZ = 'America/New_York'; // the DST test below needs a DST zone; CI runs TZ=UTC (a farm-zone runtime stays OI-0309)
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import '../../src/calcs/core.js';
 import '../../src/calcs/advanced.js';

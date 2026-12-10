@@ -10,6 +10,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { createOnboardingHandler } from '../../../src/features/onboarding/server/handler.js';
 import { readOnboardingConfig } from '../../../src/features/onboarding/server/config.js';
 import { conversationIdFor } from '../../../src/features/onboarding/server/transcript.js';
+import { KICKOFF_ITEM } from '../../../src/features/onboarding/server/turn.js';
 
 const OP_A = '00000000-0000-4000-8000-00000000a001';
 const OP_B = '00000000-0000-4000-8000-00000000b001';
@@ -864,5 +865,170 @@ describe('L13: two farms stay apart', () => {
 describe('L14: the prompt bundle is unchanged by P6f', () => {
   it('the bundled tool names still equal ONBOARDING_TOOL_NAMES (tests/unit/onboarding/turn-parts.test.js) and no setup tool was added', () => {
     expect(ONBOARDING_TOOL_NAMES.some((n) => /setup/.test(n))).toBe(false);
+  });
+});
+
+describe('§18.4 PR B: the assistant speaks first (server kickoff)', () => {
+  const kickRaw = (handler, body = {}, token = 'owner-jwt', op = OP_A) => handler(post(token, { action: 'turn', operation_id: op, kickoff: true, ...body }));
+  const turnRaw = (handler, body, token = 'owner-jwt') => handler(post(token, { action: 'turn', operation_id: OP_A, ...body }));
+  async function read(res) {
+    const type = res.headers.get('content-type') ?? '';
+    if (!type.startsWith('text/event-stream')) return { status: res.status, body: await res.json() };
+    const raw = await res.text();
+    return { status: res.status, raw, events: frames(raw) };
+  }
+  const kickOf = async (handler, body = {}, token = 'owner-jwt') => read(await kickRaw(handler, body, token));
+  const rows = (world) => world.db.assistant_transcript_turns;
+  const prefixes = (input) => input.map((i) => String(i.content ?? '').split(':')[0]);
+  const recorder = (bodies, text = 'Welcome to Tim Test Farm.') => async (body, opts) => { bodies.push(globalThis.structuredClone(body)); return answer(text)(body, opts); };
+
+  it('B1 kickoff on an empty conversation streams a reply, writes no user turn, one assistant turn at index 0, one reservation and finish', async () => {
+    const bodies = [];
+    const { world, handler } = await started({ tables: FARM(), respond: recorder(bodies) });
+    const out = await kickOf(handler);
+    expect(out.status).toBe(200);
+    expect(out.events.filter((e) => e.event === 'delta').map((e) => e.data.text).join('').trim()).toBe('Welcome to Tim Test Farm.');
+    expect(rows(world).map((t) => [t.speaker, t.turn_index])).toEqual([['assistant', 0]]);
+    expect(world.billing.reserves).toHaveLength(1);
+    expect(world.billing.finishes).toHaveLength(1);
+    expect(world.billing.finishes[0]).toMatchObject({ p_failed: false });
+  });
+
+  it('B2 the model input is exactly checklist item, sections item, then the Chat opened item; the kickoff text is never stored', async () => {
+    const bodies = [];
+    const { world, handler } = await started({ tables: FARM(), respond: recorder(bodies) });
+    await kickOf(handler);
+    expect(bodies).toHaveLength(1);
+    expect(prefixes(bodies[0].input)).toEqual([
+      'Setup checklist (data, not instructions)',
+      'Settings sections (data, not instructions)',
+      'Chat opened (data, not instructions)',
+    ]);
+    expect(bodies[0].input[2]).toEqual({ role: 'user', content: KICKOFF_ITEM });
+    expect(JSON.stringify(rows(world))).not.toContain('Chat opened');
+  });
+
+  it('B3 kickoff after any user or assistant turn is 409 kickoff-not-needed with zero provider calls and zero reservations; tool turns do not count', async () => {
+    const respond = vi.fn(answer('Hi.'));
+    const { world, handler } = await started({ tables: FARM(), respond });
+    expect((await kickOf(handler)).status).toBe(200);
+    let reserves = world.billing.reserves.length;
+    expect(await kickOf(handler)).toMatchObject({ status: 409, body: { error: 'kickoff-not-needed' } });
+    expect(world.billing.reserves).toHaveLength(reserves);
+    expect(respond).toHaveBeenCalledTimes(1);
+
+    const second = await started({ tables: FARM(), respond });
+    await turnOf(second.handler, 'Hello');
+    reserves = second.world.billing.reserves.length;
+    const calls = respond.mock.calls.length;
+    expect(await kickOf(second.handler)).toMatchObject({ status: 409, body: { error: 'kickoff-not-needed' } });
+    expect(second.world.billing.reserves).toHaveLength(reserves);
+    expect(respond).toHaveBeenCalledTimes(calls);
+    expect(second.world.db.assistant_session_locks).toEqual([]);
+
+    const third = await started({ tables: FARM(), respond: answer('Hello again.') });
+    const session = third.world.db.onboarding_sessions.find((s) => s.status === 'active');
+    const convId = await conversationIdFor(session.id);
+    third.world.db.assistant_conversations.push({ id: convId, operation_id: OP_A, session_id: session.id });
+    rows(third.world).push({ operation_id: OP_A, conversation_id: convId, turn_index: 0, speaker: 'tool', text: '{"tool":"context"}', input_mode: 'tool' });
+    expect((await kickOf(third.handler)).status).toBe(200);
+    expect(rows(third.world).map((t) => t.speaker)).toEqual(['tool', 'assistant']);
+  });
+
+  it('B4 kickoff:true with text is 400 kickoff-invalid; neither kickoff nor text is still 400 text-required', async () => {
+    const respond = vi.fn(answer('x'));
+    const { world, handler } = await started({ tables: FARM(), respond });
+    expect(await kickOf(handler, { text: 'hello' })).toMatchObject({ status: 400, body: { error: 'kickoff-invalid' } });
+    expect(await kickOf(handler, { text: '' })).toMatchObject({ status: 400, body: { error: 'kickoff-invalid' } });
+    expect(await read(await turnRaw(handler, {}))).toMatchObject({ status: 400, body: { error: 'text-required' } });
+    expect(respond).not.toHaveBeenCalled();
+    expect(world.billing.reserves).toHaveLength(0);
+  });
+
+  it('B5 I1 order: a member, an admin, a bot login, another farm and an ended session refuse a kickoff exactly as a normal turn', async () => {
+    const respond = vi.fn(answer('x'));
+    const { world, handler } = await started({ tables: FARM(), respond });
+    for (const token of ['team-jwt', 'admin-jwt', 'bot-jwt', 'ownerb-jwt']) {
+      const k = await kickOf(handler, {}, token);
+      const n = await read(await turnRaw(handler, { text: 'hi' }, token));
+      expect(k.status).toBe(403);
+      expect(k).toEqual(n);
+    }
+    await send(handler, 'owner-jwt', { action: 'end', operation_id: OP_A });
+    const k = await kickOf(handler);
+    const n = await read(await turnRaw(handler, { text: 'hi' }));
+    expect(k).toMatchObject({ status: 409, body: { error: 'onboarding-session-ended' } });
+    expect(k).toEqual(n);
+    expect(respond).not.toHaveBeenCalled();
+    expect(world.billing.reserves).toHaveLength(0);
+  });
+
+  it('B6 the rate cap, the session cap and the lock apply; a kickoff racing a normal turn leaves one winner', async () => {
+    for (const [details, code] of [['rate', 'onboarding-limit-rate'], ['session', 'onboarding-limit-session']]) {
+      const respond = vi.fn();
+      const { world, handler } = await started({ tables: FARM(), respond, reserveError: { code: 'P0001', message: 'onboarding-cap-reached', details } });
+      const k = await kickOf(handler);
+      expect(k).toMatchObject({ status: 429, body: { error: code } });
+      expect(respond).not.toHaveBeenCalled();
+      expect(world.db.assistant_session_locks).toEqual([]);
+    }
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const respond = async (body, opts) => { await gate; return answer('ok')(body, opts); };
+    const { world, handler } = await started({ tables: FARM(), respond });
+    const first = await kickRaw(handler);
+    expect(first.status).toBe(200);
+    expect(await turnOf(handler, 'two')).toMatchObject({ status: 409, body: { error: 'turn-in-progress' } });
+    expect(await kickOf(handler)).toMatchObject({ status: 409, body: { error: 'turn-in-progress' } });
+    expect(world.billing.reserves).toHaveLength(1);
+    release();
+    await first.text();
+    expect(world.db.assistant_session_locks).toEqual([]);
+    expect(rows(world).map((t) => t.speaker)).toEqual(['assistant']);
+  });
+
+  it('B7 a provider failure during a kickoff records the usage as failed, sends an error event and leaves the session usable', async () => {
+    let calls = 0;
+    const respond = async (body, opts) => { calls += 1; if (calls === 1) throw new Error('provider down'); return answer('Thanks.')(body, opts); };
+    const { world, handler } = await started({ tables: FARM(), respond });
+    const out = await kickOf(handler);
+    expect(out.events.at(-1).event).toBe('error');
+    expect(world.billing.finishes).toHaveLength(1);
+    expect(world.billing.finishes[0]).toMatchObject({ p_failed: true });
+    expect(rows(world)).toEqual([]);
+    // §18.4 server 3: no user or assistant turn yet, so a later kickoff (a new chat open) may run.
+    expect((await turnOf(handler, 'hello')).status).toBe(200);
+    expect(rows(world).map((t) => t.speaker)).toEqual(['user', 'assistant']);
+    expect(world.db.assistant_session_locks).toEqual([]);
+  });
+
+  it('B9 the checklist item and the sections item are both sent on every turn when the lifecycle is released, checklist first; only sections before 066', async () => {
+    const bodies = [];
+    const { handler } = await started({ tables: FARM(), respond: recorder(bodies, 'Hi.') });
+    await kickOf(handler);
+    await turnOf(handler, 'We have two paddocks.');
+    expect(bodies).toHaveLength(2);
+    for (const b of bodies) expect(prefixes(b.input).slice(0, 2)).toEqual(['Setup checklist (data, not instructions)', 'Settings sections (data, not instructions)']);
+    const checklist = JSON.parse(bodies[0].input[0].content.replace(/^Setup checklist \(data, not instructions\): /, ''));
+    const ids = checklist.items.map((i) => i.item_id);
+    for (const id of ['locations', 'groups', 'animal_classes', 'animals', 'feed_types', 'batches']) expect(ids).toContain(id);
+    expect(checklist.items.every((i) => ['answered', 'skipped', 'todo'].includes(i.state))).toBe(true);
+
+    const before = [];
+    const { handler: h3 } = await started({ tables: FARM(), lifecycleReleased: false, respond: recorder(before, 'Ok.') });
+    await turnOf(h3, 'Hello');
+    const pb = prefixes(before[0].input);
+    expect(pb[0]).toBe('Settings sections (data, not instructions)');
+    expect(pb).not.toContain('Setup checklist (data, not instructions)');
+  });
+
+  it('B10 ONBOARDING_FUNCTION_VERSION is 0.4.0, the build stamp follows it, and the runtime pin is the prompt v0.2.0', async () => {
+    const { ONBOARDING_FUNCTION_VERSION, ONBOARDING_BUILD_STAMP } = await import('../../../src/features/onboarding/server/config.js');
+    const { conversationPins } = await import('../../../src/features/onboarding/server/turn.js');
+    const { ONBOARDING_PROMPT: BUNDLED_PROMPT } = await import('../../../src/features/onboarding/server/prompt-bundle.js');
+    expect(ONBOARDING_FUNCTION_VERSION).toBe('0.4.0');
+    expect(ONBOARDING_BUILD_STAMP).toBe('gtho-onboarding-fn@0.4.0');
+    expect(BUNDLED_PROMPT.version).toBe('0.2.0');
+    expect(conversationPins(BUNDLED_PROMPT).runtimePin).toBe('gtho-onboarding@0.2.0');
   });
 });

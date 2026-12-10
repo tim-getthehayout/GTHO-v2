@@ -751,12 +751,15 @@ export function createOnboardingHandler({
     requireEnabled();
     requireGuidedReady();
     if (!row) throw httpError(409, 'onboarding-session-ended');
+    // §18.4 server 1: kickoff:true with no text opens the chat with the assistant speaking first.
+    const kickoff = body?.kickoff === true;
+    if (kickoff && body?.text !== undefined && body?.text !== null) throw httpError(400, 'kickoff-invalid');
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
-    if (!text) throw httpError(400, 'text-required');
+    if (!kickoff && !text) throw httpError(400, 'text-required');
     if (text.length > MAX_TURN_TEXT) throw httpError(413, 'text-too-long');
     // §15 ruling 4: the transcript is written as the owner (their own JWT), never the service role.
     const ownerDb = ownerDbOf(request);
-    return runTurn({ operationId, session: row, ownerDb, text });
+    return runTurn({ operationId, session: row, ownerDb, text, kickoff });
   }
 
   async function route(request) {

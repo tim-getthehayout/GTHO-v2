@@ -807,6 +807,8 @@
       "start": "Start guided setup",
       "cannotStart": "Guided setup can't be started for this farm right now. You can still set up the farm yourself in Settings.",
       "chatIntro": "Say hello to begin. You can stop at any time and pick up again from Settings → Guided setup.",
+      "starting": "Starting your setup…",
+      "kickoffFailed": "I couldn't start the chat on my own. Type a message to begin.",
       "inputPlaceholder": "Type your answer",
       "send": "Send",
       "working": "Working on it…",

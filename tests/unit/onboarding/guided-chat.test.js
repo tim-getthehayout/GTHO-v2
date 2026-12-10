@@ -257,6 +257,8 @@ describe('the full-screen chat (§15 ruling 7)', () => {
   it('refusals and stream errors show plain words; a broken stream re-reads the transcript', async () => {
     const api = fakeApi({
       turn: vi.fn()
+        // §18.4: the automatic kickoff on this empty session is the first turn call.
+        .mockImplementationOnce(async (_o, _t, onEvent) => onEvent({ event: 'delta', data: { text: 'Hello from the guide.' } }))
         .mockRejectedValueOnce(Object.assign(new Error('x'), { status: 429, code: 'onboarding-limit-session' }))
         .mockImplementationOnce(async (_o, _t, onEvent) => onEvent({ event: 'error', data: { code: 'turn-timeout' } })),
       history: vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([{ speaker: 'user', text: 'second' }]),
@@ -351,5 +353,118 @@ describe('Settings → Guided setup (§3.3, §15 ruling 7, T33)', () => {
     await flush();
     expect(qa(card, 'guided-session')).toHaveLength(1);
     for (const id of ['guided-open', 'guided-extend', 'guided-end', 'guided-settings-start']) expect(q(card, id)).toBeNull();
+  });
+});
+
+describe('§18.4 B8: the assistant speaks first (client kickoff)', () => {
+  const kickoffCalls = (api) => api.turn.mock.calls.filter((c) => c[3]?.kickoff === true);
+  const notes = (root) => qa(root, 'guided-note').map((n) => n.textContent);
+  const greeting = async (_o, _t, onEvent) => {
+    onEvent({ event: 'delta', data: { text: 'Welcome to Tim Test Farm. ' } });
+    onEvent({ event: 'delta', data: { text: 'Where would you like to start?' } });
+    onEvent({ event: 'done', data: { turn_index: 0, paused: null } });
+  };
+
+  it('empty history: calls turn once with kickoff:true and renders the streamed greeting in the first bubble', async () => {
+    const api = fakeApi({ turn: vi.fn(greeting) });
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    expect(api.turn).toHaveBeenCalledTimes(1);
+    expect(kickoffCalls(api)).toHaveLength(1);
+    expect(api.turn.mock.calls[0][1]).toBeNull();
+    expect(qa(root, 'guided-bubble-assistant').map((b) => b.textContent)).toEqual(['Welcome to Tim Test Farm. Where would you like to start?']);
+    expect(notes(root)).not.toContain(en.onboarding.guided.starting);
+    expect(notes(root)).not.toContain(en.onboarding.guided.chatIntro);
+    expect(notes(root)).not.toContain(en.onboarding.guided.kickoffFailed);
+    expect(q(root, 'guided-input')).not.toBeNull();
+  });
+
+  it('with history (reload, Continue setup) it does not call kickoff and keeps the earlier turns', async () => {
+    const api = fakeApi({
+      turn: vi.fn(greeting),
+      history: vi.fn(async () => [{ speaker: 'assistant', text: 'Welcome back.' }, { speaker: 'user', text: 'Paddocks' }]),
+    });
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    expect(api.turn).not.toHaveBeenCalled();
+    expect(qa(root, 'guided-bubble-assistant').map((b) => b.textContent)).toEqual(['Welcome back.']);
+  });
+
+  it('when the history could not be read, it does not kick off and shows the old hint', async () => {
+    const api = fakeApi({ turn: vi.fn(greeting), history: vi.fn(async () => { throw new Error('offline'); }) });
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    expect(api.turn).not.toHaveBeenCalled();
+    expect(notes(root)).toContain(en.onboarding.guided.chatIntro);
+  });
+
+  it('a refused kickoff shows the composer, the old hint and the fallback line; no second automatic call in the same open', async () => {
+    const api = fakeApi({ turn: vi.fn(async () => { throw Object.assign(new Error('x'), { status: 429, code: 'onboarding-limit-rate' }); }) });
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    expect(api.turn).toHaveBeenCalledTimes(1);
+    expect(q(root, 'guided-input')).not.toBeNull();
+    expect(q(root, 'guided-send').disabled).toBe(false);
+    expect(notes(root)).toEqual(expect.arrayContaining([en.onboarding.guided.chatIntro, en.onboarding.guided.kickoffFailed]));
+    expect(root.querySelector('[data-testid="guided-error"]')).toBeNull();
+    q(root, 'guided-input').value = 'Hello';
+    q(root, 'guided-send').click();
+    await flush();
+    expect(kickoffCalls(api)).toHaveLength(1);
+  });
+
+  it('an error event during the kickoff falls back the same way, even after a partial greeting', async () => {
+    const api = fakeApi({
+      turn: vi.fn(async (_o, _t, onEvent) => {
+        onEvent({ event: 'delta', data: { text: 'Welc' } });
+        onEvent({ event: 'error', data: { code: 'turn-failed' } });
+      }),
+    });
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    expect(api.turn).toHaveBeenCalledTimes(1);
+    expect(notes(root)).toContain(en.onboarding.guided.kickoffFailed);
+    expect(root.textContent).not.toContain('turn-failed');
+  });
+
+  it('a stream that ends with no assistant text falls back', async () => {
+    const api = fakeApi({ turn: vi.fn(async (_o, _t, onEvent) => onEvent({ event: 'done', data: { turn_index: 0, paused: null } })) });
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    expect(notes(root)).toContain(en.onboarding.guided.kickoffFailed);
+  });
+
+  it('409 kickoff-not-needed reloads the history instead of falling back', async () => {
+    const api = fakeApi({
+      turn: vi.fn(async () => { throw Object.assign(new Error('x'), { status: 409, code: 'kickoff-not-needed' }); }),
+      history: vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([{ speaker: 'assistant', text: 'Hello from the other tab.' }]),
+    });
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    expect(api.history).toHaveBeenCalledTimes(2);
+    expect(qa(root, 'guided-bubble-assistant').map((b) => b.textContent)).toEqual(['Hello from the other tab.']);
+    expect(notes(root)).not.toContain(en.onboarding.guided.kickoffFailed);
+    expect(kickoffCalls(api)).toHaveLength(1);
+  });
+
+  it('api.turn with kickoff sends {action:turn, operation_id, kickoff:true} and no text field', async () => {
+    const body = 'event: delta\ndata: {"text":"Hi"}\n\nevent: done\ndata: {"turn_index":0,"paused":null}\n\n';
+    const fetch = vi.fn(async () => new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }));
+    const api = createOnboardingApi({ supabaseUrl: 'https://x.test/', anonKey: 'anon', getAccessToken: async () => 'owner-jwt', fetch });
+    await api.turn(OP, null, () => {}, { kickoff: true });
+    const sent = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(sent).toEqual({ action: 'turn', operation_id: OP, kickoff: true });
+  });
+
+  it('the fallback copy is exact', () => {
+    expect(en.onboarding.guided.starting).toBe('Starting your setup…');
+    expect(en.onboarding.guided.kickoffFailed).toBe("I couldn't start the chat on my own. Type a message to begin.");
   });
 });

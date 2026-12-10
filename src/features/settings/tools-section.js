@@ -10,11 +10,14 @@ import { t } from '../../i18n/i18n.js';
 import { backfillCalvingRecords } from '../animals/backfill-calving-records.js';
 import { isCurrentUserDev } from '../../data/store.js';
 import { navigate } from '../../ui/router.js';
+import { CALCULATIONS_ROUTE } from './calculations.js';
 
 export function renderToolsSection(operationId) {
   const children = [
     el('h3', { className: 'settings-section-title' }, [t('tools.title')]),
     renderBackfillCalvingRow(operationId),
+    // OI-0297 P1: every farm member sees the calculations (methods only, no farm data); not dev-gated.
+    renderCalculationsLink(),
   ];
   // OI-0146 Doorway A: Dev tools link — only visible to members with
   // `is_dev = true`. Sits at the bottom of the Tools card so it doesn't push
@@ -23,6 +26,22 @@ export function renderToolsSection(operationId) {
     children.push(renderDevToolsLink());
   }
   return el('div', { className: 'card settings-card', 'data-testid': 'settings-tools-section' }, children);
+}
+
+function renderCalculationsLink() {
+  return el('div', {
+    className: 'tools-row',
+    style: { display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginTop: 'var(--space-3)' },
+    'data-testid': 'tools-calculations-row',
+  }, [
+    el('div', { style: { fontWeight: '600' } }, [t('tools.calculations.title')]),
+    el('div', { className: 'form-hint' }, [t('tools.calculations.description')]),
+    el('button', {
+      className: 'btn btn-outline',
+      'data-testid': 'settings-calculations-link',
+      onClick: () => navigate(CALCULATIONS_ROUTE),
+    }, [t('tools.calculations.open')]),
+  ]);
 }
 
 function renderDevToolsLink() {

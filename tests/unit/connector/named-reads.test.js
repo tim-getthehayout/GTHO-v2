@@ -157,8 +157,8 @@ const ARGS = {
 };
 
 describe('T11 the six named reads: shape', () => {
-  it('registers exactly the six names, all read-only', () => {
-    expect([...NAMED_READ_NAMES]).toEqual(Object.keys(ARGS));
+  it('registers exactly the six farm reads, then calc_catalog (OI-0297, no farm rows: see calc-catalog-tool.test.js)', () => {
+    expect([...NAMED_READ_NAMES]).toEqual([...Object.keys(ARGS), 'calc_catalog']);
   });
 
   it.each(Object.keys(ARGS))('%s carries as_of, calc_ids, unknown, unit_system and display; the envelope names the farm', async (name) => {
@@ -234,7 +234,7 @@ describe('T11 one farm only (two farms, two bots, and a leaky database)', () => 
     const a1 = createDb(A, { others: [B], connection: uid(1, 91) });
     const a2 = createDb(A, { others: [B], connection: uid(1, 92) });
     const b1 = createDb(B, { others: [A], connection: uid(2, 91) });
-    for (const name of NAMED_READ_NAMES) {
+    for (const name of Object.keys(ARGS)) {
       const r1 = await resultOf(a1, name, ARGS[name](A));
       const r2 = await resultOf(a2, name, ARGS[name](A));
       expect(r1, name).toEqual(r2);

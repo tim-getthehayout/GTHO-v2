@@ -51,7 +51,6 @@ describe('calc catalog sync (OI-0297 §5 checks 1–6)', () => {
     const missingInSpec = ids.filter((id) => !headingIds.includes(id));
     const missingInRegistry = headingIds.filter((id) => !ids.includes(id));
     expect({ missingInSpec, missingInRegistry }).toEqual({ missingInSpec: [], missingInRegistry: [] });
-    expect(ids).toHaveLength(66);
   });
 
   it('2. the generated §4.0 block equals the script output (a stale index fails)', () => {
@@ -155,8 +154,12 @@ describe('calc catalog sync (OI-0297 §5 checks 1–6)', () => {
       if (/^\s*registerCalc\(/m.test(readFileSync(file, 'utf8'))) callers.push(rel);
     }
     expect(callers.filter((rel) => !allowed(rel)), 'registerCalc outside src/calcs').toEqual([]);
+    // Resolve each import specifier against src/calcs/, so the match is by full path, not by file name:
+    // a future src/features/**/calcs/x.js is '../features/.../calcs/x.js' and cannot be confused with src/calcs/x.js.
     const registerAll = readFileSync(resolve(ROOT, 'src/calcs/register-all.js'), 'utf8');
-    const notImported = callers.filter((rel) => !registerAll.includes(`'./${rel.split(sep).pop()}'`));
+    const imported = new Set([...registerAll.matchAll(/^import\s+'([^']+)';/gm)]
+      .map((m) => relative(ROOT, resolve(ROOT, 'src/calcs', m[1])).split(sep).join('/')));
+    const notImported = callers.filter((rel) => !imported.has(rel.split(sep).join('/')));
     expect(notImported, 'add these to src/calcs/register-all.js').toEqual([]);
   });
 

@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { runToolCall, TOOL_NAMES, TOOL_DEFS, ONBOARDING_TOOL_NAMES, UnknownToolError } from '../../../src/features/connector/server/tools.js';
 import { NAMED_READ_NAMES, CALC_IDS } from '../../../src/features/connector/server/named-reads.js';
 import { getAllCalcs } from '../../../src/utils/calc-registry.js';
+import { filterCalcs, sortedCalcs } from '../../../src/utils/calc-catalog.js';
 import { READ_TOOLS } from '../../../src/features/connector/activity-data.js';
 
 const OP = '00000000-0000-4000-8000-000000100001';
@@ -131,5 +132,67 @@ describe('calc_catalog', () => {
     const db = createDb({ level: 'look_only' });
     const out = await call(db, { id: 'FED-8' });
     expect(out.isError).toBe(false);
+  });
+});
+
+describe('calc_catalog cursor with non-ASCII filter text (PR #699 review B1)', () => {
+  const b64url = (buf) => Buffer.from(buf).toString('base64url');
+  const SYMBOLS = ['—', '×', '≤', '°', '₂'];
+
+  it.each(SYMBOLS)('q %j paged one at a time returns every match once, with no internal error', async (q) => {
+    const seen = [];
+    let cursor;
+    let pages = 0;
+    do {
+      const out = await call(createDb(), { q, page_size: 1, ...(cursor ? { cursor } : {}) });
+      expect(out.isError, JSON.stringify(out.envelope.error)).toBe(false);
+      seen.push(...out.envelope.result.calc_ids);
+      cursor = out.envelope.result.next_cursor;
+      pages += 1;
+    } while (cursor && pages < 70);
+    expect(cursor).toBeFalsy();
+    expect(new Set(seen).size).toBe(seen.length);
+    const direct = filterCalcs(sortedCalcs(), { q }).map((c) => c.name);
+    expect(seen).toEqual(direct);
+  });
+
+  it("Design's repro: q '—' with page_size 1 returns a cursor that the next page accepts", async () => {
+    const first = await resultOf({ q: '—', page_size: 1 });
+    expect(first.matched).toBeGreaterThan(1);
+    expect(first.next_cursor).toMatch(/^[A-Za-z0-9_-]+$/);
+    const second = await resultOf({ q: '—', page_size: 1, cursor: first.next_cursor });
+    expect(second.calc_ids).toHaveLength(1);
+    expect(second.calc_ids[0]).not.toBe(first.calc_ids[0]);
+  });
+
+  it('a cursor that is not base64url of UTF-8 JSON, or is tampered, is a validation error, never internal', async () => {
+    const key = (q) => JSON.stringify([null, null, q]);
+    const bad = {
+      garbage: 'not-a-cursor',
+      'non-ascii cursor': '—',
+      'invalid utf-8': b64url(Buffer.from([0xff, 0xfe, 0xfd])),
+      'json string': b64url(Buffer.from('"text"', 'utf8')),
+      'negative offset': b64url(Buffer.from(JSON.stringify({ v: 1, o: -1, k: key(null) }), 'utf8')),
+      'wrong version': b64url(Buffer.from(JSON.stringify({ v: 2, o: 0, k: key(null) }), 'utf8')),
+      'number cursor': 5,
+      'object cursor': { a: 1 },
+      'empty cursor': '',
+    };
+    for (const [name, cursor] of Object.entries(bad)) {
+      const out = await call(createDb(), { cursor });
+      expect(out.isError, name).toBe(true);
+      expect(out.envelope.error.code, name).toBe('validation');
+    }
+    // A valid cursor for '—' used with a different q is refused too.
+    const first = await resultOf({ q: '—', page_size: 1 });
+    const other = await call(createDb(), { q: '×', page_size: 1, cursor: first.next_cursor });
+    expect(other.isError).toBe(true);
+    expect(other.envelope.error.code).toBe('validation');
+  });
+
+  it('a cursor from before this fix (ASCII filter) still decodes', async () => {
+    const legacy = Buffer.from(JSON.stringify({ v: 1, o: 2, k: JSON.stringify([null, null, 'kg']) }), 'latin1').toString('base64url');
+    const out = await resultOf({ q: 'kg', page_size: 2, cursor: legacy });
+    expect(out.calc_ids.length).toBeGreaterThan(0);
   });
 });

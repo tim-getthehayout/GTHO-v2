@@ -465,8 +465,20 @@ async function eventFeedOutlook(args, ctx) {
 
 // ---------------------------------------------------------------- calc_catalog (OI-0297 P1)
 
-const toB64 = (text) => btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const fromB64 = (text) => atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+// UTF-8 in, base64url out: btoa alone throws on characters outside Latin-1, and the registry text uses
+// —, ×, ≤, ° and ₂. TextEncoder / TextDecoder exist in Deno and Node; the byte loop uses neither runtime's extras.
+function toB64(text) {
+  let binary = '';
+  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+/** Throws on anything that is not base64url of UTF-8 JSON; the caller turns that into a validation error. */
+function fromB64(text) {
+  if (!/^[A-Za-z0-9_-]*$/.test(text)) throw new Error('not base64url');
+  const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+  const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
 
 function catalogArg(args, name, max) {
   const value = args?.[name];

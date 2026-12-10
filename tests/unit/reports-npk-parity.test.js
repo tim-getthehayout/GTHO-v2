@@ -15,7 +15,7 @@ import '../../src/calcs/advanced.js';
 import '../../src/calcs/feed-pools.js';
 import '../../src/calcs/feed-forage.js';
 import '../../src/calcs/window-helpers.js';
-import { _reset, add } from '../../src/data/store.js';
+import { _reset, add, update, remove } from '../../src/data/store.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
 import {
@@ -233,14 +233,17 @@ describe('OI-0301 §13 AC3 — period line, farm season by default, no picker', 
       .toEqual({ start: '2026-03-01', end: '2026-11-30' });
     const root = renderReportsNpk();
     const period = root.querySelector('[data-testid="reports-npk-period"]');
-    expect(period.textContent).toBe('Period: 2026-03-01 – 2026-11-30');
+    expect(period.textContent).toBe('Period: Mar 1, 26 – Nov 30, 26');
+    // ISO stays available internally on the element.
+    expect(period.dataset.windowStart).toBe('2026-03-01');
+    expect(period.dataset.windowEnd).toBe('2026-11-30');
     expect(root.querySelector('[data-testid="reports-npk"] input[type="date"]')).toBeNull();
   });
 
   it('a Locations pick shows as the period', () => {
     setMetricWindow('2026-05-01', '2026-05-31');
     const root = renderReportsNpk();
-    expect(root.querySelector('[data-testid="reports-npk-period"]').textContent).toBe('Period: 2026-05-01 – 2026-05-31');
+    expect(root.querySelector('[data-testid="reports-npk-period"]').textContent).toBe('Period: May 1, 26 – May 31, 26');
   });
 
   it('a malformed stored pick falls back to the season', () => {
@@ -267,6 +270,47 @@ describe('OI-0301 §13 AC4 — fertilizer value from the corrected kg; soil test
     const card = root.querySelector('[data-testid="reports-soil-test-Big"]');
     expect(card.textContent).toContain('pH: 6.2');
     expect(card.textContent).toContain('OM: 3.1% · CEC: 12');
+  });
+});
+
+describe('OI-0301 Design ruling 2 — empty-state wording', () => {
+  it('no pasture / mixed-use locations → the new wording', () => {
+    for (const id of ['Big', 'Small', 'Open']) remove('locations', id, 'locations');
+    const root = renderReportsNpk();
+    const tab = root.querySelector('[data-testid="reports-npk"]');
+    expect(tab.textContent).toContain('No pasture or mixed-use locations to report NPK for.');
+    expect(tab.textContent).not.toContain('No closed events');
+    expect(enLocale.reports.noNpkData).toBe('No pasture or mixed-use locations to report NPK for.');
+  });
+});
+
+describe('OI-0301 Design ruling 3 — same rows as Locations: 0.0 paddocks and archived pasture', () => {
+  it('a paddock with no events in the window still shows a 0.0 card, as on Locations', () => {
+    setMetricWindow('2025-01-01', '2025-12-31'); // only Small (evOld) has deposition in 2025
+    const { rows } = locationsRows();
+    const root = renderReportsNpk();
+    expectParity(root, rows);
+    const cards = [...root.querySelectorAll('[data-testid^="reports-npk-paddock-"]')].map(c => c.dataset.testid);
+    expect(cards.sort()).toEqual(rows.map(r => `reports-npk-paddock-${r.locationId}`).sort());
+    for (const id of ['Big', 'Open']) {
+      expect(num(root.querySelector(`[data-testid="reports-npk-line-${id}"]`).dataset.nKg)).toBe(0);
+      expect(root.querySelector(`[data-testid="reports-npk-line-${id}"]`).textContent).toMatch(/^N: 0\.0 /);
+    }
+  });
+
+  it('archived pasture follows the farm setting, as on Locations', () => {
+    put('locations', { id: 'Arch', operationId: 'op', farmId: 'farm', name: 'Archived pasture', type: 'land', landUse: 'pasture', areaHectares: 1, archived: true });
+    // Default (setting absent / true): included, on Locations and Reports alike.
+    let { rows } = locationsRows();
+    expect(rows.map(r => r.locationId)).toContain('Arch');
+    expectParity(renderReportsNpk(), rows);
+    // Explicitly off: excluded on both.
+    update('farmSettings', 'fs', { includeArchivedLocationsInMetrics: false }, ok, r => r, 'farm_settings');
+    ({ rows } = locationsRows());
+    expect(rows.map(r => r.locationId)).not.toContain('Arch');
+    const root = renderReportsNpk();
+    expect(root.querySelector('[data-testid="reports-npk-paddock-Arch"]')).toBeNull();
+    expectParity(root, rows);
   });
 });
 

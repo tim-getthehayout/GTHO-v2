@@ -13,6 +13,7 @@ import { getEventStartDate } from '../events/event-start.js';
 import { getReportsTab, setReportsTab } from './report-tab-state.js';
 import { deriveBullExposureIntervals, damsDueWithin } from '../../calcs/bull-exposure.js';
 import { renderStoredFeedReportTab } from './stored-feed-report.js';
+import { formatShortDate } from '../../utils/date-format.js';
 import {
   buildLocationMetricRows, defaultMetricWindow, residualNpkNote,
 } from '../events/rotation-calendar/location-metrics.js';
@@ -328,13 +329,13 @@ function renderNpkTab() {
   );
 
   wrap.appendChild(sectionHeading(t('reports.npkByPaddock')));
-  // OI-0301: period text line (no picker). Dates as the Locations period bar's date
-  // inputs hold them (YYYY-MM-DD).
+  // OI-0301: period text line (no picker). Design ruling 1: screen text uses
+  // formatShortDate ("Mar 1, 26"); the ISO window stays in data-window-start/-end.
   wrap.appendChild(el('div', {
     className: 'ft-row-detail',
     'data-testid': 'reports-npk-period',
     dataset: { windowStart, windowEnd },
-  }, [`Period: ${windowStart} – ${windowEnd}`]));
+  }, [`Period: ${formatShortDate(windowStart)} – ${formatShortDate(windowEnd)}`]));
   const unitSys = getUnitSystem();
   const npkText = (kg) => formatMeasure(kg, 'npk', { unitSystem: unitSys });
   const perAreaText = (perHa) => formatPerArea(perHa, 'npk', { unitSystem: unitSys });

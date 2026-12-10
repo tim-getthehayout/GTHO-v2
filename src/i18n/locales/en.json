@@ -2087,7 +2087,7 @@
     "quality": "Quality",
     "noFeedData": "No feed deliveries recorded yet.",
     "noGroupData": "No group windows recorded yet.",
-    "noNpkData": "No closed events to compute NPK from.",
+    "noNpkData": "No pasture or mixed-use locations to report NPK for.",
     "noSoilTestData": "No soil tests recorded yet.",
     "noWeightData": "No weight records yet.",
     "noBcsData": "No BCS records yet.",

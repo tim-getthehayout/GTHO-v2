@@ -162,17 +162,21 @@ Each single row: `event-npk` 116.7 lb vs Locations 97.9 lb. The gap is the untim
 - Tests: fixture with two identical group windows → counted once in Locations NPK/AUD and in `computeEventNpkToDate`; a legitimate sequential same-group pair (left, rejoined later) unchanged; the existing duplicate-warning log still fires once per group-day.
 - MAP-3 (`computeBaleNpk`) says it uses "the same slice `computeLocationMetrics`": check it uses the deduped loop; if it has its own loop, apply the same helper.
 
-### 3.6 E — Event NPK uses the Locations day basis (added 2026-12-10 12:58 PM ET, rides in OI-0305)
+### 3.6 E — One day basis, untimed = 12:00 noon (added 2026-12-10 12:58 PM ET; default changed 1:05 PM ET per Tim card t2166s8658; rides in OI-0305)
 
-Trigger: Tim t2158u / t2160u — G-3 Mar 4–9 summary dialog NPK is higher than MAP-3 bale view. Mechanism (verified, §3.3): not hours vs days for timed moves. Both paths use real hours when times exist. The gap is the **untimed close**: `computeEventNpkToDate` (via `groupWindowPresenceDays` / `presenceHours`) treats a missing close time as 23:59 and counts almost all of the close day (5.958 d → 116.7 lb); Locations / MAP-3 count an untimed close day as 0 h (#541 Ch1) → 5 d → 97.9 lb. A second, smaller gap is the fall-back DST day (§2.4).
+Trigger: Tim t2158u / t2160u — G-3 Mar 4–9 summary dialog NPK higher than MAP-3 bale view. Mechanism (verified, §3.3): both paths use real hours when times exist; the gap is the **untimed close** — `computeEventNpkToDate` (`groupWindowPresenceDays` / `presenceHours`) counts it to 23:59 (116.7 lb), Locations / MAP-3 count it as 0 h under #541 Ch1 (97.9 lb). Smaller second gap: the fall-back DST day (§2.4).
 
-Ruling: **the Locations basis is correct** and is the single rule. One day-presence function (the one Locations uses: per-local-day fraction, actual hours when times are recorded, each day ÷ its own length, untimed close day = 0 h per #541 Ch1) is the only NPK presence basis.
+**Tim's ruling (card t2166s8658, 1:04 PM ET Dec 10): "Assume 12 noon when no time is entered, so the day counts as half".** This replaces the #541 Ch1 "untimed close = 0 h" rule.
 
-- `computeEventNpkToDate` must call that same function (export it; do not copy it), applied per day after the §3.4 dedupe.
-- Scope: NPK only. Do not change `groupWindowPresenceDays` semantics for its other callers (partial-day demand / DMI, reports, dashboard, dev-mode audit). If the cleanest route is a new export, add one; list any caller you leave on the old basis in the PR body.
-- Every place that shows an event's NPK uses it: past-event sheet (single- and multi-paddock), event detail (~1127), the calendar/schedule summary dialog.
-- Acceptance: G-3 2fc46038 event NPK = **97.9 lb**, equal to Locations and MAP-3. 56e907d1 whole-event row = **376.9 lb**, equal to the G-1 + G-2 paddock sum. Tests: timed close mid-day counts actual hours; untimed close counts 0 on the close day; fall-back DST day counts 1.0; a parity test that event NPK equals the sum of its paddock rows.
-- To get exact hours on a past move, record the move time; no data change is part of this item.
+Rule:
+- One exported constant `DEFAULT_UNTIMED_TIME = '12:00'` farm-local, used for **every missing start or stop time** on the paths below: event open / group `timeJoined` / paddock open, and event `timeOut` / group `timeLeft` / paddock `timeClosed` (Ch1 close resolution, `deriveEventCloseTime`). Move-in is included: with noon on only the close side, an untimed move day would count 1.5 group-days across the two events; noon on both sides keeps it at 1.0.
+- One day-presence function (the Locations one: actual hours, each local day ÷ its own length via `localHoursInDay`) is the only presence basis. `computeEventNpkToDate` calls it per day after the §3.4 dedupe (export it; never copy it).
+- Paths that move together in this PR: `deriveEventCloseTime` / Ch1 pool and every reader of it (Locations AUD/NPK loop and F1 event-wide allocation, past blocks and sheet, Home Pasture DMI, MAP-1 countedDays, MAP-3, DMI-8 Actual bars), `computeEventNpkToDate` (sheet single- and multi-paddock, event detail ~1127, schedule summary dialog).
+- Not in this PR (OI-0309 shared duration helper, the app-wide rollout): `groupWindowPresenceDays` for its other callers (partial-day demand, reports, dashboard, dev-mode audit), untimed feed checks (DMI-5 `rowInstant` midnight), TIM-3 estimated cascade, FED-6 / DMI-9 close-day exclusion, connector tools. List any reader of the old basis left in place in the PR body.
+- #579 move-day carry: its "carry = 0 when the close is untimed" condition now keys on whether the stored close time is null (unchanged behaviour); revisit in OI-0309.
+- Existing rows with no time: computed on read with the noon default. No data rewrite, no migration.
+- Acceptance: G-3 2fc46038 event NPK equals Locations and MAP-3 under noon (Build reports the exact figure; Orchestrator's estimate ≈107.8 lb assumes a full first day — if the Mar 4 join is also untimed the first day also counts half). 56e907d1 whole event equals the G-1 + G-2 paddock sum. Tests: untimed close = half the close day; untimed join = half the open day; untimed move day across two events sums to 1.0 group-day; timed close counts actual hours; fall-back DST day counts 1.0; a full timed day counts 1.0; event NPK = sum of paddock rows; changing the constant changes all paths at once. Update #541 / #579 / OI-0260 tests that pin untimed = 0 h, citing this card.
+- Numbers that change on read: every untimed close or open day on Locations NPK/AUD, pasture/stored DMI allocation, MAP-1/MAP-3, DMI-8 Actual bars, and the event NPK row. The PR body lists the before/after on Down East for G-3 and two other untimed events.
 
 ### 3.5 Optional prod data cleanup (Tim card, verified backup first)
 

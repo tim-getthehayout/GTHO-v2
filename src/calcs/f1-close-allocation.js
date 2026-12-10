@@ -572,8 +572,10 @@ function computeEventDmiAllocation({
   const lastDate = dateOut || through;
   if (!eventId || !openDate || !lastDate || lastDate < openDate) return out;
   // Brief §3.6 E @ 9af54f04, card t2166s8658: a missing event open or close
-  // time is DEFAULT_UNTIMED_TIME (noon), so that day counts half. Hay pool
-  // anchors (hayArgs.openTime) keep their own timing (DMI-5, OI-0309).
+  // time is DEFAULT_UNTIMED_TIME (noon), so that day counts half. The event
+  // open anchor (hayArgs.openTime) takes the noon default too (Design review
+  // comment 4335 on PR #707). The hay-span pool anchors inside
+  // computeF1HaySpans are unchanged (rowInstant midnight; DMI-5, OI-0309).
   const openMs = localInstantMs(openDate, hayArgs.openTime || DEFAULT_UNTIMED_TIME);
   const endMs = dateOut
     ? localInstantMs(dateOut, closeTime || DEFAULT_UNTIMED_TIME)

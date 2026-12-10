@@ -12,7 +12,7 @@
  * Brief §3.6 E: presence is counted per local day on the Locations basis
  * (`groupPresenceFractionOnDate`): actual hours when times are recorded, each
  * day ÷ its own length, and an untimed event close uses DEFAULT_UNTIMED_TIME
- * (#541 Ch1: 0 h). The old whole-span `groupWindowPresenceDays` basis (untimed
+ * (12:00 noon, Tim card t2166s8658). The old whole-span `groupWindowPresenceDays` basis (untimed
  * close to 23:59) is no longer used here.
  */
 import { getAll } from '../data/store.js';

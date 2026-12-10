@@ -118,7 +118,7 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
   // Brief §3.6 E: MAP-3 uses the Locations close-day rule too. The event close
   // date is visited (even though baleGrazedDays is close-exclusive) and uses the
   // Ch1 pool and the derived close time, so an untimed close follows
-  // DEFAULT_UNTIMED_TIME (0 h today; noon if Tim picks it). `baleDays` itself
+  // DEFAULT_UNTIMED_TIME (12:00 noon, Tim card t2166s8658). `baleDays` itself
   // is unchanged.
   const npkDays = new Set(flaggedDays);
   for (const pw of dayPws) {

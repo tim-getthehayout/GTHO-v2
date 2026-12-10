@@ -289,11 +289,13 @@ export function openGuidedChat({
     sendButton.onclick = sendTurn;
     input.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendTurn(); } };
     main.appendChild(checklist);
-    main.appendChild(finishSlot);
-    renderFinish();
     main.appendChild(messages);
     main.appendChild(toolLine);
     main.appendChild(el('div', { className: 'guided-compose' }, [input, sendButton]));
+    // Guided chat UI ruling (Dec 10): Finish setup is a secondary action below the composer,
+    // not the green primary at the top. Same control and same can_finish rule as before.
+    main.appendChild(finishSlot);
+    renderFinish();
     if (autoKickoff) await kickoff();
   }
 

@@ -139,11 +139,10 @@ describe('plain words (§15 ruling 7, §16 ruling 5)', () => {
 
   it('no onboarding.guided English text says AI, model or token', () => {
     const walk = (o) => Object.values(o).flatMap((v) => (typeof v === 'string' ? [v] : walk(v)));
-    // §17.4 / §18.7 (Tim cards t2092s8362, t2097s8383, t2129s8526 Q-G1 A): the approved farmer notices
-    // say "AI assistant" on purpose. The short notice now also shows on the chat start screen (#708).
-    // Every other guided text still avoids AI, model, token. Same shape as #705, so the merge keeps one.
+    // §17.4 / §18.7 (Tim cards t2092s8362, t2097s8383, t2129s8526 Q-G1 A): the approved farmer
+    // notices say "AI assistant" on purpose. Every other guided text still avoids AI, model, token.
     const { aiNoticeShort, aiNoticeLongTitle, aiNoticeLong1, aiNoticeLong2, aiNoticeLong3, ...rest } = en.onboarding.guided;
-    expect(typeof aiNoticeShort).toBe('string');
+    expect([aiNoticeShort, aiNoticeLongTitle, aiNoticeLong1, aiNoticeLong2, aiNoticeLong3].every((x) => typeof x === 'string')).toBe(true);
     for (const text of walk(rest)) expect(text).not.toMatch(/\bAI\b|\bmodel\b|token/i);
   });
 

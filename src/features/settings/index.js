@@ -94,7 +94,7 @@ export function renderSettingsScreen(container) {
     renderGuidedSetupSection(operationId, () => getCurrentUserRole(operationId)),
     // #437 PR B P2c: owner/admin only; removes itself for everyone else.
     renderConnectedAssistantsSection(operationId, () => getCurrentUserRole(operationId)),
-    // #437 PR C3: read-only Assistant activity; every member sees it, owner/admin also see which assistant.
+    // #437 PR C3, OI-0307: Settings entry card for Assistant activity (no activity read); the list is on #/settings/assistant-activity.
     renderAssistantActivitySection(operationId, () => getCurrentUserRole(operationId)),
     // Health reference tables (CP-32)
     renderAiBullsSection(operationId),

@@ -4790,10 +4790,21 @@ body:has(.auth-overlay) .pwa-update-banner {
 .guided-bubble-user { align-self: flex-end; background: var(--green-l); }
 .guided-bubble-assistant { align-self: flex-start; background: var(--bg2); }
 .guided-compose { display: flex; gap: var(--space-2); align-items: flex-end; }
-.guided-input { flex: 1; resize: vertical; }
+/* Guided chat UI ruling (Dec 10): the shared .auth-input (width: 100%) and .btn (width: 100%)
+   both claimed the whole row, and flex: 1 gave the textarea a 0% base, so the textarea collapsed
+   to a sliver and Send stretched across the row. The textarea now takes the free width and Send
+   is sized to its label. */
+.guided-input { flex: 1 1 auto; min-width: 0; width: auto; min-height: 3.25rem; resize: vertical; }
+.guided-compose > .btn { flex: 0 0 auto; width: auto; white-space: nowrap; }
+/* The chat's intro / status note: body size and the secondary text colour (form-hint's
+   --text3 is 2.8:1 on white). Copy unchanged. */
+.guided-messages .guided-note { font-size: 1rem; color: var(--text2); }
+/* §17.4 / §18.7 farmer notices in Settings → Guided setup: readable secondary text (--text2). */
+.guided-ai-notice { color: var(--text2); margin: var(--space-2) 0; }
+.guided-ai-notice-long { font-size: 13px; color: var(--text2); margin-top: var(--space-3); }
+.guided-ai-notice-long p { margin: var(--space-2) 0 0; }
+.guided-ai-notice-title { font-weight: 600; }
 .guided-preview-column { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 0; }
 .guided-preview-column.changed { font-weight: 600; }
 .guided-preview-column-label { flex: 1 1 100%; }
 .guided-preview-rows { margin: 4px 0; padding-left: 1.2rem; }
-/* §17.4 / §18.7 farmer notice: readable secondary text (--text2). Same rule as #705. */
-.guided-ai-notice { color: var(--text2); margin: var(--space-2) 0; }

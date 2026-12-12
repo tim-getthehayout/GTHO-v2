@@ -88,26 +88,35 @@ export function toolTurnText(summary) {
 }
 
 /**
- * The session's conversation, created on the first turn.
- * @returns {Promise<{id: string, created: boolean}>}
+ * The session's conversation, created on the first turn. #437 guided setup PR C (runtime driver
+ * brief §3.6): the pin is decided once, when the row is first written. Pass `runtimePin`, or
+ * `resolvePin` (called only when the row does not exist yet). The stored pin is returned, so every
+ * later turn loads the version the session started on.
+ * @returns {Promise<{id: string, created: boolean, runtimePin: string | null}>}
  */
-export async function ensureConversation(db, { operationId, sessionId, runtimePin, buildStamp, now }) {
+export async function ensureConversation(db, { operationId, sessionId, runtimePin, resolvePin, buildStamp, now }) {
   const id = await conversationIdFor(sessionId);
-  const found = await db.select('assistant_conversations', new URLSearchParams({
-    select: 'id,session_id', id: `eq.${id}`, operation_id: `eq.${operationId}`,
+  const find = () => db.select('assistant_conversations', new URLSearchParams({
+    select: 'id,session_id,conversation_runtime_pin', id: `eq.${id}`, operation_id: `eq.${operationId}`,
   }));
+  const found = await find();
   if (found.length) {
     if (found[0].session_id !== sessionId) throw new RestError(409, { message: 'conversation-session-mismatch' });
-    return { id, created: false };
+    return { id, created: false, runtimePin: found[0].conversation_runtime_pin ?? null };
   }
+  const pin = resolvePin ? await resolvePin() : runtimePin;
   try {
     await db.insert('assistant_conversations', {
       id, operation_id: operationId, session_id: sessionId, captured_at: now().toISOString(), current_intent: ONBOARDING_INTENT,
-      feedback_module_pin: 'none', conversation_runtime_pin: runtimePin, build_stamp: buildStamp ?? null,
+      feedback_module_pin: 'none', conversation_runtime_pin: pin, build_stamp: buildStamp ?? null,
     });
-    return { id, created: true };
+    return { id, created: true, runtimePin: pin };
   } catch (err) {
-    if (err instanceof RestError && (err.status === 409 || err.code === '23505')) return { id, created: false };
+    if (err instanceof RestError && (err.status === 409 || err.code === '23505')) {
+      // A racing first turn wrote the row: its pin is the session's pin.
+      const again = await find().catch(() => []);
+      return { id, created: false, runtimePin: again[0]?.conversation_runtime_pin ?? pin };
+    }
     throw err;
   }
 }

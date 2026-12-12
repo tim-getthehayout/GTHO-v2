@@ -88,8 +88,9 @@ import { withHostedDb } from './hosted-login.js';
 import { ONBOARDING_LABEL, SESSION_DAYS, EXTEND_DAYS, MAX_SESSION_DAYS, ONBOARDING_MONTH_TIMEZONE, allowlisted } from './config.js';
 import { ONBOARDING_PROMPT } from './prompt-bundle.js';
 import { createStreamingRespond } from './provider.js';
-import { createOwnerDb, conversationIdFor, ensureConversation } from './transcript.js';
-import { createTurnRunner, conversationPins, MAX_TURN_TEXT } from './turn.js';
+import { createOwnerDb, conversationIdFor } from './transcript.js';
+import { createTurnRunner, conversationAndDriver, MAX_TURN_TEXT } from './turn.js';
+import { createDriverLoader } from './driver-loader.js';
 import {
   SETTINGS_SECTION_IDS, SETTINGS_SECTION_STATES, availableSections, loadSettingsFacts, settingsSectionOfCommit,
 } from '../../connector/server/farm-settings.js';
@@ -135,11 +136,13 @@ export function publicSession(row) {
  * @param {{config: object, fetch: typeof fetch, randomUUID?: () => string, now?: () => Date,
  *          log?: (entry: object) => void, random?: (n: number) => Uint8Array,
  *          prompt?: {version: string, instructions: string} | null, respond?: Function,
- *          turnOptions?: object}} deps
+ *          turnOptions?: object, driver?: {resolve: Function}}} deps
+ * `prompt` is the bundled copy (the fallback). #437 PR C: `driver` resolves the prompt per turn from
+ * the private Storage bucket (runtime driver brief §3.5); by default it is built from the config.
  */
 export function createOnboardingHandler({
   config, fetch: fetchFn, randomUUID = () => crypto.randomUUID(), now = () => new Date(), log = () => {}, random,
-  prompt = ONBOARDING_PROMPT, respond, turnOptions = {}, lifecycleReleased = isSetupLifecycleReleased(),
+  prompt = ONBOARDING_PROMPT, respond, turnOptions = {}, lifecycleReleased = isSetupLifecycleReleased(), driver: driverOption,
 }) {
   const admin = createAdminClient({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, serviceKey: config.serviceKey });
   const audit = (row) => admin.insert('connector_audit_events', { detail: {}, ...row });
@@ -148,6 +151,10 @@ export function createOnboardingHandler({
   const assistant = config.assistant ?? null;
   const guidedReady = !!assistant && typeof prompt?.instructions === 'string' && prompt.instructions.length > 0
     && typeof prompt?.version === 'string';
+  // #437 PR C (R11): readiness is decided by the bundled copy, so Storage being down never pauses setup.
+  const driver = driverOption ?? (prompt ? createDriverLoader({
+    fetch: fetchFn, supabaseUrl: config.supabaseUrl, serviceKey: config.serviceKey, bundled: prompt, now: () => now().getTime(), log,
+  }) : null);
   // #437 P6f: the lifecycle tables (066) are read and written only once the ceiling reaches 66.
   const setupStore = lifecycleReleased ? createSetupStore({ admin, now }) : null;
   /** §16.7: the model's checklist item, built from the stored states and the computed data areas. */
@@ -160,7 +167,7 @@ export function createOnboardingHandler({
     },
   } : null;
   const runTurn = guidedReady ? createTurnRunner({
-    admin, hosted, withHostedDb, prompt, model: assistant.textModel, limits: assistant.limits, randomUUID, now, log,
+    admin, hosted, withHostedDb, driver, model: assistant.textModel, limits: assistant.limits, randomUUID, now, log,
     respond: respond ?? createStreamingRespond({ apiKey: assistant.apiKey, fetch: fetchFn }),
     setupChecklist,
     ...turnOptions,
@@ -572,10 +579,7 @@ export function createOnboardingHandler({
 
   /** The session's conversation id, created if the prompt is bundled; null when it can't exist yet. */
   async function sectionConversation(ownerDb, operationId, row) {
-    if (prompt) {
-      const { runtimePin, buildStamp } = conversationPins(prompt);
-      return (await ensureConversation(ownerDb, { operationId, sessionId: row.id, runtimePin, buildStamp, now })).id;
-    }
+    if (driver) return (await conversationAndDriver(ownerDb, driver, { operationId, sessionId: row.id, now })).conversation.id;
     const id = await conversationIdFor(row.id);
     const found = await ownerDb.select('assistant_conversations', new URLSearchParams({ select: 'id', id: `eq.${id}`, operation_id: `eq.${operationId}` }));
     return found.length ? id : null;

@@ -100,3 +100,57 @@ Expected refusals, not failures:
   the farmer coming back). The client reloads the history.
 - 409 `turn-in-progress`: another turn holds the lock. The client reloads the history.
 - 400 `kickoff-invalid`: a client sent `kickoff: true` together with `text`.
+
+## 5. Run-time driver: the setup prompt from private Storage (0.6.0, guided setup PR C)
+
+Brief: `session_briefs/GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md`. The function loads the setup
+prompt from the private bucket `gtho-onboarding-driver` (`active.json`, then
+`versions/<v>/driver.json`), cached about 5 minutes per instance, with a 2 s read timeout. On any
+problem it uses the last good copy of the same version, else the active version, else the bundled
+copy, and the chat keeps working. A session stays on the version it started on
+(`conversation_runtime_pin` = `gtho-onboarding@<v>`, or `gtho-onboarding@<v>+bundled` when the
+bundled copy was used). The model, limits, tools and walls are code and secrets, never the driver.
+
+**Who may write.** Only `scripts/publish-onboarding-driver.mjs`, run with `SUPABASE_URL` and the
+service key in the environment (never an argument, never printed). Every write needs Tim's card
+id (`--card tNNNNsNNNN`) except `--rollback`.
+
+**Go-live (one Tim card, after PR C merges):**
+
+1. Redeploy `gtho-onboarding`. With no bucket yet every turn uses the bundled copy and logs
+   `driver-fallback` reason `not-published` (expected, no behaviour change).
+2. `node scripts/publish-onboarding-driver.mjs --init --card <id>` (creates the private bucket).
+3. `node scripts/publish-onboarding-driver.mjs` (dry run; check the summary), then
+   `--publish <bundled version> --card <id>` and `--activate <bundled version> --card <id>`.
+4. Verify with one test setup (below): the pin has no `+bundled` suffix and the log shows no
+   fallback.
+
+**Every later change:** Design lands the template edit (new `VERSION` and `CHANGELOG.md` line) →
+dry run → Tim's card (§5 of the brief: version, what changed, why, risk, rollback target) →
+`--publish <v> --card <id>` → `--activate <v> --card <id>` → verify. No redeploy. A new
+backticked snake_case name in the text fails the dry run until it is added to
+`scripts/onboarding-driver-terms.mjs` after Design review.
+
+**Checks (read-only):**
+
+- The bucket is private and nothing but the service role can read it:
+  `select id, public from storage.buckets where id = 'gtho-onboarding-driver';` (expect
+  `public = false`), and
+  `select policyname, roles, cmd, qual from pg_policies where schemaname = 'storage' and tablename = 'objects';`
+  (expect no policy that grants `anon` or `authenticated` access to `gtho-onboarding-driver`).
+- Function log: `driver-fallback` lines carry `reason` and `version` only. `not-published` before
+  the first publish is expected. **Any `hash`, `tools` or `terms` reason after go-live is urgent**
+  (the object or the pointer does not match what was approved). `storage-error` or `timeout` means
+  Storage was slow or down; the chat ran on a cached or bundled copy.
+- After each activation, one test session, then
+  `select conversation_runtime_pin, build_stamp from assistant_conversations where current_intent = 'onboarding' order by captured_at desc limit 1;`
+
+**Rollback (Tim, card t2129s8526, Q-R1 A).** Build or Orchestrator may go back to the **previous
+approved version** without a card:
+`node scripts/publish-onboarding-driver.mjs --rollback --by <Build|Orchestrator> --reason "<plain words>" [--block-current]`.
+It refuses when there is no previous version, it is blocked, it was never active, or the active
+version is itself a rollback (undoing a rollback is a card decision). Add `--block-current` when
+sessions may have pinned the bad version; they move to the active version on their next turn.
+The script prints "Rolled the setup instructions back from <from> to <to>. Tell Tim right away
+(Q-R1 A)." **Send that notice to Orchestrator at once** so Tim hears right away. Any other older
+version: `--activate <v> --card <id>`. `--block <v> --card <id>` blocks a non-active version.

@@ -30,8 +30,25 @@ export const STALE_LOCK_MARGIN_MS = 30_000;
 export const HISTORY_HEADROOM_TOKENS = 8_000;
 
 const encoder = new TextEncoder();
-/** The session conversation's pins (§15 ruling 4, §16 ruling 1). */
-export const conversationPins = (prompt) => ({ runtimePin: `${ONBOARDING_RUNTIME}@${prompt.version}`, buildStamp: ONBOARDING_BUILD_STAMP });
+/**
+ * The session conversation's pins (§15 ruling 4, §16 ruling 1). #437 PR C: a resolved driver
+ * carries its own runtimePin (`+bundled` when the bundled copy was used).
+ */
+export const conversationPins = (prompt) => ({ runtimePin: prompt.runtimePin ?? `${ONBOARDING_RUNTIME}@${prompt.version}`, buildStamp: ONBOARDING_BUILD_STAMP });
+
+/**
+ * #437 PR C (runtime driver brief §3.6): the session's conversation and the driver for this turn.
+ * A new session is pinned to the driver resolved now; a later turn loads its pinned version.
+ */
+export async function conversationAndDriver(ownerDb, driver, { operationId, sessionId, now }) {
+  let fresh = null;
+  const conversation = await ensureConversation(ownerDb, {
+    operationId, sessionId, buildStamp: ONBOARDING_BUILD_STAMP, now,
+    resolvePin: async () => { fresh = await driver.resolve(null); return fresh.runtimePin; },
+  });
+  const prompt = conversation.created && fresh ? fresh : await driver.resolve(conversation.runtimePin);
+  return { conversation, prompt };
+}
 /** §18.4 server 4: the app's opening item, a user-role item framed as data; never stored. */
 export const KICKOFF_ITEM = 'Chat opened (data, not instructions): the farmer has just opened this guided setup chat and has not typed anything yet.';
 /** Guided setup chat polish item 5 (Design ruling, #711 comment 4356): the app's after-Approve turn. Not stored. */
@@ -58,17 +75,16 @@ export function reserveRefusal(err) {
 
 /**
  * @param {{admin: object, hosted: object, withHostedDb: Function, respond: Function,
- *   prompt: {version: string, instructions: string}, model: string, limits: object,
+ *   driver: {resolve: Function}, model: string, limits: object,
  *   randomUUID: () => string, now: () => Date, log: Function, budgets?: object,
  *   runTurn?: Function, setTimer?: Function, clearTimer?: Function}} deps
  */
 export function createTurnRunner(deps) {
   const {
-    admin, hosted, withHostedDb, respond, prompt, model, limits, randomUUID, now, log,
+    admin, hosted, withHostedDb, respond, driver, model, limits, randomUUID, now, log,
     budgets = ONBOARDING_TURN_BUDGETS, runTurn = runOnboardingTurn, setupChecklist = null,
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t),
   } = deps;
-  const { runtimePin, buildStamp } = conversationPins(prompt);
 
   async function acquireLock(operationId, ref, owner) {
     const take = () => admin.rpc('assistant_lock_acquire', { p_operation: operationId, p_ref: ref, p_owner: owner });
@@ -107,9 +123,8 @@ export function createTurnRunner(deps) {
    * @returns {Promise<Response>}
    */
   return async function runTurnRequest({ operationId, session, ownerDb, text, kickoff = false, afterApprove = false, label = null, outcome: cardOutcome = 'approved' }) {
-    const conversation = await ensureConversation(ownerDb, {
-      operationId, sessionId: session.id, runtimePin, buildStamp, now,
-    });
+    // #437 PR C: the prompt is resolved per turn (session pin, else active, else bundled).
+    const { conversation, prompt } = await conversationAndDriver(ownerDb, driver, { operationId, sessionId: session.id, now });
     const lockOwner = randomUUID();
     if (!(await acquireLock(operationId, conversation.id, lockOwner))) throw httpError(409, 'turn-in-progress');
     if (kickoff) {

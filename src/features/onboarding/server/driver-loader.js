@@ -81,8 +81,14 @@ export function createDriverLoader(deps) {
       } catch {
         throw new DriverFetchError(ctrl.signal.aborted ? 'timeout' : 'storage-error');
       }
-      // Storage answers a missing object (or bucket) with 404, or 400 carrying statusCode 404.
-      if (res.status === 404 || res.status === 400) throw new DriverFetchError('not-found');
+      if (res.status === 404) throw new DriverFetchError('not-found');
+      // Storage answers a missing object (or bucket) with 400 and body {statusCode:'404', error:...}.
+      // Review fix (Design comment 4410): any other 400 is a Storage error, not "not found".
+      if (res.status === 400) {
+        let body = null;
+        try { body = JSON.parse(await res.text()); } catch { body = null; }
+        throw new DriverFetchError(String(body?.statusCode ?? '') === '404' ? 'not-found' : 'storage-error');
+      }
       if (!res.ok) throw new DriverFetchError('storage-error');
       try { return await res.text(); } catch { throw new DriverFetchError(ctrl.signal.aborted ? 'timeout' : 'storage-error'); }
     } finally {
@@ -166,13 +172,15 @@ export function createDriverLoader(deps) {
   async function resolve(pin = null) {
     const parsed = pin ? parseRuntimePin(pin) : null;
     if (!parsed) return activeDriver();
-    if (parsed.bundled && parsed.version === bundled.version) return bundledDriver;
     const a = await getActive();
     const pointer = a.pointer ?? lastPointer;
+    // Review fix (Design comment 4410): blocked applies to pinned sessions too (§3.3, §3.6),
+    // including a session pinned to the bundled copy.
     if (pointer?.blocked.includes(parsed.version)) {
       fallbackLog('pin-blocked', parsed.version);
       return activeDriver();
     }
+    if (parsed.bundled && parsed.version === bundled.version) return bundledDriver;
     if (pointer && pointer.version === parsed.version) return activeDriver();
     if (!isSemver(parsed.version)) return activeDriver();
     const got = await getVersion(parsed.version);

@@ -113,7 +113,10 @@ bundled copy was used). The model, limits, tools and walls are code and secrets,
 
 **Who may write.** Only `scripts/publish-onboarding-driver.mjs`, run with `SUPABASE_URL` and the
 service key in the environment (never an argument, never printed). Every write needs Tim's card
-id (`--card tNNNNsNNNN`) except `--rollback`.
+id (`--card tNNNNsNNNN`) except `--rollback`. **One operator at a time:** only one person runs a
+write command at once (publish, activate, block or rollback), so two writes never race on
+`active.json`. The script writes `active.json` first and its `history/` row after; if the history
+write fails, the script says the change is live but has no history row, so report it.
 
 **Go-live (one Tim card, after PR C merges):**
 
@@ -152,5 +155,8 @@ It refuses when there is no previous version, it is blocked, it was never active
 version is itself a rollback (undoing a rollback is a card decision). Add `--block-current` when
 sessions may have pinned the bad version; they move to the active version on their next turn.
 The script prints "Rolled the setup instructions back from <from> to <to>. Tell Tim right away
-(Q-R1 A)." **Send that notice to Orchestrator at once** so Tim hears right away. Any other older
+(Q-R1 A)." **Send that notice to Orchestrator at once** so Tim hears right away. The rollback's
+history row records `notified_orchestrator_at`: this is the time the script printed that notice,
+not a confirmation that Orchestrator or Tim received it. The person who ran the rollback still
+sends the notice. Any other older
 version: `--activate <v> --card <id>`. `--block <v> --card <id>` blocks a non-active version.

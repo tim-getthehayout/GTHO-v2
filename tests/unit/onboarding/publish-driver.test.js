@@ -100,6 +100,23 @@ describe('publish-onboarding-driver (P1 to P7)', () => {
     expect(never.writes.length).toBe(before);
   });
 
+  it('P2a (review fix, Design comment 4410) rollback, then --block another version, then --rollback is refused and nothing is written', async () => {
+    const s = fakeStorage();
+    await live(s, '0.3.0');
+    await live(s, '0.4.0');
+    await live(s, '0.5.0');
+    expect((await cli(['--rollback', '--by', 'Build', '--reason', 'bad 0.5.0'], { storage: s })).code).toBe(0);
+    expect(active(s)).toMatchObject({ version: '0.4.0', previous: '0.5.0', kind: 'rollback' });
+    expect((await cli(['--block', '0.3.0', '--card', 't4s4'], { storage: s })).code).toBe(0);
+    expect(active(s)).toMatchObject({ version: '0.4.0', previous: '0.5.0', blocked: ['0.3.0'], kind: 'rollback' });
+    const before = s.writes.length;
+    const again = await cli(['--rollback', '--by', 'Build', '--reason', 'undo without a card'], { storage: s });
+    expect(again.code).toBe(1);
+    expect(again.err).toContain('card decision');
+    expect(s.writes.length).toBe(before);
+    expect(active(s)).toMatchObject({ version: '0.4.0', previous: '0.5.0' });
+  });
+
   it('P2b a rollback repoints active.json, writes one rollback history object and prints the notice; --block-current blocks the version left', async () => {
     const s = fakeStorage();
     await live(s, '0.4.0');
@@ -167,8 +184,9 @@ describe('publish-onboarding-driver (P1 to P7)', () => {
     expect((await cli(['--activate', '0.4.0', '--card', 't1s1'], { storage: s })).code).toBe(0);
     const paths = s.writes.slice(before).map((w) => w.path);
     expect(paths).toHaveLength(2);
-    expect(paths[0]).toMatch(/^history\/2026-12-12T22-\d\d-\d\d-000Z-0\.4\.0\.json$/);
-    expect(paths[1]).toBe('active.json');
+    // Review fix (Design comment 4410): the pointer is written first, then its history row.
+    expect(paths[0]).toBe('active.json');
+    expect(paths[1]).toMatch(/^history\/2026-12-12T22-\d\d-\d\d-000Z-0\.4\.0\.json$/);
     expect(active(s)).toMatchObject({ schema: 1, version: '0.4.0', previous: null, blocked: [], card: 't1s1' });
     await live(s, '0.5.0', 't3s3');
     expect(active(s)).toMatchObject({ version: '0.5.0', previous: '0.4.0' });

@@ -157,10 +157,20 @@ async function mustWrite(storage, path, value, upsert) {
   if (res.status < 200 || res.status >= 300) throw new Error(`writing ${path} failed (HTTP ${res.status})`);
 }
 
-/** Writes the history object, then the pointer (§3.6 History). */
+/**
+ * Writes the pointer, then its history object (§3.6 History). Review fix (Design comment 4410):
+ * the pointer goes first, so a failed pointer write never leaves a history row that claims a
+ * version was active (the rollback check reads history to see whether `previous` was ever active).
+ * If the history write then fails, the pointer still stands and the error says so.
+ */
 async function repoint(storage, { from, to, kind, card, at, extra = {} }) {
-  await mustWrite(storage, `history/${stampKey(at)}-${to.version}.json`, { kind, from, to, card, at, ...extra }, false);
   await mustWrite(storage, ACTIVE_OBJECT, to, true);
+  const path = `history/${stampKey(at)}-${to.version}.json`;
+  try {
+    await mustWrite(storage, path, { kind, from, to, card, at, ...extra }, false);
+  } catch (e) {
+    throw new Error(`active.json now points at ${to.version}, but writing ${path} failed (${e.message}); the change is live and has no history row`);
+  }
 }
 
 /** The plain-words summary for Tim's card (§5). */
@@ -253,7 +263,9 @@ export async function run(argv, deps = {}) {
       if (!active) { err('nothing is active yet'); return 1; }
       if (active.version === opts.version) { err('that is the active version: use --rollback --block-current, or --activate another version first'); return 1; }
       if (active.blocked.includes(opts.version)) { out(`${opts.version} is already blocked. Nothing written.`); return 0; }
-      const to = { ...active, blocked: [...active.blocked, opts.version], activated_at: at, card: opts.card, kind: 'block' };
+      // Review fix (Design comment 4410): keep the pointer's kind, so a --block after a rollback
+      // still reads as a rollback and a second --rollback stays refused (undoing it is a card decision).
+      const to = { ...active, blocked: [...active.blocked, opts.version], activated_at: at, card: opts.card };
       await repoint(storage, { from: active, to, kind: 'block', card: opts.card, at });
       out(`Blocked ${opts.version} (card ${opts.card}). Sessions pinned to it move to the active version on their next turn.`);
       return 0;

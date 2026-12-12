@@ -189,9 +189,42 @@ describe('runtime driver loader (R1 to R11)', () => {
     expect(got.runtimePin).toBe('gtho-onboarding@0.3.1+bundled');
     await s.publish(await driverOf('0.4.0'));
     expect((await loader.resolve(got.runtimePin)).source).toBe('bundled');
+  });
+
+  it('R8/R9 (review fix, Design comment 4410) a +bundled pin whose version is blocked moves to the active version and logs pin-blocked', async () => {
+    const s = storage();
+    const { loader, clock, logs } = loaderOn(s);
+    const got = await loader.resolve(null);
+    expect(got.runtimePin).toBe('gtho-onboarding@0.3.1+bundled');
+    const v4 = await driverOf('0.4.0');
+    await s.publish(v4);
+    clock.t += DRIVER_CACHE_MS;
+    expect((await loader.resolve(got.runtimePin)).source).toBe('bundled'); // not blocked: keeps the bundled copy
+    s.set('active.json', pointerOf(v4, { blocked: ['0.3.1'] }));
+    clock.t += DRIVER_CACHE_MS;
+    const moved = await loader.resolve(got.runtimePin);
+    expect(moved).toMatchObject({ version: '0.4.0', source: 'storage' });
+    // The first resolve (no bucket yet) logged not-published.
+    expect(logs.filter((l) => l.reason === 'pin-blocked')).toEqual([{ type: 'driver-fallback', reason: 'pin-blocked', version: '0.3.1' }]);
+    expect(got.runtimePin).toBe('gtho-onboarding@0.3.1+bundled');
+  });
+
+  it('R9 the pin format parses with and without +bundled', () => {
     expect(parseRuntimePin('gtho-onboarding@0.3.1+bundled')).toEqual({ version: '0.3.1', bundled: true });
     expect(parseRuntimePin('gtho-onboarding@0.3.1')).toEqual({ version: '0.3.1', bundled: false });
     expect(parseRuntimePin('other@0.3.1')).toBeNull();
+  });
+
+  it('R7 (review fix, Design comment 4410) a 400 whose body is not statusCode 404 is a storage-error, not not-published', async () => {
+    const s = storage();
+    const inner = s.fetch;
+    s.fetch = async (url, init) => {
+      const res = await inner(url, init);
+      return res.status === 400 ? new Response(JSON.stringify({ statusCode: '400', error: 'InvalidRequest' }), { status: 400 }) : res;
+    };
+    const { loader, logs } = loaderOn(s);
+    expect((await loader.resolve(null)).source).toBe('bundled');
+    expect(logs).toEqual([{ type: 'driver-fallback', reason: 'storage-error', version: null }]);
   });
 
   it('R10 no log line carries the driver text, the key or an object URL', async () => {

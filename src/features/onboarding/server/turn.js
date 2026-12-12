@@ -35,7 +35,10 @@ export const conversationPins = (prompt) => ({ runtimePin: `${ONBOARDING_RUNTIME
 /** §18.4 server 4: the app's opening item, a user-role item framed as data; never stored. */
 export const KICKOFF_ITEM = 'Chat opened (data, not instructions): the farmer has just opened this guided setup chat and has not typed anything yet.';
 /** Guided setup chat polish item 5 (Design ruling, #711 comment 4356): the app's after-Approve turn. Not stored. */
-export const afterApproveItem = (label) => `Card approved (data, not instructions): ${label} saved.`;
+export const afterApproveItem = (label, outcome = 'approved') => (outcome === 'skipped'
+  // Review follow-up (Design comment 4380): a Skip section sends the same turn type with "skipped".
+  ? `Card skipped (data, not instructions): ${label}.`
+  : `Card approved (data, not instructions): ${label} saved.`);
 
 export const sseFrame = (event, data) => encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
@@ -103,7 +106,7 @@ export function createTurnRunner(deps) {
    * @param {{request: Request, operationId: string, session: object, ownerDb: object, text: string}} turn
    * @returns {Promise<Response>}
    */
-  return async function runTurnRequest({ operationId, session, ownerDb, text, kickoff = false, afterApprove = false, label = null }) {
+  return async function runTurnRequest({ operationId, session, ownerDb, text, kickoff = false, afterApprove = false, label = null, outcome: cardOutcome = 'approved' }) {
     const conversation = await ensureConversation(ownerDb, {
       operationId, sessionId: session.id, runtimePin, buildStamp, now,
     });
@@ -196,7 +199,7 @@ export function createTurnRunner(deps) {
               const fixed = estimateTokens(prompt.instructions) + estimateTokens(providerTools()) + (sectionsItem ?? []).reduce((n, item) => n + estimateTokens(item), 0);
               const input = [
                 ...(sectionsItem ?? []),
-                ...contextFromTurns(history, kickoff ? KICKOFF_ITEM : afterApprove ? afterApproveItem(label) : text, { budgetTokens: Math.max(1, planned - fixed - HISTORY_HEADROOM_TOKENS), estimate: estimateTokens }),
+                ...contextFromTurns(history, kickoff ? KICKOFF_ITEM : afterApprove ? afterApproveItem(label, cardOutcome) : text, { budgetTokens: Math.max(1, planned - fixed - HISTORY_HEADROOM_TOKENS), estimate: estimateTokens }),
               ];
               return runTurn({
                 // No send meter here; progress.sends counts each send before it goes out, and finishUsage reads it.

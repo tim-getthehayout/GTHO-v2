@@ -397,7 +397,7 @@ describe('T18: section states in the transcript', () => {
 });
 
 it('§16 ruling 1: slice 3 (0.2.0), P6f (0.3.0), kickoff (0.4.0) and shown-value rounding (0.5.0) are each a minor bump', () => {
-  expect(ONBOARDING_FUNCTION_VERSION).toBe('0.5.0');
+  expect(ONBOARDING_FUNCTION_VERSION).toBe('0.5.1');
 });
 
 it('the onboarding function\'s import graph stays store-free and DOM-free (server bundle)', async () => {

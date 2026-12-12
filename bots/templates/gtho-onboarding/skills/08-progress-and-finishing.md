@@ -18,4 +18,4 @@ Everything saved in a setup session is recorded with where it came from, and the
 
 ## Finishing
 
-When the farmer says they're done: recap, say what's saved, what's still empty and where to add it in the app (for example Animals, Locations, Feed), and that they can come back any time from **Settings → Guided setup** while the session is open. You can't end the session yourself: if they want it ended, the farm owner presses **End** in Settings → Guided setup. Don't claim to have ended it.
+When the farmer says they're done: recap, say what's saved, what's still empty and where to add it in the app (for example Animals, Locations, Feed), and say: "You can stop any time; everything you've approved is saved, and you can pick up again from Settings → Guided setup." You can't end the session yourself: if they want it ended, the farm owner presses **End** in Settings → Guided setup. Don't claim to have ended it.

@@ -131,14 +131,16 @@ export function renderPreviewCard(preview, { operationId, api, newKey = () => gl
   const approve = el('button', { type: 'button', className: 'btn btn-green btn-sm', 'data-testid': 'guided-approve' }, [t('onboarding.guided.approve')]);
   approveRow.appendChild(approve);
   approve.addEventListener('click', async () => {
-    if (approve.disabled || card.dataset.state === 'replaced') return;
+    if (approve.disabled || skipButton?.disabled || card.dataset.state === 'replaced') return;
     approve.disabled = true;
+    if (skipButton) skipButton.disabled = true;
     status.textContent = t('onboarding.guided.saving');
     let reply;
     try {
       reply = await api.approve(operationId, preview.preview_id, key);
     } catch (err) {
       approve.disabled = false;
+      if (skipButton) skipButton.disabled = false;
       status.textContent = t(errorKey(err?.code));
       return;
     }
@@ -154,6 +156,7 @@ export function renderPreviewCard(preview, { operationId, api, newKey = () => gl
       return;
     }
     approve.disabled = false;
+    if (skipButton) skipButton.disabled = false;
     // Slice 5: never the envelope's message (written for assistants; it may name the confirm token).
     status.textContent = t(approveErrorKey(reply?.error?.code));
   });

@@ -180,26 +180,26 @@ export function openGuidedChat({
     // Item 5 (#711 comment 4356): after a committed Approve the app asks the assistant to carry on.
     // One after-Approve turn per Approve; if a turn is in flight it is queued, never dropped.
     const label = reply?.result?.label ?? cardLabel;
-    if (reply?.result?.status === 'committed') queueAfterApprove(typeof label === 'string' && label.trim() ? label : 'the card');
+    if (reply?.result?.status === 'committed') queueAfterApprove(typeof label === 'string' && label.trim() ? label : 'the card', 'approved');
   }
 
   // Item 6: Skip section on a settings card marked the section skipped; carry on like an Approve.
   function onSkipped(reply, cardLabel = null) {
     if (Array.isArray(reply?.settings_sections)) { sections = reply.settings_sections; renderChecklist(); }
     const label = typeof cardLabel === 'string' && cardLabel.trim() ? cardLabel : 'the card';
-    queueAfterApprove(label);
+    queueAfterApprove(label, 'skipped');
   }
 
   const afterApproveQueue = [];
-  function queueAfterApprove(label) {
-    afterApproveQueue.push(label);
+  function queueAfterApprove(label, outcome = 'approved') {
+    afterApproveQueue.push({ label, outcome });
     void drainAfterApprove();
   }
   async function drainAfterApprove() {
     if (busy || !afterApproveQueue.length) return;
     busy = true;
     sendButton.disabled = true;
-    const label = afterApproveQueue.shift();
+    const { label, outcome } = afterApproveQueue.shift();
     let answer = null;
     try {
       await api.turn(operationId, null, ({ event, data }) => {
@@ -218,7 +218,7 @@ export function openGuidedChat({
         } else if (event === 'error') {
           messages.appendChild(note(errorKey(data?.code)));
         }
-      }, { afterApprove: true, label });
+      }, { afterApprove: true, label, outcome });
     } catch (err) {
       if (err?.status) messages.appendChild(note(errorKey(err.code)));
       else messages.appendChild(note('onboarding.guided.error.generic'));

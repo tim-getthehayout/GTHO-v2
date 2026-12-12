@@ -70,8 +70,11 @@ export const ONBOARDING_RUNTIME = 'gtho-onboarding';
  * sends the checklist item and the Settings sections item together, checklist first (§18.2).
  * 0.5.0 rounds the shown settings values (Settings sections data and settings cards) to the
  * Settings display precision (guided setup chat polish brief, item 3) and ships prompt 0.3.0.
+ * 0.5.1 adds the optional after_approve outcome 'skipped' ("Card skipped (data, not
+ * instructions): <label>.") for Skip section (guided chat polish review follow-ups,
+ * Design comment 4380) and ships prompt 0.3.1.
  */
-export const ONBOARDING_FUNCTION_VERSION = '0.5.0';
+export const ONBOARDING_FUNCTION_VERSION = '0.5.1';
 /** The session conversation's build_stamp. */
 export const ONBOARDING_BUILD_STAMP = `${ONBOARDING_RUNTIME}-fn@${ONBOARDING_FUNCTION_VERSION}`;
 

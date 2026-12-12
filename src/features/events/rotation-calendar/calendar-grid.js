@@ -1080,8 +1080,8 @@ function renderListTools({ onUpdate, operationId, farmId, farms = [] }) {
       dataset: { testid: `loc-mgmt-list-farm-${value}` },
       style: {
         padding: '4px 12px', borderRadius: '20px', fontSize: '11px', fontWeight: '600', cursor: 'pointer',
-        border: `1.5px solid ${isActive ? 'var(--amber-d)' : 'var(--border2)'}`,
-        background: isActive ? 'var(--amber-d)' : 'transparent',
+        border: `1.5px solid ${isActive ? 'var(--color-amber-dark)' : 'var(--border2)'}`,
+        background: isActive ? 'var(--color-amber-dark)' : 'transparent',
         color: isActive ? 'white' : 'var(--text2)',
       },
       onClick: () => { listFarmFilter = value; onUpdate(); },

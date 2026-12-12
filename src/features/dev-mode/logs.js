@@ -148,7 +148,7 @@ export async function renderLogsViewer(container) {
         if (row.getAttribute('data-built') === '1') return;
         if (!row.open) return;
         row.appendChild(el('pre', {
-          style: { fontSize: '10px', overflow: 'auto', maxHeight: '320px', padding: '8px', background: 'var(--bg-2, #f6f6f6)', marginTop: '4px' },
+          style: { fontSize: '10px', overflow: 'auto', maxHeight: '320px', padding: '8px', background: 'var(--bg2)', marginTop: '4px' },
         }, [text(JSON.stringify({
           operation_id: r.operation_id, user_id: r.user_id, session_id: r.session_id,
           context: r.context, stack: r.stack, app_version: r.app_version,

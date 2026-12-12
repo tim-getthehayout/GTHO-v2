@@ -540,7 +540,7 @@ function computeDesktopMetrics(events, unitSys, period) {
     {
       value: fmtTile(homeDmi.pastureDmiKg),
       label: 'Pasture DMI',
-      color: 'var(--color-green-dark, var(--color-green-base))',
+      color: 'var(--on-tint-green)',
       title: pastureDmiTitle(homeDmi),
       testId: 'dashboard-pasture-dmi',
     },
@@ -560,7 +560,7 @@ function computeDesktopMetrics(events, unitSys, period) {
       // #462: elemental label + P₂O₅ / K₂O hover (same unit + rounding as the label).
       label: totalHa > 0 ? `N${npkSub(totalNPK.n)}/P${npkSub(totalNPK.p)}/K${npkSub(totalNPK.k)} ${npkUnit} ${ELEMENTAL_SUFFIX} \u00B7 ${areaText}` : '\u00A0',
       title: totalHa > 0 ? fertilizerHover(totalNPK.p, totalNPK.k, { unitSystem: unitSys, compact: true }) || undefined : undefined,
-      color: 'var(--color-purple-dark)',
+      color: 'var(--on-tint-purple)',
       testId: 'dashboard-npk-per-area',
     },
     {
@@ -671,7 +671,7 @@ function computeMobileMetrics(events, unitSys, period) {
         ? fertilizerHover(totalP / totalHa, totalK / totalHa, { unitSystem: unitSys, compact: true, perArea: true }) || undefined
         : undefined,
       testId: 'dashboard-npk-per-area',
-      color: 'var(--color-purple-dark)',
+      color: 'var(--on-tint-purple)',
     },
     {
       value: costPerDay > 0 ? `$${costPerDay.toFixed(2)}/d` : '\u2014',
@@ -1115,7 +1115,7 @@ export function renderDmiActualLine(a, eventId, unitSys, dmiNote = null) {
   const hints = [];
   if (a.kind !== 'stored') {
     parts.push(el('span', {
-      style: { color: 'var(--color-green-dark, var(--color-green-base))' },
+      style: { color: 'var(--on-tint-green)' },
       'data-testid': `dashboard-loc-dmi-actual-pasture-${eventId}`,
     }, [t('dmi.actualPasture', { pasture: num(a.pastureKgPerDay) })]));
     const over = num(a.hayOverKgPerDay);
@@ -1141,7 +1141,7 @@ export function renderDmiActualLine(a, eventId, unitSys, dmiNote = null) {
     style: {
       fontSize: '12px',
       marginBottom: '2px',
-      ...(a.amber ? { color: 'var(--color-amber-dark, #92400E)' } : {}),
+      ...(a.amber ? { color: 'var(--on-tint-amber)' } : {}),
     },
     'data-testid': `dashboard-loc-dmi-${eventId}`,
     'data-dmi-actual': a.kind,
@@ -1596,7 +1596,7 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
     }, [
       el('div', {
         className: 'event-feed-remaining-line',
-        style: { color: 'var(--color-amber-dark, #92400E)' },
+        style: { color: 'var(--on-tint-amber)' },
       }, [r6DepletedText]),
       el('div', { className: 'event-feed-remaining-caption' }, [FEED_REMAINING_ESTIMATE_CAPTION]),
     ]));
@@ -1770,7 +1770,7 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
   }
   if (npkLine) {
     summaryParts.push(el('div', {
-      style: { fontSize: '12px', color: 'var(--color-purple-dark, #5B21B6)' },
+      style: { fontSize: '12px', color: 'var(--on-tint-purple)' },
       'data-testid': `dashboard-loc-npk-${event.id}`,
       ...(npkTitle ? { title: npkTitle } : {}),
     }, [npkLine]));
@@ -1856,7 +1856,7 @@ function renderSurveyDraft(rootContainer) {
     ]),
     el('button', {
       className: 'btn btn-sm',
-      style: { background: 'var(--color-amber-base)', color: 'var(--white, #fff)' },
+      style: { background: 'var(--color-amber-base)', color: '#fff' },
       onClick: () => navigate('#/surveys'),
     }, [t('dashboard.continueSurvey')]),
   ]));

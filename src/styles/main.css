@@ -85,6 +85,12 @@
   --on-tint-blue: var(--color-blue-dark);
   --tint-tan: var(--color-tan-light);
   --on-tint-tan: var(--color-tan-dark);
+  /* OI-0315: strong green fill (steppers, linked blocks); dark remaps below */
+  --tint-green-strong: var(--color-green-light-2);
+  /* Ink for text on fills that stay one colour in both schemes (tan hay fill) */
+  --ink-on-fill: #1a1a18;
+  /* Translucent chip over a coloured block: white in light, bg in dark */
+  --surface-chip-overlay: rgba(255, 255, 255, 0.9);
 
   /* Surface-specific chips: preserve aa2f48bf light hex; dark uses tint tokens */
   --chip-now-bg: #ffffff;
@@ -154,6 +160,22 @@
     --on-tint-blue: color-mix(in srgb, var(--color-blue-base) 45%, var(--text));
     --tint-tan: color-mix(in srgb, var(--color-tan-base) 22%, var(--bg));
     --on-tint-tan: color-mix(in srgb, var(--color-tan-base) 45%, var(--text));
+    --tint-green-strong: color-mix(in srgb, var(--color-green-base) 40%, var(--bg));
+    --surface-chip-overlay: rgba(26, 26, 24, 0.9);
+    /* OI-0315: V1 aliases follow the tint pair in dark so JS and CSS that use them never paint a pale fill */
+    --green-l: var(--tint-green);
+    --amber-l: var(--tint-amber);
+    --teal-l: var(--tint-teal);
+    --purple-l: var(--tint-purple);
+    --red-l: var(--tint-red);
+    --blue-l: var(--tint-blue);
+    --green-l2: var(--tint-green-strong);
+    --green-d: var(--on-tint-green);
+    --amber-d: var(--on-tint-amber);
+    --teal-d: var(--on-tint-teal);
+    --purple-d: var(--on-tint-purple);
+    --red-d: var(--on-tint-red);
+    --blue-d: var(--on-tint-blue);
     --chip-now-bg: var(--tint-green);
     --chip-now-fg: var(--on-tint-green);
     --dash-chip-green-bg: var(--tint-green);
@@ -674,8 +696,8 @@ body.field-mode .auth-overlay .header-build-stamp {
 
 .species-toggle.selected {
   border-color: var(--color-green-base);
-  background: var(--color-green-light);
-  color: var(--color-green-dark);
+  background: var(--tint-green);
+  color: var(--on-tint-green);
 }
 
 /* Review card */
@@ -1344,8 +1366,8 @@ body.field-mode .auth-overlay .header-build-stamp {
   border-radius: var(--radius-sm);
 }
 /* OI-0114 NC-6: Required is a soft call-to-action, not a validation error. */
-.obs-required { background: var(--color-amber-light, #faeeda); color: var(--color-amber-dark, #854f0b); }
-.obs-optional { background: var(--color-green-light, #e8f5e9); color: var(--color-green-dark); }
+.obs-required { background: var(--tint-amber); color: var(--on-tint-amber); }
+.obs-optional { background: var(--tint-green); color: var(--on-tint-green); }
 
 /* OI-0114 NC-2/3/4: shared layout + typography for the pre-graze / survey top row. */
 .obs-top-row {
@@ -1432,8 +1454,8 @@ body.field-mode .auth-overlay .header-build-stamp {
 .badge-amber { background: var(--tint-amber); color: var(--on-tint-amber); }
 .badge-outline { background: var(--surface2, var(--surface)); color: var(--text2); border: 0.5px solid var(--border); }
 .invite-banner {
-  padding: var(--space-4); background: var(--color-green-light, #e8f5e9);
-  color: var(--color-green-dark); text-align: center; font-weight: 500;
+  padding: var(--space-4); background: var(--tint-green);
+  color: var(--on-tint-green); text-align: center; font-weight: 500;
 }
 
 /* Dashboard */
@@ -2343,18 +2365,18 @@ body:has(.auth-overlay) .pwa-update-banner {
 }
 
 .sp-open {
-  background: var(--color-amber-light);
-  color: var(--color-amber-dark);
+  background: var(--tint-amber);
+  color: var(--on-tint-amber);
 }
 
 .sp-progress {
-  background: var(--color-blue-light);
-  color: var(--color-blue-dark);
+  background: var(--tint-blue);
+  color: var(--on-tint-blue);
 }
 
 .sp-closed {
-  background: var(--color-green-light);
-  color: var(--color-green-dark);
+  background: var(--tint-green);
+  color: var(--on-tint-green);
 }
 
 /* Assignee chips in todo sheet */
@@ -2433,7 +2455,7 @@ body:has(.auth-overlay) .pwa-update-banner {
 }
 
 .header-strip__toggle--active {
-  background: var(--color-green-light);
+  background: var(--tint-green);
   border-color: var(--color-green-base);
   font-weight: 600;
 }
@@ -2451,8 +2473,8 @@ body:has(.auth-overlay) .pwa-update-banner {
 }
 
 .header-strip__mode--forecast {
-  background: var(--color-green-light);
-  color: var(--color-green-dark);
+  background: var(--tint-green);
+  color: var(--on-tint-green);
 }
 
 /* Toolbar */
@@ -2517,7 +2539,7 @@ body:has(.auth-overlay) .pwa-update-banner {
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-1) var(--space-3);
-  background: var(--color-green-light);
+  background: var(--tint-green);
   border-radius: var(--radius-full);
   font-size: 0.8125rem;
 }
@@ -2561,7 +2583,7 @@ body:has(.auth-overlay) .pwa-update-banner {
 }
 
 .toolbar__confinement--on {
-  background: var(--color-green-light);
+  background: var(--tint-green);
   border-color: var(--color-green-base);
 }
 
@@ -2692,7 +2714,7 @@ body:has(.auth-overlay) .pwa-update-banner {
 }
 .loc-mgmt__link {
   margin-left: auto;
-  color: var(--color-green-dark);
+  color: var(--on-tint-green);
   text-decoration: none;
   font-size: 0.8125rem;
 }
@@ -2873,7 +2895,7 @@ body:has(.auth-overlay) .pwa-update-banner {
   color: var(--text2);
   white-space: nowrap;
 }
-.loc-mgmt__sort--active { color: var(--color-green-dark); }
+.loc-mgmt__sort--active { color: var(--on-tint-green); }
 .loc-mgmt__sort:hover { color: var(--text); }
 
 /* F0 / OI-0266: ONE scroll owner for BOTH axes — axis sticky top, name +
@@ -3363,7 +3385,7 @@ body:has(.auth-overlay) .pwa-update-banner {
 }
 
 .paddock-col__tag--active {
-  color: var(--color-green-dark);
+  color: var(--on-tint-green);
   font-weight: 500;
 }
 
@@ -3495,20 +3517,20 @@ body:has(.auth-overlay) .pwa-update-banner {
 }
 
 .past-block--linked {
-  background: var(--color-green-light-2);
+  background: var(--tint-green-strong);
   opacity: 0.8;
 }
 
 /* OI-0256 Pn1: 100% stored feed (bale grazing) / no_pasture -> tan (matches legend hay swatch) */
 .past-block--stored-feed {
   background: #D4A76A;
-  color: var(--text);
+  color: var(--ink-on-fill);
 }
 .past-block--stored-feed.past-block--active {
   box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 5px var(--color-tan-dark);
 }
 .past-block--stored-feed.past-block--linked {
-  background: var(--color-tan-light);
+  background: var(--tint-tan);
   opacity: 0.9;
 }
 
@@ -3635,7 +3657,7 @@ body:has(.auth-overlay) .pwa-update-banner {
 
 .future-block--never-grazed {
   background: #D4A76A;
-  color: var(--text);
+  color: var(--ink-on-fill);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3687,7 +3709,7 @@ body:has(.auth-overlay) .pwa-update-banner {
 
 .future-block__segment--tan {
   background: #D4A76A;
-  color: var(--text);
+  color: var(--ink-on-fill);
 }
 
 .future-block__segment-label {
@@ -3702,8 +3724,8 @@ body:has(.auth-overlay) .pwa-update-banner {
   right: var(--space-2);
   top: 50%;
   transform: translateY(-50%);
-  background: rgba(255,255,255,0.9);
-  color: var(--color-green-dark);
+  background: var(--surface-chip-overlay);
+  color: var(--on-tint-green);
   font-size: 0.625rem;
   font-weight: 600;
   padding: 1px 6px;
@@ -3860,8 +3882,8 @@ body:has(.auth-overlay) .pwa-update-banner {
 }
 
 .events-log__badge--active {
-  background: var(--color-green-light);
-  color: var(--color-green-dark);
+  background: var(--tint-green);
+  color: var(--on-tint-green);
 }
 
 .events-log__badge--closed {
@@ -3908,8 +3930,8 @@ body:has(.auth-overlay) .pwa-update-banner {
 }
 
 .events-log__submove-badge--active {
-  background: var(--color-teal-light);
-  color: var(--color-teal-dark);
+  background: var(--tint-teal);
+  color: var(--on-tint-teal);
 }
 
 .events-log__submove-badge--returned {
@@ -3929,7 +3951,7 @@ body:has(.auth-overlay) .pwa-update-banner {
 }
 
 .active-rotation-banner {
-  background: var(--color-green-light);
+  background: var(--tint-green);
   border-radius: var(--radius-md);
   padding: var(--space-4);
   margin-bottom: var(--space-5);
@@ -3939,7 +3961,7 @@ body:has(.auth-overlay) .pwa-update-banner {
   font-weight: 600;
   font-size: 0.9375rem;
   margin-bottom: var(--space-3);
-  color: var(--color-green-dark);
+  color: var(--on-tint-green);
 }
 
 .active-rotation-banner__chips {
@@ -4003,7 +4025,7 @@ body:has(.auth-overlay) .pwa-update-banner {
   left: 50%;
   transform: translateX(-50%);
   background: var(--text);
-  color: #fff;
+  color: var(--bg);
   padding: var(--space-3) var(--space-5);
   border-radius: var(--radius-md);
   font-size: 0.875rem;
@@ -4146,7 +4168,7 @@ body:has(.auth-overlay) .pwa-update-banner {
 .chk { width:20px; height:20px; border-radius:50%; border:1.5px solid var(--border2); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
 .batch-sel.on .chk { background:var(--green); border-color:var(--green); }
 .qty-btn { width:32px; height:32px; border:0.5px solid var(--border2); border-radius:var(--radius); background:transparent; font-size:18px; cursor:pointer; display:flex; align-items:center; justify-content:center; color:var(--text); font-family:inherit; flex-shrink:0; }
-.qty-val { min-width:40px; text-align:center; font-size:15px; font-weight:600; }
+.qty-val { min-width:40px; text-align:center; font-size:15px; font-weight:600; color:var(--text); }
 .two { display:flex; gap:10px; }
 .two > * { flex:1; }
 .three { display:flex; gap:10px; }
@@ -4503,7 +4525,7 @@ body:has(.auth-overlay) .pwa-update-banner {
 .event-feed-remaining-line {
   font-size: 12px;
   font-weight: 500;
-  color: var(--color-green-dark, #3B6D11);
+  color: var(--on-tint-green);
 }
 .event-feed-remaining-caption {
   font-size: 11px;

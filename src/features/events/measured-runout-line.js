@@ -44,6 +44,6 @@ export function renderMeasuredRunoutLine(eventId, { today, unitSystem, testId, n
     className: 'event-feed-runout',
     'data-testid': testId,
     'data-amber': 'true',
-    style: { fontSize: '12px', fontWeight: '500', color: 'var(--color-amber-dark, #92400E)', marginBottom: 'var(--space-1)' },
+    style: { fontSize: '12px', fontWeight: '500', color: 'var(--on-tint-amber)', marginBottom: 'var(--space-1)' },
   }, [text]);
 }

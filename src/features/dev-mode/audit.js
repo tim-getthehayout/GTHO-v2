@@ -283,7 +283,7 @@ function renderEventHeader(container, event) {
     const sourceEvent = getById('events', sourceEventId);
     const banner = el('div', {
       'data-testid': 'dev-audit-linked-pair-banner',
-      style: { marginTop: '10px', padding: '8px', background: 'var(--amber-l, #fff3cd)', borderRadius: '4px', fontSize: '12px' },
+      style: { marginTop: '10px', padding: '8px', background: 'var(--amber-l)', borderRadius: '4px', fontSize: '12px' },
     }, [
       el('strong', {}, [t('dev.auditLinkedPair')]),
       text(` ${sourceEvent ? `← ${sourceEvent.id.slice(0, 8)}` : `← ${sourceEventId.slice(0, 8)} (not loaded)`}`),
@@ -430,7 +430,7 @@ function renderGroupWindowSubBlock(parent, gw, eventId, groupWindowResultsByGwId
 
   const sub = el('div', {
     'data-testid': `dev-audit-group-window-${gw.id}`,
-    style: { padding: '8px', marginTop: '8px', border: '0.5px solid var(--border)', borderRadius: '4px', background: 'var(--bg-2, #fafafa)' },
+    style: { padding: '8px', marginTop: '8px', border: '0.5px solid var(--border)', borderRadius: '4px', background: 'var(--bg2)' },
   });
 
   // Header
@@ -607,7 +607,7 @@ async function renderPaddockWindowBlocks(container, event, groupWindowResultsByG
     if (loc) {
       const locCard = el('div', {
         'data-testid': `dev-audit-location-${loc.id}`,
-        style: { marginTop: '6px', padding: '6px', background: 'var(--bg-2, #fafafa)', borderRadius: '3px' },
+        style: { marginTop: '6px', padding: '6px', background: 'var(--bg2)', borderRadius: '3px' },
       });
       locCard.appendChild(el('div', { style: { fontSize: '11px', fontWeight: '500', marginBottom: '2px' } }, [t('dev.auditLocation')]));
       locCard.appendChild(kv('name', loc.name));
@@ -619,7 +619,7 @@ async function renderPaddockWindowBlocks(container, event, groupWindowResultsByG
     // 3. Forage type
     const ftCard = el('div', {
       'data-testid': `dev-audit-forage-type-${pw.id}`,
-      style: { marginTop: '6px', padding: '6px', background: 'var(--bg-2, #fafafa)', borderRadius: '3px' },
+      style: { marginTop: '6px', padding: '6px', background: 'var(--bg2)', borderRadius: '3px' },
     });
     ftCard.appendChild(el('div', { style: { fontSize: '11px', fontWeight: '500', marginBottom: '2px' } }, [t('dev.auditForageType')]));
     if (ft) {
@@ -635,7 +635,7 @@ async function renderPaddockWindowBlocks(container, event, groupWindowResultsByG
     // 4. Pre-graze observation
     const obsCard = el('div', {
       'data-testid': `dev-audit-observation-${pw.id}`,
-      style: { marginTop: '6px', padding: '6px', background: 'var(--bg-2, #fafafa)', borderRadius: '3px' },
+      style: { marginTop: '6px', padding: '6px', background: 'var(--bg2)', borderRadius: '3px' },
     });
     obsCard.appendChild(el('div', { style: { fontSize: '11px', fontWeight: '500', marginBottom: '2px' } }, [t('dev.auditPreGrazeObservation')]));
     if (obs) {

@@ -176,7 +176,7 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
           onClick: () => toggleBatch(batch.id),
         }, [
           el('div', {}, [
-            el('div', { style: { fontSize: '13px', fontWeight: '600' } }, [batch.name]),
+            el('div', { style: { fontSize: '13px', fontWeight: '600', color: 'var(--text)' } }, [batch.name]),
             el('div', { style: { fontSize: '11px', color: 'var(--text2)' } }, [detailParts.join(' \u00B7 ')]),
           ]),
           el('div', { className: 'chk' }, isSelected ? [
@@ -222,7 +222,7 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
         }
 
         batchListEl.appendChild(el('div', {
-          style: { border: `0.5px solid ${isSelected ? 'var(--green)' : 'var(--border)'}`, borderRadius: 'var(--radius)', marginBottom: '4px', overflow: 'hidden', background: isSelected ? 'var(--green-l)' : 'var(--bg)' },
+          style: { border: `0.5px solid ${isSelected ? 'var(--green)' : 'var(--border)'}`, borderRadius: 'var(--radius)', marginBottom: '4px', overflow: 'hidden', background: isSelected ? 'var(--green-l)' : 'var(--bg)', color: 'var(--text)' },
         }, cardChildren));
       }
     }

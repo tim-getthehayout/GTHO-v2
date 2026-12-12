@@ -936,7 +936,7 @@ async function runExport(mount, operation) {
     clear(mount);
     mount.appendChild(el('div', {
       className: 'card',
-      style: { marginTop: 'var(--space-4)', padding: 'var(--space-4)', color: 'var(--color-green-dark)' },
+      style: { marginTop: 'var(--space-4)', padding: 'var(--space-4)', color: 'var(--on-tint-green)' },
       'data-testid': 'export-success',
     }, [t('settings.exportSuccess')]));
   } catch (err) {
@@ -1149,7 +1149,7 @@ async function runImport(mount, backup, operation, safetyBackupFileName) {
   if (result.success) {
     mount.appendChild(el('div', {
       className: 'card',
-      style: { marginTop: 'var(--space-4)', padding: 'var(--space-4)', color: 'var(--color-green-dark)' },
+      style: { marginTop: 'var(--space-4)', padding: 'var(--space-4)', color: 'var(--on-tint-green)' },
       'data-testid': 'import-success',
     }, [t('settings.importSuccess')]));
   } else if (result.parityResult && !result.parityResult.pass) {

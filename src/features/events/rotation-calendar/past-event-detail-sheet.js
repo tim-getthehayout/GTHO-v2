@@ -369,7 +369,7 @@ function renderContent(model) {
     locationRow.querySelector('[data-testid="past-event-detail-location-value"]').appendChild(el('span', {
       style: {
         marginLeft: '8px', padding: '1px 8px', borderRadius: '10px', fontSize: '11px', fontWeight: '500',
-        background: 'var(--color-tan-light)', color: 'var(--text)',
+        background: 'var(--tint-tan)', color: 'var(--on-tint-tan)',
       },
       'data-testid': 'past-event-detail-bale-grazed-chip',
     }, [t('event.baleGrazedPrefix')]));

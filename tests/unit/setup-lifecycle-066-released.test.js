@@ -41,7 +41,7 @@ describe('066 released markers', () => {
   it('the compiled ceiling is 66 and the held set is empty; the staged proof is empty; the lifecycle is released', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(66);
     expect(CURRENT_SCHEMA_VERSION).toBe(66);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([67]);
     expect(SETUP_LIFECYCLE_SCHEMA_VERSION).toBe(66);
     expect(STAGED_COLUMNS[66]).toEqual({});
     expect(isSetupLifecycleReleased()).toBe(true);

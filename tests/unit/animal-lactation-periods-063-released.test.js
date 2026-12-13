@@ -31,7 +31,7 @@ describe('063 released markers', () => {
   it('the compiled ceiling is 64 and the held set is empty; staged proof names the table and columns', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(66);
     expect(CURRENT_SCHEMA_VERSION).toBe(66);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([67]);
     expect(LACTATION_PERIODS_SCHEMA_VERSION).toBe(63);
     expect(isLactationPeriodsReleased()).toBe(true);
     expect(isLactationPeriodsReleased(62)).toBe(false);

@@ -33,7 +33,7 @@ describe('061 released markers', () => {
   it('the compiled ceiling is 64 and the held set is empty; the staged proof names the one column', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(66);
     expect(CURRENT_SCHEMA_VERSION).toBe(66);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([67]);
     expect(CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION).toBe(61);
     expect(STAGED_COLUMNS[61]).toEqual({ farm_settings: ['connector_share_member_names'] });
     expect(STAGED_COLUMNS[60]).toEqual({});

@@ -26,7 +26,7 @@ describe('064 released markers (T16)', () => {
   it('the compiled ceiling is 64 and the held set is empty; the staged proof is empty', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(66);
     expect(CURRENT_SCHEMA_VERSION).toBe(66);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([67]);
     expect(CONNECTOR_WRITES_SCHEMA_VERSION).toBe(64);
     expect(STAGED_COLUMNS[64]).toEqual({});
     expect(STAGED_COLUMNS[62]).toEqual({ todos: ['assign_to_all'] });

@@ -29,7 +29,7 @@ describe('062 released markers', () => {
   it('the compiled ceiling is 64 and the held set is empty; the staged proof names the one column', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(66);
     expect(CURRENT_SCHEMA_VERSION).toBe(66);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([67]);
     expect(ASSIGN_TO_ALL_SCHEMA_VERSION).toBe(62);
     expect(isAssignToAllReleased()).toBe(true);
     expect(isAssignToAllReleased(61)).toBe(false);

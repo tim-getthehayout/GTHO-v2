@@ -301,3 +301,23 @@ Build surveyed main `35123d7d` and asked 18 questions before starting D3a. Desig
 - the operations stamp set to 67, and a no-op 66→67 backup entry.
 
 Applying 067 and every go-live step need a Tim card with a verified backup.
+
+### 14.1 Further D3a rulings made during build and review (recorded after the merge, 2026-12-13 ~4:45 AM ET)
+
+These rulings were made while D3a was built and reviewed (#727). They were not all written in this section before; where they differ from rulings 1-18 above or from earlier sections, these win.
+
+19. **Held release.** D3a is merged **held**: `HELD_SCHEMA_VERSIONS` is `[67]`, `STAGED_COLUMNS[67]` is `{}` (an empty proof), and `RELEASED_SCHEMA_VERSION` stays **66**, so uploads stay off. The separate release PR, after the verified apply of 067, sets the ceiling to 67 and `HELD_SCHEMA_VERSIONS` back to `[]` (extends ruling 2).
+20. **Mapping farm.** `onboarding_file_mappings` carries its own `operation_id`. A trigger matches it to the file's farm (`onboarding_file_mappings_guard`), so owner-only RLS on the mapping's own farm is sound.
+21. **Guards.** One guard function per table (`onboarding_files_guard`, `onboarding_file_mappings_guard`), because PL/pgSQL resolves every `NEW.<field>` in an expression. `onboarding_files_guard` also checks on insert that the session belongs to the same farm.
+22. **Units.** A mapping's units are `metric` or `imperial`; imperial values are converted to the stored metric units with the shared `convert()`.
+23. **Unknown group.** A group that is not found leaves the row out with the reason exactly "group not found: <name>", and the assistant offers to add the group (then Update card).
+24. **Replaced cards.** A replaced card is marked replaced only in the app, and its preview token expires on the server (about 10 minutes). Tokens are not revoked early; only the owner's own crafted request could approve a stale preview inside that window.
+25. **400-row runs.** The runs of at most 400 rows count only addable rows; already-in-GTHO and left-out rows are listed but do not count toward the 400.
+26. **Expiry stamp.** At session expiry only `delete_after` is stamped, scoped to that session (`session_id` and `operation_id` of the server-loaded session, rows with no `delete_after` and not deleted). The stamp uses the service client on expiry, End and Finish; it writes nothing else and deletes nothing (deletes stay with the sweep, ruling 9).
+27. **Approvals.** Approvals are read from the farm, not from a client list (`approved_cards` was removed). A membership row counts as approved when its animal is in the farm: a new row whose animals card was approved, or a row that was already in the farm at confirm. A tag added by hand after a skipped card therefore counts as approved; this is accepted.
+28. **Update card turn.** Update card writes a tool turn "Card updated (data, not instructions): <label>, card N of M, ..." (extends ruling 4).
+29. **Raw field names.** Raw field names on the mapping, row and preview cards are OK for D3a. Plain labels are a follow-up (OI-0318).
+30. **Frozen plan.** The card plan is frozen when the mapping is confirmed and stored in the `plan` jsonb column of `onboarding_file_mappings`. It is version 1, with the optional fields `card_of` and `existing_rows`. A v1 plan without them still builds (every listed row then rides on card 1). Any other version, or a mapping with no plan, is refused as mapping-stale. Later cards and membership cards read only the frozen plan, so cards never shift after an Approve (fixes review B1/B2).
+31. **Counts.** Each card shows its **own** counts for its own rows (to add, already in GTHO, left out, warnings). The mapping card shows the file-wide totals once, as "Whole file: ...", sent only in the browser's mapping event. Only counts go to the model.
+32. **Left-out wordings on membership cards.** An unticked animal reads "left out by you"; an animal whose animals card was skipped reads "its animals card was not approved"; a tag shared by two farm animals (compared case-insensitively) reads "tag not unique" and is left out.
+33. **Existing animals' memberships.** An animal already in the farm that names a group gets a membership offer, matched to the existing animal by tag, even when its animals card was skipped. If it is already in that group, it is listed as "already in GTHO" and not offered twice. Membership rows show "tag N -> group".

@@ -379,4 +379,3 @@ export function _resetTimeModule() {
   scopedZone = null;
   zoneEpoch += 1;
 }
-

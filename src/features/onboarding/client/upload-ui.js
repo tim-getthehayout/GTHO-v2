@@ -105,6 +105,12 @@ export function renderMappingCard(mapping, { onUse, onChange }) {
 }
 
 const SKIP_COLUMNS = ['id', 'operation_id', 'created_at', 'updated_at'];
+/** Shows or hides a button (the hidden attribute alone loses to .btn's display). */
+function shown(node, on) {
+  node.hidden = !on;
+  node.style.display = on ? '' : 'none';
+}
+
 function rowParts(r) {
   const values = r.after ?? r.values ?? {};
   return Object.entries(values).filter(([k, v]) => !SKIP_COLUMNS.includes(k) && v !== null && v !== undefined && !/_id$/.test(k))
@@ -123,6 +129,8 @@ export function renderRowCard(card, { operationId, api, newKey = () => globalThi
   const status = el('div', { className: 'guided-preview-status', 'data-testid': 'guided-rowcard-status', role: 'status' });
   const unticked = new Set();
   const fileRow = (r) => card.include_rows?.[(r.row ?? 0) - 1] ?? null;
+  // Memberships rows carry the tag and group names (their ids mean nothing to the farmer).
+  const links = new Map((card.links ?? []).map((l) => [l.row, l]));
   const totals = card.totals ?? {};
   // Design ruling C: only addable rows count toward the 400, but every card SHOWS the duplicate and
   // needs-attention counts for the whole file.
@@ -140,7 +148,9 @@ export function renderRowCard(card, { operationId, api, newKey = () => globalThi
       const box = el('input', { type: 'checkbox', 'data-testid': 'guided-row-include', dataset: { row: String(n) } });
       box.checked = !unticked.has(n);
       box.addEventListener('change', () => { if (box.checked) unticked.delete(n); else unticked.add(n); syncButtons(); });
-      list.appendChild(el('li', { className: 'guided-rowcard-row' }, [el('label', {}, [box, ' ', t('onboarding.guided.preview.row', { row: String(n) }), ' ', rowParts(r)])]));
+      const link = links.get(n);
+      const text = link ? t('onboarding.guided.upload.memberLink', { tag: String(link.tag), group: String(link.group) }) + (r.after?.date_joined ? ', ' + rowParts({ after: { date_joined: r.after.date_joined } }) : '') : rowParts(r);
+      list.appendChild(el('li', { className: 'guided-rowcard-row' }, [el('label', {}, [box, ' ', t('onboarding.guided.preview.row', { row: String(n) }), ' ', text])]));
     }
   }
   let page = 1;
@@ -184,10 +194,11 @@ export function renderRowCard(card, { operationId, api, newKey = () => globalThi
     const state = node.dataset.state;
     const open = state === 'open';
     const dirty = unticked.size !== (card.unticked?.length ?? 0) || [...(card.unticked ?? [])].some((u) => !unticked.has(u.row));
-    approve.hidden = !open || expired() || !preview;
+    // .btn sets display, which beats the hidden attribute, so hide with display too.
+    shown(approve, open && !expired() && !!preview);
     approve.disabled = locked || dirty;
-    update.hidden = !open || !(dirty || expired() || !preview);
-    skip.hidden = !open;
+    shown(update, open && (dirty || expired() || !preview));
+    shown(skip, open);
   }
   const kindTitle = card.kind === 'memberships' ? t('onboarding.guided.upload.membershipsTitle') : t('onboarding.guided.upload.table.' + card.table);
   const node = el('div', { className: 'card guided-preview guided-rowcard', 'data-testid': 'guided-rowcard', dataset: { state: 'open', card: String(card.card), total: String(card.total_cards), mappingId: String(card.mapping_id) } }, [

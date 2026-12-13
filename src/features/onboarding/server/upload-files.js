@@ -213,6 +213,7 @@ export async function buildCard({ db, now, rowSet, k, file, mapping, farm }) {
     const linked = new Set(memberships.map((m) => m.animal_id + '/' + m.group_id));
     const leftOut = [];
     const already = [];
+    const links = [];
     sendRows = [];
     includeRows = [];
     let defaulted = false;
@@ -229,9 +230,10 @@ export async function buildCard({ db, now, rowSet, k, file, mapping, farm }) {
       if (!r.date_joined) defaulted = true;
       sendRows.push({ animal_id: animalId, group_id: groupId, date_joined: r.date_joined ?? farmToday(now(), farm.timezone) });
       includeRows.push(n);
+      links.push({ row: n, tag: String(r.values.tag_num), group: String(r.group) });
     }
     source = sourceLabel(file.label, runRows.length ? { first: runRows[0], last: runRows[runRows.length - 1] } : {});
-    extra = { kind: 'memberships', run_rows: runRows, unticked: [], already, left_out: leftOut, warnings: [], defaulted_date_joined: defaulted };
+    extra = { kind: 'memberships', run_rows: runRows, unticked: [], already, left_out: leftOut, warnings: [], defaulted_date_joined: defaulted, links };
   }
   if (!sendRows.length) return { ...base, ...extra, preview: null, include_rows: [], source_document: source, empty: true };
   const out = await runToolCall({ name: 'bulk_insert', args: { table: previewTable, source_document: source, rows: sendRows }, db, now, surface: 'onboarding' });

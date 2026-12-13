@@ -15,8 +15,9 @@ vi.mock('../../../src/features/connector/server/tools.js', async (orig) => {
   const actual = await orig();
   return {
     ...actual,
-    runToolCall: async ({ name, args }) => {
-      if (name !== 'bulk_insert') return actual.runToolCall(...arguments);
+    runToolCall: async (input) => {
+      const { name, args } = input;
+      if (name !== 'bulk_insert') return actual.runToolCall(input);
       previewSeq += 1;
       const id = 'gtp_flow' + String(previewSeq).padStart(4, '0');
       previews.set(id, { table: args.table, rows: args.rows, source: args.source_document });
@@ -37,6 +38,7 @@ const FARM = '00000000-0000-4000-8000-00000000a101';
 let uuidSeq = 0;
 const uuid = () => '00000000-0000-4000-8000-' + String(++uuidSeq).padStart(12, '0');
 
+const clone = (v) => JSON.parse(JSON.stringify(v));
 function matches(row, params) {
   for (const [k, v] of params) {
     if (['select', 'order', 'limit', 'offset'].includes(k)) continue;
@@ -48,9 +50,9 @@ function matches(row, params) {
 function fakeDb(tables) {
   const t = (name) => (tables[name] ??= []);
   return {
-    async select(name, params) { const p = params instanceof URLSearchParams ? params : new URLSearchParams(params); const out = t(name).filter((r) => matches(r, p)); const lim = Number(p.get('limit') || 0); return structuredClone(lim ? out.slice(0, lim) : out); },
-    async insert(name, row) { const rows = Array.isArray(row) ? row : [row]; t(name).push(...structuredClone(rows)); return structuredClone(rows); },
-    async update(name, params, patch) { const hit = t(name).filter((r) => matches(r, params)); for (const r of hit) Object.assign(r, structuredClone(patch)); return structuredClone(hit); },
+    async select(name, params) { const p = params instanceof URLSearchParams ? params : new URLSearchParams(params); const out = t(name).filter((r) => matches(r, p)); const lim = Number(p.get('limit') || 0); return clone(lim ? out.slice(0, lim) : out); },
+    async insert(name, row) { const rows = Array.isArray(row) ? row : [row]; t(name).push(...clone(rows)); return clone(rows); },
+    async update(name, params, patch) { const hit = t(name).filter((r) => matches(r, params)); for (const r of hit) Object.assign(r, clone(patch)); return clone(hit); },
     async upsert(name, row) { return this.insert(name, row); },
     async remove(name, params) { const hit = t(name).filter((r) => matches(r, params)); tables[name] = t(name).filter((r) => !hit.includes(r)); return hit; },
   };

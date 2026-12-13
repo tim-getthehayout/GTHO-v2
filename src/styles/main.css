@@ -4947,3 +4947,12 @@ body:has(.auth-overlay) .pwa-update-banner {
    newer card is muted; its Approve button is hidden and disabled. */
 .guided-preview[data-state="replaced"] { opacity: 0.6; }
 .guided-preview-replaced { font-style: italic; }
+
+/* D3a review 4463 N9: upload card lists stay inside the card padding. */
+.guided-rowcard-section ul,
+.guided-mapping-columns,
+.guided-mapping-examples,
+.guided-rowcard-rows {
+  padding-left: 1.25rem;
+  margin: 0.25rem 0;
+}

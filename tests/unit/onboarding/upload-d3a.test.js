@@ -69,6 +69,22 @@ describe('D3a row card (Design ruling C)', () => {
   });
 });
 
+describe('D3a row card buttons (review 4463 N9)', () => {
+  const base = { file_id: 'f1', mapping_id: 'm1', hash: 'h', card: 1, total_cards: 1, table: 'groups', kind: 'rows', include_rows: [1], totals: { to_add: 1, already: 0, left_out: 0, unticked: 0, warnings: 0 }, unticked: [], already: [], left_out: [], warnings: [] };
+  const shownNames = (node) => [...node.querySelectorAll('button')].filter((b) => !b.hidden && b.style.display !== 'none').map((b) => b.textContent);
+  it('an open card shows Approve and Skip; an expired card shows Update card and Skip, never Approve', () => {
+    const open = renderRowCard({ ...base, preview: { preview_id: 'p', rows: [{ row: 1, after: { name: 'A' } }], total_pages: 1, expires_at: '2099-01-01T00:00:00Z' } }, { operationId: 'op', api: {}, newKey: () => 'k' });
+    expect(shownNames(open)).toEqual(['Approve 1 rows', 'Skip this card']);
+    const old = renderRowCard({ ...base, preview: { preview_id: 'p', rows: [{ row: 1, after: { name: 'A' } }], total_pages: 1, expires_at: '2020-01-01T00:00:00Z' } }, { operationId: 'op', api: {}, newKey: () => 'k' });
+    expect(shownNames(old)).toEqual(['Update card', 'Skip this card']);
+  });
+  it('a memberships card names the tag and group, not ids', () => {
+    const node = renderRowCard({ ...base, kind: 'memberships', links: [{ row: 1, tag: '101', group: 'Home herd' }], preview: { preview_id: 'p', rows: [{ row: 1, after: { animal_id: 'a', group_id: 'g', date_joined: '2026-12-13' } }], total_pages: 1, expires_at: '2099-01-01T00:00:00Z' } }, { operationId: 'op', api: {}, newKey: () => 'k' });
+    expect(node.textContent).toContain('tag 101 → Home herd');
+    expect(node.textContent).not.toMatch(/animal_id|group_id/);
+  });
+});
+
 describe('D3a network: only rows.json, never the original file', () => {
   it('putRows sends a JSON body to the signed URL and nothing else', async () => {
     const fetch = vi.fn(async () => ({ ok: true, status: 200 }));

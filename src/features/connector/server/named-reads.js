@@ -190,13 +190,13 @@ function finish(facts, { calcIds, unknown = [], rows = 0, table, ...data }) {
   };
 }
 
-function portFor(rows, begin, db) {
+function portFor(rows, begin, db, tz = null) {
   const actorId = db.actorUserId ?? begin.connection?.id;
   return {
     scope: { operationId: begin.farm.operation_id, actorId },
     // The bot's session was already verified as a member-bound assistant by connector_begin_call
     // (the gate, the one-farm pin and RLS); the port only needs the trusted yes.
-    port: createFarmReadPort({ authorize: async () => true, getAll: (entity) => rows(entity) }),
+    port: createFarmReadPort({ authorize: async () => true, getAll: (entity) => rows(entity), tz }),
   };
 }
 
@@ -207,7 +207,7 @@ async function animalReproductiveEvidence(args, ctx) {
   const animalId = uuidArg(args, 'animal_id');
   const rows = createRowLoader({ ...ctx, tool: 'animal_reproductive_evidence' });
   const facts = await farmFacts({ rows, now: ctx.now });
-  const { scope, port } = portFor(rows, ctx.begin, ctx.db);
+  const { scope, port } = portFor(rows, ctx.begin, ctx.db, facts.tz);
   const r = await port(scope, 'animal-reproductive-evidence', { animalId });
   if (r?.state === 'unknown') return finish(facts, { calcIds: CALC_IDS.animal_reproductive_evidence, unknown: [r.reason], animal: null });
   const unknown = r.open?.state === 'unknown' ? [r.open.reason] : [];
@@ -224,7 +224,7 @@ async function openAnimalSet(args, ctx) {
   onlyArgs(args, []);
   const rows = createRowLoader({ ...ctx, tool: 'open_animal_set' });
   const facts = await farmFacts({ rows, now: ctx.now });
-  const { scope, port } = portFor(rows, ctx.begin, ctx.db);
+  const { scope, port } = portFor(rows, ctx.begin, ctx.db, facts.tz);
   const r = await port(scope, 'open-animal-set', {});
   const unknown = r.unresolvedAnimalIds.length ? ['incomplete-open-set-evidence'] : [];
   return finish(facts, {
@@ -238,7 +238,7 @@ async function paddockGrazingEvidence(args, ctx) {
   const locationId = uuidArg(args, 'location_id');
   const rows = createRowLoader({ ...ctx, tool: 'paddock_grazing_evidence' });
   const facts = await farmFacts({ rows, now: ctx.now });
-  const { scope, port } = portFor(rows, ctx.begin, ctx.db);
+  const { scope, port } = portFor(rows, ctx.begin, ctx.db, facts.tz);
   const r = await port(scope, 'paddock-grazing-evidence', { locationId });
   if (r?.state === 'unknown') return finish(facts, { calcIds: CALC_IDS.paddock_grazing_evidence, unknown: [r.reason], location: null });
   const unknown = r.lastClosed?.state === 'unknown' ? [r.lastClosed.reason] : [];

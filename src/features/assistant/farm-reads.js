@@ -3,6 +3,7 @@ import { animalHeadCount } from '../../calcs/window-helpers.js';
 import { lastClosedGraze } from '../map/grazing-evidence.js';
 // Store-free helper core (this module also runs in the assistant edge function).
 import { formatMeasure } from '../../utils/units-core.js';
+import { farmZone } from '../../calcs/primitives/time.js';
 
 export const FARM_READ_TOOLS = Object.freeze([
   { name: 'animal-reproductive-evidence', description: 'Read one resolved animal ID, stored open-set assessment and reproductive evidence.' },
@@ -49,7 +50,7 @@ export function assessOpenAnimal(animal, animalClass) {
  * returning true or throwing. getAll may read the local store or an authorized backend.
  * This port never treats an ephemeral transport token as farm authorization.
  */
-export function createFarmReadPort({ authorize, getAll }) {
+export function createFarmReadPort({ authorize, getAll, tz = null }) {
   if (typeof authorize !== 'function' || typeof getAll !== 'function') throw new Error('farm-read-bindings-required');
   return async (scope, name, args = {}) => {
     if (!uuid(scope?.operationId) || !uuid(scope?.actorId) || await authorize(scope) !== true) throw new Error('farm-read-unauthorized');
@@ -57,6 +58,11 @@ export function createFarmReadPort({ authorize, getAll }) {
     if (!FARM_READ_TOOLS.some(tool => tool.name === name)) throw new Error('farm-read-tool-not-allowed');
     if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).some(key => key !== field) || (field && !uuid(args[field]))) throw new Error('farm-read-invalid-arguments');
     const rows = async entity => (await getAll(entity)).filter(row => row.operationId === scope.operationId);
+    // Farm zone for this request, passed explicitly through the async path
+    // (withZone is synchronous only): the binding's tz, else the operation's
+    // timezone, else the runtime zone (flagged by farmZone).
+    const operation = (await getAll('operations')).find(row => row.id === scope.operationId);
+    const zone = tz || farmZone(operation).tz;
     let result;
     let latestWeightKg = null;
     if (name === 'paddock-grazing-evidence') {
@@ -64,7 +70,8 @@ export function createFarmReadPort({ authorize, getAll }) {
       if (!location) return unknown('paddock-not-found');
       const events = new Set((await rows('events')).map(row => row.id));
       const windows = (await rows('eventPaddockWindows')).filter(row => row.locationId === location.id && events.has(row.eventId));
-      const closed = lastClosedGraze(location.id, windows);
+      // Async path: the farm zone is passed explicitly (withZone is synchronous only).
+      const closed = lastClosedGraze(location.id, windows, { tz: zone });
       result = { location, lastClosed: closed ? { state: 'known', value: closed } : unknown('no-closed-grazing-evidence'), currentWindows: windows.filter(row => !row.dateClosed) };
     } else {
       const animals = await rows('animals');
@@ -93,7 +100,6 @@ export function createFarmReadPort({ authorize, getAll }) {
       }
     }
     // OI-0278 S4: the read payload carries the farm unit system + formatted values.
-    const operation = (await getAll('operations')).find(row => row.id === scope.operationId);
     const unitSystem = unitSystemOf(operation);
     result = { ...result, unitSystem, display: farmReadDisplay(result, unitSystem, { latestWeightKg }) };
     // A downstream model/provider cannot mutate local records through returned references.

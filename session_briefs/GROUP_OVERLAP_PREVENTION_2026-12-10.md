@@ -1,7 +1,7 @@
 # Group overlap prevention: close a group's prior window when it starts somewhere new, and count one window per group per instant in every NPK loop (OI-0308)
 
 **Date:** 2026-12-10 | **Author:** GTHO Design | **OI:** **OI-0308** (new). Builds on **OI-0305 B** (duplicate group windows inside one event), **OI-0066** (move wizard closes the source group windows), **OI-0233 (c)** (non-blocking "two places" warning) and **OI-0226 / WINDOW_INTEGRITY** (window integrity rules).
-**Status:** **SPEC'D, NOT YET SLOTTED.** Docs only. No SQL, no migration, no schema release. Orchestrator slots it; Build does not start before the slot call. The prod data fix below is **already done** (Tim card t2155s8619).
+**Status:** **SHIPPED in PR #729 at `4d65973a` on 2026-12-13** (merged 7:45 AM ET, live stamp `b2026-12-13.1254-4d65973`; Design CHANGES 4478, PASS 4480; no migration). Was **SPEC'D, NOT YET SLOTTED.** Docs only. No SQL, no migration, no schema release. Orchestrator slots it; Build does not start before the slot call. The prod data fix below is **already done** (Tim card t2155s8619).
 **Authority:** Tim **t2144u** ("Should we actually fix the overlaps? End the prior event when the new one starts?"), **t2146u** ("remove the duplicate groups from the events and correct the end date so that the same groups are not two places at once"), and card **t2155s8619** (12:24 PM ET Dec 10): "Yes, back up and apply the 4 duplicate deletes and the 3 overlap trims"; "Leave the Corral Bull Group as is"; "Not sure, leave the same-day pairs as they are".
 
 ---
@@ -87,3 +87,10 @@ Rewriting history on other farms, the Corral Bull Group head-count difference, s
 ## 4. Docs touched
 
 OPEN_ITEMS (OI-0308), PROJECT_CHANGELOG, and the Down East acceptance numbers in `PAST_EVENT_NPK_PADDOCK_SHARE_2026-12-10.md` and `OI-0297_P2_P4_CONSOLIDATED_2026-12-10.md` (marked "after overlap fix 2026-12-10").
+
+**Shipped in #729 (4d65973a, Dec 13) — deviation rulings that shipped:**
+- When a trimmed stay was the other event's last group, the trim also moves that event's date out and time out and trims its paddock windows open past the new start (as in the Dec 10 data fix). Its existing close reading is re-dated to the new start with its values kept; a new close reading is written only when the event has none. The path shows no toast.
+- Prior stays whose event is deleted are skipped, and so are those flagged `archived`, `archivedAt` or `deletedAt`. Events have no archive column today, so that flag check is defensive.
+- The past block and past-event sheet run Locations metrics scoped to one event, with the full event list in `linkEvents`. The cross-event clip now reads `linkEvents` first, so past blocks get the same clip as Locations and event NPK.
+- Stored-feed parity with the fixed data holds on the fixed data only (G-2 Mar 19–26 stored feed is 2,685.6 lb on the pre-fix data, 1,649.9 lb fixed). On the pre-fix data B-3 May 5–14 keeps a residual: 34.8 lb / 1,214.5 DMI against 33.2 / 1,155.2 fixed.
+- The Corral Bull Group overlap now counts once (Corral Mar 19–27 276.4 → 267.8, full year 407.3 → 398.8). A genuinely split group with different head counts is **OI-0321**; the stored-feed test gap on the past-block path is **OI-0322**.

@@ -195,6 +195,8 @@ Event a2350cd7, G-2, Mar 19–26, 100% stored feed. Feed: 1 bale Mar 19 + 2 bale
 
 Offline run: one-day windows on G-2 give MAP-2 = Locations stored feed for each day; the Locations call scoped to a2350cd7's window gives 1,649.9 lb.
 
+**After OI-0308 code (#729, `4d65973a`, 2026-12-13):** stored feed is deduped across events through the shared helper, and parity holds on the fixed data: G-2 Mar 19–26 stored feed stays **1,649.9 lb**. On pre-fix data the same dates read 2,685.6 lb (3,548.5 lb on main before #729), because the data fix also moved close reading 4581852a from Mar 20 to Mar 19.
+
 **Which is right:** both, for their scope. MAP-2 and Locations agree with each other. The 1,650 lb is right for "this stay on G-2"; 3,475 lb is right for "all stored feed on G-2 from Mar 19 to Mar 26", which includes the tail of the earlier bale event.
 
 **Spec:** no calc change. Where a surface can be read either way, say the scope: the sheet's stored-feed row is already under "This paddock only (1 of N paddocks)" when the event has 2+ paddocks; for a single-paddock event that overlaps another event on the same paddock, add the note "Includes other events on this paddock in these dates" to the Locations / MAP-2 figures only if Tim wants it (not proposed now). Same "one source" rule: any event-scoped hay figure uses the window-scoped call (`onlyPaddockWindowId`); any paddock-period figure uses the Locations / MAP-2 call.

@@ -180,3 +180,26 @@ version: `--activate <v> --card <id>`. `--block <v> --card <id>` blocks a non-ac
 - The app sends `{action: "turn", operation_id, resume: true}` (no text) once when the farmer opens the guided chat or reloads the page and the chat already has turns. It is not sent on a route change.
 - The function answers `409 resume-not-needed` (nothing reserved, nothing sent to the model) when the chat has no farmer or assistant turn yet (the kickoff covers that), the setup is completed or dismissed, or the first thing still to do is not a settings section. Otherwise it runs one normal turn whose last input item is `Chat reopened (data, not instructions): … The first settings section still to do is "<section>".` The item is not stored. `resume` with text, `kickoff`, `after_approve` or `after_upload` is `400 resume-invalid`.
 - No migration and no secret change. It needs a `gtho-onboarding` redeploy (Tim go-live card) to take effect; before it, the app's resume request is answered `400 text-required` and the chat opens as it did.
+
+## 8. Release gate: deploy only at or above the stamped schema (OI-0324, brief ONBOARDING_SETUP_LIFECYCLE_2026-12-08.md, "Dec 13 ruling" R8)
+
+**Rule.** Never deploy or activate a `gtho-onboarding` build whose compiled ceiling (`RELEASED_SCHEMA_VERSION` in `src/data/schema-release.js`) is below the stamped prod schema (the highest `operations.schema_version`). A farm stamped above the ceiling is refused with `schema_ahead` (`assertCeiling`, `src/features/connector/server/writes.js`) on every settings preview and write. This happened on Dec 13, 2026: 067 was applied at 9:09 AM ET and 0.7.0 was deployed at 9:15 AM ET with ceiling 66 and held [67].
+
+**The go-live window, in order (each deploy, apply and activation is still on Tim's card):**
+
+1. Back up, apply the migration, verify the stamp (the apply card).
+2. In the same window, merge the release PR that raises `RELEASED_SCHEMA_VERSION` to the new stamp and clears `HELD_SCHEMA_VERSIONS`. Do not leave a deployed build behind the stamp, and do not deploy before this merge.
+3. In the checkout you deploy from, `git pull` main so the ceiling is the merged one.
+4. Run the check, chained so a refusal stops the deploy:
+
+```
+node scripts/check-release-ceiling.mjs --function gtho-onboarding && npx -y supabase@2.122.1 functions deploy gtho-onboarding --project-ref sxkmultsfsmfcijvsauf
+```
+
+5. Only after the redeploy, publish and activate any driver that depends on it (section 5; section 6 says the function goes first).
+
+**What the check does (read only).** It compares the ceiling compiled into this checkout (the deploy bundles the checkout, so that is the ceiling the function will have) with the prod stamp, and prints both. Exit 0: ceiling at least the stamp, safe. Exit 1: refused, the ceiling is below the stamp; merge the release PR, pull main, run it again. Exit 2: could not decide (no stamp, wrong folder, bad arguments); treat it as a refusal.
+
+**How it reads the stamp.** With `SUPABASE_URL` (the prod project only; any other project is refused) and the service key in the environment (`SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_SECRET_KEYS`, fetched at runtime as in section 5, never an argument, never printed), it makes one GET to `/rest/v1/operations?select=schema_version&order=schema_version.desc&limit=1` and takes the highest stamp over every farm. With no key, read the stamp by hand with the read-only SQL `select max(schema_version) from public.operations;` and pass the number as `--stamp <n>`. Never pass a lower number than prod shows, and never edit the ceiling or the stamp to get a pass.
+
+**Also gated.** `gtho-mcp` (see its RUNBOOK) and any function whose bundle compiles in the ceiling; the script tells you when a function has no ceiling to check. Test: `tests/unit/onboarding/release-ceiling-gate.test.js`.

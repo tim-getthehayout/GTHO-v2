@@ -485,7 +485,8 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 66;
     return b;
   },
-  // 066 → 067 (#437 PR D Phase 2 D3a, HELD until the verified apply): no-op for backups.
+  // 066 → 067 (#437 PR D Phase 2 D3a, released; applied 2026-12-13 9:09:47 AM ET, version
+  // 20261213140947, stamp 67): no-op for backups.
   // onboarding_files, onboarding_file_mappings and the bucket are server state, not in BACKUP_TABLES,
   // and are excluded from export, restore and the demo clone; operation_setup is not backed up either.
   66: (b) => {

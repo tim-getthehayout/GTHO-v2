@@ -98,9 +98,9 @@ beforeEach(async () => {
 
 describe('060 released markers (§9)', () => {
   it('keeps 060 released; the compiled ceiling is 64 and the held set is empty', () => {
-    expect(release.RELEASED_SCHEMA_VERSION).toBe(66);
-    expect(CURRENT_SCHEMA_VERSION).toBe(66);
-    expect(release.HELD_SCHEMA_VERSIONS).toEqual([67]);
+    expect(release.RELEASED_SCHEMA_VERSION).toBe(67);
+    expect(CURRENT_SCHEMA_VERSION).toBe(67);
+    expect(release.HELD_SCHEMA_VERSIONS).toEqual([]);
   });
 
   it('keeps an empty STAGED_COLUMNS[60] proof and no STAGED_TABLES entry', () => {
@@ -136,7 +136,7 @@ describe('060 released markers (§9)', () => {
   it('a 59 backup migrates forward to 66; 59–66 stamps are accepted, 67 is not', () => {
     const b59 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 59, operation_id: OP, tables: { operations: [{ schema_version: 59 }] } };
     expect(validateBackup(b59).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b59))).toMatchObject({ migrated: true, from: 59, to: 66 });
+    expect(migrateBackupForward(structuredClone(b59))).toMatchObject({ migrated: true, from: 59, to: 67 });
     expect(validateBackup({ ...b59, schema_version: 60 }).valid).toBe(true);
     expect(validateBackup({ ...b59, schema_version: 61 }).valid).toBe(true);
     expect(validateBackup({ ...b59, schema_version: 62 }).valid).toBe(true);
@@ -144,7 +144,8 @@ describe('060 released markers (§9)', () => {
     expect(validateBackup({ ...b59, schema_version: 64 }).valid).toBe(true);
     expect(validateBackup({ ...b59, schema_version: 65 }).valid).toBe(true);
     expect(validateBackup({ ...b59, schema_version: 66 }).valid).toBe(true);
-    expect(validateBackup({ ...b59, schema_version: 67 }).valid).toBe(false);
+    expect(validateBackup({ ...b59, schema_version: 67 }).valid).toBe(true);
+    expect(validateBackup({ ...b59, schema_version: 68 }).valid).toBe(false);
   });
 });
 

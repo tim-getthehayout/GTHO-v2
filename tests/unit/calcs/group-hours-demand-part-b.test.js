@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { groupWindowsDailyDemand, groupWindowsDailyDmiKg, groupWindowsDailyRateKg } from '../../../src/calcs/window-helpers.js';
 import { needOnDate } from '../../../src/calcs/stored-feed-plan.js';
 import { localInstantMs } from '../../../src/calcs/primitives/time.js';
+import { _expectedDemand } from '../../../src/calcs/feed-check-plausibility.js';
 
 // Part B pins: group-level hours in demand (rulings 2, 3, 4, 5, 13). 10 head × 500 kg × 2.5 % = 125 kg/day.
 const KG = 125;
@@ -69,5 +70,17 @@ describe('part B: future days use the herd present at the end of today at full-d
     const demandOpts = { groupWindows: [gw({ dateJoined: '2026-11-11', timeJoined: '00:00', dateLeft: '2026-11-14', timeLeft: '06:00' })], events };
     expect(needOnDate('2026-11-14', { today: '2026-11-14', demandOpts })).toBeCloseTo(KG * 6 / 24, 9);
     expect(needOnDate('2026-11-15', { today: '2026-11-14', demandOpts })).toBe(0);
+  });
+});
+
+describe('part B: plausibility uses each group\'s interval overlap, never need × another fraction (ruling 13)', () => {
+  it('a group that joined at 14:00 counts from 14:00 inside a 12:00-24:00 check interval', () => {
+    const demand = { groupWindows: [gw({ dateJoined: '2026-11-13', timeJoined: '14:00' })], events: [ev()] };
+    const from = localInstantMs('2026-11-13', '12:00');
+    const to = localInstantMs('2026-11-14', '00:00');
+    const r = _expectedDemand(from, to, demand);
+    expect(r.skip).toBe(false);
+    // kg × 10 h ÷ 24 h over 12 h ÷ 24 h of presence days = kg × 10 / 12.
+    expect(r.expected).toBeCloseTo(KG * 10 / 12, 6);
   });
 });

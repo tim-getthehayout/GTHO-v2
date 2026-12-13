@@ -308,3 +308,6 @@ registerCalc({
   },
   fn: feedCheckPlausibility,
 });
+
+// Exported for the part B interval pin (ruling 13).
+export { expectedDemand as _expectedDemand };

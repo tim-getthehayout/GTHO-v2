@@ -382,3 +382,31 @@ export function groupPresenceFractionOnDate(gw, date, opts = {}) {
   if (frac >= 1) return 1;
   return Math.round(frac * 10000) / 10000;
 }
+
+/**
+ * Ruling 4: one window per group per instant for farm demand on dt, by hours
+ * (groupWindowKeepFractions): the latest-joined window counts in full, an
+ * overlapping lesser window only outside it, and a handoff (left 13:45,
+ * rejoined 14:30, or left and rejoined at the same instant) keeps both.
+ * The "counted once" warning fires for a true overlap only, once per group-day.
+ * spanOf(gw) returns the window's { startMs, endMs } on dt, or null.
+ * @returns {Map<object, number>} keep fraction (0-1) per window
+ */
+export function groupDayKeepByHours(candidates, dt, spanOf, { groups } = {}) {
+  const keep = groupWindowKeepFractions(candidates, spanOf);
+  const overlapped = new Map();
+  for (const [gw, f] of keep) {
+    if (!(f < 1)) continue;
+    const key = gw.groupId ?? gw.id;
+    overlapped.set(key, (overlapped.get(key) ?? 1) + 1);
+  }
+  for (const [key, n] of overlapped) {
+    const warnKey = key + '|' + dt;
+    if (warnedDuplicateGroupDays.has(warnKey)) continue;
+    warnedDuplicateGroupDays.add(warnKey);
+    const groupList = Array.isArray(groups) ? groups : Object.values(groups || {});
+    const name = groupList.find(g => g.id === key)?.name || 'A group';
+    logger.warn('demand', name + ' has ' + n + ' open windows on ' + dt + '; counted once', { windows: n, date: dt });
+  }
+  return keep;
+}

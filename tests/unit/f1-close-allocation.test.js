@@ -265,7 +265,8 @@ describe('al1EventDayAllocation (OI-0260 shared helper)', () => {
   const pw = { id: 'pwA', eventId: 'ev1', locationId: 'loc1', dateOpened: '2026-10-01', dateClosed: null, areaPct: 100 };
   const dates = ['2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04', '2026-10-05',
     '2026-10-06', '2026-10-07', '2026-10-08', '2026-10-09', '2026-10-10'];
-  const demandByDate = new Map(dates.map(d => [d, 250]));
+  // Part B (ruling 2): demandByDate is the day amount, so the untimed (noon) open day is half.
+  const demandByDate = new Map(dates.map(d => [d, d === '2026-10-01' ? 125 : 250]));
   const locationsById = new Map([['loc1', { id: 'loc1', areaHectares: 4 }]]);
   const common = { dates, hayArgs, demandByDate, paddockWindows: [pw], locationsById };
 
@@ -277,7 +278,7 @@ describe('al1EventDayAllocation (OI-0260 shared helper)', () => {
   });
 
   it('floors pasture at 0 when hay exceeds that day\'s demand (L1)', () => {
-    const tight = new Map(dates.map(d => [d, 10]));
+    const tight = new Map(dates.map(d => [d, d === '2026-10-01' ? 5 : 10]));
     const mid = al1EventDayAllocation({ ...common, demandByDate: tight, date: '2026-10-05' });
     expect(mid.kind).toBe('measured');
     expect(mid.storedDmiKg).toBeCloseTo(dmBales(4) / 9.5, 8);
@@ -342,7 +343,8 @@ describe('noPastureOnlyDayHay (OI-0260 event-chart switch)', () => {
   };
   const dates = ['2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04', '2026-10-05',
     '2026-10-06', '2026-10-07', '2026-10-08', '2026-10-09', '2026-10-10'];
-  const demandByDate = new Map(dates.map(d => [d, 250]));
+  // Part B (ruling 2): demandByDate is the day amount, so the untimed (noon) open day is half.
+  const demandByDate = new Map(dates.map(d => [d, d === '2026-10-01' ? 125 : 250]));
   const locationsById = new Map([['loc1', { id: 'loc1', areaHectares: 4 }]]);
 
   it('all-no_pasture span still gives each day a hay share, pasture 0 (Mt1)', () => {

@@ -246,14 +246,15 @@ describe('farm demand counts only windows on open events, once per group', () =>
     for (let d = '2026-10-19'; d <= '2026-11-17'; d = shiftDate(d, 1)) {
       const farm = groupWindowsDailyDmiKg(d, { groupWindows: input.groupWindows, events: input.events, groups: input.groups });
       expect(farm).toBe(perEventDemandSum(input, d));
-      expect(farm).toBe(d >= '2026-11-09' ? 125 : 0);
+      // Part B: B's untimed (noon) join day is half a day.
+      expect(farm).toBe(d === '2026-11-09' ? 62.5 : d > '2026-11-09' ? 125 : 0);
     }
   });
-  it('clips each window to its event: days before the event opens or from its close day do not count', () => {
+  it('clips each window to its event: nothing before the event opens; an untimed close day counts to noon', () => {
     const events = [{ id: 'evt-c', dateIn: '2026-11-09', dateOut: '2026-11-12' }];
     const groupWindows = [{ id: 'gw-c', eventId: 'evt-c', groupId: 'grp-g', dateJoined: '2026-11-05', dateLeft: null, headCount: 10, avgWeightKg: 500 }];
     const on = d => groupWindowsDailyDmiKg(d, { groupWindows, events });
-    expect([on('2026-11-08'), on('2026-11-09'), on('2026-11-11'), on('2026-11-12')]).toEqual([0, 125, 125, 0]);
+    expect([on('2026-11-08'), on('2026-11-09'), on('2026-11-11'), on('2026-11-12')]).toEqual([0, 125, 125, 62.5]); // part B: untimed close day = noon (half)
     // A window whose event is missing never counts.
     expect(groupWindowsDailyDmiKg('2026-11-10', { groupWindows: [{ ...groupWindows[0], eventId: 'evt-gone' }], events })).toBe(0);
   });

@@ -19,12 +19,12 @@ import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
 import {
   isManagementLocation,
   acreShareInPool,
-  groupPresenceFractionOnDate,
   crossEventKeepFn,
   groupWindowsForEventDay,
   residualFeedNpkForLocation,
 } from '../features/events/rotation-calendar/location-metrics.js';
 import { deriveEventCloseTime, eventWindowsOnDate } from './f1-close-allocation.js';
+import { groupPresenceFractionOnDate } from './primitives/windows.js';
 
 const isFlagged = (pw) => !!pw?.noPasture;
 

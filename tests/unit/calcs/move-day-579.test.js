@@ -683,7 +683,10 @@ describe('#579 / OI-0287 — #574 fixture and consumers (brief §5 tests 7, 15�
     const baseA = baseEventAllocationForMetrics(evA, ctx);
     const baseB = baseEventAllocationForMetrics(evB, ctx);
     const closeDay = baseA.byDate.get('2026-12-02');
-    expect(closeDay.need).toBeCloseTo(closeDay.demand * clockFraction(DEFAULT_UNTIMED_TIME), 6);
+    // Part B (ruling 2): demand is already the noon-cut day amount, so need = demand, and that is
+    // the full-day rate × the noon clock fraction.
+    expect(closeDay.need).toBeCloseTo(closeDay.demand, 6);
+    expect(closeDay.frac).toBeCloseTo(clockFraction(DEFAULT_UNTIMED_TIME), 6);
     inMetricsPass(() => {
       expect(eventAllocationForMetrics(evA, ctx)).toBe(baseEventAllocationForMetrics(evA, ctx));
       expect(eventAllocationForMetrics(evB, ctx)).toBe(baseEventAllocationForMetrics(evB, ctx));

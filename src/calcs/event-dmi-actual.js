@@ -106,15 +106,15 @@ export function computeEventDmiActual(ctx, { today } = {}) {
     calvingRecords: ctx.calvingRecords,
     animalLactationPeriods: ctx.animalLactationPeriods,
   };
-  const dailyDemand = (dt) => {
-    if (event.dateOut && dt === event.dateOut) {
-      return groupWindowsDailyDmiKg(dt, {
-        ...demandOpts,
-        groupWindows: groupWindows.map(gw => (gw.dateLeft === dt ? { ...gw, dateLeft: addDays(dt, 1) } : gw)),
-      });
-    }
-    return groupWindowsDailyDmiKg(dt, demandOpts);
+  // Part B (rulings 2-3): the day amount, each group cut to the event open
+  // instant → S6 close; no close-day dateLeft shift.
+  const eadCloseTime = deriveEventCloseTime(eventId, event.dateOut ?? null, event.timeOut ?? null, { paddockWindows, groupWindows });
+  const demandClip = {
+    startMs: localInstantMs(openDate, hayArgs.openTime),
+    endMs: event.dateOut ? localInstantMs(event.dateOut, eadCloseTime) : Infinity,
   };
+  const demandEvent = { id: eventId, dateIn: openDate, dateOut: event.dateOut ?? null, timeOut: event.timeOut ?? null };
+  const dailyDemand = dt => groupWindowsDailyDmiKg(dt, { ...demandOpts, event: demandEvent, paddockWindows, clip: demandClip });
   const dates = [];
   const demandEnd = event.dateOut && event.dateOut > last.date ? event.dateOut : last.date;
   for (let d = openDate, n = 0; d <= demandEnd && n < 800; d = addDays(d, 1), n += 1) dates.push(d);
@@ -128,7 +128,7 @@ export function computeEventDmiActual(ctx, { today } = {}) {
   const alloc = eventDmiAllocation({
     hayArgs,
     dateOut: event.dateOut ?? null,
-    closeTime: deriveEventCloseTime(eventId, event.dateOut ?? null, event.timeOut ?? null, { paddockWindows, groupWindows }),
+    closeTime: eadCloseTime,
     through: event.dateOut ? null : last.date,
     demandByDate,
     paddockWindows,

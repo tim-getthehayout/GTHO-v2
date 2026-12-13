@@ -132,7 +132,7 @@ describe('E-event end-of-today remaining', () => {
     expect(Math.round(wholeDayLeft * 100) / 100).toBe(2.98);
   });
 
-  it('pasture-only first-day bars follow presence open, not midnight', () => {
+  it('pasture-only first-day bars follow the group\'s own join inside the event span, not midnight', () => {
     const ctx = eEventCtx({
       feedEntries: [],
       date: DATE_IN,
@@ -145,7 +145,8 @@ describe('E-event end-of-today remaining', () => {
     });
     const result = dmi8.fn(ctx);
     expect(result.status).toBe('estimated');
-    expect(result.totalDmiKg).toBeCloseTo(DAILY * (16 / 24), 5);
+    // Part B (rulings 2, 12): max(group join 15:00, paddock open 08:00) → 9/24, not the event's 16/24.
+    expect(result.totalDmiKg).toBeCloseTo(DAILY * (9 / 24), 5);
     expect(result.pastureDmiKg + result.storedDmiKg + result.deficitKg).toBeCloseTo(result.totalDmiKg, 5);
   });
 });

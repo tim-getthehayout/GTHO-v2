@@ -62,12 +62,13 @@ describe('#518 Zd1 herd level: no demand and no hay is not a counted day', () =>
     const p = pasture(hay({ head: 10, groupOut: '2026-11-12' }));
     expect(p).toMatchObject({ status: 'ok', countedDays: 10, measuredDays: 10, noHayDays: 0, dropped: { storedWithoutDemand: 0 } });
     expect(p.storedDmKg).toBeCloseTo(4000);                  // all ten hay days, including the three zero-demand ones
-    expect(p.demandDmKg).toBeCloseTo(7 * 125);               // 7 days × 10 head × 12.5 kg
+    expect(p.demandDmKg).toBeCloseTo(7.5 * 125);             // part B: 7 days + the untimed leave day to noon
     expect(p.signedDmKg).toBeLessThan(0);
     expect(p.overDemandDmKgPerDay).toBeGreaterThan(0);
     expect(p.pasturePct).toBe(0);
     // The cattle row averages over its own 7 demand days and flags hay over need (stored 7 × 400 > demand).
-    expect(p.bySpecies.cattle.avgHead).toBe(10);
+    // Part B: head-days are hour-weighted, so the noon leave day adds 0.5 × 10: 75 ÷ 8 own days.
+    expect(p.bySpecies.cattle.avgHead).toBe(9.375);
     expect(p.bySpecies.cattle.hayOverNeed).toBe(true);
   });
 
@@ -91,12 +92,13 @@ describe('#518 Zd1 species level: a species leaves its own days when it has no d
     const gone = pasture(mixed({ sheepOut: '2026-11-12' }));
     expect(gone.countedDays).toBe(10);
     expect(gone.bySpecies.cattle.avgHead).toBe(100);
-    expect(gone.bySpecies.sheep.avgHead).toBe(50);                 // was 35 when diluted over 10 days
-    expect(gone.bySpecies.sheep.demandDmKgPerDay).toBeCloseTo(75); // 50 × 50 kg × 3% on each of its own days
+    expect(gone.bySpecies.sheep.avgHead).toBe(46.875);             // part B: 7.5 hour-weighted head-days × 50 ÷ 8 own days
+    // Part B: the untimed 11-12 leave day is an own day at half demand: 7.5 × 75 ÷ 8 own days.
+    expect(gone.bySpecies.sheep.demandDmKgPerDay).toBeCloseTo(70.3125);
     // Same sheep figures as a flock present on every day of a window cut to its own days.
     const full = pasture(mixed());
     expect(gone.bySpecies.sheep.totalPerHeadKg).toBeCloseTo(full.bySpecies.sheep.totalPerHeadKg, 9);
-    expect(gone.bySpecies.sheep.demandDmKgPerDay).toBeCloseTo(full.bySpecies.sheep.demandDmKgPerDay, 9);
+    // Per day differs by the half leave day (70.3 vs 75); per head-day is the same.
   });
 
   it('a species with no demand in the whole window has no row', () => {

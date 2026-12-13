@@ -135,7 +135,9 @@ describe('#543 events with no dateIn count as open', () => {
     const demandOpts = demandOptsFromCtx(farmCtx(FARM));
     expect(needOnDate('2026-11-19', { today: TODAY, demandOpts })).toBe(0);
     expect(needOnDate('2026-11-20', { today: TODAY, demandOpts })).toBeGreaterThan(0);
-    expect(needOnDate('2026-11-28', { today: TODAY, demandOpts })).toBe(0);
+    // Part B (ruling 2): the untimed close day counts to noon, half a day.
+    expect(needOnDate('2026-11-28', { today: TODAY, demandOpts })).toBeCloseTo(62.5, 6);
+    expect(needOnDate('2026-11-29', { today: TODAY, demandOpts })).toBe(0);
   });
 
   it('decorates once: the same array comes back, and a stored dateIn is left alone', () => {

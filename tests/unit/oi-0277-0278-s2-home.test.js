@@ -167,15 +167,15 @@ describe('OI-0277 homePeriodRange', () => {
 describe('OI-0277 Total DMI — each group-day once, inside the period', () => {
   beforeEach(() => seed({ today: TODAY }));
 
-  it('counts the move day once (leave day on A excluded) — 7d = 6 group-days', () => {
+  it('counts the move day once by hours (A to noon, B from noon) — 7d = 5.5 group-days', () => {
     const ctx = homeDmiCtxFromStore();
     const { start, end } = homePeriodRange('7d', { today: TODAY });
     const { totalDmiKg, rows } = homeTotalDmiKg(start, end, ctx);
-    // A: today-5 .. today-3 (3 days, leave day today-2 excluded); B: today-2 .. today (3 days).
-    expect(totalDmiKg).toBeCloseTo(6 * DAY_KG, 6);
-    expect(rows).toHaveLength(6);
-    // Move day (today-2) is B's, not A's and B's.
-    expect(rows.map(r => r.eventId)).toEqual([EVT_A, EVT_A, EVT_A, EVT_B, EVT_B, EVT_B]);
+    // Part B (hours): A's untimed open day today-5 is half, today-4 and today-3 whole, the move
+    // day today-2 is A to noon plus B from noon (0.5 + 0.5), then B whole: 5.5 group-days.
+    expect(totalDmiKg).toBeCloseTo(5.5 * DAY_KG, 6);
+    expect(rows).toHaveLength(7);
+    expect(rows.map(r => r.eventId)).toEqual([EVT_A, EVT_A, EVT_A, EVT_A, EVT_B, EVT_B, EVT_B]);
   });
 
   it('equals Σ groupWindowsDailyDmiKg over the period (one formula)', () => {
@@ -186,18 +186,18 @@ describe('OI-0277 Total DMI — each group-day once, inside the period', () => {
       expected += groupWindowsDailyDmiKg(dt, { ...ctx, events: eventsWithDates(ctx.events, ctx) });
     }
     expect(homeTotalDmiKg(start, end, ctx).totalDmiKg).toBeCloseTo(expected, 6);
-    expect(expected).toBeCloseTo(6 * DAY_KG, 6);
+    expect(expected).toBeCloseTo(5.5 * DAY_KG, 6);
   });
 
   it('clips to the period: 24h = 1 day, 3d = 3 days', () => {
     expect(computeHomeDmi('24h', { today: TODAY }).totalDmiKg).toBeCloseTo(DAY_KG, 6);
     expect(computeHomeDmi('3d', { today: TODAY }).totalDmiKg).toBeCloseTo(3 * DAY_KG, 6);
-    expect(computeHomeDmi('All', { today: TODAY }).totalDmiKg).toBeCloseTo(6 * DAY_KG, 6);
+    expect(computeHomeDmi('All', { today: TODAY }).totalDmiKg).toBeCloseTo(5.5 * DAY_KG, 6);
   });
 
   it('an overlapping second window for the same group is still counted once a day', () => {
     seed({ today: TODAY, dupWindow: true });
-    expect(computeHomeDmi('7d', { today: TODAY }).totalDmiKg).toBeCloseTo(6 * DAY_KG, 6);
+    expect(computeHomeDmi('7d', { today: TODAY }).totalDmiKg).toBeCloseTo(5.5 * DAY_KG, 6);
   });
 });
 
@@ -207,8 +207,8 @@ describe('OI-0277 Pasture DMI + Pasture %', () => {
     const r = computeHomeDmi('7d', { today: TODAY });
     // Brief §3.6 E, card t2166s8658: B's untimed open (noon) is half a day (6 → 5.5).
     expect(r.pastureDmiKg).toBeCloseTo(5.5 * DAY_KG, 6);
-    // Home total DMI still uses the old whole-day basis (OI-0309): 5.5 / 6 → 92 %.
-    expect(r.pasturePercent).toBe(92);
+    // Part B: Home total DMI is on the same hour basis (5.5 / 5.5 → 100 %).
+    expect(r.pasturePercent).toBe(100);
     expect(r.color).toBe('var(--color-green-base)');
   });
 
@@ -221,12 +221,13 @@ describe('OI-0277 Pasture DMI + Pasture %', () => {
     expect(homePastureDmiKg(start, end, ctx, TODAY).pastureDmiKg).toBeCloseTo(expected, 6);
   });
 
-  it('confinement days count in Total but not Pasture (3 of 6 days → 50 % amber)', () => {
+  it('confinement days count in Total but not Pasture (3 of 5.5 days → 55 % amber)', () => {
     seed({ today: TODAY, bType: 'confinement' });
     const r = computeHomeDmi('7d', { today: TODAY });
-    expect(r.totalDmiKg).toBeCloseTo(6 * DAY_KG, 6);
+    // Part B hours: total 5.5 group-days; A's pasture 0.5 + 1 + 1 + 0.5 = 3.
+    expect(r.totalDmiKg).toBeCloseTo(5.5 * DAY_KG, 6);
     expect(r.pastureDmiKg).toBeCloseTo(3 * DAY_KG, 6);
-    expect(r.pasturePercent).toBe(50);
+    expect(r.pasturePercent).toBe(55);
     expect(r.color).toBe('var(--color-amber-base)');
   });
 
@@ -260,7 +261,7 @@ describe('OI-0277 Pasture DMI + Pasture %', () => {
     seed({ today: TODAY });
     const events = getAll('events');
     const r = computePasturePercent('7d', events, { today: TODAY });
-    expect(r.pasturePercent).toBe(92);
+    expect(r.pasturePercent).toBe(100);
     expect(r.subLabel).toBe('1 closed \u00B7 1 open');
     expect(computePasturePercent('7d', [], { homeDmi: { pasturePercent: null, totalDmiKg: 0 } }).subLabel).toBe('no grazing events');
     expect(computePasturePercent('7d', events, { homeDmi: { pasturePercent: null, totalDmiKg: 0 } }).subLabel).toBe('no animals on events');
@@ -299,8 +300,8 @@ describe('OI-0277 / OI-0278 S2 — Home desktop tiles (compact, farm unit)', () 
     expect(pasture).toBeTruthy();
     const expected = formatMeasure(5.5 * DAY_KG, 'weight', { unitSystem: 'imperial', compact: true });
     expect(expected).toBe('1.5k lb');
-    // Total DMI (old whole-day basis, OI-0309) stays 1.7k; Pasture DMI follows noon (1.5k).
-    expect(total.textContent).toContain('1.7k lb');
+    // Part B: Total DMI is on the same noon basis as Pasture DMI (both 1.5k).
+    expect(total.textContent).toContain('1.5k lb');
     expect(pasture.textContent).toContain('1.5k lb');
     expect(total.textContent).not.toMatch(/lbs/);
     expect(total.title).toMatch(/each group-day counted once/);
@@ -309,7 +310,7 @@ describe('OI-0277 / OI-0278 S2 — Home desktop tiles (compact, farm unit)', () 
 
   it('metric: tiles in kg, 30d compacts past 1,000', () => {
     const { q } = tiles('metric', '30d');
-    expect(q('dashboard-total-dmi').textContent).toContain('750 kg');
+    expect(q('dashboard-total-dmi').textContent).toContain('688 kg'); // 5.5 group-days (part B)
     expect(q('dashboard-total-dmi').textContent).not.toMatch(/lb/);
   });
 

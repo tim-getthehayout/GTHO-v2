@@ -76,26 +76,28 @@ const windowMetrics = (name) => {
 const NAMES = ['F-1', 'F-4', 'F-5', 'F-2', 'F-3'];
 
 describe('#541 fixture (anonymised event, Ch1) — brief §7 items 1–4, 10, 11, 14', () => {
-  it('1. paddocks sum to the event total ≈ 5,581.8 kg (12,306 lb), exactly the allocation', () => {
+  // Part B (group hours): the 04-25 and 04-29 untimed handoffs now count each window to noon,
+  // so the event's pasture figures move (5,581.8 → 5,610.1 kg); stored feed stays 374.18 kg.
+  it('1. paddocks sum to the event total ≈ 5,610.1 kg (12,368 lb), exactly the allocation', () => {
     const sum = NAMES.reduce((s, n) => s + windowMetrics(n).dmi, 0);
     const alloc = eventAllocationForMetrics(EV, fctx());
     expect(sum).toBeCloseTo(alloc.pastureDmiKg, 6);
-    expect(sum).toBeCloseTo(5581.838, 2);
-    expect(lb(sum)).toBe('12,306 lb');
+    expect(sum).toBeCloseTo(5610.098, 2);
+    expect(lb(sum)).toBe('12,368 lb');
   });
 
-  it('2. F-1 is its area share ≈ 2,840.6 kg (6,262 lb), never ≈ the event total', () => {
+  it('2. F-1 is its area share ≈ 2,851.7 kg (6,287 lb), never ≈ the event total', () => {
     const m = windowMetrics('F-1');
-    expect(m.dmi).toBeCloseTo(2840.55, 1);
-    expect(lb(m.dmi)).toBe('6,262 lb');
+    expect(m.dmi).toBeCloseTo(2851.69, 1);
+    expect(lb(m.dmi)).toBe('6,287 lb');
   });
 
-  it('3. F-4: window-scoped call and event-wide allocation both give 697.6 kg (1,538 lb)', () => {
+  it('3. F-4: window-scoped call and event-wide allocation both give 700.4 kg (1,544 lb)', () => {
     const w = windowMetrics('F-4').dmi;
     const wide = computeLocationMetrics(byName('F-4'), fctx({ windowStart: '2026-04-01', windowEnd: '2026-05-31' })).dmiKg;
-    expect(w).toBeCloseTo(697.56, 1);
+    expect(w).toBeCloseTo(700.35, 1);
     expect(wide).toBeCloseTo(w, 9);
-    expect(lb(w)).toBe('1,538 lb');
+    expect(lb(w)).toBe('1,544 lb');
     // and every other paddock: window-scoped = event-wide slice
     for (const n of NAMES) {
       const ew = computeLocationMetrics(byName(n), fctx({ windowStart: '2026-04-01', windowEnd: '2026-05-31' })).dmiKg;
@@ -104,7 +106,7 @@ describe('#541 fixture (anonymised event, Ch1) — brief §7 items 1–4, 10, 11
   });
 
   it('4. stored feed = 374.18 kg (825 lb): per-window split sums to it, eventStoredFeedDmiKg on every window, hayOver 0', () => {
-    const split = { 'F-1': 195.36, 'F-4': 31.58, 'F-5': 9.01, 'F-2': 76.78, 'F-3': 61.46 };
+    const split = { 'F-1': 195.29, 'F-4': 31.56, 'F-5': 9.04, 'F-2': 76.73, 'F-3': 61.55 };
     let sum = 0;
     for (const n of NAMES) {
       const raw = windowMetrics(n).raw;
@@ -117,8 +119,8 @@ describe('#541 fixture (anonymised event, Ch1) — brief §7 items 1–4, 10, 11
     expect(lb(sum)).toBe('825 lb');
   });
 
-  it('per-paddock Ch1 values (F-1 2,840.55 · F-4 697.56 · F-5 330.57 · F-2 983.50 · F-3 729.64 kg)', () => {
-    const want = { 'F-1': 2840.55, 'F-4': 697.56, 'F-5': 330.57, 'F-2': 983.50, 'F-3': 729.64 };
+  it('per-paddock Ch1 values (F-1 2,851.69 · F-4 700.35 · F-5 332.45 · F-2 990.14 · F-3 735.47 kg)', () => {
+    const want = { 'F-1': 2851.69, 'F-4': 700.35, 'F-5': 332.45, 'F-2': 990.14, 'F-3': 735.47 };
     for (const n of NAMES) expect(windowMetrics(n).dmi).toBeCloseTo(want[n], 1);
   });
 
@@ -175,7 +177,7 @@ describe('#541 fixture (anonymised event, Ch1) — brief §7 items 1–4, 10, 11
     const ws = NAMES.map(windowMetrics);
     expect(et.paddockCount).toBe(5);
     expect(et.pastureKg).toBeCloseTo(ws.reduce((s, w) => s + w.dmi, 0), 9);
-    expect(lb(et.pastureKg)).toBe('12,306 lb');
+    expect(lb(et.pastureKg)).toBe('12,368 lb');
     expect(et.storedKg).toBeCloseTo(374.18, 2);
     expect(et.totalKg).toBeCloseTo(et.pastureKg + et.storedKg, 9);
     expect(et.auds).toBeCloseTo(ws.reduce((s, w) => s + w.auds, 0), 9);
@@ -197,8 +199,8 @@ describe('#541 fixture (anonymised event, Ch1) — brief §7 items 1–4, 10, 11
 
   it('16. Locations columns stay paddock-only (F-1 column = F-1 share, not the event total)', () => {
     const m = computeLocationMetrics(byName('F-1'), fctx({ windowStart: '2026-01-01', windowEnd: '2026-12-31' }));
-    expect(m.dmiKg).toBeCloseTo(2840.55, 1);
-    expect(m.dmiPerHa).toBeCloseTo(2840.55 / byName('F-1').areaHectares, 0);
+    expect(m.dmiKg).toBeCloseTo(2851.69, 1);
+    expect(m.dmiPerHa).toBeCloseTo(2851.69 / byName('F-1').areaHectares, 0);
   });
 });
 

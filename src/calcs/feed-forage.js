@@ -4,9 +4,10 @@ import { feedSnapshot, poolHistory, replayFeedPools, poolDailyActual, elapsedDay
 import { rowInstant } from '../utils/date-utils.js';
 import { addDays as timeAddDays } from './primitives/time.js';
 import { registerCalc } from '../utils/calc-registry.js';
-import { groupWindowsDailyDmiKg } from './window-helpers.js';
+import { groupWindowsDailyDmiKg, groupWindowsDailyRateKg } from './window-helpers.js';
 import { isConfinementLocation } from './location-type.js';
-import { estimatedDemandFraction } from './partial-day-demand.js';
+import { firstDayClockMs, lastDayCloseMs } from './partial-day-demand.js';
+import { localInstantMs as timeLocalInstantMs, untimedClock } from './primitives/time.js';
 import { al1EventDayAllocation, f1HaySpans, deriveEventCloseTime, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK, isGrazingPaddockWindow } from './f1-close-allocation.js';
 import { deriveEventStartDate, deriveEventStartTime } from '../features/events/rotation-calendar/location-metrics.js';
 
@@ -821,24 +822,30 @@ registerCalc({
     feedCheckItems = (feedCheckItems || []).filter((item) => !item?.feedCheckId || checkIds.has(item.feedCheckId));
 
 
-    // Daily demand (OI-0091: live recompute for open windows).
-    // On the event close date, include windows that leave that day so last-day
-    // hour-proration has demand to apply (dateLeft / dateOut are exclusive).
-    // TEMPORARY until CALC_PRIMITIVES part B (group-hours demand): group demand
-    // is still day-granular, so this internal dateLeft shift stays; the close-day
-    // fraction itself comes from the shared S6 close (windows.resolveEventCloseMs).
-    function dailyDemand(dt) {
-      const opts = { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods };
-      if (event.dateOut && dt === event.dateOut) {
-        opts.groupWindows = (groupWindows || []).map((gw) => (
-          gw.dateLeft === dt ? { ...gw, dateLeft: dateAddDays(dt, 1) } : gw
-        ));
-      }
-      return groupWindowsDailyDmiKg(dt, opts);
+    // Daily demand (OI-0091: live recompute for open windows). Part B: each
+    // group window counts for its own hours on the day (S4), cut to this
+    // event's span; the close day ends at the S6 close or the window's own
+    // earlier timeLeft. No close-day dateLeft shift and no second event
+    // fraction (ruling 2).
+    const demandEvent = { id: event.id, dateIn: event.dateIn, dateOut: event.dateOut ?? null, timeOut: event.timeOut ?? null };
+    const demandBase = {
+      groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods,
+      event: demandEvent, paddockWindows,
+    };
+    // Full-day rate (kg / day) of the groups present on dt: FOR-4's
+    // denominator and the actual-bar total (a rate, not a day amount).
+    function dailyRate(dt) {
+      return groupWindowsDailyRateKg(dt, demandBase);
     }
-
-    function demandFraction(dt) {
-      return estimatedDemandFraction(dt, { event, feedEntries, paddockWindows, groupWindows });
+    // Estimated path (ruling 12): the event span starts at the first-day clock
+    // (earliest stored-feed delivery, else paddock open, else group join) and
+    // ends at the S6 close; a group's day amount is its overlap with that span.
+    const estimatedClip = {
+      startMs: event.dateIn ? firstDayClockMs(event.dateIn, { feedEntries, paddockWindows, groupWindows }) : -Infinity,
+      endMs: event.dateOut ? lastDayCloseMs(event.dateOut, { event, paddockWindows, groupWindows }) : Infinity,
+    };
+    function estimatedNeed(dt) {
+      return groupWindowsDailyDmiKg(dt, { ...demandBase, clip: estimatedClip });
     }
 
     // Shared paddock_observations picker (exported pickPreGraze).
@@ -926,7 +933,7 @@ registerCalc({
 
     // ---- Step 0 — demand ---------------------------------------------------
 
-    const totalDmiKg = dailyDemand(date);
+    const totalDmiKg = dailyRate(date);
     if (totalDmiKg <= 0) return { status: 'no_animals' };
 
     // ---- Step 1 — gate: forage type + pre-graze per grazable land window ----
@@ -1021,8 +1028,13 @@ registerCalc({
     if (event.dateOut && al1Dates.length && al1Dates[al1Dates.length - 1] < event.dateOut) {
       for (let d = dateAddDays(al1Dates[al1Dates.length - 1], 1), n = 0; d <= event.dateOut && n < 400; d = dateAddDays(d, 1), n += 1) al1Dates.push(d);
     }
+    // F1 path: the day amount inside the event open instant → S6 close (ruling 2).
+    const al1Clip = {
+      startMs: timeLocalInstantMs(al1OpenDate, al1HayArgs.openTime || untimedClock()),
+      endMs: event.dateOut ? timeLocalInstantMs(event.dateOut, al1CloseTime || untimedClock()) : Infinity,
+    };
     const al1DemandByDate = new Map();
-    for (const d of al1Dates) al1DemandByDate.set(d, dailyDemand(d));
+    for (const d of al1Dates) al1DemandByDate.set(d, groupWindowsDailyDmiKg(d, { ...demandBase, clip: al1Clip }));
     const al1ByDate = new Map();
     for (const d of al1Dates) {
       al1ByDate.set(d, al1EventDayAllocation({
@@ -1227,7 +1239,7 @@ registerCalc({
       // OI-0260 Ch1: known Al1 days consume demand − hay (L1), not pasture-first
       // cascade, so remaining buckets stay on the same story. Fw0: other days
       // keep the existing cascade. A check already re-anchored remaining.
-      const demand = dailyDemand(cursor) * demandFraction(cursor);
+      const demand = estimatedNeed(cursor);
       const al1Cursor = al1ByDate.get(cursor);
       const storedBefore = storedRef.value;
       let allocated;
@@ -1278,7 +1290,7 @@ registerCalc({
     const status = actualBars?.status || (!poolMode && prevCheck ? 'actual' : 'estimated');
     // Chart bars on estimated days use the same demand fraction as the walk.
     // dailyDemandKg stays the unfractioned DMI-3 total for FOR-4's denominator.
-    const fractionedDemandKg = totalDmiKg * demandFraction(date);
+    const fractionedDemandKg = estimatedNeed(date);
     // #655 (OI-0295 R4): additive flag. `true` only when the day's bar values
     // come from something measured (Al1 span, pool observation, bracketing
     // checks). The legacy after-last-check `status: 'actual'` stays calculated

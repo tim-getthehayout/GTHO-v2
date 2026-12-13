@@ -31,7 +31,7 @@ import {
 export { groupPresentOnDate, groupPresenceSpanOnDate, groupPresenceFractionOnDate };
 import { getCalcByName } from '../../../utils/calc-registry.js';
 import { passMemo, ref, metricsPassActive } from '../../../calcs/metrics-memo.js';
-import { daysBetweenInclusive, getLocalTodayStr, addDays } from '../../../utils/date-utils.js';
+import { daysBetweenInclusive, getLocalTodayStr } from '../../../utils/date-utils.js';
 import {
   getLiveWindowHeadCount,
   getLiveWindowAvgWeight,
@@ -44,7 +44,8 @@ import {
   applyGroupDayKeep,
 } from '../../../calcs/window-helpers.js';
 import { DEFAULT_UNTIMED_TIME } from '../../../calcs/partial-day-demand.js';
-import { feedSnapshot } from '../../../calcs/feed-pools.js';
+import { localInstantMs, feedSnapshot } from '../../../calcs/feed-pools.js';
+import { untimedClock } from '../../../calcs/primitives/time.js';
 import { openPaddockWindowsOnDate, baleGrazedDays } from '../../../calcs/location-type.js';
 import {
   f1MeasuredHayOnEventDay,
@@ -483,22 +484,29 @@ function eventDayDemandRowsFn(eventId, ctx = {}) {
   const classes = Array.isArray(animalClasses)
     ? Object.fromEntries(animalClasses.map(c => [c.id, c]))
     : (animalClasses || {});
-  return (date, { isClose = false } = {}) => {
-    if (!date) return [];
-    const gws = isClose
-      ? evGws.map(gw => (gw.dateLeft === date ? { ...gw, dateLeft: addDays(date, 1) } : gw))
-      : evGws;
-    const decorated = { id: eventId, dateIn: openDate, dateOut: isClose ? addDays(date, 1) : dateOut };
+  // Part B (rulings 2-3): each group's day amount inside the event open
+  // instant → S6 close (no close-day dateLeft shift, no second event fraction).
+  const openTime = openDate ? deriveEventStartTime(eventId, openDate, { paddockWindows, groupWindows }) : null;
+  const closeTime = deriveEventCloseTime(eventId, dateOut, event.timeOut ?? null, { paddockWindows, groupWindows });
+  const decorated = { id: eventId, dateIn: openDate, dateOut, timeOut: event.timeOut ?? null };
+  const events = [decorated];
+  const clip = openDate ? {
+    startMs: localInstantMs(openDate, openTime || untimedClock()),
+    endMs: dateOut ? localInstantMs(dateOut, closeTime || untimedClock()) : Infinity,
+  } : null;
+  // isClose is kept in the signature for callers; the close day needs no special case now.
+  return (date) => {
+    if (!date || !openDate) return [];
     const rows = [];
     for (const row of groupWindowsDailyDemand(date, {
-      groupWindows: gws, memberships, animals, animalClasses: classes, animalWeightRecords,
+      groupWindows: evGws, memberships, animals, animalClasses: classes, animalWeightRecords,
       calvingRecords,
       animalLactationPeriods,
-      events: [decorated], groups: [],
+      events, groups: [], paddockWindows, clip,
     })) {
       if (row.eventId !== eventId || !(row.head > 0)) continue;
       if (!(Number.isFinite(row.avgWeightKg) && row.avgWeightKg > 0)) continue;
-      if (!(row.kg > 0)) continue;
+      if (!(row.need > 0)) continue;
       rows.push(row);
     }
     return rows;
@@ -511,8 +519,8 @@ function eventDayDemandShare(event, date, groupId, ctx, { isClose = false } = {}
   let total = 0;
   let mine = 0;
   for (const row of rows) {
-    total += row.kg;
-    if (row.groupWindow?.groupId === groupId) mine += row.kg;
+    total += row.need;
+    if (row.groupWindow?.groupId === groupId) mine += row.need;
   }
   return total > 0 ? mine / total : 0;
 }
@@ -567,7 +575,7 @@ export function baseEventAllocationForMetrics(event, ctx = {}) {
         const isClose = !!(dateOut && date === dateOut);
         let kg = 0;
         for (const row of rowsOnDate(date, { isClose })) {
-          kg += row.kg * keepFor(row.groupWindow, date);
+          kg += row.need * keepFor(row.groupWindow, date);
         }
         demandByDate.set(date, kg);
       }

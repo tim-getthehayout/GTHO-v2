@@ -23,8 +23,9 @@ import {
   eventOpenOn, applyGroupDayKeep,
 } from './window-helpers.js';
 import {
-  groupPresenceFractionOnDate, deriveEventStartDate, eachDateInclusive, crossEventKeepFn, groupWindowsForEventDay,
+  deriveEventStartDate, eachDateInclusive, crossEventKeepFn, groupWindowsForEventDay,
 } from '../features/events/rotation-calendar/location-metrics.js';
+import { groupPresenceFractionOnDate } from './primitives/windows.js';
 import { deriveEventCloseTime, eventWindowsOnDate } from './f1-close-allocation.js';
 import { openPaddockWindowsOnDate } from './location-type.js';
 import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';

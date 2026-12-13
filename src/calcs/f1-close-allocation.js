@@ -520,8 +520,8 @@ const allocCache = new WeakMap();
  * windows, or among flagged windows on a no_pasture-only day (#569 / MAP-2
  * `acreShareAmong`).
  *
- * `demandByDate` = full-day demand per date (on the close date, include the
- * windows that leave then). `noPastureOnlyDayHay` is the OI-0260 event-chart
+ * `demandByDate` = the day amount per date (part B: each group window's kg ×
+ * its presence that day inside the event span; ruling 2). `noPastureOnlyDayHay` is the OI-0260 event-chart
  * option. Locations and MAP-2 use 'span-fallback' so a flagged-only event
  * assigns hay to its no_pasture-only days (#569). Mixed days stay Mx-a.
  * Cached per pass, and per `demandByDate` object outside a pass.
@@ -597,10 +597,13 @@ function computeEventDmiAllocation({
     sharePool.forEach((pw, i) => {
       shareByPw.set(pw.id, sumW > 0 ? weights[i] / sumW : 1 / sharePool.length);
     });
-    const demand = demandOf(date);
+    // Part B (ruling 2): demandByDate is the day amount (each group's kg times
+    // its own presence that day, cut to this event's span), so it is not
+    // multiplied by the event fraction again; a day with no event time has none.
+    const demand = frac > 0 ? demandOf(date) : 0;
     const day = {
       date, dayStart, dayEnd, len, from, to, frac, demand,
-      need: demand * frac, hay: 0, pasture: 0, hayOver: 0,
+      need: demand, hay: 0, pasture: 0, hayOver: 0,
       grazing, flagged, noPastureOnly, shareByPw, kind: 'none', pendingCheck: false,
     };
     days.push(day);
@@ -619,7 +622,10 @@ function computeEventDmiAllocation({
       if (!(day.demand > 0)) continue;
       const ov = Math.min(span.endMs, day.to) - Math.max(span.startMs, day.from);
       if (!(ov > 0)) continue;
-      const w = day.demand * ov / day.len;
+      // Ruling 14: the day's need accrues evenly over the event-present
+      // interval [from, to] (an approximation inside a handoff day; per-day
+      // and per-event totals stay exact).
+      const w = day.demand * ov / (day.to - day.from);
       if (day.grazing.length) grazingParts.push({ day, w });
       else if (day.noPastureOnly) npParts.push({ day, w });
     }
@@ -691,13 +697,14 @@ export function eventAllocationSlice(alloc, fromMs, toMs, { skipKinds = ['unknow
     const a = Math.max(day.from, fromMs);
     const b = Math.min(day.to, toMs);
     if (!(b > a)) continue;
-    const dayNeed = day.demand * (b - a) / day.len;
+    const present = day.to - day.from;
+    const dayNeed = present > 0 ? day.demand * (b - a) / present : 0;
     let dayHay = 0;
     if (day.grazing.length || day.noPastureOnly) {
       for (const r of alloc.rates) {
         if (!day.grazing.length && !r.includeNoPasture) continue;
         const ov = Math.min(b, r.endMs) - Math.max(a, r.startMs);
-        if (ov > 0) dayHay += r.rate * day.demand * ov / day.len;
+        if (ov > 0 && present > 0) dayHay += r.rate * day.demand * ov / present;
       }
     }
     const dayPasture = day.grazing.length ? Math.max(0, dayNeed - dayHay) : 0;

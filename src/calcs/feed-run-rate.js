@@ -254,30 +254,30 @@ function impliedPastureWindow({ dates, perDate, events, demandOpts, paddockWindo
     if (noHay && events.some(event => openOn(event, date) && isPureConfinementOnDate({ paddockWindows, locations, eventId: event.id, date }))) { dropped.confinement += 1; continue; }
     const rows = groupWindowsDailyDemand(date, demandOpts);
     // Zd1: no demand and no hay (no active pool = noHay) leaves the day out entirely.
-    if (noHay && !rows.some(row => row.kg > 0)) { zeroDemandDays += 1; continue; }
+    if (noHay && !rows.some(row => row.need > 0)) { zeroDemandDays += 1; continue; }
     if (rows.some(row => row.head > 0 && !(finite(row.avgWeightKg) && row.avgWeightKg > 0))) { dropped.noWeight += 1; continue; }
     // Stored by species: each event's eaten DM split by its windows' demand share on d.
     const stored = new Map();
     let orphan = false;
     for (const [eventId, dm] of day.byEvent) {
-      const own = rows.filter(row => row.eventId === eventId && row.kg > 0);
-      const ownKg = own.reduce((sum, row) => sum + row.kg, 0);
+      const own = rows.filter(row => row.eventId === eventId && row.need > 0);
+      const ownKg = own.reduce((sum, row) => sum + row.need, 0);
       if (!(ownKg > 0)) { if (dm > 1e-9) orphan = true; continue; }
-      for (const row of own) for (const { key, dmShare } of speciesParts(row)) stored.set(key, (stored.get(key) ?? 0) + dm * row.kg * dmShare / ownKg);
+      for (const row of own) for (const { key, dmShare } of speciesParts(row)) stored.set(key, (stored.get(key) ?? 0) + dm * row.need * dmShare / ownKg);
     }
     // Hay with no demand at all that day still counts (hay over need); hay on an event without demand
     // while other events have demand cannot be placed on a species and keeps being dropped.
-    if (orphan && rows.some(row => row.kg > 0)) { dropped.storedWithoutDemand += 1; continue; }
+    if (orphan && rows.some(row => row.need > 0)) { dropped.storedWithoutDemand += 1; continue; }
     countedDays += 1;
     if (noHay) noHayDays += 1; else measuredCounted += 1;
     const demandToday = new Map();
     for (const row of rows) {
       for (const { key, dmShare, headShare } of speciesParts(row)) {
         const sp = species.get(key) ?? { demandDmKg: 0, storedDmKg: 0, headDays: 0, days: 0 };
-        sp.demandDmKg += row.kg * dmShare; sp.headDays += row.head * headShare; species.set(key, sp);
-        demandToday.set(key, (demandToday.get(key) ?? 0) + row.kg * dmShare);
+        sp.demandDmKg += row.need * dmShare; sp.headDays += row.head * row.fraction * headShare; species.set(key, sp);
+        demandToday.set(key, (demandToday.get(key) ?? 0) + row.need * dmShare);
       }
-      total.demandDmKg += row.kg;
+      total.demandDmKg += row.need; // day amount (part B)
     }
     for (const [key, dm] of stored) {
       const sp = species.get(key) ?? { demandDmKg: 0, storedDmKg: 0, headDays: 0, days: 0 };

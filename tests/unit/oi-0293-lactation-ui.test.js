@@ -247,7 +247,7 @@ describe('OI-0293 test 18 — DMI-9, FED-6, stored-feed plan and Actual use the 
       id: EVT, operationId: OP, farmId: FARM, dateOut: null,
     }), EventEntity.validate, EventEntity.toSupabaseShape, 'events');
     add('eventGroupWindows', GroupWindowEntity.create({
-      id: GW, operationId: OP, eventId: EVT, groupId: GRP, dateJoined: '2026-06-01', dateLeft: null,
+      id: GW, operationId: OP, eventId: EVT, groupId: GRP, dateJoined: '2026-06-01', timeJoined: '00:00', dateLeft: null, // whole first day (part B hours)
       headCount: 1, avgWeightKg: 545,
     }), GroupWindowEntity.validate, GroupWindowEntity.toSupabaseShape, 'event_group_windows');
     add('animalGroupMemberships', MembershipEntity.create({

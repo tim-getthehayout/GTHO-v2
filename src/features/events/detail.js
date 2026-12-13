@@ -7,7 +7,7 @@ import { Sheet, ensureSheetDOM } from '../../ui/sheet.js';
 import { getAll, getById, subscribe, update, remove, isCurrentUserDev } from '../../data/store.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { convert, display, formatMeasure, shortUnit } from '../../utils/units.js';
-import { computeEventNpkToDate, formatEventNpkValue } from '../../calcs/event-npk.js';
+import { computeEventNpkToDate, formatEventNpkValue, eventPaddockAreaHa } from '../../calcs/event-npk.js';
 import { daysBetweenInclusive, getLocalTodayStr } from '../../utils/date-utils.js';
 import { formatShortDate } from '../../utils/date-format.js';
 import { getCalcByName } from '../../utils/calc-registry.js';
@@ -31,7 +31,9 @@ import { openEditMoveTimeDialog, destStartOpensConfirm } from './edit-move-time-
 import { formatWindowInstant } from './window-integrity.js';
 import { computeBaleNpk } from '../../calcs/bale-npk.js';
 import { isManagementLocation, deriveEventStartDate } from './rotation-calendar/location-metrics.js';
-import { npkTriplet, partialSuffix, baleNpkHoverNotes, sumBaleNpkRows } from './rotation-calendar/bale-npk-display.js';
+import {
+  npkTriplet, partialSuffix, baleNpkHoverNotes, sumBaleNpkRows, perAreaParenthetical, isPhoneViewport,
+} from './rotation-calendar/bale-npk-display.js';
 import { homeDmiCtxFromStore } from '../dashboard/home-dmi.js';
 import { computeDmi8Days } from './dmi-chart-context.js';
 import { isConfinementLocation, wrapInactiveForage, renderEventFeedRemainingLine } from './confinement-forage-ui.js';
@@ -1024,9 +1026,22 @@ function renderBaleNpkBlock(card, event, unitSys, npk2) {
   }
   if (!rows.length) return;
 
+  // OI-0314: the Locations-list format: each of N / P / K is the total with its
+  // per-acre value in parentheses. No area (or unknown NPK) → totals only; the
+  // list's phone rule drops the parentheticals.
+  const showPerArea = !isPhoneViewport();
+  const withPerArea = (trip, row, hasArea) => (showPerArea && hasArea && !trip.isNull
+    ? {
+      ...trip,
+      n: trip.n + perAreaParenthetical(row.nPerHa, unitSys),
+      p: trip.p + perAreaParenthetical(row.pPerHa, unitSys),
+      k: trip.k + perAreaParenthetical(row.kPerHa, unitSys),
+    }
+    : trip);
+
   const rowEls = rows.map(({ loc, npk }, i, arr) => {
-    const trip = npkTriplet(npk, unitSys, { perArea: false });
     const hasArea = Number(loc.areaHectares) > 0 && npk.nPerHa != null;
+    const trip = withPerArea(npkTriplet(npk, unitSys, { perArea: false }), npk, hasArea);
     const dayLine = t(npk.baleDays === 1 ? 'event.baleNpk.rowOne' : 'event.baleNpk.row', {
       name: loc.name, days: npk.baleDays,
     });
@@ -1034,10 +1049,6 @@ function renderBaleNpkBlock(card, event, unitSys, npk2) {
     const npkLine = t('event.baleNpk.npk', trip) + partialSuffix(npk) + dollar;
     const hover = baleNpkHoverNotes(npk, unitSys);
     const children = [dayLine, el('div', {}, [npkLine])];
-    if (hasArea) {
-      const per = npkTriplet(npk, unitSys, { perArea: true });
-      children.push(el('div', {}, [t('event.baleNpk.perArea', { ...per, unit: per.unit })]));
-    }
     return el('div', {
       style: { fontSize: '13px', padding: '4px 0 4px 8px' },
       'data-testid': `detail-bale-npk-row-${loc.id}`,
@@ -1049,7 +1060,14 @@ function renderBaleNpkBlock(card, event, unitSys, npk2) {
   const showTotal = rows.length >= 2;
   const dollar = showTotal ? baleNpkDollar(total.nKg, total.pKg, total.kKg, npk2) : '';
   if (showTotal) {
-    const trip = npkTriplet(total, unitSys, { perArea: false });
+    // One combined per-acre figure: summed total / sum of the paddock areas;
+    // any paddock without an area → totals only (Tim card t2234s8900).
+    const areas = rows.map(r => Number(r.loc.areaHectares));
+    const totalHa = areas.every(a => a > 0) ? areas.reduce((s, a) => s + a, 0) : 0;
+    const totalPerHa = totalHa > 0 && total.nKg != null
+      ? { nPerHa: total.nKg / totalHa, pPerHa: total.pKg / totalHa, kPerHa: total.kKg / totalHa }
+      : null;
+    const trip = withPerArea(npkTriplet(total, unitSys, { perArea: false }), totalPerHa, !!totalPerHa);
     const hover = baleNpkHoverNotes(total, unitSys);
     rowEls.push(el('div', {
       style: { fontSize: '13px', padding: '4px 0 4px 8px', fontWeight: '600' },
@@ -1126,7 +1144,11 @@ function renderDmiNpk(ctx) {
   if (npk1) {
     const totals = computeEventNpkToDate(event, { today: todayStr });
     if (totals.hasGroups) {
-      const fmt = formatEventNpkValue(totals, unitSys);
+      // OI-0314: combined per-acre figure = whole-event total / sum of the
+      // event's paddock areas; totals only when any paddock has no area, and on phone.
+      const fmt = formatEventNpkValue(totals, unitSys, {
+        areaHa: isPhoneViewport() ? null : eventPaddockAreaHa(event.id),
+      });
       card.appendChild(el('div', {
         style: { fontSize: '13px', padding: '4px 0' },
         'data-testid': 'detail-npk-line',

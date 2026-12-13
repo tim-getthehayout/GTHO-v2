@@ -20,7 +20,7 @@ import * as NpkPriceEntity from '../../src/entities/npk-price-history.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import { t } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
-import { computeEventNpkToDate, formatEventNpkValue } from '../../src/calcs/event-npk.js';
+import { computeEventNpkToDate, formatEventNpkValue, eventPaddockAreaHa } from '../../src/calcs/event-npk.js';
 import * as eventNpk from '../../src/calcs/event-npk.js';
 import { buildLocationCard } from '../../src/features/dashboard/index.js';
 import { openEventDetailSheet } from '../../src/features/events/detail.js';
@@ -229,7 +229,9 @@ describe('OI-0291 computeEventNpkToDate and sheet', () => {
 
     openEventDetailSheet(event, OP, FARM);
     const detail = document.querySelector('[data-testid="detail-npk-line"]');
-    expect(detail.textContent).toBe(formatEventNpkValue(atClose, 'imperial').line);
+    // OI-0314: the detail line adds the per-acre parentheticals (one 4 ha paddock here).
+    expect(eventPaddockAreaHa(EVT)).toBe(4);
+    expect(detail.textContent).toBe(formatEventNpkValue(atClose, 'imperial', { areaHa: 4 }).line);
   });
 
   it('includes an early leaver on a still-open event', () => {

@@ -43,6 +43,28 @@ export function npkTriplet(row, unitSystem, { perArea = false } = {}) {
   };
 }
 
+/**
+ * OI-0314: the Locations-list per-acre parenthetical, " (6.0 lb/ac)" / " (6.7 kg/ha)".
+ * Single source for the Locations N / P / K cells and the event detail NPK footer.
+ * Input is canonical metric kg per hectare; null / non-finite gives "" (totals only).
+ * @param {number|null|undefined} perHa
+ * @param {'metric'|'imperial'} [unitSystem]
+ * @param {string} [family]
+ * @returns {string}
+ */
+export function perAreaParenthetical(perHa, unitSystem, family = 'npk') {
+  if (perHa == null || !Number.isFinite(Number(perHa))) return '';
+  return ` (${formatPerArea(perHa, family, { unitSystem })})`;
+}
+
+/**
+ * OI-0314: the Locations list drops its per-acre parentheticals below 900px;
+ * the event detail NPK footer follows the same rule.
+ */
+export function isPhoneViewport() {
+  return typeof window !== 'undefined' && window.innerWidth < 900;
+}
+
 export function partialSuffix(row) {
   return row?.npkPartial ? t('locations.partial') : '';
 }

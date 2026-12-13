@@ -602,7 +602,6 @@
       "row": "{name}: {days} bale days",
       "rowOne": "{name}: 1 bale day",
       "npk": "NPK (elemental): N {n} / P {p} / K {k} {unit}",
-      "perArea": "N {n} / P {p} / K {k} {unit}",
       "total": "All bale-grazing paddocks"
     },
     "notesPlaceholder": "Add notes about this event...",

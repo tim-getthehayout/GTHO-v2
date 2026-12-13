@@ -116,7 +116,8 @@ function openDetail() {
 }
 
 function npkChunk(text) {
-  const m = String(text).match(/N ?([\d.,]+) \/ P ?([\d.,]+) \/ K ?([\d.,]+) (\S+)/);
+  // OI-0314: the per-acre parentheticals are asserted on their own; this compares the totals.
+  const m = String(text).replace(/ \([^)]*\)/g, '').match(/N ?([\d.,]+) \/ P ?([\d.,]+) \/ K ?([\d.,]+) (\S+)/);
   return m ? `N${m[1]} / P${m[2]} / K${m[3]} ${m[4]}` : '';
 }
 
@@ -154,7 +155,14 @@ describe('#533 Part D event-detail detail-bale-npk', () => {
     expect(document.querySelector('[data-testid="detail-bale-npk-total"]')).toBeNull();
     const row = document.querySelector(`[data-testid="detail-bale-npk-row-${L1}"]`);
     expect(dollarChunk(row.textContent)).toMatch(/\$\d+\.\d{2} value/);
-    expect(row.textContent).toMatch(/N [\d.,]+ \/ P [\d.,]+ \/ K [\d.,]+ lb\/ac/);
+    // OI-0314: one NPK line in the Locations list format (total + "(x lb/ac)" per nutrient),
+    // no separate per-area line. East pad is 4 ha = 9.88 ac, so lb/ac is total lb ÷ 9.88.
+    const m = row.textContent.match(/N ([\d.,]+) \(([\d.,]+) lb\/ac\) \/ P ([\d.,]+) \(([\d.,]+) lb\/ac\) \/ K ([\d.,]+) \(([\d.,]+) lb\/ac\) lb/);
+    expect(m).toBeTruthy();
+    const acres = 4 * 2.47105;
+    expect(Number(m[2].replace(/,/g, ''))).toBeCloseTo(Number(m[1].replace(/,/g, '')) / acres, 0);
+    expect(Number(m[6].replace(/,/g, ''))).toBeCloseTo(Number(m[5].replace(/,/g, '')) / acres, 0);
+    expect(row.querySelectorAll('div').length).toBe(1);
   });
 
   it('shows a total and NPK-2 $ only with 2+ flagged paddocks, and the total matches detail-npk-line', () => {
@@ -182,13 +190,18 @@ describe('#533 Part D event-detail detail-bale-npk', () => {
     expect(npkChunk(total.textContent)).toBe(npkChunk(line.textContent));
     expect(npkChunk(total.textContent)).toMatch(/N[\d.,]+ \/ P[\d.,]+ \/ K[\d.,]+ \S+/);
     expect(npkChunk(total.textContent)).not.toMatch(/N 0(?:\.0+)? \/ P 0(?:\.0+)? \/ K 0(?:\.0+)? /);
+    // OI-0314: all three paddocks are bale-grazed, so the bale total and the NPK-1 line
+    // divide by the same combined area (3 x 4 ha) and show the same parentheticals.
+    const parens = (text) => (String(text).match(/\([\d.,]+ lb\/ac\)/g) || []);
+    expect(parens(total.textContent)).toHaveLength(3);
+    expect(parens(line.textContent)).toEqual(parens(total.textContent));
   });
 
   it('uses kg/ha for the per-area unit when the operation is metric', () => {
     seed({ unitSystem: 'metric', flagged: [L1] });
     openDetail();
     const row = document.querySelector(`[data-testid="detail-bale-npk-row-${L1}"]`);
-    expect(row.textContent).toMatch(/N [\d.,]+ \/ P [\d.,]+ \/ K [\d.,]+ kg\/ha/);
+    expect(row.textContent).toMatch(/N [\d.,]+ \([\d.,]+ kg\/ha\) \/ P [\d.,]+ \([\d.,]+ kg\/ha\) \/ K [\d.,]+ \([\d.,]+ kg\/ha\) kg/);
     expect(row.textContent).not.toMatch(/lb\/ac/);
   });
 });

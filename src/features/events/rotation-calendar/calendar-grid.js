@@ -65,7 +65,7 @@ import {
   includeArchivedInMetrics,
 } from './location-metrics.js';
 import { computeBaleNpk } from '../../../calcs/bale-npk.js';
-import { baleDaysNpkHoverSentence, baleSummaryText, baleNpkHoverNotes } from './bale-npk-display.js';
+import { baleDaysNpkHoverSentence, baleSummaryText, baleNpkHoverNotes, perAreaParenthetical, isPhoneViewport } from './bale-npk-display.js';
 import { winterHistoryTotals, winterHistoryBlocksFor } from './winter-history-metrics.js';
 import { renderWinterHistoryRow, renderWinterHistoryStripNote, historyOverlaps } from './winter-history-row.js';
 import { computeReadiness, lastGrazeDate, readinessBandRange, readyChipKind, READY_CHIP_TEXT } from './readiness.js';
@@ -233,7 +233,7 @@ function renderMetricCol(col, metrics, { includePerAcre = true, compact = false,
   const perAreaVal = perArea ? metrics?.[perArea.field] : null;
   // Nn: drop per-acre parentheticals on phone before shortening digits.
   const perAcreText = includePerAcre && perAreaVal != null && metrics?.hasArea
-    ? ` (${formatPerArea(perAreaVal, perArea.family, { unitSystem })})`
+    ? perAreaParenthetical(perAreaVal, unitSystem, perArea.family)
     : '';
   const isPartial = (col.key === 'dmiKg' && metrics?.dmiPartial)
     || ((col.key === 'nKg' || col.key === 'pKg' || col.key === 'kKg') && metrics?.npkPartial);
@@ -351,7 +351,7 @@ function renderCalendarGridNow(container, { onViewChange } = {}) {
   const viewMode = getViewMode();
   const unitSystem = getUnitSystem();
   const today = getLocalTodayStr();
-  const isPhone = typeof window !== 'undefined' && window.innerWidth < 900;
+  const isPhone = isPhoneViewport();
 
   const allLocations = getAll('locations');
   const allEvents = getAll('events');

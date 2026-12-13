@@ -317,7 +317,8 @@ describe('OI-0279 one fixture, identical per-day demand on every surface', () =>
     // #462 + OI-0278 S3 row 34: metric shows the kg value itself (the old path ran
     // toMetric on kg, i.e. ÷ 2.2), labelled elemental.
     const md = (v) => v.toFixed(1);
-    expect(document.querySelector('[data-testid="detail-npk-line"]').textContent)
+    // OI-0314: the line now adds "(x kg/ha)" per nutrient; this test pins the totals.
+    expect(document.querySelector('[data-testid="detail-npk-line"]').textContent.replace(/ \([\d.,]+ kg\/ha\)/g, ''))
       .toContain(`NPK (elemental): N${md(now.nKg)} / P${md(now.pKg)} / K${md(now.kKg)} kg`);
   });
 });

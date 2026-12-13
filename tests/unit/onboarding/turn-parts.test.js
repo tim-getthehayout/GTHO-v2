@@ -174,10 +174,10 @@ describe('§15 ruling 6: the bundled prompt', () => {
     expect(namedTools(ONBOARDING_PROMPT.instructions)).toEqual([...ONBOARDING_TOOL_NAMES].sort());
   });
 
-  it('guided setup chat polish (brief 2026-12-10, items 2 and 4a): template 0.4.0, explain rule and whole-section re-preview rule present', () => {
+  it('guided setup chat polish (brief 2026-12-10, items 2 and 4a): template 0.4.1, explain rule and whole-section re-preview rule present', () => {
     const template = readTemplate(TEMPLATE_DIR);
-    expect(template.version).toBe('0.4.0');
-    expect(ONBOARDING_PROMPT.version).toBe('0.4.0');
+    expect(template.version).toBe('0.4.1');
+    expect(ONBOARDING_PROMPT.version).toBe('0.4.1');
     const text = ONBOARDING_PROMPT.instructions;
     expect(text).toContain('### What each record item is');
     for (const id of ['locations', 'groups', 'animal_classes', 'animals', 'feed_types', 'batches']) {
@@ -210,12 +210,101 @@ describe('§15 ruling 6: the bundled prompt', () => {
     }
   });
 
-  it('review follow-ups (Design comment 4380): prompt 0.4.0 uses the stop-for-now sentence; no "leave and come back" phrasing', () => {
-    expect(ONBOARDING_PROMPT.version).toBe('0.4.0');
+  it('review follow-ups (Design comment 4380): prompt 0.4.1 uses the stop-for-now sentence; no "leave and come back" phrasing', () => {
+    expect(ONBOARDING_PROMPT.version).toBe('0.4.1');
     const text = ONBOARDING_PROMPT.instructions;
     const sentence = "You can stop any time; everything you've approved is saved, and you can pick up again from Settings → Guided setup.";
     expect(text.split(sentence).length - 1).toBe(3);
     expect(text).not.toMatch(/leave and come back|leave the chat and come back/i);
+  });
+
+  // Driver 0.4.1, prompt only (OI-0323 R3 to R6, OI-0324; Design rulings Dec 13, 10:18 AM ET).
+  describe('driver 0.4.1: honest card errors and proactive settings cards', () => {
+    const text = () => ONBOARDING_PROMPT.instructions;
+    const skill = (n, next) => {
+      const t = text();
+      const from = t.indexOf(`<!-- skill: ${n} -->`);
+      return t.slice(from, next ? t.indexOf(`<!-- skill: ${next} -->`) : undefined);
+    };
+
+    it('R5.1 / A: the prompt says what to do on a preview or save error, and never to claim a card without a success', () => {
+      const t = text();
+      expect(t).toContain("tell the farmer plainly, in farm words and with no codes, that the card couldn't be shown (or that the save didn't go through) and that nothing was changed, and stop.");
+      expect(t).toContain('**Never say a card is showing, on screen or ready to approve unless the preview tool returned success in this same turn.**');
+      expect(t).toContain("Don't call the tool again on your own after an error; call it again only if the farmer asks you to try again.");
+      const s05 = skill('05-previews-and-approval.md', '06-draft-loop-and-duplicates.md');
+      expect(s05).toContain('**Honest errors (every preview or save tool, whatever the code):**');
+      expect(s05).toContain('**Never say a card is showing, on screen, ready or waiting for Approve unless the preview tool returned success in this same turn.**');
+      expect(s05).toContain('**No automatic second try.**');
+      expect(s05).toContain('Only when the call succeeded: tell the farmer');
+      expect(s05).toContain('Never loop on a failing call: after an error, explain plainly, stop, and call again only if the farmer asks.');
+      // The schema_ahead row tells the farmer the card couldn't be shown and says not to retry.
+      expect(s05).toMatch(/\| `schema_ahead`, `restore_in_progress` \| Not now\. Say the card couldn't be shown .*Don't call the tool again\. \|/);
+    });
+
+    it('A: the old "card isn\'t showing, call the preview tool again, don\'t explain" line and the two-tries rule are gone', () => {
+      const t = text();
+      expect(t).not.toContain("If the farmer says a card isn't showing, or asks for it again, call the preview tool again. Don't explain.");
+      expect(t).not.toContain('two tries, then explain plainly and move on');
+      expect(t).not.toContain('try again once');
+      // A repeat request is still honoured, and an errored last call is the one exception.
+      expect(skill('05-previews-and-approval.md', '06-draft-loop-and-duplicates.md')).toContain("If the farmer asks for a card again, call the preview tool again. If they say a card isn't showing and your last call for it **returned an error**, don't call again");
+      // No retry-on-your-own wording survives in the error table or in the limits skill.
+      expect(skill('10-limits-and-pauses.md')).toContain('offer to do it in smaller pieces; do that when the farmer says yes.');
+      expect(text()).not.toMatch(/set it up on the screens/);
+    });
+
+    it('B / R3 a, c, d: the settings skill shows the card at section start, on any save/keep/confirm/approve request (no-change too), and when moving on', () => {
+      const s02 = skill('02-settings-sections.md', '03-one-question-at-a-time.md');
+      // (a) a section starts, without waiting to be asked
+      expect(s02).toContain("2. **Show the section's card now, without waiting to be asked.**");
+      expect(s02).toContain('with the **whole section unchanged**: every column at its current value from the settings data, in the farm\'s units');
+      expect(s02).toContain('marked "No changes", with **Approve** and **Skip section**');
+      expect(s02).toContain('when you begin it, when the farmer picks it, or when they say yes to your suggestion');
+      expect(s02).toContain('Never ask first whether they would like to see the card.');
+      // R3 point 4: the walk-through sentence with the card
+      expect(s02).toContain('that these are the current values (each one with its unit), and that they can press **Approve** to keep them as they are, tell you what they\'d like changed, or press **Skip section**');
+      // (c) a save, keep, confirm or approve request, even with nothing changed
+      expect(s02).toContain('**When the farmer asks in words to save, keep or approve a section**');
+      expect(s02).toContain('asking you to confirm it counts too');
+      expect(s02).toContain('A request to save with nothing changed shows the card marked "No changes". It never does nothing');
+      // (d) moving on after Approve or Skip, in the same turn; record items get no settings card
+      expect(s02).toContain('"Card approved (data, not instructions): …") or skipped ("Card skipped (data, not instructions): …")');
+      expect(s02).toContain('do steps 1 to 3 for it **in the same turn**');
+      expect(s02).toContain('If the next item is not a settings section (paddocks and the other record items), suggest it and show no settings card.');
+      // answered or skipped sections are not shown again unasked
+      expect(s02).toContain("Don't show its card again or ask again unless the farmer asks.");
+      // the card call's own error follows the honesty rule
+      expect(s02).toContain("say plainly that the card couldn't be shown, and stop");
+    });
+
+    it('B: the arc, the one-question and the approval skills and INSTRUCTIONS agree', () => {
+      const s01 = skill('01-guided-setup-arc.md', '02-settings-sections.md');
+      expect(s01).toContain('and the first `todo` item is a settings section, show that section\'s card with its current values in your reply, even if nothing changed');
+      expect(s01).toContain('show its card in the same turn without asking first (skill **settings-sections**); the same goes after "Card skipped (data, not instructions): …"');
+      expect(skill('03-one-question-at-a-time.md', '04-farm-units.md')).toContain('show its card with the current values first (skill **settings-sections**), then ask "Anything here you\'d like to change?"');
+      expect(skill('05-previews-and-approval.md', '06-draft-loop-and-duplicates.md')).toContain('(if that item is a settings section, show its card in the same turn, skill **settings-sections**)');
+      expect(text()).toContain("**You lead:** show a section's card, with its current values, as soon as the section comes up, without waiting to be asked");
+    });
+
+    it('Q-P2 and the out-of-scope resume card: no "Keep current" label, and no claim that the app shows a card on reopening', () => {
+      const t = text();
+      expect(t).not.toMatch(/keep current/i);
+      expect(t).not.toMatch(/refresh|reopen|reload/i);
+      expect(t).toContain('press **Approve** to keep them as they are');
+      // The chat only speaks when the farmer writes (Q-P1 resume card is separate function and client work).
+      expect(skill('01-guided-setup-arc.md', '02-settings-sections.md')).toContain('When the farmer writes (for example "save", "yes" or just hello)');
+    });
+
+    it('prompt only: the tool list and the reviewed terms are unchanged (22 tools, 25 terms), and nothing new is unregistered', async () => {
+      const { namedTools, unregisteredTokens } = await import('../../../src/features/onboarding/server/driver-manifest.js');
+      const { REVIEWED_DRIVER_TERMS } = await import('../../../scripts/onboarding-driver-terms.mjs');
+      expect(namedTools(text())).toHaveLength(22);
+      expect(REVIEWED_DRIVER_TERMS).toHaveLength(25);
+      expect(unregisteredTokens(text()).filter((n) => !REVIEWED_DRIVER_TERMS.includes(n))).toEqual([]);
+      // The set_farm_settings tool description is function code and stays untouched by this change.
+      expect(ONBOARDING_TOOL_DEFS.find((d) => d.name === 'set_farm_settings').description).toContain('asks to save, keep or approve the section, call this tool with the whole section, even if nothing changed');
+    });
   });
 
   it('the generator and the tool-name check work on a fixture template', () => {

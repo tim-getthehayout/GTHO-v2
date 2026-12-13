@@ -1,6 +1,8 @@
 # Theme choice in the top bar: Light, Dark, Match device (OI-0317)
 
-**Status:** **SPEC'D, READY FOR BUILD on the recommended defaults.** Two Tim questions are open (§9); neither blocks the main build. Client-only: **no SQL, no migration, no function redeploy, no prod write, no Tim card**, unless Tim picks Q1 option B (§9), which adds a migration and a Tim card.
+**Status:** **SHIPPED** in [PR #724](https://git.sarnford.com/Homelab/GTHO-v2/pulls/724) at `35123d7d` (merged 11:49 PM ET, 2026-12-12; live stamp `b2026-12-13.0456-35123d7`; Design PASS comment 4449). **Q1 and Q2 LOCKED: both A** (Tim, card t2254s8976, 2026-12-12 10:59 PM ET). Client-only: no SQL, no migration, no function redeploy, no prod write, no Tim card.
+
+**Shipped:** [PR #724](https://git.sarnford.com/Homelab/GTHO-v2/pulls/724) at `35123d7d`, Design PASS comment 4449. As built: the inline script in `index.html` `<head>` sets `<html data-theme="light|dark">` before the stylesheet; `src/utils/theme.js` keeps it live (menu choice, OS changes under Match device, another tab's change). Dark tokens and the five dark component overrides live under `:root[data-theme="dark"]`, and `main.css` has no `prefers-color-scheme` left. `index.html` has one `color-scheme` meta and one `theme-color` meta, both updated to the resolved theme. The choice is stored per device in `localStorage['gtho_theme']`; Match device stores the literal `'system'`, and a missing or unknown value is read as system. The header icon button sits between the Field pill and the avatar and opens a "Theme" menu with three `menuitemradio` rows and a check mark on the current choice. *(Was: SPEC'D, READY FOR BUILD on the recommended defaults; two Tim questions open.)*
 **Authority:** Tim **t2252u** (9:50 PM ET, Sat Dec 12 2026, via Orchestrator): "I will have to check in the morning from my laptop. I don't have dark mode on my iPhone for some reason. We actually need to impliment a choice in the top bar on mobile and desktop I think."
 **OI:** **OI-0317** (new). Builds on OI-0315 (dark-mode contrast, PR #720 at `c3c1145e`). Touches the same CSS that **OI-0316** (undefined tokens, not queued) will edit, so OI-0317 should land first (§10).
 **Method:** read-only audit of Forgejo `main` `688db4b1` with ripgrep and file reads. Nothing was run in a browser, so widths and the phone fit in §4 are estimates Build confirms (§7). File:line numbers are on `688db4b1`.
@@ -153,12 +155,12 @@ Full suite under TZ=UTC and TZ=America/New_York before PASS; lint clean.
 9. **OI-0315's visual check can now be done on any device:** on Tim's iPhone with the OS in light mode, choosing Dark shows the dark deliver-feed dialog (batch picker, quantity and `<select>` readable), the Animals pickers and the Events inline feed form, which was the check Tim could not do. (Tim has said he will do it from his laptop in the morning; with this control he can force Dark or Light there too.)
 
 ## 9. Questions for Tim (plain language, with a recommended default)
-**Q1. Where should the choice be remembered?**
+**Q1. Where should the choice be remembered?** **LOCKED: A** (Tim, card t2254s8976, 2026-12-12 10:59 PM ET): on each device, in `localStorage['gtho_theme']`, and it survives sign-out.
 - **A (recommended): on each device.** Your phone and your laptop each remember their own choice. It works the moment the app loads, even before you sign in, and needs no database change. Tradeoff: you set it once per device.
 - **B: on your account, so it follows you everywhere.** Set it once and every device matches. Tradeoff: needs a database change (a new setting stored with your account), which I would apply only with your go-ahead after a verified backup, and it is a bigger build. The app still has to keep a copy on each device so it can load in the right colours instantly.
 Default if you say nothing: **A.** A can be upgraded to B later without redoing anything.
 
-**Q2. How should the top-bar control work?**
+**Q2. How should the top-bar control work?** **LOCKED: A** (Tim, card t2254s8976, 2026-12-12 10:59 PM ET): an icon opens a three-row menu with a check mark.
 - **A (recommended): a small icon that opens a three-line menu** (Light, Dark, Match device, with a check mark on the current one). Clear what each choice does, one extra tap.
 - **B: a single icon that changes theme each time you tap it** (Match device → Light → Dark → back), with a short message saying which one you are on. Quicker, but "Match device" is easy to cycle past without understanding it.
 Default if you say nothing: **A.**

@@ -85,14 +85,15 @@ Abbreviations: **ARCH** = `V2_APP_ARCHITECTURE.md`, **INFRA** = `V2_INFRASTRUCTU
 | Code area | Docs |
 |---|---|
 | `src/main.js` (boot, routes, sync triggers) | ARCH §6.3, §5.2 (flush triggers) |
-| `src/ui/header.js` (sync indicator, user menu, build stamp) | UX §17.2; DS §3.14; INFRA §9 |
+| `src/ui/header.js` (sync indicator, user menu, build stamp, theme choice button and menu) | UX §17.2; DS §1 (dark mode note), §3.14; INFRA §9; brief `THEME_CHOICE_TOP_BAR_OI-0317_2026-12-12.md` (OI-0317 theme choice: icon between the Field pill and the avatar opens a three-row menu; shipped PR #724 `35123d7d`) |
 | `src/ui/dom.js`, `sheet.js`, `router.js`, `toast.js` | ARCH §6.1–§6.4; DS §3; brief `IOS_SHEET_SCROLL_CULL_GATE_2026-11-20.md` (OI-0239 Sheet body scroll-lock / iOS overflow) |
 | `src/ui/dmi-chart.js`, `explicit-observation-time.js`, `build-stamp.js` | CALC §4.2 (charts); UX §17.7 #11, §17.15.1 (DMI chart); AGENTS.md "Delivery gate" (build stamp); brief `FEED_BARS_MEASURED_CONSUMPTION_2026-12-06.md` (OI-0295 **SPEC LOCKED** Parts 1+2 A: measured-day labels, `measured` flag, scale from the drawn stack, R7 run-out line; Tim t2052s8194) |
-| `src/styles/main.css` | DS §1, §2, §3, §5.4; brief `IOS_SHEET_SCROLL_CULL_GATE_2026-11-20.md` (OI-0239 `.sheet-panel` dvh / webkit overflow / overscroll) |
+| `src/styles/main.css` | DS §1 (incl. dark mode note: `:root[data-theme="dark"]`), §2, §3, §5.4; brief `IOS_SHEET_SCROLL_CULL_GATE_2026-11-20.md` (OI-0239 `.sheet-panel` dvh / webkit overflow / overscroll); brief `THEME_CHOICE_TOP_BAR_OI-0317_2026-12-12.md` (OI-0317 §3.2 `data-theme` mechanism, no `prefers-color-scheme`) |
 | `src/i18n/` | INFRA §2; DS §5.3 |
 | `src/pwa/` | INFRA §7.3; brief `SESSION_BRIEF_2026-10-04_pwa-update-prompt.md` |
 | `src/utils/date-*.js`, `preferences.js`, `validators.js`, `form-values.js`, `geo*.js` | ARCH §1.4, §3; brief `SESSION_BRIEF_2026-11-08_oi-0189-local-today.md` (dates) |
 | `src/platform/` | INFRA §7.2 |
+| `src/utils/theme.js`, `index.html` (inline theme script, `color-scheme` and `theme-color` metas) (OI-0317 theme choice: Light, Dark, Match device; `localStorage['gtho_theme']` per device) | DS §1 (dark mode note), §5.1; brief `THEME_CHOICE_TOP_BAR_OI-0317_2026-12-12.md` (OI-0317 §3.3–§3.5; **SHIPPED** PR #724 `35123d7d`; Q1 A and Q2 A **LOCKED** t2254s8976) |
 | `src/utils/farm-scope.js`, `layout.js`, `units-core.js` | ARCH §3 (farm scope); DS §3 (layout); INFRA §1 / CALC §4.10 (units core) |
 
 ## Database, scripts and CI

@@ -39,7 +39,7 @@ Additional: `--green-l2: #97C459` (used for banner borders and sidebar active ac
 | `--border` | `rgba(0,0,0,0.12)` | `rgba(255,255,255,0.1)` | Subtle dividers, card borders |
 | `--border2` | `rgba(0,0,0,0.2)` | `rgba(255,255,255,0.18)` | Input borders, stronger dividers |
 
-**Dark mode note:** Light (-l) variants invert to dark tinted backgrounds in dark mode (e.g., `--green-l` becomes `#1a2e0a`). This preserves semantic meaning while keeping sufficient contrast.
+**Dark mode note:** Dark mode comes from the user's theme choice (OI-0317, PR #724): **Light**, **Dark** or **Match device**, stored per device in `localStorage['gtho_theme']`. An inline script in `index.html` `<head>` sets `<html data-theme="light|dark">` before first paint, and `src/utils/theme.js` keeps it current. With Match device the resolved theme follows the operating system through `matchMedia('(prefers-color-scheme: dark)')`, including live changes. The dark tokens live once under `:root[data-theme="dark"]`, and the dark selected-state overrides use the `:root[data-theme="dark"] ` prefix; the CSS has no `prefers-color-scheme` query. The choice is made from a theme icon in the top bar, between the Field pill and the avatar, which opens a three-row menu with a check mark on the current choice. Light (-l) variants invert to dark tinted backgrounds in dark mode (e.g., `--green-l` becomes `#1a2e0a`). This preserves semantic meaning while keeping sufficient contrast.
 
 ### 1.3 Typography
 
@@ -542,7 +542,7 @@ Slide-up panel with drag handle. Status badge (active/closed) top-right. Section
 ### 5.1 What to Keep
 
 - **Color palette:** The 6-family semantic system with light/dark/base variants works well. Colors are meaningful (green=grazing/active, amber=warning/pending, teal=health, red=error/delete, blue=info, purple=feature).
-- **Dark mode:** Full token-based dark mode via `prefers-color-scheme` is a strong foundation. Light variants correctly invert to dark tinted backgrounds.
+- **Dark mode:** Full token-based dark mode is a strong foundation. Since OI-0317 (PR #724) it is driven by the user's theme choice through `data-theme` on `<html>`, with Match device following the OS through `matchMedia`, rather than by a CSS `prefers-color-scheme` query. Light variants correctly invert to dark tinted backgrounds.
 - **Typography:** System font stack is correct for a farm-tool PWA (fast load, native feel). Size scale is reasonable.
 - **Sheet pattern:** Bottom-sheet with drag handle, backdrop, and scroll behavior is well-proven for mobile.
 - **Badge system:** Semantic color pairing (light bg + dark text) has good readability.

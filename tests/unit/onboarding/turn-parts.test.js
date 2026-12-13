@@ -174,10 +174,10 @@ describe('§15 ruling 6: the bundled prompt', () => {
     expect(namedTools(ONBOARDING_PROMPT.instructions)).toEqual([...ONBOARDING_TOOL_NAMES].sort());
   });
 
-  it('guided setup chat polish (brief 2026-12-10, items 2 and 4a): template 0.4.1, explain rule and whole-section re-preview rule present', () => {
+  it('guided setup chat polish (brief 2026-12-10, items 2 and 4a): template 0.4.2, explain rule and whole-section re-preview rule present', () => {
     const template = readTemplate(TEMPLATE_DIR);
-    expect(template.version).toBe('0.4.1');
-    expect(ONBOARDING_PROMPT.version).toBe('0.4.1');
+    expect(template.version).toBe('0.4.2');
+    expect(ONBOARDING_PROMPT.version).toBe('0.4.2');
     const text = ONBOARDING_PROMPT.instructions;
     expect(text).toContain('### What each record item is');
     for (const id of ['locations', 'groups', 'animal_classes', 'animals', 'feed_types', 'batches']) {
@@ -210,8 +210,8 @@ describe('§15 ruling 6: the bundled prompt', () => {
     }
   });
 
-  it('review follow-ups (Design comment 4380): prompt 0.4.1 uses the stop-for-now sentence; no "leave and come back" phrasing', () => {
-    expect(ONBOARDING_PROMPT.version).toBe('0.4.1');
+  it('review follow-ups (Design comment 4380): prompt 0.4.2 uses the stop-for-now sentence; no "leave and come back" phrasing', () => {
+    expect(ONBOARDING_PROMPT.version).toBe('0.4.2');
     const text = ONBOARDING_PROMPT.instructions;
     const sentence = "You can stop any time; everything you've approved is saved, and you can pick up again from Settings → Guided setup.";
     expect(text.split(sentence).length - 1).toBe(3);
@@ -229,6 +229,7 @@ describe('§15 ruling 6: the bundled prompt', () => {
 
     it('R5.1 / A: the prompt says what to do on a preview or save error, and never to claim a card without a success', () => {
       const t = text();
+      expect(t).toContain('if a preview or save tool (`set_farm_settings`, `bulk_insert`, `insert`, `update`, `archive`, `file_feedback`, `propose_upload_mapping`) answers with an error, tell the farmer plainly');
       expect(t).toContain("tell the farmer plainly, in farm words and with no codes, that the card couldn't be shown (or that the save didn't go through) and that nothing was changed, and stop.");
       expect(t).toContain('**Never say a card is showing, on screen or ready to approve unless the preview tool returned success in this same turn.**');
       expect(t).toContain("Don't call the tool again on your own after an error; call it again only if the farmer asks you to try again.");

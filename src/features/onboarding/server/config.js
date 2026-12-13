@@ -73,8 +73,10 @@ export const ONBOARDING_RUNTIME = 'gtho-onboarding';
  * 0.5.1 adds the optional after_approve outcome 'skipped' ("Card skipped (data, not
  * instructions): <label>.") for Skip section (guided chat polish review follow-ups,
  * Design comment 4380) and ships prompt 0.3.1.
+ * 0.6.0 loads the setup prompt at run time from the private Storage bucket (guided setup PR C,
+ * runtime driver brief §3.5 and §3.6: session pin, else active, else the bundled copy; minor).
  */
-export const ONBOARDING_FUNCTION_VERSION = '0.5.1';
+export const ONBOARDING_FUNCTION_VERSION = '0.6.0';
 /** The session conversation's build_stamp. */
 export const ONBOARDING_BUILD_STAMP = `${ONBOARDING_RUNTIME}-fn@${ONBOARDING_FUNCTION_VERSION}`;
 

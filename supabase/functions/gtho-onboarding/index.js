@@ -6,6 +6,8 @@
 // brand-new chat (once per session; no user row; 409 kickoff-not-needed once a user or assistant
 // turn exists; 400 kickoff-invalid with text). Same I1 order, lock, reservation and metering as a
 // normal turn. Needs a redeploy on a Tim go-live card.
+// 0.6.0 (guided setup PR C): the setup prompt is loaded per turn from the private Storage bucket
+// (session pin, else active, else the bundled copy); see RUNBOOK.md section 5. Redeploy on a Tim card.
 import { createOnboardingHandler } from '../../../src/features/onboarding/server/handler.js';
 import { readOnboardingConfig, readOnboardingOrigins, ONBOARDING_FUNCTION } from '../../../src/features/onboarding/server/config.js';
 import { withCors, json } from '../../../src/features/assistant/server/http.js';

@@ -136,8 +136,8 @@ export function renderForageStateRow({ farmSettings, paddockAcres, initialValues
 
   function refreshHelperAppearance() {
     const active = isBrcAvailable();
-    previewChip.style.background = active ? 'var(--color-green-pale, #E8F5E9)' : 'var(--color-surface, #eee)';
-    previewChip.style.color = active ? 'var(--color-green-dark)' : 'var(--text3)';
+    previewChip.style.background = active ? 'var(--tint-green)' : 'var(--bg2)';
+    previewChip.style.color = active ? 'var(--on-tint-green)' : 'var(--text2)';
     helperNote.textContent = active
       ? t('event.baleRingHelperDetail', { d: ringDiameterFt.toFixed(1), a: Number(state.paddockAcres).toFixed(2) })
       : t('event.baleRingHelperInactive');

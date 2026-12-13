@@ -126,12 +126,12 @@ function showV1Preview(mount, envelope, audit, operation) {
   const warningEls = [];
   if (audit.unparseableDoses.length > 0) {
     warningEls.push(el('p', {
-      style: { color: 'var(--color-yellow-dark)', fontSize: '0.875rem', marginTop: 'var(--space-2)' },
+      style: { color: 'var(--on-tint-amber)', fontSize: '0.875rem', marginTop: 'var(--space-2)' },
     }, [t('settings.importV1DoseWarning', { count: String(audit.unparseableDoses.length) })]));
   }
   if (audit.warnings.length > 0) {
     warningEls.push(el('p', {
-      style: { color: 'var(--color-yellow-dark)', fontSize: '0.875rem', marginTop: 'var(--space-2)' },
+      style: { color: 'var(--on-tint-amber)', fontSize: '0.875rem', marginTop: 'var(--space-2)' },
     }, [t('settings.importV1Warnings', { count: String(audit.warnings.length) })]));
   }
 
@@ -273,7 +273,7 @@ function showV1SuccessReport(mount, audit, result) {
   const reportRows = [];
   if (audit.unparseableDoses.length > 0) {
     reportRows.push(el('p', {
-      style: { fontSize: '0.875rem', color: 'var(--color-yellow-dark)', marginTop: 'var(--space-2)' },
+      style: { fontSize: '0.875rem', color: 'var(--on-tint-amber)', marginTop: 'var(--space-2)' },
     }, [t('settings.importV1DoseCsvDownloaded', { count: String(audit.unparseableDoses.length) })]));
   }
   if (audit.warnings.length > 0) {
@@ -287,7 +287,7 @@ function showV1SuccessReport(mount, audit, result) {
     style: { marginTop: 'var(--space-4)', padding: 'var(--space-4)' },
     'data-testid': 'v1-import-success',
   }, [
-    el('p', { style: { color: 'var(--color-green-dark)', fontWeight: '600' } }, [t('settings.importV1Success')]),
+    el('p', { style: { color: 'var(--on-tint-green)', fontWeight: '600' } }, [t('settings.importV1Success')]),
     ...reportRows,
     renderCopyErrorLogBtn(audit, result),
   ]));

@@ -114,8 +114,8 @@ export function renderSchemaReadout(container) {
     style: {
       padding: 'var(--space-3)',
       marginBottom: 'var(--space-3)',
-      background: diag.status === 'in-sync' ? 'var(--green-l, #d4edda)' : 'var(--red-l, #f8d7da)',
-      color: diag.status === 'in-sync' ? 'var(--green-d, #155724)' : 'var(--red-d, #721c24)',
+      background: diag.status === 'in-sync' ? 'var(--green-l)' : 'var(--red-l)',
+      color: diag.status === 'in-sync' ? 'var(--green-d)' : 'var(--red-d)',
       fontWeight: '600',
     },
   }, [

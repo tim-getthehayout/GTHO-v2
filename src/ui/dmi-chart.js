@@ -24,7 +24,7 @@ const COLOR_STORED_STRIPED = 'repeating-linear-gradient(45deg, var(--color-tan-b
 const COLOR_DEFICIT = '#E05656';
 const COLOR_DEFICIT_STRIPED = 'repeating-linear-gradient(45deg, #E05656, #E05656 4px, #F0A0A0 4px, #F0A0A0 8px)';
 const COLOR_GREY_BAR = 'var(--bg3, #eee)';
-const COLOR_NEUTRAL_TEXT = 'var(--color-tan-dark)';
+const COLOR_NEUTRAL_TEXT = 'var(--on-tint-tan)';
 
 /** #655 R4: measured only for status 'actual' unless DMI-8 says `measured: false`. */
 function isMeasuredDay(r) {

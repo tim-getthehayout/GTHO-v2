@@ -14,9 +14,10 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, join, relative } from 'node:path';
 import {
-  CSS, DARK, LIGHT, RULES, contrastRatio, cssForColorScheme, darkRootOverrides,
+  CSS, DARK, LIGHT, RULES, contrastRatio, cssForColorScheme, darkRootOverrides, forceTheme,
   parseHex, relativeLuminance, resolveValue,
 } from './helpers/theme-resolve.js';
+import { applyTheme, _resetThemeForTests } from '../../src/utils/theme.js';
 import { _reset, add, getAll, setSyncAdapter } from '../../src/data/store.js';
 import { openDeliverFeedSheet } from '../../src/features/feed/delivery.js';
 import { openFeedCheckSheet } from '../../src/features/feed/check.js';
@@ -40,8 +41,15 @@ const DARK_OVERRIDES = darkRootOverrides(CSS);
 
 /* ───────────────────────── G1: tokens ───────────────────────── */
 describe('G1 dark token completeness', () => {
-  it(':root keeps color-scheme: light dark', () => {
-    expect(CSS).toMatch(/:root\s*\{[^}]*color-scheme:\s*light\s+dark/s);
+  it(':root defaults to color-scheme: light and [data-theme="dark"] sets dark (OI-0317)', () => {
+    expect(CSS).toMatch(/:root\s*\{[^}]*color-scheme:\s*light;/s);
+    expect(CSS).toMatch(/:root\[data-theme="dark"\]\s*\{[^}]*color-scheme:\s*dark;/s);
+    expect(CSS).toMatch(/:root\[data-theme="light"\]\s*\{[^}]*color-scheme:\s*light;/s);
+  });
+
+  it('no @media (prefers-color-scheme) remains in main.css: the dark tokens are written once (OI-0317)', () => {
+    expect(CSS).not.toMatch(/@media[^{]*prefers-color-scheme/);
+    expect(CSS.match(/:root\[data-theme="dark"\]\s*\{/g)).toHaveLength(1);
   });
 
   const tokens = ['--green-l2', '--tint-green-strong'];
@@ -250,8 +258,15 @@ function installBackgroundShim() {
   return () => Object.defineProperty(proto, 'background', desc);
 }
 
+/** OI-0317: the theme is forced on <html> whatever the OS says. matchMedia is stubbed to the
+ * opposite scheme so a check can only pass through data-theme, never through the OS preference. */
+function stubOs(prefersDark) {
+  window.matchMedia = (q) => ({ media: q, matches: /prefers-color-scheme:\s*dark/.test(q) ? prefersDark : false, addEventListener() {}, removeEventListener() {} });
+}
 function applyScheme(scheme) {
+  stubOs(scheme !== 'dark');
   styleEl.textContent = cssForColorScheme(CSS, scheme);
+  forceTheme(scheme);
 }
 
 /** Resolve var()/color-mix in inline styles so jsdom's own cascade and inheritance can compute them. */
@@ -475,6 +490,8 @@ describe('G4 rendered past blocks: stored-feed x linked, all four class combos',
       const mustPass = !c.knownBelowAa || (c.name === 'linked alone' && scheme === 'dark');
       it(`${scheme}: ${c.name}${mustPass ? ' is >= 4.5:1' : ' is a known below-AA pair (reported, not fixed here)'}`, () => {
         styleEl2.textContent = cssForColorScheme(CSS, scheme);
+        stubOs(scheme !== 'dark');
+        forceTheme(scheme);
         const line = mount(c.cls);
         const fg = rgbOf(getComputedStyle(line).color).hex;
         const bg = effectiveBg(line, hex('var(--bg)', scheme === 'dark' ? DARK : LIGHT));
@@ -486,9 +503,51 @@ describe('G4 rendered past blocks: stored-feed x linked, all four class combos',
   }
   it('light: stored-feed and linked keeps the same text colour as stored-feed alone (#1a1a18)', () => {
     styleEl2.textContent = cssForColorScheme(CSS, 'light');
+    stubOs(true);
+    forceTheme('light');
     const a = rgbOf(getComputedStyle(mount('past-block past-block--stored-feed')).color).hex;
     const b = rgbOf(getComputedStyle(mount('past-block past-block--stored-feed past-block--linked')).color).hex;
     expect(a).toBe('#1a1a18');
     expect(b).toBe('#1a1a18');
+  });
+});
+
+/* ───────── OI-0317 smoke: the real theme path (applyTheme('system') with the OS in dark) ───────── */
+describe('G1 smoke through applyTheme: Match device with the OS in dark', () => {
+  let styleEl3;
+  const realMatchMedia = window.matchMedia;
+  beforeAll(() => {
+    styleEl3 = document.createElement('style');
+    document.head.appendChild(styleEl3);
+  });
+  afterAll(() => {
+    styleEl3?.remove();
+    window.matchMedia = realMatchMedia;
+    _resetThemeForTests();
+    document.documentElement.removeAttribute('data-theme');
+    document.body.innerHTML = '';
+  });
+  it('resolves data-theme to dark and a native input reads >= 4.5:1 on the dark --bg', () => {
+    _resetThemeForTests();
+    document.documentElement.removeAttribute('data-theme');
+    stubOs(true);
+    expect(applyTheme('system')).toBe('dark');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    styleEl3.textContent = cssForColorScheme(CSS, 'dark');
+    document.body.innerHTML = '';
+    const input = document.createElement('input');
+    input.value = 'Paddock 7';
+    document.body.appendChild(input);
+    const fg = rgbOf(getComputedStyle(input).color).hex;
+    const bg = effectiveBg(input, hex('var(--bg)', DARK));
+    expect(fg).toBe(hex('var(--text)', DARK));
+    expect(bg).toBe(hex('var(--bg)', DARK));
+    expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(MIN);
+    // A dark-only component override applies through the attribute the real path set.
+    const pill = document.createElement('button');
+    pill.className = 'cat-pill cp-idea sel';
+    pill.textContent = 'Idea';
+    document.body.appendChild(pill);
+    expect(rgbOf(getComputedStyle(pill).backgroundColor).hex).toBe(hex('var(--surface-selected)', DARK));
   });
 });

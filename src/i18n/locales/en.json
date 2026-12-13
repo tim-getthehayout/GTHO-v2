@@ -94,7 +94,12 @@
   "header": {
     "allFarms": "All farms",
     "switchFarm": "Switch farm",
-    "logoutConfirm": "You have unsynced changes. Log out anyway?"
+    "logoutConfirm": "You have unsynced changes. Log out anyway?",
+    "themeMenuTitle": "Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "Match device",
+    "themeButtonLabel": "Theme: {choice}"
   },
   "dashboard": {
     "title": "Dashboard",

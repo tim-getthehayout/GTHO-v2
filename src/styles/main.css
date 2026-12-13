@@ -1,7 +1,8 @@
 /* Design system tokens — V2_DESIGN_SYSTEM.md */
 
 :root {
-  color-scheme: light dark;
+  /* OI-0317: light unless the head script resolves dark; native controls follow the chosen theme */
+  color-scheme: light;
 
   /* Color families */
   --color-green-base: #639922;
@@ -134,56 +135,60 @@
   --font-mono: Menlo, monospace;
 }
 
-/* Dark mode */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1a1a18;
-    --bg2: #242420;
-    --bg3: #2c2c28;
-    --text: #e8e6de;
-    --text2: #9c9a92;
-    --text3: #6b6b67;
-    --border: rgba(255, 255, 255, 0.1);
-    --border2: rgba(255, 255, 255, 0.18);
-    --surface-selected: var(--bg3);
-    --tint-green: color-mix(in srgb, var(--color-green-base) 22%, var(--bg));
-    --on-tint-green: color-mix(in srgb, var(--color-green-base) 45%, var(--text));
-    --tint-amber: color-mix(in srgb, var(--color-amber-base) 22%, var(--bg));
-    --on-tint-amber: color-mix(in srgb, var(--color-amber-base) 45%, var(--text));
-    --tint-teal: color-mix(in srgb, var(--color-teal-base) 22%, var(--bg));
-    --on-tint-teal: color-mix(in srgb, var(--color-teal-base) 45%, var(--text));
-    --tint-purple: color-mix(in srgb, var(--color-purple-base) 22%, var(--bg));
-    --on-tint-purple: color-mix(in srgb, var(--color-purple-base) 45%, var(--text));
-    --tint-red: color-mix(in srgb, var(--color-red-base) 22%, var(--bg));
-    --on-tint-red: color-mix(in srgb, var(--color-red-base) 45%, var(--text));
-    --tint-blue: color-mix(in srgb, var(--color-blue-base) 22%, var(--bg));
-    --on-tint-blue: color-mix(in srgb, var(--color-blue-base) 45%, var(--text));
-    --tint-tan: color-mix(in srgb, var(--color-tan-base) 22%, var(--bg));
-    --on-tint-tan: color-mix(in srgb, var(--color-tan-base) 45%, var(--text));
-    --tint-green-strong: color-mix(in srgb, var(--color-green-base) 40%, var(--bg));
-    --surface-chip-overlay: rgba(26, 26, 24, 0.9);
-    /* OI-0315: V1 aliases follow the tint pair in dark so JS and CSS that use them never paint a pale fill */
-    --green-l: var(--tint-green);
-    --amber-l: var(--tint-amber);
-    --teal-l: var(--tint-teal);
-    --purple-l: var(--tint-purple);
-    --red-l: var(--tint-red);
-    --blue-l: var(--tint-blue);
-    --green-l2: var(--tint-green-strong);
-    --green-d: var(--on-tint-green);
-    --amber-d: var(--on-tint-amber);
-    --teal-d: var(--on-tint-teal);
-    --purple-d: var(--on-tint-purple);
-    --red-d: var(--on-tint-red);
-    --blue-d: var(--on-tint-blue);
-    --chip-now-bg: var(--tint-green);
-    --chip-now-fg: var(--on-tint-green);
-    --dash-chip-green-bg: var(--tint-green);
-    --dash-chip-green-fg: var(--on-tint-green);
-    --dash-btn-amber-bg: var(--tint-amber);
-    --dash-btn-amber-fg: var(--on-tint-amber);
-    --dash-btn-amber-border: var(--color-amber-base);
-  }
+/* Dark mode (OI-0317): one resolved data-theme on <html>, set by the inline head script and
+   src/utils/theme.js. Light, Dark or Match device; the dark tokens are written once, here. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1a1a18;
+  --bg2: #242420;
+  --bg3: #2c2c28;
+  --text: #e8e6de;
+  --text2: #9c9a92;
+  --text3: #6b6b67;
+  --border: rgba(255, 255, 255, 0.1);
+  --border2: rgba(255, 255, 255, 0.18);
+  --surface-selected: var(--bg3);
+  --tint-green: color-mix(in srgb, var(--color-green-base) 22%, var(--bg));
+  --on-tint-green: color-mix(in srgb, var(--color-green-base) 45%, var(--text));
+  --tint-amber: color-mix(in srgb, var(--color-amber-base) 22%, var(--bg));
+  --on-tint-amber: color-mix(in srgb, var(--color-amber-base) 45%, var(--text));
+  --tint-teal: color-mix(in srgb, var(--color-teal-base) 22%, var(--bg));
+  --on-tint-teal: color-mix(in srgb, var(--color-teal-base) 45%, var(--text));
+  --tint-purple: color-mix(in srgb, var(--color-purple-base) 22%, var(--bg));
+  --on-tint-purple: color-mix(in srgb, var(--color-purple-base) 45%, var(--text));
+  --tint-red: color-mix(in srgb, var(--color-red-base) 22%, var(--bg));
+  --on-tint-red: color-mix(in srgb, var(--color-red-base) 45%, var(--text));
+  --tint-blue: color-mix(in srgb, var(--color-blue-base) 22%, var(--bg));
+  --on-tint-blue: color-mix(in srgb, var(--color-blue-base) 45%, var(--text));
+  --tint-tan: color-mix(in srgb, var(--color-tan-base) 22%, var(--bg));
+  --on-tint-tan: color-mix(in srgb, var(--color-tan-base) 45%, var(--text));
+  --tint-green-strong: color-mix(in srgb, var(--color-green-base) 40%, var(--bg));
+  --surface-chip-overlay: rgba(26, 26, 24, 0.9);
+  /* OI-0315: V1 aliases follow the tint pair in dark so JS and CSS that use them never paint a pale fill */
+  --green-l: var(--tint-green);
+  --amber-l: var(--tint-amber);
+  --teal-l: var(--tint-teal);
+  --purple-l: var(--tint-purple);
+  --red-l: var(--tint-red);
+  --blue-l: var(--tint-blue);
+  --green-l2: var(--tint-green-strong);
+  --green-d: var(--on-tint-green);
+  --amber-d: var(--on-tint-amber);
+  --teal-d: var(--on-tint-teal);
+  --purple-d: var(--on-tint-purple);
+  --red-d: var(--on-tint-red);
+  --blue-d: var(--on-tint-blue);
+  --chip-now-bg: var(--tint-green);
+  --chip-now-fg: var(--on-tint-green);
+  --dash-chip-green-bg: var(--tint-green);
+  --dash-chip-green-fg: var(--on-tint-green);
+  --dash-btn-amber-bg: var(--tint-amber);
+  --dash-btn-amber-fg: var(--on-tint-amber);
+  --dash-btn-amber-border: var(--color-amber-base);
 }
 
 /* Reset */
@@ -405,12 +410,10 @@ textarea::placeholder {
 .dsk-nav-item.active { background: var(--tint-green); color: var(--on-tint-green); font-weight: 600; }
 .dsk-nav-item svg { flex-shrink: 0; opacity: 0.7; }
 .dsk-nav-item.active svg { opacity: 1; }
-@media (prefers-color-scheme: dark) {
-  .dsk-nav-item.active {
-    background: var(--surface-selected);
-    color: var(--text);
-    box-shadow: inset 0 0 0 2px var(--color-green-base);
-  }
+:root[data-theme="dark"] .dsk-nav-item.active {
+  background: var(--surface-selected);
+  color: var(--text);
+  box-shadow: inset 0 0 0 2px var(--color-green-base);
 }
 .dsk-nav-badge { margin-left: auto; background: var(--amber); color: white; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 10px; min-width: 18px; text-align: center; }
 
@@ -1255,13 +1258,11 @@ body.field-mode .auth-overlay .header-build-stamp {
   border-color: var(--color-green-base);
   background: var(--tint-green);
 }
-@media (prefers-color-scheme: dark) {
-  .loc-picker-item.selected {
-    background: var(--surface-selected);
-    color: var(--text);
-    border-width: 2px;
-    border-color: var(--color-green-base);
-  }
+:root[data-theme="dark"] .loc-picker-item.selected {
+  background: var(--surface-selected);
+  color: var(--text);
+  border-width: 2px;
+  border-color: var(--color-green-base);
 }
 
 /* Move wizard dots */
@@ -1316,13 +1317,11 @@ body.field-mode .auth-overlay .header-build-stamp {
   background: var(--tint-green);
   color: var(--on-tint-green);
 }
-@media (prefers-color-scheme: dark) {
-  .dest-type-card.selected {
-    background: var(--surface-selected);
-    color: var(--text);
-    border-width: 2px;
-    border-color: var(--color-green-base);
-  }
+:root[data-theme="dark"] .dest-type-card.selected {
+  background: var(--surface-selected);
+  color: var(--text);
+  border-width: 2px;
+  border-color: var(--color-green-base);
 }
 
 /* Close/open split */
@@ -1749,6 +1748,9 @@ body.field-mode .sheet-handle { display: none; }
   display: flex;
   flex-direction: column;
   gap: 2px;
+  /* Phone fit with the theme button: a long farm name shrinks with an ellipsis instead of wrapping */
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .header-right {
@@ -1776,6 +1778,10 @@ body.field-mode .sheet-handle { display: none; }
   color: var(--text2);
   padding: 0;
   text-align: left;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .header-farm-all {
@@ -1786,6 +1792,9 @@ body.field-mode .sheet-handle { display: none; }
   font-size: 14px;
   font-weight: 500;
   color: var(--text2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Build stamp */
@@ -1798,10 +1807,16 @@ body.field-mode .sheet-handle { display: none; }
   .header-build-stamp { display: none; }
 }
 
+/* Phone fit with the theme button: a tighter right cluster below the desktop breakpoint */
+@media (max-width: 899px) {
+  .header-right { gap: var(--space-2); }
+}
+
 /* User menu button (circle with initials) */
 .header-user-btn {
   width: 28px;
   height: 28px;
+  flex-shrink: 0; /* stays a 28px circle when the phone header is tight */
   border-radius: 50%;
   background: var(--bg2);
   border: 1px solid var(--border);
@@ -1813,6 +1828,104 @@ body.field-mode .sheet-handle { display: none; }
   align-items: center;
   justify-content: center;
   padding: 0;
+}
+
+/* Theme button (Light / Dark / Match device): a 28px face like the user button, 32px hit area */
+.header-theme-btn {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--text2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.header-theme-btn__face {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.header-theme-btn:focus-visible,
+.theme-menu-row:focus-visible {
+  outline: 2px solid var(--color-green-base);
+  outline-offset: 1px;
+}
+
+/* Theme menu popover (same pattern as the user menu) */
+.theme-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+}
+
+.theme-menu {
+  position: fixed;
+  z-index: 501;
+  width: 220px;
+  background: var(--bg);
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-md);
+  padding: var(--space-2) 0;
+}
+
+.theme-menu-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text2);
+  padding: var(--space-2) var(--space-4);
+}
+
+.theme-menu-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0 var(--space-4);
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.theme-menu-row:hover {
+  background: var(--bg2);
+}
+
+.theme-menu-row--on {
+  font-weight: 600;
+}
+
+.theme-menu-icon {
+  display: flex;
+  color: var(--text2);
+}
+
+.theme-menu-label {
+  flex: 1;
+}
+
+.theme-menu-check {
+  width: 16px;
+  text-align: center;
+  color: var(--text);
 }
 
 /* Farm picker overlay + menu */
@@ -4158,13 +4271,11 @@ body:has(.auth-overlay) .pwa-update-banner {
 /* V1 feed dialog styles */
 .batch-sel { display:flex; justify-content:space-between; align-items:center; padding:9px 12px; background:var(--bg2); border-radius:var(--radius); cursor:pointer; border:0.5px solid var(--border); }
 .batch-sel.on { border-color:var(--green); background:var(--tint-green); }
-@media (prefers-color-scheme: dark) {
-  .batch-sel.on {
-    background: var(--surface-selected);
-    color: var(--text);
-    border-width: 2px;
-    border-color: var(--color-green-base);
-  }
+:root[data-theme="dark"] .batch-sel.on {
+  background: var(--surface-selected);
+  color: var(--text);
+  border-width: 2px;
+  border-color: var(--color-green-base);
 }
 .chk { width:20px; height:20px; border-radius:50%; border:1.5px solid var(--border2); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
 .batch-sel.on .chk { background:var(--green); border-color:var(--green); }
@@ -4202,19 +4313,17 @@ body:has(.auth-overlay) .pwa-update-banner {
 .cat-pill.cp-idea.sel { background:var(--tint-green); color:var(--on-tint-green); border-color:var(--green); }
 .cat-pill.cp-roadblock.sel { background:var(--tint-red); color:var(--on-tint-red); border-color:var(--red); }
 .cat-pill.cp-question.sel { background:var(--tint-teal); color:var(--on-tint-teal); border-color:var(--teal); }
-@media (prefers-color-scheme: dark) {
-  .cat-pill.cp-bug.sel,
-  .cat-pill.cp-ux.sel,
-  .cat-pill.cp-feature.sel,
-  .cat-pill.cp-calc.sel,
-  .cat-pill.cp-idea.sel,
-  .cat-pill.cp-roadblock.sel,
-  .cat-pill.cp-question.sel {
-    background: var(--surface-selected);
-    color: var(--text);
-    border-width: 2px;
-    border-color: var(--color-green-base);
-  }
+:root[data-theme="dark"] .cat-pill.cp-bug.sel,
+:root[data-theme="dark"] .cat-pill.cp-ux.sel,
+:root[data-theme="dark"] .cat-pill.cp-feature.sel,
+:root[data-theme="dark"] .cat-pill.cp-calc.sel,
+:root[data-theme="dark"] .cat-pill.cp-idea.sel,
+:root[data-theme="dark"] .cat-pill.cp-roadblock.sel,
+:root[data-theme="dark"] .cat-pill.cp-question.sel {
+  background: var(--surface-selected);
+  color: var(--text);
+  border-width: 2px;
+  border-color: var(--color-green-base);
 }
 
 /* SP-2: Observation inline fields */
@@ -4560,7 +4669,7 @@ body:has(.auth-overlay) .pwa-update-banner {
 
 /* ── #494 Milk page (#/milk) ─────────────────────────────────────────────
    Responsive layout for the #449 milk list. Theme tokens only, so light and
-   dark both follow :root / prefers-color-scheme. Mobile (<768px): stacked
+   dark both follow :root / data-theme. Mobile (<768px): stacked
    card rows. Desktop (≥768px): two columns — milk record (when + what) left,
    grazing / paddocks right. Total rows read as summary headers; nested
    pickup / calves rows under a total are indented and lighter. */

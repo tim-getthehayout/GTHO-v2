@@ -1,12 +1,31 @@
 /**
  * @file Shared theme-contrast helpers (moved out of theme-contrast.test.js for OI-0315).
  * Parses the REAL src/styles/main.css, resolves var() / color-mix() against the light
- * and dark :root token blocks, and computes WCAG contrast. Behaviour is unchanged.
+ * and dark :root token blocks, and computes WCAG contrast.
+ *
+ * OI-0317 mapping: dark mode is `:root[data-theme="dark"]` (tokens) and
+ * `:root[data-theme="dark"] <selector>` (component overrides) instead of
+ * `@media (prefers-color-scheme: dark)`. parseRules strips that prefix and marks the
+ * rule darkOnly, exactly as it marked rules nested in the old media block, so
+ * findRule / surfaceStyles / the G2 sweep see the same selectors and flags as before.
+ * cssForColorScheme now keeps the dark rules in place (jsdom matches attribute
+ * selectors), so a rendered check must also put data-theme on <html> (forceTheme).
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 export const CSS = readFileSync(resolve(process.cwd(), 'src/styles/main.css'), 'utf8');
+
+export const DARK_PREFIX = ':root[data-theme="dark"]';
+export const LIGHT_PREFIX = ':root[data-theme="light"]';
+
+/** `:root[data-theme="dark"] .x` -> { theme: 'dark', sel: '.x' }; the bare prefix maps to `:root`. */
+function themedSelector(sel) {
+  for (const [prefix, theme] of [[DARK_PREFIX, 'dark'], [LIGHT_PREFIX, 'light']]) {
+    if (sel.startsWith(prefix)) return { theme, sel: sel.slice(prefix.length).trim() || ':root' };
+  }
+  return { theme: null, sel };
+}
 
 export function stripComments(css) {
   return css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -21,24 +40,15 @@ export function parseRules(css) {
     while (i < n && /\s/.test(css[i])) i++;
     if (i >= n) break;
     if (css.startsWith('@', i)) {
-      // skip @rule (media/keyframes) but extract nested style rules for dark media
-      const atStart = i;
+      // skip @rule (media/keyframes); dark mode is no longer a media block (OI-0317)
       while (i < n && css[i] !== '{') i++;
       if (i >= n) break;
-      const atHeader = css.slice(atStart, i).trim();
-      let depth = 0, bodyStart = i + 1;
+      let depth = 0;
       for (; i < n; i++) {
         if (css[i] === '{') depth++;
         else if (css[i] === '}') {
           depth--;
           if (depth === 0) { i++; break; }
-        }
-      }
-      const body = css.slice(bodyStart, i - 1);
-      if (/prefers-color-scheme\s*:\s*dark/.test(atHeader)) {
-        for (const nested of parseRules(body)) {
-          nested.darkOnly = true;
-          rules.push(nested);
         }
       }
       continue;
@@ -67,7 +77,10 @@ export function parseRules(css) {
       const val = part.slice(idx + 1).trim();
       if (prop) decls[prop] = val;
     }
-    rules.push({ selectors: sel.split(',').map(s => s.trim()).filter(Boolean), decls, rawSel: sel, darkOnly: false });
+    const themed = sel.split(',').map(s => themedSelector(s.trim())).filter(x => x.sel);
+    const theme = themed.length && themed.every(x => x.theme === themed[0].theme) ? themed[0].theme : null;
+    const selectors = theme ? themed.map(x => x.sel) : sel.split(',').map(s => s.trim()).filter(Boolean);
+    rules.push({ selectors, decls, rawSel: sel, darkOnly: theme === 'dark', lightOnly: theme === 'light' });
   }
   return rules;
 }
@@ -86,43 +99,17 @@ export function parseRootTokens(block) {
   return tokens;
 }
 
+/** The plain `:root { … }` light token block (the first bare :root; themed :root[...] blocks never match). */
 export function lightAndDarkTokens(css) {
-  const plain = stripComments(css);
-  const darkMedia = plain.match(/@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)\s*\{/);
-  let lightBlock = plain;
-  let darkBody = '';
-  if (darkMedia) {
-    const start = darkMedia.index;
-    let i = start + darkMedia[0].length - 1;
-    let depth = 0;
-    for (; i < plain.length; i++) {
-      if (plain[i] === '{') depth++;
-      else if (plain[i] === '}') {
-        depth--;
-        if (depth === 0) { darkBody = plain.slice(start + darkMedia[0].length, i); break; }
-      }
-    }
-    lightBlock = plain.slice(0, start) + plain.slice(i + 1);
-  }
-  const light = parseRootTokens(lightBlock);
-  // Dark :root overrides live inside the media body
-  const darkRoot = parseRootTokens(darkBody.includes(':root') ? darkBody : '');
-  // Also handle bare custom props if nested under :root in media
-  const dark = { ...light, ...darkRoot };
+  const light = parseRootTokens(stripComments(css));
+  const dark = { ...light, ...darkRootOverrides(css) };
   return { light, dark };
 }
 
-/** Tokens declared in the dark :root block only (no light fallthrough). */
+/** Tokens declared in the `:root[data-theme="dark"]` block only (no light fallthrough). */
 export function darkRootOverrides(css) {
-  const plain = stripComments(css);
-  const m = plain.match(/@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)\s*\{/);
-  if (!m) return {};
-  let i = m.index + m[0].length - 1, depth = 0, body = '';
-  for (; i < plain.length; i++) {
-    if (plain[i] === '{') depth++;
-    else if (plain[i] === '}') { depth--; if (depth === 0) { body = plain.slice(m.index + m[0].length, i); break; } }
-  }
-  return parseRootTokens(body);
+  const m = stripComments(css).match(/:root\[data-theme="dark"\]\s*\{([^{}]*)\}/);
+  return m ? parseRootTokens(`:root {${m[1]}}`) : {};
 }
 
 export function hexToRgb(hex) {
@@ -201,6 +188,7 @@ export function findRule(rules, needle, { darkOnly = null } = {}) {
     if (darkOnly === false && rule.darkOnly) continue;
     // Prefer light/default when darkOnly is unspecified; dark overrides asked explicitly.
     if (darkOnly == null && rule.darkOnly) continue;
+    if (darkOnly === true && rule.lightOnly) continue;
     if (rule.selectors.includes(needle)) found = rule;
   }
   return found;
@@ -228,40 +216,11 @@ export const PLAIN = stripComments(CSS);
 export const { light: LIGHT, dark: DARK } = lightAndDarkTokens(CSS);
 export const RULES = parseRules(PLAIN);
 
-/** jsdom 29's evaluateMediaList only matches plain media types (`all`/`screen`);
- * `@media (prefers-color-scheme: dark)` never matches, and getComputedStyle
- * does not resolve var() (TODO in CSSStyleDeclaration-impl). Equivalent of a
- * matching prefers-color-scheme: unwrap the *entire* dark media block into the
- * cascade (tokens + all nested rules, not one extracted selector) and flatten
- * var()/color-mix to literals so computed colors are real rgb values. */
-export function unwrapDarkMedia(css, { applyDark }) {
-  const parts = [];
-  let i = 0;
-  const headerRe = /@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)\s*\{/;
-  while (i < css.length) {
-    const rest = css.slice(i);
-    const found = rest.search(headerRe);
-    if (found < 0) {
-      parts.push(css.slice(i));
-      break;
-    }
-    const start = i + found;
-    parts.push(css.slice(i, start));
-    const header = rest.slice(found).match(headerRe)[0];
-    let j = start + header.length - 1;
-    let depth = 0;
-    for (; j < css.length; j++) {
-      if (css[j] === '{') depth++;
-      else if (css[j] === '}') {
-        depth--;
-        if (depth === 0) { j++; break; }
-      }
-    }
-    const body = css.slice(start + header.length, j - 1);
-    if (applyDark) parts.push(body);
-    i = j;
-  }
-  return parts.join('');
+/** Put the resolved theme on <html>, the way index.html's head script and src/utils/theme.js do.
+ * jsdom matches `:root[data-theme="dark"] …` selectors natively, so this is what turns the dark
+ * component overrides on or off in a rendered check. */
+export function forceTheme(scheme, doc = globalThis.document) {
+  doc.documentElement.setAttribute('data-theme', scheme === 'dark' ? 'dark' : 'light');
 }
 
 export function flattenCssVars(css, tokens) {
@@ -273,9 +232,12 @@ export function flattenCssVars(css, tokens) {
   });
 }
 
+/** jsdom's getComputedStyle does not resolve var() (TODO in CSSStyleDeclaration-impl), so every
+ * var()/color-mix is flattened to a literal with the scheme's tokens. The `:root[data-theme="dark"]`
+ * rules stay in the sheet and apply only while <html data-theme="dark"> (call forceTheme). */
 export function cssForColorScheme(css, scheme) {
   const tokens = scheme === 'dark' ? DARK : LIGHT;
-  return flattenCssVars(unwrapDarkMedia(stripComments(css), { applyDark: scheme === 'dark' }), tokens);
+  return flattenCssVars(stripComments(css), tokens);
 }
 
 

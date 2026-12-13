@@ -422,3 +422,132 @@ describe('nav active state — feed vs feedback and root / sub-routes', () => {
     expect(isActive(app, 'nav-feedback')).toBe(false);
   });
 });
+
+
+/* ───────── OI-0317: theme control (Light / Dark / Match device) ───────── */
+describe('OI-0317 header theme control', () => {
+  const q = (id) => document.querySelector('[data-testid="' + id + '"]');
+  let theme;
+  async function mount() {
+    theme = await import('../../../src/utils/theme.js');
+    theme._resetThemeForTests();
+    const { renderHeader } = await import('../../../src/ui/header.js');
+    const app = document.createElement('div');
+    app.id = 'app';
+    document.body.appendChild(app);
+    renderHeader(app);
+    const mainEl = document.createElement('main');
+    mainEl.setAttribute('data-testid', 'app-main');
+    app.appendChild(mainEl);
+    return { app, mainEl };
+  }
+  beforeEach(() => {
+    window.matchMedia = (query) => ({ media: query, matches: false, addEventListener() {}, removeEventListener() {} });
+  });
+
+  it('sits between the Field pill and the avatar with its label, popup role and Match device by default', async () => {
+    await mount();
+    const btn = q('header-theme-btn');
+    expect(btn).toBeTruthy();
+    expect(btn.tagName).toBe('BUTTON');
+    expect(btn.getAttribute('aria-label')).toBe('Theme: Match device');
+    expect(btn.getAttribute('aria-haspopup')).toBe('menu');
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(btn.querySelector('svg[data-theme-icon="system"]')).toBeTruthy();
+    expect(btn.previousElementSibling.getAttribute('data-testid')).toBe('header-field-mode-toggle');
+    expect(btn.nextElementSibling.getAttribute('data-testid')).toBe('header-user-menu');
+  });
+
+  it('opens a three-row menu; the check mark and aria-checked follow the stored choice', async () => {
+    localStorage.setItem('gtho_theme', 'dark');
+    await mount();
+    const btn = q('header-theme-btn');
+    expect(btn.getAttribute('aria-label')).toBe('Theme: Dark');
+    btn.click();
+    const menu = q('theme-menu');
+    expect(menu.getAttribute('role')).toBe('menu');
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    const rows = [...menu.querySelectorAll('[role="menuitemradio"]')];
+    expect(rows.map((r) => r.getAttribute('data-testid'))).toEqual(['theme-option-light', 'theme-option-dark', 'theme-option-system']);
+    expect(rows.map((r) => r.textContent)).toEqual(['Light', 'Dark\u2713', 'Match device']);
+    expect(rows.map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
+    expect(document.activeElement).toBe(q('theme-option-dark'));
+    expect(menu.textContent.startsWith('Theme')).toBe(true);
+  });
+
+  it('choosing a row stores and applies it, closes the menu and updates the icon in place (no header rebuild)', async () => {
+    const { app, mainEl } = await mount();
+    const header = app.querySelector('[data-testid="app-header"]');
+    const btn = q('header-theme-btn');
+    btn.click();
+    q('theme-option-dark').click();
+    expect(localStorage.getItem('gtho_theme')).toBe('dark');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(q('theme-menu')).toBeNull();
+    expect(q('theme-menu-backdrop')).toBeNull();
+    expect(q('header-theme-btn')).toBe(btn);
+    expect(app.querySelector('[data-testid="app-header"]')).toBe(header);
+    expect(mainEl.isConnected).toBe(true);
+    expect(btn.getAttribute('aria-label')).toBe('Theme: Dark');
+    expect(btn.querySelector('svg[data-theme-icon="dark"]')).toBeTruthy();
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it('a choice made elsewhere (another tab, setThemeChoice) updates the button in place', async () => {
+    await mount();
+    theme.setThemeChoice('light');
+    expect(q('header-theme-btn').getAttribute('aria-label')).toBe('Theme: Light');
+    expect(q('header-theme-btn').querySelector('svg[data-theme-icon="light"]')).toBeTruthy();
+  });
+
+  it('keyboard: arrows move, Escape closes and returns focus to the button', async () => {
+    await mount();
+    const btn = q('header-theme-btn');
+    btn.click();
+    const menu = q('theme-menu');
+    const key = (k) => menu.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    expect(document.activeElement).toBe(q('theme-option-system'));
+    key('ArrowDown');
+    expect(document.activeElement).toBe(q('theme-option-light'));
+    key('ArrowUp');
+    expect(document.activeElement).toBe(q('theme-option-system'));
+    key('Home');
+    expect(document.activeElement).toBe(q('theme-option-light'));
+    key('End');
+    expect(document.activeElement).toBe(q('theme-option-system'));
+    key('Escape');
+    expect(q('theme-menu')).toBeNull();
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(btn);
+    expect(localStorage.getItem('gtho_theme')).toBeNull();
+  });
+
+  it('a backdrop tap closes and returns focus to the button; Tab closes with no trap', async () => {
+    await mount();
+    const btn = q('header-theme-btn');
+    btn.click();
+    q('theme-menu-backdrop').click();
+    expect(q('theme-menu')).toBeNull();
+    expect(document.activeElement).toBe(btn);
+    btn.click();
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    q('theme-menu').dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(false);
+    expect(q('theme-menu')).toBeNull();
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it('only one popover is open at a time (theme menu, user menu)', async () => {
+    await mount();
+    q('header-theme-btn').click();
+    expect(q('theme-menu')).toBeTruthy();
+    q('header-user-menu').click();
+    expect(q('user-menu-popover')).toBeTruthy();
+    expect(q('theme-menu')).toBeNull();
+    expect(q('theme-menu-backdrop')).toBeNull();
+    q('header-theme-btn').click();
+    expect(q('theme-menu')).toBeTruthy();
+    expect(q('user-menu-popover')).toBeNull();
+    expect(document.querySelector('.user-menu-backdrop')).toBeNull();
+  });
+});

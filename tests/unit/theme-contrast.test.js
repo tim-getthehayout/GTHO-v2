@@ -21,6 +21,7 @@ import {
   RULES,
   contrastRatio,
   cssForColorScheme,
+  forceTheme,
   declared,
   findRule,
   parseHex,
@@ -29,8 +30,9 @@ import {
 } from './helpers/theme-resolve.js';
 
 describe('theme tokens and base rule from real main.css', () => {
-  it('sets color-scheme: light dark on :root', () => {
-    expect(CSS).toMatch(/:root\s*\{[^}]*color-scheme:\s*light\s+dark/s);
+  it('defaults :root to color-scheme: light; [data-theme="dark"] sets dark (OI-0317)', () => {
+    expect(CSS).toMatch(/:root\s*\{[^}]*color-scheme:\s*light;/s);
+    expect(CSS).toMatch(/:root\[data-theme="dark"\]\s*\{[^}]*color-scheme:\s*dark;/s);
   });
 
   it('defines tint / on-tint tokens for each hue family', () => {
@@ -330,6 +332,7 @@ describe('rendered sample screens — jsdom getComputedStyle contrast', () => {
   function applyColorScheme(scheme) {
     styleEl.textContent = cssForColorScheme(CSS, scheme);
     document.documentElement.removeAttribute('style');
+    forceTheme(scheme);
   }
 
   beforeAll(() => {
@@ -340,6 +343,7 @@ describe('rendered sample screens — jsdom getComputedStyle contrast', () => {
   afterAll(() => {
     styleEl?.remove();
     document.documentElement.removeAttribute('style');
+    document.documentElement.removeAttribute('data-theme');
     document.body.innerHTML = '';
   });
 

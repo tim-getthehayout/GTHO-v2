@@ -180,7 +180,7 @@ describe('§18.3 A3 to A5 extra checks', () => {
   };
 
   it('A3 the hint colour token --text2 is at least 4.5:1 on --bg in light and dark', () => {
-    const darkAt = css.search(/@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{/);
+    const darkAt = css.search(/:root\[data-theme="dark"\]\s*\{/);
     expect(darkAt).toBeGreaterThan(-1);
     const light = css.slice(0, darkAt);
     const dark = css.slice(darkAt);

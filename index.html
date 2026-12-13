@@ -4,13 +4,31 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="app-version" content="0.1.0" />
-    <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#3B6D11" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#1a1a18" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#3B6D11" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="GTHO" />
     <title>GTHO v2</title>
+    <!-- Theme before first paint (Light / Dark / Match device). Must stay a plain inline script
+         above the stylesheet; same rule as resolveTheme() in src/utils/theme.js. -->
+    <script>
+      (function () {
+        var c = null;
+        try { c = localStorage.getItem('gtho_theme'); } catch (e) { c = null; }
+        if (c !== 'light' && c !== 'dark') c = 'system';
+        var dark = c === 'dark';
+        if (c === 'system') {
+          try { dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { dark = false; }
+        }
+        var t = dark ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+        var m = document.querySelector('meta[name="color-scheme"]');
+        if (m) m.setAttribute('content', t);
+        m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', dark ? '#1a1a18' : '#3B6D11');
+      })();
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="stylesheet" href="/src/styles/main.css" />

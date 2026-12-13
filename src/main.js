@@ -7,6 +7,7 @@ import { pullAllRemote, pullEntitiesStrict } from './data/pull-remote.js';
 import { flushLoggerBuffer } from './data/log-flush.js';
 import { enforceCacheScope, noteHydratedOperation } from './data/cache-scope.js';
 import { loadLocale } from './i18n/i18n.js';
+import { initTheme } from './utils/theme.js';
 import { route, initRouter, requireDev, navigate } from './ui/router.js';
 import { renderHeader, refreshSyncIndicator } from './ui/header.js';
 import { el, clear } from './ui/dom.js';
@@ -92,6 +93,8 @@ async function boot() {
   // the client module loads) clears a clean implicit-grant hash after it
   // exchanges the tokens, and that exchange is in flight by the time boot runs.
   const recovery = readRecoveryArrival(window.location.href);
+  // Theme: the inline head script already painted the right theme; this keeps it live.
+  initTheme();
   await loadLocale('en');
   const app = document.getElementById('app');
 

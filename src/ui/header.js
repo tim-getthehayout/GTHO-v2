@@ -18,6 +18,7 @@ import { buildStampLabel } from './build-stamp.js';
 import { MAP_VIEW_HASH, isMapViewHash } from '../features/events/calendar-state.js';
 import { isDairyVisibleNow } from '../features/milk/visibility.js';
 import { rerenderApp } from '../utils/farm-scope.js';
+import { getThemeChoice, setThemeChoice, subscribeTheme } from '../utils/theme.js';
 
 const STALE_THRESHOLD_MS = 15 * 60 * 1000;
 
@@ -110,7 +111,7 @@ export function renderHeader(container) {
             }, [farmLabel, ' \u25BE'])
           : el('div', { className: 'header-farm-label', 'data-testid': 'header-farm-label' }, [farmLabel]),
       ]),
-      // Right cluster: dev chip → sync → build stamp → field mode → user menu.
+      // Right cluster: dev chip → sync → build stamp → field mode → theme → user menu.
       // OI-0146 Doorway B: gated [DEV] chip placed immediately left of the
       // sync indicator. Reuses renderDevModeBadge() so the styling never drifts
       // from the Dev Mode page header. 32×32 hit-area button wraps the chip
@@ -123,6 +124,7 @@ export function renderHeader(container) {
         renderSyncIndicator(),
         el('span', { className: 'header-build-stamp', 'data-testid': 'header-build-stamp' }, [buildVersion]),
         renderFieldModePill(),
+        renderThemeButton(),
         el('button', {
           className: 'header-user-btn',
           'data-testid': 'header-user-menu',
@@ -161,6 +163,8 @@ export function renderHeader(container) {
 
   // Update badge on todo changes
   unsubs.push(subscribe('todos', () => updateBadges()));
+  // Theme choice changes (menu, another tab): update the button in place.
+  unsubs.push(subscribeTheme(({ choice }) => updateThemeControl(header, choice)));
   // OI-0153: stable update-only callback. Replaces the prior
   // `clear(container); renderHeader(container)` pattern that wiped the
   // <main> content area built by initRouter() (because container = app),
@@ -216,8 +220,10 @@ export function renderHeader(container) {
 // ---------------------------------------------------------------------------
 
 function openFarmPicker(farms) {
-  // Remove existing picker if open
+  // Remove existing picker if open; one popover at a time.
   closeFarmPicker();
+  closeUserMenu();
+  closeThemeMenu();
 
   const activeFarmId = getActiveFarmId();
 
@@ -263,6 +269,9 @@ function closeFarmPicker() {
 function toggleUserMenu(e, email) {
   const existing = document.querySelector('.user-menu-popover');
   if (existing) { existing.remove(); document.querySelector('.user-menu-backdrop')?.remove(); return; }
+  // One popover at a time.
+  closeFarmPicker();
+  closeThemeMenu();
 
   const btn = e.currentTarget;
   const rect = btn.getBoundingClientRect();
@@ -301,6 +310,164 @@ function toggleUserMenu(e, email) {
 function closeUserMenu() {
   document.querySelector('.user-menu-popover')?.remove();
   document.querySelector('.user-menu-backdrop')?.remove();
+}
+
+// ---------------------------------------------------------------------------
+// Theme control (Light / Dark / Match device). Self-contained: the button, its
+// icon and the three-row menu live here. A one-tap cycling control would only
+// swap toggleThemeMenu() for setThemeChoice(next) in renderThemeButton().
+// ---------------------------------------------------------------------------
+
+const THEME_OPTIONS = [
+  { choice: 'light', labelKey: 'header.themeLight' },
+  { choice: 'dark', labelKey: 'header.themeDark' },
+  { choice: 'system', labelKey: 'header.themeSystem' },
+];
+const SVG_NS = 'http://www.w3.org/2000/svg';
+/** The button that opened the theme menu (focus returns here on close). */
+let themeMenuButton = null;
+
+function themeLabel(choice) {
+  return t((THEME_OPTIONS.find(o => o.choice === choice) || THEME_OPTIONS[2]).labelKey);
+}
+
+function svgNode(tag, attrs) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  return node;
+}
+
+/** Inline SVG for a choice (currentColor): sun = Light, moon = Dark, half-filled circle = Match device. */
+export function themeIcon(choice) {
+  const root = svgNode('svg', {
+    width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+    'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+    'aria-hidden': 'true', focusable: 'false', 'data-theme-icon': choice,
+  });
+  if (choice === 'light') {
+    root.appendChild(svgNode('circle', { cx: 8, cy: 8, r: 3 }));
+    const rays = [[8, 1, 8, 2.5], [8, 13.5, 8, 15], [1, 8, 2.5, 8], [13.5, 8, 15, 8],
+      [3.05, 3.05, 4.1, 4.1], [11.9, 11.9, 12.95, 12.95], [3.05, 12.95, 4.1, 11.9], [11.9, 4.1, 12.95, 3.05]];
+    for (const [x1, y1, x2, y2] of rays) root.appendChild(svgNode('line', { x1, y1, x2, y2 }));
+  } else if (choice === 'dark') {
+    root.appendChild(svgNode('path', { d: 'M13.5 9.5A5.5 5.5 0 1 1 6.5 2.5a4.5 4.5 0 0 0 7 7z' }));
+  } else {
+    root.appendChild(svgNode('circle', { cx: 8, cy: 8, r: 6 }));
+    root.appendChild(svgNode('path', { d: 'M8 2a6 6 0 0 1 0 12z', fill: 'currentColor', stroke: 'none' }));
+  }
+  return root;
+}
+
+function renderThemeButton() {
+  const choice = getThemeChoice();
+  return el('button', {
+    type: 'button',
+    className: 'header-theme-btn',
+    'data-testid': 'header-theme-btn',
+    'data-theme-choice': choice,
+    'aria-label': t('header.themeButtonLabel', { choice: themeLabel(choice) }),
+    'aria-haspopup': 'menu',
+    'aria-expanded': 'false',
+    onClick: (e) => toggleThemeMenu(e.currentTarget),
+  }, [el('span', { className: 'header-theme-btn__face' }, [themeIcon(choice)])]);
+}
+
+/** Update the button and any open menu in place (never rebuild the header: OI-0153). */
+function updateThemeControl(root, choice) {
+  const btn = root.querySelector('[data-testid="header-theme-btn"]');
+  if (btn) {
+    btn.setAttribute('data-theme-choice', choice);
+    btn.setAttribute('aria-label', t('header.themeButtonLabel', { choice: themeLabel(choice) }));
+    btn.querySelector('.header-theme-btn__face')?.replaceChildren(themeIcon(choice));
+  }
+  const menu = document.querySelector('.theme-menu');
+  if (!menu) return;
+  for (const row of menu.querySelectorAll('[role="menuitemradio"]')) {
+    const on = row.dataset.choice === choice;
+    row.setAttribute('aria-checked', String(on));
+    row.classList.toggle('theme-menu-row--on', on);
+    const check = row.querySelector('.theme-menu-check');
+    if (check) check.textContent = on ? '\u2713' : '';
+  }
+}
+
+function toggleThemeMenu(btn) {
+  if (document.querySelector('.theme-menu')) { closeThemeMenu({ focusButton: true }); return; }
+  openThemeMenu(btn);
+}
+
+function openThemeMenu(btn) {
+  // One popover at a time: the user menu, the farm picker and this menu.
+  closeUserMenu();
+  closeFarmPicker();
+  closeThemeMenu();
+  themeMenuButton = btn;
+  const current = getThemeChoice();
+  const rect = btn.getBoundingClientRect();
+  const backdrop = el('div', {
+    className: 'theme-menu-backdrop',
+    'data-testid': 'theme-menu-backdrop',
+    onClick: () => closeThemeMenu({ focusButton: true }),
+  });
+  const rows = THEME_OPTIONS.map(({ choice }) => {
+    const on = choice === current;
+    return el('button', {
+      type: 'button',
+      role: 'menuitemradio',
+      className: 'theme-menu-row' + (on ? ' theme-menu-row--on' : ''),
+      'data-testid': 'theme-option-' + choice,
+      'data-choice': choice,
+      'aria-checked': String(on),
+      tabindex: '-1',
+      onClick: () => {
+        setThemeChoice(choice);
+        closeThemeMenu({ focusButton: true });
+      },
+    }, [
+      el('span', { className: 'theme-menu-icon' }, [themeIcon(choice)]),
+      el('span', { className: 'theme-menu-label' }, [themeLabel(choice)]),
+      el('span', { className: 'theme-menu-check', 'aria-hidden': 'true' }, [on ? '\u2713' : '']),
+    ]);
+  });
+  const menu = el('div', {
+    className: 'theme-menu',
+    role: 'menu',
+    'aria-labelledby': 'theme-menu-title',
+    'data-testid': 'theme-menu',
+    style: { top: (rect.bottom + 4) + 'px', right: Math.max(8, window.innerWidth - rect.right) + 'px' },
+    onKeydown: onThemeMenuKeydown,
+  }, [
+    el('div', { className: 'theme-menu-title', id: 'theme-menu-title' }, [t('header.themeMenuTitle')]),
+    ...rows,
+  ]);
+  document.body.appendChild(backdrop);
+  document.body.appendChild(menu);
+  btn.setAttribute('aria-expanded', 'true');
+  (rows.find(r => r.getAttribute('aria-checked') === 'true') || rows[0]).focus();
+}
+
+function onThemeMenuKeydown(e) {
+  const rows = [...e.currentTarget.querySelectorAll('[role="menuitemradio"]')];
+  const i = rows.indexOf(document.activeElement);
+  const move = (to) => { e.preventDefault(); rows[(to + rows.length) % rows.length].focus(); };
+  if (e.key === 'ArrowDown') move(i < 0 ? 0 : i + 1);
+  else if (e.key === 'ArrowUp') move(i < 0 ? rows.length - 1 : i - 1);
+  else if (e.key === 'Home') move(0);
+  else if (e.key === 'End') move(rows.length - 1);
+  else if (e.key === 'Escape') { e.preventDefault(); closeThemeMenu({ focusButton: true }); }
+  // Tab closes with no focus trap: focus goes back to the button and the Tab carries on from there.
+  else if (e.key === 'Tab') closeThemeMenu({ focusButton: true });
+}
+
+function closeThemeMenu({ focusButton = false } = {}) {
+  const wasOpen = !!document.querySelector('.theme-menu');
+  document.querySelector('.theme-menu')?.remove();
+  document.querySelector('.theme-menu-backdrop')?.remove();
+  const btn = themeMenuButton;
+  themeMenuButton = null;
+  if (!btn) return;
+  btn.setAttribute('aria-expanded', 'false');
+  if (focusButton && wasOpen && btn.isConnected) btn.focus();
 }
 
 // ---------------------------------------------------------------------------

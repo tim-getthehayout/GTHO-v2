@@ -55,7 +55,7 @@ describe('push-to-talk dark-mode contrast', () => {
   });
 
   it('keeps text/background token pairs above 4.5:1 in light and dark', () => {
-    // Token values from src/styles/main.css :root and prefers-color-scheme: dark.
+    // Token values from src/styles/main.css :root and :root[data-theme="dark"].
     expect(contrastRatio('#1a1a18', '#ffffff')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio('#e8e6de', '#1a1a18')).toBeGreaterThanOrEqual(4.5);
   });

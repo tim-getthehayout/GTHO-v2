@@ -10,7 +10,7 @@ import { t } from '../../../i18n/i18n.js';
 import { isGuidedSetupReleased } from '../guided-gate.js';
 import { getOnboardingApi } from './api.js';
 import { errorKey } from './messages.js';
-import { openGuidedChat } from './chat.js';
+import { applySetupReply, openSetupChat, readSetup, resetSetupChat, subscribeSetupChat } from './setup-chat-host.js';
 import { isSetupLifecycleReleased, renderSetupChecklist, renderFinishControl } from './setup-checklist.js';
 
 /** §16.6 / §17: the Settings start button's label by the farm's setup status. */
@@ -31,7 +31,7 @@ export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
   if (!isGuidedSetupReleased(deps.released)) return null;
   const confirmFn = deps.confirmFn ?? ((msg) => confirm(msg));
   const isOnline = deps.isOnline ?? (() => globalThis.navigator?.onLine !== false);
-  const openChat = deps.openChat ?? openGuidedChat;
+  const openChat = deps.openChat ?? openSetupChat; // OI-0325: the one chat, in the host's panel
   const section = el('div', { className: 'card settings-card', 'data-testid': 'settings-guided-setup' });
   const body = el('div', {});
   const status = el('div', { className: 'auth-error', 'data-testid': 'guided-settings-error' });
@@ -46,7 +46,14 @@ export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
       status.textContent = t(errorKey(err?.code));
       return;
     }
-    if (action === 'start') { await chat(); return; }
+    // OI-0325: Start / Set up again and End change the farm's setup flags (R6, R9): the old conversation
+    // is over, and a relaunch brings the menu item back (Q-M2). Force the store read, then open.
+    if (action === 'start' || action === 'end') resetSetupChat();
+    if (action === 'start') {
+      await readSetup({ operationId, api: deps.api ?? await getOnboardingApi(), force: true, origin: 'settings' });
+      await chat();
+      return;
+    }
     await load();
   }
 
@@ -63,10 +70,13 @@ export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
 
   async function chat() {
     const api = deps.api ?? await getOnboardingApi();
-    openChat({ operationId, api, onLeave: () => load() });
+    openChat({ operationId, api });
   }
 
-  const finishControl = async (setup) => renderFinishControl({ api: deps.api ?? await getOnboardingApi(), operationId, setup, onDone: () => load() });
+  const finishControl = async (setup) => {
+    const api = deps.api ?? await getOnboardingApi();
+    return renderFinishControl({ api, operationId, setup, onDone: (reply) => { applySetupReply(reply, 'settings', { api, operationId }); load(); } });
+  };
 
   async function load() {
     clear(section);
@@ -91,7 +101,8 @@ export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
     }
     let setup = null;
     if (isSetupLifecycleReleased(deps.lifecycleReleased ?? deps.released)) {
-      try { setup = await (deps.api ?? await getOnboardingApi()).setup(operationId); } catch { setup = null; }
+      // R6: a Settings visit is an explicit read; it also refreshes the host's store (the menu item follows).
+      try { setup = await readSetup({ operationId, api: deps.api ?? await getOnboardingApi(), force: true, origin: 'settings' }); } catch { setup = null; }
     }
     clear(body);
     const owner = role === 'owner';
@@ -151,6 +162,13 @@ export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
   }
 
   section.reload = load;
+  // Finish or Dismiss in the panel, or an Approve there, changes what this screen shows: repaint when the
+  // store gets a reply from somewhere else. Ignores its own reads; stops once Settings has been replaced.
+  let seen = false;
+  const unsubscribe = subscribeSetupChat(({ kind, origin }) => {
+    if (section.isConnected) seen = true; else if (seen) { unsubscribe(); return; }
+    if (kind === 'setup' && origin !== 'settings' && origin !== 'teardown') load();
+  });
   load();
   return section;
 }

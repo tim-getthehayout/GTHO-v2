@@ -71,7 +71,7 @@ describe('L11: the dashboard card', () => {
     await flush();
     q(slot, 'setup-card-dismiss').click();
     await flush();
-    expect(q(slot, 'guided-confirm-text').textContent).toBe('Stop showing setup on your dashboard? Your progress is kept, and you can open guided setup again any time from Settings → Guided setup.');
+    expect(q(slot, 'guided-confirm-text').textContent).toBe('Stop showing setup on your dashboard and menu? Your progress is kept, and you can open guided setup again any time from Settings.');
     expect(q(slot, 'guided-confirm-yes').textContent).toBe('Don\'t show again');
     expect(q(slot, 'guided-confirm-no').textContent).toBe('Keep showing');
     q(slot, 'guided-confirm-no').click();
@@ -151,7 +151,7 @@ describe('L11: Settings → Guided setup with the lifecycle', () => {
       await flush();
       expect(q(c, 'guided-settings-start').textContent).toBe(label);
       expect(!!q(c, 'setup-reopen-note')).toBe(label === 'Set up again');
-      expect(q(c, 'setup-status').textContent).toBe({ not_started: 'Not started', completed: 'Finished', dismissed: 'Hidden from dashboard' }[status]);
+      expect(q(c, 'setup-status').textContent).toBe({ not_started: 'Not started', completed: 'Finished', dismissed: 'Hidden from dashboard and menu' }[status]);
     }
   });
 

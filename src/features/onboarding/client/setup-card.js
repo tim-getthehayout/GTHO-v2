@@ -9,7 +9,7 @@ import { el, clear } from '../../../ui/dom.js';
 import { t } from '../../../i18n/i18n.js';
 import { isSetupLifecycleReleased } from '../../../data/schema-release.js';
 import { getOnboardingApi } from './api.js';
-import { openGuidedChat } from './chat.js';
+import { applySetupReply, getCachedSetup, openSetupChat, readSetup, subscribeSetupChat } from './setup-chat-host.js';
 import { inlineConfirm } from './setup-checklist.js';
 import { errorKey } from './messages.js';
 
@@ -23,7 +23,7 @@ export function renderSetupCard(operationId, deps = {}) {
   const released = deps.released ?? undefined;
   if (!isSetupLifecycleReleased(released) || !operationId) return slot;
   const isOnline = deps.isOnline ?? (() => globalThis.navigator?.onLine !== false);
-  const openChat = deps.openChat ?? openGuidedChat;
+  const openChat = deps.openChat ?? openSetupChat; // OI-0325: the one chat, in the host's panel
   const apiOf = async () => deps.api ?? await getOnboardingApi();
 
   function paint(setup) {
@@ -42,7 +42,7 @@ export function renderSetupCard(operationId, deps = {}) {
     const buttons = el('div', { className: 'btn-row' }, [
       el('button', {
         type: 'button', className: 'btn btn-green btn-sm', 'data-testid': 'setup-card-continue',
-        onClick: async () => { const api = await apiOf(); if (api) openChat({ operationId, api, onLeave: () => load() }); },
+        onClick: async () => { const api = await apiOf(); if (api) openChat({ operationId, api }); },
       }, [t(continuing ? 'onboarding.guided.card.continue' : 'onboarding.guided.card.start')]),
       el('button', {
         type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'setup-card-dismiss',
@@ -50,7 +50,9 @@ export function renderSetupCard(operationId, deps = {}) {
           if (!(await inlineConfirm(card, t('onboarding.guided.dismissConfirm'), 'onboarding.guided.dismissYes', 'onboarding.guided.dismissNo'))) return;
           try {
             const api = await apiOf();
-            paint(await api.setupDismiss(operationId));
+            const reply = await api.setupDismiss(operationId);
+            applySetupReply(reply, 'card', { api, operationId }); // the menu item goes too (R1)
+            paint(reply);
           } catch (err) {
             status.textContent = t(errorKey(err?.code));
           }
@@ -62,18 +64,31 @@ export function renderSetupCard(operationId, deps = {}) {
     slot.appendChild(card);
   }
 
-  async function load() {
+  // R6: the read is the host store's (one call at paint, shared with the header); it is repeated only
+  // when {force} asks for it. A failed read leaves the slot empty.
+  async function load(force = false) {
     if (!isOnline()) { clear(slot); return; }
     try {
       const api = await apiOf();
       if (!api) return;
-      paint(await api.setup(operationId));
+      const setup = await readSetup({ operationId, api, force, origin: 'card' });
+      if (setup) paint(setup); else clear(slot);
     } catch {
       clear(slot);
     }
   }
 
-  slot.reload = load;
+  slot.reload = () => load(true);
+  // Finish / Dismiss in the panel, a Settings relaunch or an Approve change the flags: repaint from the
+  // store (no read). Ignores its own reads; stops once the dashboard has been replaced.
+  let seen = false;
+  const unsubscribe = subscribeSetupChat(async ({ kind, origin }) => {
+    if (slot.isConnected) seen = true; else if (seen) { unsubscribe(); return; }
+    if (kind !== 'setup' || origin === 'card') return;
+    const api = await apiOf().catch(() => null);
+    const cached = api ? getCachedSetup(api, operationId) : null;
+    if (cached) paint(cached);
+  });
   load();
   return slot;
 }

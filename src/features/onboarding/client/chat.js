@@ -27,16 +27,22 @@ export const HANDOFF_POLL_MS = 3000;
 const STATE_KEYS = { answered: 'onboarding.guided.state.answered', skipped: 'onboarding.guided.state.skipped', untouched: 'onboarding.guided.state.untouched' };
 
 /**
- * @param {{operationId: string, api: object, onLeave: () => void, root?: HTMLElement,
+ * @param {{operationId: string, api: object, onLeave?: () => void, root?: HTMLElement,
+ *          host?: {onHide?: () => void, onToggleFull?: () => void, readSetup?: (force?: boolean) => Promise<object|null>,
+ *                  onSetupReply?: (reply: object) => void, onAssistantDone?: () => void},
  *          isOnline?: () => boolean, isReady?: () => boolean, setTimer?: Function, clearTimer?: Function,
  *          lifecycleReleased?: number}} opts
  * #437 P6f (once 066 is released): Finish setup sits under the checklist (§17), from `setup`.
- * @returns {{close: () => void, element: HTMLElement}}
+ * OI-0325: {host} puts the chat in the setup chat host's panel (see setup-chat-host.js): no dialog role of
+ * its own, Full screen and Hide instead of Leave for now, setup flags through host.readSetup, and
+ * host.onAssistantDone when the assistant spoke. The Q-P1 resume runs once per instance either way.
+ * @returns {{close: () => void, element: HTMLElement, setFull: (full: boolean) => void}}
  */
 export function openGuidedChat({
   operationId, api, onLeave, root = document.body,
   isOnline = () => globalThis.navigator?.onLine !== false, isReady = () => true,
   setTimer = (fn, ms) => setInterval(fn, ms), clearTimer = (id) => clearInterval(id), lifecycleReleased,
+  host = null,
 }) {
   let poll = null;
   let session = null;
@@ -47,13 +53,27 @@ export function openGuidedChat({
   let uploads = null;
 
   const main = el('div', { className: 'guided-chat-main', 'data-testid': 'guided-chat-main' });
-  const overlay = el('div', { className: 'guided-chat', 'data-testid': 'guided-chat', role: 'dialog', 'aria-modal': 'true' }, [
+  // OI-0325: with a host the chat lives in the host's panel (Full screen and Hide replace Leave for now,
+  // and the panel owns the dialog / region role); without one it is the full-screen overlay as before.
+  const fullButton = host
+    ? el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'guided-fullscreen', onClick: () => host.onToggleFull?.() }, [t('onboarding.guided.menu.fullScreen')])
+    : null;
+  const headerButtons = host
+    ? [fullButton, el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'guided-hide', onClick: () => host.onHide?.() }, [t('onboarding.guided.menu.hide')])]
+    : [el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'guided-leave', onClick: () => { close(); onLeave?.(); } }, [t('onboarding.guided.leave')])];
+  const overlay = el('div', host
+    ? { className: 'guided-chat guided-chat-hosted', 'data-testid': 'guided-chat' }
+    : { className: 'guided-chat', 'data-testid': 'guided-chat', role: 'dialog', 'aria-modal': 'true' }, [
     el('div', { className: 'guided-chat-header' }, [
       el('h2', { className: 'guided-chat-title' }, [t('onboarding.guided.chatTitle')]),
-      el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'guided-leave', onClick: () => { close(); onLeave?.(); } }, [t('onboarding.guided.leave')]),
+      el('div', { className: 'guided-chat-header-actions' }, headerButtons),
     ]),
     main,
   ]);
+  /** Host mode only: the panel's mode changed; the toggle names the other mode. */
+  function setFull(full) {
+    if (fullButton) fullButton.textContent = t(full ? 'onboarding.guided.menu.backToPanel' : 'onboarding.guided.menu.fullScreen');
+  }
 
   function stopPoll() { if (poll !== null) { clearTimer(poll); poll = null; } }
   function close() { stopPoll(); overlay.remove(); }
@@ -70,6 +90,7 @@ export function openGuidedChat({
   }
 
   function renderStart(reply, errorCode = null) {
+    void host?.readSetup?.(false); // R6: a hand-off read that failed (not acked yet) is retried once the chat is reachable
     clear(main);
     const box = el('div', { className: 'guided-start', 'data-testid': 'guided-start-panel' }, [el('p', {}, [t('onboarding.guided.startIntro')])]);
     // §17.4 / §18.3 item 4 as deferred from #705 into #708 (Design ruling): the §18.7 short notice
@@ -83,6 +104,7 @@ export function openGuidedChat({
         button.disabled = true;
         try {
           session = (await api.start(operationId)).session;
+          void host?.readSetup?.(true); // R6: a started session changes can_start / session_active
           await renderChat([]);
         } catch (err) {
           renderStart(reply, err?.code);
@@ -120,12 +142,24 @@ export function openGuidedChat({
   const checklist = el('div', { className: 'guided-checklist', 'data-testid': 'guided-checklist', style: { display: 'none' } });
   const messages = el('div', { className: 'guided-messages', 'data-testid': 'guided-messages', 'aria-live': 'polite' });
   const finishSlot = el('div', { 'data-testid': 'guided-finish-slot' });
-  async function renderFinish() {
-    clear(finishSlot);
-    if (!isSetupLifecycleReleased(lifecycleReleased) || typeof api.setup !== 'function') return;
+  // OI-0325 R6: in the panel the setup flags come from the host's store (one shared read, refreshed
+  // with force after an Approve, Skip or section change); standalone it is a plain api.setup call.
+  async function renderFinish(force = false) {
+    if (!isSetupLifecycleReleased(lifecycleReleased) || typeof api.setup !== 'function') { clear(finishSlot); return; }
     let setup;
-    try { setup = await api.setup(operationId); } catch { return; }
-    finishSlot.appendChild(renderFinishControl({ api, operationId, setup, onDone: () => {} }));
+    try { setup = host?.readSetup ? await host.readSetup(force) : await api.setup(operationId); } catch { setup = null; }
+    clear(finishSlot);
+    if (!setup) return;
+    finishSlot.appendChild(renderFinishControl({ api, operationId, setup, onDone: (reply) => host?.onSetupReply?.(reply) }));
+  }
+  // The spoken count (assistant bubbles and cards) before and after a turn tells the host whether the
+  // assistant said something while the panel may have been hidden (the unread dot).
+  const spokenCount = () => messages.querySelectorAll('[data-testid="guided-bubble-assistant"], [data-testid="guided-preview"]').length;
+  let lastSpoken = 0;
+  function finishFlow() {
+    const n = spokenCount();
+    if (n > lastSpoken) host?.onAssistantDone?.();
+    lastSpoken = n;
   }
   const toolLine = el('div', { className: 'guided-tool form-hint', 'data-testid': 'guided-tool' });
   const input = el('textarea', { className: 'auth-input guided-input', 'data-testid': 'guided-input', rows: '2', maxlength: String(MAX_MESSAGE_CHARS), placeholder: t('onboarding.guided.inputPlaceholder') });
@@ -174,7 +208,7 @@ export function openGuidedChat({
       const reply = await api.settingsSection(operationId, section, state);
       if (Array.isArray(reply?.settings_sections)) sections = reply.settings_sections;
       renderChecklist();
-      renderFinish();
+      renderFinish(true);
     } catch (err) {
       messages.appendChild(note(errorKey(err?.code)));
     }
@@ -182,6 +216,7 @@ export function openGuidedChat({
 
   function onSaved(reply, cardLabel = null) {
     if (Array.isArray(reply?.settings_sections)) { sections = reply.settings_sections; renderChecklist(); }
+    if (host) void renderFinish(true); // R6: the progress count and the Finish offer follow an Approve
     // Item 5 (#711 comment 4356): after a committed Approve the app asks the assistant to carry on.
     // One after-Approve turn per Approve; if a turn is in flight it is queued, never dropped.
     const label = reply?.result?.label ?? cardLabel;
@@ -191,6 +226,7 @@ export function openGuidedChat({
   // Item 6: Skip section on a settings card marked the section skipped; carry on like an Approve.
   function onSkipped(reply, cardLabel = null) {
     if (Array.isArray(reply?.settings_sections)) { sections = reply.settings_sections; renderChecklist(); }
+    if (host) void renderFinish(true);
     const label = typeof cardLabel === 'string' && cardLabel.trim() ? cardLabel : 'the card';
     queueAfterApprove(label, 'skipped');
   }
@@ -237,6 +273,7 @@ export function openGuidedChat({
       toolLine.textContent = '';
       busy = false;
       sendButton.disabled = false;
+      finishFlow();
     }
     // A failed after-Approve turn is not retried on its own: the card already says saved, and the
     // farmer can type. A queued later Approve still runs.
@@ -290,6 +327,7 @@ export function openGuidedChat({
       toolLine.textContent = '';
       busy = false;
       sendButton.disabled = false;
+      finishFlow();
     }
     // §15 ruling 3: after a broken stream the transcript is the record; read it back.
     if (streamFailed && session) {
@@ -356,6 +394,7 @@ export function openGuidedChat({
       toolLine.textContent = '';
       busy = false;
       sendButton.disabled = false;
+      finishFlow();
     }
     const spoke = answer || reloaded || messages.querySelector('[data-testid="guided-bubble-assistant"]');
     if (!spoke && !failed) failed = true;
@@ -402,6 +441,7 @@ export function openGuidedChat({
       toolLine.textContent = '';
       busy = false;
       sendButton.disabled = false;
+      finishFlow();
     }
     void drainAfterApprove();
   }
@@ -430,6 +470,7 @@ export function openGuidedChat({
     // Guided chat UI ruling (Dec 10): Finish setup is a secondary action below the composer,
     // not the green primary at the top. Same control and same can_finish rule as before.
     main.appendChild(finishSlot);
+    lastSpoken = spokenCount();
     renderFinish();
     if (autoKickoff) await kickoff();
     else if (autoResume) await resume(cardsGoneNote);
@@ -437,5 +478,5 @@ export function openGuidedChat({
 
   root.appendChild(overlay);
   load();
-  return { close, element: overlay };
+  return { close, element: overlay, setFull };
 }

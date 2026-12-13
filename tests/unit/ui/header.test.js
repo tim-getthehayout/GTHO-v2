@@ -551,3 +551,36 @@ describe('OI-0317 header theme control', () => {
     expect(document.querySelector('.user-menu-backdrop')).toBeNull();
   });
 });
+
+describe('OI-0325 — the Guided setup item in the header', () => {
+  it('is first in the sidebar nav (divider after it) and first in the phone row, hidden until the setup store says so; a repaint keeps it live', async () => {
+    flagDev(TIM, false);
+    const host = await import('../../../src/features/onboarding/client/setup-chat-host.js');
+    host._resetSetupChatHost();
+    const { renderHeader } = await import('../../../src/ui/header.js');
+    const app = document.createElement('div');
+    document.body.appendChild(app);
+    renderHeader(app);
+    const nav = app.querySelector('[data-testid="dsk-nav"]');
+    const side = nav.children[0];
+    expect(side.getAttribute('data-testid')).toBe('sidebar-setup-item');
+    expect(nav.children[1].getAttribute('data-testid')).toBe('sidebar-setup-divider');
+    expect(nav.children[2].getAttribute('data-testid')).toBe('nav-dashboard');
+    const row = app.querySelector('.header-sub-row');
+    expect(row.children[0].getAttribute('data-testid')).toBe('header-setup-item');
+    expect(side.hidden).toBe(true);
+    expect(row.children[0].hidden).toBe(true);
+    // The bottom nav is untouched.
+    expect(app.querySelector('[data-testid="bottom-nav"]').textContent).not.toMatch(/Guided setup/);
+    const api = { setup: async () => ({ status: 'in_progress', role: 'owner', enabled: true, assistant_ready: true, session_active: false, can_start: true, progress: { done: 3, total: 13 } }) };
+    await host.startSetupChat({ operationId: OP, api, released: 66, isOnline: () => true });
+    expect(side.hidden).toBe(false);
+    expect(row.children[0].hidden).toBe(false);
+    expect(row.children[0].textContent).toBe('Guided setup · 3 of 13');
+    // The sidebar item has no data-href, so the active-tab sweep leaves it alone.
+    window.location.hash = '#/animals';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect(side.classList.contains('active')).toBe(false);
+    host._resetSetupChatHost();
+  });
+});

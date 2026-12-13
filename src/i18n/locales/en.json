@@ -812,6 +812,18 @@
       "offline": "Connect to the internet to start your guided setup.",
       "chatTitle": "Guided setup",
       "leave": "Leave for now",
+      "menu": {
+        "label": "Guided setup",
+        "hint": "{done} of {total}",
+        "openAria": "Open guided setup chat",
+        "hideAria": "Hide guided setup chat",
+        "panelLabel": "Guided setup chat",
+        "unread": "New message from the assistant",
+        "fullScreen": "Full screen",
+        "backToPanel": "Back to side panel",
+        "hide": "Hide",
+        "dismiss": "Don't show this again"
+      },
       "loading": "Loading your guided setup…",
       "startIntro": "The guided setup walks you through your farm's settings and records, one step at a time. Nothing is saved until you press Approve.",
       "start": "Start guided setup",
@@ -943,7 +955,7 @@
         "continue": "Continue",
         "dismiss": "Don't show this again"
       },
-      "dismissConfirm": "Stop showing setup on your dashboard? Your progress is kept, and you can open guided setup again any time from Settings → Guided setup.",
+      "dismissConfirm": "Stop showing setup on your dashboard and menu? Your progress is kept, and you can open guided setup again any time from Settings.",
       "dismissYes": "Don't show again",
       "dismissNo": "Keep showing",
       "finish": "Finish setup",
@@ -957,7 +969,7 @@
         "not_started": "Not started",
         "in_progress": "In progress",
         "completed": "Finished",
-        "dismissed": "Hidden from dashboard"
+        "dismissed": "Hidden from dashboard and menu"
       },
       "reopen": "Set up again",
       "continueSetup": "Continue setup",

@@ -1,6 +1,6 @@
 /** @file Application entry point — boot sequence per V2_APP_ARCHITECTURE.md */
 
-import { init as initStore, setSyncAdapter, getSyncAdapter, getAll } from './data/store.js';
+import { init as initStore, setSyncAdapter, getSyncAdapter, getAll, subscribe } from './data/store.js';
 import { closePaddockWindowOrphans } from './data/one-time-fixes.js';
 import { CustomSync } from './data/custom-sync.js';
 import { pullAllRemote, pullEntitiesStrict } from './data/pull-remote.js';
@@ -8,7 +8,7 @@ import { flushLoggerBuffer } from './data/log-flush.js';
 import { enforceCacheScope, noteHydratedOperation } from './data/cache-scope.js';
 import { loadLocale } from './i18n/i18n.js';
 import { initTheme } from './utils/theme.js';
-import { route, initRouter, requireDev, navigate } from './ui/router.js';
+import { route, initRouter, requireDev } from './ui/router.js';
 import { renderHeader, refreshSyncIndicator } from './ui/header.js';
 import { el, clear } from './ui/dom.js';
 import { showExportToast } from './ui/toast.js';
@@ -29,7 +29,7 @@ import { needsOnboarding, renderOnboarding } from './features/onboarding/index.j
 import { chooseSetupScreen, isGuidedSetupReleased } from './features/onboarding/guided-gate.js';
 import { renderGuidedBootstrap } from './features/onboarding/bootstrap.js';
 import { getOnboardingApi } from './features/onboarding/client/api.js';
-import { openGuidedChat } from './features/onboarding/client/chat.js';
+import { openSetupChat, startSetupChat, teardownSetupChat } from './features/onboarding/client/setup-chat-host.js';
 import { bootstrapAcked } from './features/onboarding/client/handoff-ready.js';
 
 /** #437 PR D §3.1: how long a sign-up waits for the guided-setup eligibility answer before the wizard. */
@@ -154,6 +154,9 @@ async function boot() {
     if (isPasswordRecoveryPending() && changedUser) return;
     if (changedUser && changedUser.id === lastRenderedUserId) return;
     lastRenderedUserId = changedUser?.id || null;
+    // OI-0325 R4: sign-out and account switch close the setup chat; nothing of it reaches the next account.
+    stopSetupChatPaint();
+    teardownSetupChat();
     clear(app);
     if (changedUser) {
       const storedToken = sessionStorage.getItem('gtho_invite_token');
@@ -385,14 +388,15 @@ async function resolveEmptyStore(app, syncAdapter, gen) {
       clear(app);
       showApp(app);
     };
-    // §15 ruling 7: after the bootstrap the app paints and the guided chat opens full screen over it
-    // ("Leave for now" goes to the dashboard). Reached only when screen is 'guided' (schema 65).
+    // §15 ruling 7 / OI-0325 R3: after the bootstrap the app paints and the guided chat opens in the
+    // side panel (not full screen) next to it. Reached only when screen is 'guided' (schema 65).
     const handOff = async () => {
       finish();
       const api = await getOnboardingApi().catch(() => null);
       const { operationId } = bootstrapAcked({ userId: user.id });
       if (!api || !operationId) return;
-      openGuidedChat({ operationId, api, onLeave: () => navigate('#/'), isReady: () => bootstrapAcked({ userId: user.id }).ready });
+      await startSetupChat({ operationId, api });
+      openSetupChat({ operationId, api, full: false, isReady: () => bootstrapAcked({ userId: user.id }).ready });
     };
     if (screen === 'guided') renderGuidedBootstrap(onboardingContainer, { onComplete: handOff });
     else renderOnboarding(onboardingContainer, finish);
@@ -494,6 +498,33 @@ function bindAppListeners() {
   });
 }
 
+let stopSetupChatWait = null;
+function stopSetupChatPaint() {
+  if (stopSetupChatWait) { stopSetupChatWait(); stopSetupChatWait = null; }
+}
+
+/**
+ * OI-0325 R6: the setup chat host reads the setup flags once at paint (and again only after an explicit
+ * event), never on a route change. The farm may not be hydrated yet on a first load, so wait for it.
+ */
+function startSetupChatAtPaint() {
+  stopSetupChatPaint();
+  if (!isGuidedSetupReleased()) return;
+  const begin = async (operationId) => {
+    const api = await getOnboardingApi().catch(() => null);
+    if (api) await startSetupChat({ operationId, api });
+  };
+  const operationId = getAll('operations')[0]?.id;
+  if (operationId) { void begin(operationId); return; }
+  const off = subscribe('operations', () => {
+    const id = getAll('operations')[0]?.id;
+    if (!id) return;
+    stopSetupChatPaint();
+    void begin(id);
+  });
+  stopSetupChatWait = off;
+}
+
 function paintApp(app, syncAdapter, gen) {
   clear(app);
   const urlParams = new window.URLSearchParams(window.location.search);
@@ -506,6 +537,7 @@ function paintApp(app, syncAdapter, gen) {
   const firstLoad = decideFirstLoad(currentFirstLoadInput());
   if (firstLoad === 'gate') setFirstLoadGateActive(true);
   renderHeader(app);
+  startSetupChatAtPaint();
   const content = el('main', { className: 'app-content' });
   app.appendChild(content);
 

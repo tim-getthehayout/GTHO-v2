@@ -18,6 +18,7 @@ import { buildStampLabel } from './build-stamp.js';
 import { MAP_VIEW_HASH, isMapViewHash } from '../features/events/calendar-state.js';
 import { isDairyVisibleNow } from '../features/milk/visibility.js';
 import { rerenderApp } from '../utils/farm-scope.js';
+import { createSetupMenuItem } from '../features/onboarding/client/setup-menu-item.js';
 import { getThemeChoice, setThemeChoice, subscribeTheme } from '../utils/theme.js';
 
 const STALE_THRESHOLD_MS = 15 * 60 * 1000;
@@ -47,6 +48,12 @@ export function renderHeader(container) {
 
   const todoCount = getOpenTodoCount();
 
+  // OI-0325: the Guided setup item (sidebar first row, phone first sub-row button). Always in the DOM,
+  // shown or hidden by the setup chat host's store (R1), never re-created by a route change.
+  const setupSide = createSetupMenuItem('sidebar');
+  const setupPhone = createSetupMenuItem('phone');
+  unsubs.push(setupSide.destroy, setupPhone.destroy);
+
   // --- Desktop sidebar (v1 parity — SP-5) ---
   const currentHash = window.location.hash || '#/';
   const sidebar = el('aside', { className: 'dsk-sidebar', 'data-testid': 'dsk-sidebar' }, [
@@ -62,6 +69,8 @@ export function renderHeader(container) {
     ]),
     // Nav items
     el('nav', { className: 'dsk-nav', 'data-testid': 'dsk-nav' }, [
+      setupSide.button,
+      setupSide.divider,
       sidebarNavItem('#/', 'Dashboard', currentHash, 'nav-dashboard'),
       sidebarNavItem('#/animals', 'Animals', currentHash, 'nav-animals'),
       sidebarNavItem('#/events', 'Locations & Rotation', currentHash, 'nav-events'),
@@ -137,6 +146,7 @@ export function renderHeader(container) {
       className: 'header-sub-row',
       style: { display: 'flex', justifyContent: 'flex-end', gap: '8px', padding: '0 12px 4px', borderBottom: '1px solid var(--border)', background: 'var(--bg)' },
     }, [
+      setupPhone.button,
       el('button', {
         className: 'btn btn-outline btn-xs',
         style: { fontSize: '11px', fontWeight: '500', padding: '3px 10px' },

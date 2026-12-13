@@ -162,4 +162,3 @@ export function applyPriorWindowEnds(priors, date, time, { operationId } = {}) {
   }
   return written;
 }
-

@@ -302,4 +302,3 @@ describe('applyPriorWindowEnds', () => {
     expect(getAll('eventGroupWindows').filter(w => w.eventId === OTHER && !w.dateLeft).map(w => w.id)).toEqual([GW_B_OTHER]);
   });
 });
-

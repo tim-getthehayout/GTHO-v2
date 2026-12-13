@@ -825,4 +825,3 @@ describe('Group overlap prevention (b) — one window per group per day across t
     expect(t.locB).toBeCloseTo(DAY_LB * (11 + 2 / 24), 1);
   });
 });
-

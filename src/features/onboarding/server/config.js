@@ -17,6 +17,9 @@
  *                              onboarding-paused, End and the session list still work (T33).
  *   GTHO_ONBOARDING_OPERATIONS farm allowlist: comma list of operation ids, or '*' (Phase 3 card G7).
  *   GTHO_ONBOARDING_GUIDED_USERS sign-up allowlist: comma list of user ids, or '*' (Phase 3 card G7).
+ *   GTHO_ONBOARDING_UPLOAD_OPERATIONS (0.7.0) upload allowlist: comma list of operation ids. Missing or
+ *                              invalid = uploads off (never a 503). '*' parses but the RUNBOOK and the
+ *                              go-live card forbid it before M3 undo (G7).
  * An allowlist that is set but not a list of UUIDs (or '*') fails closed (503).
  * Guided-assistant settings (§15 rulings 1h and 2c; all three required for the model loop). While
  * any is missing or invalid the function still runs, closed like the kill switch (§15 ruling 2d):
@@ -75,8 +78,10 @@ export const ONBOARDING_RUNTIME = 'gtho-onboarding';
  * Design comment 4380) and ships prompt 0.3.1.
  * 0.6.0 loads the setup prompt at run time from the private Storage bucket (guided setup PR C,
  * runtime driver brief §3.5 and §3.6: session pin, else active, else the bundled copy; minor).
+ * 0.7.0 adds spreadsheet uploads (#437 PR D Phase 2 D3a): the upload allowlist and limit keys,
+ * the upload actions and the three upload tools (minor). Used only once 067 is released.
  */
-export const ONBOARDING_FUNCTION_VERSION = '0.6.0';
+export const ONBOARDING_FUNCTION_VERSION = '0.7.0';
 /** The session conversation's build_stamp. */
 export const ONBOARDING_BUILD_STAMP = `${ONBOARDING_RUNTIME}-fn@${ONBOARDING_FUNCTION_VERSION}`;
 
@@ -119,6 +124,49 @@ export function parseOnboardingLimits(value) {
     out[key] = n;
   }
   return Object.freeze(out);
+}
+
+/**
+ * #437 PR D Phase 2 D3a (brief §4.11, Design ruling 11): the OPTIONAL upload keys in
+ * GTHO_ONBOARDING_LIMITS. No default in code: a missing or invalid key turns uploads off and never
+ * touches the four keys above. Image and PDF keys arrive with D3b and D3c.
+ */
+export const UPLOAD_LIMIT_KEYS = Object.freeze(['uploadFilesPerSession', 'spreadsheetRows']);
+/** Design sanity caps (code constants, brief §4.1 and ruling 14): not secrets. */
+export const UPLOAD_SANITY_CAPS = Object.freeze({
+  columns: 60,
+  browserReadBytes: 10 * 1024 * 1024,
+  rowsJsonBytes: 4 * 1024 * 1024,
+  bucketObjectBytes: 8 * 1024 * 1024,
+  cellChars: 500,
+  /** The hard row ceiling the server accepts whatever the secret says (§9 item 7). */
+  maxSpreadsheetRows: 2000,
+});
+
+/** The upload limit keys as a frozen object of positive integers, or null (uploads off). */
+export function parseUploadLimits(value) {
+  if (!present(value)) return null;
+  let parsed;
+  try { parsed = JSON.parse(value); } catch { return null; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const out = {};
+  for (const key of UPLOAD_LIMIT_KEYS) {
+    const n = parsed[key];
+    if (!Number.isInteger(n) || n < 1 || n > MAX_LIMIT) return null;
+    out[key] = n;
+  }
+  if (out.spreadsheetRows > UPLOAD_SANITY_CAPS.maxSpreadsheetRows) return null;
+  return Object.freeze(out);
+}
+
+/**
+ * Ruling 11: uploads need the farm on BOTH GTHO_ONBOARDING_OPERATIONS and
+ * GTHO_ONBOARDING_UPLOAD_OPERATIONS, the owner role, and valid upload limit keys. A missing,
+ * blank or invalid upload allowlist is uploads off (never open, never a 503).
+ */
+export function uploadAllowed(config, operationId, caller) {
+  if (caller?.role !== 'owner' || !config?.uploadLimits) return false;
+  return allowlisted(config.operations, operationId) && allowlisted(config.uploadOperations, operationId);
 }
 
 /** §15 ruling 2d: the model-loop settings, or the NAME of the first one missing or invalid. */
@@ -176,6 +224,9 @@ export function readOnboardingConfig(env = {}) {
       // §15 ruling 2d: null = closed (setup-assistant-paused); guidedReason names the setting only.
       assistant: guided.ok ? guided.assistant : null,
       guidedReason: guided.ok ? null : guided.reason,
+      // D3a (ruling 11): null = uploads off. Invalid values never fail the function.
+      uploadOperations: parseIdAllowlist(env.GTHO_ONBOARDING_UPLOAD_OPERATIONS) ?? Object.freeze([]),
+      uploadLimits: parseUploadLimits(env.GTHO_ONBOARDING_LIMITS),
     }),
   };
 }

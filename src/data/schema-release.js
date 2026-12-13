@@ -110,6 +110,12 @@ export const ONBOARDING_PR_D_SCHEMA_VERSION = 65;
 // registry, so STAGED_TABLES has no entry and STAGED_COLUMNS[66] is an empty proof. The function
 // and the app use the lifecycle only once the ceiling reaches 66 (isSetupLifecycleReleased).
 export const SETUP_LIFECYCLE_SCHEMA_VERSION = 66;
+// #437 PR D Phase 2 D3a (067, HELD): onboarding_files, onboarding_file_mappings, the private
+// onboarding-documents bucket and operation_setup.upload_notice_accepted_*. File only until Tim's
+// apply card with a verified backup; a separate release PR raises the ceiling after the verified
+// apply (066 pattern, Design ruling 2). Server state only: not in BACKUP_TABLES, not synced. The
+// function and the app use uploads only once the ceiling reaches 67 (isOnboardingUploadsReleased).
+export const ONBOARDING_UPLOADS_SCHEMA_VERSION = 67;
 export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
@@ -251,4 +257,9 @@ export function isLactationPeriodsReleased(ceiling = RELEASED_SCHEMA_VERSION) {
 /** #437 P6f: the guided-setup lifecycle (066) is used only once the client releases 66. */
 export function isSetupLifecycleReleased(ceiling = RELEASED_SCHEMA_VERSION) {
   return Number.isInteger(ceiling) && ceiling >= SETUP_LIFECYCLE_SCHEMA_VERSION;
+}
+
+/** #437 PR D Phase 2 D3a: file uploads in guided setup (067) are used only once the client releases 67. */
+export function isOnboardingUploadsReleased(ceiling = RELEASED_SCHEMA_VERSION) {
+  return Number.isInteger(ceiling) && ceiling >= ONBOARDING_UPLOADS_SCHEMA_VERSION;
 }

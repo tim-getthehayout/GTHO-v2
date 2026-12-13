@@ -410,3 +410,102 @@ export function groupDayKeepByHours(candidates, dt, spanOf, { groups } = {}) {
   }
   return keep;
 }
+
+
+// Paddock windows per farm-local day (part B rulings 6, 7, 15): one span
+// function for the strip split, NPK / AUD and pasture DMI.
+
+/**
+ * Presence span ({ startMs, endMs }) of a paddock window on one local day, or
+ * null when it is not there for more than 0 h. Missing open / close times are
+ * DEFAULT_UNTIMED_TIME (noon, card t2166s8658), so an untimed sub-move splits
+ * the day 0.5 / 0.5 and an untimed same-day open and close is 0 h. On the event
+ * close date (dateOut, closeTime) the span ends at the event close, and an
+ * untimed close on that date is the event close (as ruling 3 for groups).
+ */
+export function paddockWindowSpanOnDate(pw, date, { dateOut = null, closeTime = null } = {}) {
+  if (!pw || !date || !pw.dateOpened || pw.dateOpened > date) return null;
+  if (pw.dateClosed && pw.dateClosed < date) return null;
+  const dayStart = localDayStartMs(date);
+  const dayEnd = localDayEndMs(date);
+  const startMs = pw.dateOpened < date ? dayStart : localInstantMs(date, pw.timeOpened || untimedClock());
+  const isClose = !!(dateOut && date === dateOut);
+  let endMs = dayEnd;
+  if (pw.dateClosed === date) {
+    const clock = pw.timeClosed || (isClose ? (closeTime || untimedClock()) : untimedClock());
+    endMs = localInstantMs(date, clock);
+  }
+  if (isClose) endMs = Math.min(endMs, localInstantMs(date, closeTime || untimedClock()));
+  const from = Math.max(dayStart, startMs);
+  const to = Math.min(dayEnd, endMs);
+  return to > from ? { startMs: from, endMs: to } : null;
+}
+
+/**
+ * Ruling 6: each window's fraction of the day (0-1): its hours on the day
+ * divided by the day's length, and inside hours where strips overlap, split by
+ * the existing area share (weightOf). The fractions sum to the share of the day
+ * covered by any window of the pool (the event's present fraction when the pool
+ * is the event's strips). Untimed: 0.5 / 0.5.
+ * @returns {Map<object, number>} fraction per window (windows with 0 h omitted)
+ */
+export function paddockWindowDayFractions(pool, date, weightOf, opts = {}) {
+  const items = [];
+  for (const pw of pool || []) {
+    const span = paddockWindowSpanOnDate(pw, date, opts);
+    if (!span) continue;
+    const w = Number(weightOf ? weightOf(pw) : 1);
+    items.push({ pw, span, w: Number.isFinite(w) && w > 0 ? w : 0 });
+  }
+  const out = new Map();
+  if (!items.length) return out;
+  const day = localDayBounds(date);
+  const dayMs = day.endMs - day.startMs;
+  if (!(dayMs > 0)) return out;
+  const cuts = [...new Set(items.flatMap(i => [i.span.startMs, i.span.endMs]))].sort((a, b) => a - b);
+  for (let k = 0; k < cuts.length - 1; k += 1) {
+    const a = cuts[k];
+    const b = cuts[k + 1];
+    const live = items.filter(i => i.span.startMs <= a && i.span.endMs >= b);
+    if (!live.length) continue;
+    const sumW = live.reduce((s, i) => s + i.w, 0);
+    for (const i of live) {
+      const share = sumW > 0 ? i.w / sumW : 1 / live.length;
+      out.set(i.pw, (out.get(i.pw) || 0) + share * (b - a) / dayMs);
+    }
+  }
+  return out;
+}
+
+/**
+ * The strip split as shares of the day's amount (sum 1 over the pool): the
+ * paddockWindowDayFractions normalised. A day where no window has hours falls
+ * back to the area share, so a total is never dropped.
+ * @returns {Map<object, number>} share per window
+ */
+export function paddockWindowDayShares(pool, date, weightOf, opts = {}) {
+  const list = pool || [];
+  const fr = paddockWindowDayFractions(list, date, weightOf, opts);
+  let total = 0;
+  for (const v of fr.values()) total += v;
+  const out = new Map();
+  if (total > 0) {
+    for (const pw of list) out.set(pw, (fr.get(pw) || 0) / total);
+    return out;
+  }
+  const weights = list.map(pw => {
+    const w = Number(weightOf ? weightOf(pw) : 1);
+    return Number.isFinite(w) && w > 0 ? w : 0;
+  });
+  const sumW = weights.reduce((s, w) => s + w, 0);
+  list.forEach((pw, i) => out.set(pw, sumW > 0 ? weights[i] / sumW : 1 / Math.max(1, list.length)));
+  return out;
+}
+
+/** Share of the pool's day amount that belongs to the windows matching isMine. */
+export function paddockWindowDayShareOf(pool, isMine, date, weightOf, opts = {}) {
+  if (!pool || !pool.length) return 0;
+  let share = 0;
+  for (const [pw, s] of paddockWindowDayShares(pool, date, weightOf, opts)) if (isMine(pw)) share += s;
+  return share;
+}

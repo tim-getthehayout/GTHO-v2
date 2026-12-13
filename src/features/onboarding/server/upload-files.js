@@ -148,10 +148,19 @@ export function freezePlan(rowSet, table) {
     v: 1,
     row_cards: planRuns(rowSet).map((run) => run.map((r) => r.row)),
     member_cards: table === 'animals' ? chunk(rowSet.filter((r) => addable(r) && r.group !== null && r.group !== '').map((r) => r.row)) : [],
+    // Design ruling (review 4463 re-review, point 1): every already-in-GTHO and left-out row is
+    // shown on exactly one row card, the card whose file rows surround it.
+    card_of: Object.fromEntries(rowSet.filter((r) => !addable(r)).map((r) => [r.row, ownerCard(planRuns(rowSet).map((run) => run[run.length - 1].row), r.row)])),
     totals: { to_add: counts.new, already: counts['duplicate-of-existing'], left_out: counts['needs-attention'], unticked: counts.removed, warnings: counts.warnings },
     already: pick('duplicate-of-existing'),
     left_out: pick('needs-attention'),
   };
+}
+
+/** The row card (1-based) that shows file row n: the first card whose last row is at or after n. */
+function ownerCard(lastRows, n) {
+  const i = lastRows.findIndex((last) => n <= last);
+  return i === -1 ? Math.max(lastRows.length, 1) : i + 1;
 }
 
 /** The frozen plan of a confirmed mapping; a mapping without one is stale (confirm again). */
@@ -179,7 +188,8 @@ export async function buildCard({ db, now, rowSet, k, file, mapping, farm }) {
   const total = planTotal(plan);
   if (!Number.isInteger(k) || k < 1 || k > total) throw httpError(400, 'card-invalid');
   const byRow = new Map(rowSet.map((r) => [r.row, r]));
-  const base = { file_id: file.id, mapping_id: mapping.id, hash: mapping.hash, card: k, total_cards: total, table, totals: plan.totals };
+  // Design ruling (point 1): each card shows its OWN counts, for its own rows only.
+  const base = { file_id: file.id, mapping_id: mapping.id, hash: mapping.hash, card: k, total_cards: total, table };
   const reasons = (rows) => rows.map((r) => ({ row: r.row, reason: r.reason }));
   let previewTable = table;
   let sendRows;
@@ -190,16 +200,21 @@ export async function buildCard({ db, now, rowSet, k, file, mapping, farm }) {
     const runRows = plan.row_cards[k - 1] ?? [];
     const run = runRows.map((n) => byRow.get(n)).filter(Boolean);
     const include = run.filter((r) => r.status === 'new');
+    // A frozen plan from before this ruling has no card_of: every listed row then rides on card 1.
+    const owner = (n) => plan.card_of?.[n] ?? 1;
+    const mine = (list) => list.filter((x) => owner(x.row) === k || (k === 1 && rowCards === 0));
+    const already = [...mine(plan.already), ...reasons(run.filter((r) => r.status === 'duplicate-of-existing'))];
+    const leftOut = [...mine(plan.left_out), ...reasons(run.filter((r) => r.status === 'needs-attention'))];
+    const untickedRows = run.filter((r) => r.status === 'removed').map((r) => ({ row: r.row }));
     sendRows = include.map((r) => resolveRefs(r, farm));
     includeRows = include.map((r) => r.row);
     source = sourceLabel(file.label, runRows.length ? { first: runRows[0], last: runRows[runRows.length - 1] } : {});
     extra = {
       kind: 'rows', run_rows: runRows,
-      unticked: run.filter((r) => r.status === 'removed').map((r) => ({ row: r.row })),
-      // Card 1 lists the confirm-time duplicates and problems; any card lists its own new conflicts.
-      already: [...(k === 1 ? plan.already : []), ...reasons(run.filter((r) => r.status === 'duplicate-of-existing'))],
-      left_out: [...(k === 1 ? plan.left_out : []), ...reasons(run.filter((r) => r.status === 'needs-attention'))],
+      unticked: untickedRows,
+      already, left_out: leftOut,
       warnings: include.flatMap((r) => r.warnings.map((w) => ({ row: r.row, warning: w }))),
+      counts: { to_add: include.length, already: already.length, left_out: leftOut.length + untickedRows.length, warnings: include.reduce((a, r) => a + r.warnings.length, 0) },
     };
   } else {
     previewTable = 'animal_group_memberships';
@@ -233,7 +248,8 @@ export async function buildCard({ db, now, rowSet, k, file, mapping, farm }) {
       links.push({ row: n, tag: String(r.values.tag_num), group: String(r.group) });
     }
     source = sourceLabel(file.label, runRows.length ? { first: runRows[0], last: runRows[runRows.length - 1] } : {});
-    extra = { kind: 'memberships', run_rows: runRows, unticked: [], already, left_out: leftOut, warnings: [], defaulted_date_joined: defaulted, links };
+    extra = { kind: 'memberships', run_rows: runRows, unticked: [], already, left_out: leftOut, warnings: [], defaulted_date_joined: defaulted, links,
+      counts: { to_add: includeRows.length, already: already.length, left_out: leftOut.length, warnings: 0 } };
   }
   if (!sendRows.length) return { ...base, ...extra, preview: null, include_rows: [], source_document: source, empty: true };
   const out = await runToolCall({ name: 'bulk_insert', args: { table: previewTable, source_document: source, rows: sendRows }, db, now, surface: 'onboarding' });

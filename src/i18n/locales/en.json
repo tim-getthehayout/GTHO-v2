@@ -1020,6 +1020,7 @@
           "dateJoined": "Date joined"
         },
         "membershipsTitle": "Group memberships",
+        "fileTotals": "Whole file:",
         "memberLink": "tag {tag} → {group}",
         "cardOf": "Card {card} of {total}",
         "cardLabel": "card {card} of {total} from {file}",

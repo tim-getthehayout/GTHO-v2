@@ -10,7 +10,7 @@ import { setLocale } from '../../../src/i18n/i18n.js';
 import { ONBOARDING_TOOL_NAMES, ONBOARDING_UPLOAD_TOOL_NAMES, ONBOARDING_LOOP_TOOL_NAMES } from '../../../src/features/connector/server/tools.js';
 import { UPLOAD_NOTICE_TEXT } from '../../../src/features/onboarding/server/upload-actions.js';
 import { checkMapping, UPLOAD_TOOL_DEFS } from '../../../src/features/onboarding/server/upload-tools.js';
-import { renderUploadNotice, renderRowCard, uploadErrorKey } from '../../../src/features/onboarding/client/upload-ui.js';
+import { renderUploadNotice, renderRowCard, renderMappingCard, uploadErrorKey } from '../../../src/features/onboarding/client/upload-ui.js';
 import { createOnboardingApi } from '../../../src/features/onboarding/client/api.js';
 import { planSweep } from '../../../scripts/sweep-onboarding-files.mjs';
 
@@ -51,20 +51,20 @@ describe('D3a notice (ruling 7)', () => {
   });
 });
 
-describe('D3a row card (Design ruling C)', () => {
+describe('D3a row card (own counts, Design ruling on the re-review)', () => {
   const card = {
     file_id: 'f1', mapping_id: 'm1', hash: 'h', card: 1, total_cards: 2, table: 'animals', kind: 'rows',
     include_rows: [1, 2], totals: { to_add: 2, already: 3, left_out: 1, unticked: 0, warnings: 0 },
     unticked: [], already: [{ row: 3, name: 'A3' }], left_out: [{ row: 4, reason: 'group not found: North' }], warnings: [],
     preview: { preview_id: 'p1', rows: [{ row: 1, values: { tag_num: '1' } }, { row: 2, values: { tag_num: '2' } }], total_pages: 1, expires_at: new Date(Date.now() + 60000).toISOString() },
   };
-  it('shows card N of M and the duplicate and left-out counts on the card', () => {
-    const node = renderRowCard(card, { operationId: 'op', api: {}, newKey: () => 'k' });
+  it('shows card N of M and the card\'s OWN duplicate and left-out counts', () => {
+    const node = renderRowCard({ ...card, counts: { to_add: 2, already: 1, left_out: 1, warnings: 0 } }, { operationId: 'op', api: {}, newKey: () => 'k' });
     expect(node.textContent).toContain('Card 1 of 2');
     const counts = node.querySelector('[data-testid="guided-rowcard-counts"]').textContent;
-    expect(counts).toContain('2 to add');
-    expect(counts).toContain('3 already in GTHO');
-    expect(counts).toContain('1 left out');
+    expect(counts).toBe('2 to add · 1 already in GTHO · 1 left out');
+    // Without server counts, the card counts its own lists, never the file-wide totals.
+    expect(renderRowCard(card, { operationId: 'op', api: {}, newKey: () => 'k' }).querySelector('[data-testid="guided-rowcard-counts"]').textContent).toBe('2 to add · 1 already in GTHO · 1 left out');
     expect(node.textContent).toContain('group not found: North');
   });
 });
@@ -148,5 +148,12 @@ describe('D3a prompt (Design addition A)', () => {
     const skill = readFileSync('bots/templates/gtho-onboarding/skills/07-documents-and-photos.md', 'utf8');
     expect(skill).toContain('group not found: <name>');
     expect(skill).toMatch(/Update card/);
+  });
+});
+
+describe('D3a mapping card file-wide totals', () => {
+  it('shows the file-wide totals once, on the mapping card', () => {
+    const node = renderMappingCard({ mapping_id: 'm1', file_id: 'f1', label: 'herd.csv', table: 'animals', row_count: 10, columns: [], examples: [], totals: { to_add: 7, already: 2, left_out: 1, warnings: 0 } }, {});
+    expect(node.querySelector('[data-testid="guided-mapping-totals"]').textContent).toBe('Whole file: 7 to add · 2 already in GTHO · 1 left out');
   });
 });

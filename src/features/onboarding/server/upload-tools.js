@@ -8,7 +8,7 @@
  */
 import { ONBOARDING_UPLOAD_TOOL_NAMES } from '../../connector/server/tools.js';
 import { RELEASED_SCHEMA_VERSION } from '../../../data/schema-release.js';
-import { UPLOAD_TABLES, DATE_FORMATS, mappableFields } from './row-builder.js';
+import { UPLOAD_TABLES, rowSetCounts, DATE_FORMATS, mappableFields } from './row-builder.js';
 import {
   FILE_COLUMNS, publicFile, fileOf, readRows, mappingHash, loadFarmContext, rowSetOf,
 } from './upload-files.js';
@@ -167,11 +167,15 @@ export function createUploadTools({ ownerDb, storage, session, limits, randomUUI
     await ownerDb.insert('onboarding_file_mappings', { id, operation_id: session.operation_id, file_id: file.id, table_name: args.table, mapping: checked.mapping, hash, status: 'proposed', left_out_rows: [] });
     // Three example rows as they will be saved (§4.3 point 3), built by the same row builder.
     const farm = await loadFarmContext(db, session.operation_id, args.table, stamp);
-    const sample = rowSetOf({ rows: { header: rows.header, rows: rows.rows.slice(0, 3) }, file, mapping: { table_name: args.table, mapping: checked.mapping, left_out_rows: [] }, farm });
+    const all = rowSetOf({ rows: { header: rows.header, rows: rows.rows }, file, mapping: { table_name: args.table, mapping: checked.mapping, left_out_rows: [] }, farm });
+    const sample = all.slice(0, 3);
+    const fileCounts = rowSetCounts(all);
     const event = {
       mapping_id: id, hash, file_id: file.id, label: file.label, table: args.table, row_count: rows.rows.length,
       columns: checked.mapping.columns, units: checked.mapping.units, date_format: checked.mapping.date_format,
       constants: checked.mapping.constants, value_maps: checked.mapping.value_maps,
+      // Design ruling (point 1): the file-wide totals are shown once, here on the mapping card.
+      totals: { to_add: fileCounts.new, already: fileCounts['duplicate-of-existing'], left_out: fileCounts['needs-attention'], warnings: fileCounts.warnings },
       examples: sample.map((r) => ({ row: r.row, values: { ...r.values, ...r.refs, ...(r.group ? { group: r.group } : {}) }, status: r.status, reason: r.reason })),
       replaces: replaced.map((m) => m.id),
     };

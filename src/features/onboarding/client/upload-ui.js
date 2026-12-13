@@ -50,6 +50,16 @@ export function renderSheetPicker(sheets, { onPick, onCancel }) {
   return box;
 }
 
+/** "n to add · n already in GTHO · n left out" (plus warnings when there are any). */
+function countsText(c) {
+  return [
+    t('onboarding.guided.upload.count.toAdd', { count: String(c?.to_add ?? 0) }),
+    t('onboarding.guided.upload.count.already', { count: String(c?.already ?? 0) }),
+    t('onboarding.guided.upload.count.leftOut', { count: String(c?.left_out ?? 0) }),
+    c?.warnings ? t('onboarding.guided.upload.count.warnings', { count: String(c.warnings) }) : null,
+  ].filter(Boolean).join(' · ');
+}
+
 const fieldLabel = (field) => (field === 'group' ? t('onboarding.guided.upload.field.group') : field === 'date_joined' ? t('onboarding.guided.upload.field.dateJoined') : columnLabel(field));
 
 /** §4.3 point 3: the mapping card. Use this mapping / Change; a newer proposal marks it replaced. */
@@ -72,6 +82,8 @@ export function renderMappingCard(mapping, { onUse, onChange }) {
   const card = el('div', { className: 'card guided-preview guided-mapping', 'data-testid': 'guided-mapping', dataset: { state: 'open', mappingId: String(mapping.mapping_id), fileId: String(mapping.file_id), table: String(mapping.table) } }, [
     el('div', { className: 'guided-preview-title', style: { fontWeight: '600' } }, [t('onboarding.guided.upload.mappingTitle', { file: String(mapping.label ?? ''), table: t('onboarding.guided.upload.table.' + mapping.table) })]),
     hint(t('onboarding.guided.upload.mappingRows', { count: String(mapping.row_count ?? 0) })),
+    // Design ruling (point 1): the file-wide totals, shown once, on the mapping card.
+    mapping.totals ? el('div', { className: 'form-hint', 'data-testid': 'guided-mapping-totals' }, [t('onboarding.guided.upload.fileTotals'), ' ', countsText(mapping.totals)]) : null,
     cols,
     consts.length ? el('ul', { className: 'guided-mapping-constants' }, consts) : null,
     hint(units, 'guided-mapping-units'),
@@ -131,15 +143,13 @@ export function renderRowCard(card, { operationId, api, newKey = () => globalThi
   const fileRow = (r) => card.include_rows?.[(r.row ?? 0) - 1] ?? null;
   // Memberships rows carry the tag and group names (their ids mean nothing to the farmer).
   const links = new Map((card.links ?? []).map((l) => [l.row, l]));
-  const totals = card.totals ?? {};
-  // Design ruling C: only addable rows count toward the 400, but every card SHOWS the duplicate and
-  // needs-attention counts for the whole file.
-  const counts = el('div', { className: 'form-hint', 'data-testid': 'guided-rowcard-counts' }, [[
-    t('onboarding.guided.upload.count.toAdd', { count: String(card.include_rows?.length ?? 0) }),
-    t('onboarding.guided.upload.count.already', { count: String(totals.already ?? 0) }),
-    t('onboarding.guided.upload.count.leftOut', { count: String(totals.left_out ?? 0) }),
-    totals.warnings ? t('onboarding.guided.upload.count.warnings', { count: String(totals.warnings) }) : null,
-  ].filter(Boolean).join(' · ')]);
+  // Design ruling (review 4463 re-review, point 1): each card shows its OWN counts, for its own
+  // rows: to add, already in GTHO, and left out (including rows the farmer unticked).
+  const own = card.counts ?? {
+    to_add: card.include_rows?.length ?? 0, already: card.already?.length ?? 0,
+    left_out: (card.left_out?.length ?? 0) + (card.unticked?.length ?? 0), warnings: card.warnings?.length ?? 0,
+  };
+  const counts = el('div', { className: 'form-hint', 'data-testid': 'guided-rowcard-counts' }, [countsText(own)]);
   const list = el('ul', { className: 'guided-preview-rows guided-rowcard-rows', 'data-testid': 'guided-rowcard-rows' });
   function renderList(rows) {
     clear(list);

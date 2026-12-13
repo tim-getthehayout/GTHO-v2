@@ -7,7 +7,7 @@
  * replaced by a recorder (its own tests are in tests/unit/connector/bulk-insert.test.js); Approve
  * writes the previewed rows into the fake farm, as the real Approve does. Synthetic ids only.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeAll } from 'vitest';
 
 const previews = new Map();
 let previewSeq = 0;
@@ -28,6 +28,9 @@ vi.mock('../../../src/features/connector/server/tools.js', async (orig) => {
 
 import { createUploadActions } from '../../../src/features/onboarding/server/upload-actions.js';
 import { createUploadTools } from '../../../src/features/onboarding/server/upload-tools.js';
+import { renderRowCard } from '../../../src/features/onboarding/client/upload-ui.js';
+import { setLocale } from '../../../src/i18n/i18n.js';
+import en from '../../../src/i18n/locales/en.json';
 import { mappingHash, rowsPath } from '../../../src/features/onboarding/server/upload-files.js';
 
 const OP = '00000000-0000-4000-8000-00000000a001';
@@ -87,7 +90,7 @@ async function world({ table, header, rows, columns, refs = {} }) {
     const p = previews.get(card.preview.preview_id);
     for (const r of p.rows) tables[p.table].push({ id: uuid(), operation_id: OP, archived_at: null, active: true, ...r });
   };
-  return { tables, actions, ctx, approve, turns, hash: tables.onboarding_file_mappings[0].hash, storage };
+  return { tables, actions, ctx, approve, turns, objects, hash: tables.onboarding_file_mappings[0].hash, storage };
 }
 
 const groupsFile = (n) => ({ table: 'groups', header: ['Name'], rows: Array.from({ length: n }, (_, i) => ['G' + (i + 1)]), columns: [{ source: 'Name', field: 'name' }] });
@@ -96,6 +99,8 @@ const herdFile = (n) => ({
   columns: [{ source: 'Tag', field: 'tag_num' }, { source: 'Class', field: 'class_id' }, { source: 'Group', field: 'group' }, { source: 'Sex', field: 'sex' }],
   refs: { groups: [{ id: 'g-herd', name: 'Herd' }], animal_classes: [{ id: 'c-cow', name: 'Cow' }] },
 });
+
+beforeAll(() => setLocale('en', en));
 
 describe('B1: the card plan is frozen at confirm', () => {
   it('confirm → Approve → next card over 1,000 rows offers every row exactly once, 400/400/200', async () => {
@@ -117,8 +122,9 @@ describe('B1: the card plan is frozen at confirm', () => {
     expect(sizes).toEqual([400, 400, 200]);
     expect(seen).toEqual(Array.from({ length: 1000 }, (_, i) => i + 1));
     expect(w.tables.groups).toHaveLength(1000);
-    // Design ruling C: the file-wide counts stay the confirm-time counts on every card.
-    expect(card.totals.to_add).toBe(1000);
+    // Design ruling (review 4463 re-review, point 1): each card shows its own counts.
+    expect(card.counts).toEqual({ to_add: 200, already: 0, left_out: 0, warnings: 0 });
+    expect(card.totals).toBeUndefined();
   });
 
   it('Update card after an Approve keeps the frozen window and unticks the right rows', async () => {
@@ -203,5 +209,65 @@ describe('B3: describe_upload gives the model only the sample rows', () => {
     expect(text).not.toContain('x'.repeat(201));
     expect(text).toContain(long);
     expect(text).not.toContain('H'.repeat(121));
+  });
+});
+
+describe('Design rulings on the re-review: own counts, reasons, membership tag', () => {
+  it('already-in-GTHO and left-out rows are shown on the card whose file rows surround them, and each card counts its own', async () => {
+    // 1,000 groups; rows 5 and 450 are already in GTHO, row 901 repeats row 2.
+    const f = groupsFile(1000);
+    const w = await world(f);
+    w.tables.groups.push({ id: 'x5', operation_id: OP, name: 'G5', archived_at: null }, { id: 'x450', operation_id: OP, name: 'G450', archived_at: null });
+    
+    f.rows[900] = ['G2'];
+    // the stored rows.json is written by world(); rewrite it with the changed rows
+    const stored = JSON.parse(await w.storage.download(rowsPath(w.tables.onboarding_files[0])));
+    stored.rows = f.rows;
+    w.objects.set(rowsPath(w.tables.onboarding_files[0]), JSON.stringify(stored));
+    const c1 = (await w.actions.upload_mapping_confirm(w.ctx, { mapping_id: MAP, hash: w.hash })).cards[0];
+    expect(c1.already).toEqual([{ row: 5, reason: 'already in GTHO' }]);
+    expect(c1.counts).toEqual({ to_add: 400, already: 1, left_out: 0, warnings: 0 });
+    w.approve(c1);
+    const c2 = (await w.actions.upload_update_card(w.ctx, { mapping_id: MAP, hash: w.hash, card: 2 })).cards[0];
+    expect(c2.already).toEqual([{ row: 450, reason: 'already in GTHO' }]);
+    expect(c2.left_out).toEqual([]);
+    expect(c2.counts).toEqual({ to_add: 400, already: 1, left_out: 0, warnings: 0 });
+    w.approve(c2);
+    const c3 = (await w.actions.upload_update_card(w.ctx, { mapping_id: MAP, hash: w.hash, card: 3 })).cards[0];
+    expect(c3.already).toEqual([]);
+    expect(c3.left_out).toEqual([{ row: 901, reason: 'repeats row 2' }]);
+    expect(c3.counts).toEqual({ to_add: 197, already: 0, left_out: 1, warnings: 0 });
+  });
+
+  it('the mapping card carries the file-wide totals once', async () => {
+    const w = await world(groupsFile(3));
+    w.tables.groups.push({ id: 'x2', operation_id: OP, name: 'G2', archived_at: null });
+    const tools = createUploadTools({ ownerDb: w.ctx.ownerDb, storage: w.storage, session: w.ctx.row, limits: { spreadsheetRows: 2000 }, randomUUID: uuid });
+    let event;
+    const out = await tools.run('propose_upload_mapping', { file_id: FILE, table: 'groups', columns: [{ source: 'Name', field: 'name' }] }, { db: w.ctx.ownerDb });
+    event = out.event ?? out.envelope?.event;
+    expect(event?.totals).toEqual({ to_add: 2, already: 1, left_out: 0, warnings: 0 });
+  });
+
+  it('memberships: an unticked animal reads "left out by you", a skipped card reads "its animals card was not approved"; rows show tag → group; own counts', async () => {
+    const w = await world(herdFile(10));
+    const c1 = (await w.actions.upload_mapping_confirm(w.ctx, { mapping_id: MAP, hash: w.hash })).cards[0];
+    expect(c1.counts).toEqual({ to_add: 9, already: 0, left_out: 1, warnings: 0 });
+    const upd = (await w.actions.upload_update_card(w.ctx, { mapping_id: MAP, hash: w.hash, card: 1, left_out_rows: [2] })).cards[0];
+    w.approve(upd);
+    const c2 = (await w.actions.upload_update_card(w.ctx, { mapping_id: MAP, hash: w.hash, card: 2 })).cards[0];
+    expect(c2.left_out).toEqual([{ row: 2, reason: 'left out by you' }]);
+    expect(c2.links).toHaveLength(8);
+    expect(c2.links[0]).toEqual({ row: 1, tag: 'T1', group: 'Herd' });
+    expect(c2.counts).toEqual({ to_add: 8, already: 0, left_out: 1, warnings: 0 });
+    const node = renderRowCard(c2, { operationId: OP, api: {}, newKey: () => 'k' });
+    expect(node.textContent).toContain('tag T1 → Herd');
+    expect(node.querySelector('[data-testid="guided-rowcard-counts"]').textContent).toContain('8 to add · 0 already in GTHO · 1 left out');
+
+    const s = await world(herdFile(4));
+    await s.actions.upload_mapping_confirm(s.ctx, { mapping_id: MAP, hash: s.hash });
+    const m = (await s.actions.upload_update_card(s.ctx, { mapping_id: MAP, hash: s.hash, card: 2 })).cards[0];
+    expect(m.left_out.map((r) => r.reason)).toEqual(['its animals card was not approved', 'its animals card was not approved', 'its animals card was not approved']);
+    expect(m.counts).toEqual({ to_add: 0, already: 0, left_out: 3, warnings: 0 });
   });
 });

@@ -2,9 +2,9 @@
 
 **Date:** 2026-12-13, ~4:40 PM ET | **Owner:** GTHO Design | **For:** GTHO Build
 **Parent:** #437 PR D, `session_briefs/ONBOARDING_PR_D_2026-12-06.md` §15, §18 | **Related:** `ONBOARDING_SETUP_LIFECYCLE_2026-12-08.md` ("Dec 13 ruling" R1-R8), OI-0312, OI-0323
-**Status:** **SPEC, READY FOR BUILD**, except the two Tim answers in §4. Both have a recommended default, and Build may start on everything else (the rest does not depend on them; only R1's "done" trigger and R9's relaunch case read them). Order: **after OI-0309 A** (Orchestrator). It is client only, so it can queue anywhere after that.
+**Status:** **SPEC, READY FOR BUILD.** Tim answered both §4 questions on card t2320s9232 (4:46 PM ET Dec 13), both **A**, matching the recommended defaults (§4). Order: **after OI-0309 A** (Orchestrator). It is client only, so it can queue anywhere after that.
 **Does not write:** Design does not write `src/`, `tests/` or `supabase/`.
-**Code read at:** `origin/main` `4963b9b1` (driver 0.4.1 merged). The non-prompt `src/` files cited here are identical to `e097a225`, where this branch is cut.
+**Code read at:** `origin/main` `4963b9b1` (driver 0.4.1 merged). This branch was cut on `4963b9b1`. The non-prompt `src/` files cited here are identical to `e097a225` (corrected 2026-12-13; the header first named `e097a225` as the cut point).
 
 ## 1. Tim's words (via Orchestrator)
 
@@ -50,7 +50,7 @@ Goal in one line: a bold "Guided setup" item at the top of the menu, shown only 
 - **Reload or a new tab:** the instance is rebuilt from the saved text history; cards are not stored, so Q-P1 re-shows the current section's card. (Today's "cards are gone" note stays for the cases Q-P1 does not cover.)
 - **Unread dot:** set when an assistant message completes while the panel is hidden; cleared on show.
 
-**R5. Finish and Don't show this again live in the panel too.** The existing Finish control (`client/setup-checklist.js:71`, `renderFinishControl`, shown when `can_finish` / `offer_finish`) stays. Add a quiet **"Don't show this again"** link in the panel footer (owner, status open) using the same action and the same inline confirm as the dashboard card. Because the item now also disappears, the confirm text becomes "Stop showing setup on your dashboard and menu? Your progress is kept, and you can open guided setup again any time from Settings." (`src/i18n/locales/en.json:946` `dismissConfirm`; also change the status label at `:960`, "Hidden from dashboard", to "Hidden from dashboard and menu").
+**R5. Finish and Don't show this again live in the panel too.** The existing Finish control (`client/setup-checklist.js:71`, `renderFinishControl`, shown when `can_finish` / `offer_finish`) stays. Add a quiet **"Don't show this again"** link in the panel footer (owner, status open) using the same action and the same inline confirm as the dashboard card. Because the item now also disappears, the confirm text names the dashboard and menu, for example "Stop showing setup on your dashboard and menu? Your progress is kept, and you can open guided setup again any time from Settings." (`src/i18n/locales/en.json:946` `dismissConfirm`; also change the status label at `:960`, "Hidden from dashboard", to "Hidden from dashboard and menu"). Updated 2026-12-13: the copy reads "your dashboard and menu" / "Hidden from dashboard and menu".
 
 **R6. Live state, cheap reads.** A small store (in the host module) holds the setup flags. It reads `api.setup` **once at paint** (the dashboard card reuses that result instead of a second call), and again after: card Approve or Skip, session start or end, Finish, Dismiss, Settings relaunch, and when the tab becomes visible after 5+ minutes hidden. **Never on route change.** Header, dashboard card and Settings subscribe to the store. If the read fails or the device is offline at paint, the item stays hidden; if the device goes offline after it was shown, it stays and the panel shows the existing offline note (`chat.js:66-70`).
 
@@ -76,7 +76,20 @@ Goal in one line: a bold "Guided setup" item at the top of the menu, shown only 
 - ★ **A. Yes**, at the top, until you finish or hide it again. (The dashboard card still does not come back.)
 - B. No. The chat opens from Settings, but there is no button at the top.
 
-Everything else in §3 is a Design ruling. If Tim does not answer, Build uses the ★ options.
+**Tim's answers (card t2320s9232, 4:46 PM ET Dec 13, via Orchestrator), LOCKED, both A:**
+- **Q-M1: A.** "When I tell it I'm done (Finish setup or Don't show this again). It stays even after everything's answered, so I can double-check." The item stays until the owner presses Finish setup or Don't show this again, even after every item is answered or skipped (R1).
+- **Q-M2: A.** "Yes, at the top until I finish or hide it again." A finished farm that presses "Set up again" gets the item back at the top until the owner finishes or hides it again (R9). The dashboard card still does not come back.
+
+Everything else in §3 is a Design ruling.
+
+## 4a. Build's accepted defaults (2026-12-13)
+
+Design accepted these Build defaults:
+
+1. **Resume (R7):** no server cooldown; one resume per chat instance.
+2. **Phone sheet bottom:** the sheet ends at 56px plus the safe-area inset, above the bottom nav.
+3. **Route change:** on a phone, a route change minimizes the sheet; on desktop, navigation never hides the panel.
+4. **Hide:** Hide calls `onLeave` once.
 
 ## 5. Files likely touched (Build)
 

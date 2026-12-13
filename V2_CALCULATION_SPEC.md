@@ -770,14 +770,18 @@ These three contracts also live in CLAUDE.md "Architecture Audit — Before Ever
 ### 4.7 Time Domain (3 formulas)
 
 **TIM-1: Days Between (Inclusive)**
-- Computes: Days on pasture where same-day = 1 day
+- Computes: Calendar days an event touches, both ends counted (same-day = 1 day). Labels only, such as "6 days" for Mar 4–9 (Tim ruling t2169s8669: labels keep calendar days; calculations use elapsed time)
 - Inputs: date_a, date_b
 - Output: days (integer, +1 for inclusivity)
+- Since OI-0309 A (#735, `c3ebe545`): TIM-1 = `calendarDaysTouched` (`src/calcs/primitives/time.js`)
 
 **TIM-2: Days Between (Exact)**
-- Computes: Fractional days for pro-rata calculations
-- Inputs: date_a, date_b
-- Output: fractional_days (no +1)
+- Computes: Presence in days for pro-rata calculations: elapsed time split per farm-local day, each day divided by its own length (a DST day counts 1.0)
+- Inputs: open date and time, close date and time
+- Output: `presence(...).days` (fractional days)
+- Since OI-0309 A (#735, `c3ebe545`): TIM-2 takes the open and close date and time and returns `presence(...).days` (`src/calcs/primitives/time.js`). An untimed open or close counts as 12:00 noon (`DEFAULT_UNTIMED_TIME`)
+- Same-day feed delivered before the open is clamped to the open for stored-feed allocation only (`feedAllocationStamp`, `src/calcs/primitives/windows.js`); presence is not changed
+- The device time zone is cached per `TZ`: `deviceZone()` reads it once and re-reads it only when `process.env.TZ` changes; in a browser, which has no `process`, it is read once per session
 
 **TIM-3: Paddock Window Duration**
 - Computes: Time spent in a location

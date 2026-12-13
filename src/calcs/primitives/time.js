@@ -44,13 +44,36 @@ let defaultZone = null;
 let scopedZone = null;
 let zoneEpoch = 0;
 
-/** The device's IANA zone (read each call: tests change process.env.TZ). */
+// The device zone is cached: building Intl.DateTimeFormat() on every call made
+// every no-farm-zone day-bounds / instant call slow (Design review, Dec 13).
+// It is re-read only when process.env.TZ changes (a cheap string compare;
+// in the browser, where process is undefined, the zone is read once).
+let deviceZoneCache = null;
+let deviceZoneTzEnv;
+function tzEnvValue() {
+  const p = globalThis.process;
+  return p && p.env ? p.env.TZ : undefined;
+}
+
+/** The device's IANA zone (cached; re-read when process.env.TZ changes). */
 export function deviceZone() {
+  const env = tzEnvValue();
+  if (deviceZoneCache !== null && env === deviceZoneTzEnv) return deviceZoneCache;
+  let tz;
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   } catch {
-    return 'UTC';
+    tz = 'UTC';
   }
+  deviceZoneCache = tz;
+  deviceZoneTzEnv = env;
+  return tz;
+}
+
+/** Test hook: forget the cached device zone. */
+export function __resetDeviceZoneCacheForTests() {
+  deviceZoneCache = null;
+  deviceZoneTzEnv = undefined;
 }
 
 const validZones = new Map();
@@ -89,6 +112,11 @@ export function setDefaultZone(tz) {
   const next = isValidZone(tz) ? tz : null;
   if (next === defaultZone) return false;
   defaultZone = next;
+  // M4b: the epoch bump is redundant-but-kept. store.js notify('operations')
+  // calls syncFarmZone and then bumpMetricsStoreVersion on every operations
+  // change, so the metric memo is dropped even without this bump. It is kept
+  // so any caller of setDefaultZone outside the store also invalidates keys
+  // that include the epoch.
   zoneEpoch += 1;
   return true;
 }
@@ -417,6 +445,7 @@ export function calendarDaysTouched(a, b) {
 /** Test hook: clear the bounds cache and the module default. */
 export function _resetTimeModule() {
   boundsCache.clear();
+  __resetDeviceZoneCacheForTests();
   defaultZone = null;
   scopedZone = null;
   zoneEpoch += 1;

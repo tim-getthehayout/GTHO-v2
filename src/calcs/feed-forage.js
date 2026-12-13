@@ -2,6 +2,7 @@ import { feedSnapshot, poolHistory, replayFeedPools, poolDailyActual, elapsedDay
 /** @file Feed/forage calculation registrations — CP-46/CP-54. 21 formulas (DMI, FOR, CST, FED domains). */
 
 import { rowInstant } from '../utils/date-utils.js';
+import { addDays as timeAddDays } from './primitives/time.js';
 import { registerCalc } from '../utils/calc-registry.js';
 import { groupWindowsDailyDmiKg } from './window-helpers.js';
 import { isConfinementLocation } from './location-type.js';
@@ -801,7 +802,7 @@ registerCalc({
       locations: { 'loc-1': { areaHa: 2 } },
       animalClasses: {},
     },
-    output: { status: 'estimated', totalDmiKg: 250, pastureDmiKg: 250, storedDmiKg: 0, deficitKg: 0 },
+    output: { status: 'estimated', totalDmiKg: 125, pastureDmiKg: 125, storedDmiKg: 0, deficitKg: 0 },
   },
   fn({ event, date, groupWindows, memberships, animals, animalWeightRecords,
        calvingRecords, animalLactationPeriods, feedEntries, feedChecks, feedCheckItems, batches, feedTypes,
@@ -823,6 +824,9 @@ registerCalc({
     // Daily demand (OI-0091: live recompute for open windows).
     // On the event close date, include windows that leave that day so last-day
     // hour-proration has demand to apply (dateLeft / dateOut are exclusive).
+    // TEMPORARY until CALC_PRIMITIVES part B (group-hours demand): group demand
+    // is still day-granular, so this internal dateLeft shift stays; the close-day
+    // fraction itself comes from the shared S6 close (windows.resolveEventCloseMs).
     function dailyDemand(dt) {
       const opts = { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods };
       if (event.dateOut && dt === event.dateOut) {
@@ -892,10 +896,10 @@ registerCalc({
       return items.reduce((s, i) => s + itemDmKg(i), 0);
     }
 
+    // Calendar step through the shared time primitive (the old local-midnight
+    // + toISOString copy returned the previous day east of UTC).
     function dateAddDays(ymd, n) {
-      const d = new Date(ymd + 'T00:00:00');
-      d.setDate(d.getDate() + n);
-      return d.toISOString().slice(0, 10);
+      return timeAddDays(ymd, n);
     }
 
     // Allocate demand across pasture + stored buckets per spec's table.

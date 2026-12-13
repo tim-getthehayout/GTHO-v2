@@ -1,6 +1,7 @@
 /** Implausible-intake check between consecutive pool readings. Pure: no DOM, writes or clock. */
 import { registerCalc } from '../utils/calc-registry.js';
 import { rowInstant } from '../utils/date-utils.js';
+import { addDays as timeAddDays, localInstantMs, presenceDaysBetween, elapsedHours, hoursOnDay } from './primitives/time.js';
 import { isConfinementLocation, openPaddockWindowsOnDate } from './location-type.js';
 import { hasUnknownLiveWindowWeights, groupWindowsDailyDmiKg } from './window-helpers.js';
 import { poolKey, poolHistory, replayFeedPools, poolDailyObservation, feedSnapshot } from './feed-pools.js';
@@ -23,13 +24,7 @@ function localDateFromMs(ms) {
 }
 
 function nextLocalDate(date) {
-  const d = new Date(`${date}T00:00:00`);
-  d.setDate(d.getDate() + 1);
-  return localDateFromMs(d.getTime());
-}
-
-function dayStartMs(date) {
-  return new Date(`${date}T00:00:00`).getTime();
+  return timeAddDays(date, 1);
 }
 
 /** Call `fn(date, hours)` for each local day that intersects [fromMs, toMs). Hours are real elapsed time (DST). */
@@ -38,7 +33,7 @@ export function forEachIntervalDay(fromMs, toMs, fn) {
   let date = localDateFromMs(fromMs);
   const last = localDateFromMs(toMs - 1);
   while (date <= last) {
-    const hours = Math.max(0, (Math.min(dayStartMs(nextLocalDate(date)), toMs) - Math.max(dayStartMs(date), fromMs)) / 3_600_000);
+    const hours = hoursOnDay(date, fromMs, toMs);
     if (hours > 0) fn(date, hours);
     date = nextLocalDate(date);
   }
@@ -122,12 +117,12 @@ function hasOtherActivePool(poolInput, excludeKey, fromMs, toMs) {
 }
 
 function evaluateInterval(poolInput, key, prev, next, ctx) {
-  const fromMs = new Date(prev.stamp).getTime();
-  const toMs = new Date(next.stamp).getTime();
-  const elapsedHours = (toMs - fromMs) / 3_600_000;
+  // Farm-zone instants and presence days (each local day over its own length).
+  const fromMs = localInstantMs(String(prev.stamp).slice(0, 10), String(prev.stamp).slice(11));
+  const toMs = localInstantMs(String(next.stamp).slice(0, 10), String(next.stamp).slice(11));
   const impliedDm = intervalIntakeDm(poolInput, key, prev, next);
   if (impliedDm == null) return null;
-  const elapsedDays = elapsedHours / 24;
+  const elapsedDays = presenceDaysBetween(fromMs, toMs);
   const impliedDmKgPerDay = elapsedDays > 0 ? impliedDm / elapsedDays : impliedDm;
   if (impliedDm < 0) {
     const demand = expectedDemand(fromMs, toMs, ctx.demand);
@@ -140,7 +135,7 @@ function evaluateInterval(poolInput, key, prev, next, ctx) {
       kind: 'negative',
     };
   }
-  if (!(elapsedHours >= MIN_HOURS)) return null;
+  if (!(elapsedHours(fromMs, toMs) >= MIN_HOURS)) return null;
   const demand = expectedDemand(fromMs, toMs, ctx.demand);
   if (demand.skip) return null;
   const pct = impliedDmKgPerDay / demand.expected * 100;

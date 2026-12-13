@@ -63,7 +63,7 @@ describe('calculation engine', () => {
     });
   });
 
-  describe('TIM-1: Days Between Inclusive', () => {
+  describe('TIM-1: calendar days touched (labels only)', () => {
     it('same day = 1', () => {
       const calc = getCalcByName('TIM-1');
       expect(calc.fn({ dateA: '2026-04-01', dateB: '2026-04-01' })).toBe(1);
@@ -74,14 +74,25 @@ describe('calculation engine', () => {
     });
   });
 
-  describe('TIM-2: Days Between Exact', () => {
-    it('same day = 0', () => {
+  describe('TIM-2: presence days (per local day, noon for a missing time)', () => {
+    it('same day, untimed both ends = 0', () => {
       const calc = getCalcByName('TIM-2');
-      expect(calc.fn({ dateA: '2026-04-01', dateB: '2026-04-01' })).toBe(0);
+      expect(calc.fn({ dateOpened: '2026-04-01', timeOpened: null, dateClosed: '2026-04-01', timeClosed: null })).toBe(0);
     });
-    it('one day apart = 1', () => {
+    it('one day apart, untimed = 1 (noon to noon)', () => {
       const calc = getCalcByName('TIM-2');
-      expect(calc.fn({ dateA: '2026-04-01', dateB: '2026-04-02' })).toBe(1);
+      expect(calc.fn({ dateOpened: '2026-04-01', timeOpened: null, dateClosed: '2026-04-02', timeClosed: null })).toBeCloseTo(1, 9);
+    });
+    it('06:00 to 18:00 next day = 1.5', () => {
+      const calc = getCalcByName('TIM-2');
+      expect(calc.fn({ dateOpened: '2026-04-01', timeOpened: '06:00', dateClosed: '2026-04-02', timeClosed: '18:00' })).toBeCloseTo(1.5, 9);
+    });
+  });
+
+  describe('TIM-3: elapsed hours', () => {
+    it('Jun 1 08:00 to Jun 2 14:10 = 30.1667 h', () => {
+      const calc = getCalcByName('TIM-3');
+      expect(calc.fn({ dateOpened: '2026-06-01', timeOpened: '08:00', dateClosed: '2026-06-02', timeClosed: '14:10' })).toBe(30.1667);
     });
   });
 

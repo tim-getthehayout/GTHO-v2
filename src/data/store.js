@@ -17,6 +17,7 @@ import { resolveCurrentPlacement } from './current-placement.js';
 import { logger } from '../utils/logger.js';
 import { showToast } from '../ui/toast.js';
 import { bumpMetricsStoreVersion, inMetricsPass } from '../calcs/metrics-memo.js';
+import { setDefaultZone } from '../calcs/primitives/time.js';
 import { isOnboardingHeldRow } from './onboarding-held-state.js';
 
 /**
@@ -164,6 +165,18 @@ function initState() {
     state[type] = [];
     subscribers[type] = new Set();
   }
+  syncFarmZone();
+}
+
+/**
+ * CALC_PRIMITIVES S1: the calc module default zone follows the active
+ * operation's timezone (re-read whenever operations change, so switching
+ * farms switches the zone). A changed zone drops the metric memo.
+ * The active operation is operations[0] by convention (one operation per
+ * signed-in farm in the local store).
+ */
+function syncFarmZone() {
+  if (setDefaultZone(state.operations?.[0]?.timezone ?? null)) bumpMetricsStoreVersion();
 }
 
 // Initialize on module load
@@ -185,6 +198,7 @@ export function init() {
       logger.info('sync', 'Legacy unit cache discarded', { count: cached.length - state[type].length });
     }
   }
+  syncFarmZone();
 }
 
 /**
@@ -610,6 +624,7 @@ export function endBatch() {
  * @param {string} entityType
  */
 function notify(entityType) {
+  if (entityType === 'operations') syncFarmZone();
   // L1: any change drops the metric memo before a subscriber can read it.
   bumpMetricsStoreVersion();
   dirtyEntities.add(entityType);

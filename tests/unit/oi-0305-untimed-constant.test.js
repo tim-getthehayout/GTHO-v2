@@ -1,12 +1,12 @@
-import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
 
-// Brief §3.6 E @ 9af54f04, Tim card t2166s8658: one exported constant
-// DEFAULT_UNTIMED_TIME. Mocked here to 06:00 to prove every in-scope path
-// reads it (the real value is '12:00').
-vi.mock('../../src/calcs/partial-day-demand.js', async (importOriginal) => {
-  const mod = await importOriginal();
-  return { ...mod, DEFAULT_UNTIMED_TIME: '06:00' };
-});
+// Brief §3.6 E @ 9af54f04, Tim card t2166s8658: one untimed clock
+// (DEFAULT_UNTIMED_TIME, read through untimedClock() in primitives/time.js).
+// Set to 06:00 here to prove every in-scope path reads it (the real value is
+// '12:00').
+import { untimedClock, _setUntimedClockForTests } from '../../src/calcs/primitives/time.js';
+beforeAll(() => _setUntimedClockForTests('06:00'));
+afterAll(() => _setUntimedClockForTests(null));
 
 import '../../src/calcs/core.js';
 import '../../src/calcs/advanced.js';
@@ -23,7 +23,6 @@ import * as AnimalClassEntity from '../../src/entities/animal-class.js';
 import { computeEventNpkToDate } from '../../src/calcs/event-npk.js';
 import { computeBaleNpk } from '../../src/calcs/bale-npk.js';
 import { computeLocationMetrics, baseEventAllocationForMetrics } from '../../src/features/events/rotation-calendar/location-metrics.js';
-import { DEFAULT_UNTIMED_TIME } from '../../src/calcs/partial-day-demand.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
 
@@ -68,7 +67,7 @@ const lb = (x) => ((x.nKg ?? 0) + (x.pKg ?? 0) + (x.kKg ?? 0)) * 2.2046226218;
 
 describe('Brief §3.6 E — changing DEFAULT_UNTIMED_TIME moves every in-scope path (card t2166s8658)', () => {
   it('with the constant at 06:00, event NPK, Locations and MAP-3 all count 1.25 days (0.75 open + 1 + 0.25 close)', () => {
-    expect(DEFAULT_UNTIMED_TIME).toBe('06:00');
+    expect(untimedClock()).toBe('06:00');
     const event = getById('events', EVT);
     const ctx = {
       today: '2026-10-10',

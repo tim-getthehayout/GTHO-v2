@@ -25,6 +25,7 @@ import { formatMeasure } from '../../../utils/units-core.js';
 // Imported for their registerCalc side effects: every registered calc (calc_catalog lists them all;
 // REC-1, DMI-8, FOR-4 are computed here). None of these modules touches the store.
 import '../../../calcs/register-all.js';
+import { withZone, farmZone } from '../../../calcs/primitives/time.js';
 import { ToolError } from './tools-errors.js';
 import { createRowLoader } from './read-rows.js';
 
@@ -167,7 +168,10 @@ async function farmFacts({ rows, now, args }) {
     asOf = args.as_of;
   }
   const unknown = today.tzKnown || args?.as_of !== undefined ? [] : ['farm-timezone-not-set'];
-  return { operation, unitSystem, asOf, unknown };
+  // Per-request farm zone for the shared time primitives (never the client
+  // module default); a missing zone falls back to UTC, as farmToday does.
+  const tz = farmZone(operation, 'UTC').tz;
+  return { operation, unitSystem, asOf, unknown, tz };
 }
 
 const uniq = (list) => [...new Set(list.filter(Boolean))];
@@ -186,13 +190,13 @@ function finish(facts, { calcIds, unknown = [], rows = 0, table, ...data }) {
   };
 }
 
-function portFor(rows, begin, db) {
+function portFor(rows, begin, db, tz = null) {
   const actorId = db.actorUserId ?? begin.connection?.id;
   return {
     scope: { operationId: begin.farm.operation_id, actorId },
     // The bot's session was already verified as a member-bound assistant by connector_begin_call
     // (the gate, the one-farm pin and RLS); the port only needs the trusted yes.
-    port: createFarmReadPort({ authorize: async () => true, getAll: (entity) => rows(entity) }),
+    port: createFarmReadPort({ authorize: async () => true, getAll: (entity) => rows(entity), tz }),
   };
 }
 
@@ -203,7 +207,7 @@ async function animalReproductiveEvidence(args, ctx) {
   const animalId = uuidArg(args, 'animal_id');
   const rows = createRowLoader({ ...ctx, tool: 'animal_reproductive_evidence' });
   const facts = await farmFacts({ rows, now: ctx.now });
-  const { scope, port } = portFor(rows, ctx.begin, ctx.db);
+  const { scope, port } = portFor(rows, ctx.begin, ctx.db, facts.tz);
   const r = await port(scope, 'animal-reproductive-evidence', { animalId });
   if (r?.state === 'unknown') return finish(facts, { calcIds: CALC_IDS.animal_reproductive_evidence, unknown: [r.reason], animal: null });
   const unknown = r.open?.state === 'unknown' ? [r.open.reason] : [];
@@ -220,7 +224,7 @@ async function openAnimalSet(args, ctx) {
   onlyArgs(args, []);
   const rows = createRowLoader({ ...ctx, tool: 'open_animal_set' });
   const facts = await farmFacts({ rows, now: ctx.now });
-  const { scope, port } = portFor(rows, ctx.begin, ctx.db);
+  const { scope, port } = portFor(rows, ctx.begin, ctx.db, facts.tz);
   const r = await port(scope, 'open-animal-set', {});
   const unknown = r.unresolvedAnimalIds.length ? ['incomplete-open-set-evidence'] : [];
   return finish(facts, {
@@ -234,7 +238,7 @@ async function paddockGrazingEvidence(args, ctx) {
   const locationId = uuidArg(args, 'location_id');
   const rows = createRowLoader({ ...ctx, tool: 'paddock_grazing_evidence' });
   const facts = await farmFacts({ rows, now: ctx.now });
-  const { scope, port } = portFor(rows, ctx.begin, ctx.db);
+  const { scope, port } = portFor(rows, ctx.begin, ctx.db, facts.tz);
   const r = await port(scope, 'paddock-grazing-evidence', { locationId });
   if (r?.state === 'unknown') return finish(facts, { calcIds: CALC_IDS.paddock_grazing_evidence, unknown: [r.reason], location: null });
   const unknown = r.lastClosed?.state === 'unknown' ? [r.lastClosed.reason] : [];
@@ -260,11 +264,11 @@ async function paddockReadiness(args, ctx) {
   const list = requested && !active.some((l) => l.id === requested.id) ? [...active, requested] : active;
   const farmSettings = settings[0] ?? {};
   const minRest = farmSettings.defaultRecoveryMinDays ?? 21;
-  const attached = attachReadiness(list, {
+  const attached = withZone(facts.tz, () => attachReadiness(list, {
     today: facts.asOf, paddockWindows, events, observations,
     defaultRecoveryMinDays: minRest,
     defaultRecoveryMaxDays: farmSettings.defaultRecoveryMaxDays ?? 35,
-  });
+  }));
   const byId = new Map(list.map((l) => [l.id, l]));
   const picked = wanted ? attached.filter((a) => a.locationId === wanted) : attached;
   const unknown = [];
@@ -417,7 +421,7 @@ async function eventFeedOutlook(args, ctx) {
   const unknown = [];
   const events = open.map((event) => {
     const ctxRows = buildEventOutlookContext(event, r);
-    const p = projectEventFeedDays({ dmi8Fn: dmi8.fn, for4Fn: for4.fn, ctx: ctxRows, today: facts.asOf });
+    const p = withZone(facts.tz, () => projectEventFeedDays({ dmi8Fn: dmi8.fn, for4Fn: for4.fn, ctx: ctxRows, today: facts.asOf }));
     if (!p.visible) unknown.push(p.reason);
     return {
       event_id: event.id, visible: p.visible, reason: p.reason, is_pure_confinement: p.isPureConfinement,
@@ -435,7 +439,7 @@ async function eventFeedOutlook(args, ctx) {
   for (const cls of r.animalClasses) classes[cls.id] = cls;
   const locations = {};
   for (const loc of r.locations) locations[loc.id] = loc;
-  const run = computeFeedRunRate({
+  const run = withZone(facts.tz, () => computeFeedRunRate({
     today: facts.asOf, days: DEFAULT_RUN_RATE_DAYS, periodStart: null,
     events: r.events.map((e) => ({
       id: e.id, dateOut: e.dateOut ?? null,
@@ -448,7 +452,7 @@ async function eventFeedOutlook(args, ctx) {
     calvingRecords: r.animalCalvingRecords, animalLactationPeriods: r.animalLactationPeriods,
     paddockWindows: r.eventPaddockWindows, locations,
     groups: r.groups.map((g) => ({ id: g.id, name: g.name })),
-  });
+  }));
   if (!run.measuredDays) unknown.push('no-measured-feed-days');
   if (lactation.unknown) unknown.push('lactation-periods-not-included');
   return finish(facts, {

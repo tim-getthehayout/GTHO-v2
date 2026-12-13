@@ -1,0 +1,120 @@
+/**
+ * CALC_PRIMITIVES §6 gate (part A rules T1–T5): a static scan of src/ for
+ * hand-rolled time math outside src/calcs/primitives/**. Ratchet: every hit
+ * must be listed in tests/fixtures/calc-primitives-allowlist.json with its
+ * exact count; a new hit or a higher count fails, and so does a listed entry
+ * whose hits are gone or fewer (lower the count or drop the entry).
+ */
+import { describe, it, expect } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import allowlist from '../fixtures/calc-primitives-allowlist.json';
+
+const ROOT = join(__dirname, '..', '..');
+const SRC = join(ROOT, 'src');
+
+/** UI-layout exempt list (brief §6), each with its reason. */
+export const UI_LAYOUT_EXEMPT = {
+  'src/features/events/rotation-calendar/timeline.js': 'pixel math for the calendar layout',
+  'src/features/events/rotation-calendar/calendar-grid.js': 'stub span for layout',
+  'src/features/events/rotation-calendar/scroll-rail.js': 'scroll rail layout',
+  'src/features/connector/activity-data.js': '7-day activity filter',
+  'src/features/settings/member-management.js': 'invite expiry display',
+  'src/features/connector/server/provision.js': 'token TTL',
+  'src/features/health/breeding.js': 'until migrated (calving date input)',
+};
+
+/** Per-line UI exemption (dashboard activity-feed period cutoffs only). */
+export const UI_LINE_TAG = 'calc-gate: ui-layout';
+
+/** Entries that are not calc code: kept, with the purpose named. */
+export const NON_CALC = {
+  'src/features/connector/activity-list.js': 'activity list date display',
+  'src/features/connector/client/review.js': 'connector date input validation',
+  'src/features/onboarding/client/upload-xlsx.js': 'Excel serial date import',
+  'src/features/onboarding/server/handler.js': 'upload link TTL',
+  'src/features/onboarding/server/upload-files.js': 'upload file TTL',
+  'src/utils/date-format.js': 'date display formatting',
+};
+
+const RULES = {
+  T1: { re: /86_?400_?000|3_?600_?000|24 \* 60 \* 60/g },
+  T2: { re: /\.set(UTC)?Date\(/g },
+  T3: { re: /new Date\(\s*\w+\s*,\s*\w+\s*-\s*1\s*,/g },
+  T4: { re: /T00:00:00(?![.\d]*Z)/g },
+  T5: { re: /'(23:59|00:00|12:00)'/g, calcOnly: true },
+};
+
+function walk(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else if (/\.(js|mjs|ts)$/.test(name)) out.push(p);
+  }
+  return out;
+}
+
+/** Hits of one rule in a file; lines tagged 'calc-gate: ui-layout' are UI layout, not calc (exempt). */
+export function countHits(text, re) {
+  return text.split('\n').filter((line) => !line.includes(UI_LINE_TAG))
+    .reduce((sum, line) => sum + (line.match(re) || []).length, 0);
+}
+
+export function scan() {
+  const hits = new Map();
+  for (const abs of walk(SRC)) {
+    const file = relative(ROOT, abs).split('\\').join('/');
+    if (file.startsWith('src/calcs/primitives/') || UI_LAYOUT_EXEMPT[file]) continue;
+    const text = readFileSync(abs, 'utf8');
+    for (const [rule, { re, calcOnly }] of Object.entries(RULES)) {
+      if (calcOnly && !file.startsWith('src/calcs/')) continue;
+      const n = countHits(text, re);
+      if (n) hits.set(file + '|' + rule, n);
+    }
+  }
+  return hits;
+}
+
+describe('calc primitives gate (T1–T5 ratchet)', () => {
+  const hits = scan();
+  const listed = new Map(allowlist.map((e) => [e.file + '|' + e.rule, e]));
+
+  it('every allowlist entry has a reason and a removedBy', () => {
+    for (const e of allowlist) {
+      expect(e.reason, e.file).toBeTruthy();
+      expect(e.removedBy, e.file).toBeTruthy();
+      // A calc entry names the part that removes it; only NON_CALC files keep.
+      if (NON_CALC[e.file]) expect(e.removedBy, e.file).toBe('kept (non-calc: ' + NON_CALC[e.file] + ')');
+      else expect(e.removedBy, e.file).toMatch(/^OI-\d{4} [A-Z]$/);
+      expect(Number.isInteger(e.count) && e.count > 0, e.file).toBe(true);
+    }
+  });
+
+  it('no new hits and no count above the allowlist', () => {
+    const over = [];
+    for (const [key, n] of hits) {
+      const e = listed.get(key);
+      if (!e || n > e.count) over.push(key + ' ' + n + ' > ' + (e?.count ?? 0));
+    }
+    expect(over).toEqual([]);
+  });
+
+  it('the ui-layout tag exempts only its own line: an untagged neighbour still counts', () => {
+    const text = [
+      "    case '24h': cutoffMs = 24 * 60 * 60 * 1000; break; // " + UI_LINE_TAG + ' (period cutoff)',
+      "    const ageDays = ageMs / (24 * 60 * 60 * 1000);",
+      "    case '7d':  cutoffMs = 7 * 24 * 60 * 60 * 1000; break; // " + UI_LINE_TAG + ' (period cutoff)',
+    ].join('\n');
+    expect(countHits(text, RULES.T1.re)).toBe(1);
+    expect(countHits(text.split(UI_LINE_TAG).join('x'), RULES.T1.re)).toBe(3);
+  });
+
+  it('no stale entries (a hit gone or fewer: lower the count or drop the entry)', () => {
+    const stale = [];
+    for (const [key, e] of listed) {
+      const n = hits.get(key) ?? 0;
+      if (n < e.count) stale.push(key + ' ' + n + ' < ' + e.count);
+    }
+    expect(stale).toEqual([]);
+  });
+});

@@ -16,6 +16,7 @@
  * Hidden (Nc2, remaining cases): no feed check yet, no stored feed on the
  * event, or no measured day in the window (e.g. a check missing its unit).
  */
+import { addPresenceDays, presenceDaysBetween } from './primitives/time.js';
 import {
   f1HaySpans, eventDmiAllocation, eventAllocationSlice, deriveEventCloseTime, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
 } from './f1-close-allocation.js';
@@ -191,7 +192,6 @@ export function computeEventDmiActual(ctx, { today } = {}) {
   };
 }
 
-const MS_PER_DAY = 86400000;
 
 /** kg DM for `quantity` of a stamped / batch-backed feed row; null when the conversion is unknown. */
 function rowDmKg(row, batches, sign = 1) {
@@ -256,19 +256,19 @@ export function projectMeasuredRunout(actual, ctx, { now = Date.now() } = {}) {
     .filter(e => e.dm != null)
     .sort((a, b) => a.ms - b.ms);
 
-  const perMs = rate / MS_PER_DAY;
+  // Per-day rate over presence days (each farm-local day at its own length).
   let t = localInstantMs(last.date, last.time);
   residual = Math.max(0, residual);
   for (const d of later) {
     // Hay eaten continuously; if the residual empties before this delivery the
     // herd waits (nothing to eat) and the delivery restocks it, so the run-out
     // is the LAST instant the hay reaches 0 (a late delivery pushes it later).
-    const emptyAt = t + residual / perMs;
-    residual = emptyAt <= d.ms ? 0 : residual - perMs * (d.ms - t);
+    const emptyAt = addPresenceDays(t, residual / rate);
+    residual = emptyAt <= d.ms ? 0 : residual - rate * presenceDaysBetween(t, d.ms);
     t = d.ms;
     residual = Math.max(0, residual + d.dm);
   }
-  const runOutMs = t + residual / perMs;
+  const runOutMs = addPresenceDays(t, residual / rate);
 
   const nowMs = now instanceof Date ? now.getTime() : now;
   return {

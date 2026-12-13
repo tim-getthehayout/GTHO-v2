@@ -9,10 +9,12 @@
  * Cv1 counts opening carryover once and ignores synthetic Move-wizard /
  * `sourceEventId` / `pool_carry` deliveries as net-new intake.
  */
+import { untimedClock } from './primitives/time.js';
 import { feedSnapshot, poolKey, poolHistory, replayFeedPools, elapsedDayShares, localInstantMs } from './feed-pools.js';
 import { rowInstant } from '../utils/date-utils.js';
+import { resolveEventCloseTime, feedAllocationStamp, feedReadingAllocationInstant } from './primitives/windows.js';
 import { openPaddockWindowsOnDate } from './location-type.js';
-import { localDayStartMs, localDayEndMs, DEFAULT_UNTIMED_TIME } from './partial-day-demand.js';
+import { localDayStartMs, localDayEndMs } from './partial-day-demand.js';
 import { passMemo, ref, metricsPassActive } from './metrics-memo.js';
 import { addDays } from '../utils/date-utils.js';
 
@@ -170,7 +172,7 @@ function computeF1HaySpans({
       const snap = feedSnapshot(row, batchMap);
       if (!snap.feedTypeId) continue;
       if (poolKey({ eventId, locationId: row.locationId, feedTypeId: snap.feedTypeId }) !== key) continue;
-      const stamp = rowInstant(row.date, row.time);
+      const stamp = feedAllocationStamp(row, openDate, openTime);
       const inSpan = inclusiveStart
         ? stamp >= prev.stamp && stamp <= next.stamp
         : stamp > prev.stamp && stamp <= next.stamp;
@@ -195,10 +197,13 @@ function computeF1HaySpans({
       const snap = feedSnapshot(row, batchMap);
       if (!snap.feedTypeId) continue;
       if (poolKey({ eventId, locationId: row.locationId, feedTypeId: snap.feedTypeId }) !== key) continue;
-      const stamp = rowInstant(row.date, row.time);
+      const stamp = feedAllocationStamp(row, openDate, openTime);
       if (!first || stamp < first.stamp) first = { date: row.date, time: row.time ?? null, stamp };
     }
     if (!first || first.stamp <= openStamp) return null;
+    // A reading before 'first' (which is after the open) suppresses the
+    // anchor. No open-day clamp here: it would only lift a pre-open reading to
+    // the open, still before 'first', so the comparison cannot change.
     for (const check of checks) {
       const stamp = rowInstant(check.date, check.time);
       if (stamp >= first.stamp) continue;
@@ -225,8 +230,7 @@ function computeF1HaySpans({
       const rem = remainingAtCheck(check, key);
       if (!rem) continue;
       anchors.push({
-        date: check.date, time: check.time, stamp: rowInstant(check.date, check.time),
-        ms: localInstantMs(check.date, check.time),
+        date: check.date, time: check.time, ...feedReadingAllocationInstant(check, openDate, openTime),
         dm: rem.dm, unknown: rem.unknown, virtual: false, check,
       });
     }
@@ -451,20 +455,8 @@ export function prorateSpanHayByDemand({
  * then use DEFAULT_UNTIMED_TIME (noon, card t2166s8658). The null is kept so the
  * #579 move-day carry can still key on a null stored close time.
  */
-export function deriveEventCloseTime(eventId, dateOut, timeOut, { paddockWindows = [], groupWindows = [] } = {}) {
-  if (!dateOut) return null;
-  if (timeOut) return timeOut;
-  let latest = null;
-  for (const gw of groupWindows || []) {
-    if (gw.eventId !== eventId || gw.dateLeft !== dateOut || !gw.timeLeft) continue;
-    if (!latest || gw.timeLeft > latest) latest = gw.timeLeft;
-  }
-  if (latest) return latest;
-  for (const pw of paddockWindows || []) {
-    if (pw.eventId !== eventId || pw.dateClosed !== dateOut || !pw.timeClosed) continue;
-    if (!latest || pw.timeClosed > latest) latest = pw.timeClosed;
-  }
-  return latest;
+export function deriveEventCloseTime(eventId, dateOut, timeOut, ctx = {}) {
+  return resolveEventCloseTime(eventId, dateOut, timeOut, ctx);
 }
 
 /**
@@ -576,9 +568,9 @@ function computeEventDmiAllocation({
   // open anchor (hayArgs.openTime) takes the noon default too (Design review
   // comment 4335 on PR #707). The hay-span pool anchors inside
   // computeF1HaySpans are unchanged (rowInstant midnight; DMI-5, OI-0309).
-  const openMs = localInstantMs(openDate, hayArgs.openTime || DEFAULT_UNTIMED_TIME);
+  const openMs = localInstantMs(openDate, hayArgs.openTime || untimedClock());
   const endMs = dateOut
-    ? localInstantMs(dateOut, closeTime || DEFAULT_UNTIMED_TIME)
+    ? localInstantMs(dateOut, closeTime || untimedClock())
     : localDayEndMs(through);
   out.openMs = openMs;
   out.endMs = endMs;

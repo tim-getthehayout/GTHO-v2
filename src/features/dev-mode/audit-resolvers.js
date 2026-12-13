@@ -24,7 +24,7 @@ import { getCalcByName } from '../../utils/calc-registry.js';
 import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi, groupDayMembers, groupDayExcretionRates, dmiBasisNote } from '../../calcs/window-helpers.js';
 import { buildDmi8ChartContext } from '../events/dmi-chart-context.js';
 import { getEventStartDate } from '../events/event-start.js';
-import { daysBetweenInclusive, getLocalTodayStr } from '../../utils/date-utils.js';
+import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { groupWindowPresenceDays, paddockWindowPresenceHours } from '../../calcs/partial-day-demand.js';
 
 import { DEFAULT_EXCRETION_RATES } from '../../calcs/excretion-defaults.js';
@@ -857,11 +857,15 @@ function resolveANIAUD(ctx) {
   for (const auInst of auResult.instances) {
     const gw = getById('eventGroupWindows', auInst.groupWindowId);
     const startDate = gw?.dateJoined || eventStart;
-    const days = Math.max(daysBetweenInclusive(startDate, today), 0);
+    // Presence days (S3–S5), the same basis as the dashboard and NPK.
+    const ev = getById('events', ctx.eventId);
+    const days = Math.max(groupWindowPresenceDays(gw || { dateJoined: startDate }, {
+      eventStartDate: eventStart, eventDateOut: ev?.dateOut ?? null, eventTimeOut: ev?.timeOut ?? null, throughDate: today,
+    }), 0);
     const au = typeof auInst.output === 'number' ? auInst.output : 0;
     const inputs = [
       input('au', au, `composed: ANI-AU instance for groupWindow ${auInst.groupWindowId.slice(0, 8)}`),
-      input('days', days, `daysBetweenInclusive(${startDate}, today)`),
+      input('days', days, `presence days (${startDate} → close/today)`),
     ];
     let output = null, gateStatus = 'ok';
     try {

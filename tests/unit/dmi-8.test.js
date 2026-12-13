@@ -107,19 +107,20 @@ describe('DMI-8: cascade model', () => {
   describe('estimated status (pure cascade, no checks)', () => {
     it('day 1 of event: pasture covers full demand from seeded FOR-1', () => {
       // FOR-1 = (25-5) * 2 * (80/100) * (100/100) * 110 = 3520 kg. Demand 250/day.
+      // Untimed open (noon, DEFAULT_UNTIMED_TIME): day 1 is a half day, 125 kg.
       const result = run({ date: '2026-04-10' });
       expect(result.status).toBe('estimated');
-      expect(result.totalDmiKg).toBe(250);
-      expect(result.pastureDmiKg).toBe(250);
+      expect(result.totalDmiKg).toBe(125);
+      expect(result.pastureDmiKg).toBe(125);
       expect(result.storedDmiKg).toBe(0);
       expect(result.deficitKg).toBe(0);
     });
 
     it('small paddock exhausts pasture → stored takes over (no stored = deficit)', () => {
       // dmKgPerCmPerHa = 15.625 → FOR-1 = 500 kg. Demand 250/day.
-      // Day 1 consumes 250 → 250 left. Day 2 consumes 250 → 0 left.
-      // Day 3 (target): pasture 0, stored 0 → deficit 250.
-      const smallFt = { [LOC]: { dmKgPerCmPerHa: 15.625, minResidualHeightCm: 5, utilizationPct: 100 } };
+      // Now FOR-1 = 375 kg: untimed open day 1 is a half day (125) → 250 left.
+      // Day 2 consumes 250 → 0 left. Day 3 (target): pasture 0, stored 0 → deficit 250.
+      const smallFt = { [LOC]: { dmKgPerCmPerHa: 11.71875, minResidualHeightCm: 5, utilizationPct: 100 } };
       const result = run({ forageTypes: smallFt, date: '2026-04-12' });
       expect(result.status).toBe('estimated');
       expect(result.pastureDmiKg).toBe(0);
@@ -128,12 +129,12 @@ describe('DMI-8: cascade model', () => {
     });
 
     it('partial pasture on day 2: remaining covers part of demand, stored fills the rest (if delivered)', () => {
-      // FOR-1 = 375 kg. Demand 250.
-      // Day 1 consumes 250 → 125 left. Day 2: pasture=125, shortfall=125.
+      // FOR-1 = 250 kg. Demand 250. Untimed open day 1 is a half day (125).
+      // Day 1 consumes 125 → 125 left. Day 2: pasture=125, shortfall=125.
       // With one delivery of 500 kg stored on day 1 (500 kg DM via batch 1*1),
       // stored bucket = 500. Day 1 uses pasture only (250 sufficient).
       // Day 2 uses pasture 125 + stored 125 → deficit 0.
-      const partialFt = { [LOC]: { dmKgPerCmPerHa: 11.71875, minResidualHeightCm: 5, utilizationPct: 100 } };
+      const partialFt = { [LOC]: { dmKgPerCmPerHa: 7.8125, minResidualHeightCm: 5, utilizationPct: 100 } };
       const feedEntries = [{ id: 'fe-1', batchId: 'b-1', locationId: LOC, date: '2026-04-10', quantity: 500 }];
       const batches = { 'b-1': { weightPerUnitKg: 1, dmPct: 100 } };
       const result = run({ forageTypes: partialFt, feedEntries, batches, date: '2026-04-11' });

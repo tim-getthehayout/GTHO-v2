@@ -13,7 +13,6 @@ import {
   getLiveWindowHeadCount,
   getLiveWindowAvgWeight,
   groupDayExcretionRates,
-  dedupeGroupWindowsForEventDay,
   applyGroupDayKeep,
 } from './window-helpers.js';
 import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
@@ -22,7 +21,7 @@ import {
   acreShareInPool,
   groupPresenceFractionOnDate,
   crossEventKeepFn,
-  groupPresentOnDate,
+  groupWindowsForEventDay,
   residualFeedNpkForLocation,
 } from '../features/events/rotation-calendar/location-metrics.js';
 import { deriveEventCloseTime, eventWindowsOnDate } from './f1-close-allocation.js';
@@ -160,11 +159,9 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
       // OI-0305 B: one window per group per event-day (same rule as Locations).
       // Dedupe before the presence fraction, the same order as Locations and
       // event NPK (Design #707 review at 9cb6e520, item a).
-      const dayGws = dedupeGroupWindowsForEventDay(
-        (groupWindows || []).filter(w => w.eventId === evId && (
-          groupPresentOnDate(w, date) || (isCloseDate && w.dateLeft === date)
-        )), date,
-      ).windows;
+      const dayGws = groupWindowsForEventDay(groupWindows, evId, date, isCloseDate, {
+        eventDateOut: event.dateOut ?? null, eventTimeOut: event.timeOut ?? null, throughDate: today,
+      });
       for (const gw of dayGws) {
         const frac = applyGroupDayKeep(groupPresenceFractionOnDate(gw, date, {
           eventDateOut: event.dateOut,

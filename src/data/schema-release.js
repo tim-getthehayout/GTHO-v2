@@ -13,10 +13,11 @@
  * connector), schema 61 (#437 PR B, connector share member names),
  * schema 62 (#600 All assignee), schema 63 (#612 Part 2,
  * animal_lactation_periods), schema 64 (#437 PR C1, connector write
- * tools), schema 65 (#437 PR D Phase 1a, onboarding) and schema 66 (#437
- * P6f, guided-setup lifecycle) are released after verified apply.
+ * tools), schema 65 (#437 PR D Phase 1a, onboarding), schema 66 (#437
+ * P6f, guided-setup lifecycle) and schema 67 (#437 PR D Phase 2 D3a,
+ * guided-setup spreadsheet uploads) are released after verified apply.
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 66;
+export const RELEASED_SCHEMA_VERSION = 67;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -110,18 +111,20 @@ export const ONBOARDING_PR_D_SCHEMA_VERSION = 65;
 // registry, so STAGED_TABLES has no entry and STAGED_COLUMNS[66] is an empty proof. The function
 // and the app use the lifecycle only once the ceiling reaches 66 (isSetupLifecycleReleased).
 export const SETUP_LIFECYCLE_SCHEMA_VERSION = 66;
-// #437 PR D Phase 2 D3a (067, HELD): onboarding_files, onboarding_file_mappings, the private
-// onboarding-documents bucket and operation_setup.upload_notice_accepted_*. File only until Tim's
-// apply card with a verified backup; a separate release PR raises the ceiling after the verified
-// apply (066 pattern, Design ruling 2). Server state only: not in BACKUP_TABLES, not synced. The
-// function and the app use uploads only once the ceiling reaches 67 (isOnboardingUploadsReleased).
+// #437 PR D Phase 2 D3a (067): onboarding_files, onboarding_file_mappings, the private
+// onboarding-documents bucket and operation_setup.upload_notice_accepted_*. Released after the
+// verified apply of 067 on v2 prod (2026-12-13 9:09:47 AM ET, version 20261213140947
+// onboarding_documents, all 3 operations stamped 67; backup gtho-v2-prod-2026-12-13-pre-067,
+// restore-verified first; Tim card t2256s8991). This release PR raises the ceiling to 67 and clears
+// the held set. Server state only: not in BACKUP_TABLES, not synced. The function and the app use
+// uploads only once the ceiling reaches 67 (isOnboardingUploadsReleased).
 export const ONBOARDING_UPLOADS_SCHEMA_VERSION = 67;
-export const HELD_SCHEMA_VERSIONS = [67];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 067 (#437 PR D Phase 2 D3a, held): server-only upload tables and two operation_setup columns,
+  // 067 (#437 PR D Phase 2 D3a, released): server-only upload tables and two operation_setup columns,
   // none in BACKUP_TABLES. Empty proof so a ceiling of 67 can pass serverHasStagedColumns.
   67: {},
   // 066 (#437 P6f, released): server-only lifecycle tables, none in BACKUP_TABLES. Empty proof so a

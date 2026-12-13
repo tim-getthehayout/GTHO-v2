@@ -4,7 +4,7 @@
  * Brief session_briefs/GROUP_OVERLAP_PREVENTION_2026-12-10.md §3.1 / §3.3 items 1–4.
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
-import { _reset, add, update, getAll, getById } from '../../src/data/store.js';
+import { _reset, add, update, remove, getAll, getById } from '../../src/data/store.js';
 import * as OperationEntity from '../../src/entities/operation.js';
 import * as FarmEntity from '../../src/entities/farm.js';
 import * as FarmSettingEntity from '../../src/entities/farm-setting.js';
@@ -20,6 +20,12 @@ import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
 import { openMoveWizard } from '../../src/features/events/move-wizard.js';
 import { openPlaceWizard } from '../../src/features/events/place-wizard.js';
+import * as FeedTypeEntity from '../../src/entities/feed-type.js';
+import * as BatchEntity from '../../src/entities/batch.js';
+import * as FeedEntryEntity from '../../src/entities/event-feed-entry.js';
+import * as FeedCheckEntity from '../../src/entities/event-feed-check.js';
+import * as FeedCheckItemEntity from '../../src/entities/event-feed-check-item.js';
+import { liveFeedPools } from '../../src/features/feed/pool-ledger.js';
 import { findPriorWindowsToEnd, applyPriorWindowEnds } from '../../src/features/events/prior-window-offer.js';
 
 const OP = '00000000-0000-0000-0000-0000000000aa';
@@ -281,6 +287,87 @@ describe('applyPriorWindowEnds: trimming a stay that already leaves later', () =
     const priors = findPriorWindowsToEnd({ groupIds: [GROUP_A], startDate: '2026-04-10', startTime: '08:00', excludeEventIds: [EVT] });
     expect(priors).toEqual([]);
     expect(getById('events', OTHER).dateOut).toBe('2026-04-09');
+  });
+});
+
+describe('applyPriorWindowEnds: the close reading follows the close (no second reading)', () => {
+  const FEED_TYPE = '00000000-0000-0000-0000-000000000501';
+  const BATCH = '00000000-0000-0000-0000-000000000502';
+  /** 4 bales fed into the other event on 03-25 at its paddock. */
+  function seedHay() {
+    put('feedTypes', FeedTypeEntity, { id: FEED_TYPE, operationId: OP, name: 'Hay', category: 'hay', unit: 'bale' }, 'feed_types');
+    put('batches', BatchEntity, { id: BATCH, operationId: OP, feedTypeId: FEED_TYPE, name: 'Hay', quantity: 4, remaining: 0, unit: 'bale', weightPerUnitKg: 500, dmPct: 90 }, 'batches');
+    put('eventFeedEntries', FeedEntryEntity, { operationId: OP, eventId: OTHER, batchId: BATCH, locationId: OTHER_LOC, date: '2026-03-25', time: '08:00', quantity: 4 }, 'event_feed_entries');
+  }
+  function closeOtherEventAt(date) {
+    for (const [type, E, id, patch, table] of [
+      ['eventGroupWindows', GroupWindowEntity, GW_A_OTHER, { dateLeft: date, timeLeft: null }, 'event_group_windows'],
+      ['events', EventEntity, OTHER, { dateOut: date, timeOut: null }, 'events'],
+      ['eventPaddockWindows', PaddockWindowEntity, OTHER_PW, { dateClosed: date, timeClosed: null }, 'event_paddock_windows'],
+    ]) update(type, id, patch, E.validate, E.toSupabaseShape, table);
+  }
+  const closeReadings = () => getAll('eventFeedChecks').filter(c => c.eventId === OTHER && c.isCloseReading);
+  const poolQ = () => [...liveFeedPools(OTHER).values()].map(p => p.q);
+  const run = () => {
+    const priors = findPriorWindowsToEnd({ groupIds: [GROUP_A], startDate: '2026-04-05', startTime: '08:00', excludeEventIds: [EVT] });
+    applyPriorWindowEnds(priors, '2026-04-05', '08:00', { operationId: OP });
+  };
+
+  it('an event closed 04-09 with its close reading (0 left): the reading is re-dated to 04-05 08:00, not duplicated; consumption is unchanged', () => {
+    seed();
+    seedHay();
+    closeOtherEventAt('2026-04-09');
+    const check = FeedCheckEntity.create({ operationId: OP, eventId: OTHER, date: '2026-04-09', time: null, isCloseReading: true });
+    add('eventFeedChecks', check, FeedCheckEntity.validate, FeedCheckEntity.toSupabaseShape, 'event_feed_checks');
+    add('eventFeedCheckItems', FeedCheckItemEntity.create({ operationId: OP, feedCheckId: check.id, batchId: BATCH, locationId: OTHER_LOC, remainingQuantity: 0 }),
+      FeedCheckItemEntity.validate, FeedCheckItemEntity.toSupabaseShape, 'event_feed_check_items');
+    expect(poolQ()).toEqual([0]);
+    run();
+    const checks = getAll('eventFeedChecks').filter(c => c.eventId === OTHER);
+    expect(checks.length).toBe(1);
+    expect(checks[0].id).toBe(check.id);
+    expect(checks[0].date).toBe('2026-04-05');
+    expect(checks[0].time).toBe('08:00');
+    expect(checks[0].isCloseReading).toBe(true);
+    const items = getAll('eventFeedCheckItems').filter(i => i.feedCheckId === check.id);
+    expect(items.map(i => i.remainingQuantity)).toEqual([0]);
+    expect(poolQ()).toEqual([0]);
+    expect(getAll('eventFeedEntries').filter(e => e.eventId === OTHER).length).toBe(1);
+    expect(getById('events', OTHER).dateOut).toBe('2026-04-05');
+  });
+
+  it('an open event with feed and no close reading gets exactly one, with the live remaining', () => {
+    seed();
+    seedHay();
+    run();
+    const readings = closeReadings();
+    expect(readings.length).toBe(1);
+    expect(readings[0].date).toBe('2026-04-05');
+    expect(readings[0].time).toBe('08:00');
+    expect(poolQ()).toEqual([4]);
+  });
+
+  it('a closed event with feed but no close reading at all also gets one new reading', () => {
+    seed();
+    seedHay();
+    closeOtherEventAt('2026-04-09');
+    run();
+    expect(closeReadings().length).toBe(1);
+    expect(poolQ()).toEqual([4]);
+  });
+});
+
+describe('findPriorWindowsToEnd: archived and deleted events', () => {
+  beforeEach(() => seed());
+  const ids = () => findPriorWindowsToEnd({ groupIds: [GROUP_A], startDate: '2026-04-05', startTime: '08:00', excludeEventIds: [EVT] }).map(w => w.id);
+  it('an event flagged archived is skipped', () => {
+    expect(ids()).toEqual([GW_A_OTHER]);
+    update('events', OTHER, { archived: true }, () => ({ valid: true, errors: [] }), (r) => r, 'events');
+    expect(ids()).toEqual([]);
+  });
+  it('a deleted event is skipped', () => {
+    remove('events', OTHER, 'events');
+    expect(ids()).toEqual([]);
   });
 });
 

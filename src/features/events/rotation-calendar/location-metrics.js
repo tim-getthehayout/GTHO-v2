@@ -592,7 +592,7 @@ function baseAllocKey(event, ctx) {
     feedEntries = [], feedChecks = [], feedCheckItems = [], batches = [], feedTypes = [],
   } = ctx;
   return [
-    ref(event), today, ref(ctx.events), ref(paddockWindows), ref(groupWindows), ref(memberships), ref(animals),
+    ref(event), today, ref(ctx.events), ref(ctx.linkEvents), ref(paddockWindows), ref(groupWindows), ref(memberships), ref(animals),
     ref(animalClasses), ref(animalWeightRecords), ref(calvingRecords), ref(animalLactationPeriods), ref(locationsById || locations), ref(feedEntries),
     ref(feedChecks), ref(feedCheckItems), ref(batches), ref(feedTypes),
     NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
@@ -625,7 +625,7 @@ export function baseEventAllocationForMetrics(event, ctx = {}) {
       const rowsOnDate = eventDayDemandRowsFn(eventId, { ...ctx, event });
       // Group overlap prevention (b): a group also in another overlapping event
       // counts here only for the hours that event does not count (latest-joined wins).
-      const keepFor = crossEventKeepFn({ events: ctx.events || [], paddockWindows, groupWindows, today });
+      const keepFor = crossEventKeepFn({ events: ctx.linkEvents ?? ctx.events ?? [], paddockWindows, groupWindows, today });
       for (const date of eachDateInclusive(openDate, lastDate)) {
         const isClose = !!(dateOut && date === dateOut);
         let kg = 0;
@@ -972,7 +972,7 @@ export function computeLocationMetrics(location, ctx) {
 
   const through = windowEnd > today ? today : windowEnd;
   // Group overlap prevention (b): one window per group per instant across events.
-  const crossKeep = crossEventKeepFn({ events: events || [], paddockWindows, groupWindows, today });
+  const crossKeep = crossEventKeepFn({ events: linkEvents ?? events ?? [], paddockWindows, groupWindows, today });
   for (const date of eachDateInclusive(windowStart, through)) {
     const openHere = openPaddockWindowsOnDate(locPws, { date });
     if (openHere.length) anyDemandDay = true;

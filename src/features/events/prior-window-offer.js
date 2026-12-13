@@ -25,7 +25,8 @@ import { createObservation } from './index.js';
  * still open at the start) or leave strictly after it. Date and time compare as
  * compareWindowInstants (untimed on one date = same instant), so same-day
  * untimed pairs, same-start pairs, an exact-touch handoff and a backdated start
- * get no offer. Windows whose event is gone (deleted) are skipped.
+ * get no offer. Windows whose event is gone (deleted) or flagged archived are
+ * skipped. (Events carry no archive column today; the flag check is defensive.)
  */
 export function findPriorWindowsToEnd({ groupIds = [], startDate, startTime = null, excludeEventIds = [], windows = null } = {}) {
   if (!startDate) return [];
@@ -35,7 +36,7 @@ export function findPriorWindowsToEnd({ groupIds = [], startDate, startTime = nu
   for (const gw of windows || getAll('eventGroupWindows')) {
     if (!ids.has(gw.groupId) || excluded.has(gw.eventId)) continue;
     const event = getById('events', gw.eventId);
-    if (!event) continue;
+    if (!event || event.archived || event.archivedAt || event.deletedAt) continue;
     if (!gw.dateJoined || compareWindowInstants(gw.dateJoined, gw.timeJoined, startDate, startTime) >= 0) continue;
     if (gw.dateLeft) {
       if (compareWindowInstants(gw.dateLeft, gw.timeLeft, startDate, startTime) <= 0) continue;
@@ -112,6 +113,25 @@ function writeCloseReading(eventId, operationId, date, time) {
 }
 
 /**
+ * The event's close reading follows the close, as the Dec 10 data fix did: an
+ * existing close reading dated after the new start (the old close) is re-dated
+ * to the start with its values kept; a new one is written only when the event
+ * has none. Same check rows on the feed-pool and the older feed-check paths.
+ */
+function moveOrWriteCloseReading(eventId, operationId, date, time) {
+  const existing = getAll('eventFeedChecks').filter(c => c.eventId === eventId && c.isCloseReading
+    && compareWindowInstants(c.date, c.time, date, time) > 0);
+  if (!existing.length) {
+    const hasReading = getAll('eventFeedChecks').some(c => c.eventId === eventId && c.isCloseReading);
+    if (!hasReading) writeCloseReading(eventId, operationId, date, time);
+    return;
+  }
+  for (const check of existing) {
+    update('eventFeedChecks', check.id, { date, time }, FeedCheckEntity.validate, FeedCheckEntity.toSupabaseShape, 'event_feed_checks');
+  }
+}
+
+/**
  * End the accepted prior stays at the new start. Call inside the wizard's
  * beginBatch / endBatch. An open window closes with live head and weight (no
  * toast); a window that already leaves later is trimmed to the start. When the
@@ -148,7 +168,7 @@ export function applyPriorWindowEnds(priors, date, time, { operationId } = {}) {
       && (!w.dateLeft || compareWindowInstants(w.dateLeft, w.timeLeft, date, time) > 0));
     if (stays) continue;
     const opId = operationId || event.operationId;
-    writeCloseReading(eventId, opId, date, time);
+    moveOrWriteCloseReading(eventId, opId, date, time);
     const plan = classifyPaddockWindowsForClose(getAll('eventPaddockWindows').filter(w => w.eventId === eventId), date, time);
     for (const pw of plan.toClose) {
       closePaddockWindow(pw.locationId, eventId, date, time);

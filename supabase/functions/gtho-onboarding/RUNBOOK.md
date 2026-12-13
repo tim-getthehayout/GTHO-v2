@@ -163,10 +163,13 @@ not a confirmation that Orchestrator or Tim received it. The person who ran the 
 sends the notice. Any other older
 version: `--activate <v> --card <id>`. `--block <v> --card <id>` blocks a non-active version.
 
-## 6. Guided-setup spreadsheet uploads (0.7.0, #437 PR D Phase 2 D3a; HELD until 067 is applied)
+## 6. Guided-setup spreadsheet uploads (0.7.0, #437 PR D Phase 2 D3a; released with schema 67)
 
 - Needs migration 067 applied (Tim card, verified backup) and the release PR (ceiling 67). Before that the upload actions answer 400 action-invalid and no Add file button shows.
-- Uploads also need **both** `GTHO_ONBOARDING_OPERATIONS` and `GTHO_ONBOARDING_UPLOAD_OPERATIONS` to list the farm (no `*` before M3), and the optional keys `uploadFilesPerSession` and `spreadsheetRows` (at most 2,000) in `GTHO_ONBOARDING_LIMITS`. A missing or invalid upload key turns uploads off only (`can_upload` false; actions 403 `upload-off`); the chat works as before.
+- Uploads also need **both** `GTHO_ONBOARDING_OPERATIONS` and `GTHO_ONBOARDING_UPLOAD_OPERATIONS` to list the farm (or be `*`), the caller to be the farm's **owner**, and the optional keys `uploadFilesPerSession` and `spreadsheetRows` (at most 2,000) in `GTHO_ONBOARDING_LIMITS`. A missing or invalid upload key turns uploads off only (`can_upload` false; actions 403 `upload-off`); the chat works as before. The build's ceiling must be at least 67.
+- `*` **is allowed and in use (Tim, Dec 13, 2026, 2:39 PM ET).** The earlier rule "no `*` before M3 undo (G7)" is superseded by Tim's instruction to open guided setup and uploads to every farm and user. Since 2:44 PM ET on Dec 13, `GTHO_ONBOARDING_GUIDED_USERS`, `GTHO_ONBOARDING_OPERATIONS` and `GTHO_ONBOARDING_UPLOAD_OPERATIONS` are all `*`: every farm and user gets guided setup and spreadsheet uploads. Uploads still need the farm on both OPERATIONS and UPLOAD_OPERATIONS (a `*` covers every farm), the owner role, valid LIMITS upload keys (`uploadFilesPerSession`, `spreadsheetRows` at most 2,000) and a ceiling of at least 67.
+- With `*` on OPERATIONS, all farms share one `monthlyRequestStop`: when it is reached, new guided-setup sessions stop for every farm.
+- **Before photo uploads (D3b) go live:** photos are expected to use the same upload list (`GTHO_ONBOARDING_UPLOAD_OPERATIONS`), so `*` there would open photos to every farm too. Flag this before D3b goes live; the cost-per-photo question is still open.
 - Caps in code: 60 columns, 10 MB read in the browser, 4 MB `rows.json` (browser and `upload_done`), 8 MB bucket objects, 500-character cells (the row is left out), 400 rows a card.
 - The browser uploads only `rows.json` (never the original file) through a signed upload URL minted with the owner's JWT. Logs carry ids, sizes, counts and codes only.
 - Retention: the daily watch line in section 1 (`scripts/sweep-onboarding-files.mjs`).

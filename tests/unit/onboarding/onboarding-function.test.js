@@ -1155,8 +1155,64 @@ describe('N1: set_farm_settings refusals at the handler (a real turn)', () => {
   });
 });
 
+// Driver 0.4.1 (OI-0323, OI-0324): when a preview or save tool errors, no card is streamed, so the
+// assistant has nothing to point at. The model is scripted, so these tests pin the wiring the
+// error-honesty prompt rule relies on: the model is handed the error, no card exists, and no
+// second preview happens on the server's side.
+describe('driver 0.4.1: an errored set_farm_settings never produces a card', () => {
+  const settingsCall = (args) => [
+    { output: [{ type: 'function_call', call_id: 'c1', name: 'set_farm_settings', arguments: JSON.stringify({ intent: 'x', ...args }) }], usage: { input: 50, output: 10 } },
+    { output: [{ type: 'message', content: [{ type: 'output_text', text: "I couldn't show that card, and nothing was changed." }] }], usage: { input: 60, output: 5 } },
+  ];
+  /** Makes the stamped schema run ahead of this build's ceiling, from the flagged moment on. */
+  const aheadOf = (flag) => (inner) => async (input, init) => {
+    const res = await inner(input, init);
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (!flag.ahead || url.pathname !== '/rest/v1/rpc/connector_begin_call') return res;
+    return new Response(JSON.stringify({ ...(await res.json()), schema_version: 999 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  async function turnWith(args, { ahead = false } = {}) {
+    const replies = settingsCall(args);
+    const bodies = [];
+    const issued = [];
+    const flag = { ahead: false };
+    const respond = async (body) => { bodies.push(globalThis.structuredClone(body)); return replies.shift(); };
+    const { handler } = await started({ tables: SETTINGS_TABLES(), respond, issued, wrapFetch: aheadOf(flag) });
+    flag.ahead = ahead;
+    const out = await turnOf(handler, 'please save the feeding and forage settings directly');
+    const output = bodies[1].input.find((i) => i.type === 'function_call_output');
+    return { out, issued, bodies, output: JSON.parse(output.output) };
+  }
+
+  it('schema_ahead (the stamp is above the build ceiling): the tool is refused, no card is streamed or issued, the model is handed the error', async () => {
+    const { out, issued, output, bodies } = await turnWith({ section: 'feeding', values: { feed_day_goal: 90 } }, { ahead: true });
+    expect(output.error).toMatchObject({ code: 'schema_ahead' });
+    expect(out.events.filter((e) => e.event === 'tool').map((e) => e.data)).toEqual([{ name: 'set_farm_settings', status: 'running' }, { name: 'set_farm_settings', status: 'refused' }]);
+    expect(out.events.some((e) => e.event === 'preview')).toBe(false);
+    expect(issued).toEqual([]);
+    expect(bodies).toHaveLength(2); // no automatic second preview
+    expect(JSON.stringify(output)).not.toMatch(/preview_id/);
+  });
+
+  it('a preview that errors (a column outside the section): no card is streamed or issued, the model is handed the error', async () => {
+    const { out, issued, output, bodies } = await turnWith({ section: 'feeding', values: { default_utilization_pct: 70 } });
+    expect(output.error).toBeDefined();
+    expect(out.events.filter((e) => e.event === 'tool').at(-1).data).toEqual({ name: 'set_farm_settings', status: 'refused' });
+    expect(out.events.some((e) => e.event === 'preview')).toBe(false);
+    expect(issued).toEqual([]);
+    expect(bodies).toHaveLength(2);
+    expect(JSON.stringify(output)).not.toMatch(/preview_id/);
+  });
+
+  it('control: the same turn without an error streams the card', async () => {
+    const { out, issued } = await turnWith({ section: 'feeding', values: { feed_day_goal: 90 } });
+    expect(out.events.some((e) => e.event === 'preview')).toBe(true);
+    expect(issued).toHaveLength(1);
+  });
+});
+
 describe('§15 ruling 5: Approve of a farm_settings:<section> card marks it answered', () => {
-  async function settingsPayload() {
+  async function settingsPayload(values = { feed_day_goal: 120 }) {
     const fake = await import('../connector/fake-supabase.js');
     const { runToolCall } = await import('../../../src/features/connector/server/tools.js');
     const { createBotDb } = await import('../../../src/features/connector/server/rest.js');
@@ -1167,7 +1223,7 @@ describe('§15 ruling 5: Approve of a farm_settings:<section> card marks it answ
       issue: (b) => { issued.push(b); return { preview_id: LIVE_PREVIEW, token_id: '00000000-0000-4000-8000-00000000a601', token_hint: 'LivePrev', expires_at: 't' }; },
     });
     const db = createBotDb({ fetch: f.fetch, supabaseUrl: fake.SUPABASE_URL, anonKey: fake.ANON, gateKey: fake.GATE, token: fake.botJwt() });
-    const out = await runToolCall({ name: 'set_farm_settings', args: { intent: 'x', section: 'feeding', values: { feed_day_goal: 120 } }, db, surface: 'onboarding', now: () => T0 });
+    const out = await runToolCall({ name: 'set_farm_settings', args: { intent: 'x', section: 'feeding', values }, db, surface: 'onboarding', now: () => T0 });
     expect(out.envelope.error).toBeUndefined();
     const { sha256Hex, canonicalJson } = await import('../../../src/features/connector/server/writes.js');
     const payload = issued[0].p_payload;
@@ -1195,6 +1251,22 @@ describe('§15 ruling 5: Approve of a farm_settings:<section> card marks it answ
       .toEqual([{ operation_id: OP_A, item_id: 'feeding', state: 'answered' }]);
     expect(sectionTurns(world)).toEqual([]);
     expect(res.body.settings_section.message).toBe(SETTINGS_SAVED_MESSAGE);
+  });
+
+  // OI-0323 R5.2: Approve on a "No changes" card is the keep-current choice: no farm_settings write, section answered.
+  it('R5.2: Approve of an unchanged (no_changes) feeding card marks feeding answered and writes no farm_settings row', async () => {
+    const { payload, hash } = await settingsPayload({ feed_day_goal: 90 });
+    expect(payload.no_changes).toBe(true);
+    const { world, handler } = await started({
+      tables: SETTINGS_TABLES(), fail: commitRpcs,
+      consume: () => ({ status: 'ok', token_id: '00000000-0000-4000-8000-00000000a601', tool: 'update', target_table: 'farm_settings', payload, payload_hash: hash }),
+    });
+    const res = await send(handler, 'owner-jwt', { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'idem-settings-nochange' });
+    expect(res.status).toBe(200);
+    expect(res.body.settings_section).toMatchObject({ section: 'feeding', state: 'answered', saved: true, state_recorded: true });
+    expect(world.db.operation_setup_items.map(({ item_id, state }) => ({ item_id, state }))).toEqual([{ item_id: 'feeding', state: 'answered' }]);
+    expect(world.db.farm_settings[0].feed_day_goal).toBe(90);
+    expect(world.requests.some((r) => r.path === '/rest/v1/rpc/connector_apply_rows')).toBe(false);
   });
 
   it('F2 / N1: a failed answered marker keeps saved:true and reports state_recorded:false', async () => {

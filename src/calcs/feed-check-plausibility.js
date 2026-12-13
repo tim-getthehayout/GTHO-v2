@@ -91,7 +91,7 @@ function expectedDemand(fromMs, toMs, demand) {
       const ov = Math.min(row.span.endMs, toMs) - Math.max(row.span.startMs, fromMs);
       if (ov > 0 && dayMs > 0) weighted += row.kg * ov / dayMs;
     }
-    hours += dayMs > 0 ? h * 3600000 / dayMs : 0;
+    hours += b.hours > 0 ? h / b.hours : 0; // presence days: the interval hours over that day length
   });
   if (unknown || !anyWindow || !(hours > 0)) return { skip: true, expected: 0 };
   const expected = weighted / hours; // kg over the interval ÷ its presence days

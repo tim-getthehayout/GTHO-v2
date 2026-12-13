@@ -70,7 +70,7 @@ describe('the turn stream (§15 ruling 3)', () => {
     expect(r.push('llo"}\n\nevent: secret\ndata: {"token":"x"}\n\nevent: done\ndata: nope\n\n')).toEqual([{ event: 'delta', data: { text: 'Hello' } }]);
     expect(r.push('event: done\r\ndata: {"turn_index":1,"paused":null}')).toEqual([]);
     expect(r.end()).toEqual([{ event: 'done', data: { turn_index: 1, paused: null } }]);
-    expect(TURN_EVENTS).toEqual(['delta', 'tool', 'preview', 'done', 'error', 'sections']);
+    expect(TURN_EVENTS).toEqual(['delta', 'tool', 'preview', 'done', 'error', 'sections', 'mapping']);
     expect(parseFrame('data: {}')).toBeNull();
   });
 
@@ -141,9 +141,11 @@ describe('plain words (§15 ruling 7, §16 ruling 5)', () => {
     const walk = (o) => Object.values(o).flatMap((v) => (typeof v === 'string' ? [v] : walk(v)));
     // §17.4 / §18.7 (Tim cards t2092s8362, t2097s8383, t2129s8526 Q-G1 A): the approved farmer
     // notices say "AI assistant" on purpose. Every other guided text still avoids AI, model, token.
-    const { aiNoticeShort, aiNoticeLongTitle, aiNoticeLong1, aiNoticeLong2, aiNoticeLong3, ...rest } = en.onboarding.guided;
-    expect([aiNoticeShort, aiNoticeLongTitle, aiNoticeLong1, aiNoticeLong2, aiNoticeLong3].every((x) => typeof x === 'string')).toBe(true);
-    for (const text of walk(rest)) expect(text).not.toMatch(/\bAI\b|\bmodel\b|token/i);
+    // D3a ruling 7: the upload notice (chat card and Settings) is the brief's text verbatim and says AI.
+    const { aiNoticeShort, aiNoticeLongTitle, aiNoticeLong1, aiNoticeLong2, aiNoticeLong3, aiNoticeUploads, upload, ...rest } = en.onboarding.guided;
+    const { noticeText, ...uploadRest } = upload;
+    expect([aiNoticeShort, aiNoticeLongTitle, aiNoticeLong1, aiNoticeLong2, aiNoticeLong3, aiNoticeUploads, noticeText].every((x) => typeof x === 'string')).toBe(true);
+    for (const text of walk({ rest, uploadRest })) expect(text).not.toMatch(/\bAI\b|\bmodel\b|token/i);
   });
 
   it('the client files build the DOM with el() only, never innerHTML', () => {

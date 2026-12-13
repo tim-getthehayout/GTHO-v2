@@ -5,7 +5,7 @@
  * on (delta, tool, preview, done, error, sections); anything else is dropped. A frame whose data is
  * not JSON is dropped too. The stream never carries tool arguments, tokens or response ids.
  */
-export const TURN_EVENTS = Object.freeze(['delta', 'tool', 'preview', 'done', 'error', 'sections']);
+export const TURN_EVENTS = Object.freeze(['delta', 'tool', 'preview', 'done', 'error', 'sections', 'mapping']);
 
 /** One parsed frame, or null when it is not one of TURN_EVENTS. */
 export function parseFrame(block) {

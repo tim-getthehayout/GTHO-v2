@@ -65,11 +65,13 @@ export function createOnboardingApi({ supabaseUrl, anonKey, getAccessToken, fetc
      * One farmer turn. A refusal before the stream (409, 413, 429, 503 …) throws OnboardingApiError;
      * otherwise each event goes to onEvent({event, data}) in order.
      */
-    async turn(operationId, text, onEvent, { signal, kickoff = false, afterApprove = false, label = null, outcome = null } = {}) {
+    async turn(operationId, text, onEvent, { signal, kickoff = false, afterApprove = false, afterUpload = false, label = null, outcome = null } = {}) {
       // §18.4: the kickoff sends kickoff:true and no text field.
       // Item 5 (#711 comment 4356): after an Approve the app sends after_approve:true and the card's label, no text field.
       const body = afterApprove ? { action: 'turn', operation_id: operationId, after_approve: true, label, ...(outcome === 'skipped' ? { outcome: 'skipped' } : {}) }
-        : kickoff ? { action: 'turn', operation_id: operationId, kickoff: true } : { action: 'turn', operation_id: operationId, text };
+        : kickoff ? { action: 'turn', operation_id: operationId, kickoff: true }
+          // D3a ruling 5: after upload_done with nothing typed, after_upload:true and no text field.
+          : afterUpload ? { action: 'turn', operation_id: operationId, after_upload: true } : { action: 'turn', operation_id: operationId, text };
       const response = await send(body, signal);
       const type = response.headers?.get?.('content-type') ?? '';
       if (!response.ok || !type.startsWith('text/event-stream')) {
@@ -78,6 +80,25 @@ export function createOnboardingApi({ supabaseUrl, anonKey, getAccessToken, fetc
         throw new OnboardingApiError(response.ok ? 502 : response.status, json?.error ?? 'request-failed');
       }
       await readTurnStream(response, onEvent);
+    },
+    // ---- D3a uploads (owner only; the server refuses upload-off unless the farm may upload) ----
+    uploadNotice(operationId) { return post({ action: 'upload_notice', operation_id: operationId }); },
+    uploadStart(operationId, { label, kind, byte_size: byteSize, row_count: rowCount }) {
+      return post({ action: 'upload_start', operation_id: operationId, label, kind, byte_size: byteSize, row_count: rowCount });
+    },
+    uploadDone(operationId, fileId) { return post({ action: 'upload_done', operation_id: operationId, file_id: fileId }); },
+    uploadDelete(operationId, fileId) { return post({ action: 'upload_delete', operation_id: operationId, file_id: fileId }); },
+    uploadMappingConfirm(operationId, mappingId, hash) { return post({ action: 'upload_mapping_confirm', operation_id: operationId, mapping_id: mappingId, hash }); },
+    uploadUpdateCard(operationId, { mappingId, hash, card, leftOutRows, approvedCards = [] }) {
+      return post({ action: 'upload_update_card', operation_id: operationId, mapping_id: mappingId, hash, card, approved_cards: approvedCards, ...(Array.isArray(leftOutRows) ? { left_out_rows: leftOutRows } : {}) });
+    },
+    /**
+     * PUTs the parsed rows.json (never the original file) to the signed upload URL the server
+     * minted with the owner's JWT. No auth header: the URL's token is the permission.
+     */
+    async putRows(uploadUrl, text) {
+      const response = await fetch(uploadUrl, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: text });
+      if (!response.ok) throw new OnboardingApiError(response.status, 'upload-failed');
     },
     /** The session's earlier farmer and assistant turns, oldest first (owner-only RLS). */
     async history(operationId, sessionId) {

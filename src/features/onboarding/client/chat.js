@@ -17,6 +17,7 @@ import { t } from '../../../i18n/i18n.js';
 import { pausedKey, errorKey } from './messages.js';
 import { renderPreviewCard } from './preview-card.js';
 import { isSetupLifecycleReleased, renderFinishControl } from './setup-checklist.js';
+import { createUploadFlow } from './upload-ui.js';
 
 /** §15 ruling 4: the function refuses longer farmer messages (413). */
 export const MAX_MESSAGE_CHARS = 4000;
@@ -41,6 +42,9 @@ export function openGuidedChat({
   let session = null;
   let sections = null;
   let busy = false;
+  // D3a ruling 11: Add file only when the server says can_upload === true (exactly).
+  let uploadInfo = { can: false, notice: false };
+  let uploads = null;
 
   const main = el('div', { className: 'guided-chat-main', 'data-testid': 'guided-chat-main' });
   const overlay = el('div', { className: 'guided-chat', 'data-testid': 'guided-chat', role: 'dialog', 'aria-modal': 'true' }, [
@@ -104,6 +108,7 @@ export function openGuidedChat({
       main.appendChild(el('div', { className: 'auth-error', 'data-testid': 'guided-error' }, [t(errorKey(err?.code))]));
       return;
     }
+    uploadInfo = { can: reply?.can_upload === true, notice: reply?.upload_notice_accepted === true };
     session = (reply.sessions ?? []).find((s) => s.status === 'active') ?? null;
     if (!session) { renderStart(reply); return; }
     let history;
@@ -199,7 +204,10 @@ export function openGuidedChat({
     if (busy || !afterApproveQueue.length) return;
     busy = true;
     sendButton.disabled = true;
-    const { label, outcome } = afterApproveQueue.shift();
+    const item = afterApproveQueue.shift();
+    const { label, outcome } = item;
+    // D3a ruling 5: an after-upload turn rides the same queue, with after_upload:true and no text.
+    const turnOptions = item.afterUpload ? { afterUpload: true } : { afterApprove: true, label, outcome };
     let answer = null;
     try {
       await api.turn(operationId, null, ({ event, data }) => {
@@ -211,6 +219,9 @@ export function openGuidedChat({
         } else if (event === 'preview') {
           appendPreview(data);
           answer = null;
+        } else if (event === 'mapping') {
+          uploads?.appendMapping(data);
+          answer = null;
         } else if (event === 'sections') {
           if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }
         } else if (event === 'done') {
@@ -218,7 +229,7 @@ export function openGuidedChat({
         } else if (event === 'error') {
           messages.appendChild(note(errorKey(data?.code)));
         }
-      }, { afterApprove: true, label, outcome });
+      }, turnOptions);
     } catch (err) {
       if (err?.status) messages.appendChild(note(errorKey(err.code)));
       else messages.appendChild(note('onboarding.guided.error.generic'));
@@ -229,6 +240,13 @@ export function openGuidedChat({
     }
     // A failed after-Approve turn is not retried on its own: the card already says saved, and the
     // farmer can type. A queued later Approve still runs.
+    void drainAfterApprove();
+  }
+
+  /** D3a ruling 5: after upload_done, the farmer's typed text goes as the turn, else after_upload. */
+  function afterUploadTurn() {
+    if (input.value.trim()) { void sendTurn(); return; }
+    afterApproveQueue.push({ afterUpload: true });
     void drainAfterApprove();
   }
 
@@ -252,6 +270,9 @@ export function openGuidedChat({
           toolLine.textContent = data?.status === 'running' ? t('onboarding.guided.working') : '';
         } else if (event === 'preview') {
           appendPreview(data);
+          answer = null;
+        } else if (event === 'mapping') {
+          uploads?.appendMapping(data);
           answer = null;
         } else if (event === 'sections') {
           if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }
@@ -308,6 +329,9 @@ export function openGuidedChat({
         } else if (event === 'preview') {
           appendPreview(data);
           answer = null;
+        } else if (event === 'mapping') {
+          uploads?.appendMapping(data);
+          answer = null;
         } else if (event === 'sections') {
           if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }
         } else if (event === 'error') {
@@ -360,7 +384,10 @@ export function openGuidedChat({
     main.appendChild(checklist);
     main.appendChild(messages);
     main.appendChild(toolLine);
-    main.appendChild(el('div', { className: 'guided-compose' }, [input, sendButton]));
+    uploads = uploadInfo.can
+      ? createUploadFlow({ operationId, api, messages, noticeAccepted: uploadInfo.notice, afterUpload: afterUploadTurn, afterCard: (label, outcome) => queueAfterApprove(label, outcome) })
+      : null;
+    main.appendChild(el('div', { className: 'guided-compose' }, [input, ...(uploads ? [uploads.chip()] : []), sendButton]));
     // Guided chat UI ruling (Dec 10): Finish setup is a secondary action below the composer,
     // not the green primary at the top. Same control and same can_finish rule as before.
     main.appendChild(finishSlot);

@@ -130,6 +130,8 @@ export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
       el('p', {}, [t('onboarding.guided.aiNoticeLong1')]),
       el('p', {}, [t('onboarding.guided.aiNoticeLong2')]),
       el('p', {}, [t('onboarding.guided.aiNoticeLong3')]),
+      // D3a (Q-U1 A): the upload notice, verbatim, as one paragraph here once this farm may add files.
+      reply?.can_upload === true ? el('p', { 'data-testid': 'guided-ai-notice-uploads' }, [t('onboarding.guided.aiNoticeUploads')]) : null,
     ]));
     if (!owner) return;
     const buttons = el('div', { className: 'btn-row' });

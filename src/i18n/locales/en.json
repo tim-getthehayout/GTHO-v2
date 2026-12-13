@@ -975,7 +975,91 @@
       "aiNoticeLongTitle": "How guided setup uses your information",
       "aiNoticeLong1": "Guided setup is an AI assistant. Each time you send a message, GTHO sends the assistant's instructions, your messages in this setup session, and the farm settings and records the assistant looks up to answer you (such as paddocks, groups, animals and feed) to an outside AI service that writes the replies. The AI service does not use this information to train its AI. It keeps a copy for up to 30 days for safety and abuse checks, then deletes it.",
       "aiNoticeLong2": "GTHO keeps your setup conversation and the record of what was saved, so you can look back at your setup and its audit. Only the farm owner can read the setup conversation. Every farm member can read the audit. GTHO may read saved setup conversations, from your farm and other farms, to see where guided setup is confusing or slow and to improve its instructions. Some of that reading may use an outside AI service, with the protections described above. Apart from that, GTHO's people look at another farm's setup only as that farm allows. GTHO does not use your conversations or farm records to train any AI; improving the setup instructions is not training an AI.",
-      "aiNoticeLong3": "Nothing is saved to your farm until you press Approve on the card the assistant shows you. Please don't type passwords, card numbers or other people's contact details into the chat."
+      "aiNoticeLong3": "Nothing is saved to your farm until you press Approve on the card the assistant shows you. Please don't type passwords, card numbers or other people's contact details into the chat.",
+      "aiNoticeUploads": "Files and photos you add go to the same outside AI service, so it can read them. That service does not use them to train its AI; its copy is deleted within 30 days. Spreadsheets are read on your device, and only their rows are sent. GTHO keeps your photos, and the rows read from your files, privately for the farm owner until 30 days after this setup session ends, so the assistant can read them again. You can delete any file sooner; that doesn't remove records you already approved. Nothing from a file is saved to your farm until you press Approve. Please don't upload passwords, card numbers or other people's contact details.",
+      "upload": {
+        "addFile": "Add file",
+        "cancel": "Cancel",
+        "noticeTitle": "Before you add a file",
+        "noticeText": "Files and photos you add go to the same outside AI service, so it can read them. That service does not use them to train its AI; its copy is deleted within 30 days. Spreadsheets are read on your device, and only their rows are sent. GTHO keeps your photos, and the rows read from your files, privately for the farm owner until 30 days after this setup session ends, so the assistant can read them again. You can delete any file sooner; that doesn't remove records you already approved. Nothing from a file is saved to your farm until you press Approve. Please don't upload passwords, card numbers or other people's contact details.",
+        "noticeContinue": "Continue",
+        "noticeNotNow": "Not now",
+        "notNow": "No file was added.",
+        "pickSheet": "This workbook has more than one sheet. Which one should the assistant read?",
+        "sending": "Adding {file}…",
+        "added": "{file} added: {rows} rows, {cols} columns.",
+        "mappingTitle": "{file} → {table}",
+        "mappingRows": "{count} rows in the file",
+        "toNotes": "added to notes",
+        "notKept": "not kept by GTHO",
+        "constant": "Every row: {field} = {value}",
+        "examples": "Example rows as they will be saved",
+        "useMapping": "Use this mapping",
+        "change": "Change",
+        "changeHint": "Tell the assistant what to change, and it will propose a new mapping.",
+        "building": "Building the card…",
+        "mappingUsed": "Mapping in use. The cards follow below.",
+        "unitsArea": {
+          "metric": "Area in hectares",
+          "imperial": "Area in acres"
+        },
+        "unitsWeight": {
+          "metric": "Weight in kg",
+          "imperial": "Weight in pounds"
+        },
+        "dateFormat": "Dates as {format}",
+        "table": {
+          "locations": "Paddocks",
+          "groups": "Groups",
+          "animals": "Animals",
+          "feed_types": "Feed types",
+          "batches": "Feed on hand"
+        },
+        "field": {
+          "group": "Group",
+          "dateJoined": "Date joined"
+        },
+        "membershipsTitle": "Group memberships",
+        "cardOf": "Card {card} of {total}",
+        "cardLabel": "card {card} of {total} from {file}",
+        "count": {
+          "toAdd": "{count} to add",
+          "already": "{count} already in GTHO",
+          "leftOut": "{count} left out",
+          "warnings": "{count} warnings"
+        },
+        "untickedTitle": "Left out by you ({count})",
+        "alreadyTitle": "Already in GTHO ({count})",
+        "leftOutTitle": "Left out ({count})",
+        "leftOutByYou": "left out by you",
+        "dateJoinedDefaulted": "Date joined: rows without one use today's date (defaulted).",
+        "approveRows": "Approve {count} rows",
+        "updateCard": "Update card",
+        "skipCard": "Skip this card",
+        "skipped": "Skipped. Nothing from this card was saved.",
+        "expired": "This card has expired. Press Update card for a fresh one.",
+        "inOrder": "Approve or skip the earlier card first.",
+        "nothingToAdd": "Nothing on this card can be added.",
+        "error": {
+          "generic": "That file could not be added. Try again.",
+          "previewFailed": "This card could not be built. Ask the assistant to check the mapping.",
+          "upload-type": "Only CSV and Excel (.xlsx) files can be added.",
+          "upload-unreadable": "That file could not be read. Save it as CSV or .xlsx and try again.",
+          "upload-encrypted": "That file is password-protected. Save a copy without a password and add that.",
+          "upload-zip64": "That workbook is too large to read. Save the sheet you need as CSV and add that.",
+          "upload-too-large": "That file is too large. Split it, or save only the sheet you need.",
+          "upload-too-many-rows": "That file has more than 2,000 rows. Split it into smaller files.",
+          "upload-too-many-columns": "That file has more than 60 columns. Remove the columns you don't need.",
+          "upload-no-rows": "That file has no rows to read.",
+          "upload-off": "Adding files isn't turned on for this farm.",
+          "upload-limit-files": "You've added as many files as this session allows.",
+          "upload-notice-required": "Please read the note about files first.",
+          "mapping-stale": "That mapping has changed. Use the newest mapping card.",
+          "turn-in-progress": "The assistant is still answering. Try again in a moment.",
+          "upload-missing": "The file didn't finish uploading. Add it again.",
+          "card-invalid": "That card isn't available any more."
+        }
+      }
     }
   },
   "firstLoad": {

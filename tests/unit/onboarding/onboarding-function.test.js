@@ -197,11 +197,11 @@ function createWorld(opts = {}) {
   return { fetch, get db() { return db; }, users, requests, billing };
 }
 
-function makeHandler(world, { config = configWith(), clock = { t: T0 }, logs = [], prompt = FIXTURE_PROMPT, respond, turnOptions } = {}) {
+function makeHandler(world, { config = configWith(), clock = { t: T0 }, logs = [], prompt = FIXTURE_PROMPT, respond, turnOptions, fetch = world.fetch } = {}) {
   let n = 0;
   const uuid = () => IDS[n] ?? `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   return createOnboardingHandler({
-    config, fetch: world.fetch, randomUUID: () => { const id = uuid(); n += 1; return id; }, now: () => new Date(clock.t), log: (e) => logs.push(e), prompt,
+    config, fetch, randomUUID: () => { const id = uuid(); n += 1; return id; }, now: () => new Date(clock.t), log: (e) => logs.push(e), prompt,
     respond, turnOptions,
   });
 }
@@ -224,7 +224,7 @@ async function started(opts = {}) {
   const world = createWorld(opts);
   const clock = { t: T0 };
   const logs = [];
-  const handler = makeHandler(world, { clock, logs, config: opts.config, respond: opts.respond, turnOptions: opts.turnOptions });
+  const handler = makeHandler(world, { clock, logs, config: opts.config, respond: opts.respond, turnOptions: opts.turnOptions, fetch: opts.wrapFetch ? opts.wrapFetch(world.fetch) : world.fetch });
   const res = await send(handler, 'owner-jwt', { action: 'start', operation_id: OP_A });
   expect(res.status).toBe(201);
   return { world, clock, logs, handler, res };
@@ -873,9 +873,10 @@ describe('§15 rulings 2 to 4: one streamed farmer turn', () => {
     expect(bodies[0]).toMatchObject({ model: 'test-text-model-1', store: false, max_output_tokens: 2048, instructions: 'Fixture onboarding instructions.' });
     expect(bodies[0]).not.toHaveProperty('previous_response_id');
     expect(bodies[0].input.at(-1)).toEqual({ role: 'user', content: 'We run 40 cows on North 40.' });
-    // Conversation row per §15 ruling 4, written with the owner's own JWT.
+    // Conversation row per §15 ruling 4, written with the owner's own JWT. #437 PR C (R9): this world
+    // has no driver bucket, so the bundled copy is used and the pin says so.
     const [conv] = world.db.assistant_conversations;
-    expect(conv).toMatchObject({ operation_id: OP_A, session_id: IDS[1], current_intent: 'onboarding', feedback_module_pin: 'none', conversation_runtime_pin: 'gtho-onboarding@0.0.0-test', build_stamp: `gtho-onboarding-fn@${ONBOARDING_FUNCTION_VERSION}`, captured_at: new Date(T0).toISOString() });
+    expect(conv).toMatchObject({ operation_id: OP_A, session_id: IDS[1], current_intent: 'onboarding', feedback_module_pin: 'none', conversation_runtime_pin: 'gtho-onboarding@0.0.0-test+bundled', build_stamp: `gtho-onboarding-fn@${ONBOARDING_FUNCTION_VERSION}`, captured_at: new Date(T0).toISOString() });
     expect(world.db.assistant_transcript_turns.map((t) => [t.turn_index, t.speaker, t.input_mode])).toEqual([[0, 'user', 'text'], [1, 'assistant', 'text']]);
     expect(ownerRequests(world).every((r) => r.token === 'owner-jwt' && r.headers.apikey === ANON)).toBe(true);
     // One reservation (service role, the configured limits) and one finish with the summed usage.
@@ -1238,5 +1239,61 @@ describe('§15 ruling 5: Approve of a farm_settings:<section> card marks it answ
     const res = await send(handler, 'owner-jwt', { action: 'approve', operation_id: OP_A, preview_id: LIVE_PREVIEW, idempotency_key: 'idem-settings-0002' });
     expect(res.body).not.toHaveProperty('settings_section');
     expect(sectionTurns(world)).toEqual([]);
+  });
+});
+
+describe('#437 guided setup PR C: the turn resolves the run-time driver (runtime driver brief §3.5, §3.6)', () => {
+  const STORE = '/storage/v1/object/gtho-onboarding-driver/';
+  async function driverObj(version) {
+    const { sha256Hex } = await import('../../../src/features/onboarding/server/driver-manifest.js');
+    const instructions = `Storage driver ${version}.`;
+    return { schema: 1, version, instructions, sha256: await sha256Hex(instructions), tools: [], terms: [], source_commit: 'abc', published_at: 't', card: 't1s1' };
+  }
+  /** Wraps the world's fetch with a driver bucket; mode 'down' makes every Storage read throw. */
+  function bucket() {
+    const objects = new Map();
+    const b = { objects, mode: 'ok', reads: 0 };
+    b.publish = (d) => { objects.set(`versions/${d.version}/driver.json`, JSON.stringify(d)); objects.set('active.json', JSON.stringify({ schema: 1, version: d.version, sha256: d.sha256, previous: null, blocked: [] })); };
+    b.wrap = (inner) => async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input.url);
+      if (!url.pathname.startsWith(STORE)) return inner(input, init);
+      b.reads += 1;
+      expect(init.headers.Authorization).toBe(`Bearer ${SERVICE}`);
+      if (b.mode === 'down') throw new Error('storage down');
+      const path = url.pathname.slice(STORE.length);
+      return objects.has(path) ? new Response(objects.get(path), { status: 200 }) : new Response('{"statusCode":"404"}', { status: 400 });
+    };
+    return b;
+  }
+
+  it('R1/R8: a new session is pinned to the active version and keeps it after active moves', async () => {
+    const b = bucket();
+    b.publish(await driverObj('0.9.0'));
+    const bodies = [];
+    const respond = vi.fn(async (body, opts) => { bodies.push(body.instructions); return answer('Hi.')(body, opts); });
+    const { world, clock, handler, logs } = await started({ respond, wrapFetch: b.wrap });
+    expect((await turnOf(handler)).status).toBe(200);
+    expect(world.db.assistant_conversations[0].conversation_runtime_pin).toBe('gtho-onboarding@0.9.0');
+    b.publish(await driverObj('0.9.1'));
+    clock.t += 6 * 60 * 1000;
+    expect((await turnOf(handler, 'Next.')).status).toBe(200);
+    expect(bodies).toEqual(['Storage driver 0.9.0.', 'Storage driver 0.9.0.']);
+    expect(world.db.assistant_conversations[0].conversation_runtime_pin).toBe('gtho-onboarding@0.9.0');
+    expect(logs.filter((l) => l.type === 'driver-fallback')).toEqual([]);
+  });
+
+  it('R7/R11: with Storage unreachable the turn still runs on the bundled copy and logs one fallback line', async () => {
+    const b = bucket();
+    b.mode = 'down';
+    const bodies = [];
+    const respond = vi.fn(async (body, opts) => { bodies.push(body.instructions); return answer('Hi.')(body, opts); });
+    const { world, handler, logs } = await started({ respond, wrapFetch: b.wrap });
+    const out = await turnOf(handler);
+    expect(out.status).toBe(200);
+    expect(out.events.at(-1).event).toBe('done');
+    expect(bodies).toEqual(['Fixture onboarding instructions.']);
+    expect(world.db.assistant_conversations[0].conversation_runtime_pin).toBe('gtho-onboarding@0.0.0-test+bundled');
+    expect(logs.filter((l) => l.type === 'driver-fallback')).toEqual([{ type: 'driver-fallback', reason: 'storage-error', version: null }]);
+    expect(JSON.stringify(logs)).not.toContain(SERVICE);
   });
 });

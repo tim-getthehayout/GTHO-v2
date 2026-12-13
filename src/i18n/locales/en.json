@@ -521,6 +521,7 @@
     "joinedAfterCloseCancel": "Cancel",
     "groupOverlapWarning": "This group would be in two places from {start} to {end}.",
     "groupOverlapWarningNamed": "This group would be in two places from {start} to {end} ({event}).",
+    "priorWindowOffer": "{group} is still in {location} (since {date}). End that stay when it starts here?",
     "unnamedEvent": "another event",
     "unnamedGroup": "Group",
     "joinedAfterCloseStillOpen": "open",

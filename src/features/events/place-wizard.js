@@ -17,7 +17,8 @@ import { PLACE_ENTRY_FIELDS } from './place-wizard-entry-fields.js';
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { Sheet, ensureSheetDOM } from '../../ui/sheet.js';
-import { getAll, getById } from '../../data/store.js';
+import { getAll, getById, beginBatch, endBatch } from '../../data/store.js';
+import { findPriorWindowsToEnd, renderPriorWindowOffers, acceptedOfferGroupIds, applyPriorWindowEnds } from './prior-window-offer.js';
 import { getLiveWindowHeadCount, getLiveWindowAvgWeight } from '../../calcs/window-helpers.js';
 import { logger } from '../../utils/logger.js';
 import { renderPreGrazeCard } from '../observations/pre-graze-card.js';
@@ -91,6 +92,8 @@ export function openPlaceWizard(groupId, operationId, farmId, options = {}) {
     stripCount: 1,
     dateIn: todayStr,
     timeIn: '',
+    // Group overlap prevention (a): prior-stay offers the farmer unticked (window ids).
+    priorDeclined: new Set(),
     // No close-side fields. Place flow has nothing to vacate, so dateOut /
     // timeOut / dateInTouched / timeInTouched do not exist on this state.
   };
@@ -203,9 +206,13 @@ function renderStep3(panel, state, group, operationId, farmId, parentRender, opt
     hidden: 'true',
     style: { color: 'var(--amber-d)', marginTop: 'var(--space-3)' },
   });
+  const priorOfferEl = el('div', { 'data-testid': 'place-wizard-prior-offers', hidden: 'true', style: { marginTop: 'var(--space-3)' } });
   const refreshOverlapWarning = () => {
     const dateIn = inputs.dateIn.value || state.dateIn;
-    const overlaps = findGroupDayOverlaps(
+    const priors = placePriorWindows(state, dateIn, inputs.timeIn.value || null);
+    renderPriorWindowOffers(priorOfferEl, priors, state.priorDeclined, refreshOverlapWarning, 'place-wizard-prior-offer');
+    // A ticked "end that stay" offer replaces the two-places warning.
+    const overlaps = acceptedOfferGroupIds(priors, state.priorDeclined).has(state.groupId) ? [] : findGroupDayOverlaps(
       { groupId: state.groupId, dateJoined: dateIn, dateLeft: null },
       { todayStr: getLocalTodayStr() },
     );
@@ -218,6 +225,7 @@ function renderStep3(panel, state, group, operationId, farmId, parentRender, opt
   };
   inputs.dateIn.addEventListener('input', refreshOverlapWarning);
   inputs.timeIn.addEventListener('input', refreshOverlapWarning);
+  panel.appendChild(priorOfferEl);
   panel.appendChild(overlapWarningEl);
   refreshOverlapWarning();
 
@@ -244,6 +252,16 @@ function renderStep3(panel, state, group, operationId, farmId, parentRender, opt
   if (preGraze) fields.preGraze = observationField(preGraze);
   options.review?.bind({ ui: 'Place wizard',close: () => placeWizardSheet.close(),onError: () => { saveBtn.disabled = false; },entityType: 'events',status: statusEl,fields: bindEntryFields(PLACE_ENTRY_FIELDS, fields),savedRecordId: () => state.destType === 'join' ? state.existingEventId : null });
 
+}
+
+/** Group overlap prevention (a): prior stays of the placed group that run past the new start. */
+function placePriorWindows(state, dateIn, timeIn) {
+  return findPriorWindowsToEnd({
+    groupIds: [state.groupId],
+    startDate: dateIn,
+    startTime: timeIn,
+    excludeEventIds: [state.destType === 'join' ? state.existingEventId : null],
+  });
 }
 
 function executePlaceWizard(state, inputs, group, operationId, farmId, statusEl, preGraze, saveBtn) {
@@ -296,7 +314,10 @@ function executePlaceWizard(state, inputs, group, operationId, farmId, statusEl,
   }
   const groupSnapshots = [{ groupId: state.groupId, headCount, avgWeightKg }];
 
+  const priorEnds = placePriorWindows(state, dateIn, timeIn).filter((w) => !state.priorDeclined.has(w.id));
   try {
+    beginBatch();
+    try {
     if (state.destType === 'new') {
       // Steps 6 + 7 + 9 — destination event, paddock window, group window,
       // and the open paddock observation when on land. The helper writes
@@ -324,6 +345,11 @@ function executePlaceWizard(state, inputs, group, operationId, farmId, statusEl,
         timeJoined: timeIn,
         logCategory: 'place-wizard',
       });
+    }
+    // Group overlap prevention (a): end the ticked prior stays at the new start.
+    if (priorEnds.length) applyPriorWindowEnds(priorEnds, dateIn, timeIn, { operationId });
+    } finally {
+      endBatch();
     }
 
     if (!state.assistantReview) placeWizardSheet?.close();

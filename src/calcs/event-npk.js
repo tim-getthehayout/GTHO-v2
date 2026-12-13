@@ -7,7 +7,8 @@
  * paddock-column figures, not event totals).
  *
  * OI-0305 B: one window per group per event-day (the shared
- * `dedupeGroupWindowsForEventDay` rule, as in the Locations loop).
+ * `dedupeGroupWindowsForEventDay` rule, as in the Locations loop). Across
+ * events the shared crossEventGroupDayKeep rule applies (latest-joined wins).
  *
  * Brief §3.6 E: presence is counted per local day on the Locations basis
  * (`groupPresenceFractionOnDate`): actual hours when times are recorded, each
@@ -19,10 +20,10 @@ import { getAll, getById } from '../data/store.js';
 import { getCalcByName } from '../utils/calc-registry.js';
 import {
   getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayExcretionRates, dedupeGroupWindowsForEventDay,
-  eventOpenOn,
+  eventOpenOn, applyGroupDayKeep,
 } from './window-helpers.js';
 import {
-  groupPresenceFractionOnDate, deriveEventStartDate, eachDateInclusive, groupPresentOnDate,
+  groupPresenceFractionOnDate, deriveEventStartDate, eachDateInclusive, groupPresentOnDate, crossEventKeepFn,
 } from '../features/events/rotation-calendar/location-metrics.js';
 import { deriveEventCloseTime, eventWindowsOnDate } from './f1-close-allocation.js';
 import { openPaddockWindowsOnDate } from './location-type.js';
@@ -84,6 +85,11 @@ export function computeEventNpkToDate(event, { today } = {}) {
     // time or DEFAULT_UNTIMED_TIME, and the §3.4 dedupe runs per day.
     const paddockWindows = getAll('eventPaddockWindows');
     const eventStart = deriveEventStartDate(event.id, { paddockWindows, groupWindows: gws, event }) || event.dateIn;
+    // Group overlap prevention (b): the same group in another overlapping event
+    // counts once per instant (latest-joined wins), as in the Locations loop.
+    const crossKeep = crossEventKeepFn({
+      events: getAll('events'), paddockWindows, groupWindows: getAll('eventGroupWindows'), today: todayStr,
+    });
     if (eventStart) {
       const decorated = { id: event.id, dateIn: eventStart, dateOut: event.dateOut ?? null };
       const lastDate = event.dateOut && event.dateOut < todayStr ? event.dateOut : todayStr;
@@ -106,12 +112,12 @@ export function computeEventNpkToDate(event, { today } = {}) {
           const now = gw.dateLeft || event.dateOut || todayStr;
           const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });
           if (!(liveHead > 0)) continue;
-          const frac = groupPresenceFractionOnDate(gw, date, {
+          const frac = applyGroupDayKeep(groupPresenceFractionOnDate(gw, date, {
             eventDateOut: event.dateOut,
             eventTimeOut: event.timeOut,
             throughDate: todayStr,
             ...(isCloseDate ? { closeTime } : {}),
-          });
+          }), crossKeep(gw, date));
           if (!(frac > 0)) continue;
           const liveAvg = getLiveWindowAvgWeight(gw, {
             memberships, animals, animalClasses, animalWeightRecords, now,

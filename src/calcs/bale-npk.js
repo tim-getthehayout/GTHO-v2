@@ -14,12 +14,14 @@ import {
   getLiveWindowAvgWeight,
   groupDayExcretionRates,
   dedupeGroupWindowsForEventDay,
+  applyGroupDayKeep,
 } from './window-helpers.js';
 import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
 import {
   isManagementLocation,
   acreShareInPool,
   groupPresenceFractionOnDate,
+  crossEventKeepFn,
   groupPresentOnDate,
   residualFeedNpkForLocation,
 } from '../features/events/rotation-calendar/location-metrics.js';
@@ -129,6 +131,8 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
     }
   }
 
+  // Group overlap prevention (b): one window per group per instant across events.
+  const crossKeep = crossEventKeepFn({ events: events || [], paddockWindows, groupWindows, today });
   for (const date of npkDays) {
     const openHere = openPaddockWindowsOnDate(dayPws, { date });
     const eventIdsToday = new Set();
@@ -162,12 +166,12 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
         )), date,
       ).windows;
       for (const gw of dayGws) {
-        const frac = groupPresenceFractionOnDate(gw, date, {
+        const frac = applyGroupDayKeep(groupPresenceFractionOnDate(gw, date, {
           eventDateOut: event.dateOut,
           eventTimeOut: event.timeOut,
           throughDate: today,
           ...(isCloseDate ? { closeTime } : {}),
-        });
+        }), crossKeep(gw, date));
         if (!(frac > 0)) continue;
         const now = gw.dateLeft || event.dateOut || today;
         const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });

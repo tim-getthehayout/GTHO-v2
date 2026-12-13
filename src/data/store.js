@@ -870,10 +870,13 @@ function findOpenGroupWindow(groupId, eventId) {
  * @param {string} eventId
  * @param {string} closeDate  ISO date (YYYY-MM-DD)
  * @param {string|null} closeTime  HH:mm:ss or null
+ * @param {{ windowId?: string|null, toast?: boolean }} [opts] close this exact window; toast false skips the toast
  * @returns {{ closedId: string|null }}
  */
-export function closeGroupWindow(groupId, eventId, closeDate, closeTime) {
-  const openGW = findOpenGroupWindow(groupId, eventId);
+export function closeGroupWindow(groupId, eventId, closeDate, closeTime, { windowId = null, toast = true } = {}) {
+  const openGW = windowId
+    ? state.eventGroupWindows.find(w => w.id === windowId && !w.dateLeft)
+    : findOpenGroupWindow(groupId, eventId);
   if (!openGW) {
     logger.warn('store', 'closeGroupWindow: no open window found', { groupId, eventId });
     return { closedId: null };
@@ -904,7 +907,7 @@ export function closeGroupWindow(groupId, eventId, closeDate, closeTime) {
   const event = state.events.find(e => e.id === eventId);
   const groupName = group?.name || 'Group';
   const eventLabel = event ? event.id.slice(0, 8) : 'event';
-  showToast(`${groupName} ended on ${eventLabel} as of ${closeDate}`, 'window-closed-toast');
+  if (toast) showToast(`${groupName} ended on ${eventLabel} as of ${closeDate}`, 'window-closed-toast');
 
   return { closedId: openGW.id };
 }

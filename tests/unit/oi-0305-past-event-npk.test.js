@@ -736,3 +736,73 @@ describe('Brief §3.6 E @ 9af54f04 — untimed start/stop = DEFAULT_UNTIMED_TIME
     expect(eventLb()).toBeCloseTo(DAY_LB * expectedDays, 1);
   });
 });
+
+
+describe('Group overlap prevention (b) — one window per group per day across two events', () => {
+  const LB = 2.2046226218;
+  const lb = (x) => ((x.nKg ?? 0) + (x.pKg ?? 0) + (x.kKg ?? 0)) * LB;
+  const DAY_LB = 10 * 450 / 1000 * (0.34 + 0.092 + 0.24) * LB;
+  const EVT2 = '00000000-0000-0000-0000-000000305d02';
+  const GW2 = '00000000-0000-0000-0000-000000305699';
+  const FIRST_GW = '00000000-0000-0000-0000-000305600000';
+
+  /** Down East-shaped: the herd stays open in event 1 (LOC_A) after it starts event 2 (LOC_B). */
+  function seedTwo({ fixed = false, secondJoin = '2026-10-25', secondTime = '08:00' } = {}) {
+    seed({
+      paddocks: [{ id: PW_A, locId: LOC_A, name: 'D', areaHa: 2 }],
+      dateIn: '2026-10-21', timeIn: '09:00',
+      dateOut: fixed ? secondJoin : '2026-11-02', timeOut: fixed ? secondTime : '10:00',
+    });
+    put('locations', LocationEntity, 'locations', { id: LOC_B, operationId: OP, farmId: FARM, name: 'G-2', type: 'land', landUse: 'pasture', areaHectares: 2 });
+    put('events', EventEntity, 'events', { id: EVT2, operationId: OP, farmId: FARM, type: 'graze', dateIn: secondJoin, timeIn: secondTime, dateOut: '2026-11-05', timeOut: '10:00' });
+    put('eventPaddockWindows', PaddockWindowEntity, 'event_paddock_windows', {
+      id: PW_B, operationId: OP, eventId: EVT2, locationId: LOC_B, dateOpened: secondJoin, timeOpened: secondTime,
+      dateClosed: '2026-11-05', timeClosed: '10:00', areaPct: 100,
+    });
+    put('eventGroupWindows', GroupWindowEntity, 'event_group_windows', {
+      id: GW2, operationId: OP, eventId: EVT2, groupId: GROUP, dateJoined: secondJoin, timeJoined: secondTime,
+      dateLeft: '2026-11-05', timeLeft: '10:00', headCount: 10, avgWeightKg: 450,
+    });
+  }
+  const yearLb = (locId) => lb(computeLocationMetrics(getById('locations', locId), { ...storeCtx(TODAY), windowStart: '2026-01-01', windowEnd: '2026-12-31' }));
+  const eventLb = (id) => lb(computeEventNpkToDate(getById('events', id), { today: TODAY }));
+  const baleLb = (locId) => lb(computeBaleNpk(getById('locations', locId), { ...storeCtx(TODAY), windowStart: '2026-01-01', windowEnd: '2026-12-31' }));
+
+  function figures() {
+    return { locA: yearLb(LOC_A), locB: yearLb(LOC_B), evt1: eventLb(EVT), evt2: eventLb(EVT2), baleA: baleLb(LOC_A), baleB: baleLb(LOC_B) };
+  }
+
+  it('acceptance 5: pre-fix data gives the same Locations, event and MAP-3 NPK as the fixed data', () => {
+    seedTwo({ fixed: false });
+    const pre = figures();
+    seedTwo({ fixed: true });
+    const post = figures();
+    for (const k of Object.keys(pre)) expect(pre[k]).toBeCloseTo(post[k], 6);
+    // Event 1 counts Oct 21 09:00 → Oct 25 08:00 only; the later stay counts in full.
+    expect(post.evt1).toBeCloseTo(DAY_LB * (4 - 1 / 24), 1);
+    expect(pre.locA).toBeCloseTo(pre.evt1, 6);
+    expect(pre.locB).toBeCloseTo(pre.evt2, 6);
+  });
+
+  it('the earlier event keeps the hours outside the later stay (counted once, not zero)', () => {
+    seedTwo({ fixed: false });
+    expect(yearLb(LOC_A) + yearLb(LOC_B)).toBeCloseTo(DAY_LB * ((4 - 1 / 24) + (11 + 2 / 24)), 1);
+  });
+
+  it('a same-start pair (both joined at the same instant) is out of scope and not clipped', () => {
+    seedTwo({ fixed: false });
+    const before = yearLb(LOC_A);
+    // Re-seed with the second stay joining exactly when the first did.
+    seedTwo({ fixed: false, secondJoin: '2026-10-21', secondTime: '09:00' });
+    expect(getById('eventGroupWindows', FIRST_GW).timeJoined).toBe('09:00');
+    expect(yearLb(LOC_A)).toBeGreaterThan(before);
+  });
+
+  it('a clean handoff (first stay left when the second began) is unchanged by the rule', () => {
+    seedTwo({ fixed: true });
+    const t = figures();
+    expect(t.locA).toBeCloseTo(DAY_LB * (4 - 1 / 24), 1);
+    expect(t.locB).toBeCloseTo(DAY_LB * (11 + 2 / 24), 1);
+  });
+});
+

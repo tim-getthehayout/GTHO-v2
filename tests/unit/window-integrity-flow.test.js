@@ -362,13 +362,23 @@ describe('edit-group-window and place-wizard overlap warning', () => {
     document.querySelector(`[data-testid="location-picker-item-${DST_LOC}"]`).click();
     document.querySelector('[data-testid="move-wizard-step-2-next"]').click();
 
+    // Group overlap prevention: the history runs past the new start, so the
+    // "end that stay" offer shows ticked and replaces the warning. Unticked,
+    // the warning shows as before and Save keeps the history as it was.
+    const offer = document.querySelector('[data-testid="place-wizard-prior-offer-' + histGw + '"]');
+    expect(offer).toBeTruthy();
+    expect(offer.checked).toBe(true);
     const warning = document.querySelector('[data-testid="place-wizard-overlap-warning"]');
     expect(warning).toBeTruthy();
+    expect(warning.hidden).toBe(true);
+    offer.checked = false;
+    offer.dispatchEvent(new Event('change'));
     expect(warning.hidden).toBe(false);
     expect(warning.textContent).toContain('F - 1..5');
     document.querySelector('[data-testid="place-wizard-save"]').click();
     const placed = getAll('eventGroupWindows').filter((w) => w.groupId === unplaced && w.eventId !== EVT_OTHER);
     expect(placed.length).toBe(1);
+    expect(getById('eventGroupWindows', histGw).dateLeft).toBe('2026-12-01');
   });
 });
 

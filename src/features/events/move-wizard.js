@@ -44,6 +44,7 @@ import {
   renderOverlapWarning,
 } from './window-integrity.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
+import { findPriorWindowsToEnd, renderPriorWindowOffers, acceptedOfferGroupIds, applyPriorWindowEnds } from './prior-window-offer.js';
 import {
   deriveMoveWizardMode, selfOwnedMoveLocationIds, moveDestinationPreflightError,
 } from './open-cohort.js';
@@ -109,6 +110,8 @@ export function openMoveWizard(sourceEvent, operationId, farmId, opts = {}) {
     // OI-0066: scoped-move context. When set, close-out limits to this GW;
     // paddock-window + source-event close run only if the last group is leaving.
     scopedGroupWindowId,
+    // Group overlap prevention (a): prior-stay offers the farmer unticked (window ids).
+    priorDeclined: new Set(),
   };
 
   const seed = opts.initialFields || {};
@@ -188,7 +191,18 @@ function currentMoveTimes(state, inputs) {
   return { dateOut, timeOut, arrivalDate, arrivalTime };
 }
 
-function updateMoveOverlapWarning(warningEl, state, inputs, sourceEvent, sourceGWs) {
+/** Group overlap prevention (a): prior stays of the moving groups that run past the arrival. */
+function movePriorWindows(state, inputs, sourceEvent, sourceGWs) {
+  const { arrivalDate, arrivalTime } = currentMoveTimes(state, inputs);
+  return findPriorWindowsToEnd({
+    groupIds: (sourceGWs || []).map((w) => w.groupId),
+    startDate: arrivalDate,
+    startTime: arrivalTime,
+    excludeEventIds: [sourceEvent.id, state.destType === 'join' ? state.existingEventId : null],
+  });
+}
+
+function updateMoveOverlapWarning(warningEl, state, inputs, sourceEvent, sourceGWs, suppressGroupIds = new Set()) {
   if (!warningEl) return;
   const { dateOut, timeOut, arrivalDate, arrivalTime } = currentMoveTimes(state, inputs);
   if (state.destType === 'new' && arrivalEarlierThanDeparture(arrivalDate, arrivalTime, dateOut, timeOut)) {
@@ -205,6 +219,8 @@ function updateMoveOverlapWarning(warningEl, state, inputs, sourceEvent, sourceG
   for (const gw of sourceGWs || []) {
     if (seen.has(gw.groupId)) continue;
     seen.add(gw.groupId);
+    // A ticked "end that stay" offer replaces this group's two-places warning.
+    if (suppressGroupIds.has(gw.groupId)) continue;
     const overlaps = findGroupDayOverlaps(
       { groupId: gw.groupId, dateJoined: arrivalDate, dateLeft: null },
       { ignoreWindowIds, todayStr },
@@ -438,11 +454,18 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
     panel.appendChild(openSection);
   }
 
+  const priorOfferEl = el('div', { 'data-testid': 'move-wizard-prior-offers', hidden: 'true', style: { marginTop: 'var(--space-3)' } });
+  panel.appendChild(priorOfferEl);
   panel.appendChild(overlapWarningEl);
   const sourceGWsForWarning = state.scopedGroupWindowId
     ? allOpenGWs.filter((w) => w.id === state.scopedGroupWindowId)
     : allOpenGWs;
-  const refreshOverlapWarning = () => updateMoveOverlapWarning(overlapWarningEl, state, inputs, sourceEvent, sourceGWsForWarning);
+  const refreshOverlapWarning = () => {
+    const priors = movePriorWindows(state, inputs, sourceEvent, sourceGWsForWarning);
+    renderPriorWindowOffers(priorOfferEl, priors, state.priorDeclined, refreshOverlapWarning, 'move-wizard-prior-offer');
+    updateMoveOverlapWarning(overlapWarningEl, state, inputs, sourceEvent, sourceGWsForWarning,
+      acceptedOfferGroupIds(priors, state.priorDeclined));
+  };
   for (const key of ['dateOut', 'timeOut', 'dateIn', 'timeIn']) {
     inputs[key]?.addEventListener('input', refreshOverlapWarning);
   }
@@ -1104,6 +1127,20 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
       if (canTransferFeed && poolWritesEnabled()) {
         transferWizardPools(transferToggles,sourceEvent,state.existingEventId,state.feedLocationId,operationId,dateOut,timeOut);
       }
+    }
+
+    // Group overlap prevention (a): end the ticked prior stays at the arrival.
+    {
+      const arrival = state.destType === 'new'
+        ? (selfOwnedDest ? tiedOpenTimes(dateOut, timeOut) : { dateIn: inputs.dateIn.value || dateOut, timeIn: inputs.timeIn.value || null })
+        : { dateIn: dateOut, timeIn: timeOut };
+      const priors = findPriorWindowsToEnd({
+        groupIds: sourceGWs.map((w) => w.groupId),
+        startDate: arrival.dateIn,
+        startTime: arrival.timeIn,
+        excludeEventIds: [sourceEvent.id, state.destType === 'join' ? state.existingEventId : null],
+      }).filter((w) => !state.priorDeclined.has(w.id));
+      if (priors.length) applyPriorWindowEnds(priors, arrival.dateIn, arrival.timeIn, { operationId });
     }
 
     return sourceEvent.id;

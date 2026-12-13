@@ -17,6 +17,7 @@
  */
 
 import { logger } from '../utils/logger.js';
+import { compareWindowInstants } from '../utils/date-utils.js';
 import { passMemo, ref, metricsPassActive } from './metrics-memo.js';
 import { ANIMAL_CLASSES_BY_SPECIES } from '../features/onboarding/seed-data.js';
 import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
@@ -366,6 +367,75 @@ export function groupWindowKeepFractions(windows, spanOf) {
     }
   }
   return fractions;
+}
+
+/**
+ * Group overlap prevention (b): the cross-event form of the one-window-per-group
+ * rule, for loops that sum presence time per event (Locations NPK / AUD and
+ * stored feed, event NPK, MAP-3). For a window on one day, every window of the
+ * same group in ANOTHER event that joined strictly later (latest-joined wins;
+ * date and time as compareWindowInstants, so same-start pairs are left as they
+ * are) and is present that day counts first; this window keeps only the part of its own day span outside
+ * those windows. So two overlapping events count the group once per instant,
+ * the latest-joined event counts in full, and a same-day handoff (close at the
+ * other's join) keeps both halves. Within one event the per-day dedupe
+ * (`dedupeGroupWindowsForEventDay`) still applies first.
+ * `spanOf(gw, date)` returns the window's `{ startMs, endMs }` on `date` with
+ * its own event's close context, or null when it is not present.
+ * @returns {(gw: object, date: string) => number} keep fraction 0–1
+ */
+export function crossEventGroupDayKeep({ groupWindows, spanOf } = {}) {
+  const byGroup = new Map();
+  for (const gw of groupWindows || []) {
+    if (!gw?.groupId) continue;
+    const list = byGroup.get(gw.groupId);
+    if (list) list.push(gw);
+    else byGroup.set(gw.groupId, [gw]);
+  }
+  const cache = new Map();
+  return (gw, date) => {
+    if (!gw?.groupId || !date || typeof spanOf !== 'function') return 1;
+    const list = byGroup.get(gw.groupId);
+    if (!list || list.length < 2) return 1;
+    const key = (gw.id ?? '') + '|' + date;
+    if (gw.id != null && cache.has(key)) return cache.get(key);
+    let keep = 1;
+    const own = spanOf(gw, date);
+    if (own && own.endMs > own.startMs) {
+      const clipped = [];
+      for (const other of list) {
+        if (other === gw || (gw.id != null && other.id === gw.id) || other.eventId === gw.eventId) continue;
+        // Only a window that joined strictly later (date and time, untimed on one
+        // date = same instant) clips this one: same-start pairs are out of scope.
+        if (compareWindowInstants(other.dateJoined, other.timeJoined, gw.dateJoined, gw.timeJoined) <= 0) continue;
+        const span = spanOf(other, date);
+        if (!span) continue;
+        const a = Math.max(span.startMs, own.startMs);
+        const b = Math.min(span.endMs, own.endMs);
+        if (b > a) clipped.push([a, b]);
+      }
+      if (clipped.length) {
+        clipped.sort((x, y) => x[0] - y[0]);
+        let covered = 0;
+        let curStart = clipped[0][0];
+        let curEnd = clipped[0][1];
+        for (const [a, b] of clipped.slice(1)) {
+          if (a > curEnd) { covered += curEnd - curStart; curStart = a; curEnd = b; } else if (b > curEnd) curEnd = b;
+        }
+        covered += curEnd - curStart;
+        keep = Math.max(0, 1 - covered / (own.endMs - own.startMs));
+      }
+    }
+    if (gw.id != null) cache.set(key, keep);
+    return keep;
+  };
+}
+
+/** A presence fraction cut by a cross-event keep fraction (4 decimals, as the presence fraction). */
+export function applyGroupDayKeep(frac, keep) {
+  if (!(keep < 1)) return frac;
+  if (!(keep > 0) || !(frac > 0)) return 0;
+  return Math.round(frac * keep * 10000) / 10000;
 }
 
 /**

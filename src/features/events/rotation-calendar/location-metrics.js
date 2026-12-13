@@ -33,6 +33,8 @@ import {
   dmiBasisNote,
   eventOpenOn,
   dedupeGroupWindowsForEventDay,
+  crossEventGroupDayKeep,
+  applyGroupDayKeep,
 } from '../../../calcs/window-helpers.js';
 import {
   localDayStartMs,
@@ -178,20 +180,22 @@ export function groupPresentOnDate(gw, date) {
 export { DEFAULT_UNTIMED_TIME };
 
 /**
- * TIM-3 presence fraction (0–1) for a group window on one local calendar day.
- * Open through end-of-day of `throughDate` when the window has no close.
+ * TIM-3 presence span ({ startMs, endMs }) for a group window on one local
+ * calendar day, or null when it is not present. Open through end-of-day of
+ * `throughDate` when the window has no close. `groupPresenceFractionOnDate`
+ * is this span divided by the day's hours.
  */
-export function groupPresenceFractionOnDate(gw, date, {
+export function groupPresenceSpanOnDate(gw, date, {
   eventDateOut = null,
   eventTimeOut = null,
   throughDate = null,
   closeTime,
 } = {}) {
   if (closeTime !== undefined && eventDateOut && date === eventDateOut) {
-    if (!gw || !date) return 0;
+    if (!gw || !date) return null;
     const openDate = gw.dateJoined;
-    if (!openDate || openDate > date) return 0;
-    if (gw.dateLeft && gw.dateLeft < date) return 0;
+    if (!openDate || openDate > date) return null;
+    if (gw.dateLeft && gw.dateLeft < date) return null;
     // Missing close time → DEFAULT_UNTIMED_TIME (noon, card t2166s8658).
     const closeClock = closeTime || DEFAULT_UNTIMED_TIME;
     const dayStart = localDayStartMs(date);
@@ -200,18 +204,11 @@ export function groupPresenceFractionOnDate(gw, date, {
       : localInstantMs(openDate, gw.timeJoined || DEFAULT_UNTIMED_TIME);
     const from = Math.max(dayStart, joinInstant);
     const to = localInstantMs(date, closeClock);
-    if (to <= from) return 0;
-    const hours = (to - from) / 3600000;
-    const dayHours = localHoursInDay(date);
-    if (!(dayHours > 0)) return 0;
-    const frac = hours / dayHours;
-    if (frac <= 0) return 0;
-    if (frac >= 1) return 1;
-    return Math.round(frac * 10000) / 10000;
+    return to > from ? { startMs: from, endMs: to } : null;
   }
-  if (!groupPresentOnDate(gw, date)) return 0;
+  if (!groupPresentOnDate(gw, date)) return null;
   const openDate = gw.dateJoined;
-  if (!openDate) return 0;
+  if (!openDate) return null;
   // Missing start / stop times → DEFAULT_UNTIMED_TIME (noon, card t2166s8658),
   // so an untimed join is half the open day and an untimed move day sums to 1.0.
   const openMs = openDate < date
@@ -229,20 +226,68 @@ export function groupPresenceFractionOnDate(gw, date, {
   } else if (throughDate) {
     closeMs = throughDate > date ? localDayEndMs(date) : localDayEndMs(throughDate);
   } else {
-    return 0;
+    return null;
   }
-  const dayStart = localDayStartMs(date);
-  const dayEnd = localDayEndMs(date);
-  const from = Math.max(dayStart, openMs);
-  const to = Math.min(dayEnd, closeMs);
-  if (to <= from) return 0;
-  const hours = (to - from) / 3600000;
+  const from = Math.max(localDayStartMs(date), openMs);
+  const to = Math.min(localDayEndMs(date), closeMs);
+  return to > from ? { startMs: from, endMs: to } : null;
+}
+
+/**
+ * TIM-3 presence fraction (0–1) for a group window on one local calendar day.
+ * Open through end-of-day of `throughDate` when the window has no close.
+ */
+export function groupPresenceFractionOnDate(gw, date, opts = {}) {
+  const span = groupPresenceSpanOnDate(gw, date, opts);
+  if (!span) return 0;
+  const hours = (span.endMs - span.startMs) / 3600000;
   const dayHours = localHoursInDay(date);
   if (!(dayHours > 0)) return 0;
   const frac = hours / dayHours;
   if (frac <= 0) return 0;
   if (frac >= 1) return 1;
   return Math.round(frac * 10000) / 10000;
+}
+
+/**
+ * Group overlap prevention (b): a window's presence span on a day in its own
+ * event's close context (the same presence rule as the NPK loops: present by
+ * dates, or leaving on the event's close date; the close day uses the derived
+ * close time). Null when its event is missing (deleted) or closed before the day.
+ */
+export function groupWindowDaySpanFn({ events = [], paddockWindows = [], groupWindows = [], today } = {}) {
+  const eventsById = Array.isArray(events) ? new Map(events.map(e => [e.id, e])) : new Map(Object.entries(events || {}));
+  const through = today || getLocalTodayStr();
+  const closeTimes = new Map();
+  return (gw, date) => {
+    const event = eventsById.get(gw?.eventId);
+    if (!event || !date) return null;
+    if (event.dateOut && date > event.dateOut) return null;
+    const isCloseDate = !!(event.dateOut && date === event.dateOut);
+    if (!(groupPresentOnDate(gw, date) || (isCloseDate && gw.dateLeft === date))) return null;
+    if (!isCloseDate) {
+      return groupPresenceSpanOnDate(gw, date, { eventDateOut: event.dateOut ?? null, eventTimeOut: event.timeOut ?? null, throughDate: through });
+    }
+    if (!closeTimes.has(event.id)) {
+      closeTimes.set(event.id, deriveEventCloseTime(event.id, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows }));
+    }
+    return groupPresenceSpanOnDate(gw, date, {
+      eventDateOut: event.dateOut, eventTimeOut: event.timeOut ?? null, throughDate: through, closeTime: closeTimes.get(event.id),
+    });
+  };
+}
+
+/**
+ * Group overlap prevention (b): the shared cross-event keep rule
+ * (`crossEventGroupDayKeep`) over every group window of the farm, memoised
+ * per render pass.
+ */
+export function crossEventKeepFn({ events = [], paddockWindows = [], groupWindows = [], today } = {}) {
+  const key = metricsPassActive() ? ref(events) + '|' + ref(paddockWindows) + '|' + ref(groupWindows) + '|' + (today || '') : null;
+  return passMemo('crossEventKeepFn', key, () => crossEventGroupDayKeep({
+    groupWindows,
+    spanOf: groupWindowDaySpanFn({ events, paddockWindows, groupWindows, today }),
+  }));
 }
 
 /**
@@ -547,7 +592,7 @@ function baseAllocKey(event, ctx) {
     feedEntries = [], feedChecks = [], feedCheckItems = [], batches = [], feedTypes = [],
   } = ctx;
   return [
-    ref(event), today, ref(paddockWindows), ref(groupWindows), ref(memberships), ref(animals),
+    ref(event), today, ref(ctx.events), ref(paddockWindows), ref(groupWindows), ref(memberships), ref(animals),
     ref(animalClasses), ref(animalWeightRecords), ref(calvingRecords), ref(animalLactationPeriods), ref(locationsById || locations), ref(feedEntries),
     ref(feedChecks), ref(feedCheckItems), ref(batches), ref(feedTypes),
     NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
@@ -578,11 +623,14 @@ export function baseEventAllocationForMetrics(event, ctx = {}) {
     const lastDate = dateOut || today;
     if (openDate && lastDate >= openDate) {
       const rowsOnDate = eventDayDemandRowsFn(eventId, { ...ctx, event });
+      // Group overlap prevention (b): a group also in another overlapping event
+      // counts here only for the hours that event does not count (latest-joined wins).
+      const keepFor = crossEventKeepFn({ events: ctx.events || [], paddockWindows, groupWindows, today });
       for (const date of eachDateInclusive(openDate, lastDate)) {
         const isClose = !!(dateOut && date === dateOut);
         let kg = 0;
         for (const row of rowsOnDate(date, { isClose })) {
-          kg += row.kg;
+          kg += row.kg * keepFor(row.groupWindow, date);
         }
         demandByDate.set(date, kg);
       }
@@ -923,6 +971,8 @@ export function computeLocationMetrics(location, ctx) {
   };
 
   const through = windowEnd > today ? today : windowEnd;
+  // Group overlap prevention (b): one window per group per instant across events.
+  const crossKeep = crossEventKeepFn({ events: events || [], paddockWindows, groupWindows, today });
   for (const date of eachDateInclusive(windowStart, through)) {
     const openHere = openPaddockWindowsOnDate(locPws, { date });
     if (openHere.length) anyDemandDay = true;
@@ -983,12 +1033,13 @@ export function computeLocationMetrics(location, ctx) {
         const now = gw.dateLeft || event.dateOut || today;
         const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });
         if (!(liveHead > 0)) continue;
-        const frac = groupPresenceFractionOnDate(gw, date, {
+        // Group overlap prevention (b): cross-event keep (latest-joined wins).
+        const frac = applyGroupDayKeep(groupPresenceFractionOnDate(gw, date, {
           eventDateOut: event.dateOut,
           eventTimeOut: event.timeOut,
           throughDate: today,
           ...(isCloseDate ? { closeTime } : {}),
-        });
+        }), crossKeep(gw, date));
         if (!(frac > 0)) continue;
 
         const liveAvg = getLiveWindowAvgWeight(gw, {

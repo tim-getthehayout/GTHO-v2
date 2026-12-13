@@ -1,0 +1,157 @@
+/** @file Group overlap prevention (a): when the move or place wizard starts a
+ * group somewhere new while that group still has a stay in another event that
+ * runs past the new start, offer (default on) to end that stay at the new start.
+ * Brief session_briefs/GROUP_OVERLAP_PREVENTION_2026-12-10.md §3.1. */
+
+import { el, clear } from '../../ui/dom.js';
+import { t } from '../../i18n/i18n.js';
+import { getAll, getById, add, update, closeGroupWindow, closePaddockWindow } from '../../data/store.js';
+import * as GroupWindowEntity from '../../entities/event-group-window.js';
+import * as PaddockWindowEntity from '../../entities/event-paddock-window.js';
+import * as EventEntity from '../../entities/event.js';
+import * as FeedCheckEntity from '../../entities/event-feed-check.js';
+import * as FeedCheckItemEntity from '../../entities/event-feed-check-item.js';
+import { compareWindowInstants } from '../../utils/date-utils.js';
+import { formatShortDate } from '../../utils/date-format.js';
+import { classifyPaddockWindowsForClose } from '../../calcs/window-close-rules.js';
+import { getLiveRemainingForMove } from '../../calcs/feed-state.js';
+import { poolWritesEnabled, liveFeedPools, writePoolCheck } from '../feed/pool-ledger.js';
+import { eventDisplayName } from './window-integrity.js';
+import { createObservation } from './index.js';
+
+/**
+ * Prior stays to offer to end: windows of these groups in another event that
+ * joined strictly before the new start and are still open (and their event is
+ * still open at the start) or leave strictly after it. Date and time compare as
+ * compareWindowInstants (untimed on one date = same instant), so same-day
+ * untimed pairs, same-start pairs, an exact-touch handoff and a backdated start
+ * get no offer. Windows whose event is gone (deleted) are skipped.
+ */
+export function findPriorWindowsToEnd({ groupIds = [], startDate, startTime = null, excludeEventIds = [], windows = null } = {}) {
+  if (!startDate) return [];
+  const ids = new Set(groupIds.filter(Boolean));
+  const excluded = new Set(excludeEventIds.filter(Boolean));
+  const out = [];
+  for (const gw of windows || getAll('eventGroupWindows')) {
+    if (!ids.has(gw.groupId) || excluded.has(gw.eventId)) continue;
+    const event = getById('events', gw.eventId);
+    if (!event) continue;
+    if (!gw.dateJoined || compareWindowInstants(gw.dateJoined, gw.timeJoined, startDate, startTime) >= 0) continue;
+    if (gw.dateLeft) {
+      if (compareWindowInstants(gw.dateLeft, gw.timeLeft, startDate, startTime) <= 0) continue;
+    } else if (event.dateOut && compareWindowInstants(event.dateOut, event.timeOut, startDate, startTime) <= 0) {
+      continue;
+    }
+    out.push(gw);
+  }
+  return out.sort((a, b) => (a.dateJoined || '').localeCompare(b.dateJoined || '') || String(a.id).localeCompare(String(b.id)));
+}
+
+/** The offer line for one prior stay (group, other event's paddocks, its start date). */
+export function priorWindowOfferText(gw) {
+  return t('event.priorWindowOffer', {
+    group: getById('groups', gw.groupId)?.name || t('event.unnamedGroup'),
+    location: eventDisplayName(gw.eventId),
+    date: formatShortDate(gw.dateJoined),
+  });
+}
+
+/**
+ * Fill the offer container: one ticked checkbox per prior stay. declined is
+ * the set of window ids the farmer unticked (kept across re-renders).
+ */
+export function renderPriorWindowOffers(container, priors, declined, onChange, testIdPrefix = 'prior-window-offer') {
+  clear(container);
+  container.hidden = !priors.length;
+  for (const gw of priors) {
+    const box = el('input', { type: 'checkbox', 'data-testid': testIdPrefix + '-' + gw.id });
+    box.checked = !declined.has(gw.id);
+    box.addEventListener('change', () => {
+      if (box.checked) declined.delete(gw.id);
+      else declined.add(gw.id);
+      onChange?.();
+    });
+    container.appendChild(el('label', {
+      className: 'form-hint prior-window-offer',
+      style: { display: 'flex', gap: 'var(--space-2)', alignItems: 'flex-start', marginTop: 'var(--space-2)' },
+    }, [box, el('span', {}, [priorWindowOfferText(gw)])]));
+  }
+}
+
+/** Group ids whose offer is ticked (their OI-0233 (c) warning is hidden). */
+export function acceptedOfferGroupIds(priors, declined) {
+  // A group's two-places warning hides only when every one of its prior stays is ticked.
+  const groups = new Set(priors.map(gw => gw.groupId));
+  for (const gw of priors) if (declined.has(gw.id)) groups.delete(gw.groupId);
+  return groups;
+}
+
+function writeCloseReading(eventId, operationId, date, time) {
+  const feedEntries = getAll('eventFeedEntries').filter(e => e.eventId === eventId);
+  if (!feedEntries.length) return;
+  if (poolWritesEnabled()) {
+    const readings = [...liveFeedPools(eventId, date, time)].map(([, pool]) => ({
+      feedTypeId: pool.feedTypeId, locationId: pool.locationId, unit: pool.unit || 'kg', remainingQuantity: pool.q ?? NaN,
+    }));
+    if (readings.length) writePoolCheck({ operationId, eventId, date, time, readings, isCloseReading: true });
+    return;
+  }
+  const check = FeedCheckEntity.create({ operationId, eventId, date, time, isCloseReading: true });
+  add('eventFeedChecks', check, FeedCheckEntity.validate, FeedCheckEntity.toSupabaseShape, 'event_feed_checks');
+  const live = getLiveRemainingForMove(eventId);
+  const seen = new Set();
+  for (const entry of feedEntries) {
+    const key = entry.batchId + '|' + entry.locationId;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const item = FeedCheckItemEntity.create({
+      operationId, feedCheckId: check.id, batchId: entry.batchId, locationId: entry.locationId, remainingQuantity: live[key] ?? 0,
+    });
+    add('eventFeedCheckItems', item, FeedCheckItemEntity.validate, FeedCheckItemEntity.toSupabaseShape, 'event_feed_check_items');
+  }
+}
+
+/**
+ * End the accepted prior stays at the new start. Call inside the wizard's
+ * beginBatch / endBatch. An open window closes with live head and weight (no
+ * toast); a window that already leaves later is trimmed to the start. When an
+ * open event has no open group left (OI-0066 last-group rule), it closes at the
+ * start too: the close reading (#453; the live remaining, as a move close writes
+ * when no feed is moved), its paddock windows (with a close observation) and the
+ * event's date out.
+ * @returns {string[]} ids of the group windows written
+ */
+export function applyPriorWindowEnds(priors, date, time, { operationId } = {}) {
+  const written = [];
+  const touchedEvents = new Set();
+  for (const gw of priors || []) {
+    const current = getById('eventGroupWindows', gw.id) || gw;
+    if (!current.dateLeft) {
+      closeGroupWindow(current.groupId, current.eventId, date, time, { windowId: current.id, toast: false });
+    } else {
+      update('eventGroupWindows', current.id, { dateLeft: date, timeLeft: time },
+        GroupWindowEntity.validate, GroupWindowEntity.toSupabaseShape, 'event_group_windows');
+    }
+    written.push(current.id);
+    touchedEvents.add(current.eventId);
+  }
+  for (const eventId of touchedEvents) {
+    const event = getById('events', eventId);
+    if (!event || event.dateOut) continue;
+    if (getAll('eventGroupWindows').some(w => w.eventId === eventId && !w.dateLeft)) continue;
+    const opId = operationId || event.operationId;
+    writeCloseReading(eventId, opId, date, time);
+    const plan = classifyPaddockWindowsForClose(getAll('eventPaddockWindows').filter(w => w.eventId === eventId), date, time);
+    for (const pw of plan.toClose) {
+      closePaddockWindow(pw.locationId, eventId, date, time);
+      createObservation(opId, pw.locationId, 'close', pw.id, new Date().toISOString(), {});
+    }
+    for (const pw of plan.toClamp) {
+      update('eventPaddockWindows', pw.id, { dateClosed: date, timeClosed: time },
+        PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
+    }
+    update('events', eventId, { dateOut: date, timeOut: time }, EventEntity.validate, EventEntity.toSupabaseShape, 'events');
+  }
+  return written;
+}
+

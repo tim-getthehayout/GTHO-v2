@@ -457,3 +457,103 @@ The "066 is a file only and is not applied" lines earlier in this brief and in t
 - `src/features/onboarding/guided-gate.js`, `src/main.js` (~350), `server/handler.js`, `server/settings-states.js`, `client/chat.js`, `client/guided-settings.js`
 - `bots/templates/gtho-onboarding/skills/01-guided-setup-arc.md`, `08-progress-and-finishing.md`
 - #437, #564 to #568, #441 queue
+
+
+## Dec 13 ruling: guided setup shows each settings section's card without waiting to be asked (OI-0323, 2026-12-13 ~10:20 AM ET)
+
+**Source:** Tim, 10:11 AM ET Dec 13 (t2276u, relayed by Orchestrator), exact words: "it probably should have shown a card with the values to verify, and "white gloove" teh proocess". Context from Orchestrator: he resumed setup at **Feeding and forage**, asked the assistant to save with no values changed, and got no card (t2274u/t2275u). Orchestrator's reading (10:11 AM): whenever a section comes up, including when nothing changed, the assistant proactively shows that section's card with the current values to verify (Approve / Keep current, Skip) and walks the farmer through it, without waiting to be asked.
+
+**Status:** Design ruling. Prompt text is Design's (parent brief §15 ruling 6). No Tim card is needed to write this; a `gtho-onboarding` redeploy or driver activation still needs Tim's go-live card.
+
+### R1. What happened on Dec 13 (Build, 10:16 AM ET)
+
+The 10:08 "won't save feeding" failure was **not** a no-op refusal. Migration 067 was applied to prod at 9:09 AM ET, but `gtho-onboarding` 0.7.0 (deployed 9:15 AM ET) still has ceiling 66 with 67 held. Every settings preview was refused with `schema_ahead` (`src/features/connector/server/writes.js:89-93`, checked against `RELEASED_SCHEMA_VERSION = 66`, `src/data/schema-release.js:19`; `HELD_SCHEMA_VERSIONS = [67]`, :119). Build reports that the model **did** call `set_farm_settings`, so the item 6 rule (#711) worked in driver 0.4.0, and then **falsely claimed a card was showing**. The server fix is the D3a release PR (ceiling 67, held []), then redeploys on Tim cards. The false claim is covered by driver 0.4.1 (R6). See OI-0324 for the release gate.
+
+### R2. What the specs and prompt say today (checked on `origin/main` `8a2a8b56`, read only)
+
+| Where | What it says | Proactive? |
+|---|---|---|
+| Parent brief §3.4 (`ONBOARDING_PR_D_2026-12-06.md:139`) | The assistant walks settings one section at a time, explains each, shows the current value and what it is used for, **asks how the farmer wants it**, and saves one settings card per section only on Approve. "Keep the default" is a valid answer and is recorded as answered. | No. It asks first. |
+| Parent brief §15 ruling 5 (:660-663), T18 (:269) | `answered` is written after a successful Approve of a `farm_settings:<section>` card; `answered` (keep the default) and `skipped` when the farmer presses Keep current or Skip. "Keep the default" counts as answered and writes nothing unless the farmer asked for a change. | — |
+| This brief §2 (:51) | A settings section is done when the farmer approved the card, pressed Keep current (`answered`) or pressed Skip (`skipped`). | — |
+| This brief §4 (:100) | On a new session the chat opens with the checklist and the assistant says where it is picking up. | No card on resume. |
+| Skill `02-settings-sections.md:11-17` | 1 name and explain; 2 show each current value in text; 3 **ask how they'd like it**; 4 on changes, `set_farm_settings` whole section; 5 keep-as-is: `set_farm_settings` whole section unchanged, card marked "No changes" with Approve and Skip section; **when the farmer asks in words to save, keep or approve**, call it right then even with no changes; 6 when answered or skipped, go on. | No. The card comes after the farmer answers or asks. |
+| `INSTRUCTIONS.md:11` | Settings cards: every section ends with a summary card (Approve, Skip section). If the farmer says "keep it", "keep as is", "save it", "save directly" or "approve", call `set_farm_settings` for the whole section right then, even if nothing changed. | Only on the farmer's words. |
+| Skill `03-one-question-at-a-time.md:5,7` | Ask "Anything here you'd like to change?"; "keep it" / "the default" → whole section unchanged so the card appears. | Only after the farmer answers. |
+| Skill `01-guided-setup-arc.md:45` | On return, pick up where they stopped, say briefly where, suggest the next step. Answered and skipped items are not asked again unless the farmer asks. | No card on resume. |
+| `set_farm_settings` description (`src/features/connector/server/tools.js:251-252`) | If the farmer wants to keep current values, or asks to save, keep or approve, call with the whole section even if nothing changed; the reply is still the card, "No changes" when nothing changed. | Only on the farmer's wish or words. |
+| `previewSettingsUpdate` (`writes.js:946-951, 961, 969`) | A whole-section call with zero diffs **issues the normal settings card** with `no_changes: true`. It is not refused. | Can be shown unchanged. |
+| Approve of a no-diff card (`writes.js:1153-1160`) | No `farm_settings` write; the token is consumed and committed, so the section-answered marker follows the normal Approve path. | "Keep current" path exists. |
+
+**Client today:**
+- A settings card's buttons are **Approve** and **Skip section** (`src/features/onboarding/client/preview-card.js:131, 164-189`). A no-diff card adds the "No changes" line (:71-73). There is **no "Keep current" button on the card**.
+- **Keep current** is on the checklist only: the in-chat settings checklist (`client/chat.js:164-166`) and the setup checklist (`client/setup-checklist.js:57`). It calls `settings_section` with `answered` (`server/handler.js:608-636`) and writes no values.
+- **Resume:** reopening the chat re-renders the transcript text only. Earlier cards are not shown again, and the note says "Review cards from earlier in this chat are no longer shown. Just ask again and the assistant will show them again." (`client/chat.js:375-379`; `en.json:937`). The automatic first turn runs **only on an empty transcript** (`chat.js:311-313, 377-378, 395`). So on resume the assistant does not speak until the farmer types.
+
+**Answers to the review questions:**
+- Is there a rule that the assistant must show the card proactively? **No.** Every card rule is triggered by the farmer's answer or words.
+- Can the card be shown when nothing changed? **Yes.** The server issues a "No changes" card (item 6, Tim t2198u).
+- Is there a "Keep current" path for unchanged values? **Yes, two:** Approve on a "No changes" card (no write, marks answered), and the checklist Keep current button (`answered`, no write).
+- Why might "save with no change" produce no card? Not a no-op refusal. On Dec 13 the cause was the `schema_ahead` refusal (R1) plus a false "card is showing" claim. Separately, nothing makes the assistant show the card before the farmer asks.
+
+### R3. Required behavior (OI-0323)
+
+White-glove means the assistant leads. For every **settings section** (`grazing`, `feeding`, `nutrient_prices`, `season`, `reporting`, and `breeding` / `dairy` where offered):
+
+1. **Trigger points.** The assistant shows that section's settings card, without waiting to be asked, when:
+   - **(a) a section starts:** the assistant begins a section, or the farmer picks one;
+   - **(b) resume:** the farmer reopens the chat of an unfinished setup and the current section is a settings section still `todo`. **Locked (Q-P1, Tim card t2280s9090):** the app starts a resume turn on reopen, so the assistant speaks first and shows that section's card with the saved values before the farmer types (R7);
+   - **(c) the farmer asks to save, keep, confirm or approve** the section, including with no changes. A "save" with no changes shows the card with the current values, marked "No changes". It never does nothing, and never says it can't save;
+   - **(d) moving to the next section:** after a card is approved or skipped (the app's "Card approved" / "Card skipped" turn), if the next `todo` item is a settings section, the assistant shows that section's card in the same turn.
+2. **Card contents.** The card shows the section's **current saved values**, or the defaults if none were saved, in the farm's units, rounded as today. Unchanged values show as they are; changed ones show prior → requested. No change is marked "No changes".
+3. **Actions.** The card keeps **Approve** and **Skip section**, as item 6 set them (Tim t2198u). On a "No changes" card, Approve is the "keep current" choice, and its label stays **"Approve"** (**locked, Q-P2, Tim card t2280s9090**); there is no "Keep current" label on No-changes cards. The checklist Keep current stays as it is.
+4. **Walk-through.** With the card, the assistant says in one to three plain sentences what the section is for, that these are the current values, and that the farmer can press Approve to keep them, tell it what to change, or press Skip section. One section at a time.
+5. **Keep current marks the section answered without writing values.** Already ruled (T18; §15 ruling 5; §2). Approve on a no-diff card writes nothing to `farm_settings` and marks the section `answered`.
+6. **Answered or skipped sections** are not shown again unless the farmer asks (skill 01 :45 stands).
+7. **Errors.** If the preview call fails, driver 0.4.1's error-honesty rule applies: say plainly that the card couldn't be shown, never claim a card is showing without a successful preview, and no automatic re-preview. This ruling does not change that.
+8. **Record items** (paddocks, groups, animal classes, animals, feed types, feed on hand) are not covered. Their cards are row previews of what the farmer gives.
+
+### R4. Driver version: fold into 0.4.1 or later?
+
+- **Prompt part** (triggers a, c, d, and b once the farmer has typed): this is prompt text only, in `INSTRUCTIONS.md:11`, skill `02-settings-sections.md` steps 3 and 5, skill `01-guided-setup-arc.md:45` and :79, and the `set_farm_settings` description. **It can ride driver 0.4.1** if 0.4.1 is not yet published or activated when Build starts; otherwise it is **0.4.2**. It must not weaken 0.4.1's error-honesty rule. Build confirms 0.4.1's state in its PR body.
+- **Resume on reopen** (trigger b, before the farmer types): prompt text cannot help, because no model turn runs on reopen when the transcript is not empty (`chat.js:377-378, 395`). **Locked yes (Q-P1, Tim card t2280s9090).** This needs **function and client code** (a resume turn like the kickoff), which ships with a `gtho-onboarding` redeploy on Tim's card.
+- **Card label** (Q-P2): **locked, stays "Approve"** (Tim card t2280s9090). No client or `en.json` change.
+
+### R5. Acceptance tests for Build
+
+1. **Prompt bundle / driver text:** the regenerated bundle (and driver 0.4.1 or 0.4.2 text) says the assistant shows the section's card when a section starts, on resume, on a save/keep/confirm/approve request, and when moving to the next settings section, without waiting for the farmer to answer. The 0.4.1 error-honesty lines are still present, and "if a card isn't showing, preview again" is not reintroduced after an errored call.
+2. **Server wiring (scripted model):** a `set_farm_settings` call for `feeding` with the whole section unchanged streams a `preview` with label `farm_settings:feeding` and `settings.no_changes: true` (extends the item 6 test, `tests/unit/onboarding/onboarding-function.test.js:1144-1155`). Approving it marks `feeding` `answered` and leaves `farm_settings` unchanged.
+3. **Live-model prompt eval (after activation, Design checks like B11):**
+   - start at Grazing: the first settings turn streams the Grazing card with current values;
+   - after Approve on Grazing, the next turn streams the Feeding and forage card;
+   - **resume at Feeding and forage:** a farm whose checklist has Grazing answered and Feeding and forage `todo`, with earlier turns in the chat; the farmer types "save" (no changes). The turn streams a Feeding and forage card marked "No changes" with Approve and Skip section. The assistant does not claim a card without a streamed preview;
+   - a section already answered or skipped is not shown again unasked;
+   - with the ceiling below the stamp (refusal), the assistant says the card couldn't be shown.
+4. Existing onboarding tests, lint and build stay green. No migration.
+
+### R6. Driver 0.4.1 (approved by Design, 2026-12-13)
+
+Prompt only: on any preview or save tool error, say plainly the card couldn't be shown; never claim a card is showing without a successful preview; drop "if a card isn't showing, preview again" after an errored call; no automatic re-preview. Build proposal (a), default accepted.
+
+### R7. Tim's answers (card t2280s9090, 10:35 AM ET Dec 13, via Orchestrator) — LOCKED
+
+Verified by Design in Orchestrator's transcript: Tim's card answer reads "Yes, show the current section's card with my saved values as soon as the chat opens" and "Keep it as "Approve"".
+
+- **Q-P1 — LOCKED YES.** Tim, exact words: "Yes, show the current section's card with my saved values as soon as the chat opens". On reopening an unfinished setup, the assistant **speaks first** and shows the **current section's card with the saved values** before the farmer types. This needs **function and client code** (a resume turn on reopen, like the §18.4 kickoff, which today runs only on an empty transcript) and a `gtho-onboarding` **redeploy card**.
+  - Scope: only when the setup is unfinished and the current (first `todo`) item is a settings section. If the current `todo` item is a record item (paddocks to feed on hand), no settings card is shown; record items stay as in R3 point 8.
+  - The resume note "Review cards from earlier in this chat are no longer shown. Just ask again…" (`en.json:937`) no longer fits a reopen that shows the card itself; Build adjusts or drops it for that case and lists the copy in the PR body.
+  - **Acceptance tests:**
+    1. **Reopen at Feeding and forage:** a farm with an unfinished setup, Grazing answered, Feeding and forage `todo`, and earlier turns in the chat. Reopening the chat, with no farmer input, starts one resume turn and streams a Feeding and forage settings card showing the current saved values, with **Approve** and **Skip section**. The assistant's text walks the farmer through it (R3 point 4).
+    2. **No duplicate card on a quick reopen:** reopening again straight away (reload, second tab, or reopen while the resume turn is still running) does not stream a second open card for the same section; at most one open Feeding and forage card is on screen.
+    3. **Completed or dismissed setups:** reopening or visiting after setup is finished, or after "Don't show this again" (dismissed), starts no resume turn and shows no card.
+    4. If the resume preview fails (for example `schema_ahead`), no card is shown and the assistant says plainly the card couldn't be shown (driver 0.4.1, R6).
+- **Q-P2 — LOCKED, no label change.** Tim, exact words: "Keep it as "Approve"". The button label stays **"Approve"**; there is no "Keep current" label on No-changes cards. This overrides Design's default. Skip section unchanged.
+
+Keep current counts as **answered**, not skipped. That is already ruled (T18; §15 ruling 5; §2).
+
+### R8. Release gate (OI-0324, Design ruling 2026-12-13; Build proposal (b), default accepted)
+
+- Before a function build (`gtho-onboarding`, and the connector `gtho-mcp` where it writes) is deployed or activated after a migration apply, check that the build's compiled ceiling (`RELEASED_SCHEMA_VERSION`, `src/data/schema-release.js:19`) is at least the stamped prod schema.
+- The go-live order merges the release PR in the **same window** as the apply, so no deployed build is left with a ceiling below the stamp.
+- Why: 067 was applied at 9:09 AM ET Dec 13, and `gtho-onboarding` 0.7.0 was deployed at 9:15 AM ET with ceiling 66 and held [67]. Every settings preview was refused with `schema_ahead` (`writes.js:89-93`) until the D3a release PR.
+- Build proposes the check's form (script or runbook step). Any deploy or activation stays on Tim's go-live card.

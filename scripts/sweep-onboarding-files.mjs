@@ -13,6 +13,7 @@
  * Prints ids and counts only: no file names, no cell text. Do not run against prod without the
  * go-live card (the first dry run goes on that card).
  */
+/* eslint-disable no-console -- a CLI that prints ids and counts only */
 import process from 'node:process';
 
 export const RETENTION_DAYS = 30;

@@ -56,9 +56,9 @@ describe('066 released markers', () => {
     }
   });
 
-  it('066 is the last migration, the appendix SQL verbatim, with the rollback and pre-check beside it; 065 is unchanged', () => {
+  it('066 is the last applied migration (067 is held, file only), the appendix SQL verbatim, with the rollback and pre-check beside it; 065 is unchanged', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
-    expect(files.at(-1)).toBe('066_setup_lifecycle.sql');
+    expect(files.at(-1)).toBe('067_onboarding_documents.sql');
     expect(files.filter((f) => f.startsWith('066_'))).toEqual(['066_setup_lifecycle.sql']);
     expect(repo('supabase/migrations/066_setup_lifecycle.sql')).toBe(appendixBlock('## Forward SQL'));
     expect(repo('tests/sql/066-setup-lifecycle-rollback.sql')).toBe(appendixBlock('## Rollback SQL'));

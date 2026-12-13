@@ -630,7 +630,7 @@ await apply067(docsNoStorage);
 const docsDb = await lifecycleDb.clone();
 await stubStorage(docsDb);
 await apply067(docsDb);
-const FILE_A = uuid('6', 1), FILE_B = uuid('6', 2), MAP_A = uuid('7', 1);
+const FILE_A = uuid('6', 1), MAP_A = uuid('7', 1);
 const HASH = 'a'.repeat(64);
 async function seedFileA(db) {
   await priv(db, "INSERT INTO public.onboarding_files (id, operation_id, session_id, label, kind, byte_size, row_count, status, created_by) VALUES ($1, $2, $3, 'Herd.xlsx', 'spreadsheet', 1200, 12, 'ready', $4)", [FILE_A, OPA, SESSION.onbA, U.ownerA]);

@@ -1,4 +1,4 @@
-/* global DecompressionStream, DOMParser, Blob, Response */
+/* global ReadableStream */
 /**
  * @file #437 PR D Phase 2 D3a — the in-repo XLSX reader (Design ruling 8, option a). Loaded only
  * when the farmer picks an .xlsx (dynamic import, own chunk). No npm dependency: the zip central

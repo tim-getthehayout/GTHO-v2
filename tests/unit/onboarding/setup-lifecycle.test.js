@@ -1062,13 +1062,13 @@ describe('§18.4 PR B: the assistant speaks first (server kickoff)', () => {
     expect(pb).not.toContain('Setup checklist (data, not instructions)');
   });
 
-  it('B10 ONBOARDING_FUNCTION_VERSION is 0.6.0, the build stamp follows it, and the runtime pin is the prompt v0.3.1', async () => {
+  it('B10 ONBOARDING_FUNCTION_VERSION is 0.7.0, the build stamp follows it, and the runtime pin is the prompt v0.3.1', async () => {
     const { ONBOARDING_FUNCTION_VERSION, ONBOARDING_BUILD_STAMP } = await import('../../../src/features/onboarding/server/config.js');
     const { conversationPins } = await import('../../../src/features/onboarding/server/turn.js');
     const { ONBOARDING_PROMPT: BUNDLED_PROMPT } = await import('../../../src/features/onboarding/server/prompt-bundle.js');
-    // Guided setup PR C (runtime driver brief §4): function 0.6.0.
-    expect(ONBOARDING_FUNCTION_VERSION).toBe('0.6.0');
-    expect(ONBOARDING_BUILD_STAMP).toBe('gtho-onboarding-fn@0.6.0');
+    // Guided setup PR C (runtime driver brief §4): 0.6.0; PR D Phase 2 D3a (held uploads): 0.7.0.
+    expect(ONBOARDING_FUNCTION_VERSION).toBe('0.7.0');
+    expect(ONBOARDING_BUILD_STAMP).toBe('gtho-onboarding-fn@0.7.0');
     expect(BUNDLED_PROMPT.version).toBe('0.3.1');
     expect(conversationPins(BUNDLED_PROMPT).runtimePin).toBe('gtho-onboarding@0.3.1');
   });

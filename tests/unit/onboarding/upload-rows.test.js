@@ -53,8 +53,8 @@ describe('row builder', () => {
     expect(parseDateCell('3/4/2026', 'YYYY-MM-DD')).toBe(null);
   });
   it('converts acres and pounds to metric', () => {
-    expect(convertValue({ column: 'area_hectares', type: 'numeric', unit_kind: 'area' }, '10', { units: { area: 'acres' } })).toEqual({ value: 4.046856 });
-    expect(convertValue({ column: 'weight_per_unit_kg', type: 'numeric', unit_kind: 'weight' }, '1,000', { units: { weight: 'lb' } })).toEqual({ value: 453.59237 });
+    expect(convertValue({ column: 'area_hectares', type: 'numeric', unit_kind: 'area' }, '10', { units: { area: 'imperial' } })).toEqual({ value: 4.046863 });
+    expect(convertValue({ column: 'weight_per_unit_kg', type: 'numeric', unit_kind: 'weight' }, '1,000', { units: { weight: 'imperial' } })).toEqual({ value: 453.592909 });
     expect(convertValue({ column: 'bulk_head_count', type: 'int4' }, '2.5', {})).toEqual({ error: 'not a whole number' });
   });
   const file = {
@@ -126,9 +126,9 @@ describe('card emission (lazy, fixed runs of 400)', () => {
 });
 
 describe('upload gate and caps (held PR)', () => {
-  it('keeps the schema ceiling at 66 with nothing held, so uploads are off', () => {
+  it('keeps the schema ceiling at 66 with 067 held, so uploads are off', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(66);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([67]);
     expect(isOnboardingUploadsReleased()).toBe(false);
     expect(isOnboardingUploadsReleased(67)).toBe(true);
   });

@@ -39,7 +39,7 @@ describe('065 released markers', () => {
 
   it('065 is the last migration and unchanged since its apply; 060, 061, 062, 064 and 065 stay at their applied SHA-256', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
-    expect(files.at(-1)).toBe('066_setup_lifecycle.sql');
+    expect(files.at(-1)).toBe('067_onboarding_documents.sql');
     expect(files.filter((f) => f.startsWith('058_'))).toEqual([]);
     const sql = repo('supabase/migrations/065_onboarding_pr_d.sql');
     expect(sql).toMatch(/WRITTEN ONLY \/ NOT APPLIED/);

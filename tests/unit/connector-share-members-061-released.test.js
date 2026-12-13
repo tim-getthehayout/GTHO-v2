@@ -45,7 +45,7 @@ describe('061 released markers', () => {
     expect(files).toContain('061_connector_share_member_names.sql');
     expect(files).toContain('062_todo_assign_to_all.sql');
     expect(files).toContain('063_animal_lactation_periods.sql');
-    expect(files.at(-1)).toBe('066_setup_lifecycle.sql');
+    expect(files.at(-1)).toBe('067_onboarding_documents.sql');
     expect(files.filter((f) => f.startsWith('058_'))).toEqual([]);
     const sql = repo('supabase/migrations/061_connector_share_member_names.sql');
     expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS connector_share_member_names boolean NOT NULL DEFAULT false/);

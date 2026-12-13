@@ -44,7 +44,7 @@ describe('062 released markers', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
     expect(files).toContain('062_todo_assign_to_all.sql');
     expect(files).toContain('063_animal_lactation_periods.sql');
-    expect(files.at(-1)).toBe('066_setup_lifecycle.sql');
+    expect(files.at(-1)).toBe('067_onboarding_documents.sql');
     expect(files).toContain('061_connector_share_member_names.sql');
     expect(sha('supabase/migrations/061_connector_share_member_names.sql')).toBe(
       'f6e347f014f9f51a0bf17c1b678f19a459d2b3bc6ce2d20ca553622a3953a6a7',

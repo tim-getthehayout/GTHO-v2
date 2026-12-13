@@ -116,11 +116,14 @@ export const SETUP_LIFECYCLE_SCHEMA_VERSION = 66;
 // apply (066 pattern, Design ruling 2). Server state only: not in BACKUP_TABLES, not synced. The
 // function and the app use uploads only once the ceiling reaches 67 (isOnboardingUploadsReleased).
 export const ONBOARDING_UPLOADS_SCHEMA_VERSION = 67;
-export const HELD_SCHEMA_VERSIONS = [];
+export const HELD_SCHEMA_VERSIONS = [67];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 067 (#437 PR D Phase 2 D3a, held): server-only upload tables and two operation_setup columns,
+  // none in BACKUP_TABLES. Empty proof so a ceiling of 67 can pass serverHasStagedColumns.
+  67: {},
   // 066 (#437 P6f, released): server-only lifecycle tables, none in BACKUP_TABLES. Empty proof so a
   // ceiling of 66 can pass serverHasStagedColumns.
   66: {},

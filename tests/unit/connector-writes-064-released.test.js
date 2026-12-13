@@ -38,7 +38,7 @@ describe('064 released markers (T16)', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
     expect(files).toContain('063_animal_lactation_periods.sql');
     expect(files).toContain('064_connector_writes.sql');
-    expect(files.at(-1)).toBe('066_setup_lifecycle.sql');
+    expect(files.at(-1)).toBe('067_onboarding_documents.sql');
     const sql = repo('supabase/migrations/064_connector_writes.sql');
     expect(sql).toMatch(/WRITTEN ONLY/);
     expect(sql).toMatch(/NOT APPLIED/);

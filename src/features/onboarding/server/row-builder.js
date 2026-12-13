@@ -8,6 +8,7 @@
 import { ENTITY_MODULES } from '../../connector/server/entity-modules.js';
 import { describeTable } from '../../connector/server/catalog.js';
 import { existingIndex, findDuplicates } from './dedupe.js';
+import { convert } from '../../../utils/units-core.js';
 
 /** §3: tables a file may fill in Phase 2. animal_classes and forage_types are reference only. */
 export const UPLOAD_TABLES = Object.freeze(['locations', 'groups', 'animals', 'feed_types', 'batches']);
@@ -21,8 +22,6 @@ export const PSEUDO_FIELDS = Object.freeze({ animals: Object.freeze(['group', 'd
 const DEFERRED = new Set(['dam_id', 'sire_animal_id', 'sire_ai_bull_id']);
 export const DATE_FORMATS = Object.freeze(['YYYY-MM-DD', 'M/D/Y', 'D/M/Y']);
 export const CELL_MAX_CHARS = 500;
-const ACRE_HA = 0.40468564224;
-const LB_KG = 0.45359237;
 
 /** The fields a mapping may target for a table: [{column, type, unit_kind, ref}] (describe's writable columns). */
 export function mappableFields(table, stamp) {
@@ -77,7 +76,10 @@ export function parseBoolCell(value) {
 
 const round = (n, places = 6) => Math.round(n * 10 ** places) / 10 ** places;
 
-/** One mapped field value; {value} or {error}. Units convert to metric (AGENTS.md "Metric internally"). */
+/**
+ * One mapped field value; {value} or {error}. Units convert to metric through the shared helper
+ * (AGENTS.md "Metric internally"); mapping.units.area / .weight are 'metric' (default) or 'imperial'.
+ */
 export function convertValue(field, raw, mapping) {
   const valueMap = mapping.value_maps?.[field.column];
   let v = raw;
@@ -90,8 +92,8 @@ export function convertValue(field, raw, mapping) {
   if (['numeric', 'int4', 'int2', 'int8', 'smallint', 'integer', 'float8'].includes(field.type)) {
     let n = typeof v === 'number' ? v : parseNumberCell(v);
     if (n === null || !Number.isFinite(n)) return { error: 'not a number' };
-    if (field.unit_kind === 'area' && (mapping.units?.area ?? 'hectares') === 'acres') n = round(n * ACRE_HA);
-    if (field.unit_kind === 'weight' && (mapping.units?.weight ?? 'kg') === 'lb') n = round(n * LB_KG);
+    if (field.unit_kind === 'area' && mapping.units?.area === 'imperial') n = round(convert(n, 'area', 'toMetric'));
+    if (field.unit_kind === 'weight' && mapping.units?.weight === 'imperial') n = round(convert(n, 'weight', 'toMetric'));
     if (field.type !== 'numeric' && field.type !== 'float8' && !Number.isInteger(n)) return { error: 'not a whole number' };
     return { value: n };
   }

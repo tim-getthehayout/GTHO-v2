@@ -93,6 +93,24 @@ export function parseCsvText(text, { delimiter = detectDelimiter(text), maxRecor
 
 const blankRecord = (r) => r.every((c) => String(c ?? '').trim() === '');
 
+/** Review N3: a column name the model sees is at most 120 characters. */
+export const HEADER_CHARS = 120;
+
+/**
+ * Header names: blanks become "Column N", names are cut to 120 characters, and a repeated name
+ * becomes "Name (2)", "Name (3)" (review N2), so the upload is never refused after it is sent.
+ */
+export function headerNames(cells) {
+  const seen = new Set();
+  return cells.map((h, c) => {
+    const base = (h || ('Column ' + (c + 1))).slice(0, HEADER_CHARS);
+    let name = base;
+    for (let n = 2; seen.has(name); n += 1) name = base.slice(0, HEADER_CHARS - String(n).length - 3) + ' (' + n + ')';
+    seen.add(name);
+    return name;
+  });
+}
+
 /**
  * Header plus data rows from records: blank records dropped, cells trimmed, every row padded to
  * the used width (trailing all-blank columns dropped). Applies the row and column caps.
@@ -106,8 +124,7 @@ export function tableFromRecords(records, { maxRows = SPREADSHEET_LIMITS.rows, m
   const pad = (r) => Array.from({ length: used }, (_, c) => r[c] ?? '');
   const [head, ...rows] = kept;
   if (rows.length > maxRows) throw new UploadParseError('upload-too-many-rows', { rows: rows.length, cap: maxRows });
-  const header = pad(head).map((h, c) => h || ('Column ' + (c + 1)));
-  return { header, rows: rows.map(pad) };
+  return { header: headerNames(pad(head)), rows: rows.map(pad) };
 }
 
 /** A CSV file's bytes to {sheet, header, rows}. UTF-8 only (a BOM is dropped). */

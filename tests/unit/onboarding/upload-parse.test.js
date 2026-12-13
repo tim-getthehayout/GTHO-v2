@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { deflateRawSync } from 'node:zlib';
 import {
   SPREADSHEET_LIMITS, UploadParseError, spreadsheetKind, fileLabel, detectDelimiter, parseCsvText,
-  parseCsvBytes, buildRowsJson, readSpreadsheetFile,
+  parseCsvBytes, buildRowsJson, readSpreadsheetFile, headerNames, tableFromRecords,
 } from '../../../src/features/onboarding/client/upload-parse.js';
 import { openWorkbook, readCentralDirectory, serialToIsoDate, columnIndex, XLSX_GUARDS } from '../../../src/features/onboarding/client/upload-xlsx.js';
 
@@ -153,5 +153,35 @@ describe('XLSX', () => {
   it('refuses more zip entries than the cap', () => {
     const many = Array.from({ length: XLSX_GUARDS.maxEntries + 1 }, (_, i) => ({ name: 'f' + i, data: '', store: true }));
     expect(codeSync(() => readCentralDirectory(zip(many)))).toBe('upload-unreadable');
+  });
+});
+
+describe('review 4463 N1-N3', () => {
+  it('N1: empty styled cells out to column XFD never widen the rows', { timeout: 30000 }, async () => {
+    let rows = '<row r="1"><c r="A1" t="inlineStr"><is><t>Tag</t></is></c><c r="B1" t="inlineStr"><is><t>Name</t></is></c><c r="XFD1" s="1"/></row>';
+    for (let r = 2; r <= 201; r += 1) rows += '<row r="' + r + '"><c r="A' + r + '"><v>' + r + '</v></c><c r="C' + r + '" s="1"/><c r="XFD' + r + '" s="1"><v></v></c></row>';
+    for (let r = 202; r <= 400; r += 1) rows += '<row r="' + r + '"><c r="XFD' + r + '" s="1"/></row>';
+    const bytes = workbook([{ name: 'S', rows }]);
+    const records = await (await openWorkbook(bytes)).readSheet(0);
+    expect(Math.max(...records.map((r) => r.length))).toBe(2);
+    expect(records).toHaveLength(201);
+    const out = await readSpreadsheetFile(fileOf('wide.xlsx', bytes));
+    expect(out.header).toEqual(['Tag', 'Name']);
+    expect(out.rows).toHaveLength(200);
+    expect(out.rows.every((r) => r.length === 2)).toBe(true);
+  });
+  it('N1: a cell with data past column 60 is refused as too many columns', async () => {
+    const rows = '<row r="1"><c r="A1" t="inlineStr"><is><t>Tag</t></is></c><c r="BI1" t="inlineStr"><is><t>Far</t></is></c></row><row r="2"><c r="A2"><v>1</v></c></row>';
+    const err = await readSpreadsheetFile(fileOf('far.xlsx', workbook([{ name: 'S', rows }]))).catch((e) => e);
+    expect(err.code).toBe('upload-too-many-columns');
+  });
+  it('N2/N3: column names are cut to 120 characters and repeats become "Name (2)"', () => {
+    expect(headerNames(['Name', 'Name', '', 'Name'])).toEqual(['Name', 'Name (2)', 'Column 3', 'Name (3)']);
+    const long = 'L'.repeat(300);
+    const [a, b] = headerNames([long, long]);
+    expect(a).toBe('L'.repeat(120));
+    expect(b.length).toBe(120);
+    expect(b.endsWith(' (2)')).toBe(true);
+    expect(tableFromRecords([['Tag', 'Tag'], ['1', '2']]).header).toEqual(['Tag', 'Tag (2)']);
   });
 });

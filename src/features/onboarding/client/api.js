@@ -89,8 +89,8 @@ export function createOnboardingApi({ supabaseUrl, anonKey, getAccessToken, fetc
     uploadDone(operationId, fileId) { return post({ action: 'upload_done', operation_id: operationId, file_id: fileId }); },
     uploadDelete(operationId, fileId) { return post({ action: 'upload_delete', operation_id: operationId, file_id: fileId }); },
     uploadMappingConfirm(operationId, mappingId, hash) { return post({ action: 'upload_mapping_confirm', operation_id: operationId, mapping_id: mappingId, hash }); },
-    uploadUpdateCard(operationId, { mappingId, hash, card, leftOutRows, approvedCards = [] }) {
-      return post({ action: 'upload_update_card', operation_id: operationId, mapping_id: mappingId, hash, card, approved_cards: approvedCards, ...(Array.isArray(leftOutRows) ? { left_out_rows: leftOutRows } : {}) });
+    uploadUpdateCard(operationId, { mappingId, hash, card, leftOutRows }) {
+      return post({ action: 'upload_update_card', operation_id: operationId, mapping_id: mappingId, hash, card, ...(Array.isArray(leftOutRows) ? { left_out_rows: leftOutRows } : {}) });
     },
     /**
      * PUTs the parsed rows.json (never the original file) to the signed upload URL the server

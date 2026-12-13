@@ -338,7 +338,7 @@ export function createUploadFlow({ operationId, api, messages, noticeAccepted = 
       onApproved: (c) => { plan.approved.push(c.card); advance(plan, c, 'approved'); },
       onSkipped: (c) => { plan.skipped.push(c.card); advance(plan, c, 'skipped'); },
       onUpdate: async (c, leftOut, old) => {
-        const reply = await api.uploadUpdateCard(operationId, { mappingId: c.mapping_id, hash: c.hash, card: c.card, leftOutRows: leftOut, approvedCards: plan.approved });
+        const reply = await api.uploadUpdateCard(operationId, { mappingId: c.mapping_id, hash: c.hash, card: c.card, leftOutRows: leftOut });
         old.markReplaced();
         for (const fresh of reply.cards ?? []) showCard(fresh, plan);
       },
@@ -352,7 +352,7 @@ export function createUploadFlow({ operationId, api, messages, noticeAccepted = 
     plan.nextToApprove = card.card + 1;
     if (card.card >= card.total_cards) return;
     try {
-      const reply = await api.uploadUpdateCard(operationId, { mappingId: card.mapping_id, hash: card.hash, card: card.card + 1, approvedCards: plan.approved });
+      const reply = await api.uploadUpdateCard(operationId, { mappingId: card.mapping_id, hash: card.hash, card: card.card + 1 });
       for (const next of reply.cards ?? []) showCard(next, plan);
     } catch (err) {
       say(uploadErrorKey(err?.code));

@@ -21,6 +21,8 @@ export const XLSX_GUARDS = Object.freeze({
   maxEntries: 500,
   maxInflatedBytes: 50 * 1024 * 1024,
   maxSheets: 50,
+  /** Review N1: used columns of real data (the §4.1 sanity cap); empty styled cells never count. */
+  maxColumns: 60,
 });
 
 const u16 = (v, o) => v.getUint16(o, true);
@@ -215,9 +217,13 @@ export async function openWorkbook(bytes, guards = XLSX_GUARDS) {
         else if (type === 'e') value = '';
         else if (type === 'n' && v !== '' && dates.has(Number(c.getAttribute('s') ?? -1))) value = serialToIsoDate(v, date1904);
         else value = v;
+        // Review N1: an empty or formatting-only cell (out to column XFD) never widens the row, so
+        // rows are only as wide as their last cell with data; data past column 60 is refused here.
+        if (String(value).trim() === '') continue;
+        if (col >= guards.maxColumns) throw new UploadParseError('upload-too-many-columns', { columns: col + 1, cap: guards.maxColumns });
         out[col] = value;
       }
-      records.push(Array.from({ length: out.length }, (_, i) => out[i] ?? ''));
+      if (out.length) records.push(Array.from({ length: out.length }, (_, i) => out[i] ?? ''));
     }
     return records;
   }

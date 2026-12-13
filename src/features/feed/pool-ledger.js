@@ -1,5 +1,5 @@
-import { DEFAULT_UNTIMED_TIME } from '../../calcs/primitives/time.js';
 /** Host-owned, offline-first pool writes. All compound effects share one journal. */
+import { untimedClock } from '../../calcs/primitives/time.js';
 import { getAll, getById, add, update, remove, runDurableWrite } from '../../data/store.js';
 import { RELEASED_SCHEMA_VERSION } from '../../data/schema-release.js';
 import { releasedColumns } from '../../data/schema-columns.js';
@@ -114,7 +114,7 @@ export function deletePoolObservation({operationId,checkId,feedTypeId,locationId
   if(!getAll('eventFeedCheckItems').some(row=>row.feedCheckId===checkId))remove('eventFeedChecks',checkId,'event_feed_checks');
   return checkId;
 });}
-export function afterObservation(date,time){const d=new Date(localFormTimestamp(date,time||DEFAULT_UNTIMED_TIME));d.setMilliseconds(d.getMilliseconds()+1);return {date:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,time:`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}.${String(d.getMilliseconds()).padStart(3,'0')}`};}
+export function afterObservation(date,time){const d=new Date(localFormTimestamp(date,time||untimedClock()));d.setMilliseconds(d.getMilliseconds()+1);return {date:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,time:`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}.${String(d.getMilliseconds()).padStart(3,'0')}`};}
 
 /** Transfer already-fed feed; never call original-lot restore/deduct helpers. */
 export function writePoolTransfer({operationId,eventId,locationId,feedTypeId,date,time,quantity,unit,destinationEventId=null,destinationLocationId=null,storageLocationId=null,confirmedRemaining=null,arrival=null,allowClosed=false}) {

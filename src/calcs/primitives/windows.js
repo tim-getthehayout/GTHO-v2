@@ -7,7 +7,7 @@
  */
 import { logger } from '../../utils/logger.js';
 import { compareWindowInstants, rowInstant } from '../../utils/date-utils.js';
-import { DEFAULT_UNTIMED_TIME, localInstantMs, localDayBounds } from './time.js';
+import { untimedClock, localInstantMs, localDayBounds, presence } from './time.js';
 
 /**
  * S6 event close clock: event.timeOut, else the latest group timeLeft on
@@ -33,7 +33,7 @@ export function resolveEventCloseTime(eventId, dateOut, timeOut, { paddockWindow
 /** S6 event close instant (ms): the resolved close clock, else noon. */
 export function resolveEventCloseMs(eventId, dateOut, timeOut, ctx = {}, { tz } = {}) {
   if (!dateOut) return null;
-  return localInstantMs(dateOut, resolveEventCloseTime(eventId, dateOut, timeOut, ctx) || DEFAULT_UNTIMED_TIME, { tz });
+  return localInstantMs(dateOut, resolveEventCloseTime(eventId, dateOut, timeOut, ctx) || untimedClock(), { tz });
 }
 
 /** S7: a span is active on a farm-local day when it overlaps the day by more than 0 h. */
@@ -277,4 +277,18 @@ export function feedReadingAllocationInstant(check, openDate, openTime) {
     ? localInstantMs(check.date, check.time)
     : localInstantMs(openDate, openTime);
   return { stamp, ms };
+}
+
+/**
+ * Presence days of one event (S3–S6): from its start { date, time } to the S6
+ * close (event.timeOut, latest group timeLeft, latest paddock timeClosed,
+ * noon), or to the end of 'through' while open. Calendar "Day N" labels do
+ * not use this (TIM-1).
+ */
+export function eventPresenceDays(event, start, { paddockWindows = [], groupWindows = [], through = null, tz } = {}) {
+  if (!event || !start?.date) return 0;
+  const close = event.dateOut
+    ? { date: event.dateOut, time: resolveEventCloseTime(event.id ?? null, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows }) }
+    : null;
+  return presence({ open: { date: start.date, time: start.time ?? null }, close, through: close ? null : through, tz }).days;
 }

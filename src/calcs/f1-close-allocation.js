@@ -9,11 +9,12 @@
  * Cv1 counts opening carryover once and ignores synthetic Move-wizard /
  * `sourceEventId` / `pool_carry` deliveries as net-new intake.
  */
+import { untimedClock } from './primitives/time.js';
 import { feedSnapshot, poolKey, poolHistory, replayFeedPools, elapsedDayShares, localInstantMs } from './feed-pools.js';
 import { rowInstant } from '../utils/date-utils.js';
 import { resolveEventCloseTime, feedAllocationStamp, feedReadingAllocationInstant } from './primitives/windows.js';
 import { openPaddockWindowsOnDate } from './location-type.js';
-import { localDayStartMs, localDayEndMs, DEFAULT_UNTIMED_TIME } from './partial-day-demand.js';
+import { localDayStartMs, localDayEndMs } from './partial-day-demand.js';
 import { passMemo, ref, metricsPassActive } from './metrics-memo.js';
 import { addDays } from '../utils/date-utils.js';
 
@@ -200,8 +201,11 @@ function computeF1HaySpans({
       if (!first || stamp < first.stamp) first = { date: row.date, time: row.time ?? null, stamp };
     }
     if (!first || first.stamp <= openStamp) return null;
+    // A reading before 'first' (which is after the open) suppresses the
+    // anchor. No open-day clamp here: it would only lift a pre-open reading to
+    // the open, still before 'first', so the comparison cannot change.
     for (const check of checks) {
-      const stamp = feedReadingAllocationInstant(check, openDate, openTime).stamp;
+      const stamp = rowInstant(check.date, check.time);
       if (stamp >= first.stamp) continue;
       if (remainingAtCheck(check, key)) return null;
     }
@@ -564,9 +568,9 @@ function computeEventDmiAllocation({
   // open anchor (hayArgs.openTime) takes the noon default too (Design review
   // comment 4335 on PR #707). The hay-span pool anchors inside
   // computeF1HaySpans are unchanged (rowInstant midnight; DMI-5, OI-0309).
-  const openMs = localInstantMs(openDate, hayArgs.openTime || DEFAULT_UNTIMED_TIME);
+  const openMs = localInstantMs(openDate, hayArgs.openTime || untimedClock());
   const endMs = dateOut
-    ? localInstantMs(dateOut, closeTime || DEFAULT_UNTIMED_TIME)
+    ? localInstantMs(dateOut, closeTime || untimedClock())
     : localDayEndMs(through);
   out.openMs = openMs;
   out.endMs = endMs;

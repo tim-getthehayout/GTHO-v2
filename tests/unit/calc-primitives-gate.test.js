@@ -24,6 +24,19 @@ export const UI_LAYOUT_EXEMPT = {
   'src/features/health/breeding.js': 'until migrated (calving date input)',
 };
 
+/** Per-line UI exemption (dashboard activity-feed period cutoffs only). */
+export const UI_LINE_TAG = 'calc-gate: ui-layout';
+
+/** Entries that are not calc code: kept, with the purpose named. */
+export const NON_CALC = {
+  'src/features/connector/activity-list.js': 'activity list date display',
+  'src/features/connector/client/review.js': 'connector date input validation',
+  'src/features/onboarding/client/upload-xlsx.js': 'Excel serial date import',
+  'src/features/onboarding/server/handler.js': 'upload link TTL',
+  'src/features/onboarding/server/upload-files.js': 'upload file TTL',
+  'src/utils/date-format.js': 'date display formatting',
+};
+
 const RULES = {
   T1: { re: /86_?400_?000|3_?600_?000|24 \* 60 \* 60/g },
   T2: { re: /\.set(UTC)?Date\(/g },
@@ -49,7 +62,9 @@ export function scan() {
     const text = readFileSync(abs, 'utf8');
     for (const [rule, { re, calcOnly }] of Object.entries(RULES)) {
       if (calcOnly && !file.startsWith('src/calcs/')) continue;
-      const n = (text.match(re) || []).length;
+      // Lines tagged 'calc-gate: ui-layout' are UI layout, not calc (exempt).
+      const n = text.split('\n').filter((line) => !line.includes(UI_LINE_TAG))
+        .reduce((sum, line) => sum + (line.match(re) || []).length, 0);
       if (n) hits.set(file + '|' + rule, n);
     }
   }
@@ -64,6 +79,9 @@ describe('calc primitives gate (T1–T5 ratchet)', () => {
     for (const e of allowlist) {
       expect(e.reason, e.file).toBeTruthy();
       expect(e.removedBy, e.file).toBeTruthy();
+      // A calc entry names the part that removes it; only NON_CALC files keep.
+      if (NON_CALC[e.file]) expect(e.removedBy, e.file).toBe('kept (non-calc: ' + NON_CALC[e.file] + ')');
+      else expect(e.removedBy, e.file).toMatch(/^OI-\d{4} [A-Z]$/);
       expect(Number.isInteger(e.count) && e.count > 0, e.file).toBe(true);
     }
   });

@@ -172,6 +172,8 @@ function initState() {
  * CALC_PRIMITIVES S1: the calc module default zone follows the active
  * operation's timezone (re-read whenever operations change, so switching
  * farms switches the zone). A changed zone drops the metric memo.
+ * The active operation is operations[0] by convention (one operation per
+ * signed-in farm in the local store).
  */
 function syncFarmZone() {
   if (setDefaultZone(state.operations?.[0]?.timezone ?? null)) bumpMetricsStoreVersion();

@@ -1,4 +1,4 @@
-import { addDays as timeAddDays, DEFAULT_UNTIMED_TIME } from '../calcs/primitives/time.js';
+import { addDays as timeAddDays, untimedClock } from '../calcs/primitives/time.js';
 /** @file Date arithmetic and formatting helpers. Timezone-aware using operation timezone. */
 
 /**
@@ -137,7 +137,7 @@ export function getLocalTodayStr() {
 
 /** Feed/check ordering: a missing clock is DEFAULT_UNTIMED_TIME (noon, brief S2); equality is captured by the check. */
 export function rowInstant(date, time) {
-  const [hour, minute, seconds = '00'] = (time || DEFAULT_UNTIMED_TIME).split(':');
+  const [hour, minute, seconds = '00'] = (time || untimedClock()).split(':');
   const [second, fraction = ''] = seconds.split('.');
   return `${date || ''}T${hour}:${minute}:${second}.${fraction.padEnd(3, '0')}`;
 }

@@ -24,6 +24,18 @@
 /** Tim card t2166s8658: "Assume 12 noon when no time is entered, so the day counts as half". */
 export const DEFAULT_UNTIMED_TIME = '12:00';
 
+// The one place every path reads the untimed clock from (duration, ordering,
+// clamps). Tests may swap it to prove there is no second copy (spec §6.4).
+let untimedClockValue = DEFAULT_UNTIMED_TIME;
+/** S2: the clock a missing time resolves to (DEFAULT_UNTIMED_TIME). */
+export function untimedClock() {
+  return untimedClockValue;
+}
+/** Test hook: swap the untimed clock; null restores DEFAULT_UNTIMED_TIME. */
+export function _setUntimedClockForTests(clock) {
+  untimedClockValue = clock || DEFAULT_UNTIMED_TIME;
+}
+
 const MS_PER_HOUR = 3_600_000;
 const MS_PER_DAY = 86_400_000;
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})/;
@@ -189,7 +201,7 @@ function parseDate(date) {
 
 function parseClock(time) {
   const text = time == null ? '' : String(time).trim();
-  const clock = text || DEFAULT_UNTIMED_TIME;
+  const clock = text || untimedClock();
   const [hh = '0', mm = '0', rest = '0'] = clock.split(':');
   const [ss = '0', fr = '0'] = String(rest).split('.');
   return {
@@ -257,7 +269,7 @@ export function localInstantMs(date, time, { tz } = {}) {
 /** S2: { ms, timed } for a stored { date, time }; a missing time is DEFAULT_UNTIMED_TIME. */
 export function resolveInstant({ date, time } = {}, { tz } = {}) {
   const timed = time != null && String(time).trim() !== '';
-  return { ms: localInstantMs(date, timed ? time : DEFAULT_UNTIMED_TIME, { tz }), timed };
+  return { ms: localInstantMs(date, timed ? time : untimedClock(), { tz }), timed };
 }
 
 /** The farm-local date (YYYY-MM-DD) of an instant. */
@@ -335,6 +347,36 @@ export function presence({ open, close = null, through = null, tz } = {}) {
     days += row.fraction;
   }
   return { startMs, endMs, hours: elapsedHours(startMs, endMs), days, byDate };
+}
+
+/** Presence days between two instants (each local day over its own length). */
+export function presenceDaysBetween(startMs, endMs, { tz } = {}) {
+  let days = 0;
+  for (const row of dayFractions(startMs, endMs, { tz })) days += row.fraction;
+  return days;
+}
+
+/**
+ * The instant reached after 'days' presence days from startMs, walking
+ * farm-local days each at its own length (a run-out projection at a per-day
+ * rate). days <= 0 returns startMs.
+ */
+export function addPresenceDays(startMs, days, { tz } = {}) {
+  const zone = activeZone(tz);
+  if (!(days > 0) || !Number.isFinite(startMs)) return startMs;
+  let left = days;
+  let cur = startMs;
+  let date = localDateOf(cur, { tz: zone });
+  for (let n = 0; n < 200000; n += 1) {
+    const b = localDayBounds(date, { tz: zone });
+    const len = b.endMs - b.startMs;
+    const avail = (b.endMs - cur) / len;
+    if (left <= avail) return cur + left * len;
+    left -= avail;
+    cur = b.endMs;
+    date = addDays(date, 1);
+  }
+  return cur;
 }
 
 // ---------------------------------------------------------------------------

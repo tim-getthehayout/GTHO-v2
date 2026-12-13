@@ -28,7 +28,8 @@ import { renderDmiChart as renderDmiChartComponent } from '../../ui/dmi-chart.js
 import { getLiveWindowHeadCount, getLiveWindowAvgWeight, sumMembershipHeads, animalHeadCount, groupDayDmi, groupDayExcretionRates, dmiBasisNote } from '../../calcs/window-helpers.js';
 import { renderOverdueWeaningCard } from '../animals/lactation-ui.js';
 import { renderSetupCard } from '../onboarding/client/setup-card.js';
-import { getEventStartDate } from '../events/event-start.js';
+import { getEventStartDate, getEventStart } from '../events/event-start.js';
+import { eventPresenceDays } from '../../calcs/primitives/windows.js';
 import { buildDmi8ChartContext, computeDmi8Days } from '../events/dmi-chart-context.js';
 import { computeEventDmiActual } from '../../calcs/event-dmi-actual.js';
 import { openEditPaddockWindowDialog } from '../events/edit-paddock-window.js';
@@ -288,11 +289,11 @@ function getEventsInPeriod(period) {
   const now = new Date();
   let cutoffMs;
   switch (period) {
-    case '24h': cutoffMs = 24 * 60 * 60 * 1000; break;
-    case '3d':  cutoffMs = 3 * 24 * 60 * 60 * 1000; break;
-    case '7d':  cutoffMs = 7 * 24 * 60 * 60 * 1000; break;
-    case '30d': cutoffMs = 30 * 24 * 60 * 60 * 1000; break;
-    default:    cutoffMs = 7 * 24 * 60 * 60 * 1000;
+    case '24h': cutoffMs = 24 * 60 * 60 * 1000; break; // calc-gate: ui-layout (activity feed period cutoff)
+    case '3d':  cutoffMs = 3 * 24 * 60 * 60 * 1000; break; // calc-gate: ui-layout (activity feed period cutoff)
+    case '7d':  cutoffMs = 7 * 24 * 60 * 60 * 1000; break; // calc-gate: ui-layout (activity feed period cutoff)
+    case '30d': cutoffMs = 30 * 24 * 60 * 60 * 1000; break; // calc-gate: ui-layout (activity feed period cutoff)
+    default:    cutoffMs = 7 * 24 * 60 * 60 * 1000; // calc-gate: ui-layout (activity feed period cutoff)
   }
 
   const cutoff = new Date(now.getTime() - cutoffMs);
@@ -645,7 +646,12 @@ function computeMobileMetrics(events, unitSys, period) {
       feedCostTotal += cst1.fn({ entries: costEntries });
       const todayStr = getLocalTodayStr();
       const startDate = getEventStartDate(event.id);
-      if (startDate) totalDays += daysBetweenInclusive(startDate, event.dateOut || todayStr);
+      // Presence days (S3–S6), not calendar days touched.
+      if (startDate) totalDays += eventPresenceDays(event, getEventStart(event.id), {
+        paddockWindows: getAll('eventPaddockWindows').filter(pw => pw.eventId === event.id),
+        groupWindows: getAll('eventGroupWindows').filter(gw => gw.eventId === event.id),
+        through: todayStr,
+      });
     }
   }
   const costPerDay = totalDays > 0 ? feedCostTotal / totalDays : 0;
@@ -1209,7 +1215,14 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
   const dmi8 = getCalcByName('DMI-8');
 
   const eventStartDate = getEventStartDate(event.id);
+  // "Day N" label: calendar days touched (TIM-1, Tim t2169s8669).
   const dayCount = eventStartDate ? daysBetweenInclusive(eventStartDate, todayStr) : 0;
+  // Calculations (total DMI for the period, ANI-AUD): presence days (S3–S6).
+  const presenceDayCount = eventStartDate ? eventPresenceDays(event, getEventStart(event.id), {
+    paddockWindows: getAll('eventPaddockWindows').filter(pw => pw.eventId === event.id),
+    groupWindows: getAll('eventGroupWindows').filter(gw => gw.eventId === event.id),
+    through: todayStr,
+  }) : 0;
 
   // Feed cost
   const feedEntries = getAll('eventFeedEntries').filter(fe => fe.eventId === event.id);
@@ -1317,7 +1330,7 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
   // Pasture bottoms at 0 and cannot exceed the FOR-1 estimate when we have one.
   // Stored feed on the card stays the consumed amount (deliveries minus residual).
   let pasturePct = 100, storedPct = 0, pastureDmKg = 0, storedDmKg = 0;
-  const totalDmiKgPeriod = dailyDmiKg * dayCount;
+  const totalDmiKgPeriod = dailyDmiKg * presenceDayCount;
   const for1Ran = forageAgg.withUsablePreGraze > 0;
   if (dmi4 && totalDmiKgPeriod > 0) {
     // #621: a no_pasture-only (or no_pasture + confinement) event has no
@@ -1404,7 +1417,7 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
   // ADA (animal days per acre) — OI-0157-B1: ANI-AUD + ANI-ADA chain.
   // OI-0278 S2 row 21: ADA per canonical ha (AUDs ÷ ha — ANI-ADA's ratio on the
   // stored area); the helper shows "/ac" or "/ha".
-  const aUds = getCalcByName('ANI-AUD').fn({ au: auValue, days: dayCount });
+  const aUds = getCalcByName('ANI-AUD').fn({ au: auValue, days: presenceDayCount });
   const adaPerHa = totalAreaHa > 0 ? aUds / totalAreaHa : 0;
   const adaText = totalAreaHa > 0 ? `ADA est: ${formatPerArea(adaPerHa, 'count', { unitSystem: unitSys })}` : '';
 

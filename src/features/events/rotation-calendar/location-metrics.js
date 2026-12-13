@@ -22,6 +22,7 @@
  * pasture day (carry from the closing event's hay over need).
  */
 
+import { untimedClock } from '../../../calcs/primitives/time.js';
 import { eachDate } from '../../../calcs/primitives/time.js';
 import { leaveDayKeepFractions } from '../../../calcs/primitives/windows.js';
 import { getCalcByName } from '../../../utils/calc-registry.js';
@@ -190,11 +191,11 @@ export function groupPresenceSpanOnDate(gw, date, {
     if (!openDate || openDate > date) return null;
     if (gw.dateLeft && gw.dateLeft < date) return null;
     // Missing close time → DEFAULT_UNTIMED_TIME (noon, card t2166s8658).
-    const closeClock = closeTime || DEFAULT_UNTIMED_TIME;
+    const closeClock = closeTime || untimedClock();
     const dayStart = localDayStartMs(date);
     const joinInstant = openDate < date
       ? dayStart
-      : localInstantMs(openDate, gw.timeJoined || DEFAULT_UNTIMED_TIME);
+      : localInstantMs(openDate, gw.timeJoined || untimedClock());
     const from = Math.max(dayStart, joinInstant);
     const to = localInstantMs(date, closeClock);
     return to > from ? { startMs: from, endMs: to } : null;
@@ -207,16 +208,16 @@ export function groupPresenceSpanOnDate(gw, date, {
   // so an untimed join is half the open day and an untimed move day sums to 1.0.
   const openMs = openDate < date
     ? localDayStartMs(date)
-    : localInstantMs(openDate, gw.timeJoined || DEFAULT_UNTIMED_TIME);
+    : localInstantMs(openDate, gw.timeJoined || untimedClock());
   let closeMs;
   if (gw.dateLeft) {
     closeMs = gw.dateLeft > date
       ? localDayEndMs(date)
-      : localInstantMs(gw.dateLeft, gw.timeLeft || DEFAULT_UNTIMED_TIME);
+      : localInstantMs(gw.dateLeft, gw.timeLeft || untimedClock());
   } else if (eventDateOut) {
     closeMs = eventDateOut > date
       ? localDayEndMs(date)
-      : localInstantMs(eventDateOut, eventTimeOut || DEFAULT_UNTIMED_TIME);
+      : localInstantMs(eventDateOut, eventTimeOut || untimedClock());
   } else if (throughDate) {
     closeMs = throughDate > date ? localDayEndMs(date) : localDayEndMs(throughDate);
   } else {

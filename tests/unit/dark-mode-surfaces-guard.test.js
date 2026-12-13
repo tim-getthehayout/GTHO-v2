@@ -287,10 +287,20 @@ function describeEl(e) {
  * white on a solid brand fill (brief class E note), --amber text on neutrals, and --text3 hint text.
  */
 const BRAND_FILLS = ['#639922', '#ba7517', '#185fa5', '#e24b4a', '#1d9e75'];
-const KNOWN_SUB_AA_TEXT = ['#ba7517', '#6b6b67', '#9c9a94'];
+/**
+ * Design review 4426 N1: the text-colour exemptions apply only to the specific foreground/background
+ * pairs seen in the rendered sheets, not to that text colour on any background.
+ * fg on bg -> reason.
+ */
+const KNOWN_SUB_AA_PAIRS = {
+  '#ba7517 on #242420': 'dark: --amber cost text on --bg2 (4.19:1)',
+  '#ba7517 on #f5f5f3': 'light: --amber cost text on --bg2 (3.41:1)',
+  '#6b6b67 on #1a1a18': 'dark: --text3 hint text on --bg (3.26:1)',
+  '#9c9a94 on #ffffff': 'light: --text3 hint text on --bg (2.81:1)',
+};
 function isKnownSubAa(fg, bg) {
   if (fg === '#ffffff' && BRAND_FILLS.includes(bg)) return true;
-  return KNOWN_SUB_AA_TEXT.includes(fg);
+  return Object.hasOwn(KNOWN_SUB_AA_PAIRS, fg + ' on ' + bg);
 }
 /** Every element that owns a text node: computed colour vs effective background. */
 function textContrastFailures(root, scheme) {
@@ -427,5 +437,58 @@ describe('G4 rendered sheets, text vs effective background', () => {
         expect(failures).toEqual([]);
       });
     }
+  });
+});
+
+/* ───────── Design review 4426 B1: past calendar blocks, stored-feed x linked ───────── */
+describe('G4 rendered past blocks: stored-feed x linked, all four class combos', () => {
+  let styleEl2;
+  beforeAll(() => {
+    styleEl2 = document.createElement('style');
+    document.head.appendChild(styleEl2);
+  });
+  afterAll(() => {
+    styleEl2?.remove();
+    document.body.innerHTML = '';
+  });
+  /** The four combinations of the two modifier classes a past block can carry (past-block.js:213-215). */
+  const COMBOS = [
+    { name: 'neither (plain past block)', cls: 'past-block', knownBelowAa: 'white on --color-green-base (brief class E note, 3.44:1)' },
+    { name: 'linked alone', cls: 'past-block past-block--linked', knownBelowAa: 'white on --tint-green-strong #97c459 in light (~2:1; Design N3)' },
+    { name: 'stored-feed alone', cls: 'past-block past-block--stored-feed' },
+    { name: 'stored-feed and linked', cls: 'past-block past-block--stored-feed past-block--linked' },
+  ];
+  function mount(cls) {
+    document.body.innerHTML = '';
+    const b = document.createElement('div');
+    b.className = cls;
+    b.style.position = 'static';
+    const line = document.createElement('div');
+    line.className = 'past-block__line1';
+    line.textContent = 'Bale grazed block';
+    b.appendChild(line);
+    document.body.appendChild(b);
+    return line;
+  }
+  for (const scheme of ['dark', 'light']) {
+    for (const c of COMBOS) {
+      const mustPass = !c.knownBelowAa || (c.name === 'linked alone' && scheme === 'dark');
+      it(`${scheme}: ${c.name}${mustPass ? ' is >= 4.5:1' : ' is a known below-AA pair (reported, not fixed here)'}`, () => {
+        styleEl2.textContent = cssForColorScheme(CSS, scheme);
+        const line = mount(c.cls);
+        const fg = rgbOf(getComputedStyle(line).color).hex;
+        const bg = effectiveBg(line, hex('var(--bg)', scheme === 'dark' ? DARK : LIGHT));
+        const ratio = contrastRatio(fg, bg);
+        if (mustPass) expect(ratio, `${scheme} ${c.cls}: ${fg} on ${bg} = ${fmt(ratio)}:1`).toBeGreaterThanOrEqual(MIN);
+        else expect(ratio, `${scheme} ${c.cls}: ${fg} on ${bg} = ${fmt(ratio)}:1 (known below AA)`).toBeLessThan(MIN);
+      });
+    }
+  }
+  it('light: stored-feed and linked keeps the same text colour as stored-feed alone (#1a1a18)', () => {
+    styleEl2.textContent = cssForColorScheme(CSS, 'light');
+    const a = rgbOf(getComputedStyle(mount('past-block past-block--stored-feed')).color).hex;
+    const b = rgbOf(getComputedStyle(mount('past-block past-block--stored-feed past-block--linked')).color).hex;
+    expect(a).toBe('#1a1a18');
+    expect(b).toBe('#1a1a18');
   });
 });

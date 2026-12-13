@@ -3531,6 +3531,7 @@ body:has(.auth-overlay) .pwa-update-banner {
 }
 .past-block--stored-feed.past-block--linked {
   background: var(--tint-tan);
+  color: var(--text);
   opacity: 0.9;
 }
 

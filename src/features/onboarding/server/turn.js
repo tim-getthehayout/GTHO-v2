@@ -22,6 +22,7 @@ import { ensureConversation, loadTurns, createTurnWriter, contextFromTurns, tool
 import { ONBOARDING_TURN_BUDGETS, ONBOARDING_RUNTIME, ONBOARDING_BUILD_STAMP, plannedInputTokens } from './config.js';
 import { loadSettingsFacts } from '../../connector/server/farm-settings.js';
 import { loadSectionStates, settingsSectionsList, sectionsContextItem } from './settings-states.js';
+import { resumeSection, resumeItem } from './resume.js';
 
 export const MAX_TURN_TEXT = 4000;
 /** A lock older than the turn cap plus this margin belongs to a turn that died; it is cleared. */
@@ -142,7 +143,7 @@ export function createTurnRunner(deps) {
    * @param {{request: Request, operationId: string, session: object, ownerDb: object, text: string}} turn
    * @returns {Promise<Response>}
    */
-  return async function runTurnRequest({ operationId, session, ownerDb, text, kickoff = false, afterApprove = false, afterUpload = false, label = null, outcome: cardOutcome = 'approved', ownerToken = null }) {
+  return async function runTurnRequest({ operationId, session, ownerDb, text, kickoff = false, resume = false, afterApprove = false, afterUpload = false, label = null, outcome: cardOutcome = 'approved', ownerToken = null }) {
     // #437 PR C: the prompt is resolved per turn (session pin, else active, else bundled).
     const { conversation, prompt } = await conversationAndDriver(ownerDb, driver, { operationId, sessionId: session.id, now });
     const lockOwner = randomUUID();
@@ -160,6 +161,21 @@ export function createTurnRunner(deps) {
       if (prior.some((t) => t.speaker === 'user' || t.speaker === 'assistant')) {
         await releaseLock(operationId, conversation.id, lockOwner);
         throw httpError(409, 'kickoff-not-needed');
+      }
+    }
+    // OI-0323 Q-P1: a resume turn runs only when the setup is open and the first thing still to do
+    // is a settings section. Otherwise 409 resume-not-needed, with nothing reserved or sent.
+    let resumeTarget = null;
+    if (resume) {
+      try {
+        resumeTarget = await resumeSection({ ownerDb, hosted, withHostedDb, session, operationId, conversationId: conversation.id, setupChecklist, now, log });
+      } catch (err) {
+        await releaseLock(operationId, conversation.id, lockOwner);
+        throw err;
+      }
+      if (!resumeTarget) {
+        await releaseLock(operationId, conversation.id, lockOwner);
+        throw httpError(409, 'resume-not-needed');
       }
     }
     let reservation;
@@ -183,8 +199,9 @@ export function createTurnRunner(deps) {
       const last = history.length ? history[history.length - 1].turn_index : -1;
       writer = createTurnWriter(ownerDb, { operationId, conversationId: conversation.id, nextIndex: last + 1 });
       // §18.4 server 4: a kickoff writes no user row; the app's "Chat opened" item is not stored.
+      // Q-P1: a resume turn writes no user row either; the app's "Chat reopened" item is not stored.
       // Item 5: an after-Approve turn writes no user row either; the app's "Card approved" item is not stored.
-      if (!kickoff && !afterApprove && !afterUpload) await writer.write('user', text, 'text');
+      if (!kickoff && !resume && !afterApprove && !afterUpload) await writer.write('user', text, 'text');
       // §15 ruling 5: section states come from the transcript, read as the owner. #437 P6f: once
       // the lifecycle is released they are the farm's stored items (owner JWT), across sessions.
       states = setupChecklist
@@ -236,7 +253,7 @@ export function createTurnRunner(deps) {
               const fixed = estimateTokens(prompt.instructions) + estimateTokens(providerTools()) + (uploadTools ? estimateTokens(providerTools(uploadTools.defs)) : 0) + (sectionsItem ?? []).reduce((n, item) => n + estimateTokens(item), 0);
               const input = [
                 ...(sectionsItem ?? []),
-                ...contextFromTurns(history, kickoff ? KICKOFF_ITEM : afterApprove ? afterApproveItem(label, cardOutcome) : afterUpload ? AFTER_UPLOAD_ITEM : text, { budgetTokens: Math.max(1, planned - fixed - HISTORY_HEADROOM_TOKENS), estimate: estimateTokens }),
+                ...contextFromTurns(history, kickoff ? KICKOFF_ITEM : resume ? resumeItem(resumeTarget) : afterApprove ? afterApproveItem(label, cardOutcome) : afterUpload ? AFTER_UPLOAD_ITEM : text, { budgetTokens: Math.max(1, planned - fixed - HISTORY_HEADROOM_TOKENS), estimate: estimateTokens }),
               ];
               return runTurn({
                 // No send meter here; progress.sends counts each send before it goes out, and finishUsage reads it.

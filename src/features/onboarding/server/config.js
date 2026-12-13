@@ -18,8 +18,9 @@
  *   GTHO_ONBOARDING_OPERATIONS farm allowlist: comma list of operation ids, or '*' (Phase 3 card G7).
  *   GTHO_ONBOARDING_GUIDED_USERS sign-up allowlist: comma list of user ids, or '*' (Phase 3 card G7).
  *   GTHO_ONBOARDING_UPLOAD_OPERATIONS (0.7.0) upload allowlist: comma list of operation ids. Missing or
- *                              invalid = uploads off (never a 503). '*' parses but the RUNBOOK and the
- *                              go-live card forbid it before M3 undo (G7).
+ *                              invalid = uploads off (never a 503). '*' parses and is in use on every
+ *                              list (Tim, Dec 13, 2026, 2:38 PM ET: guided setup and uploads are open to
+ *                              every farm and user; supabase/functions/gtho-onboarding/RUNBOOK.md §6).
  * An allowlist that is set but not a list of UUIDs (or '*') fails closed (503).
  * Guided-assistant settings (§15 rulings 1h and 2c; all three required for the model loop). While
  * any is missing or invalid the function still runs, closed like the kill switch (§15 ruling 2d):
@@ -80,8 +81,10 @@ export const ONBOARDING_RUNTIME = 'gtho-onboarding';
  * runtime driver brief §3.5 and §3.6: session pin, else active, else the bundled copy; minor).
  * 0.7.0 adds spreadsheet uploads (#437 PR D Phase 2 D3a): the upload allowlist and limit keys,
  * the upload actions and the three upload tools (minor). Used only once 067 is released.
+ * 0.8.0 adds the resume turn (resume:true, OI-0323 Q-P1): reopening an unfinished setup chat
+ * makes the assistant speak first with the current settings section's card (minor).
  */
-export const ONBOARDING_FUNCTION_VERSION = '0.7.0';
+export const ONBOARDING_FUNCTION_VERSION = '0.8.0';
 /** The session conversation's build_stamp. */
 export const ONBOARDING_BUILD_STAMP = `${ONBOARDING_RUNTIME}-fn@${ONBOARDING_FUNCTION_VERSION}`;
 

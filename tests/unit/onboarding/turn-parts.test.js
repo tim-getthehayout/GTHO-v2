@@ -287,13 +287,31 @@ describe('§15 ruling 6: the bundled prompt', () => {
       expect(text()).toContain("**You lead:** show a section's card, with its current values, as soon as the section comes up, without waiting to be asked");
     });
 
-    it('Q-P2 and the out-of-scope resume card: no "Keep current" label, and no claim that the app shows a card on reopening', () => {
+    // OI-0323 Q-P1 / Q-P2 pin. The resume turn on reopen is function and client code (the app sends
+    // the "Chat reopened" item), so the prompt carries no reopen wording; what it does carry, the
+    // pick-up rule and the card walk-through, is pinned word for word and in order, so a weakened
+    // rule (for example "any todo item", a dropped "answer that first", or a reordered walk-through) fails.
+    it('Q-P1 and Q-P2: no reopen wording and no "Keep current" label; the pick-up bullet and the card walk-through read exactly as ruled, in order', () => {
       const t = text();
       expect(t).not.toMatch(/keep current/i);
       expect(t).not.toMatch(/refresh|reopen|reload/i);
-      expect(t).toContain('press **Approve** to keep them as they are');
-      // The chat only speaks when the farmer writes (Q-P1 resume card is separate function and client work).
-      expect(skill('01-guided-setup-arc.md', '02-settings-sections.md')).toContain('When the farmer writes (for example "save", "yes" or just hello)');
+      expect(t).not.toContain('Chat reopened');
+
+      const s01 = skill('01-guided-setup-arc.md', '02-settings-sections.md');
+      const start = s01.indexOf('- If the chat already has earlier turns');
+      const bullet = s01.slice(start, s01.indexOf('\n', start));
+      expect(bullet).toBe('- If the chat already has earlier turns (the farmer left and came back), **pick up where they stopped**. `answered` and `skipped` items are not asked again unless the farmer asks. `todo` items are still to do. Say briefly where you are picking up and suggest the next step. Do not greet again from scratch. When the farmer writes (for example "save", "yes" or just hello) and the first `todo` item is a settings section, show that section\'s card with its current values in your reply, even if nothing changed (skill **settings-sections**), unless they are asking something else: answer that first.');
+      const pickUp = ['**pick up where they stopped**', '`answered` and `skipped` items are not asked again', '`todo` items are still to do', 'Say briefly where you are picking up', 'Do not greet again from scratch', 'When the farmer writes', 'the first `todo` item is a settings section', "show that section's card with its current values", 'answer that first'].map((part) => bullet.indexOf(part));
+      expect(pickUp.every((n) => n >= 0)).toBe(true);
+      expect(pickUp).toEqual([...pickUp].sort((a, b) => a - b));
+
+      const s02 = skill('02-settings-sections.md', '03-one-question-at-a-time.md');
+      const walk = '3. With the card, say in one to three plain sentences what the section is for, that these are the current values (each one with its unit), and that they can press **Approve** to keep them as they are, tell you what they\'d like changed, or press **Skip section**. **One section at a time.**';
+      expect(s02).toContain(walk);
+      const buttons = ['press **Approve** to keep them as they are', "tell you what they'd like changed", 'press **Skip section**'].map((part) => walk.indexOf(part));
+      expect(buttons.every((n) => n >= 0)).toBe(true);
+      expect(buttons).toEqual([...buttons].sort((a, b) => a - b));
+      expect(s02).toContain('Never ask first whether they would like to see the card.');
     });
 
     it('prompt only: the tool list and the reviewed terms are unchanged (22 tools, 25 terms), and nothing new is unregistered', async () => {

@@ -164,6 +164,8 @@ export function createOnboardingHandler({
   /** §16.7: the model's checklist item, built from the stored states and the computed data areas. */
   const setupChecklist = setupStore ? {
     loadStates: (ownerDb, operationId) => setupStore.storedItems(ownerDb, operationId),
+    /** Q-P1: the farm's lifecycle status (a resume turn runs only while setup is open). */
+    status: async (ownerDb, operationId) => (await setupStore.read(ownerDb, operationId)).status,
     async contextItem({ db, ownerDb, operationId, facts, states }) {
       const life = await setupStore.read(ownerDb, operationId);
       const list = buildChecklist({ settingsOffered: availableSections(facts), stored: states, dataDone: await loadDataAreas(db, operationId) });
@@ -792,13 +794,16 @@ export function createOnboardingHandler({
     const afterApprove = body?.after_approve === true;
     // D3a ruling 5: after_upload:true with no text, after upload_done wrote the File added turn.
     const afterUpload = body?.after_upload === true;
+    // OI-0323 Q-P1: resume:true with no text, when the farmer reopens an unfinished setup chat.
+    const resume = body?.resume === true;
+    if (resume && (kickoff || afterApprove || afterUpload || (body?.text !== undefined && body?.text !== null))) throw httpError(400, 'resume-invalid');
     if (afterUpload && (kickoff || afterApprove || (body?.text !== undefined && body?.text !== null))) throw httpError(400, 'after-upload-invalid');
     if ((kickoff || afterApprove) && body?.text !== undefined && body?.text !== null) throw httpError(400, kickoff ? 'kickoff-invalid' : 'after-approve-invalid');
     if (kickoff && afterApprove) throw httpError(400, 'after-approve-invalid');
     const label = typeof body?.label === 'string' ? [...body.label].map((ch) => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? ' ' : ch)).join('').trim().slice(0, 120) : '';
     if (afterApprove && !label) throw httpError(400, 'after-approve-invalid');
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
-    if (!kickoff && !afterApprove && !afterUpload && !text) throw httpError(400, 'text-required');
+    if (!kickoff && !afterApprove && !afterUpload && !resume && !text) throw httpError(400, 'text-required');
     if (text.length > MAX_TURN_TEXT) throw httpError(413, 'text-too-long');
     // §15 ruling 4: the transcript is written as the owner (their own JWT), never the service role.
     const ownerDb = ownerDbOf(request);
@@ -806,7 +811,7 @@ export function createOnboardingHandler({
     const outcome = body?.outcome === undefined || body?.outcome === null ? 'approved' : body.outcome;
     if (outcome !== 'approved' && outcome !== 'skipped') throw httpError(400, 'after-approve-invalid');
     if (!afterApprove && body?.outcome !== undefined) throw httpError(400, 'after-approve-invalid');
-    return runTurn({ operationId, session: row, ownerDb, text, kickoff, afterApprove, afterUpload, label: afterApprove ? label : null, outcome, ownerToken: bearer(request) });
+    return runTurn({ operationId, session: row, ownerDb, text, kickoff, resume, afterApprove, afterUpload, label: afterApprove ? label : null, outcome, ownerToken: bearer(request) });
   }
 
   const uploadActions = createUploadActions({

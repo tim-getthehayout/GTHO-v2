@@ -368,6 +368,44 @@ export function openGuidedChat({
     void drainAfterApprove();
   }
 
+  // OI-0323 Q-P1: reopening an unfinished setup whose chat already has turns, the assistant speaks
+  // first with the current settings section's card (saved values). Once per chat open or page
+  // reload (one openGuidedChat call), never on a route change. The server decides whether it
+  // applies (409 resume-not-needed: nothing to show), so a refusal or failure is silent.
+  let resumeTried = false;
+  async function resume(cardsGoneNote) {
+    resumeTried = true;
+    busy = true;
+    sendButton.disabled = true;
+    const starting = note('onboarding.guided.starting');
+    messages.appendChild(starting);
+    let answer = null;
+    try {
+      await api.turn(operationId, null, ({ event, data }) => {
+        if (event === 'delta') {
+          if (!answer) { starting.remove(); answer = bubble('assistant', ''); }
+          answer.textContent += String(data?.text ?? '');
+        } else if (event === 'tool') {
+          toolLine.textContent = data?.status === 'running' ? t('onboarding.guided.working') : '';
+        } else if (event === 'preview') {
+          // The card itself is back on screen, so the "cards are no longer shown" line no longer fits.
+          cardsGoneNote?.remove();
+          appendPreview(data);
+          answer = null;
+        } else if (event === 'sections') {
+          if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }
+        }
+      }, { resume: true });
+    } catch { /* 409 resume-not-needed, turn-in-progress, or any refusal: the chat stays as it was */
+    } finally {
+      starting.remove();
+      toolLine.textContent = '';
+      busy = false;
+      sendButton.disabled = false;
+    }
+    void drainAfterApprove();
+  }
+
   async function renderChat(history) {
     stopPoll();
     clear(main);
@@ -376,8 +414,9 @@ export function openGuidedChat({
     // Slice 5: after a reload the earlier Approve cards are not shown again; say so plainly.
     // §18.4: an empty transcript gets the automatic kickoff instead of the "Say hello" hint.
     const autoKickoff = history !== null && history.length === 0 && !kickoffTried && typeof api.turn === 'function';
-    if (history?.length) messages.appendChild(note('onboarding.guided.cardsGone'));
-    else if (!autoKickoff) messages.appendChild(note('onboarding.guided.chatIntro'));
+    const autoResume = !!history?.length && !resumeTried && typeof api.turn === 'function';
+    const cardsGoneNote = history?.length ? messages.appendChild(note('onboarding.guided.cardsGone')) : null;
+    if (!history?.length && !autoKickoff) messages.appendChild(note('onboarding.guided.chatIntro'));
     renderChecklist();
     sendButton.onclick = sendTurn;
     input.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendTurn(); } };
@@ -393,6 +432,7 @@ export function openGuidedChat({
     main.appendChild(finishSlot);
     renderFinish();
     if (autoKickoff) await kickoff();
+    else if (autoResume) await resume(cardsGoneNote);
   }
 
   root.appendChild(overlay);

@@ -38,7 +38,7 @@ const SETTINGS_PREVIEW = {
   ] },
 };
 
-function fakeApi(over = {}) {
+function fakeApi({ allowResume = false, ...over } = {}) {
   const calls = [];
   const api = {
     calls,
@@ -60,6 +60,14 @@ function fakeApi(over = {}) {
     }),
     ...over,
   };
+  // OI-0323 Q-P1: a chat opened on earlier turns asks the server for a resume turn. Unless a test
+  // opts in (allowResume), the fake server answers "not needed", so the older tests (which open a
+  // chat on history to get past the kickoff) see the chat they always saw.
+  const inner = api.turn;
+  api.turn = vi.fn(async (op, text, onEvent, opts) => {
+    if (opts?.resume && !allowResume) throw Object.assign(new Error('x'), { status: 409, code: 'resume-not-needed' });
+    return inner(op, text, onEvent, opts);
+  });
   return api;
 }
 
@@ -187,7 +195,7 @@ describe('the full-screen chat (§15 ruling 7)', () => {
     q(root, 'guided-input').value = 'Set the grazing defaults';
     q(root, 'guided-send').click();
     await flush();
-    expect(api.turn.mock.calls[0].slice(0, 2)).toEqual([OP, 'Set the grazing defaults']);
+    expect(api.turn.mock.calls.filter((c) => !c[3]?.resume)[0].slice(0, 2)).toEqual([OP, 'Set the grazing defaults']);
     expect(qa(root, 'guided-bubble-assistant').map((b) => b.textContent)).toEqual(['hello', 'Here is your grazing card.']);
     const card = q(root, 'guided-preview');
     expect(card.dataset.section).toBe('grazing');
@@ -396,7 +404,7 @@ describe('§18.4 B8: the assistant speaks first (client kickoff)', () => {
     const root = document.createElement('div');
     openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
     await flush();
-    expect(api.turn).not.toHaveBeenCalled();
+    expect(kickoffCalls(api)).toHaveLength(0);
     expect(qa(root, 'guided-bubble-assistant').map((b) => b.textContent)).toEqual(['Welcome back.']);
   });
 
@@ -837,5 +845,151 @@ describe('guided chat polish review follow-ups (Design comment 4380)', () => {
       await api.turn(OP, null, () => {}, { afterApprove: true, label: 'farm_settings:grazing', outcome: 'approved' });
       expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ action: 'turn', operation_id: OP, after_approve: true, label: 'farm_settings:grazing' });
     }
+  });
+});
+
+describe('OI-0323 Q-P1 (R7 a to d): the assistant speaks first when an unfinished setup chat is reopened (client)', () => {
+  const FEEDING_CARD = { ...SETTINGS_PREVIEW, label: 'farm_settings:feeding', settings: { section: 'feeding', unit_system: 'imperial', no_changes: true, columns: [{ column: 'feed_day_goal', unit: 'days', before: 90, after: 90, changed: false }] } };
+  const resumeCalls = (api) => api.turn.mock.calls.filter((c) => c[3]?.resume === true);
+  const kickoffOf = (api) => api.turn.mock.calls.filter((c) => c[3]?.kickoff === true);
+  const notes = (root) => qa(root, 'guided-note').map((n) => n.textContent);
+  const HISTORY = [{ speaker: 'assistant', text: 'Welcome. Grazing is done.' }, { speaker: 'user', text: 'ok' }];
+  const resumeTurn = async (_o, _t, onEvent) => {
+    onEvent({ event: 'sections', data: { sections: SECTIONS } });
+    onEvent({ event: 'delta', data: { text: 'These are your feeding settings. ' } });
+    onEvent({ event: 'tool', data: { name: 'set_farm_settings', status: 'running' } });
+    onEvent({ event: 'preview', data: FEEDING_CARD });
+    onEvent({ event: 'delta', data: { text: 'Press Approve to keep them.' } });
+    onEvent({ event: 'done', data: { turn_index: 3, paused: null } });
+  };
+  const open = async (over = {}, opts = {}) => {
+    const api = fakeApi({ allowResume: true, history: vi.fn(async () => HISTORY), turn: vi.fn(resumeTurn), ...over });
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true, ...opts });
+    await flush();
+    return { api, root };
+  };
+
+  it('a: opening a chat that has turns sends exactly one resume turn (no kickoff, no text); the history, the walk-through and one open Feeding card are on screen, in that order', async () => {
+    const { api, root } = await open();
+    expect(resumeCalls(api)).toHaveLength(1);
+    expect(kickoffOf(api)).toHaveLength(0);
+    expect(api.turn).toHaveBeenCalledTimes(1);
+    expect(api.turn.mock.calls[0][1]).toBeNull();
+    expect(api.turn.mock.calls[0][3]).toEqual({ resume: true });
+    expect(qa(root, 'guided-bubble-assistant').map((b) => b.textContent)).toEqual(['Welcome. Grazing is done.', 'These are your feeding settings. ', 'Press Approve to keep them.']);
+    const cards = qa(root, 'guided-preview');
+    expect(cards).toHaveLength(1);
+    expect(cards[0].dataset).toMatchObject({ label: 'farm_settings:feeding', state: 'open' });
+    expect(q(cards[0], 'guided-approve')).not.toBeNull();
+    expect(q(cards[0], 'guided-skip-section')).not.toBeNull();
+    // The walk-through's first words, then the card, then the rest of the walk-through.
+    const order = [...root.querySelectorAll('[data-testid="guided-bubble-assistant"], [data-testid="guided-preview"]')].map((n) => n.dataset.testid ?? n.getAttribute('data-testid'));
+    expect(order).toEqual(['guided-bubble-assistant', 'guided-bubble-assistant', 'guided-preview', 'guided-bubble-assistant']);
+    expect(q(root, 'guided-send').disabled).toBe(false);
+  });
+
+  it('a: the "cards are no longer shown" line goes away when the card itself is back, and the starting line is gone', async () => {
+    const { root } = await open();
+    expect(notes(root)).not.toContain(en.onboarding.guided.cardsGone);
+    expect(notes(root)).not.toContain(en.onboarding.guided.starting);
+    expect(root.textContent).not.toMatch(/resume|not-needed/i);
+  });
+
+  it('c: a refused resume (409 resume-not-needed: completed, dismissed, or a record item is next) leaves the chat as it was: the old note, no card, no error, the composer works', async () => {
+    const { api, root } = await open({ turn: vi.fn(async () => { throw Object.assign(new Error('x'), { status: 409, code: 'resume-not-needed' }); }) });
+    expect(resumeCalls(api)).toHaveLength(1);
+    expect(qa(root, 'guided-preview')).toHaveLength(0);
+    expect(notes(root)).toContain(en.onboarding.guided.cardsGone);
+    expect(notes(root)).not.toContain(en.onboarding.guided.starting);
+    expect(root.querySelector('[data-testid="guided-error"]')).toBeNull();
+    expect(qa(root, 'guided-bubble-assistant').map((b) => b.textContent)).toEqual(['Welcome. Grazing is done.']);
+    expect(q(root, 'guided-send').disabled).toBe(false);
+    q(root, 'guided-input').value = 'save';
+    q(root, 'guided-send').click();
+    await flush();
+    expect(resumeCalls(api)).toHaveLength(1);
+    expect(api.turn.mock.calls.at(-1)[1]).toBe('save');
+  });
+
+  it('d: a resume that fails (provider error event, or a refused call) shows no card and no error wall; the old note stays and there is no automatic retry', async () => {
+    const failing = vi.fn(async (_o, _t, onEvent) => { onEvent({ event: 'error', data: { code: 'turn-failed' } }); });
+    const { api, root } = await open({ turn: failing });
+    expect(resumeCalls(api)).toHaveLength(1);
+    expect(qa(root, 'guided-preview')).toHaveLength(0);
+    expect(notes(root)).toContain(en.onboarding.guided.cardsGone);
+    expect(root.textContent).not.toContain('turn-failed');
+    expect(q(root, 'guided-send').disabled).toBe(false);
+    const busy = await open({ turn: vi.fn(async () => { throw Object.assign(new Error('x'), { status: 409, code: 'turn-in-progress' }); }) });
+    expect(resumeCalls(busy.api)).toHaveLength(1);
+    expect(qa(busy.root, 'guided-preview')).toHaveLength(0);
+    expect(q(busy.root, 'guided-send').disabled).toBe(false);
+  });
+
+  it('no resume on an empty chat (the kickoff runs instead), none when the history could not be read, none on the start screen', async () => {
+    const empty = await open({ history: vi.fn(async () => []), turn: vi.fn(async (_o, _t, onEvent) => { onEvent({ event: 'delta', data: { text: 'Welcome.' } }); }) });
+    expect(resumeCalls(empty.api)).toHaveLength(0);
+    expect(kickoffOf(empty.api)).toHaveLength(1);
+    const unread = await open({ history: vi.fn(async () => { throw new Error('offline'); }) });
+    expect(unread.api.turn).not.toHaveBeenCalled();
+    const none = fakeApi({ allowResume: true, sessions: vi.fn(async () => ({ sessions: [], enabled: true, assistant_ready: true, can_start: true })) });
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api: none, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    expect(none.turn).not.toHaveBeenCalled();
+  });
+
+  it('b: one resume per chat open; while it runs the composer is locked, and a second card for the same section replaces the first (one open card)', async () => {
+    let finish;
+    const gate = new Promise((r) => { finish = r; });
+    const turn = vi.fn(async (_o, _t, onEvent) => {
+      onEvent({ event: 'preview', data: FEEDING_CARD });
+      await gate;
+      onEvent({ event: 'preview', data: { ...FEEDING_CARD, preview_id: 'gtp_SecondFeedingCard01' } });
+      onEvent({ event: 'done', data: { turn_index: 3, paused: null } });
+    });
+    const api = fakeApi({ allowResume: true, history: vi.fn(async () => HISTORY), turn });
+    const root = document.createElement('div');
+    openGuidedChat({ operationId: OP, api, onLeave: () => {}, root, isOnline: () => true });
+    await flush();
+    expect(q(root, 'guided-send').disabled).toBe(true);
+    q(root, 'guided-input').value = 'typing meanwhile';
+    q(root, 'guided-send').click();
+    await flush();
+    expect(api.turn).toHaveBeenCalledTimes(1);
+    finish();
+    await flush();
+    expect(resumeCalls(api)).toHaveLength(1);
+    expect(qa(root, 'guided-preview').map((c) => c.dataset.state)).toEqual(['replaced', 'open']);
+    expect(qa(root, 'guided-preview').filter((c) => c.dataset.state === 'open')).toHaveLength(1);
+    expect(q(root, 'guided-send').disabled).toBe(false);
+  });
+
+  it('the resume card works like any card: Approve on it starts the normal after-Approve turn', async () => {
+    const turn = vi.fn(async (_o, _t, onEvent, opts) => {
+      if (opts?.afterApprove) { onEvent({ event: 'delta', data: { text: 'Saved. Next: Nutrient prices.' } }); return; }
+      await resumeTurn(_o, _t, onEvent);
+    });
+    const { api, root } = await open({ turn, approve: vi.fn(async () => ({ result: { status: 'committed', table: 'farm_settings', label: 'farm_settings:feeding' }, settings_section: { section: 'feeding', state: 'answered', saved: true }, settings_sections: SECTIONS })) });
+    q(root, 'guided-approve').click();
+    await flush();
+    await flush();
+    expect(api.turn.mock.calls.filter((c) => c[3]?.afterApprove === true)).toHaveLength(1);
+    expect(resumeCalls(api)).toHaveLength(1);
+  });
+
+  it('api.turn with resume sends {action:turn, operation_id, resume:true} and no text field', async () => {
+    const body = 'event: delta\ndata: {"text":"Hi"}\n\nevent: done\ndata: {"turn_index":0,"paused":null}\n\n';
+    const fetch = vi.fn(async () => new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }));
+    const api = createOnboardingApi({ supabaseUrl: 'https://x.test/', anonKey: 'anon', getAccessToken: async () => 'owner-jwt', fetch });
+    await api.turn(OP, null, () => {}, { resume: true });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ action: 'turn', operation_id: OP, resume: true });
+  });
+
+  it('Q-P2: no copy changed. The card label stays Approve and no Keep current label appears on the resume card', async () => {
+    const { root } = await open();
+    expect(en.onboarding.guided.approve).toBe('Approve');
+    expect(q(qa(root, 'guided-preview')[0], 'guided-approve').textContent).toBe('Approve');
+    expect(qa(root, 'guided-preview')[0].textContent).not.toMatch(/keep current/i);
   });
 });

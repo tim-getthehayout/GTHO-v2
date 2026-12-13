@@ -1211,6 +1211,73 @@ describe('driver 0.4.1: an errored set_farm_settings never produces a card', () 
   });
 });
 
+// OI-0323 Q-P1 (R7 a, d): the model is scripted, so these pin the wiring a resume turn relies on:
+// the input names the first section still to do, a whole-section call streams that section's card
+// with the saved values and writes nothing, and a refused preview streams no card.
+describe('OI-0323 Q-P1: the resume turn streams the current section card (scripted model)', () => {
+  const settingsCall = (args) => [
+    { output: [{ type: 'function_call', call_id: 'c1', name: 'set_farm_settings', arguments: JSON.stringify({ intent: 'Show my feeding settings', ...args }) }], usage: { input: 50, output: 10 } },
+    { output: [{ type: 'message', content: [{ type: 'output_text', text: 'These are your current feeding settings. Press Approve to keep them, tell me what to change, or press Skip section.' }] }], usage: { input: 60, output: 20 } },
+  ];
+  const aheadOf = (flag) => (inner) => async (input, init) => {
+    const res = await inner(input, init);
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (!flag.ahead || url.pathname !== '/rest/v1/rpc/connector_begin_call') return res;
+    return new Response(JSON.stringify({ ...(await res.json()), schema_version: 999 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  /** Chat with one earlier exchange, grazing answered; the next model call is the resume turn. */
+  async function reopened(replies, { ahead = false } = {}) {
+    const bodies = [];
+    const issued = [];
+    const flag = { ahead: false };
+    const respond = async (body, opts) => {
+      bodies.push(globalThis.structuredClone(body));
+      const last = body.input.at(-1);
+      if (String(last?.content ?? '').startsWith('Chat reopened') || body.input.some((i) => i.type === 'function_call_output')) return replies.shift();
+      return answer('Welcome back. Grazing is done.')(body, opts);
+    };
+    const { world, handler } = await started({ tables: SETTINGS_TABLES(), respond, issued, wrapFetch: aheadOf(flag) });
+    await turnOf(handler, 'hello');
+    expect((await send(handler, 'owner-jwt', { action: 'settings_section', operation_id: OP_A, section: 'grazing', state: 'answered' })).status).toBe(200);
+    flag.ahead = ahead;
+    const before = world.db.assistant_transcript_turns.length;
+    const res = await handler(post('owner-jwt', { action: 'turn', operation_id: OP_A, resume: true }));
+    const raw = await res.text();
+    return { world, handler, status: res.status, events: frames(raw), bodies, issued, before };
+  }
+
+  it('a: reopening at Feeding and forage streams its settings card with the saved values, one tool call, no write, no user row', async () => {
+    const { world, status, events, bodies, issued, before } = await reopened(settingsCall({ section: 'feeding', values: { feed_day_goal: 90 } }));
+    expect(status).toBe(200);
+    expect(bodies.at(-2).input.at(-1).content).toContain('The first settings section still to do is "feeding".');
+    const previews = events.filter((e) => e.event === 'preview');
+    expect(previews).toHaveLength(1);
+    expect(previews[0].data).toMatchObject({ preview_id: LIVE_PREVIEW, label: 'farm_settings:feeding' });
+    expect(previews[0].data.settings).toMatchObject({ section: 'feeding', no_changes: true });
+    expect(previews[0].data.settings.columns.length).toBeGreaterThan(0);
+    expect(previews[0].data.settings.columns.every((c) => c.changed === false && c.before === c.after)).toBe(true);
+    expect(issued).toHaveLength(1);
+    expect(events.map((e) => e.event).filter((e) => e !== 'delta' && e !== 'tool')).toEqual(['sections', 'preview', 'done']);
+    expect(world.db.assistant_transcript_turns.at(-1)).toMatchObject({ speaker: 'assistant' });
+    expect(world.db.assistant_transcript_turns.at(-1).text).toContain('Press Approve to keep them');
+    expect(world.db.assistant_transcript_turns.slice(before).map((t) => t.speaker)).toEqual(['tool', 'assistant']);
+    expect(writes(world).filter((r) => r.path.includes('farm_settings'))).toEqual([]);
+    expect(world.db.assistant_session_locks).toEqual([]);
+  });
+
+  it('d: when the resume preview is refused (schema_ahead) no card is streamed or issued, the model is handed the error and nothing is re-previewed', async () => {
+    const { status, events, bodies, issued } = await reopened(settingsCall({ section: 'feeding', values: { feed_day_goal: 90 } }), { ahead: true });
+    expect(status).toBe(200);
+    expect(events.some((e) => e.event === 'preview')).toBe(false);
+    expect(events.filter((e) => e.event === 'tool').map((e) => e.data.status)).toEqual(['running', 'refused']);
+    expect(issued).toEqual([]);
+    const output = JSON.parse(bodies.at(-1).input.find((i) => i.type === 'function_call_output').output);
+    expect(output.error).toMatchObject({ code: 'schema_ahead' });
+    expect(bodies.filter((b) => b.input.some((i) => String(i.content ?? '').startsWith('Chat reopened')))).toHaveLength(2); // the resume call and its one follow-up, no third
+    expect(events.at(-1).event).toBe('done');
+  });
+});
+
 describe('§15 ruling 5: Approve of a farm_settings:<section> card marks it answered', () => {
   async function settingsPayload(values = { feed_day_goal: 120 }) {
     const fake = await import('../connector/fake-supabase.js');

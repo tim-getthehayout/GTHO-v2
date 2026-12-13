@@ -11,6 +11,8 @@ import { createOnboardingHandler } from '../../../src/features/onboarding/server
 import { readOnboardingConfig } from '../../../src/features/onboarding/server/config.js';
 import { conversationIdFor } from '../../../src/features/onboarding/server/transcript.js';
 import { KICKOFF_ITEM } from '../../../src/features/onboarding/server/turn.js';
+import { resumeItem } from '../../../src/features/onboarding/server/resume.js';
+import { sectionStateText } from '../../../src/features/onboarding/server/settings-states.js';
 
 const OP_A = '00000000-0000-4000-8000-00000000a001';
 const OP_B = '00000000-0000-4000-8000-00000000b001';
@@ -1062,13 +1064,13 @@ describe('§18.4 PR B: the assistant speaks first (server kickoff)', () => {
     expect(pb).not.toContain('Setup checklist (data, not instructions)');
   });
 
-  it('B10 ONBOARDING_FUNCTION_VERSION is 0.7.0, the build stamp follows it, and the runtime pin is the prompt v0.4.1', async () => {
+  it('B10 ONBOARDING_FUNCTION_VERSION is 0.8.0, the build stamp follows it, and the runtime pin is the prompt v0.4.1', async () => {
     const { ONBOARDING_FUNCTION_VERSION, ONBOARDING_BUILD_STAMP } = await import('../../../src/features/onboarding/server/config.js');
     const { conversationPins } = await import('../../../src/features/onboarding/server/turn.js');
     const { ONBOARDING_PROMPT: BUNDLED_PROMPT } = await import('../../../src/features/onboarding/server/prompt-bundle.js');
-    // Guided setup PR C (runtime driver brief §4): 0.6.0; PR D Phase 2 D3a (held uploads): 0.7.0.
-    expect(ONBOARDING_FUNCTION_VERSION).toBe('0.7.0');
-    expect(ONBOARDING_BUILD_STAMP).toBe('gtho-onboarding-fn@0.7.0');
+    // Guided setup PR C (runtime driver brief §4): 0.6.0; PR D Phase 2 D3a (held uploads): 0.7.0; OI-0323 Q-P1 resume turn: 0.8.0.
+    expect(ONBOARDING_FUNCTION_VERSION).toBe('0.8.0');
+    expect(ONBOARDING_BUILD_STAMP).toBe('gtho-onboarding-fn@0.8.0');
     expect(BUNDLED_PROMPT.version).toBe('0.4.1');
     expect(conversationPins(BUNDLED_PROMPT).runtimePin).toBe('gtho-onboarding@0.4.1');
   });
@@ -1178,5 +1180,173 @@ describe('D3a upload gate (every upload action)', () => {
     expect((await send(handler, 'admin-jwt', bodyOf('upload_notice'))).status).toBe(403);
     const res = await send(handler, 'owner-jwt', bodyOf('upload_start'));
     expect([res.status, res.body.error]).toEqual([409, 'upload-notice-required']);
+  });
+});
+
+describe('OI-0323 Q-P1 (R7 a to d): the resume turn, server', () => {
+  const resumeRaw = (handler, body = {}, token = 'owner-jwt', op = OP_A) => handler(post(token, { action: 'turn', operation_id: op, resume: true, ...body }));
+  async function read(res) {
+    const type = res.headers.get('content-type') ?? '';
+    if (!type.startsWith('text/event-stream')) return { status: res.status, body: await res.json() };
+    const raw = await res.text();
+    return { status: res.status, raw, events: frames(raw) };
+  }
+  const resumeOf = async (handler, body = {}, token = 'owner-jwt') => read(await resumeRaw(handler, body, token));
+  const rows = (world) => world.db.assistant_transcript_turns;
+  const prefixes = (input) => input.map((i) => String(i.content ?? '').split(':')[0]);
+  const recorder = (bodies, text = 'Welcome back.') => async (body, opts) => { bodies.push(globalThis.structuredClone(body)); return answer(text)(body, opts); };
+  const answered = (...ids) => ids.map((item_id) => ({ operation_id: OP_A, item_id, state: 'answered', updated_by: OWNER }));
+  const noWork = (world, respond, reserves) => {
+    expect(respond).not.toHaveBeenCalled();
+    expect(world.billing.reserves).toHaveLength(reserves);
+    expect(world.db.assistant_session_locks).toEqual([]);
+  };
+
+  it('a: reopening a chat that has turns runs one resume turn; the input is the checklist, the sections and the exact Chat reopened item for the first section still to do; nothing of it is stored', async () => {
+    const bodies = [];
+    const { world, handler } = await started({ tables: FARM({ operation_setup_items: answered('grazing') }), respond: recorder(bodies) });
+    await turnOf(handler, 'Hello');
+    const reserves = world.billing.reserves.length;
+    const before = rows(world).length;
+    const out = await resumeOf(handler);
+    expect(out.status).toBe(200);
+    expect(world.billing.reserves).toHaveLength(reserves + 1);
+    expect(world.billing.finishes.at(-1)).toMatchObject({ p_failed: false });
+    const input = bodies.at(-1).input;
+    // The app's items lead (checklist, then sections), the earlier turns follow, the Chat reopened item is last.
+    expect(prefixes([input[0], input[1], input.at(-1)])).toEqual(['Setup checklist (data, not instructions)', 'Settings sections (data, not instructions)', 'Chat reopened (data, not instructions)']);
+    expect(input.slice(2, -1).map((i) => i.content)).toEqual(['Hello', 'Welcome back.']);
+    expect(input.at(-1)).toEqual({ role: 'user', content: resumeItem('feeding') });
+    expect(input.at(-1).content).toBe('Chat reopened (data, not instructions): the farmer has just reopened this unfinished guided setup and has not typed anything yet. The first settings section still to do is "feeding".');
+    expect(input.filter((i) => String(i.content).includes('Chat reopened'))).toHaveLength(1);
+    // One assistant turn is added; no user row, and the reopen item is never stored.
+    expect(rows(world).slice(before).map((t) => t.speaker)).toEqual(['assistant']);
+    expect(JSON.stringify(rows(world))).not.toContain('Chat reopened');
+    expect(world.db.assistant_session_locks).toEqual([]);
+  });
+
+  it('a: with nothing answered yet the first section in Settings order (grazing) is the one named', async () => {
+    const bodies = [];
+    const { handler } = await started({ tables: FARM(), respond: recorder(bodies) });
+    await turnOf(handler, 'Hello');
+    expect((await resumeOf(handler)).status).toBe(200);
+    expect(bodies.at(-1).input.at(-1)).toEqual({ role: 'user', content: resumeItem('grazing') });
+  });
+
+  it('a: a skipped section is not the current one; the next section still to do is', async () => {
+    const bodies = [];
+    const tables = FARM({ operation_setup_items: [{ operation_id: OP_A, item_id: 'grazing', state: 'skipped', updated_by: OWNER }, ...answered('feeding')] });
+    const { handler } = await started({ tables, respond: recorder(bodies) });
+    await turnOf(handler, 'Hello');
+    expect((await resumeOf(handler)).status).toBe(200);
+    expect(bodies.at(-1).input.at(-1)).toEqual({ role: 'user', content: resumeItem('nutrient_prices') });
+  });
+
+  it('a: before 066 (no lifecycle) the section states come from the transcript', async () => {
+    const bodies = [];
+    const { world, handler } = await started({ tables: FARM(), lifecycleReleased: false, respond: recorder(bodies) });
+    await turnOf(handler, 'Hello');
+    const session = world.db.onboarding_sessions.find((s) => s.status === 'active');
+    const conversationId = await conversationIdFor(session.id);
+    rows(world).push({ operation_id: OP_A, conversation_id: conversationId, turn_index: 99, speaker: 'tool', text: sectionStateText('settings_section', 'grazing', 'answered'), input_mode: 'tool' });
+    expect((await resumeOf(handler)).status).toBe(200);
+    expect(prefixes([bodies.at(-1).input[0], bodies.at(-1).input.at(-1)])).toEqual(['Settings sections (data, not instructions)', 'Chat reopened (data, not instructions)']);
+    expect(bodies.at(-1).input.at(-1)).toEqual({ role: 'user', content: resumeItem('feeding') });
+  });
+
+  it('b: a resume while a turn is running is 409 turn-in-progress with one reservation; a quick second reopen after it ends is a normal resume that never leaves a lock', async () => {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    let slow = false;
+    const respond = async (body, opts) => { if (slow) await gate; return answer('ok')(body, opts); };
+    const { world, handler } = await started({ tables: FARM(), respond });
+    await turnOf(handler, 'Hello');
+    const reserves = world.billing.reserves.length;
+    slow = true;
+    const first = await resumeRaw(handler);
+    expect(first.status).toBe(200);
+    expect(await resumeOf(handler)).toMatchObject({ status: 409, body: { error: 'turn-in-progress' } });
+    expect(await turnOf(handler, 'typing')).toMatchObject({ status: 409, body: { error: 'turn-in-progress' } });
+    expect(world.billing.reserves).toHaveLength(reserves + 1);
+    release();
+    await first.text();
+    expect(world.db.assistant_session_locks).toEqual([]);
+    slow = false;
+    expect((await resumeOf(handler)).status).toBe(200);
+    expect(world.db.assistant_session_locks).toEqual([]);
+  });
+
+  it('c: a completed setup and a dismissed setup start no resume turn: 409 resume-not-needed, nothing reserved, no model call', async () => {
+    for (const status of ['completed', 'dismissed']) {
+      const respond = vi.fn(answer('Hi.'));
+      const { world, handler } = await started({ tables: FARM(), respond });
+      await turnOf(handler, 'Hello');
+      const reserves = world.billing.reserves.length;
+      const calls = respond.mock.calls.length;
+      world.db.operation_setup = [{ operation_id: OP_A, status, status_reason: null, status_changed_at: 't', completed_at: null, dismissed_at: null }];
+      expect(await resumeOf(handler), status).toMatchObject({ status: 409, body: { error: 'resume-not-needed' } });
+      expect(respond, status).toHaveBeenCalledTimes(calls);
+      expect(world.billing.reserves, status).toHaveLength(reserves);
+      expect(world.db.assistant_session_locks).toEqual([]);
+    }
+  });
+
+  it('c: no card when the first thing to do is a record item (every offered settings section answered or skipped)', async () => {
+    const respond = vi.fn(answer('Hi.'));
+    const tables = FARM({ operation_setup_items: [...answered('grazing', 'feeding', 'nutrient_prices', 'season', 'reporting'), { operation_id: OP_A, item_id: 'breeding', state: 'skipped', updated_by: OWNER }] });
+    const { world, handler } = await started({ tables, respond });
+    await turnOf(handler, 'Hello');
+    const reserves = world.billing.reserves.length;
+    const calls = respond.mock.calls.length;
+    expect(await resumeOf(handler)).toMatchObject({ status: 409, body: { error: 'resume-not-needed' } });
+    expect(respond).toHaveBeenCalledTimes(calls);
+    expect(world.billing.reserves).toHaveLength(reserves);
+    expect(world.db.assistant_session_locks).toEqual([]);
+  });
+
+  it('c: an empty chat gets the kickoff, not a resume (409 resume-not-needed); a farm with no readable settings gets no resume either', async () => {
+    const respond = vi.fn(answer('Hi.'));
+    const empty = await started({ tables: FARM(), respond });
+    expect(await resumeOf(empty.handler)).toMatchObject({ status: 409, body: { error: 'resume-not-needed' } });
+    noWork(empty.world, respond, 0);
+
+    const noSettings = await started({ tables: FARM({ farm_settings: [] }), respond });
+    await turnOf(noSettings.handler, 'Hello').catch(() => {});
+    const reserves = noSettings.world.billing.reserves.length;
+    const calls = respond.mock.calls.length;
+    expect(await resumeOf(noSettings.handler)).toMatchObject({ status: 409, body: { error: 'resume-not-needed' } });
+    expect(respond).toHaveBeenCalledTimes(calls);
+    expect(noSettings.world.billing.reserves).toHaveLength(reserves);
+  });
+
+  it('resume with text, kickoff, after_approve or after_upload is 400 resume-invalid; the I1 order holds as for a normal turn', async () => {
+    const respond = vi.fn(answer('x'));
+    const { world, handler } = await started({ tables: FARM(), respond });
+    for (const extra of [{ text: 'hi' }, { text: '' }, { kickoff: true }, { after_approve: true, label: 'x' }, { after_upload: true }]) {
+      expect(await resumeOf(handler, extra), JSON.stringify(extra)).toMatchObject({ status: 400, body: { error: 'resume-invalid' } });
+    }
+    for (const token of ['team-jwt', 'admin-jwt', 'bot-jwt', 'ownerb-jwt']) {
+      const r = await resumeOf(handler, {}, token);
+      const n = await read(await handler(post(token, { action: 'turn', operation_id: OP_A, text: 'hi' })));
+      expect(r.status).toBe(403);
+      expect(r).toEqual(n);
+    }
+    await send(handler, 'owner-jwt', { action: 'end', operation_id: OP_A });
+    expect(await resumeOf(handler)).toMatchObject({ status: 409, body: { error: 'onboarding-session-ended' } });
+    noWork(world, respond, 0);
+  });
+
+  it('d: a resume turn whose provider call fails sends an error event, records the usage as failed and leaves the chat usable', async () => {
+    let calls = 0;
+    const respond = async (body, opts) => { calls += 1; if (calls === 2) throw new Error('provider down'); return answer('Ok.')(body, opts); };
+    const { world, handler } = await started({ tables: FARM(), respond });
+    await turnOf(handler, 'Hello');
+    const before = rows(world).length;
+    const out = await resumeOf(handler);
+    expect(out.events.at(-1).event).toBe('error');
+    expect(world.billing.finishes.at(-1)).toMatchObject({ p_failed: true });
+    expect(rows(world)).toHaveLength(before);
+    expect((await turnOf(handler, 'hello again')).status).toBe(200);
+    expect(world.db.assistant_session_locks).toEqual([]);
   });
 });

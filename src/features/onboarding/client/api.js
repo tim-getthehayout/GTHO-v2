@@ -65,11 +65,13 @@ export function createOnboardingApi({ supabaseUrl, anonKey, getAccessToken, fetc
      * One farmer turn. A refusal before the stream (409, 413, 429, 503 …) throws OnboardingApiError;
      * otherwise each event goes to onEvent({event, data}) in order.
      */
-    async turn(operationId, text, onEvent, { signal, kickoff = false, afterApprove = false, afterUpload = false, label = null, outcome = null } = {}) {
+    async turn(operationId, text, onEvent, { signal, kickoff = false, resume = false, afterApprove = false, afterUpload = false, label = null, outcome = null } = {}) {
       // §18.4: the kickoff sends kickoff:true and no text field.
       // Item 5 (#711 comment 4356): after an Approve the app sends after_approve:true and the card's label, no text field.
       const body = afterApprove ? { action: 'turn', operation_id: operationId, after_approve: true, label, ...(outcome === 'skipped' ? { outcome: 'skipped' } : {}) }
         : kickoff ? { action: 'turn', operation_id: operationId, kickoff: true }
+          // OI-0323 Q-P1: a reopened unfinished chat sends resume:true and no text field.
+          : resume ? { action: 'turn', operation_id: operationId, resume: true }
           // D3a ruling 5: after upload_done with nothing typed, after_upload:true and no text field.
           : afterUpload ? { action: 'turn', operation_id: operationId, after_upload: true } : { action: 'turn', operation_id: operationId, text };
       const response = await send(body, signal);

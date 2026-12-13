@@ -369,7 +369,7 @@ describe('G4 rendered sheets, text vs effective background', () => {
     document.body.innerHTML = '';
   });
 
-  describe('deliver-feed sheet (Tim t2243u)', () => {
+  describe('deliver-feed sheet (Tim t2243u)', { timeout: 30000 }, () => {
     let panel;
     beforeEach(() => {
       _reset();

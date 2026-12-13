@@ -7,7 +7,9 @@
  */
 import { logger } from '../../utils/logger.js';
 import { compareWindowInstants, rowInstant } from '../../utils/date-utils.js';
-import { untimedClock, localInstantMs, localDayBounds, presence } from './time.js';
+import {
+  untimedClock, localInstantMs, localDayBounds, localDayStartMs, localDayEndMs, presence,
+} from './time.js';
 
 /**
  * S6 event close clock: event.timeOut, else the latest group timeLeft on
@@ -291,4 +293,92 @@ export function eventPresenceDays(event, start, { paddockWindows = [], groupWind
     ? { date: event.dateOut, time: resolveEventCloseTime(event.id ?? null, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows }) }
     : null;
   return presence({ open: { date: start.date, time: start.time ?? null }, close, through: close ? null : through, tz }).days;
+}
+
+// Group presence per farm-local day (moved from location-metrics.js, ruling
+// 11): one span function for demand, NPK and AUD.
+
+/** Date-only presence: joined on or before the date and not left on or before it. */
+export function groupPresentOnDate(gw, date) {
+  if (!gw || !date) return false;
+  const open = gw.dateJoined || '9999-12-31';
+  if (open > date) return false;
+  if (gw.dateLeft && gw.dateLeft <= date) return false;
+  return true;
+}
+
+/**
+ * TIM-3 presence span ({ startMs, endMs }) for a group window on one local
+ * calendar day, or null when it is not present. Open through end-of-day of
+ * `throughDate` when the window has no close. `groupPresenceFractionOnDate`
+ * is this span divided by the day's hours.
+ */
+export function groupPresenceSpanOnDate(gw, date, {
+  eventDateOut = null,
+  eventTimeOut = null,
+  throughDate = null,
+  closeTime,
+} = {}) {
+  if (closeTime !== undefined && eventDateOut && date === eventDateOut) {
+    if (!gw || !date) return null;
+    const openDate = gw.dateJoined;
+    if (!openDate || openDate > date) return null;
+    if (gw.dateLeft && gw.dateLeft < date) return null;
+    // Missing close time → DEFAULT_UNTIMED_TIME (noon, card t2166s8658).
+    const closeClock = closeTime || untimedClock();
+    const dayStart = localDayStartMs(date);
+    const joinInstant = openDate < date
+      ? dayStart
+      : localInstantMs(openDate, gw.timeJoined || untimedClock());
+    const from = Math.max(dayStart, joinInstant);
+    // S6 (ruling 3): a window's own timed stop wins over the event close when
+    // it is earlier; an untimed timeLeft on the close date stays the event
+    // close (the better evidence), not noon.
+    const closeMs = localInstantMs(date, closeClock);
+    const ownMs = gw.dateLeft === date && gw.timeLeft ? localInstantMs(date, gw.timeLeft) : Infinity;
+    const to = Math.min(closeMs, ownMs);
+    return to > from ? { startMs: from, endMs: to } : null;
+  }
+  // S4: a mid-event leave counts to its leave instant (the leave day is visited).
+  if (!groupPresentOnDate(gw, date) && !(gw.dateLeft && gw.dateLeft === date)) return null;
+  const openDate = gw.dateJoined;
+  if (!openDate) return null;
+  // Missing start / stop times → DEFAULT_UNTIMED_TIME (noon, card t2166s8658),
+  // so an untimed join is half the open day and an untimed move day sums to 1.0.
+  const openMs = openDate < date
+    ? localDayStartMs(date)
+    : localInstantMs(openDate, gw.timeJoined || untimedClock());
+  let closeMs;
+  if (gw.dateLeft) {
+    closeMs = gw.dateLeft > date
+      ? localDayEndMs(date)
+      : localInstantMs(gw.dateLeft, gw.timeLeft || untimedClock());
+  } else if (eventDateOut) {
+    closeMs = eventDateOut > date
+      ? localDayEndMs(date)
+      : localInstantMs(eventDateOut, eventTimeOut || untimedClock());
+  } else if (throughDate) {
+    closeMs = throughDate > date ? localDayEndMs(date) : localDayEndMs(throughDate);
+  } else {
+    return null;
+  }
+  const from = Math.max(localDayStartMs(date), openMs);
+  const to = Math.min(localDayEndMs(date), closeMs);
+  return to > from ? { startMs: from, endMs: to } : null;
+}
+
+/**
+ * TIM-3 presence fraction (0–1) for a group window on one local calendar day.
+ * Open through end-of-day of `throughDate` when the window has no close.
+ */
+export function groupPresenceFractionOnDate(gw, date, opts = {}) {
+  const span = groupPresenceSpanOnDate(gw, date, opts);
+  if (!span) return 0;
+  const b = localDayBounds(date);
+  const dayMs = b.endMs - b.startMs;
+  if (!(dayMs > 0)) return 0;
+  const frac = (span.endMs - span.startMs) / dayMs;
+  if (frac <= 0) return 0;
+  if (frac >= 1) return 1;
+  return Math.round(frac * 10000) / 10000;
 }

@@ -252,10 +252,12 @@ describe('#579 / OI-0287 move-day calc (brief §5)', () => {
     expect(grazingB).toEqual([PW1]);
   });
 
-  it('4. leaving window counts to the event close, R1.4 (G2 frac 0.25, total 11.75 AUDs)', () => {
+  it('4. leaving window counts to its own earlier timeLeft on the close day (S6; G2 frac 0.125, total 11.625 AUDs)', () => {
+    // Was 0.25 / 11.75 (to the 06:00 event close). A window's own timed stop
+    // wins when it is earlier than the event close (S6, part B ruling 3).
     const ctx = seedFixtureF({ g2Leave: '03:00' });
     const m = computeLocationMetrics(loc(P1), ctx);
-    expect(m.auds).toBeCloseTo(11.75, 6);
+    expect(m.auds).toBeCloseTo(11.625, 6);
   });
 
   it('5. past block, R1: P1 window AUDs match test 1', () => {

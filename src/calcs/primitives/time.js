@@ -47,7 +47,8 @@ let zoneEpoch = 0;
 // The device zone is cached: building Intl.DateTimeFormat() on every call made
 // every no-farm-zone day-bounds / instant call slow (Design review, Dec 13).
 // It is re-read only when process.env.TZ changes (a cheap string compare;
-// in the browser, where process is undefined, the zone is read once).
+// in the browser, where process is undefined, the zone is read once per
+// session, so changing the device zone mid-session needs a page reload).
 let deviceZoneCache = null;
 let deviceZoneTzEnv;
 function tzEnvValue() {

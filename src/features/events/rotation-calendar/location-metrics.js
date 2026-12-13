@@ -22,9 +22,13 @@
  * pasture day (carry from the closing event's hay over need).
  */
 
-import { untimedClock } from '../../../calcs/primitives/time.js';
 import { eachDate } from '../../../calcs/primitives/time.js';
-import { leaveDayKeepFractions } from '../../../calcs/primitives/windows.js';
+import {
+  leaveDayKeepFractions, groupPresentOnDate, groupPresenceSpanOnDate, groupPresenceFractionOnDate,
+} from '../../../calcs/primitives/windows.js';
+
+// Moved to primitives/windows.js (ruling 11); re-exported for existing callers.
+export { groupPresentOnDate, groupPresenceSpanOnDate, groupPresenceFractionOnDate };
 import { getCalcByName } from '../../../utils/calc-registry.js';
 import { passMemo, ref, metricsPassActive } from '../../../calcs/metrics-memo.js';
 import { daysBetweenInclusive, getLocalTodayStr, addDays } from '../../../utils/date-utils.js';
@@ -39,13 +43,8 @@ import {
   crossEventGroupDayKeep,
   applyGroupDayKeep,
 } from '../../../calcs/window-helpers.js';
-import {
-  localDayStartMs,
-  localDayEndMs,
-  localHoursInDay,
-  DEFAULT_UNTIMED_TIME,
-} from '../../../calcs/partial-day-demand.js';
-import { localInstantMs, feedSnapshot } from '../../../calcs/feed-pools.js';
+import { DEFAULT_UNTIMED_TIME } from '../../../calcs/partial-day-demand.js';
+import { feedSnapshot } from '../../../calcs/feed-pools.js';
 import { openPaddockWindowsOnDate, baleGrazedDays } from '../../../calcs/location-type.js';
 import {
   f1MeasuredHayOnEventDay,
@@ -161,88 +160,12 @@ function mapById(rows) {
   return Object.fromEntries(rows.map(r => [r.id, r]));
 }
 
-export function groupPresentOnDate(gw, date) {
-  if (!gw || !date) return false;
-  const open = gw.dateJoined || '9999-12-31';
-  if (open > date) return false;
-  if (gw.dateLeft && gw.dateLeft <= date) return false;
-  return true;
-}
 
 // Brief §3.6 E @ 9af54f04 (Tim card t2166s8658): a missing start or stop time
 // is DEFAULT_UNTIMED_TIME = '12:00' farm-local (defined in partial-day-demand.js).
 export { DEFAULT_UNTIMED_TIME };
 
-/**
- * TIM-3 presence span ({ startMs, endMs }) for a group window on one local
- * calendar day, or null when it is not present. Open through end-of-day of
- * `throughDate` when the window has no close. `groupPresenceFractionOnDate`
- * is this span divided by the day's hours.
- */
-export function groupPresenceSpanOnDate(gw, date, {
-  eventDateOut = null,
-  eventTimeOut = null,
-  throughDate = null,
-  closeTime,
-} = {}) {
-  if (closeTime !== undefined && eventDateOut && date === eventDateOut) {
-    if (!gw || !date) return null;
-    const openDate = gw.dateJoined;
-    if (!openDate || openDate > date) return null;
-    if (gw.dateLeft && gw.dateLeft < date) return null;
-    // Missing close time → DEFAULT_UNTIMED_TIME (noon, card t2166s8658).
-    const closeClock = closeTime || untimedClock();
-    const dayStart = localDayStartMs(date);
-    const joinInstant = openDate < date
-      ? dayStart
-      : localInstantMs(openDate, gw.timeJoined || untimedClock());
-    const from = Math.max(dayStart, joinInstant);
-    const to = localInstantMs(date, closeClock);
-    return to > from ? { startMs: from, endMs: to } : null;
-  }
-  // S4: a mid-event leave counts to its leave instant (the leave day is visited).
-  if (!groupPresentOnDate(gw, date) && !(gw.dateLeft && gw.dateLeft === date)) return null;
-  const openDate = gw.dateJoined;
-  if (!openDate) return null;
-  // Missing start / stop times → DEFAULT_UNTIMED_TIME (noon, card t2166s8658),
-  // so an untimed join is half the open day and an untimed move day sums to 1.0.
-  const openMs = openDate < date
-    ? localDayStartMs(date)
-    : localInstantMs(openDate, gw.timeJoined || untimedClock());
-  let closeMs;
-  if (gw.dateLeft) {
-    closeMs = gw.dateLeft > date
-      ? localDayEndMs(date)
-      : localInstantMs(gw.dateLeft, gw.timeLeft || untimedClock());
-  } else if (eventDateOut) {
-    closeMs = eventDateOut > date
-      ? localDayEndMs(date)
-      : localInstantMs(eventDateOut, eventTimeOut || untimedClock());
-  } else if (throughDate) {
-    closeMs = throughDate > date ? localDayEndMs(date) : localDayEndMs(throughDate);
-  } else {
-    return null;
-  }
-  const from = Math.max(localDayStartMs(date), openMs);
-  const to = Math.min(localDayEndMs(date), closeMs);
-  return to > from ? { startMs: from, endMs: to } : null;
-}
 
-/**
- * TIM-3 presence fraction (0–1) for a group window on one local calendar day.
- * Open through end-of-day of `throughDate` when the window has no close.
- */
-export function groupPresenceFractionOnDate(gw, date, opts = {}) {
-  const span = groupPresenceSpanOnDate(gw, date, opts);
-  if (!span) return 0;
-  const hours = (span.endMs - span.startMs) / 3600000;
-  const dayHours = localHoursInDay(date);
-  if (!(dayHours > 0)) return 0;
-  const frac = hours / dayHours;
-  if (frac <= 0) return 0;
-  if (frac >= 1) return 1;
-  return Math.round(frac * 10000) / 10000;
-}
 
 /**
  * Group overlap prevention (b): a window's presence span on a day in its own

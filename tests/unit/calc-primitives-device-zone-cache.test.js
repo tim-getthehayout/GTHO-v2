@@ -4,7 +4,6 @@
  * deviceZone(), which must not build a new Intl.DateTimeFormat each time.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import fs from 'node:fs';
 import {
   deviceZone, setDefaultZone, getDefaultZone, localDayBounds, _resetTimeModule, __resetDeviceZoneCacheForTests,
 } from '../../src/calcs/primitives/time.js';
@@ -42,6 +41,14 @@ describe('device zone cache', () => {
     }
   });
 
+  it('_resetTimeModule() also forgets the cached device zone', () => {
+    deviceZone();
+    spy();
+    _resetTimeModule();
+    deviceZone();
+    expect(constructions).toBe(1); // pins __resetDeviceZoneCacheForTests() inside _resetTimeModule()
+  });
+
   it('with no farm zone, many day-bounds calls build a small bounded number of formatters', () => {
     setDefaultZone(null);
     expect(getDefaultZone()).toBe(null);
@@ -70,7 +77,6 @@ describe('device zone cache', () => {
     const m = computeLocationMetrics(L1, c);
     unspy();
     expect(m).toBeTruthy();
-    fs.appendFileSync('/tmp/oi0309-pin-count.txt', 'metrics constructions ' + constructions + '\n');
     // Before the cache this grew with the number of day-bounds / instant calls.
     expect(constructions).toBeLessThanOrEqual(5);
   });

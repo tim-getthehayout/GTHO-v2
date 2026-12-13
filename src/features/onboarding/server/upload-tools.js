@@ -50,7 +50,7 @@ export const UPLOAD_TOOL_DEFS = Object.freeze([
         units: {
           type: 'object', additionalProperties: false,
           properties: { area: { type: 'string', enum: [...UNIT_CHOICES] }, weight: { type: 'string', enum: [...UNIT_CHOICES] } },
-          description: 'The units the FILE uses (imperial = acres and pounds). GTHO stores metric.',
+          description: 'The unit system the FILE uses for area and weight (metric or imperial). GTHO converts to its stored units.',
         },
         date_format: { type: 'string', enum: [...DATE_FORMATS] },
         value_maps: { type: 'object', description: 'Per field: file value -> GTHO value (for example sex).', additionalProperties: { type: 'object', additionalProperties: { type: 'string' } } },

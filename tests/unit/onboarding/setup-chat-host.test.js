@@ -649,7 +649,10 @@ describe('R4 — teardown (test 11)', () => {
 
 describe('R11 — strings, R3 / R2 — CSS contract (tests 1, 13, 14)', () => {
   const css = readFileSync('src/styles/main.css', 'utf8');
-  const block = css.slice(css.indexOf('OI-0325: the setup chat as a menu item'));
+  // The block sits just before the #494 Milk section; stop there so later sections are not read as ours.
+    const from = css.indexOf('OI-0325: the setup chat as a menu item');
+    const until = css.indexOf('#494 Milk page', from);
+    const block = css.slice(from, until);
   const rule = (selector) => {
     const i = block.indexOf(selector + ' {');
     return i < 0 ? null : block.slice(i, block.indexOf('}', i) + 1);
@@ -687,6 +690,13 @@ describe('R11 — strings, R3 / R2 — CSS contract (tests 1, 13, 14)', () => {
   it('field mode shows no panel and no push', () => {
     expect(block).toMatch(/body\.field-mode \.setup-chat-panel \{ display: none; \}/);
     expect(block).toMatch(/body\.field-mode\.setup-chat-docked #app \{ margin-right: 0; \}/);
+  });
+
+  it('the block sits before the #494 Milk section, so the #494 test (which reads from its header to the end of the file) sees only Milk styles', () => {
+    const start = css.indexOf('OI-0325: the setup chat as a menu item');
+    expect(start).toBeGreaterThan(-1);
+    expect(css.indexOf('#494 Milk page')).toBeGreaterThan(start);
+    expect(css.slice(css.indexOf('#494 Milk page'))).not.toMatch(/:[^;{}]*#[0-9a-fA-F]{3,8}\b/);
   });
 
   it('test 14 — no new colours or tokens: the item is white on the brand fill the guards allow; hidden items stay hidden', () => {

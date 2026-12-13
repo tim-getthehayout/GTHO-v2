@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-12, ~7:45 PM ET (America/New_York) | **Owner:** GTHO Design | **For:** GTHO Build
 **Parent:** #437 PR D, [ONBOARDING_PR_D_2026-12-06.md](ONBOARDING_PR_D_2026-12-06.md) (LOCKED, Tim t2068u / card t2067s8250): §2 Phase 2 row, §3.2, §3.5, §3.6, §4 T26–T30, §7 M2 and G1–G7, §8.2 Q-E6 and Q-E7, §9 items 1, 2, 7 and 9, §17 (xAI terms, ZDR, notices). **Related:** [GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md](GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md) (PR C, merged #718 at e27df43c), [GUIDED_SETUP_CHAT_POLISH_OI-0312_2026-12-10.md](GUIDED_SETUP_CHAT_POLISH_OI-0312_2026-12-10.md) (card replaced pattern), [ONBOARDING_SETUP_LIFECYCLE_2026-12-08.md](ONBOARDING_SETUP_LIFECYCLE_2026-12-08.md).
-**Status:** **SPEC'D — GATE: TWO TIM QUESTIONS OPEN (§11, Q-U1 and Q-U2).** Every other in-scope decision is locked here by an existing ruling (cited) or explicitly deferred (§10). D3a may start once Q-U2 is answered; its upload button may not go live until Q-U1 is answered. Tim moved it up the queue (👍 on t2248s8948, 7:32 PM ET, Dec 12, via Orchestrator): after OI-0315 and OI-0314, ahead of OI-0308.
+**Status:** **SPEC LOCKED — READY FOR BUILD (D3a, D3b and D3c, including the upload button).** Tim answered both questions on card **t2250s8958** at 9:52 PM ET, Dec 12 (via Orchestrator): **Q-U1 = A** (the drafted upload notice, shown once and added to Settings) and **Q-U2 = "A, and then B ASAP"** (D3a builds on today's Approve cards; the editable draft table, M1 / #565, follows as soon as possible). Recorded in §11; sequencing and the D3a seams for M1 are in §13. Before the answers: SPEC'D, gated on Q-U1 and Q-U2 (~7:45 PM ET). Every other in-scope decision is locked here by an existing ruling (cited) or explicitly deferred (§10). Tim moved it up the queue (👍 on t2248s8948, 7:32 PM ET, Dec 12, via Orchestrator): after OI-0315 and OI-0314, ahead of OI-0308.
 **Does not write:** Design does not write `src/`, `tests/` or `supabase/`. Build drafts the prompt and skill text from §8 and Design reviews it in the PR (OI-0312 precedent).
 **Base at writing:** Forgejo `origin/main` `e27df43c` (function `0.6.0`, prompt `0.3.1`, prod schema 66, `RELEASED_SCHEMA_VERSION = 66`). Live stamp `b2026-12-13.0027-e27df43`. PR C's go-live (redeploy 0.6.0, driver bucket, publish 0.3.1) is still waiting on Tim's card.
 
@@ -89,7 +89,7 @@ Files per session: at most 20 (spreadsheets plus photos plus PDFs). Every number
 - **Row card** = the existing preview card plus: a header line naming the file and mapping; counts (to add, already in GTHO, left out, warnings); the 25-row pages; a checkbox per row (**include**, default on); sections "Already in GTHO" (not includable) and "Left out" (reason per row, includable when the reason was only "check this row"); **Approve <n> rows**.
 - **Leave-out changes make a fresh card**: unticking rows and pressing **Update card** builds a new preview of the remaining rows; the old card is marked replaced (OI-0312). Approve always commits exactly the preview the farmer is looking at (I9; the confirm token stays bound to its payload).
 - Cards for one file are approved **in order** (a later card may depend on an earlier one, for example memberships after animals); a later card's Approve is disabled until earlier ones are approved or skipped.
-- **Editing a value before Approve:** Tim question **Q-U2** (§11). Design default ★: the farmer tells the assistant ("tag 114 is 141"), it re-proposes, and a fresh card replaces the old one. No in-card cell editing in Phase 2.
+- **Editing a value before Approve (Q-U2 A, locked §11):** the farmer tells the assistant ("tag 114 is 141"), it re-proposes, and a fresh card replaces the old one. No in-card cell editing in D3a–D3c; editing cells in the table comes with the draft table (D3-M1, §13).
 
 ### 4.6 Duplicate detection
 
@@ -111,7 +111,7 @@ Locked by **Q-E6 A** (private per farm, only the owner, kept so the assistant ca
 
 ### 4.8 Upload notice before the first upload
 
-§9 item 9 promises it; §17.4 says it reuses the approved text "with a file line added". All farmer-facing data-use wording so far has been Tim-approved verbatim (cards t2092s8362, t2097s8383, t2129s8526), so the new text is **Tim question Q-U1**. It shows once per farm before the first file (Continue / Not now; stored as a `tool` turn like section states, no new column), and the Settings → Guided setup paragraph gains one added paragraph. Proposed text is in §11.
+§9 item 9 promises it; §17.4 says it reuses the approved text "with a file line added". All farmer-facing data-use wording so far has been Tim-approved verbatim (cards t2092s8362, t2097s8383, t2129s8526), so the new text was Tim question Q-U1, **answered A on card t2250s8958 (9:52 PM ET, Dec 12): the §11 text is approved as written**. It shows once per farm before the first file (Continue / Not now; stored as a `tool` turn like section states, no new column), and the Settings → Guided setup paragraph gains one added paragraph. Proposed text is in §11.
 
 ### 4.9 Undo and the Phase 3 gate
 
@@ -200,12 +200,12 @@ File only in D3a; **apply needs Tim's card and a verified backup** (G1). Content
 - History and event data from files: weights, calving and breeding, treatments, lactation, animal notes table, feedings, moves, feed checks (Q-D6 A, §5 of the parent).
 - Dam and sire links from a file (needs a second pass over just-created animals); creating animal classes or forage types from a file.
 - Forage-test PDFs into `batch_nutritional_profiles`; paddock maps or boundaries from images (no geometry); text-layer PDF reading.
-- The draft table (M1 / D2) and in-card cell editing, subject to Q-U2.
+- The draft table (M1 / D2) and in-card cell editing: not in D3a–D3c (Q-U2 A); they follow as the D3-M1 PR, "ASAP" after D3a (Q-U2, §11 and §13).
 - Undo (Phase 3, M3); opening uploads to `*` (G7).
 - Drag and drop; `.xls`, `.ods`, `.numbers`; run-time loading of the extraction instructions.
 - The extraction accuracy bar (Design sets it after the first D3b fixture run, T27).
 
-## 11. Questions for Tim (one card; ★ = Design recommendation)
+## 11. Questions for Tim (one card; ★ = Design recommendation) — ANSWERED, card t2250s8958, 9:52 PM ET Dec 12
 
 **Q-U1. What should the app tell the farmer before their first file or photo?**
 - **A ★.** Use this text, shown once before the first upload, and add it as one more paragraph under "How guided setup uses your information" in Settings:
@@ -213,12 +213,47 @@ File only in D3a; **apply needs Tim's card and a verified backup** (G1). Content
 - B. Use it with changes (Tim says what).
 - C. No separate notice; rely on the existing start-of-setup notice.
 - *Why A:* §9 item 9 promised a file notice, and the existing approved text covers only typed text; every line above matches §4.7 and §17.3.
+- **Answer: A.** Tim picked "Show that notice once, and add it to Settings (recommended)" (card t2250s8958, 9:52 PM ET Dec 12, via Orchestrator). The text above is approved verbatim: shown once per farm before the first upload (Continue / Not now), and added as one paragraph under "How guided setup uses your information" in Settings → Guided setup (§4.8, U14).
 
 **Q-U2. How should file imports fit the cards you already approve?**
 - **A ★.** Build on today's Approve cards now: you confirm the column mapping once, then approve cards of up to 400 rows; you can untick rows, and you fix a wrong value by telling the assistant, which sends a fresh card. No draft table yet.
 - B. First build the saved draft table from the original plan (M1, another migration), then import files into it, with cells you can edit right in the table. Later and bigger.
 - *Why A:* it reuses the card flow you've been testing, needs one migration instead of two, and the draft table can still come later without redoing this.
+- **Answer: "A, and then B ASAP"** (Tim's words, card t2250s8958, 9:52 PM ET Dec 12, via Orchestrator). D3a builds on today's Approve cards, with cards of up to 400 rows, unticking rows, and corrections by telling the assistant (A). The editable draft table (B: #565 M1, `onboarding_draft_rows` plus the draft tools, with the lifecycle brief §4a rules) follows as soon as possible, as the follow-on PR **D3-M1** (§13).
 
 ## 12. PR docs block (each D3 PR)
 
 Docs: `session_briefs/PR_D_PHASE2_DOCUMENT_IMPORT_OI-0313_2026-12-12.md` (this brief), parent `session_briefs/ONBOARDING_PR_D_2026-12-06.md` §3.5, §7 M2, Q-E6, Q-E7; driver `session_briefs/GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md` §3.5.
+
+## 13. Sequencing after Tim's Q-U2 answer (Design, 2026-12-12 ~10:05 PM ET)
+
+### 13.1 Where D3-M1 goes: right after D3a, before D3b
+
+**Recommendation: D3a → D3-M1 (draft table, M1) → D3b → D3c.**
+
+- **Tim's "ASAP".** "A, and then B ASAP" puts the draft table straight after the card-based import (D3a), not after photos and PDFs.
+- **D3b and D3c do not need M1.** Both feed the same path as spreadsheets: the stored extraction goes through the same mapping card and row builder (§4.3, §4.4), and D3c is the D3b path over page images (§3). They work on the D3a cards.
+- **Doing M1 before D3b and D3c avoids building twice.** Without M1, D3b adds photo-only pieces to the row card: cell confidence highlighting, rows that start left out with "check this row", the partial-read line and the photo thumbnail beside its rows (§4.4, §3 table). D3c adds page labels. If M1 then moves review into an editable draft table (parent §3.5: "for photos, the image beside the extracted rows"), those pieces would be built on the cards in D3b/D3c and again on the draft table. With M1 first, D3b and D3c add them once, to the draft table.
+- **Cost of this order.** Photos and PDFs arrive later than if D3b followed D3a directly, and D3-M1 waits for its own spec (§13.3) and a migration apply (M1: Tim's yes and a verified backup, parent §7). D3-M1 can be specified while D3a is in build, so it is ready when D3a merges.
+- **Queue placement is Orchestrator's call.** This section fixes the order inside the upload work only.
+
+### 13.2 D3a seams so D3-M1 slots in without redoing D3a
+
+D3a builds everything below as specified; these are shape rules only, with no draft-table code in D3a.
+
+1. **Row builder separate from card emission.** The server row builder (map, convert units, parse dates, resolve references, validate, dedupe) returns a plain **row set** and does not create previews itself. A separate step turns the row set into `bulk_insert` previews and cards. D3-M1 writes the same row set into `onboarding_draft_rows` instead.
+2. **Row-set shape reusable as draft rows.** Each row carries `target_table`; the field values **as mapped** (after unit and date conversion, with references by name or tag, because parent §3.5 resolves references to ids only at import); a status that maps onto the draft statuses (to add = `new`, already in GTHO = `duplicate-of-existing`, left out for a validation error, unresolved reference or "check this row" = `needs-attention`, unticked by the farmer = `removed`); `source_label`; the source row number or page; the reason or note; and, from D3b, per-cell confidence. The farmer's include/exclude choice is kept per row, not only inside the preview payload.
+3. **`source_document` built in one place** from the file label plus rows, photo or page (§4.5), so draft rows can carry it as `source_label` and the saved rows keep the same label for the audit.
+4. **Dedupe in one shared module** with the §4.6 natural keys and normalisation (case and spacing ignored, no tag = not deduped with a warning), callable by the row builder now and by draft checks later (T22). No second copy of the keys.
+5. **400-row splitting only at emission** (the step that makes previews), never inside the row builder, so the draft can hold a whole file and split into runs of 400 at import (T25).
+6. **Mapping kept as data** (the confirmed mapping id and its content, §4.3), so D3-M1 can re-run the builder on a draft without asking for the mapping again.
+7. **Leave-out state kept server-side** per file and mapping (which rows are unticked), so D3-M1 can carry it into draft `removed` status.
+8. **Upload storage unchanged:** `onboarding_files` and `rows.json` / `extraction-<n>.json` stay as in §4.7; D3-M1 reads them to fill the draft.
+
+**D3a should NOT build** (D3-M1 replaces or owns these): the draft table or any draft tools; in-card cell editing; a cross-table "one final import" runner (D3a keeps approving cards in order, §4.5); a draft table view in the chat panel; Clear draft; dedupe inside `bulk_insert` itself (stays as today, `writes.js` "lands with the import runner (D2)"); or any M1 migration.
+
+### 13.3 D3-M1 spec status
+
+- **Not ready for build.** The parent brief has the design outline (parent §3.5 draft rules, import runner and "Import this draft"; §3.6; tests T19–T25; §7 M1 row) and the lifecycle brief §4a has the locked retention rules (keyed to the operation, no time purge, owner Clear draft, 5,000-row / 8 MiB cap). But the M1 row still says "session-scoped" and "purge in the retention sweep", which §4a changed; parent §7 says Design writes exact SQL as an addendum; and the outline assumed typed and pasted rows as the intake, which t2209u dropped.
+- **Design owes a D3-M1 spec** that: reconciles M1 with §4a; defines how a confirmed file mapping fills the draft and how the draft's Approve replaces or sits beside the per-card Approve; the draft tools and driver terms; in-table cell editing; the import runner over `bulk_insert`; and retention of uploaded files versus drafts.
+- **Tim decisions:** none known yet. Design checks during that spec whether any farmer-facing choice is still open (for example, whether the draft table replaces the row cards or is offered beside them) and brings it as one plain-language card only if it is.

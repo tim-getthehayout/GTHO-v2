@@ -11,11 +11,13 @@ import { previewEvent } from './model-loop.js';
 import { UPLOAD_SANITY_CAPS } from './config.js';
 import { EXISTING_COLUMNS } from './dedupe.js';
 import { UPLOAD_TABLES, REF_COLUMNS, buildRowSet, rowSetCounts } from './row-builder.js';
-import { planRuns, cardOf, sourceLabel, CARD_ROWS } from './card-emitter.js';
+import { planRuns, sourceLabel, CARD_ROWS } from './card-emitter.js';
 
+/** Review N4: a real uuid (8-4-4-4-12 hex), not 36 dashes. */
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const ROWS_OBJECT = 'rows.json';
 export const FILE_COLUMNS = 'id,operation_id,session_id,label,kind,byte_size,row_count,status,created_at,deleted_at,delete_after';
-export const MAPPING_COLUMNS = 'id,operation_id,file_id,table_name,mapping,hash,status,left_out_rows,created_at';
+export const MAPPING_COLUMNS = 'id,operation_id,file_id,table_name,mapping,hash,status,left_out_rows,plan,created_at';
 /** Retention (§4.7, Q-E6 A): 30 days after the session ends. */
 export const RETENTION_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -55,6 +57,8 @@ export function parseRowsJson(text, { maxRows }) {
     if (!Array.isArray(r) || r.length > width || !r.every((c) => typeof c === 'string')) throw httpError(422, 'upload-unreadable');
   }
   if (new Set(body.header).size !== width) throw httpError(422, 'upload-unreadable');
+  // Review N3: the browser cuts column names to 120 characters; a longer one was not made by the app.
+  if (body.header.some((h) => h.length > 120)) throw httpError(422, 'upload-unreadable');
   return { sheet: typeof body.sheet === 'string' ? body.sheet.slice(0, 120) : null, header: body.header, rows: body.rows.map((r) => Array.from({ length: width }, (_, i) => r[i] ?? '')) };
 }
 
@@ -72,7 +76,7 @@ export async function mappingHash(fileId, table, mapping) {
 
 /** One file of this session (owner db), or 404 upload-not-found. */
 export async function fileOf(ownerDb, session, fileId) {
-  if (typeof fileId !== 'string' || !/^[0-9a-f-]{36}$/i.test(fileId)) throw httpError(400, 'upload-invalid');
+  if (typeof fileId !== 'string' || !UUID_RE.test(fileId)) throw httpError(400, 'upload-invalid');
   const [row] = await ownerDb.select('onboarding_files', new URLSearchParams({
     select: FILE_COLUMNS, id: 'eq.' + fileId, operation_id: 'eq.' + session.operation_id, session_id: 'eq.' + session.id,
   }));
@@ -81,7 +85,7 @@ export async function fileOf(ownerDb, session, fileId) {
 }
 
 export async function mappingOf(ownerDb, operationId, mappingId) {
-  if (typeof mappingId !== 'string' || !/^[0-9a-f-]{36}$/i.test(mappingId)) throw httpError(400, 'mapping-invalid');
+  if (typeof mappingId !== 'string' || !UUID_RE.test(mappingId)) throw httpError(400, 'mapping-invalid');
   const [row] = await ownerDb.select('onboarding_file_mappings', new URLSearchParams({ select: MAPPING_COLUMNS, id: 'eq.' + mappingId, operation_id: 'eq.' + operationId }));
   if (!row) throw httpError(404, 'mapping-not-found');
   return row;
@@ -122,78 +126,112 @@ function resolveRefs(entry, farm) {
   return out;
 }
 
-/** The membership runs of an animals file (§4.3 point 6): new rows that name a group, 400 a card. */
-export function membershipRuns(rowSet) {
-  const withGroup = rowSet.filter((r) => r.status === 'new' && r.group !== null && r.group !== '');
-  const runs = [];
-  for (let i = 0; i < withGroup.length; i += CARD_ROWS) runs.push(withGroup.slice(i, i + CARD_ROWS));
-  return runs;
-}
-
-/** The plan of a confirmed mapping: row runs then (animals) membership runs; totals for every card. */
-export function cardPlan(rowSet, table) {
-  const rows = planRuns(rowSet);
-  const members = table === 'animals' ? membershipRuns(rowSet) : [];
-  return { rowCards: rows.length, memberCards: members.length, total: rows.length + members.length, members };
-}
+/** Chunks row numbers into cards of at most 400. */
+const chunk = (rows) => {
+  const out = [];
+  for (let i = 0; i < rows.length; i += CARD_ROWS) out.push(rows.slice(i, i + CARD_ROWS));
+  return out;
+};
 
 /**
- * Builds card k of a confirmed mapping: the bulk_insert preview (hosted login, surface onboarding)
- * plus the upload fields the app needs. Every card shows the file-wide counts (Design ruling C).
- * approvedCards: the card numbers already approved (memberships come only from those, ruling 12).
+ * Review 4463 B1/B2: the card plan, frozen when the farmer confirms the mapping and stored on the
+ * mapping row (067 plan jsonb). Each row card is a fixed list of file row numbers (the rows that can
+ * go in at confirm, 400 a card); an animals file adds membership cards over the rows that name a
+ * group. The file-wide counts (Design ruling C) are the confirm-time counts. Later builds never
+ * repartition: an Approve that makes rows "already in GTHO" cannot move other rows between cards.
  */
-export async function buildCard({ db, now, rowSet, k, file, mapping, farm, approvedCards = [] }) {
-  const table = mapping.table_name;
-  const plan = cardPlan(rowSet, table);
-  if (!Number.isInteger(k) || k < 1 || k > plan.total) throw httpError(400, 'card-invalid');
+export function freezePlan(rowSet, table) {
   const counts = rowSetCounts(rowSet);
-  const totals = {
-    to_add: counts.new, already: counts['duplicate-of-existing'], left_out: counts['needs-attention'], unticked: counts.removed, warnings: counts.warnings,
+  const addable = (r) => r.status === 'new' || r.status === 'removed';
+  const pick = (status) => rowSet.filter((r) => r.status === status).map((r) => ({ row: r.row, reason: r.reason }));
+  return {
+    v: 1,
+    row_cards: planRuns(rowSet).map((run) => run.map((r) => r.row)),
+    member_cards: table === 'animals' ? chunk(rowSet.filter((r) => addable(r) && r.group !== null && r.group !== '').map((r) => r.row)) : [],
+    totals: { to_add: counts.new, already: counts['duplicate-of-existing'], left_out: counts['needs-attention'], unticked: counts.removed, warnings: counts.warnings },
+    already: pick('duplicate-of-existing'),
+    left_out: pick('needs-attention'),
   };
-  const base = { file_id: file.id, mapping_id: mapping.id, hash: mapping.hash, card: k, total_cards: plan.total, table, totals };
+}
+
+/** The frozen plan of a confirmed mapping; a mapping without one is stale (confirm again). */
+export function planOf(mapping) {
+  const p = mapping?.plan;
+  if (!p || p.v !== 1 || !Array.isArray(p.row_cards) || !Array.isArray(p.member_cards)) throw httpError(409, 'mapping-stale');
+  return p;
+}
+/** "card N of M": at least one card, so a file with nothing to add still answers with an empty card. */
+export const planTotal = (plan) => Math.max(plan.row_cards.length + plan.member_cards.length, 1);
+
+const norm = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Builds card k of a confirmed mapping from its frozen plan: the bulk_insert preview (hosted login,
+ * surface onboarding) plus the upload fields the app needs. The live row set is used only to resolve
+ * values and to FLAG rows that became duplicates or need attention since confirm (they stay on their
+ * card, listed, never moved). Memberships link the animals the farmer approved, found by tag number
+ * in the farm now, to their groups (ruling 12: an animal that is not in GTHO was not approved).
+ */
+export async function buildCard({ db, now, rowSet, k, file, mapping, farm }) {
+  const table = mapping.table_name;
+  const plan = planOf(mapping);
+  const rowCards = plan.row_cards.length;
+  const total = planTotal(plan);
+  if (!Number.isInteger(k) || k < 1 || k > total) throw httpError(400, 'card-invalid');
+  const byRow = new Map(rowSet.map((r) => [r.row, r]));
+  const base = { file_id: file.id, mapping_id: mapping.id, hash: mapping.hash, card: k, total_cards: total, table, totals: plan.totals };
+  const reasons = (rows) => rows.map((r) => ({ row: r.row, reason: r.reason }));
   let previewTable = table;
   let sendRows;
   let includeRows;
   let extra;
   let source;
-  if (k <= plan.rowCards) {
-    const c = cardOf(rowSet, k, { label: file.label });
-    sendRows = c.include.map((r) => resolveRefs(r, farm));
-    includeRows = c.include.map((r) => r.row);
-    source = c.source_document;
+  if (k <= rowCards || !plan.member_cards.length) {
+    const runRows = plan.row_cards[k - 1] ?? [];
+    const run = runRows.map((n) => byRow.get(n)).filter(Boolean);
+    const include = run.filter((r) => r.status === 'new');
+    sendRows = include.map((r) => resolveRefs(r, farm));
+    includeRows = include.map((r) => r.row);
+    source = sourceLabel(file.label, runRows.length ? { first: runRows[0], last: runRows[runRows.length - 1] } : {});
     extra = {
-      kind: 'rows', run_rows: c.run_rows,
-      unticked: c.unticked.map((r) => ({ row: r.row })),
-      already: c.already.map((r) => ({ row: r.row, reason: r.reason })),
-      left_out: c.left_out.map((r) => ({ row: r.row, reason: r.reason })),
-      warnings: c.include.flatMap((r) => r.warnings.map((w) => ({ row: r.row, warning: w }))),
+      kind: 'rows', run_rows: runRows,
+      unticked: run.filter((r) => r.status === 'removed').map((r) => ({ row: r.row })),
+      // Card 1 lists the confirm-time duplicates and problems; any card lists its own new conflicts.
+      already: [...(k === 1 ? plan.already : []), ...reasons(run.filter((r) => r.status === 'duplicate-of-existing'))],
+      left_out: [...(k === 1 ? plan.left_out : []), ...reasons(run.filter((r) => r.status === 'needs-attention'))],
+      warnings: include.flatMap((r) => r.warnings.map((w) => ({ row: r.row, warning: w }))),
     };
   } else {
-    // Memberships: link each new animal of an approved card to its group, by tag number.
     previewTable = 'animal_group_memberships';
-    const run = plan.members[k - plan.rowCards - 1];
-    const approvedRows = new Set();
-    for (const a of approvedCards) {
-      if (Number.isInteger(a) && a >= 1 && a <= plan.rowCards) for (const n of cardOf(rowSet, a, { label: file.label }).include.map((r) => r.row)) approvedRows.add(n);
-    }
-    const tags = run.filter((r) => approvedRows.has(r.row) && r.values.tag_num).map((r) => String(r.values.tag_num));
-    const animals = tags.length ? await db.select('animals', new URLSearchParams({ select: 'id,tag_num', operation_id: 'eq.' + farm.operationId, limit: '10000' })) : [];
-    const byTag = new Map(animals.map((a) => [String(a.tag_num ?? '').trim().toLowerCase(), a.id]));
-    const groups = new Map((farm.refs.groups ?? []).map((g) => [g.name.trim().replace(/\s+/g, ' ').toLowerCase(), g.id]));
+    const runRows = plan.member_cards[k - rowCards - 1];
+    const [animals, memberships] = await Promise.all([
+      db.select('animals', new URLSearchParams({ select: 'id,tag_num', operation_id: 'eq.' + farm.operationId, limit: '10000' })),
+      db.select('animal_group_memberships', new URLSearchParams({ select: 'animal_id,group_id', operation_id: 'eq.' + farm.operationId, limit: '10000' })),
+    ]);
+    const byTag = new Map(animals.filter((a) => a.tag_num).map((a) => [norm(a.tag_num), a.id]));
+    const groups = new Map((farm.refs.groups ?? []).map((g) => [norm(g.name), g.id]));
+    const linked = new Set(memberships.map((m) => m.animal_id + '/' + m.group_id));
     const leftOut = [];
+    const already = [];
     sendRows = [];
     includeRows = [];
-    for (const r of run) {
-      const animalId = byTag.get(String(r.values.tag_num ?? '').trim().toLowerCase());
-      const groupId = groups.get(String(r.group).trim().replace(/\s+/g, ' ').toLowerCase());
-      if (!approvedRows.has(r.row)) { leftOut.push({ row: r.row, reason: 'its animals card was not approved' }); continue; }
-      if (!animalId) { leftOut.push({ row: r.row, reason: "no tag number, can't link the group" }); continue; }
-      if (!groupId) { leftOut.push({ row: r.row, reason: 'group not found: ' + r.group }); continue; }
+    let defaulted = false;
+    for (const n of runRows) {
+      const r = byRow.get(n);
+      if (!r) continue;
+      if (r.status === 'removed') { leftOut.push({ row: n, reason: 'left out by you' }); continue; }
+      if (!r.values.tag_num) { leftOut.push({ row: n, reason: "no tag number, can't link the group" }); continue; }
+      const animalId = byTag.get(norm(r.values.tag_num));
+      if (!animalId) { leftOut.push({ row: n, reason: 'its animals card was not approved' }); continue; }
+      const groupId = groups.get(norm(r.group));
+      if (!groupId) { leftOut.push({ row: n, reason: 'group not found: ' + r.group }); continue; }
+      if (linked.has(animalId + '/' + groupId)) { already.push({ row: n, reason: 'already in GTHO' }); continue; }
+      if (!r.date_joined) defaulted = true;
       sendRows.push({ animal_id: animalId, group_id: groupId, date_joined: r.date_joined ?? farmToday(now(), farm.timezone) });
-      includeRows.push(r.row);
+      includeRows.push(n);
     }
-    source = sourceLabel(file.label, run.length ? { first: run[0].row, last: run[run.length - 1].row } : {});
-    extra = { kind: 'memberships', run_rows: run.map((r) => r.row), unticked: [], already: [], left_out: leftOut, warnings: [], defaulted_date_joined: run.some((r) => !r.date_joined) };
+    source = sourceLabel(file.label, runRows.length ? { first: runRows[0], last: runRows[runRows.length - 1] } : {});
+    extra = { kind: 'memberships', run_rows: runRows, unticked: [], already, left_out: leftOut, warnings: [], defaulted_date_joined: defaulted };
   }
   if (!sendRows.length) return { ...base, ...extra, preview: null, include_rows: [], source_document: source, empty: true };
   const out = await runToolCall({ name: 'bulk_insert', args: { table: previewTable, source_document: source, rows: sendRows }, db, now, surface: 'onboarding' });

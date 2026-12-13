@@ -77,7 +77,7 @@ export function columnStats(header, rows) {
       if (seen.size <= DISTINCT_VALUES) seen.set(v, true);
     }
     const distinct = [...seen.keys()];
-    return { name, non_empty: nonEmpty, distinct: distinct.slice(0, DISTINCT_VALUES).map((v) => clip(v, 60)), more_values: distinct.length > DISTINCT_VALUES };
+    return { name: clip(name, 120), non_empty: nonEmpty, distinct: distinct.slice(0, DISTINCT_VALUES).map((v) => clip(v, 60)), more_values: distinct.length > DISTINCT_VALUES };
   });
 }
 

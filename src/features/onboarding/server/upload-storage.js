@@ -8,7 +8,14 @@ import { httpError } from '../../assistant/server/http.js';
 
 export const UPLOAD_BUCKET = 'onboarding-documents';
 
-const encodePath = (path) => path.split('/').map(encodeURIComponent).join('/');
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+/** Review N4: <operation uuid>/<session uuid>/<file uuid>[/rows.json] only, like the 067 policy. */
+export const OBJECT_PATH_RE = new RegExp('^' + UUID + '/' + UUID + '/' + UUID + '(/rows\\.json)?$');
+export function checkObjectPath(path) {
+  if (typeof path !== 'string' || !OBJECT_PATH_RE.test(path)) throw httpError(400, 'upload-invalid');
+  return path;
+}
+const encodePath = (path) => checkObjectPath(path).split('/').map(encodeURIComponent).join('/');
 
 /** @param {{fetch: typeof fetch, supabaseUrl: string, anonKey: string, token: string}} deps */
 export function createOwnerStorage({ fetch: fetchFn, supabaseUrl, anonKey, token }) {
@@ -37,6 +44,7 @@ export function createOwnerStorage({ fetch: fetchFn, supabaseUrl, anonKey, token
     /** Deletes objects by full path (Storage API, never SQL). */
     async remove(paths) {
       if (!paths.length) return;
+      paths.forEach(checkObjectPath);
       const res = await fetchFn(base + '/object/' + UPLOAD_BUCKET, { method: 'DELETE', headers: headers({ 'Content-Type': 'application/json' }), body: JSON.stringify({ prefixes: paths }) });
       if (!res.ok) throw httpError(502, 'upload-delete-failed');
     },

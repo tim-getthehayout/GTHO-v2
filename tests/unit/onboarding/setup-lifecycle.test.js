@@ -230,12 +230,12 @@ function createWorld(opts = {}) {
   return { fetch, get db() { return db; }, users, requests, billing };
 }
 
-function makeHandler(world, { config = configWith(), clock = { t: T0 }, logs = [], prompt = FIXTURE_PROMPT, respond, turnOptions, lifecycleReleased = true } = {}) {
+function makeHandler(world, { config = configWith(), clock = { t: T0 }, logs = [], prompt = FIXTURE_PROMPT, respond, turnOptions, lifecycleReleased = true, uploadsReleased } = {}) {
   let n = 0;
   const uuid = () => IDS[n] ?? `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   return createOnboardingHandler({
     config, fetch: world.fetch, randomUUID: () => { const id = uuid(); n += 1; return id; }, now: () => new Date(clock.t), log: (e) => logs.push(e), prompt,
-    respond, turnOptions, lifecycleReleased,
+    respond, turnOptions, lifecycleReleased, ...(uploadsReleased === undefined ? {} : { uploadsReleased }),
   });
 }
 const post = (token, body) => new Request('https://fn.test/functions/v1/gtho-onboarding', {
@@ -257,7 +257,7 @@ async function started(opts = {}) {
   const world = createWorld(opts);
   const clock = { t: T0 };
   const logs = [];
-  const handler = makeHandler(world, { clock, logs, config: opts.config, respond: opts.respond, turnOptions: opts.turnOptions, lifecycleReleased: opts.lifecycleReleased ?? true });
+  const handler = makeHandler(world, { clock, logs, config: opts.config, respond: opts.respond, turnOptions: opts.turnOptions, lifecycleReleased: opts.lifecycleReleased ?? true, uploadsReleased: opts.uploadsReleased });
   const res = await send(handler, 'owner-jwt', { action: 'start', operation_id: OP_A });
   expect(res.status).toBe(201);
   return { world, clock, logs, handler, res };
@@ -1129,5 +1129,54 @@ describe('guided setup chat polish item 5 (Design ruling, #711 comment 4356): th
     expect(await read(await afterRaw(handler, { label: 'farm_settings:grazing', text: 'hi' }))).toMatchObject({ status: 400, body: { error: 'after-approve-invalid' } });
     expect(respond).not.toHaveBeenCalled();
     expect(world.billing.reserves).toHaveLength(0);
+  });
+});
+
+// D3a review 4463 B3 (§14 rulings 2, 11; U8/U9 server side): the upload gate on every upload action.
+describe('D3a upload gate (every upload action)', () => {
+  const UPLOAD_ACTIONS = ['upload_notice', 'upload_start', 'upload_done', 'upload_delete', 'upload_mapping_confirm', 'upload_update_card'];
+  const FID = '00000000-0000-4000-8000-00000000f001';
+  const bodyOf = (action) => ({ action, operation_id: OP_A, file_id: FID, mapping_id: FID, hash: 'a'.repeat(64), card: 1, label: 'herd.csv', kind: 'spreadsheet', byte_size: 10, row_count: 1 });
+  const uploadEnv = (limits = { uploadFilesPerSession: 20, spreadsheetRows: 2000 }) => configWith({
+    GTHO_ONBOARDING_UPLOAD_OPERATIONS: OP_A,
+    GTHO_ONBOARDING_LIMITS: JSON.stringify({ rateRequests: 30, rateWindowSeconds: 600, sessionRequests: 1500, monthlyRequestStop: 4500, ...limits }),
+  });
+  const uploadWrites = (world) => writes(world).filter((r) => /onboarding_file|operation_setup/.test(r.path));
+
+  it('at ceiling 66 (not released) every upload action is an unknown action and can_upload is false', async () => {
+    const { world, handler } = await started({ uploadsReleased: false, config: uploadEnv() });
+    for (const action of UPLOAD_ACTIONS) {
+      const res = await send(handler, 'owner-jwt', bodyOf(action));
+      expect([action, res.status, res.body.error]).toEqual([action, 400, 'action-invalid']);
+    }
+    expect(uploadWrites(world)).toEqual([]);
+    const s = await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A });
+    expect(s.body.can_upload).toBe(false);
+  });
+
+  it('released, but the farm is not on the upload allowlist: 403 upload-off on every action', async () => {
+    const { world, handler } = await started({ uploadsReleased: true, config: configWith() });
+    for (const action of UPLOAD_ACTIONS) {
+      const res = await send(handler, 'owner-jwt', bodyOf(action));
+      expect([action, res.status, res.body.error]).toEqual([action, 403, 'upload-off']);
+    }
+    expect(uploadWrites(world)).toEqual([]);
+    expect((await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A })).body.can_upload).toBe(false);
+  });
+
+  it('released and allowlisted, but a bad upload limits key turns off uploads only', async () => {
+    const { handler } = await started({ uploadsReleased: true, config: uploadEnv({ uploadFilesPerSession: 'lots' }) });
+    for (const action of UPLOAD_ACTIONS) expect((await send(handler, 'owner-jwt', bodyOf(action))).status).toBe(403);
+    const s = await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A });
+    expect(s.status).toBe(200);
+    expect(s.body.can_upload).toBe(false);
+  });
+
+  it('released and allowed: can_upload is true, an admin is refused, and upload_start needs the notice first', async () => {
+    const { handler } = await started({ uploadsReleased: true, config: uploadEnv() });
+    expect((await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A })).body.can_upload).toBe(true);
+    expect((await send(handler, 'admin-jwt', bodyOf('upload_notice'))).status).toBe(403);
+    const res = await send(handler, 'owner-jwt', bodyOf('upload_start'));
+    expect([res.status, res.body.error]).toEqual([409, 'upload-notice-required']);
   });
 });

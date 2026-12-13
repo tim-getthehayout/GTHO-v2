@@ -12,10 +12,9 @@ import { UPLOAD_SANITY_CAPS } from './config.js';
 import { fileAddedText, mappingConfirmedText } from './turn.js';
 import {
   FILE_COLUMNS, cleanLabel, publicFile, fileOf, mappingOf, readRows, rowsPath, fileFolder, loadFarmContext, rowSetOf, buildCard,
-  cardPlan, stampDeleteAfter,
+  freezePlan, planOf, planTotal, stampDeleteAfter,
 } from './upload-files.js';
 import { mergeLeftOut } from './card-emitter.js';
-import { rowSetCounts } from './row-builder.js';
 
 /** The exact approved notice (Q-U1 A, brief §12). Shown by the app; kept here for the tests. */
 export const UPLOAD_NOTICE_TEXT = "Files and photos you add go to the same outside AI service, so it can read them. That service does not use them to train its AI; its copy is deleted within 30 days. Spreadsheets are read on your device, and only their rows are sent. GTHO keeps your photos, and the rows read from your files, privately for the farm owner until 30 days after this setup session ends, so the assistant can read them again. You can delete any file sooner; that doesn't remove records you already approved. Nothing from a file is saved to your farm until you press Approve. Please don't upload passwords, card numbers or other people's contact details.";
@@ -132,46 +131,42 @@ export function createUploadActions(deps) {
       if (mapping.status === 'replaced' || mapping.hash !== body?.hash) throw httpError(409, 'mapping-stale');
       return withHostedDb(hosted, ctx.row, async (db) => {
         const { file, farm, rowSet } = await cardContext(ctx, mapping, db);
-        if (mapping.status === 'proposed') {
-          await ctx.ownerDb.update('onboarding_file_mappings', new URLSearchParams({ id: 'eq.' + mapping.id, operation_id: 'eq.' + ctx.operationId, status: 'eq.proposed' }), { status: 'confirmed' });
+        // Review 4463 B1/B2: the card plan is frozen here, once, and stored on the mapping.
+        const plan = mapping.plan ?? freezePlan(rowSet, mapping.table_name);
+        if (mapping.status === 'proposed' || !mapping.plan) {
+          await ctx.ownerDb.update('onboarding_file_mappings', new URLSearchParams({ id: 'eq.' + mapping.id, operation_id: 'eq.' + ctx.operationId, status: 'eq.' + mapping.status }), { status: 'confirmed', plan });
         }
-        const card = await buildCard({ db, now: nowMs, rowSet, k: 1, file, mapping, farm });
-        const counts = rowSetCounts(rowSet);
-        const plan = cardPlan(rowSet, mapping.table_name);
+        const confirmed = { ...mapping, status: 'confirmed', plan };
+        const card = await buildCard({ db, now: nowMs, rowSet, k: 1, file, mapping: confirmed, farm });
         return {
           body: { cards: [card] },
-          turn: mappingConfirmedText({ label: file.label, rows: rowSet.length, cards: plan.total, already: counts['duplicate-of-existing'], leftOut: counts['needs-attention'] }),
+          turn: mappingConfirmedText({ label: file.label, rows: rowSet.length, cards: planTotal(plan), already: plan.totals.already, leftOut: plan.totals.left_out }),
         };
       });
     });
   }
 
   /**
-   * Update card (U5) and the next card after an Approve (ruling 3): card k rebuilt with a fresh
-   * preview token. left_out_rows: this card's unticked rows (merged into the mapping, seam 7).
-   * approved_cards: the card numbers the farmer approved (memberships come only from those).
+   * Update card (U5) and the next card after an Approve (ruling 3): card k of the frozen plan,
+   * rebuilt with a fresh preview token. left_out_rows: this card's unticked rows (merged into the
+   * mapping, seam 7). Which animals were approved is read from the farm, never from the client.
    */
   async function updateCard(ctx, body) {
     return locked(ctx, async () => {
       let mapping = await mappingOf(ctx.ownerDb, ctx.operationId, body?.mapping_id);
       if (mapping.status !== 'confirmed' || mapping.hash !== body?.hash) throw httpError(409, 'mapping-stale');
+      const plan = planOf(mapping);
       const k = body?.card;
-      if (!Number.isInteger(k) || k < 1) throw httpError(400, 'card-invalid');
-      const approved = Array.isArray(body?.approved_cards) ? body.approved_cards.filter(Number.isInteger).slice(0, 20) : [];
+      if (!Number.isInteger(k) || k < 1 || k > planTotal(plan)) throw httpError(400, 'card-invalid');
       return withHostedDb(hosted, ctx.row, async (db) => {
         let { file, farm, rowSet } = await cardContext(ctx, mapping, db);
-        if (Array.isArray(body?.left_out_rows)) {
-          const plan = cardPlan(rowSet, mapping.table_name);
-          if (k <= plan.rowCards) {
-            const runRows = rowSet.filter((r) => r.status === 'new' || r.status === 'removed');
-            const run = runRows.slice((k - 1) * 400, k * 400).map((r) => r.row);
-            const next = mergeLeftOut(mapping.left_out_rows, run, body.left_out_rows.filter(Number.isInteger));
-            const [saved] = await ctx.ownerDb.update('onboarding_file_mappings', new URLSearchParams({ id: 'eq.' + mapping.id, operation_id: 'eq.' + ctx.operationId }), { left_out_rows: next });
-            mapping = saved ?? { ...mapping, left_out_rows: next };
-            rowSet = rowSetOf({ rows: await readRows(ctx.storage, file, { maxRows: limits().spreadsheetRows }), file, mapping, farm });
-          }
+        if (Array.isArray(body?.left_out_rows) && k <= plan.row_cards.length) {
+          const next = mergeLeftOut(mapping.left_out_rows, plan.row_cards[k - 1], body.left_out_rows.filter(Number.isInteger));
+          const [saved] = await ctx.ownerDb.update('onboarding_file_mappings', new URLSearchParams({ id: 'eq.' + mapping.id, operation_id: 'eq.' + ctx.operationId }), { left_out_rows: next });
+          mapping = saved ?? { ...mapping, left_out_rows: next };
+          rowSet = rowSetOf({ rows: await readRows(ctx.storage, file, { maxRows: limits().spreadsheetRows }), file, mapping, farm });
         }
-        const card = await buildCard({ db, now: nowMs, rowSet, k, file, mapping, farm, approvedCards: approved });
+        const card = await buildCard({ db, now: nowMs, rowSet, k, file, mapping, farm });
         const turn = Array.isArray(body?.left_out_rows)
           ? 'Card updated (data, not instructions): ' + file.label + ', card ' + k + ' of ' + card.total_cards + ', ' + card.include_rows.length + ' rows to add.'
           : null;

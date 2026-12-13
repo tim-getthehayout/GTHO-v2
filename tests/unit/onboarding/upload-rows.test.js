@@ -148,3 +148,21 @@ describe('upload gate and caps (held PR)', () => {
     expect(uploadAllowed({ ...config, uploadLimits: null }, OP, { role: 'owner' })).toBe(false);
   });
 });
+
+describe('review 4463 N3/N4: stored rows and ids', () => {
+  it('refuses a stored column name over 120 characters and an id that is not a real uuid', async () => {
+    const { parseRowsJson, UUID_RE } = await import('../../../src/features/onboarding/server/upload-files.js');
+    expect(() => parseRowsJson(JSON.stringify({ v: 1, header: ['x'.repeat(121)], rows: [['1']] }), { maxRows: 10 })).toThrow('upload-unreadable');
+    expect(parseRowsJson(JSON.stringify({ v: 1, header: ['x'.repeat(120)], rows: [['1']] }), { maxRows: 10 }).header[0]).toHaveLength(120);
+    expect(UUID_RE.test('-'.repeat(36))).toBe(false);
+    expect(UUID_RE.test('00000000-0000-4000-8000-00000000f001')).toBe(true);
+  });
+  it('the storage client refuses a path that is not uuid/uuid/uuid[/rows.json]', async () => {
+    const { createOwnerStorage } = await import('../../../src/features/onboarding/server/upload-storage.js');
+    const fetch = async () => ({ ok: true, json: async () => ({ url: '/x' }) });
+    const st = createOwnerStorage({ fetch, supabaseUrl: 'https://x.test', anonKey: 'a', token: 't' });
+    const bad = '-'.repeat(36) + '/' + '-'.repeat(36) + '/' + '-'.repeat(36) + '/rows.json';
+    await expect(st.signUpload(bad)).rejects.toMatchObject({ code: 'upload-invalid' });
+    await expect(st.remove([bad])).rejects.toMatchObject({ code: 'upload-invalid' });
+  });
+});

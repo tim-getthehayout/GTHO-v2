@@ -271,3 +271,84 @@ describe('Design rulings on the re-review: own counts, reasons, membership tag',
     expect(m.counts).toEqual({ to_add: 0, already: 0, left_out: 3, warnings: 0 });
   });
 });
+
+describe('Re-review ruling 3: existing farm animals get a membership offer', () => {
+  // herdFile: 10 animals, the last (row 10) names group North, which is not in the farm.
+  const withExisting = async () => {
+    const w = await world(herdFile(10));
+    w.tables.animals.push({ id: 'a-t3', operation_id: OP, tag_num: 'T3', active: true, archived_at: null });
+    return w;
+  };
+
+  it('an animal already in the farm is offered its membership, matched to the existing animal by tag', async () => {
+    const w = await withExisting();
+    const c1 = (await w.actions.upload_mapping_confirm(w.ctx, { mapping_id: MAP, hash: w.hash })).cards[0];
+    expect(c1.already).toEqual([{ row: 3, reason: 'already in GTHO' }]);
+    expect(c1.total_cards).toBe(2);
+    w.approve(c1);
+    const c2 = (await w.actions.upload_update_card(w.ctx, { mapping_id: MAP, hash: w.hash, card: 2 })).cards[0];
+    expect(c2.include_rows).toContain(3);
+    expect(c2.include_rows).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    const sent = previews.get(c2.preview.preview_id);
+    const row3 = sent.rows[c2.include_rows.indexOf(3)];
+    expect(row3.animal_id).toBe('a-t3');
+    expect(c2.links.find((l) => l.row === 3)).toEqual({ row: 3, tag: 'T3', group: 'Herd' });
+  });
+
+  it('an existing animal already in that group is listed as already in GTHO, not offered twice', async () => {
+    const w = await withExisting();
+    w.tables.animal_group_memberships.push({ operation_id: OP, animal_id: 'a-t3', group_id: 'g-herd' });
+    const c1 = (await w.actions.upload_mapping_confirm(w.ctx, { mapping_id: MAP, hash: w.hash })).cards[0];
+    w.approve(c1);
+    const c2 = (await w.actions.upload_update_card(w.ctx, { mapping_id: MAP, hash: w.hash, card: 2 })).cards[0];
+    expect(c2.include_rows).not.toContain(3);
+    expect(c2.already).toEqual([{ row: 3, reason: 'already in GTHO' }]);
+    expect(c2.counts.already).toBe(1);
+  });
+
+  it('after the animals card is skipped, an existing animal still gets its membership; the new ones do not', async () => {
+    const w = await withExisting();
+    await w.actions.upload_mapping_confirm(w.ctx, { mapping_id: MAP, hash: w.hash });
+    const c2 = (await w.actions.upload_update_card(w.ctx, { mapping_id: MAP, hash: w.hash, card: 2 })).cards[0];
+    expect(c2.include_rows).toEqual([3]);
+    expect(previews.get(c2.preview.preview_id).rows[0].animal_id).toBe('a-t3');
+    expect(c2.left_out.every((r) => r.reason === 'its animals card was not approved')).toBe(true);
+    expect(c2.left_out).toHaveLength(8);
+  });
+
+  it('two farm animals sharing a tag: the membership is left out with "tag not unique"', async () => {
+    const w = await withExisting();
+    w.tables.animals.push({ id: 'a-t3b', operation_id: OP, tag_num: 't3 ', active: true, archived_at: null });
+    const c1 = (await w.actions.upload_mapping_confirm(w.ctx, { mapping_id: MAP, hash: w.hash })).cards[0];
+    w.approve(c1);
+    const c2 = (await w.actions.upload_update_card(w.ctx, { mapping_id: MAP, hash: w.hash, card: 2 })).cards[0];
+    expect(c2.include_rows).not.toContain(3);
+    expect(c2.left_out).toContainEqual({ row: 3, reason: 'tag not unique' });
+  });
+
+  it('a v1 plan saved before these rulings (no card_of, no existing_rows) still builds its cards', async () => {
+    const w = await world(herdFile(10));
+    const c1 = (await w.actions.upload_mapping_confirm(w.ctx, { mapping_id: MAP, hash: w.hash })).cards[0];
+    const m = w.tables.onboarding_file_mappings[0];
+    const old = { ...m.plan };
+    delete old.card_of;
+    delete old.existing_rows;
+    expect(m.plan.card_of).toBeDefined();
+    m.plan = old;
+    w.approve(c1);
+    const c2 = (await w.actions.upload_update_card(w.ctx, { mapping_id: MAP, hash: w.hash, card: 2 })).cards[0];
+    expect(c2.kind).toBe('memberships');
+    expect(c2.include_rows).toHaveLength(9);
+    m.plan = { ...old, v: 2 };
+    await expect(w.actions.upload_update_card(w.ctx, { mapping_id: MAP, hash: w.hash, card: 2 })).rejects.toMatchObject({ code: 'mapping-stale' });
+  });
+
+  it('ruling 1: only counts go to the model; the mapping totals ride on the browser event only', async () => {
+    const w = await world(groupsFile(3));
+    const tools = createUploadTools({ ownerDb: w.ctx.ownerDb, storage: w.storage, session: w.ctx.row, limits: { spreadsheetRows: 2000 }, randomUUID: uuid });
+    const out = await tools.run('propose_upload_mapping', { file_id: FILE, table: 'groups', columns: [{ source: 'Name', field: 'name' }] }, { db: w.ctx.ownerDb });
+    expect(out.event.totals).toEqual({ to_add: 3, already: 0, left_out: 0, warnings: 0 });
+    expect(out.envelope.result.totals).toBeUndefined();
+    expect(JSON.stringify(out.envelope.result)).not.toContain('G1');
+  });
+});

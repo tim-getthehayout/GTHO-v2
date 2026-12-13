@@ -147,7 +147,12 @@ export function freezePlan(rowSet, table) {
   return {
     v: 1,
     row_cards: planRuns(rowSet).map((run) => run.map((r) => r.row)),
-    member_cards: table === 'animals' ? chunk(rowSet.filter((r) => addable(r) && r.group !== null && r.group !== '').map((r) => r.row)) : [],
+    // Ruling 3 (re-review): rows whose animal is already in the farm ("duplicate-of-existing") and
+    // that name a group get a membership offer too, matched to that existing animal by tag.
+    member_cards: table === 'animals' ? chunk(rowSet.filter((r) => (addable(r) || r.status === 'duplicate-of-existing') && r.group !== null && r.group !== '').map((r) => r.row)) : [],
+    // Rows that were already in the farm at confirm: only these may be linked when their animals
+    // card was skipped (a new row of a skipped card is not in the farm).
+    existing_rows: rowSet.filter((r) => r.status === 'duplicate-of-existing').map((r) => r.row),
     // Design ruling (review 4463 re-review, point 1): every already-in-GTHO and left-out row is
     // shown on exactly one row card, the card whose file rows surround it.
     card_of: Object.fromEntries(rowSet.filter((r) => !addable(r)).map((r) => [r.row, ownerCard(planRuns(rowSet).map((run) => run[run.length - 1].row), r.row)])),
@@ -223,7 +228,15 @@ export async function buildCard({ db, now, rowSet, k, file, mapping, farm }) {
       db.select('animals', new URLSearchParams({ select: 'id,tag_num', operation_id: 'eq.' + farm.operationId, limit: '10000' })),
       db.select('animal_group_memberships', new URLSearchParams({ select: 'animal_id,group_id', operation_id: 'eq.' + farm.operationId, limit: '10000' })),
     ]);
-    const byTag = new Map(animals.filter((a) => a.tag_num).map((a) => [norm(a.tag_num), a.id]));
+    const byTag = new Map();
+    const dupTags = new Set();
+    for (const a of animals.filter((x) => x.tag_num)) {
+      const key = norm(a.tag_num);
+      if (byTag.has(key)) dupTags.add(key);
+      else byTag.set(key, a.id);
+    }
+    const existingAtConfirm = new Set(plan.existing_rows ?? []);
+    const approvedAnimal = (n) => existingAtConfirm.has(n) || byRow.get(n)?.status === 'duplicate-of-existing';
     const groups = new Map((farm.refs.groups ?? []).map((g) => [norm(g.name), g.id]));
     const linked = new Set(memberships.map((m) => m.animal_id + '/' + m.group_id));
     const leftOut = [];
@@ -237,8 +250,11 @@ export async function buildCard({ db, now, rowSet, k, file, mapping, farm }) {
       if (!r) continue;
       if (r.status === 'removed') { leftOut.push({ row: n, reason: 'left out by you' }); continue; }
       if (!r.values.tag_num) { leftOut.push({ row: n, reason: "no tag number, can't link the group" }); continue; }
-      const animalId = byTag.get(norm(r.values.tag_num));
+      const tagKey = norm(r.values.tag_num);
+      const animalId = byTag.get(tagKey);
       if (!animalId) { leftOut.push({ row: n, reason: 'its animals card was not approved' }); continue; }
+      if (!approvedAnimal(n)) { leftOut.push({ row: n, reason: 'its animals card was not approved' }); continue; }
+      if (dupTags.has(tagKey)) { leftOut.push({ row: n, reason: 'tag not unique' }); continue; }
       const groupId = groups.get(norm(r.group));
       if (!groupId) { leftOut.push({ row: n, reason: 'group not found: ' + r.group }); continue; }
       if (linked.has(animalId + '/' + groupId)) { already.push({ row: n, reason: 'already in GTHO' }); continue; }

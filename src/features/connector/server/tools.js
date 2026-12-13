@@ -54,7 +54,7 @@ export const CONNECTOR_ONLY_TOOL_NAMES = Object.freeze(['calc_catalog']);
  * ONBOARDING_TOOL_NAMES so the driver manifest may name them (19 -> 22).
  */
 export const ONBOARDING_UPLOAD_TOOL_NAMES = Object.freeze(['list_uploads', 'describe_upload', 'propose_upload_mapping']);
-const ONBOARDING_LOOP_TOOL_NAMES = Object.freeze([
+export const ONBOARDING_LOOP_TOOL_NAMES = Object.freeze([
   ...TOOL_NAMES.filter((n) => n !== 'commit' && !CONNECTOR_ONLY_TOOL_NAMES.includes(n)),
   ...ONBOARDING_ONLY_TOOL_NAMES,
 ]);

@@ -132,6 +132,7 @@ export function estimateOutputTokens(text, calls = []) {
 export async function runOnboardingTurn({
   respond, meter = () => {}, db, model, instructions, input, maxToolRounds, maxOutputTokens, maxTurnOutputTokens, maxInputTokens,
   signal, now, onDelta = () => {}, onTool = () => {}, onPreview = () => {}, progress = {},
+  uploadTools = null, onMapping = () => {},
 }) {
   if (typeof respond !== 'function' || typeof meter !== 'function' || !db) throw new Error('onboarding-loop-bindings-required');
   if (!positiveInt(maxToolRounds) || !positiveInt(maxOutputTokens)) throw new Error('onboarding-loop-bounds-required');
@@ -140,7 +141,9 @@ export async function runOnboardingTurn({
   if (typeof model !== 'string' || !model || typeof instructions !== 'string' || !Array.isArray(input)) throw new Error('onboarding-loop-input-required');
   if (input.some((item) => FORBIDDEN_INPUT_ROLES.includes(item?.role))) throw new Error('onboarding-loop-input-role-forbidden');
 
-  const tools = providerTools();
+  // D3a (§14 ruling 6): the upload tools are offered only when the farm may upload; they run from
+  // upload-tools.js with the owner db and storage, never through runToolCall.
+  const tools = uploadTools ? [...providerTools(), ...providerTools(uploadTools.defs)] : providerTools();
   const items = [...input];
   const previews = [];
   const toolCalls = [];
@@ -200,11 +203,16 @@ export async function runOnboardingTurn({
         onTool({ name, status: 'refused' });
       } else {
         let out;
-        try {
-          out = await runToolCall({ name: call.name, args, db, now, surface: 'onboarding' });
-        } catch (err) {
-          if (!(err instanceof UnknownToolError)) throw err;
-          out = { envelope: { error: { code: 'unknown_tool', message: 'That tool is not available here.' } }, isError: true };
+        if (uploadTools?.names.has(call.name)) {
+          out = await uploadTools.run(call.name, args, { db });
+          if (out.event && !out.isError) onMapping(out.event);
+        } else {
+          try {
+            out = await runToolCall({ name: call.name, args, db, now, surface: 'onboarding' });
+          } catch (err) {
+            if (!(err instanceof UnknownToolError)) throw err;
+            out = { envelope: { error: { code: 'unknown_tool', message: 'That tool is not available here.' } }, isError: true };
+          }
         }
         if (out.authFailure) return finish('auth_failed', progress.text, round);
         output = out.envelope;

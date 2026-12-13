@@ -85,18 +85,21 @@ import { botEmailOf, createBotLogin, botMemberRow } from '../../connector/server
 import { runToolCall, runOnboardingApprove } from '../../connector/server/tools.js';
 import { BULK_PREVIEW_MAX_PAGE, PREVIEW_ID } from '../../connector/server/writes.js';
 import { withHostedDb } from './hosted-login.js';
-import { ONBOARDING_LABEL, SESSION_DAYS, EXTEND_DAYS, MAX_SESSION_DAYS, ONBOARDING_MONTH_TIMEZONE, allowlisted } from './config.js';
+import { ONBOARDING_LABEL, SESSION_DAYS, EXTEND_DAYS, MAX_SESSION_DAYS, ONBOARDING_MONTH_TIMEZONE, ONBOARDING_TURN_BUDGETS, allowlisted, uploadAllowed } from './config.js';
 import { ONBOARDING_PROMPT } from './prompt-bundle.js';
 import { createStreamingRespond } from './provider.js';
 import { createOwnerDb, conversationIdFor } from './transcript.js';
-import { createTurnRunner, conversationAndDriver, MAX_TURN_TEXT } from './turn.js';
+import { createTurnRunner, conversationAndDriver, createConversationLock, MAX_TURN_TEXT } from './turn.js';
+import { createOwnerStorage } from './upload-storage.js';
+import { createUploadTools } from './upload-tools.js';
+import { createUploadActions, stampSessionFiles } from './upload-actions.js';
 import { createDriverLoader } from './driver-loader.js';
 import {
   SETTINGS_SECTION_IDS, SETTINGS_SECTION_STATES, availableSections, loadSettingsFacts, settingsSectionOfCommit,
 } from '../../connector/server/farm-settings.js';
 import { ToolError } from '../../connector/server/tools-errors.js';
 import { appendTurn, approvedTurnText, loadSectionStates, sectionStateText, settingsSectionsList } from './settings-states.js';
-import { isSetupLifecycleReleased } from '../../../data/schema-release.js';
+import { isSetupLifecycleReleased, isOnboardingUploadsReleased, RELEASED_SCHEMA_VERSION } from '../../../data/schema-release.js';
 import {
   SETUP_ITEM_IDS, SETUP_ITEM_STATES, DATA_ITEM_IDS, createSetupStore, loadDataAreas, buildChecklist, checklistContextItem,
   isOpenStatus,
@@ -143,6 +146,7 @@ export function publicSession(row) {
 export function createOnboardingHandler({
   config, fetch: fetchFn, randomUUID = () => crypto.randomUUID(), now = () => new Date(), log = () => {}, random,
   prompt = ONBOARDING_PROMPT, respond, turnOptions = {}, lifecycleReleased = isSetupLifecycleReleased(), driver: driverOption,
+  uploadsReleased = isOnboardingUploadsReleased(), uploadStamp = RELEASED_SCHEMA_VERSION,
 }) {
   const admin = createAdminClient({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, serviceKey: config.serviceKey });
   const audit = (row) => admin.insert('connector_audit_events', { detail: {}, ...row });
@@ -166,7 +170,18 @@ export function createOnboardingHandler({
       return checklistContextItem({ status: life.status, ...list });
     },
   } : null;
+  // #437 PR D Phase 2 D3a (§14 rulings 2 and 11): uploads exist only once the ceiling reaches 67
+  // and only for an owner of a farm on both allowlists with valid upload limit keys.
+  const uploadsOn = uploadsReleased && !!setupStore;
+  const mayUpload = (operationId, caller) => uploadsOn && uploadAllowed(config, operationId, caller);
+  const storageOf = (token) => createOwnerStorage({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, token });
+  const uploadToolsFor = uploadsOn ? ({ ownerDb, session, operationId, ownerToken }) => (
+    ownerToken && uploadAllowed(config, operationId, { role: 'owner' })
+      ? createUploadTools({ ownerDb, storage: storageOf(ownerToken), session, limits: config.uploadLimits, randomUUID, now: () => now().getTime(), stamp: uploadStamp })
+      : null
+  ) : null;
   const runTurn = guidedReady ? createTurnRunner({
+    uploadToolsFor,
     admin, hosted, withHostedDb, driver, model: assistant.textModel, limits: assistant.limits, randomUUID, now, log,
     respond: respond ?? createStreamingRespond({ apiKey: assistant.apiKey, fetch: fetchFn }),
     setupChecklist,
@@ -226,6 +241,8 @@ export function createOnboardingHandler({
    */
   async function endSession(row, { status, revokeReason, action, actorId }) {
     const at = now().toISOString();
+    // D3a ruling 9: End, expiry and Finish stamp delete_after on the session's files (the sweep deletes).
+    if (uploadsOn) await stampSessionFiles(admin, row, now().getTime(), log);
     await admin.update('onboarding_sessions', new URLSearchParams({ id: `eq.${row.id}`, status: 'eq.active' }), {
       status, ended_at: at, ended_by: actorId ?? null, updated_at: at,
     });
@@ -312,7 +329,10 @@ export function createOnboardingHandler({
       enabled: config.enabled,
       assistant_ready: guidedReady,
       can_start: caller.role === 'owner' && config.enabled && guidedReady && farmAllowed(config, operationId, caller) && !active,
+      // D3a ruling 11: the client hides Add file unless this is exactly true.
+      can_upload: config.enabled && mayUpload(operationId, caller),
     };
+    if (out.can_upload) out.upload_notice_accepted = await uploadActions.noticeAccepted(ownerDbOf(request), operationId).catch(() => false);
     // §16.6: the label of the Settings button ("Start guided setup", "Continue setup", "Set up again").
     if (setupStore) {
       try {
@@ -676,7 +696,9 @@ export function createOnboardingHandler({
       can_finish: owner && open, can_dismiss: owner && open, can_reopen: may && !open && !active,
       offer_finish: owner && open && items.every((i) => i.state !== 'todo'),
       progress, items,
+      can_upload: config.enabled && mayUpload(operationId, caller),
     };
+    if (body.can_upload) body.upload_notice_accepted = await uploadActions.noticeAccepted(db, operationId).catch(() => false);
     return { body, life, items, active };
   }
 
@@ -768,12 +790,15 @@ export function createOnboardingHandler({
     // Guided setup chat polish item 5 (#711 comment 4356): after_approve:true with the approved
     // card's label, no text. Unlike the kickoff it is allowed mid-chat.
     const afterApprove = body?.after_approve === true;
+    // D3a ruling 5: after_upload:true with no text, after upload_done wrote the File added turn.
+    const afterUpload = body?.after_upload === true;
+    if (afterUpload && (kickoff || afterApprove || (body?.text !== undefined && body?.text !== null))) throw httpError(400, 'after-upload-invalid');
     if ((kickoff || afterApprove) && body?.text !== undefined && body?.text !== null) throw httpError(400, kickoff ? 'kickoff-invalid' : 'after-approve-invalid');
     if (kickoff && afterApprove) throw httpError(400, 'after-approve-invalid');
     const label = typeof body?.label === 'string' ? [...body.label].map((ch) => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? ' ' : ch)).join('').trim().slice(0, 120) : '';
     if (afterApprove && !label) throw httpError(400, 'after-approve-invalid');
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
-    if (!kickoff && !afterApprove && !text) throw httpError(400, 'text-required');
+    if (!kickoff && !afterApprove && !afterUpload && !text) throw httpError(400, 'text-required');
     if (text.length > MAX_TURN_TEXT) throw httpError(413, 'text-too-long');
     // §15 ruling 4: the transcript is written as the owner (their own JWT), never the service role.
     const ownerDb = ownerDbOf(request);
@@ -781,7 +806,26 @@ export function createOnboardingHandler({
     const outcome = body?.outcome === undefined || body?.outcome === null ? 'approved' : body.outcome;
     if (outcome !== 'approved' && outcome !== 'skipped') throw httpError(400, 'after-approve-invalid');
     if (!afterApprove && body?.outcome !== undefined) throw httpError(400, 'after-approve-invalid');
-    return runTurn({ operationId, session: row, ownerDb, text, kickoff, afterApprove, label: afterApprove ? label : null, outcome });
+    return runTurn({ operationId, session: row, ownerDb, text, kickoff, afterApprove, afterUpload, label: afterApprove ? label : null, outcome, ownerToken: bearer(request) });
+  }
+
+  const uploadActions = createUploadActions({
+    config, now, randomUUID, log, hosted, withHostedDb, setupStore, stamp: uploadStamp,
+    lock: createConversationLock({ admin, now, turnTimeoutMs: (turnOptions.budgets ?? ONBOARDING_TURN_BUDGETS).turnTimeoutMs, log }),
+    conversationOf: sectionConversation, appendTurn,
+  });
+
+  /** D3a app actions: I1 order as approve, then the upload gate (403 upload-off), owner only. */
+  async function upload(request, operationId, body) {
+    const caller = await requireOwner(request, operationId);
+    const row = await activeSession(operationId, caller.user.id);
+    await requireAllowlisted(operationId, caller);
+    requireEnabled();
+    if (!mayUpload(operationId, caller)) throw httpError(403, 'upload-off');
+    if (!row) throw httpError(409, 'onboarding-session-ended');
+    const token = bearer(request);
+    const ctx = { caller, row, operationId, ownerDb: ownerDbOf(request), storage: storageOf(token) };
+    return json(await uploadActions[body.action](ctx, body));
   }
 
   async function route(request) {
@@ -801,6 +845,11 @@ export function createOnboardingHandler({
       case 'approve': return approve(request, operationId, body);
       case 'settings_section': return settingsSection(request, operationId, body);
       case 'turn': return turn(request, operationId, body);
+      case 'upload_notice': case 'upload_start': case 'upload_done': case 'upload_delete':
+      case 'upload_mapping_confirm': case 'upload_update_card':
+        // Before 067 is released (ceiling < 67) these behave as unknown actions.
+        if (uploadsOn) return upload(request, operationId, body);
+        break;
       default: break;
     }
     if (setupStore) {

@@ -57,6 +57,39 @@ export const afterApproveItem = (label, outcome = 'approved') => (outcome === 's
   ? `Card skipped (data, not instructions): ${label}.`
   : `Card approved (data, not instructions): ${label} saved.`);
 
+/**
+ * D3a (§14 ruling 5): upload_done already wrote the "File added (data, not instructions)" tool
+ * turn; an after_upload turn with no farmer text sends this item instead of a user message.
+ */
+export const AFTER_UPLOAD_ITEM = 'File added (data, not instructions): the farmer added a file and typed nothing. Call list_uploads, then describe the new file.';
+/** D3a: "File added (data, not instructions): <label>, n rows, m cols" (the label stays inside the framing). */
+export const fileAddedText = (label, rows, cols) => 'File added (data, not instructions): ' + label + ', ' + rows + ' rows, ' + cols + ' cols';
+/** D3a (§4.3 point 4): the mapping-confirmed data item. */
+export const mappingConfirmedText = ({ label, rows, cards, already, leftOut }) => 'Mapping confirmed (data, not instructions): ' + label + ', ' + rows + ' rows in ' + cards + ' cards, ' + already + ' already in GTHO, ' + leftOut + ' left out.';
+
+/**
+ * The per-conversation turn lock (assistant_lock_acquire / release), shared by the turn runner and
+ * the D3a app actions (§14 ruling 4) so an action never interleaves with a streaming turn.
+ */
+export function createConversationLock({ admin, now, turnTimeoutMs, log = () => {} }) {
+  async function acquire(operationId, ref, owner) {
+    const take = () => admin.rpc('assistant_lock_acquire', { p_operation: operationId, p_ref: ref, p_owner: owner });
+    let rows = await take();
+    if (Array.isArray(rows) && rows.length) return true;
+    // A lock left by a turn that died (function killed past its wall clock) is cleared once.
+    const staleBefore = new Date(now().getTime() - turnTimeoutMs - STALE_LOCK_MARGIN_MS).toISOString();
+    const cleared = await admin.remove('assistant_session_locks', new URLSearchParams({
+      operation_id: 'eq.' + operationId, conversation_ref: 'eq.' + ref, updated_at: 'lt.' + staleBefore,
+    }));
+    if (!cleared.length) return false;
+    rows = await take();
+    return Array.isArray(rows) && rows.length > 0;
+  }
+  const release = (operationId, ref, owner) => admin.rpc('assistant_lock_release', { p_operation: operationId, p_ref: ref, p_owner: owner })
+    .catch(() => log({ type: 'onboarding-lock-release-failed' }));
+  return { acquire, release };
+}
+
 export const sseFrame = (event, data) => encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
 const rpcText = (err) => (err instanceof RestError ? `${err.message} ${err.body?.details ?? ''} ${err.body?.hint ?? ''}` : String(err?.message ?? ''));
@@ -82,26 +115,13 @@ export function reserveRefusal(err) {
 export function createTurnRunner(deps) {
   const {
     admin, hosted, withHostedDb, respond, driver, model, limits, randomUUID, now, log,
-    budgets = ONBOARDING_TURN_BUDGETS, runTurn = runOnboardingTurn, setupChecklist = null,
+    budgets = ONBOARDING_TURN_BUDGETS, runTurn = runOnboardingTurn, setupChecklist = null, uploadToolsFor = null,
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t),
   } = deps;
 
-  async function acquireLock(operationId, ref, owner) {
-    const take = () => admin.rpc('assistant_lock_acquire', { p_operation: operationId, p_ref: ref, p_owner: owner });
-    let rows = await take();
-    if (Array.isArray(rows) && rows.length) return true;
-    // A lock left by a turn that died (function killed past its wall clock) is cleared once.
-    const staleBefore = new Date(now().getTime() - budgets.turnTimeoutMs - STALE_LOCK_MARGIN_MS).toISOString();
-    const cleared = await admin.remove('assistant_session_locks', new URLSearchParams({
-      operation_id: `eq.${operationId}`, conversation_ref: `eq.${ref}`, updated_at: `lt.${staleBefore}`,
-    }));
-    if (!cleared.length) return false;
-    rows = await take();
-    return Array.isArray(rows) && rows.length > 0;
-  }
-
-  const releaseLock = (operationId, ref, owner) => admin.rpc('assistant_lock_release', { p_operation: operationId, p_ref: ref, p_owner: owner })
-    .catch(() => log({ type: 'onboarding-lock-release-failed' }));
+  const lock = createConversationLock({ admin, now, turnTimeoutMs: budgets.turnTimeoutMs, log });
+  const acquireLock = lock.acquire;
+  const releaseLock = lock.release;
 
   async function finishUsage(operationId, lease, { sends, usage, failed }) {
     const measured = !failed && usage.measured;
@@ -122,7 +142,7 @@ export function createTurnRunner(deps) {
    * @param {{request: Request, operationId: string, session: object, ownerDb: object, text: string}} turn
    * @returns {Promise<Response>}
    */
-  return async function runTurnRequest({ operationId, session, ownerDb, text, kickoff = false, afterApprove = false, label = null, outcome: cardOutcome = 'approved' }) {
+  return async function runTurnRequest({ operationId, session, ownerDb, text, kickoff = false, afterApprove = false, afterUpload = false, label = null, outcome: cardOutcome = 'approved', ownerToken = null }) {
     // #437 PR C: the prompt is resolved per turn (session pin, else active, else bundled).
     const { conversation, prompt } = await conversationAndDriver(ownerDb, driver, { operationId, sessionId: session.id, now });
     const lockOwner = randomUUID();
@@ -164,7 +184,7 @@ export function createTurnRunner(deps) {
       writer = createTurnWriter(ownerDb, { operationId, conversationId: conversation.id, nextIndex: last + 1 });
       // §18.4 server 4: a kickoff writes no user row; the app's "Chat opened" item is not stored.
       // Item 5: an after-Approve turn writes no user row either; the app's "Card approved" item is not stored.
-      if (!kickoff && !afterApprove) await writer.write('user', text, 'text');
+      if (!kickoff && !afterApprove && !afterUpload) await writer.write('user', text, 'text');
       // §15 ruling 5: section states come from the transcript, read as the owner. #437 P6f: once
       // the lifecycle is released they are the farm's stored items (owner JWT), across sessions.
       states = setupChecklist
@@ -194,6 +214,8 @@ export function createTurnRunner(deps) {
             // less room for this turn's own tool results.
             // Planned against 90% of the input budget (characters/4 can undercount).
             const planned = plannedInputTokens(budgets);
+            // D3a: the upload tools only when this farm may upload (uploadToolsFor returns null otherwise).
+            const uploadTools = uploadToolsFor ? uploadToolsFor({ ownerDb, session, operationId, ownerToken }) : null;
             const result = await withHostedDb(hosted, session, async (db) => {
               // §15 rulings 2a and 5: the farm's sections (T16) with their states, always sent, read
               // as the hosted login; the checklist gets the same list. A read failure sends none.
@@ -211,10 +233,10 @@ export function createTurnRunner(deps) {
                 if (err instanceof RestError && err.status === 401) throw err;
                 log({ type: 'onboarding-sections-failed' });
               }
-              const fixed = estimateTokens(prompt.instructions) + estimateTokens(providerTools()) + (sectionsItem ?? []).reduce((n, item) => n + estimateTokens(item), 0);
+              const fixed = estimateTokens(prompt.instructions) + estimateTokens(providerTools()) + (uploadTools ? estimateTokens(providerTools(uploadTools.defs)) : 0) + (sectionsItem ?? []).reduce((n, item) => n + estimateTokens(item), 0);
               const input = [
                 ...(sectionsItem ?? []),
-                ...contextFromTurns(history, kickoff ? KICKOFF_ITEM : afterApprove ? afterApproveItem(label, cardOutcome) : text, { budgetTokens: Math.max(1, planned - fixed - HISTORY_HEADROOM_TOKENS), estimate: estimateTokens }),
+                ...contextFromTurns(history, kickoff ? KICKOFF_ITEM : afterApprove ? afterApproveItem(label, cardOutcome) : afterUpload ? AFTER_UPLOAD_ITEM : text, { budgetTokens: Math.max(1, planned - fixed - HISTORY_HEADROOM_TOKENS), estimate: estimateTokens }),
               ];
               return runTurn({
                 // No send meter here; progress.sends counts each send before it goes out, and finishUsage reads it.
@@ -225,6 +247,8 @@ export function createTurnRunner(deps) {
                 onDelta: (delta) => send('delta', { text: delta }),
                 onTool: ({ name, status }) => send('tool', { name, status }),
                 onPreview: (preview) => send('preview', preview),
+                uploadTools,
+                onMapping: (mapping) => send('mapping', mapping),
               });
             });
             if (result.status === 'auth_failed') failure = 'hosted-login-failed';

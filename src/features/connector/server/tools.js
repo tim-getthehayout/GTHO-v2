@@ -47,10 +47,18 @@ export const ONBOARDING_ONLY_TOOL_NAMES = Object.freeze(['bulk_insert', 'preview
  * prompt change and a gtho-onboarding redeploy that P1 does not call for (open question for Design).
  */
 export const CONNECTOR_ONLY_TOOL_NAMES = Object.freeze(['calc_catalog']);
-export const ONBOARDING_TOOL_NAMES = Object.freeze([
+/**
+ * #437 PR D Phase 2 D3a (brief §4.14, Design §14 ruling 6): the onboarding upload tools. They are
+ * defined and run in gtho-onboarding's server/upload-tools.js (owner db, owner storage, the
+ * session), never through runToolCall, so they are not on either runToolCall surface. They are in
+ * ONBOARDING_TOOL_NAMES so the driver manifest may name them (19 -> 22).
+ */
+export const ONBOARDING_UPLOAD_TOOL_NAMES = Object.freeze(['list_uploads', 'describe_upload', 'propose_upload_mapping']);
+const ONBOARDING_LOOP_TOOL_NAMES = Object.freeze([
   ...TOOL_NAMES.filter((n) => n !== 'commit' && !CONNECTOR_ONLY_TOOL_NAMES.includes(n)),
   ...ONBOARDING_ONLY_TOOL_NAMES,
 ]);
+export const ONBOARDING_TOOL_NAMES = Object.freeze([...ONBOARDING_LOOP_TOOL_NAMES, ...ONBOARDING_UPLOAD_TOOL_NAMES]);
 const WRITE_TOOLS = Object.freeze(['insert', 'update', 'archive', 'bulk_insert', 'set_farm_settings', 'commit', 'file_feedback']);
 export const FILTER_OPS = Object.freeze(['eq', 'in', 'gte', 'lte', 'is_null']);
 export const DEFAULT_PAGE_ROWS = 100;
@@ -522,7 +530,7 @@ export function capturedArgs(name, args) {
   return args;
 }
 
-const SURFACES = Object.freeze({ connector: TOOL_NAMES, onboarding: ONBOARDING_TOOL_NAMES });
+const SURFACES = Object.freeze({ connector: TOOL_NAMES, onboarding: ONBOARDING_LOOP_TOOL_NAMES });
 
 /**
  * Runs one tools/call. Returns {envelope, isError} or {authFailure: true}.

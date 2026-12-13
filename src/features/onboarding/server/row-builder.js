@@ -157,7 +157,7 @@ export function buildRowSet({ file, mapping, farm, leftOut = [], modules = ENTIT
       if (!id) problems.push('not found in GTHO: ' + name + ' (' + col.replace(/_id$/, '') + ')');
       else resolved[col] = id;
     }
-    if (entry.group !== null && !groupIndex.has(norm(entry.group))) problems.push('group not found in GTHO: ' + entry.group);
+    if (entry.group !== null && !groupIndex.has(norm(entry.group))) problems.push('group not found: ' + entry.group);
     if (!problems.length) {
       const mod = modules[table];
       if (mod?.create && mod?.validate) {

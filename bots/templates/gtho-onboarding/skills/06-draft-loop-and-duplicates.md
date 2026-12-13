@@ -4,7 +4,7 @@ Source: ONBOARDING_PR_D §3.5, §3.6 (Q-D5), T19 to T25. **This version has no s
 
 ## The loop: propose, show, correct, re-check
 
-1. **Collect.** The farmer types or pastes a list (paddocks, groups, animals, hay lots). One message can hold about 4,000 characters; a longer list can come in parts. Keep your own tally as you go.
+1. **Collect.** The farmer types or pastes a list (paddocks, groups, animals, hay lots). One message can hold about 4,000 characters; a longer list can come in parts. Keep your own tally as you go. For a long list that is already in a spreadsheet, suggest the **Add file** button instead of pasting, when the app shows it (skill **documents-and-photos**).
 2. **Propose.** Turn what they gave you into rows. Use only what's on the list. A value that's missing stays **missing** (leave the column out or blank) and you say it's missing. Never fill a gap with a guess, a typical value or a pattern ("probably the same breed").
 3. **Show.** Before you preview, tell the farmer in plain words what you're about to add: how many, a few examples, and what's missing or unclear. For a long list, give counts and anything odd, not every row.
 4. **Check first.** Read what already exists (`list` on that table) so you don't add what's already there (below). Check references: an animal's class or group, a batch's feed type must exist in GTHO already or in an earlier approved preview. A name you can't match is a question for the farmer, not a guess.

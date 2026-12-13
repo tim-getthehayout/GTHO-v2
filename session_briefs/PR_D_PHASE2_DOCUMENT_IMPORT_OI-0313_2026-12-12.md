@@ -118,7 +118,7 @@ Locked by **Q-E6 A** (private per farm, only the owner, kept so the assistant ca
 
 - No undo ships in Phase 2. Undo is Phase 3 (M3, Q-D9 A, Q-D10 A, Q-D11 B). Every approved row card is **one `bulk_insert` call = one batch id** with the session and `source_document` on each `connector_writes` row, so M3 can undo a file's import batch by batch later with no change here.
 - Until then a mistake is fixed by ordinary edits or archive in the app; the assistant says so before the first Approve of a file with more than 50 rows.
-- **Exposure:** uploads get their **own allowlist** `GTHO_ONBOARDING_UPLOAD_OPERATIONS` (UUIDs or `*`; missing or invalid = uploads off, never open; must also pass `GTHO_ONBOARDING_OPERATIONS`). The server enforces this with a separate `uploadAllowed` check, and `sessions` and `setup` return `can_upload` so the client hides Add file unless it is true (§14 ruling 11). **It stays a UUID list, never `*`, until M3 undo ships** (G7, §7, §9 item 2). So if guided setup itself is ever opened to `*` before Phase 3 (the concern Design raised against card t2200s8783), uploads do not follow.
+- **Exposure:** uploads get their **own allowlist** `GTHO_ONBOARDING_UPLOAD_OPERATIONS` (UUIDs or `*`; missing or invalid = uploads off, never open; must also pass `GTHO_ONBOARDING_OPERATIONS`). The server enforces this with a separate `uploadAllowed` check, and `sessions` and `setup` return `can_upload` so the client hides Add file unless it is true (§14 ruling 11). **It stays a UUID list, never `*`, until M3 undo ships** (G7, §7, §9 item 2). *(Superseded 2026-12-13 2:38 PM ET by Tim t2293u: the upload list is set to `*`; see §14.2.)* So if guided setup itself is ever opened to `*` before Phase 3 (the concern Design raised against card t2200s8783), uploads do not follow.
 - **ZDR gate:** §17.7 and §17.8: until ZDR is on and confirmed (Q-X1), no real users' personal data goes to the provider beyond Tim's own test. Paper herd lists and hay records routinely carry people's names. So **only Tim's own farm(s) go on the upload allowlist until Build confirms `x-zero-data-retention: true`**; Tim's friend's farm is added after that and after the cost check (§4.11). Card t2212s8819 (guided setup for the friend) is unchanged by this.
 
 ### 4.10 Who can upload
@@ -194,7 +194,7 @@ File only in D3a; **apply needs Tim's card and a verified backup** (G1). Content
 
 **D3a:** (1) verified backup, apply 067, verify bucket, table, policies (G1); (2) merge and publish the client with release 67; (3) redeploy `gtho-onboarding` 0.7.0; (4) publish and activate driver 0.4.0 with the card id (PR C flow; PR C's own go-live must have happened first); (5) set `GTHO_ONBOARDING_LIMITS` with the upload keys; (6) set `GTHO_ONBOARDING_UPLOAD_OPERATIONS` to Tim's farm only; (7) verify: a CSV import end to end on Tim's farm, the pin shows 0.4.0, the sweep dry run runs.
 **D3b:** redeploy 0.8.0; publish driver 0.5.0; set `GTHO_ONBOARDING_XAI_VISION_MODEL` (model choice is Tim's yes) and the image keys; verify a photo import. **D3c:** redeploy 0.9.0, driver 0.6.0, `pdfPages`.
-**Adding Tim's friend's farm** to the upload allowlist is its own small card, after ZDR is confirmed (§4.9) and the cost check (§4.11).
+**Adding Tim's friend's farm** to the upload allowlist is its own small card, after ZDR is confirmed (§4.9) and the cost check (§4.11). *(Superseded 2026-12-13 2:38 PM ET by Tim t2293u: the lists are dropped and set to `*`; see §14.2.)*
 
 ## 10. Deferred (explicitly out of Phase 2)
 
@@ -321,3 +321,31 @@ These rulings were made while D3a was built and reviewed (#727). They were not a
 31. **Counts.** Each card shows its **own** counts for its own rows (to add, already in GTHO, left out, warnings). The mapping card shows the file-wide totals once, as "Whole file: ...", sent only in the browser's mapping event. Only counts go to the model.
 32. **Left-out wordings on membership cards.** An unticked animal reads "left out by you"; an animal whose animals card was skipped reads "its animals card was not approved"; a tag shared by two farm animals (compared case-insensitively) reads "tag not unique" and is left out.
 33. **Existing animals' memberships.** An animal already in the farm that names a group gets a membership offer, matched to the existing animal by tag, even when its animals card was skipped. If it is already in that group, it is listed as "already in GTHO" and not offered twice. Membership rows show "tag N -> group".
+
+### 14.2 Access opened to all farms and users (Tim t2293u, 2:38 PM ET Dec 13 2026) — supersedes the access lists
+
+**Tim's words (t2293u, 2:38 PM ET Dec 13, verified in Orchestrator's chat):** "oon number 6 just move the onboarding to all new farms and drop the access list. Lets just simplify it all and provide full access to all instances as its just me and a friend until i launch teh application publicly which is not happening soon"
+
+- **Decision.** Guided setup onboarding moves to all new farms, and the access lists are dropped. Build sets `GTHO_ONBOARDING_GUIDED_USERS`, `GTHO_ONBOARDING_OPERATIONS` and `GTHO_ONBOARDING_UPLOAD_OPERATIONS` to `*`. Until Tim launches publicly, which is not soon, the only users are Tim and a friend.
+- **Superseded by this decision:**
+  - the 9:30 AM ET Dec 13 Down-East-only ruling (`GTHO_ONBOARDING_OPERATIONS` = `ef11ee62` only, card t2270s9050);
+  - the separate card for adding Tim's friend's farm to the guided or upload lists (§4.9, §9);
+  - the rule that the upload list "stays a UUID list, never `*`, until M3 undo ships" (G7; §4.9, §10, OI-0313 row);
+  - the own-farms-until-ZDR rule (§4.9 ZDR gate). xAI zero data retention was confirmed on at about 9:17 AM ET Dec 13, so that gate had already been met.
+- **Undo gate dropped knowingly.** Tim knowingly dropped the undo gate: uploads and guided setup open to `*` before Phase 3 undo (M3) ships. Until undo ships, a mistaken import is fixed by ordinary edits or archive in the app (§4.9).
+- **D3b stays gated on cost.** D3b photo uploads must not ship until the cost-per-photo gate is decided (§4.11 cost check: tokens and dollars per photo, per PDF page and per 400-row spreadsheet import against the $50 monthly key limit; parent brief §17.7/§17.8 hold the ZDR decisions). With `*` on the upload list, D3b photos would ride the same `*` list, so every farm could send photos before the per-photo cost is known.
+- Unchanged: owner-only uploads (§4.10), the kill switch `GTHO_ONBOARDING_ENABLED`, the limits, and the rule that every secret or env change is a Tim card.
+
+### 14.3 D3a released — Build's confirmed details (2026-12-13, PR #731)
+
+D3a is released: [PR #731](https://git.sarnford.com/Homelab/GTHO-v2/pulls/731) merged fast-forward at `54a8bcb6` (3:26 PM ET Dec 13). `RELEASED_SCHEMA_VERSION` is 67 and `HELD_SCHEMA_VERSIONS` is `[]`. Build confirmed these details of the shipped D3a; they match §14.1.
+
+1. **Release shape.** `HELD_SCHEMA_VERSIONS` was `[67]` while D3a was merged held, and is `[]` at release (ruling 19).
+2. **Mapping farm.** `onboarding_file_mappings` carries its own `operation_id` (ruling 20).
+3. **Guards.** One guard function per table (ruling 21).
+4. **Units.** A mapping's units are stored as `metric` or `imperial` (ruling 22).
+5. **Unknown group.** A row whose group is not found is left out with the reason "group not found: <name>", and the assistant offers to add the group (ruling 23).
+6. **Replaced cards.** A replaced card is marked replaced only in the app (ruling 24).
+7. **400-row runs and counts.** The runs of at most 400 rows count only addable rows, and the card shows the duplicate and needs-attention counts (rulings 25 and 31).
+8. **Frozen plan.** The card plan is frozen at confirm in a `plan` jsonb column on `onboarding_file_mappings` (ruling 30).
+9. **Memberships.** Membership cards are built from the approved animals rows (ruling 27).

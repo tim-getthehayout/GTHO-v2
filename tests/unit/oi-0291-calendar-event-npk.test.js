@@ -231,7 +231,7 @@ describe('OI-0291 computeEventNpkToDate and sheet', () => {
     const detail = document.querySelector('[data-testid="detail-npk-line"]');
     // OI-0314: the detail line adds the per-acre parentheticals (one 4 ha paddock here).
     expect(eventPaddockAreaHa(EVT)).toBe(4);
-    expect(detail.textContent).toBe(formatEventNpkValue(atClose, 'imperial', { areaHa: 4 }).line);
+    expect(detail.textContent).toBe(formatEventNpkValue(atClose, 'imperial', { areaHa: 4, perAcre: true }).line);
   });
 
   it('includes an early leaver on a still-open event', () => {

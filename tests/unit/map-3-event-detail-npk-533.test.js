@@ -157,7 +157,8 @@ describe('#533 Part D event-detail detail-bale-npk', () => {
     expect(dollarChunk(row.textContent)).toMatch(/\$\d+\.\d{2} value/);
     // OI-0314: one NPK line in the Locations list format (total + "(x lb/ac)" per nutrient),
     // no separate per-area line. East pad is 4 ha = 9.88 ac, so lb/ac is total lb ÷ 9.88.
-    const m = row.textContent.match(/N ([\d.,]+) \(([\d.,]+) lb\/ac\) \/ P ([\d.,]+) \(([\d.,]+) lb\/ac\) \/ K ([\d.,]+) \(([\d.,]+) lb\/ac\) lb/);
+    expect(row.textContent).toContain('NPK (elemental, lb): N ');
+    const m = row.textContent.match(/N ([\d.,]+) \(([\d.,]+) lb\/ac\) \/ P ([\d.,]+) \(([\d.,]+) lb\/ac\) \/ K ([\d.,]+) \(([\d.,]+) lb\/ac\)/);
     expect(m).toBeTruthy();
     const acres = 4 * 2.47105;
     expect(Number(m[2].replace(/,/g, ''))).toBeCloseTo(Number(m[1].replace(/,/g, '')) / acres, 0);
@@ -201,7 +202,7 @@ describe('#533 Part D event-detail detail-bale-npk', () => {
     seed({ unitSystem: 'metric', flagged: [L1] });
     openDetail();
     const row = document.querySelector(`[data-testid="detail-bale-npk-row-${L1}"]`);
-    expect(row.textContent).toMatch(/N [\d.,]+ \([\d.,]+ kg\/ha\) \/ P [\d.,]+ \([\d.,]+ kg\/ha\) \/ K [\d.,]+ \([\d.,]+ kg\/ha\) kg/);
+    expect(row.textContent).toMatch(/NPK \(elemental, kg\): N [\d.,]+ \([\d.,]+ kg\/ha\) \/ P [\d.,]+ \([\d.,]+ kg\/ha\) \/ K [\d.,]+ \([\d.,]+ kg\/ha\)/);
     expect(row.textContent).not.toMatch(/lb\/ac/);
   });
 });

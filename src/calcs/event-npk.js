@@ -142,8 +142,9 @@ export function computeEventNpkToDate(event, { today } = {}) {
 /**
  * OI-0314: the area (ha) an event's per-acre footer figure divides by: the sum
  * of its paddocks' areas, each paddock counted once (Tim card t2234s8900).
- * A strip window counts its effective area (paddock area x areaPct); a
- * paddock's windows together never count more than the paddock itself. Null
+ * Always the full paddock area (Design ruling, Dec 12): a strip window never
+ * shrinks it, so a single-paddock event matches that paddock's Locations list
+ * cell, which divides by the full paddock. Null
  * (totals only, no parenthetical) when the event has no paddock window or any
  * of its paddocks has no area.
  * @param {string} eventId
@@ -156,14 +157,10 @@ export function eventPaddockAreaHa(eventId) {
   for (const pw of windows) {
     const ha = Number(getById('locations', pw.locationId)?.areaHectares);
     if (!Number.isFinite(ha) || ha <= 0) return null;
-    const pct = Number(pw.areaPct);
-    const frac = Number.isFinite(pct) && pct > 0 ? Math.min(pct, 100) / 100 : 1;
-    const cur = byLocation.get(pw.locationId) || { ha, used: 0 };
-    cur.used += ha * frac;
-    byLocation.set(pw.locationId, cur);
+    byLocation.set(pw.locationId, ha);
   }
   let total = 0;
-  for (const { ha, used } of byLocation.values()) total += Math.min(ha, used);
+  for (const ha of byLocation.values()) total += ha;
   return total > 0 ? total : null;
 }
 
@@ -171,23 +168,28 @@ export function eventPaddockAreaHa(eventId) {
  * Locked card-spacing display parts for the sheet and event-detail NPK line.
  * @param {{ nKg: number, pKg: number, kKg: number, value: number|null }} totals
  * @param {string} unitSys
- * @param {{ label?: string, areaHa?: number|null }} [opts] - OI-0305: override the row label (paddock / whole-event scope).
+ * @param {{ label?: string, areaHa?: number|null, perAcre?: boolean }} [opts] - OI-0305: override the row label (paddock / whole-event scope).
  *   OI-0314: `areaHa` adds the Locations-list per-acre parenthetical to each of N / P / K
- *   (total / areaHa); absent or not positive → totals only, output unchanged.
+ *   (total / areaHa); absent or not positive → totals only.
+ *   `perAcre: true` (event detail footer, Design ruling Dec 12) is the Locations-header
+ *   pattern: the totals' unit moves into the label ("NPK (elemental, lb):") and the values
+ *   carry no trailing unit, so the unit stays visible on phone and with no area.
+ *   Neither option → output unchanged (past-event sheet, dashboard).
  * @returns {{ label: string, text: string, line: string, hover: string|null }}
  */
-export function formatEventNpkValue(totals, unitSys, { label: labelOverride, areaHa = null } = {}) {
+export function formatEventNpkValue(totals, unitSys, { label: labelOverride, areaHa = null, perAcre = false } = {}) {
   const withArea = Number(areaHa) > 0;
   const nv = (kg) => formatMeasure(kg, 'npk', { unitSystem: unitSys, unitInHeader: true })
     + (withArea ? perAreaParenthetical(kg / Number(areaHa), unitSys) : '');
   const unit = shortUnit('npk', unitSys);
-  const text = t('event.detailNpkValue', {
-    n: nv(totals.nKg), p: nv(totals.pKg), k: nv(totals.kKg), unit,
-  });
+  const parts = { n: nv(totals.nKg), p: nv(totals.pKg), k: nv(totals.kKg), unit };
+  const text = perAcre
+    ? t('event.detailNpkPerAcreValue', parts)
+    : t('event.detailNpkValue', parts);
   const dollar = totals.value != null && Number.isFinite(totals.value)
     ? t('event.detailNpkDollar', { value: Number(totals.value).toFixed(2) })
     : '';
-  const label = labelOverride ?? t('event.detailNpk');
+  const label = labelOverride ?? (perAcre ? t('event.detailNpkUnit', { unit }) : t('event.detailNpk'));
   return {
     label,
     text: text + dollar,

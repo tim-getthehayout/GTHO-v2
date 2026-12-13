@@ -601,7 +601,7 @@
       "heading": "Bale grazing",
       "row": "{name}: {days} bale days",
       "rowOne": "{name}: 1 bale day",
-      "npk": "NPK (elemental): N {n} / P {p} / K {k} {unit}",
+      "npk": "NPK (elemental, {unit}): N {n} / P {p} / K {k}",
       "total": "All bale-grazing paddocks"
     },
     "notesPlaceholder": "Add notes about this event...",
@@ -633,6 +633,8 @@
     "detailDays": "Days",
     "detailNpk": "NPK (elemental)",
     "detailNpkValue": "N{n} / P{p} / K{k} {unit}",
+    "detailNpkUnit": "NPK (elemental, {unit})",
+    "detailNpkPerAcreValue": "N{n} / P{p} / K{k}",
     "detailNpkDollar": " · ${value} value",
     "detailNpkPaddock": "NPK (elemental) · this paddock",
     "detailNpkWholeEvent": "NPK (elemental) · whole event ({n} paddocks)",

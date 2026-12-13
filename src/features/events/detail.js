@@ -1148,6 +1148,7 @@ function renderDmiNpk(ctx) {
       // event's paddock areas; totals only when any paddock has no area, and on phone.
       const fmt = formatEventNpkValue(totals, unitSys, {
         areaHa: isPhoneViewport() ? null : eventPaddockAreaHa(event.id),
+        perAcre: true,
       });
       card.appendChild(el('div', {
         style: { fontSize: '13px', padding: '4px 0' },

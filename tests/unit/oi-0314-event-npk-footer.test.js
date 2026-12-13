@@ -126,20 +126,28 @@ describe('OI-0314 formatEventNpkValue per-acre parentheticals', () => {
   const totals = { nKg: 10, pKg: 2, kKg: 5, value: 6.4 };
 
   it('imperial: total lb with the Locations "(x lb/ac)" per nutrient, $ stays the total', () => {
-    const fmt = formatEventNpkValue(totals, 'imperial', { areaHa: 2 });
-    expect(fmt.line).toBe('NPK (elemental): N22.0 (4.5 lb/ac) / P4.4 (0.9 lb/ac) / K11.0 (2.2 lb/ac) lb · $6.40 value');
+    const fmt = formatEventNpkValue(totals, 'imperial', { areaHa: 2, perAcre: true });
+    expect(fmt.line).toBe('NPK (elemental, lb): N22.0 (4.5 lb/ac) / P4.4 (0.9 lb/ac) / K11.0 (2.2 lb/ac) · $6.40 value');
   });
 
   it('metric: kg and kg/ha', () => {
-    const fmt = formatEventNpkValue(totals, 'metric', { areaHa: 2 });
-    expect(fmt.line).toBe('NPK (elemental): N10.0 (5.0 kg/ha) / P2.0 (1.0 kg/ha) / K5.0 (2.5 kg/ha) kg · $6.40 value');
+    const fmt = formatEventNpkValue(totals, 'metric', { areaHa: 2, perAcre: true });
+    expect(fmt.line).toBe('NPK (elemental, kg): N10.0 (5.0 kg/ha) / P2.0 (1.0 kg/ha) / K5.0 (2.5 kg/ha) · $6.40 value');
   });
 
-  it('no area (null, 0): output is exactly the old totals-only line', () => {
+  it('footer with no area (null, 0): totals only, the unit stays in the label', () => {
+    expect(formatEventNpkValue(totals, 'imperial', { areaHa: null, perAcre: true }).line)
+      .toBe('NPK (elemental, lb): N22.0 / P4.4 / K11.0 · $6.40 value');
+    expect(formatEventNpkValue(totals, 'imperial', { areaHa: 0, perAcre: true }).line)
+      .toBe('NPK (elemental, lb): N22.0 / P4.4 / K11.0 · $6.40 value');
+    expect(formatEventNpkValue(totals, 'metric', { perAcre: true }).line)
+      .toBe('NPK (elemental, kg): N10.0 / P2.0 / K5.0 · $6.40 value');
+  });
+
+  it('shared callers without perAcre keep the old line (past-event sheet, dashboard)', () => {
     const old = 'NPK (elemental): N22.0 / P4.4 / K11.0 lb · $6.40 value';
     expect(formatEventNpkValue(totals, 'imperial').line).toBe(old);
     expect(formatEventNpkValue(totals, 'imperial', { areaHa: null }).line).toBe(old);
-    expect(formatEventNpkValue(totals, 'imperial', { areaHa: 0 }).line).toBe(old);
   });
 
   it('uses the same parenthetical builder as the Locations list cell', () => {
@@ -161,7 +169,7 @@ describe('OI-0314 eventPaddockAreaHa', () => {
     expect(eventPaddockAreaHa(EVT)).toBeCloseTo(4, 10);
   });
 
-  it('a paddock with two windows counts once; strip windows count their effective area', () => {
+  it('a paddock with two windows counts once; strip windows use the full paddock area (Design ruling)', () => {
     seed({ paddocks: [{ areaHa: 4 }, { areaHa: 10, areaPct: 30 }] });
     // Pad 1 revisited by a second 100% window; Pad 2 gets a second 30% strip.
     for (const [id, n, pct] of [['b1', 1, 100], ['b2', 2, 30]]) {
@@ -170,11 +178,13 @@ describe('OI-0314 eventPaddockAreaHa', () => {
         dateOpened: '2026-06-10', dateClosed: null, areaPct: pct,
       });
     }
-    // Pad 1 = 4 (not 8); Pad 2 = 3 + 3 = 6 of its 10 ha.
-    expect(eventPaddockAreaHa(EVT)).toBeCloseTo(10, 10);
+    // Pad 1 = 4 (not 8); Pad 2 = its full 10 ha, not the 30% strips.
+    expect(eventPaddockAreaHa(EVT)).toBeCloseTo(14, 10);
+    seed({ paddocks: [{ areaHa: 10, areaPct: 30 }] });
+    expect(eventPaddockAreaHa(EVT)).toBe(10);
   });
 
-  it('strip windows together never exceed the paddock', () => {
+  it('several strip windows on one paddock still count its full area once', () => {
     seed({ paddocks: [{ areaHa: 10, areaPct: 60 }] });
     put('eventPaddockWindows', PaddockWindowEntity, 'event_paddock_windows', {
       id: `00000000-0000-0000-0000-000000314f13`, operationId: OP, eventId: EVT, locationId: loc(1),
@@ -198,7 +208,8 @@ describe('OI-0314 event detail NPK-1 line', () => {
     const lineEl = openDetail();
     const totals = computeEventNpkToDate(getById('events', EVT), { today: TODAY });
     expect(totals.nKg).toBeGreaterThan(0);
-    expect(lineEl.textContent).toBe(formatEventNpkValue(totals, 'imperial', { areaHa: 4 }).line);
+    expect(lineEl.textContent).toBe(formatEventNpkValue(totals, 'imperial', { areaHa: 4, perAcre: true }).line);
+    expect(lineEl.textContent).toMatch(/^NPK \(elemental, lb\): N/);
 
     const m = computeLocationMetrics(getById('locations', loc(1)), {
       today: TODAY, windowStart: START, windowEnd: TODAY,
@@ -219,7 +230,7 @@ describe('OI-0314 event detail NPK-1 line', () => {
     seed({ paddocks: [{ areaHa: 2.05 }, { areaHa: 1.95 }] });
     const lineEl = openDetail();
     const totals = computeEventNpkToDate(getById('events', EVT), { today: TODAY });
-    expect(lineEl.textContent).toBe(formatEventNpkValue(totals, 'imperial', { areaHa: 4 }).line);
+    expect(lineEl.textContent).toBe(formatEventNpkValue(totals, 'imperial', { areaHa: 4, perAcre: true }).line);
     expect(lineEl.textContent.match(PAREN)).toHaveLength(3);
     expect(document.querySelectorAll('[data-testid="detail-npk-line"]')).toHaveLength(1);
     expect(lineEl.textContent).toMatch(/ · \$\d+\.\d{2} value$/);
@@ -229,7 +240,7 @@ describe('OI-0314 event detail NPK-1 line', () => {
   it('multi-paddock where one has no area: totals only, no parenthetical', () => {
     seed({ paddocks: [{ areaHa: 4 }, { areaHa: null }] });
     const lineEl = openDetail();
-    expect(lineEl.textContent).toMatch(/^NPK \(elemental\): N[\d.,]+ \/ P[\d.,]+ \/ K[\d.,]+ lb · \$\d+\.\d{2} value$/);
+    expect(lineEl.textContent).toMatch(/^NPK \(elemental, lb\): N[\d.,]+ \/ P[\d.,]+ \/ K[\d.,]+ · \$\d+\.\d{2} value$/);
     expect(lineEl.textContent).not.toMatch(PAREN_ONE);
     expect(lineEl.textContent).not.toMatch(/—/);
   });
@@ -237,15 +248,37 @@ describe('OI-0314 event detail NPK-1 line', () => {
   it('metric farm: kg and kg/ha', () => {
     seed({ paddocks: [{ areaHa: 4 }], unitSystem: 'metric' });
     const lineEl = openDetail();
-    expect(lineEl.textContent).toMatch(/^NPK \(elemental\): N[\d.,]+ \([\d.,]+ kg\/ha\) \/ P[\d.,]+ \([\d.,]+ kg\/ha\) \/ K[\d.,]+ \([\d.,]+ kg\/ha\) kg · \$/);
+    expect(lineEl.textContent).toMatch(/^NPK \(elemental, kg\): N[\d.,]+ \([\d.,]+ kg\/ha\) \/ P[\d.,]+ \([\d.,]+ kg\/ha\) \/ K[\d.,]+ \([\d.,]+ kg\/ha\) · \$/);
   });
 
   it('phone width drops the parentheticals, as the Locations list does', () => {
     vi.stubGlobal('innerWidth', 600);
     seed({ paddocks: [{ areaHa: 4 }] });
     const lineEl = openDetail();
-    expect(lineEl.textContent).toMatch(/^NPK \(elemental\): N[\d.,]+ \/ P[\d.,]+ \/ K[\d.,]+ lb · \$/);
+    expect(lineEl.textContent).toMatch(/^NPK \(elemental, lb\): N[\d.,]+ \/ P[\d.,]+ \/ K[\d.,]+ · \$/);
     expect(lineEl.textContent).not.toMatch(PAREN_ONE);
+  });
+
+  it('30% strip window on a single paddock: the event per-acre value equals the Locations list cell (full paddock area)', () => {
+    seed({ paddocks: [{ areaHa: 10, areaPct: 30 }] });
+    const lineEl = openDetail();
+    expect(eventPaddockAreaHa(EVT)).toBe(10);
+    const m = computeLocationMetrics(getById('locations', loc(1)), {
+      today: TODAY, windowStart: START, windowEnd: TODAY,
+      events: getAll('events'), linkEvents: getAll('events'),
+      paddockWindows: getAll('eventPaddockWindows'), groupWindows: getAll('eventGroupWindows'),
+      memberships: getAll('animalGroupMemberships'), animals: getAll('animals'),
+      animalClasses: getAll('animalClasses'), animalWeightRecords: getAll('animalWeightRecords'),
+      calvingRecords: [], animalLactationPeriods: [], locations: getAll('locations'),
+      observations: [], feedEntries: [], feedChecks: [], feedCheckItems: [], batches: [], feedTypes: [],
+      batchNutritionalProfiles: [],
+    });
+    const listParens = [m.nPerHa, m.pPerHa, m.kPerHa].map(v => perAreaParenthetical(v, 'imperial').trim());
+    expect(listParens).toHaveLength(3);
+    expect(lineEl.textContent.match(PAREN)).toEqual(listParens);
+    // Not the strip's effective 3 ha.
+    const totals = computeEventNpkToDate(getById('events', EVT), { today: TODAY });
+    expect(lineEl.textContent).toContain(perAreaParenthetical(totals.nKg / 10, 'imperial').trim());
   });
 
   it('no price: no $ and the parentheticals still show', () => {
@@ -290,6 +323,6 @@ describe('OI-0314 bale-grazing rows', () => {
     openDetail();
     const row = document.querySelector('[data-testid="detail-bale-npk-row-' + loc(1) + '"]');
     expect(row.textContent).not.toMatch(PAREN_ONE);
-    expect(row.textContent).toMatch(/NPK \(elemental\): N [\d.,]+ \/ P [\d.,]+ \/ K [\d.,]+ lb/);
+    expect(row.textContent).toMatch(/NPK \(elemental, lb\): N [\d.,]+ \/ P [\d.,]+ \/ K [\d.,]+ · \$\d+\.\d{2} value$/);
   });
 });

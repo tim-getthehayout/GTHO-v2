@@ -319,7 +319,7 @@ describe('OI-0279 one fixture, identical per-day demand on every surface', () =>
     const md = (v) => v.toFixed(1);
     // OI-0314: the line now adds "(x kg/ha)" per nutrient; this test pins the totals.
     expect(document.querySelector('[data-testid="detail-npk-line"]').textContent.replace(/ \([\d.,]+ kg\/ha\)/g, ''))
-      .toContain(`NPK (elemental): N${md(now.nKg)} / P${md(now.pKg)} / K${md(now.kKg)} kg`);
+      .toContain(`NPK (elemental, kg): N${md(now.nKg)} / P${md(now.pKg)} / K${md(now.kKg)}`);
   });
 });
 

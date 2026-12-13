@@ -1,45 +1,23 @@
 /** @file Partial-day estimated demand (DMI-8 Step 0b) and TIM-3-family presence.
  *
- * Demand fractions use the same localInstantMs / elapsed-hours family as DMI-5
- * (device-local days, DST-aware 23 h / 25 h). Presence hours are the
- * DST-aware equivalent of TIM-3 (0.25 h precision) for NPK-1 / NPK-3 callers.
- * Missing open time → local midnight. Missing close time → 23:59 (TIM-3).
- * Open windows (no close date) run through the end of `throughDate`.
+ * Thin wrappers over primitives/time.js and primitives/windows.js (brief
+ * §4): farm-local days divided by their own length (DST day = 1.0), elapsed
+ * hours with no rounding, and DEFAULT_UNTIMED_TIME (noon) for every missing
+ * start or stop. Open windows (no close date) run through the end of
+ * throughDate.
  */
 
-import { localInstantMs } from './feed-pools.js';
+import {
+  DEFAULT_UNTIMED_TIME, localInstantMs, localDayStartMs, localDayEndMs, localHoursInDay, presence, hoursOnDay,
+} from './primitives/time.js';
+import { resolveEventCloseMs } from './primitives/windows.js';
 
 /**
- * Brief §3.6 E @ 9af54f04, Tim card t2166s8658 (1:04 PM ET Dec 10):
- * "Assume 12 noon when no time is entered, so the day counts as half".
- * Farm-local clock used for every missing start or stop time on the Ch1
- * presence paths (event open, group timeJoined / timeLeft, paddock open /
- * close, `deriveEventCloseTime`). Replaces the #541 Ch1 "untimed close = 0 h"
- * rule. Existing rows are computed on read; no data rewrite.
+ * Brief §3.6 E / CALC_PRIMITIVES S2 (Tim card t2166s8658): a missing start or
+ * stop time is DEFAULT_UNTIMED_TIME (12:00 noon farm-local). Defined once in
+ * primitives/time.js; re-exported here for existing callers.
  */
-export const DEFAULT_UNTIMED_TIME = '12:00';
-import { passMemo, metricsPassActive } from './metrics-memo.js';
-
-/** Local midnight of YYYY-MM-DD, in ms. */
-export function localDayStartMs(date) {
-  return passMemo('localDayStartMs', metricsPassActive() ? String(date) : null, () => {
-    const [y, m, d] = String(date).split('-').map(Number);
-    return new Date(y, m - 1, d).getTime();
-  });
-}
-
-/** Local midnight of the following calendar day, in ms. */
-export function localDayEndMs(date) {
-  return passMemo('localDayEndMs', metricsPassActive() ? String(date) : null, () => {
-    const [y, m, d] = String(date).split('-').map(Number);
-    return new Date(y, m - 1, d + 1).getTime();
-  });
-}
-
-/** Real hours in the local calendar day (24, or 23 / 25 across DST). */
-export function localHoursInDay(date) {
-  return (localDayEndMs(date) - localDayStartMs(date)) / 3600000;
-}
+export { DEFAULT_UNTIMED_TIME, localDayStartMs, localDayEndMs, localHoursInDay };
 
 function isStoredFeedDelivery(entry) {
   return !!entry && entry.entryType !== 'removal' && !!entry.date;
@@ -55,7 +33,7 @@ function presentOnDate(openDate, closeDate, date) {
  * First-day clock instant (ms) on `dateIn`.
  * Earliest stored-feed delivery on that date when one exists; otherwise
  * earliest presence open (paddock timeOpened, else group timeJoined).
- * Missing time → local midnight.
+ * Missing time → DEFAULT_UNTIMED_TIME (noon).
  */
 export function firstDayClockMs(dateIn, { feedEntries = [], paddockWindows = [], groupWindows = [] } = {}) {
   const deliveries = (feedEntries || []).filter((e) => isStoredFeedDelivery(e) && e.date === dateIn);
@@ -84,28 +62,16 @@ export function firstDayClockMs(dateIn, { feedEntries = [], paddockWindows = [],
 /**
  * Last-day close instant (ms) on `dateOut`.
  * Latest paddock timeClosed on that date, else latest group timeLeft, else
- * event.timeOut, else 23:59 (TIM-3 missing-close convention).
+ * S6: event.timeOut, else group timeLeft, else paddock timeClosed, else noon.
  */
 export function lastDayCloseMs(dateOut, { event = {}, paddockWindows = [], groupWindows = [] } = {}) {
-  const fromPaddocks = (paddockWindows || [])
-    .filter((pw) => pw.dateClosed === dateOut)
-    .map((pw) => localInstantMs(dateOut, pw.timeClosed || '23:59'));
-  if (fromPaddocks.length) return Math.max(...fromPaddocks);
-  const fromGroups = (groupWindows || [])
-    .filter((gw) => gw.dateLeft === dateOut)
-    .map((gw) => localInstantMs(dateOut, gw.timeLeft || '23:59'));
-  if (fromGroups.length) return Math.max(...fromGroups);
-  if (event?.timeOut) return localInstantMs(dateOut, event.timeOut);
-  return localInstantMs(dateOut, '23:59');
+  // S6: one close resolution (event → group → paddock → noon), shared with
+  // deriveEventCloseTime.
+  return resolveEventCloseMs(event?.id ?? null, dateOut, event?.timeOut ?? null, { paddockWindows, groupWindows });
 }
 
 function hoursFromToOnDay(date, startMs, endMs) {
-  const dayStart = localDayStartMs(date);
-  const dayEnd = localDayEndMs(date);
-  const from = Math.max(dayStart, startMs);
-  const to = Math.min(dayEnd, endMs);
-  if (to <= from) return 0;
-  return (to - from) / 3600000;
+  return hoursOnDay(date, startMs, endMs);
 }
 
 /**
@@ -142,7 +108,7 @@ export function estimatedDemandFraction(date, {
 
 /**
  * Presence interval in epoch ms (same open / close rules as `presenceHours`,
- * before the 0.25 h rounding). Null when there is no open date or no close.
+ * no rounding). Null when there is no open date or no close.
  * @returns {{ startMs: number, endMs: number }|null}
  */
 export function presenceSpanMs({
@@ -153,33 +119,34 @@ export function presenceSpanMs({
   throughDate = null,
 } = {}) {
   if (!dateOpened) return null;
-  const startMs = localInstantMs(dateOpened, timeOpened);
-  let endMs;
-  if (dateClosed) {
-    endMs = localInstantMs(dateClosed, timeClosed || '23:59');
-  } else if (throughDate) {
-    endMs = localDayEndMs(throughDate);
-  } else {
-    return null;
-  }
-  return { startMs, endMs };
+  const p = presence({
+    open: { date: dateOpened, time: timeOpened },
+    close: dateClosed ? { date: dateClosed, time: timeClosed } : null,
+    through: throughDate,
+  });
+  if (!Number.isFinite(p.startMs) || !Number.isFinite(p.endMs)) return null;
+  return { startMs: p.startMs, endMs: p.endMs };
 }
 
 /**
- * Presence duration in hours (TIM-3 family, DST-aware, 0.25 h precision).
+ * Presence duration in real elapsed hours (TIM-3; no rounding).
  * Open windows with no close date end at local end-of-day of `throughDate`.
  */
 export function presenceHours(args = {}) {
-  const span = presenceSpanMs(args);
-  if (!span) return 0;
-  const hours = (span.endMs - span.startMs) / 3600000;
-  if (!(hours > 0)) return 0;
-  return Math.round(hours * 4) / 4;
+  return presenceOf(args).hours;
 }
 
-/** Presence duration in days (presenceHours / 24) for NPK-1. */
+/** Presence in days: each farm-local day's hours ÷ its own length (S3). */
 export function presenceDays(args) {
-  return presenceHours(args) / 24;
+  return presenceOf(args).days;
+}
+
+function presenceOf({ dateOpened, timeOpened, dateClosed = null, timeClosed = null, throughDate = null } = {}) {
+  return presence({
+    open: dateOpened ? { date: dateOpened, time: timeOpened } : null,
+    close: dateClosed ? { date: dateClosed, time: timeClosed } : null,
+    through: throughDate,
+  });
 }
 
 /** `presenceHours` arguments for a group window (shared by days and span). */

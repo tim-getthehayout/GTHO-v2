@@ -58,7 +58,9 @@ describe('time zone pin', () => {
   it('runs in a real DST zone (America/New_York)', () => {
     expect(new Date(2026, 9, 31, 12).getTimezoneOffset()).toBe(240);
     expect(new Date(2026, 10, 2, 12).getTimezoneOffset()).toBe(300);
-    expect((localInstantMs('2026-11-02', '00:00') - localInstantMs('2026-11-01', null)) / 3600000).toBe(25);
+    expect((localInstantMs('2026-11-02', '00:00') - localInstantMs('2026-11-01', '00:00')) / 3600000).toBe(25);
+    // A missing clock is DEFAULT_UNTIMED_TIME (noon), after the 02:00 fall-back.
+    expect((localInstantMs('2026-11-02', '00:00') - localInstantMs('2026-11-01', null)) / 3600000).toBe(12);
     expect((localInstantMs('2027-03-15', '00:00') - localInstantMs('2027-03-14', '00:00')) / 3600000).toBe(23);
   });
 });
@@ -175,9 +177,10 @@ describe('compatibility', () => {
   };
   const days = Array.from({ length: 12 }, (_, i) => `2026-11-${String(i + 2).padStart(2, '0')}`);
   for (const time of [null, '']) {
-    it(`time-less checks (${JSON.stringify(time)}) give exactly the calendar-day values and the same measured days`, () => {
+    it(`time-less checks (${JSON.stringify(time)}) give exactly the values of the same rows stamped 12:00 (noon default)`, () => {
       const input = untimed(time);
-      for (const date of days) expect(poolDailyActual(input, date).get(key)).toBe(calendarDay(input, date));
+      const noon = untimed('12:00');
+      for (const date of days) expect(poolDailyActual(input, date).get(key)).toBe(poolDailyActual(noon, date).get(key));
     });
   }
   it('timed checks keep the same measured-day set and statuses as the calendar predicate', () => {

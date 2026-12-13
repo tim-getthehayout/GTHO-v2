@@ -11,6 +11,7 @@
  */
 import { feedSnapshot, poolKey, poolHistory, replayFeedPools, elapsedDayShares, localInstantMs } from './feed-pools.js';
 import { rowInstant } from '../utils/date-utils.js';
+import { resolveEventCloseTime, feedAllocationStamp, feedReadingAllocationInstant } from './primitives/windows.js';
 import { openPaddockWindowsOnDate } from './location-type.js';
 import { localDayStartMs, localDayEndMs, DEFAULT_UNTIMED_TIME } from './partial-day-demand.js';
 import { passMemo, ref, metricsPassActive } from './metrics-memo.js';
@@ -170,7 +171,7 @@ function computeF1HaySpans({
       const snap = feedSnapshot(row, batchMap);
       if (!snap.feedTypeId) continue;
       if (poolKey({ eventId, locationId: row.locationId, feedTypeId: snap.feedTypeId }) !== key) continue;
-      const stamp = rowInstant(row.date, row.time);
+      const stamp = feedAllocationStamp(row, openDate, openTime);
       const inSpan = inclusiveStart
         ? stamp >= prev.stamp && stamp <= next.stamp
         : stamp > prev.stamp && stamp <= next.stamp;
@@ -195,12 +196,12 @@ function computeF1HaySpans({
       const snap = feedSnapshot(row, batchMap);
       if (!snap.feedTypeId) continue;
       if (poolKey({ eventId, locationId: row.locationId, feedTypeId: snap.feedTypeId }) !== key) continue;
-      const stamp = rowInstant(row.date, row.time);
+      const stamp = feedAllocationStamp(row, openDate, openTime);
       if (!first || stamp < first.stamp) first = { date: row.date, time: row.time ?? null, stamp };
     }
     if (!first || first.stamp <= openStamp) return null;
     for (const check of checks) {
-      const stamp = rowInstant(check.date, check.time);
+      const stamp = feedReadingAllocationInstant(check, openDate, openTime).stamp;
       if (stamp >= first.stamp) continue;
       if (remainingAtCheck(check, key)) return null;
     }
@@ -225,8 +226,7 @@ function computeF1HaySpans({
       const rem = remainingAtCheck(check, key);
       if (!rem) continue;
       anchors.push({
-        date: check.date, time: check.time, stamp: rowInstant(check.date, check.time),
-        ms: localInstantMs(check.date, check.time),
+        date: check.date, time: check.time, ...feedReadingAllocationInstant(check, openDate, openTime),
         dm: rem.dm, unknown: rem.unknown, virtual: false, check,
       });
     }
@@ -451,20 +451,8 @@ export function prorateSpanHayByDemand({
  * then use DEFAULT_UNTIMED_TIME (noon, card t2166s8658). The null is kept so the
  * #579 move-day carry can still key on a null stored close time.
  */
-export function deriveEventCloseTime(eventId, dateOut, timeOut, { paddockWindows = [], groupWindows = [] } = {}) {
-  if (!dateOut) return null;
-  if (timeOut) return timeOut;
-  let latest = null;
-  for (const gw of groupWindows || []) {
-    if (gw.eventId !== eventId || gw.dateLeft !== dateOut || !gw.timeLeft) continue;
-    if (!latest || gw.timeLeft > latest) latest = gw.timeLeft;
-  }
-  if (latest) return latest;
-  for (const pw of paddockWindows || []) {
-    if (pw.eventId !== eventId || pw.dateClosed !== dateOut || !pw.timeClosed) continue;
-    if (!latest || pw.timeClosed > latest) latest = pw.timeClosed;
-  }
-  return latest;
+export function deriveEventCloseTime(eventId, dateOut, timeOut, ctx = {}) {
+  return resolveEventCloseTime(eventId, dateOut, timeOut, ctx);
 }
 
 /**

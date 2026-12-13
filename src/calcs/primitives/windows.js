@@ -1,0 +1,280 @@
+/**
+ * @file Window selection and start/stop resolution (CALC_PRIMITIVES_FRAMEWORK
+ * brief §4, S6, S7): the one event close resolution, the one "active on day"
+ * test by instant, and the one-window-per-group rules (OI-0305 B within an
+ * event, group overlap prevention across events, latest-joined wins).
+ * Pure and store-free.
+ */
+import { logger } from '../../utils/logger.js';
+import { compareWindowInstants, rowInstant } from '../../utils/date-utils.js';
+import { DEFAULT_UNTIMED_TIME, localInstantMs, localDayBounds } from './time.js';
+
+/**
+ * S6 event close clock: event.timeOut, else the latest group timeLeft on
+ * dateOut, else the latest paddock timeClosed on dateOut; null when untimed
+ * (callers then use DEFAULT_UNTIMED_TIME).
+ */
+export function resolveEventCloseTime(eventId, dateOut, timeOut, { paddockWindows = [], groupWindows = [] } = {}) {
+  if (!dateOut) return null;
+  if (timeOut) return timeOut;
+  let latest = null;
+  for (const gw of groupWindows || []) {
+    if ((eventId != null && gw.eventId !== eventId) || gw.dateLeft !== dateOut || !gw.timeLeft) continue;
+    if (!latest || gw.timeLeft > latest) latest = gw.timeLeft;
+  }
+  if (latest) return latest;
+  for (const pw of paddockWindows || []) {
+    if ((eventId != null && pw.eventId !== eventId) || pw.dateClosed !== dateOut || !pw.timeClosed) continue;
+    if (!latest || pw.timeClosed > latest) latest = pw.timeClosed;
+  }
+  return latest;
+}
+
+/** S6 event close instant (ms): the resolved close clock, else noon. */
+export function resolveEventCloseMs(eventId, dateOut, timeOut, ctx = {}, { tz } = {}) {
+  if (!dateOut) return null;
+  return localInstantMs(dateOut, resolveEventCloseTime(eventId, dateOut, timeOut, ctx) || DEFAULT_UNTIMED_TIME, { tz });
+}
+
+/** S7: a span is active on a farm-local day when it overlaps the day by more than 0 h. */
+export function activeOnDay(span, date, { tz } = {}) {
+  if (!span || !(span.endMs > span.startMs)) return false;
+  const b = localDayBounds(date, { tz });
+  return Math.min(b.endMs, span.endMs) > Math.max(b.startMs, span.startMs);
+}
+
+const warnedDuplicateGroupDays = new Set();
+
+/** Clear the duplicate-group-day warning set (tests). */
+export function resetWarnedDuplicateGroupDays() {
+  warnedDuplicateGroupDays.clear();
+}
+
+/**
+ * Preference order for two windows of the same group on one day (OI-0305 B):
+ * positive when `a` is preferred over `b`. Latest-joined wins (dateJoined,
+ * then timeJoined, then createdAt, then id).
+ */
+export function compareGroupWindowDemandPreference(a, b) {
+  const date = (a.dateJoined || '').localeCompare(b.dateJoined || '');
+  if (date) return date;
+  const time = (a.timeJoined || '').localeCompare(b.timeJoined || '');
+  if (time) return time;
+  const created = (a.createdAt || '').localeCompare(b.createdAt || '');
+  if (created) return created;
+  return String(a.id || '').localeCompare(String(b.id || ''));
+}
+
+/** True when `gw` should replace `prior` for the same group on one day. */
+function preferDemandWindow(prior, gw) {
+  if (!prior) return true;
+  return compareGroupWindowDemandPreference(gw, prior) > 0;
+}
+
+/**
+ * OI-0305 B: the ONE "one window per group per event-day" rule. Of the group
+ * windows that qualify on `dt` (the caller decides which qualify), a group
+ * counts at most once: the latest-joined window is kept (see
+ * `compareGroupWindowDemandPreference`) and a logger warning (console + log
+ * buffer) gives the group name, window count and date (never ids), once per
+ * group-day. Shared by the farm demand filter, the Locations NPK / AUD loop,
+ * MAP-3 and (as `groupWindowKeepFractions`) the event-level NPK.
+ * `groups` (optional) supplies names.
+ * @returns {{ windows: object[], duplicates: number }}
+ */
+export function dedupeGroupWindowsForEventDay(candidates, dt, { groups } = {}) {
+  const byGroup = new Map();
+  const counts = new Map();
+  for (const gw of candidates || []) {
+    const key = gw.groupId ?? gw.id;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    const prior = byGroup.get(key);
+    if (preferDemandWindow(prior, gw)) byGroup.set(key, gw);
+  }
+  let duplicates = 0;
+  for (const [key, n] of counts) {
+    if (n < 2) continue;
+    duplicates += n - 1;
+    const warnKey = `${key}|${dt}`;
+    if (warnedDuplicateGroupDays.has(warnKey)) continue;
+    warnedDuplicateGroupDays.add(warnKey);
+    const groupList = Array.isArray(groups) ? groups : Object.values(groups || {});
+    const name = groupList.find(g => g.id === key)?.name || 'A group';
+    // Diagnostic only: the group name, count and date (no ids).
+    logger.warn('demand', `${name} has ${n} open windows on ${dt}; counted once`, { windows: n, date: dt });
+  }
+  return { windows: [...byGroup.values()], duplicates };
+}
+
+/**
+ * OI-0305 B, event-level form of the same rule (for totals that sum presence
+ * time over a whole event rather than per day). For each group with 2+ windows
+ * the preferred window (latest-joined first) counts in full and every lesser
+ * window counts only for the time outside the windows already counted, so no
+ * group-time is counted twice. A lone window, and sequential windows of one
+ * group (left, rejoined later), keep a fraction of 1.
+ * `spanOf(gw)` returns `{ startMs, endMs }` (or null → fraction 1).
+ * @returns {Map<object, number>} gw → fraction of its presence to keep (0–1)
+ */
+export function groupWindowKeepFractions(windows, spanOf) {
+  const fractions = new Map();
+  const byGroup = new Map();
+  for (const gw of windows || []) {
+    fractions.set(gw, 1);
+    const key = gw.groupId ?? gw.id;
+    const list = byGroup.get(key) || [];
+    list.push(gw);
+    byGroup.set(key, list);
+  }
+  for (const list of byGroup.values()) {
+    if (list.length < 2) continue;
+    const ordered = list.slice().sort((a, b) => compareGroupWindowDemandPreference(b, a));
+    const counted = [];
+    for (const gw of ordered) {
+      const span = spanOf(gw);
+      if (!span || !(span.endMs > span.startMs)) continue;
+      const clipped = counted
+        .map(c => [Math.max(c.startMs, span.startMs), Math.min(c.endMs, span.endMs)])
+        .filter(([a, b]) => b > a)
+        .sort((x, y) => x[0] - y[0]);
+      let overlap = 0;
+      let curStart = null;
+      let curEnd = null;
+      for (const [a, b] of clipped) {
+        if (curEnd == null || a > curEnd) {
+          if (curEnd != null) overlap += curEnd - curStart;
+          curStart = a;
+          curEnd = b;
+        } else if (b > curEnd) {
+          curEnd = b;
+        }
+      }
+      if (curEnd != null) overlap += curEnd - curStart;
+      fractions.set(gw, Math.max(0, 1 - overlap / (span.endMs - span.startMs)));
+      counted.push(span);
+    }
+  }
+  return fractions;
+}
+
+/**
+ * Group overlap prevention (b): the cross-event form of the one-window-per-group
+ * rule, for loops that sum presence time per event (Locations NPK / AUD and
+ * stored feed, event NPK, MAP-3). For a window on one day, every window of the
+ * same group in ANOTHER event that joined strictly later (latest-joined wins;
+ * date and time as compareWindowInstants, so same-start pairs are left as they
+ * are) and is present that day counts first; this window keeps only the part of its own day span outside
+ * those windows. So two overlapping events count the group once per instant,
+ * the latest-joined event counts in full, and a same-day handoff (close at the
+ * other's join) keeps both halves. Within one event the per-day dedupe
+ * (`dedupeGroupWindowsForEventDay`) still applies first.
+ * `spanOf(gw, date)` returns the window's `{ startMs, endMs }` on `date` with
+ * its own event's close context, or null when it is not present.
+ * @returns {(gw: object, date: string) => number} keep fraction 0–1
+ */
+export function crossEventGroupDayKeep({ groupWindows, spanOf } = {}) {
+  const byGroup = new Map();
+  for (const gw of groupWindows || []) {
+    if (!gw?.groupId) continue;
+    const list = byGroup.get(gw.groupId);
+    if (list) list.push(gw);
+    else byGroup.set(gw.groupId, [gw]);
+  }
+  const cache = new Map();
+  return (gw, date) => {
+    if (!gw?.groupId || !date || typeof spanOf !== 'function') return 1;
+    const list = byGroup.get(gw.groupId);
+    if (!list || list.length < 2) return 1;
+    const key = (gw.id ?? '') + '|' + date;
+    if (gw.id != null && cache.has(key)) return cache.get(key);
+    let keep = 1;
+    const own = spanOf(gw, date);
+    if (own && own.endMs > own.startMs) {
+      const clipped = [];
+      for (const other of list) {
+        if (other === gw || (gw.id != null && other.id === gw.id) || other.eventId === gw.eventId) continue;
+        // Only a window that joined strictly later (date and time, untimed on one
+        // date = same instant) clips this one: same-start pairs are out of scope.
+        if (compareWindowInstants(other.dateJoined, other.timeJoined, gw.dateJoined, gw.timeJoined) <= 0) continue;
+        const span = spanOf(other, date);
+        if (!span) continue;
+        const a = Math.max(span.startMs, own.startMs);
+        const b = Math.min(span.endMs, own.endMs);
+        if (b > a) clipped.push([a, b]);
+      }
+      if (clipped.length) {
+        clipped.sort((x, y) => x[0] - y[0]);
+        let covered = 0;
+        let curStart = clipped[0][0];
+        let curEnd = clipped[0][1];
+        for (const [a, b] of clipped.slice(1)) {
+          if (a > curEnd) { covered += curEnd - curStart; curStart = a; curEnd = b; } else if (b > curEnd) curEnd = b;
+        }
+        covered += curEnd - curStart;
+        keep = Math.max(0, 1 - covered / (own.endMs - own.startMs));
+      }
+    }
+    if (gw.id != null) cache.set(key, keep);
+    return keep;
+  };
+}
+
+/** A presence fraction cut by a cross-event keep fraction (4 decimals, as the presence fraction). */
+export function applyGroupDayKeep(frac, keep) {
+  if (!(keep < 1)) return frac;
+  if (!(keep > 0) || !(frac > 0)) return 0;
+  return Math.round(frac * keep * 10000) / 10000;
+}
+
+/**
+ * S4 mid-event leave: windows that leave on `date` (not present by the date
+ * rule) join the day's kept windows when no kept window of the same group
+ * overlaps their span that day, so a split window (left 14:00, rejoined
+ * 14:00) counts both halves while a duplicate row still counts once.
+ * `spanOf(gw)` returns the window's { startMs, endMs } on the day or null.
+ */
+export function leaveDayKeepFractions(kept, leaving, spanOf) {
+  const out = [...(kept || [])];
+  for (const gw of leaving || []) {
+    const span = spanOf(gw);
+    if (!span || !(span.endMs > span.startMs)) continue;
+    const key = gw.groupId ?? gw.id;
+    const clash = out.some((k) => {
+      if ((k.groupId ?? k.id) !== key) return false;
+      const other = spanOf(k);
+      return !!other && Math.min(other.endMs, span.endMs) > Math.max(other.startMs, span.startMs);
+    });
+    if (!clash) out.push(gw);
+  }
+  return out;
+}
+
+/**
+ * Allocation instant of a feed row (Design ruling on the untimed-open blocker,
+ * option b): feed delivered to an event on its open day before the open
+ * instant is clamped to the open instant, so it is allocated in full from the
+ * open and is never lost or carried to another event. Timed and untimed opens
+ * alike (an untimed open is DEFAULT_UNTIMED_TIME). Presence is not changed:
+ * this is for stored-feed allocation only. Returns a rowInstant stamp.
+ */
+export function feedAllocationStamp(row, openDate, openTime) {
+  const stamp = rowInstant(row?.date, row?.time);
+  if (!openDate || row?.date !== openDate) return stamp;
+  const openStamp = rowInstant(openDate, openTime);
+  return stamp < openStamp ? openStamp : stamp;
+}
+
+/**
+ * The same clamp for a feed check (reading) on the open day before the open
+ * instant: it is read at the open, so a delivery clamped to the open is not
+ * counted again after a reading that already holds it. Returns
+ * { stamp, ms } for the allocation anchors.
+ */
+export function feedReadingAllocationInstant(check, openDate, openTime) {
+  const stamp = feedAllocationStamp(check, openDate, openTime);
+  const raw = rowInstant(check?.date, check?.time);
+  const ms = stamp === raw
+    ? localInstantMs(check.date, check.time)
+    : localInstantMs(openDate, openTime);
+  return { stamp, ms };
+}

@@ -61,8 +61,8 @@ it('failed durable storage leaves every compound row and balance unchanged, and 
   const fault=vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('quota');}); confirm.click(); expect(snapshot()).toBe(before); fault.mockRestore();
   confirm.click(); expect(getAll('eventFeedChecks')).toHaveLength(1); expect(getById('batches','hay').remaining).toBe(8); confirm.click(); expect(getById('batches','hay').remaining).toBe(8);
 });
-it('clock normalization keeps missing and explicit midnight equal while removals have signed quantities', () => {
-  expect(rowInstant('2026-11-10',null)).toBe(rowInstant('2026-11-10','00:00:00.000'));
+it('clock normalization keeps missing and explicit noon (DEFAULT_UNTIMED_TIME) equal while removals have signed quantities', () => {
+  expect(rowInstant('2026-11-10',null)).toBe(rowInstant('2026-11-10','12:00:00.000'));
   expect(rowInstant('2026-11-10','12:00')).toBe(rowInstant('2026-11-10','12:00:00'));
   seed('eventFeedEntries', Entry, { eventId:event.id,locationId:'pasture',batchId:'hay',date:'2026-11-09',time:'14:00',quantity:1,entryType:'removal',destinationType:'batch' });
   expect(getLiveRemainingForMove(event.id)['hay|pasture']).toBe(3);

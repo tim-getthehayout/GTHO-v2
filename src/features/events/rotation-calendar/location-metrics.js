@@ -22,6 +22,8 @@
  * pasture day (carry from the closing event's hay over need).
  */
 
+import { eachDate } from '../../../calcs/primitives/time.js';
+import { leaveDayKeepFractions } from '../../../calcs/primitives/windows.js';
 import { getCalcByName } from '../../../utils/calc-registry.js';
 import { passMemo, ref, metricsPassActive } from '../../../calcs/metrics-memo.js';
 import { daysBetweenInclusive, getLocalTodayStr, addDays } from '../../../utils/date-utils.js';
@@ -133,16 +135,7 @@ export function defaultMetricWindow(today = getLocalTodayStr(), farmSettings = n
 
 /** Inclusive YYYY-MM-DD day list from start to end. */
 export function eachDateInclusive(start, end) {
-  const out = [];
-  if (!start || !end || end < start) return out;
-  let cur = start;
-  while (cur <= end) {
-    out.push(cur);
-    const d = new Date(`${cur}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + 1);
-    cur = d.toISOString().slice(0, 10);
-  }
-  return out;
+  return eachDate(start, end);
 }
 
 function effectiveAreaHa(pw, locationsById) {
@@ -206,7 +199,8 @@ export function groupPresenceSpanOnDate(gw, date, {
     const to = localInstantMs(date, closeClock);
     return to > from ? { startMs: from, endMs: to } : null;
   }
-  if (!groupPresentOnDate(gw, date)) return null;
+  // S4: a mid-event leave counts to its leave instant (the leave day is visited).
+  if (!groupPresentOnDate(gw, date) && !(gw.dateLeft && gw.dateLeft === date)) return null;
   const openDate = gw.dateJoined;
   if (!openDate) return null;
   // Missing start / stop times → DEFAULT_UNTIMED_TIME (noon, card t2166s8658),
@@ -264,7 +258,7 @@ export function groupWindowDaySpanFn({ events = [], paddockWindows = [], groupWi
     if (!event || !date) return null;
     if (event.dateOut && date > event.dateOut) return null;
     const isCloseDate = !!(event.dateOut && date === event.dateOut);
-    if (!(groupPresentOnDate(gw, date) || (isCloseDate && gw.dateLeft === date))) return null;
+    if (!(groupPresentOnDate(gw, date) || gw.dateLeft === date)) return null;
     if (!isCloseDate) {
       return groupPresenceSpanOnDate(gw, date, { eventDateOut: event.dateOut ?? null, eventTimeOut: event.timeOut ?? null, throughDate: through });
     }
@@ -288,6 +282,25 @@ export function crossEventKeepFn({ events = [], paddockWindows = [], groupWindow
     groupWindows,
     spanOf: groupWindowDaySpanFn({ events, paddockWindows, groupWindows, today }),
   }));
+}
+
+/**
+ * The group windows of one event counted on `date` by the NPK / AUD loops
+ * (Locations, event NPK, MAP-3): OI-0305 B one window per group among those
+ * present, plus (S4) windows leaving that day, which count to their leave
+ * instant unless a kept window of the same group overlaps them. On the event
+ * close date the leaving windows count to the event close as before.
+ */
+export function groupWindowsForEventDay(groupWindows, eventId, date, isCloseDate, opts = {}) {
+  const mine = (groupWindows || []).filter(gw => gw.eventId === eventId);
+  const kept = dedupeGroupWindowsForEventDay(mine.filter(gw => groupPresentOnDate(gw, date)), date).windows;
+  const leaving = mine.filter(gw => gw.dateLeft === date && !groupPresentOnDate(gw, date));
+  if (!leaving.length) return kept;
+  if (isCloseDate) return dedupeGroupWindowsForEventDay([...kept, ...leaving], date).windows;
+  const spanOf = gw => groupPresenceSpanOnDate(gw, date, {
+    eventDateOut: opts.eventDateOut ?? null, eventTimeOut: opts.eventTimeOut ?? null, throughDate: opts.throughDate ?? null,
+  });
+  return leaveDayKeepFractions(kept, leaving, spanOf);
 }
 
 /**
@@ -741,13 +754,9 @@ export function eventAllocationForMetrics(event, ctx = {}) {
       return other ? baseEventAllocationForMetrics(other, ctx) : null;
     };
     const isCloseOf = (ev, date) => !!(ev?.dateOut && ev.dateOut === date);
-    // Brief §3.6 E @ 9af54f04: the #579 move-day carry keeps its "carry = 0 when
-    // the close is untimed" rule, keyed on whether the stored close time is null
-    // (deriveEventCloseTime still returns null when untimed). Revisit in OI-0309.
-    const storedCloseTimed = (ev) => !!(ev?.dateOut && deriveEventCloseTime(
-      ev.id, ev.dateOut, ev.timeOut ?? null,
-      { paddockWindows: ctx.paddockWindows || [], groupWindows: ctx.groupWindows || [] },
-    ));
+    // CALC_PRIMITIVES §4 (#579): the carry comes from the leaving and joining
+    // fractions of the move day; an untimed move day splits 0.5 / 0.5 (S4), so
+    // the old "carry = 0 when the close is untimed" gate is gone.
 
     const pastureAdj = new Map();
     const hayOverAdj = new Map();
@@ -767,7 +776,7 @@ export function eventAllocationForMetrics(event, ctx = {}) {
         toShare: eventDayDemandShare(toEvent, link.date, link.groupId, ctx, { isClose: isCloseOf(toEvent, link.date) }),
         toEventOpen: !toEvent?.dateOut,
       });
-      if (storedCloseTimed(event)) addAdj(hayOverAdj, link.date, carry);
+      addAdj(hayOverAdj, link.date, carry);
     }
     for (const link of incoming) {
       const toDay = base.byDate.get(link.date);
@@ -781,7 +790,7 @@ export function eventAllocationForMetrics(event, ctx = {}) {
         toShare: eventDayDemandShare(event, link.date, link.groupId, ctx, { isClose: isCloseOf(event, link.date) }),
         toEventOpen: !event.dateOut,
       });
-      if (storedCloseTimed(fromEvent)) addAdj(pastureAdj, link.date, carry);
+      addAdj(pastureAdj, link.date, carry);
     }
 
     let any = false;
@@ -1026,9 +1035,9 @@ export function computeLocationMetrics(location, ctx) {
       // midnight → the event close instant (same as DMI).
       // OI-0305 B: one window per group per event-day (shared rule), so a
       // duplicated group-window row never double counts AUDs or NPK.
-      const gws = dedupeGroupWindowsForEventDay((groupWindows || []).filter(gw => gw.eventId === eventId && (
-        groupPresentOnDate(gw, date) || (isCloseDate && gw.dateLeft === date)
-      )), date).windows;
+      const gws = groupWindowsForEventDay(groupWindows, eventId, date, isCloseDate, {
+        eventDateOut: event.dateOut ?? null, eventTimeOut: event.timeOut ?? null, throughDate: today,
+      });
       for (const gw of gws) {
         const now = gw.dateLeft || event.dateOut || today;
         const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });

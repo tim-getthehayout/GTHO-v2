@@ -1,6 +1,7 @@
 /** Implausible-intake check between consecutive pool readings. Pure: no DOM, writes or clock. */
 import { registerCalc } from '../utils/calc-registry.js';
 import { rowInstant } from '../utils/date-utils.js';
+import { addDays as timeAddDays, localDayStartMs } from './primitives/time.js';
 import { isConfinementLocation, openPaddockWindowsOnDate } from './location-type.js';
 import { hasUnknownLiveWindowWeights, groupWindowsDailyDmiKg } from './window-helpers.js';
 import { poolKey, poolHistory, replayFeedPools, poolDailyObservation, feedSnapshot } from './feed-pools.js';
@@ -23,13 +24,11 @@ function localDateFromMs(ms) {
 }
 
 function nextLocalDate(date) {
-  const d = new Date(`${date}T00:00:00`);
-  d.setDate(d.getDate() + 1);
-  return localDateFromMs(d.getTime());
+  return timeAddDays(date, 1);
 }
 
 function dayStartMs(date) {
-  return new Date(`${date}T00:00:00`).getTime();
+  return localDayStartMs(date);
 }
 
 /** Call `fn(date, hours)` for each local day that intersects [fromMs, toMs). Hours are real elapsed time (DST). */

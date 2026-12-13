@@ -19,11 +19,11 @@
 import { getAll, getById } from '../data/store.js';
 import { getCalcByName } from '../utils/calc-registry.js';
 import {
-  getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayExcretionRates, dedupeGroupWindowsForEventDay,
+  getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayExcretionRates,
   eventOpenOn, applyGroupDayKeep,
 } from './window-helpers.js';
 import {
-  groupPresenceFractionOnDate, deriveEventStartDate, eachDateInclusive, groupPresentOnDate, crossEventKeepFn,
+  groupPresenceFractionOnDate, deriveEventStartDate, eachDateInclusive, crossEventKeepFn, groupWindowsForEventDay,
 } from '../features/events/rotation-calendar/location-metrics.js';
 import { deriveEventCloseTime, eventWindowsOnDate } from './f1-close-allocation.js';
 import { openPaddockWindowsOnDate } from './location-type.js';
@@ -105,9 +105,9 @@ export function computeEventNpkToDate(event, { today } = {}) {
         // No open paddock window of the event that day → no paddock row, nothing to sum.
         if (!eventOpen.length) continue;
 
-        const dayGws = dedupeGroupWindowsForEventDay(gws.filter(gw => (
-          groupPresentOnDate(gw, date) || (isCloseDate && gw.dateLeft === date)
-        )), date).windows;
+        const dayGws = groupWindowsForEventDay(gws, event.id, date, isCloseDate, {
+          eventDateOut: event.dateOut ?? null, eventTimeOut: event.timeOut ?? null, throughDate: todayStr,
+        });
         for (const gw of dayGws) {
           const now = gw.dateLeft || event.dateOut || todayStr;
           const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });

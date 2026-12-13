@@ -1,6 +1,7 @@
 /** @file Core calculation registrations — CP-45. 9 immediately-available formulas. */
 
 import { registerCalc } from '../utils/calc-registry.js';
+import { presence, calendarDaysTouched } from './primitives/time.js';
 import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
 
 // NPK-1: Excretion
@@ -257,13 +258,13 @@ registerCalc({
   },
 });
 
-// TIM-1: Days Between (Inclusive)
+// TIM-1: Calendar days touched (labels only; Tim ruling t2169s8669)
 registerCalc({
   name: 'TIM-1',
   title: 'Days Between (Inclusive)',
   category: 'time',
-  description: 'Days on pasture where same-day = 1 day',
-  formula: 'days = floor(dateB - dateA) + 1',
+  description: 'Calendar days an event touches, both ends counted (labels such as "6 days" for Mar 4–9). Labels only: no calculation takes its input from this count',
+  formula: 'days = calendar days from dateA to dateB + 1 (calendarDaysTouched)',
   source: 'Pasture accounting convention',
   specRef: 'V2_CALCULATION_SPEC.md §4.7',
   connector: { folded: 'day counts: applied inside every read that counts days' },
@@ -277,47 +278,47 @@ registerCalc({
     output: 10,
   },
   fn({ dateA, dateB }) {
-    const a = new Date(dateA);
-    const b = new Date(dateB);
-    const ms = b.getTime() - a.getTime();
-    return Math.floor(ms / 86400000) + 1;
+    return calendarDaysTouched(dateA, dateB);
   },
 });
 
-// TIM-2: Days Between (Exact)
+// TIM-2: Presence days (elapsed time split per farm-local day)
 registerCalc({
   name: 'TIM-2',
   title: 'Days Between (Exact)',
   category: 'time',
-  description: 'Fractional days for pro-rata calculations',
-  formula: 'fractional_days = dateB - dateA',
-  source: 'Financial accounting convention',
+  description: 'Presence in days for pro-rata calculations: elapsed time split per farm-local day, each day divided by its own length (a DST day counts 1.0); a missing time is 12:00 noon',
+  formula: 'days = Σ over each local day touched of (hours present that day ÷ that day\'s length); missing time = 12:00',
+  source: 'Time standard (CALC_PRIMITIVES S2–S4)',
   specRef: 'V2_CALCULATION_SPEC.md §4.7',
   connector: { folded: 'day counts: applied inside every read that counts days' },
   inputs: [
-    { name: 'dateA', type: 'date', unit: 'ISO date' },
-    { name: 'dateB', type: 'date', unit: 'ISO date' },
+    { name: 'dateOpened', type: 'date', unit: 'ISO date' },
+    { name: 'timeOpened', type: 'text', unit: 'HH:MM' },
+    { name: 'dateClosed', type: 'date', unit: 'ISO date' },
+    { name: 'timeClosed', type: 'text', unit: 'HH:MM' },
   ],
   output: { type: 'number', unit: 'days' },
   example: {
-    inputs: { dateA: '2026-06-01', dateB: '2026-06-02T12:00:00Z' },
-    output: 1.5,
+    inputs: { dateOpened: '2026-06-01', timeOpened: null, dateClosed: '2026-06-03', timeClosed: null },
+    output: 2,
   },
-  fn({ dateA, dateB }) {
-    const a = new Date(dateA);
-    const b = new Date(dateB);
-    return (b.getTime() - a.getTime()) / 86400000;
+  fn({ dateOpened, timeOpened, dateClosed, timeClosed }) {
+    return presence({
+      open: dateOpened ? { date: dateOpened, time: timeOpened } : null,
+      close: dateClosed ? { date: dateClosed, time: timeClosed } : null,
+    }).days;
   },
 });
 
-// TIM-3: Paddock Window Duration
+// TIM-3: Paddock Window Duration (real elapsed hours)
 registerCalc({
   name: 'TIM-3',
   title: 'Paddock Window Duration',
   category: 'time',
-  description: 'Time spent in a location, rounded to 0.25h',
-  formula: 'hours = (closed - opened) in hours, rounded to 0.25',
-  source: 'Time arithmetic standard',
+  description: 'Time spent in a location in real elapsed hours (farm time zone, no rounding); a missing time is 12:00 noon',
+  formula: 'hours = (close instant − open instant) in hours, farm-local clock; missing time = 12:00',
+  source: 'Time standard (CALC_PRIMITIVES S1–S3)',
   specRef: 'V2_CALCULATION_SPEC.md §4.7',
   connector: { folded: 'day counts: applied inside every read that counts days' },
   inputs: [
@@ -329,13 +330,14 @@ registerCalc({
   output: { type: 'number', unit: 'hours' },
   example: {
     inputs: { dateOpened: '2026-06-01', timeOpened: '08:00', dateClosed: '2026-06-02', timeClosed: '14:10' },
-    output: 30.25,
+    output: 30.1667,
   },
   fn({ dateOpened, timeOpened, dateClosed, timeClosed }) {
-    const openStr = `${dateOpened}T${timeOpened || '00:00'}:00Z`;
-    const closeStr = `${dateClosed}T${timeClosed || '23:59'}:00Z`;
-    const hours = (new Date(closeStr).getTime() - new Date(openStr).getTime()) / 3600000;
-    return Math.round(hours * 4) / 4; // 0.25h precision
+    const hours = presence({
+      open: dateOpened ? { date: dateOpened, time: timeOpened } : null,
+      close: dateClosed ? { date: dateClosed, time: timeClosed } : null,
+    }).hours;
+    return Math.round(hours * 10000) / 10000;
   },
 });
 

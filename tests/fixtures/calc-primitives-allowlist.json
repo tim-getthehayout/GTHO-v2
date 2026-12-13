@@ -1,0 +1,247 @@
+[
+  {
+    "file": "src/calcs/bale-grazed.js",
+    "rule": "T5",
+    "count": 1,
+    "reason": "clock literal in calc code (calc path; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 A"
+  },
+  {
+    "file": "src/calcs/bale-npk.js",
+    "rule": "T5",
+    "count": 1,
+    "reason": "clock literal in calc code (calc path; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 A"
+  },
+  {
+    "file": "src/calcs/budget-period.js",
+    "rule": "T1",
+    "count": 1,
+    "reason": "ms-per-day/hour constant outside primitives (calc path; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 A"
+  },
+  {
+    "file": "src/calcs/bull-exposure.js",
+    "rule": "T1",
+    "count": 1,
+    "reason": "ms-per-day/hour constant outside primitives (calc path; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 A"
+  },
+  {
+    "file": "src/calcs/bull-exposure.js",
+    "rule": "T2",
+    "count": 1,
+    "reason": "Date setter day math outside primitives (calc path; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 A"
+  },
+  {
+    "file": "src/calcs/core.js",
+    "rule": "T2",
+    "count": 1,
+    "reason": "Date setter day math outside primitives (calc path; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 A"
+  },
+  {
+    "file": "src/calcs/event-dmi-actual.js",
+    "rule": "T1",
+    "count": 1,
+    "reason": "ms-per-day/hour constant outside primitives (calc path; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 A"
+  },
+  {
+    "file": "src/calcs/feed-check-plausibility.js",
+    "rule": "T1",
+    "count": 2,
+    "reason": "ms-per-day/hour constant outside primitives (calc path; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 A"
+  },
+  {
+    "file": "src/calcs/feed-forage.js",
+    "rule": "T1",
+    "count": 1,
+    "reason": "ms-per-day/hour constant outside primitives (calc path; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 A"
+  },
+  {
+    "file": "src/calcs/feed-run-rate.js",
+    "rule": "T2",
+    "count": 1,
+    "reason": "Date setter day math outside primitives (calc path; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 A"
+  },
+  {
+    "file": "src/calcs/feed-run-rate.js",
+    "rule": "T5",
+    "count": 4,
+    "reason": "clock literal in calc code (calc path; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 A"
+  },
+  {
+    "file": "src/calcs/location-type.js",
+    "rule": "T2",
+    "count": 1,
+    "reason": "Date setter day math outside primitives (calc path; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 A"
+  },
+  {
+    "file": "src/calcs/stored-forage-forecast.js",
+    "rule": "T1",
+    "count": 1,
+    "reason": "ms-per-day/hour constant outside primitives (calc path; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 A"
+  },
+  {
+    "file": "src/calcs/window-helpers.js",
+    "rule": "T2",
+    "count": 1,
+    "reason": "Date setter day math outside primitives (calc path; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 A"
+  },
+  {
+    "file": "src/calcs/winter-history.js",
+    "rule": "T2",
+    "count": 2,
+    "reason": "Date setter day math outside primitives (calc path; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 A"
+  },
+  {
+    "file": "src/features/connector/activity-list.js",
+    "rule": "T3",
+    "count": 1,
+    "reason": "local-zone Date from parts (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/connector/client/review.js",
+    "rule": "T2",
+    "count": 1,
+    "reason": "Date setter day math outside primitives (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/dashboard/home-dmi.js",
+    "rule": "T2",
+    "count": 1,
+    "reason": "Date setter day math outside primitives (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/dashboard/index.js",
+    "rule": "T1",
+    "count": 7,
+    "reason": "ms-per-day/hour constant outside primitives (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/dev-mode/audit-resolvers.js",
+    "rule": "T2",
+    "count": 1,
+    "reason": "Date setter day math outside primitives (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/events/dmi-chart-context.js",
+    "rule": "T2",
+    "count": 1,
+    "reason": "Date setter day math outside primitives (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/events/dmi-chart-context.js",
+    "rule": "T4",
+    "count": 1,
+    "reason": "local-midnight literal without Z (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/events/rotation-calendar/location-metrics.js",
+    "rule": "T1",
+    "count": 1,
+    "reason": "ms-per-day/hour constant outside primitives (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/events/rotation-calendar/readiness.js",
+    "rule": "T4",
+    "count": 1,
+    "reason": "local-midnight literal without Z (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/events/rotation-calendar/winter-history-row.js",
+    "rule": "T2",
+    "count": 1,
+    "reason": "Date setter day math outside primitives (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/events/rotation-calendar/winter-history-row.js",
+    "rule": "T4",
+    "count": 2,
+    "reason": "local-midnight literal without Z (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/feed/stored-forage-forecast-block.js",
+    "rule": "T3",
+    "count": 1,
+    "reason": "local-zone Date from parts (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/feed/stored-forage-scorecard.js",
+    "rule": "T3",
+    "count": 1,
+    "reason": "local-zone Date from parts (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/milk/milk-calcs.js",
+    "rule": "T1",
+    "count": 1,
+    "reason": "ms-per-day/hour constant outside primitives (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/milk/milk-calcs.js",
+    "rule": "T2",
+    "count": 1,
+    "reason": "Date setter day math outside primitives (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/onboarding/client/upload-xlsx.js",
+    "rule": "T1",
+    "count": 1,
+    "reason": "ms-per-day/hour constant outside primitives (onboarding TTL / size constants)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/onboarding/server/handler.js",
+    "rule": "T1",
+    "count": 1,
+    "reason": "ms-per-day/hour constant outside primitives (onboarding TTL / size constants)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/features/onboarding/server/upload-files.js",
+    "rule": "T1",
+    "count": 1,
+    "reason": "ms-per-day/hour constant outside primitives (onboarding TTL / size constants)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/utils/date-format.js",
+    "rule": "T4",
+    "count": 1,
+    "reason": "local-midnight literal without Z (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  },
+  {
+    "file": "src/utils/date-utils.js",
+    "rule": "T1",
+    "count": 1,
+    "reason": "ms-per-day/hour constant outside primitives (UI / calendar / non-calc; allowlisted per ruling)",
+    "removedBy": "ratchet (count may only go down)"
+  }
+]

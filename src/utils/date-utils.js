@@ -1,3 +1,4 @@
+import { addDays as timeAddDays, DEFAULT_UNTIMED_TIME } from '../calcs/primitives/time.js';
 /** @file Date arithmetic and formatting helpers. Timezone-aware using operation timezone. */
 
 /**
@@ -66,10 +67,7 @@ export function formatDateTime(date, timezone = 'UTC') {
  * @returns {string}
  */
 export function addDays(ymd, days) {
-  const d = new Date(`${ymd}T00:00:00`);
-  d.setDate(d.getDate() + days);
-  const pad = (v) => String(v).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return timeAddDays(ymd, days);
 }
 
 /**
@@ -137,9 +135,9 @@ export function getLocalTodayStr() {
   return `${y}-${m}-${day}`;
 }
 
-/** Feed/check ordering: a missing clock is midnight; equality is captured by the check. */
+/** Feed/check ordering: a missing clock is DEFAULT_UNTIMED_TIME (noon, brief S2); equality is captured by the check. */
 export function rowInstant(date, time) {
-  const [hour, minute, seconds = '00'] = (time || '00:00').split(':');
+  const [hour, minute, seconds = '00'] = (time || DEFAULT_UNTIMED_TIME).split(':');
   const [second, fraction = ''] = seconds.split('.');
   return `${date || ''}T${hour}:${minute}:${second}.${fraction.padEnd(3, '0')}`;
 }

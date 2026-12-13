@@ -54,18 +54,18 @@ describe('OI-0119 — cascade allocation table rows', () => {
   // pasture bucket. No feed entries unless stored is under test.
 
   it('row 1: pasture ≥ demand → pasture=demand, stored=0, deficit=0', () => {
-    // Big paddock, no deliveries. Day 1 pasture covers.
+    // Big paddock, no deliveries. Day 1 pasture covers (untimed open: half day, 125).
     const r = dmi8.fn(baseCtx({ date: '2026-04-10' }));
     expect(r.status).toBe('estimated');
-    expect(r.pastureDmiKg).toBe(250);
+    expect(r.pastureDmiKg).toBe(125);
     expect(r.storedDmiKg).toBe(0);
     expect(r.deficitKg).toBe(0);
   });
 
   it('row 2: 0 < p < demand, stored ≥ shortfall → pasture=p, stored=shortfall, deficit=0', () => {
-    // FOR-1 = 375 kg. Day 1 consumes 250 → 125 left. Day 2: pasture=125, shortfall=125.
+    // FOR-1 = 250 kg. Untimed open day 1 (half day) consumes 125 → 125 left. Day 2: pasture=125, shortfall=125.
     // Stored bucket: 500 kg DM delivered day 10 → plenty.
-    const partialFt = { [LOC_A]: { dmKgPerCmPerHa: 11.71875, minResidualHeightCm: 5, utilizationPct: 100 } };
+    const partialFt = { [LOC_A]: { dmKgPerCmPerHa: 7.8125, minResidualHeightCm: 5, utilizationPct: 100 } };
     const feedEntries = [{ id: 'fe-1', batchId: 'b-1', locationId: LOC_A, date: '2026-04-10', quantity: 500 }];
     const batches = { 'b-1': { weightPerUnitKg: 1, dmPct: 100 } };
     const r = dmi8.fn(baseCtx({ forageTypes: partialFt, feedEntries, batches, date: '2026-04-11' }));
@@ -75,8 +75,8 @@ describe('OI-0119 — cascade allocation table rows', () => {
   });
 
   it('row 3: 0 < p < demand, stored < shortfall → pasture=p, stored=stored, deficit=rest', () => {
-    // FOR-1 = 375. Day 1 consumes 250 → 125 left. Day 2: pasture=125 + stored 50 + deficit 75.
-    const partialFt = { [LOC_A]: { dmKgPerCmPerHa: 11.71875, minResidualHeightCm: 5, utilizationPct: 100 } };
+    // FOR-1 = 250. Untimed open day 1 (half day) consumes 125 → 125 left. Day 2: pasture=125 + stored 50 + deficit 75.
+    const partialFt = { [LOC_A]: { dmKgPerCmPerHa: 7.8125, minResidualHeightCm: 5, utilizationPct: 100 } };
     const feedEntries = [{ id: 'fe-1', batchId: 'b-1', locationId: LOC_A, date: '2026-04-10', quantity: 50 }];
     const batches = { 'b-1': { weightPerUnitKg: 1, dmPct: 100 } };
     const r = dmi8.fn(baseCtx({ forageTypes: partialFt, feedEntries, batches, date: '2026-04-11' }));
@@ -131,7 +131,7 @@ describe('OI-0119 — parallel sub-paddocks + sub-move interactions', () => {
     const locs = { [LOC_A]: { areaHa: 1 }, [LOC_B]: { areaHa: 1 } };
     const r = dmi8.fn(baseCtx({ paddockWindows: pws, observations: obs, forageTypes: ft, locations: locs, date: '2026-04-10' }));
     expect(r.status).toBe('estimated');
-    expect(r.pastureDmiKg).toBe(250);
+    expect(r.pastureDmiKg).toBe(125); // untimed open: half day
     expect(r.storedDmiKg).toBe(0);
   });
 
@@ -213,8 +213,9 @@ describe('OI-0119 — parallel sub-paddocks + sub-move interactions', () => {
     const feedCheckItems = [{ feedCheckId: 'chk-1', batchId: 'b-1', locationId: LOC_A, remainingQuantity: 1000 }];
     const day0 = dmi8.fn(baseCtx({ forageTypes: tinyFt, batches, feedChecks, feedCheckItems, date: '2026-04-10' }));
     const day1 = dmi8.fn(baseCtx({ forageTypes: tinyFt, batches, feedChecks, feedCheckItems, date: '2026-04-11' }));
-    expect(day0.remainingStoredDmKg).toBeCloseTo(750, 2);
-    expect(day1.remainingStoredDmKg).toBeCloseTo(500, 2);
+    // Untimed open (noon): day 0 is a half day, 1000 − 125.
+    expect(day0.remainingStoredDmKg).toBeCloseTo(875, 2);
+    expect(day1.remainingStoredDmKg).toBeCloseTo(625, 2); // 875 − a full day (250)
     expect(day1.deficitKg).toBe(0);
   });
 

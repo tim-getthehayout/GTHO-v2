@@ -411,13 +411,15 @@ describe('OI-0305 B — one window per group per event-day', () => {
     // (Mar 4–8) + the untimed close day, which follows DEFAULT_UNTIMED_TIME.
     expect(single).toBeCloseTo(locationsLb(), 6);
     expect(single).toBeCloseTo(G3_DAY_LB * (4 + untimedOpenDayFraction('2026-03-04') + untimedCloseDayFraction('2026-03-09')), 1);
-    // Old behavior (whole-span groupWindowPresenceDays, untimed close to 23:59): 116.7 lb.
+    // Old behavior (whole-span groupWindowPresenceDays, untimed close to 23:59)
+    // was 116.7 lb. groupWindowPresenceDays now goes through the shared time
+    // primitive (presence per local day, noon default), so it gives the same
+    // day basis as Locations.
     const gw = getAll('eventGroupWindows')[0];
-    const oldDays = groupWindowPresenceDays(gw, {
+    const days = groupWindowPresenceDays(gw, {
       eventStartDate: '2026-03-04', eventDateOut: '2026-03-09', eventTimeOut: null, throughDate: '2026-03-20',
     });
-    expect(G3_DAY_LB * oldDays).toBeGreaterThan(116);
-    expect(G3_DAY_LB * oldDays).toBeLessThan(118);
+    expect(G3_DAY_LB * days).toBeCloseTo(single, 6);
     // And the sheet row shows the event figure.
     openPastEventDetailSheet({ eventId: EVT, paddockWindowId: PW_A });
     const ev = computeEventNpkToDate(getById('events', EVT), { today: TODAY });

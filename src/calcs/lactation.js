@@ -5,6 +5,7 @@
  */
 import { registerCalc } from '../utils/calc-registry.js';
 import { addDays } from '../utils/date-utils.js';
+import { calendarDaysBetween } from './primitives/time.js';
 import { passMemo, ref, metricsPassActive } from './metrics-memo.js';
 
 /**
@@ -44,8 +45,7 @@ export function calendarDaysSince(start, end) {
   const a = calendarDateOf(start);
   const b = calendarDateOf(end);
   if (!a || !b) return null;
-  const ms = new Date(`${b}T00:00:00`).getTime() - new Date(`${a}T00:00:00`).getTime();
-  return Math.round(ms / 86_400_000);
+  return calendarDaysBetween(a, b);
 }
 
 function asClassList(animalClasses) {

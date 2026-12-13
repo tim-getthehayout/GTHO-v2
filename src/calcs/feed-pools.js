@@ -1,6 +1,7 @@
 /** Event feed is keyed by event, physical location and type, never original lot.
  * Pure replay: no writes, backfill, clock reads or mutable defaults for new rows. */
 import { rowInstant } from '../utils/date-utils.js';
+import { localInstantMs as timeInstantMs, localDayBounds } from './primitives/time.js';
 import { foldFeedUnit, POOL_COUNT_UNITS } from '../utils/feed-units.js';
 export const poolKey = row => `${row.eventId}|${row.locationId}|${row.feedTypeId}`;
 const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -115,14 +116,10 @@ export function replayFeedPools(input, { through = '9999-12-31T23:59:59', exclud
   return pools;
 }
 
-/** Local instant (ms) from a stored date + clock, built in the device's local
- * zone (the app's local-calendar convention). A missing clock is local
- * midnight, the same rule as `rowInstant`. */
+/** Instant (ms) of a stored date + clock in the farm zone; a missing clock is
+ * DEFAULT_UNTIMED_TIME (noon), the same rule as `rowInstant` (brief S2). */
 export function localInstantMs(date, time) {
-  const [y, m, d] = String(date).split('-').map(Number);
-  const [hour, minute, seconds] = rowInstant(date, time).slice(11).split(':');
-  const [second, fraction] = seconds.split('.');
-  return new Date(y, m - 1, d, Number(hour), Number(minute), Number(second), Number(`0.${fraction}`) * 1000).getTime();
+  return timeInstantMs(date, time);
 }
 
 /** Shared elapsed-time day split for stored-feed intake between readings
@@ -136,8 +133,7 @@ export function localInstantMs(date, time) {
  * before that reading take the first interval's hourly rate. */
 export function elapsedDayShares(readings, date) {
   if (!readings.some(row => row.date <= date) || !readings.some(row => row.date > date)) return null;
-  const [y, m, d] = date.split('-').map(Number);
-  const dayStart = new Date(y, m - 1, d).getTime(), dayEnd = new Date(y, m - 1, d + 1).getTime();
+  const { startMs: dayStart, endMs: dayEnd } = localDayBounds(date);
   const at = readings.map(row => localInstantMs(row.date, row.time));
   const shares = new Map();
   const put = (index, share) => { if (share > 0) shares.set(index, (shares.get(index) ?? 0) + share); };

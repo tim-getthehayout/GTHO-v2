@@ -4,7 +4,7 @@
  * Brief session_briefs/GROUP_OVERLAP_PREVENTION_2026-12-10.md §3.1 / §3.3 items 1–4.
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
-import { _reset, add, getAll, getById } from '../../src/data/store.js';
+import { _reset, add, update, getAll, getById } from '../../src/data/store.js';
 import * as OperationEntity from '../../src/entities/operation.js';
 import * as FarmEntity from '../../src/entities/farm.js';
 import * as FarmSettingEntity from '../../src/entities/farm-setting.js';
@@ -220,6 +220,67 @@ describe('applyPriorWindowEnds (no-toast)', () => {
     applyPriorWindowEnds(priors, '2026-04-05', '08:00', { operationId: OP });
     expect(getById('eventGroupWindows', GW_A_OTHER).dateLeft).toBe('2026-04-05');
     expect(document.querySelector('[data-testid="window-closed-toast"]')).toBeFalsy();
+  });
+});
+
+describe('applyPriorWindowEnds: trimming a stay that already leaves later', () => {
+  const LATER_GW = '00000000-0000-0000-0000-000000000401';
+  /** Close the other event at 2026-04-09 with group A's window closed then too. */
+  function closeOther({ withB = false } = {}) {
+    seed({ otherGroups: withB ? [GROUP_A, GROUP_B] : [GROUP_A] });
+    update('eventGroupWindows', GW_A_OTHER, { dateLeft: '2026-04-09', timeLeft: null },
+      GroupWindowEntity.validate, GroupWindowEntity.toSupabaseShape, 'event_group_windows');
+    if (withB) {
+      update('eventGroupWindows', GW_B_OTHER, { dateLeft: '2026-04-09', timeLeft: null },
+        GroupWindowEntity.validate, GroupWindowEntity.toSupabaseShape, 'event_group_windows');
+    }
+    update('events', OTHER, { dateOut: '2026-04-09', timeOut: null },
+      EventEntity.validate, EventEntity.toSupabaseShape, 'events');
+    update('eventPaddockWindows', OTHER_PW, { dateClosed: '2026-04-09', timeClosed: null },
+      PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
+  }
+  const run = () => {
+    const priors = findPriorWindowsToEnd({ groupIds: [GROUP_A], startDate: '2026-04-05', startTime: '08:00', excludeEventIds: [EVT] });
+    applyPriorWindowEnds(priors, '2026-04-05', '08:00', { operationId: OP });
+    return priors;
+  };
+
+  it('last group: the event date out and its paddock windows are trimmed to the new start, with no toast', () => {
+    closeOther();
+    expect(run().map(w => w.id)).toEqual([GW_A_OTHER]);
+    expect(getById('eventGroupWindows', GW_A_OTHER).dateLeft).toBe('2026-04-05');
+    expect(getById('eventGroupWindows', GW_A_OTHER).timeLeft).toBe('08:00');
+    const ev = getById('events', OTHER);
+    expect(ev.dateOut).toBe('2026-04-05');
+    expect(ev.timeOut).toBe('08:00');
+    const pw = getById('eventPaddockWindows', OTHER_PW);
+    expect(pw.dateClosed).toBe('2026-04-05');
+    expect(pw.timeClosed).toBe('08:00');
+    expect(document.querySelector('[data-testid="window-closed-toast"]')).toBeFalsy();
+    expect(document.body.textContent).not.toContain('ended on');
+  });
+
+  it('other groups remain past the start: the event and its paddock windows are left alone', () => {
+    seed({ otherGroups: [GROUP_A, GROUP_B] });
+    for (const id of [GW_A_OTHER, GW_B_OTHER]) {
+      update('eventGroupWindows', id, { dateLeft: '2026-04-09', timeLeft: null },
+        GroupWindowEntity.validate, GroupWindowEntity.toSupabaseShape, 'event_group_windows');
+    }
+    update('events', OTHER, { dateOut: '2026-04-09', timeOut: null }, EventEntity.validate, EventEntity.toSupabaseShape, 'events');
+    update('eventPaddockWindows', OTHER_PW, { dateClosed: '2026-04-09', timeClosed: null },
+      PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
+    run();
+    expect(getById('eventGroupWindows', GW_A_OTHER).dateLeft).toBe('2026-04-05');
+    expect(getById('eventGroupWindows', GW_B_OTHER).dateLeft).toBe('2026-04-09');
+    expect(getById('events', OTHER).dateOut).toBe('2026-04-09');
+    expect(getById('eventPaddockWindows', OTHER_PW).dateClosed).toBe('2026-04-09');
+  });
+
+  it('a closed event that already ended at or before the start is not touched', () => {
+    closeOther();
+    const priors = findPriorWindowsToEnd({ groupIds: [GROUP_A], startDate: '2026-04-10', startTime: '08:00', excludeEventIds: [EVT] });
+    expect(priors).toEqual([]);
+    expect(getById('events', OTHER).dateOut).toBe('2026-04-09');
   });
 });
 

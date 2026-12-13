@@ -114,11 +114,13 @@ function writeCloseReading(eventId, operationId, date, time) {
 /**
  * End the accepted prior stays at the new start. Call inside the wizard's
  * beginBatch / endBatch. An open window closes with live head and weight (no
- * toast); a window that already leaves later is trimmed to the start. When an
- * open event has no open group left (OI-0066 last-group rule), it closes at the
- * start too: the close reading (#453; the live remaining, as a move close writes
- * when no feed is moved), its paddock windows (with a close observation) and the
- * event's date out.
+ * toast); a window that already leaves later is trimmed to the start. When the
+ * event has no group left past the start (OI-0066 last-group rule), it closes at
+ * the start too (an open event), or is trimmed back to the start (an event that
+ * was closed later): the close reading (#453; the live remaining, as a move close
+ * writes when no feed is moved), its paddock windows open past the start (an open
+ * one closes with a close observation, a later close is clamped) and the event's
+ * date out and time out. If other groups remain in the event it is left alone.
  * @returns {string[]} ids of the group windows written
  */
 export function applyPriorWindowEnds(priors, date, time, { operationId } = {}) {
@@ -137,8 +139,14 @@ export function applyPriorWindowEnds(priors, date, time, { operationId } = {}) {
   }
   for (const eventId of touchedEvents) {
     const event = getById('events', eventId);
-    if (!event || event.dateOut) continue;
-    if (getAll('eventGroupWindows').some(w => w.eventId === eventId && !w.dateLeft)) continue;
+    if (!event) continue;
+    // An event already closed at or before the start is left alone; one closed
+    // later (a trimmed stay was its last group) is trimmed back to the start.
+    if (event.dateOut && compareWindowInstants(event.dateOut, event.timeOut, date, time) <= 0) continue;
+    // Another group still in the event past the start keeps the event as it is.
+    const stays = getAll('eventGroupWindows').some(w => w.eventId === eventId
+      && (!w.dateLeft || compareWindowInstants(w.dateLeft, w.timeLeft, date, time) > 0));
+    if (stays) continue;
     const opId = operationId || event.operationId;
     writeCloseReading(eventId, opId, date, time);
     const plan = classifyPaddockWindowsForClose(getAll('eventPaddockWindows').filter(w => w.eventId === eventId), date, time);

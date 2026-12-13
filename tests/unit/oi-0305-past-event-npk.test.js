@@ -772,6 +772,26 @@ describe('Group overlap prevention (b) — one window per group per day across t
     return { locA: yearLb(LOC_A), locB: yearLb(LOC_B), evt1: eventLb(EVT), evt2: eventLb(EVT2), baleA: baleLb(LOC_A), baleB: baleLb(LOC_B) };
   }
 
+  it('acceptance 6: farm demand (farmDemandWindowsOn) is unchanged by the cross-event rule', () => {
+    // The day-level farm-demand rule is untouched: on an overlap day the group's
+    // two open windows still dedupe to one (latest-joined wins), exactly as on main.
+    const demandOn = (date) => farmDemandWindowsOn(date, {
+      groupWindows: getAll('eventGroupWindows'),
+      events: getAll('events').map((e) => ({ ...e, dateIn: getEventStartDate(e.id) })),
+    });
+    seedTwo({ fixed: false });
+    const overlap = demandOn('2026-10-28');
+    expect(overlap.windows.map((w) => w.id)).toEqual([GW2]);
+    expect(overlap.duplicates).toBe(1);
+    // Before the second stay starts, and the day before it, the first stay is the only row.
+    expect(demandOn('2026-10-23').windows.map((w) => w.id)).toEqual([FIRST_GW]);
+    expect(demandOn('2026-10-23').duplicates).toBe(0);
+    // The fixed data (first stay ended when the second began) gives the same rows on the same days.
+    seedTwo({ fixed: true });
+    expect(demandOn('2026-10-28').windows.map((w) => w.id)).toEqual([GW2]);
+    expect(demandOn('2026-10-23').windows.map((w) => w.id)).toEqual([FIRST_GW]);
+  });
+
   it('acceptance 5: pre-fix data gives the same Locations, event and MAP-3 NPK as the fixed data', () => {
     seedTwo({ fixed: false });
     const pre = figures();

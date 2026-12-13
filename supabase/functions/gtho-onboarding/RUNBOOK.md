@@ -7,6 +7,8 @@ or password into a query, chat or ticket.
 
 ## 1. A failed Start that left a working login (watch daily while onboarding is on)
 
+**Daily watch, guided-setup files (D3a, once 067 is applied and uploads are on):** run `node scripts/sweep-onboarding-files.mjs` (dry run, the default) and read the counts. Files of ended or expired sessions get `delete_after` = session end + 30 days; past that date `--apply` removes the objects through the Storage API and marks the rows deleted. The script prints ids and counts only. The first dry run goes on the go-live card; never `--apply` against prod without that card.
+
 A Start that fails part-way runs the §14 ruling 4 cleanup: remove the member row, end the session,
 ban the bot login (falling back to deleting it), read back, then audit `onboarding_end`. If **both**
 the ban and the delete fail, the login can still sign in. The function logs
@@ -160,3 +162,12 @@ history row records `notified_orchestrator_at`: this is the time the script prin
 not a confirmation that Orchestrator or Tim received it. The person who ran the rollback still
 sends the notice. Any other older
 version: `--activate <v> --card <id>`. `--block <v> --card <id>` blocks a non-active version.
+
+## 6. Guided-setup spreadsheet uploads (0.7.0, #437 PR D Phase 2 D3a; HELD until 067 is applied)
+
+- Needs migration 067 applied (Tim card, verified backup) and the release PR (ceiling 67). Before that the upload actions answer 400 action-invalid and no Add file button shows.
+- Uploads also need **both** `GTHO_ONBOARDING_OPERATIONS` and `GTHO_ONBOARDING_UPLOAD_OPERATIONS` to list the farm (no `*` before M3), and the optional keys `uploadFilesPerSession` and `spreadsheetRows` (at most 2,000) in `GTHO_ONBOARDING_LIMITS`. A missing or invalid upload key turns uploads off only (`can_upload` false; actions 403 `upload-off`); the chat works as before.
+- Caps in code: 60 columns, 10 MB read in the browser, 4 MB `rows.json` (browser and `upload_done`), 8 MB bucket objects, 500-character cells (the row is left out), 400 rows a card.
+- The browser uploads only `rows.json` (never the original file) through a signed upload URL minted with the owner's JWT. Logs carry ids, sizes, counts and codes only.
+- Retention: the daily watch line in section 1 (`scripts/sweep-onboarding-files.mjs`).
+- Redeploy the function (0.7.0) **before** publishing driver 0.4.0, which names the three upload tools.

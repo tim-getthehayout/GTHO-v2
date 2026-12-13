@@ -54,6 +54,12 @@ function walk(dir, out = []) {
   return out;
 }
 
+/** Hits of one rule in a file; lines tagged 'calc-gate: ui-layout' are UI layout, not calc (exempt). */
+export function countHits(text, re) {
+  return text.split('\n').filter((line) => !line.includes(UI_LINE_TAG))
+    .reduce((sum, line) => sum + (line.match(re) || []).length, 0);
+}
+
 export function scan() {
   const hits = new Map();
   for (const abs of walk(SRC)) {
@@ -62,9 +68,7 @@ export function scan() {
     const text = readFileSync(abs, 'utf8');
     for (const [rule, { re, calcOnly }] of Object.entries(RULES)) {
       if (calcOnly && !file.startsWith('src/calcs/')) continue;
-      // Lines tagged 'calc-gate: ui-layout' are UI layout, not calc (exempt).
-      const n = text.split('\n').filter((line) => !line.includes(UI_LINE_TAG))
-        .reduce((sum, line) => sum + (line.match(re) || []).length, 0);
+      const n = countHits(text, re);
       if (n) hits.set(file + '|' + rule, n);
     }
   }
@@ -93,6 +97,16 @@ describe('calc primitives gate (T1–T5 ratchet)', () => {
       if (!e || n > e.count) over.push(key + ' ' + n + ' > ' + (e?.count ?? 0));
     }
     expect(over).toEqual([]);
+  });
+
+  it('the ui-layout tag exempts only its own line: an untagged neighbour still counts', () => {
+    const text = [
+      "    case '24h': cutoffMs = 24 * 60 * 60 * 1000; break; // " + UI_LINE_TAG + ' (period cutoff)',
+      "    const ageDays = ageMs / (24 * 60 * 60 * 1000);",
+      "    case '7d':  cutoffMs = 7 * 24 * 60 * 60 * 1000; break; // " + UI_LINE_TAG + ' (period cutoff)',
+    ].join('\n');
+    expect(countHits(text, RULES.T1.re)).toBe(1);
+    expect(countHits(text.split(UI_LINE_TAG).join('x'), RULES.T1.re)).toBe(3);
   });
 
   it('no stale entries (a hit gone or fewer: lower the count or drop the entry)', () => {

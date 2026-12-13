@@ -130,3 +130,34 @@ describe('noon close reading: the close half-day gets its hay (per-day move only
     expect(hayOf(day)).toBeCloseTo(3 * BALE_DM_KG / 8, 6);
   });
 });
+
+describe('first-delivery anchor: a reading before the open is before the anchor', () => {
+  // Timed open Oct 1 14:00, empty pool, first delivery Oct 2 16:00 (after the
+  // open, so the pool starts at that delivery: Oct 1 eats no hay). A reading
+  // at 10:00 on the open day, before the open, holding 2 bales is still a
+  // reading before the anchor, so the anchor is dropped and hay runs from the
+  // open. (This was the open-day clamp's only job here; it is removed as dead
+  // code because a pre-open reading is always before an after-open anchor.)
+  const mk = (pre) => ctxOf({
+    locations: [loc('L1')], events: [event('ev1', '2026-10-05')],
+    paddockWindows: [pw('pw1', 'ev1', 'L1', '2026-10-01', '2026-10-05', { timeOpened: '14:00' })],
+    groupWindows: [gw('gw1', 'ev1', '2026-10-01', '2026-10-05')],
+    feedEntries: [bales('ev1', 'L1', '2026-10-02', 4, { time: '16:00' })],
+    checks: [
+      ...(pre ? [{ feedChecks: [{ id: 'fc0', eventId: 'ev1', date: '2026-10-01', time: pre, isCloseReading: false }],
+        feedCheckItems: [{ id: 'i0', feedCheckId: 'fc0', locationId: 'L1', feedTypeId: 'hay', remainingQuantity: 2, weightPerUnitKgSnapshot: 500, dmPctSnapshot: 85 }] }] : []),
+      { feedChecks: [{ id: 'fc2', eventId: 'ev1', date: '2026-10-05', time: '12:00', isCloseReading: true }],
+        feedCheckItems: [{ id: 'i2', feedCheckId: 'fc2', locationId: 'L1', feedTypeId: 'hay', remainingQuantity: 0, weightPerUnitKgSnapshot: 500, dmPctSnapshot: 85 }] },
+    ],
+  });
+  const openDayHay = (pre) => {
+    const c = mk(pre);
+    return Number(eventAllocationForMetrics(c.events[0], c).byDate.get('2026-10-01').hay || 0);
+  };
+  it('no reading: the anchor holds and the open day eats no hay', () => {
+    expect(openDayHay(null)).toBe(0);
+  });
+  it('a 10:00 reading before the 14:00 open drops the anchor: the open day eats hay', () => {
+    expect(openDayHay('10:00')).toBeGreaterThan(0);
+  });
+});

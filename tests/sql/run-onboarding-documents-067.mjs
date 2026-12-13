@@ -704,6 +704,24 @@ await check('D4 a mapping must belong to its file\'s farm, and deleting a file r
   assert.equal((await priv(db, 'SELECT count(*)::int AS n FROM public.onboarding_file_mappings'))[0].n, 0, 'ON DELETE CASCADE');
 }, { from: docsDb });
 
+await check('D4b the session of a file must belong to the same farm (review N5)', async (db) => {
+  const cross = await attempt(db, "INSERT INTO public.onboarding_files (operation_id, session_id, label, kind, byte_size, created_by) VALUES ($1, $2, 'x.csv', 'spreadsheet', 10, $3)", [OPB, SESSION.onbA, U.ownerB]);
+  assert.equal(cross.ok, false);
+  assert.match(cross.message, /onboarding-file-operation/);
+  await seedFileA(db);
+  assert.equal((await priv(db, 'SELECT count(*)::int AS n FROM public.onboarding_files'))[0].n, 1, 'the same-farm file is accepted');
+}, { from: docsDb });
+
+await check('D4c the card plan column: an object or null (review B1)', async (db) => {
+  await seedFileA(db);
+  await priv(db, "INSERT INTO public.onboarding_file_mappings (id, operation_id, file_id, table_name, mapping, hash) VALUES ($1, $2, $3, 'groups', '{}', $4)", [MAP_A, OPA, FILE_A, HASH]);
+  await person(db, 'ownerA');
+  const ok = await attempt(db, 'UPDATE public.onboarding_file_mappings SET plan = $2 WHERE id = $1', [MAP_A, JSON.stringify({ v: 1, row_cards: [[2, 3]] })]);
+  assert.ok(ok.ok && ok.affected === 1, ok.message);
+  const bad = await attempt(db, "UPDATE public.onboarding_file_mappings SET plan = '[1]' WHERE id = $1", [MAP_A]);
+  assert.equal(bad.code, '23514');
+}, { from: docsDb });
+
 await check('D5 the upload notice: owner only, stamped by the guard, set once and never cleared', async (db) => {
   await person(db, 'ownerA');
   assert.ok((await ins(db, 'operation_setup', { operation_id: OPA, status: 'not_started' })).ok);
@@ -746,6 +764,31 @@ await check('D6 bucket objects: the owner of the farm in the first path folder o
   assert.ok(del.ok && del.affected === 1);
   const upd = await attempt(db, "UPDATE storage.objects SET name = 'x' WHERE true");
   assert.ok(!upd.ok || upd.affected === 0, 'no update policy');
+}, { from: docsDb });
+
+await check('D6b the object path must start with a real uuid (review N4)', async (db) => {
+  const pols = await priv(db, "SELECT policyname, coalesce(qual, with_check) AS q FROM pg_policies WHERE schemaname = 'storage' AND policyname LIKE 'onboarding_documents_owner_%'");
+  assert.equal(pols.length, 3);
+  for (const p of pols) assert.ok(p.q.includes('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/'), p.policyname + ' uses the canonical uuid pattern');
+  await person(db, 'ownerA');
+  const dashes = await attempt(db, "INSERT INTO storage.objects (bucket_id, name) VALUES ('onboarding-documents', $1)", ['-'.repeat(36) + '/x/y/rows.json']);
+  assert.equal(dashes.ok, false, '36 dashes are refused');
+  assert.notEqual(dashes.code, '22P02', 'refused by the policy, not by a uuid cast error');
+}, { from: docsDb });
+
+await check('D8 067 applies twice (idempotent): same tables, columns, policies, bucket and stamp', async (db) => {
+  const snap = async () => JSON.stringify({
+    cols: await priv(db, "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name IN ('onboarding_files','onboarding_file_mappings','operation_setup') ORDER BY 1, 2"),
+    pols: await priv(db, "SELECT schemaname, tablename, policyname FROM pg_policies WHERE tablename IN ('onboarding_files','onboarding_file_mappings','objects') ORDER BY 1, 2, 3"),
+    trig: await priv(db, "SELECT tgname FROM pg_trigger WHERE tgname LIKE 'onboarding_file%' ORDER BY 1"),
+    bucket: await priv(db, "SELECT id, public, file_size_limit FROM storage.buckets ORDER BY 1"),
+    stamp: await priv(db, 'SELECT DISTINCT schema_version FROM public.operations'),
+  });
+  await seedFileA(db);
+  const before = await snap();
+  await apply067(db);
+  assert.equal(await snap(), before);
+  assert.equal((await priv(db, 'SELECT count(*)::int AS n FROM public.onboarding_files'))[0].n, 1, 'rows survive a second apply');
 }, { from: docsDb });
 
 await check('D7 the pre-check is read-only and the rollback returns to 066 (tables, columns, policies, stamp)', async (db) => {

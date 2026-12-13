@@ -42,6 +42,9 @@ CREATE TABLE IF NOT EXISTS public.onboarding_file_mappings (
   hash           text NOT NULL CHECK (hash ~ '^[0-9a-f]{64}$'),
   status         text NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','confirmed','replaced')),
   left_out_rows  integer[] NOT NULL DEFAULT '{}',
+  -- The card plan frozen when the farmer confirms the mapping (review B1/B2): each card's file row
+  -- numbers, the membership runs and the file-wide counts. Cards never repartition after an Approve.
+  plan           jsonb CHECK (plan IS NULL OR jsonb_typeof(plan) = 'object'),
   created_at     timestamptz NOT NULL DEFAULT now(),
   updated_at     timestamptz NOT NULL DEFAULT now()
 );
@@ -49,7 +52,7 @@ CREATE INDEX IF NOT EXISTS onboarding_file_mappings_file_idx ON public.onboardin
 COMMENT ON TABLE public.onboarding_file_mappings IS
   '#437 PR D Phase 2 / 067: column mappings of an uploaded file (owner only). No draft-row state.';
 
--- 3. Guard: ids immutable, updated_at stamped, a mapping stays on its file's operation.
+-- 3. Guard: ids immutable, updated_at stamped, a file's session and a mapping's file stay on its operation.
 -- Two guards, one per table: PL/pgSQL resolves every NEW.<field> in an expression, so a shared
 -- function would fail on the column the other table lacks.
 CREATE OR REPLACE FUNCTION public.onboarding_files_guard()
@@ -57,6 +60,10 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_t
 BEGIN
   IF TG_OP = 'UPDATE' AND (NEW.id <> OLD.id OR NEW.operation_id <> OLD.operation_id OR NEW.session_id <> OLD.session_id) THEN
     RAISE EXCEPTION 'onboarding-file-immutable' USING ERRCODE = '42501';
+  END IF;
+  -- Review N5: a file's session belongs to the same farm.
+  IF TG_OP = 'INSERT' AND NOT EXISTS (SELECT 1 FROM public.onboarding_sessions s WHERE s.id = NEW.session_id AND s.operation_id = NEW.operation_id) THEN
+    RAISE EXCEPTION 'onboarding-file-operation' USING ERRCODE = '42501';
   END IF;
   NEW.updated_at := now();
   RETURN NEW;
@@ -190,13 +197,13 @@ DO $bucket$ BEGIN
     DROP POLICY IF EXISTS onboarding_documents_owner_insert ON storage.objects;
     DROP POLICY IF EXISTS onboarding_documents_owner_delete ON storage.objects;
     CREATE POLICY onboarding_documents_owner_select ON storage.objects FOR SELECT TO authenticated
-      USING (bucket_id = 'onboarding-documents' AND name ~ '^[0-9a-f-]{36}/'
+      USING (bucket_id = 'onboarding-documents' AND name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/'
              AND public.is_operation_owner(((storage.foldername(name))[1])::uuid) AND NOT (SELECT public.is_bot()));
     CREATE POLICY onboarding_documents_owner_insert ON storage.objects FOR INSERT TO authenticated
-      WITH CHECK (bucket_id = 'onboarding-documents' AND name ~ '^[0-9a-f-]{36}/'
+      WITH CHECK (bucket_id = 'onboarding-documents' AND name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/'
              AND public.is_operation_owner(((storage.foldername(name))[1])::uuid) AND NOT (SELECT public.is_bot()));
     CREATE POLICY onboarding_documents_owner_delete ON storage.objects FOR DELETE TO authenticated
-      USING (bucket_id = 'onboarding-documents' AND name ~ '^[0-9a-f-]{36}/'
+      USING (bucket_id = 'onboarding-documents' AND name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/'
              AND public.is_operation_owner(((storage.foldername(name))[1])::uuid) AND NOT (SELECT public.is_bot()));
   END IF;
 END

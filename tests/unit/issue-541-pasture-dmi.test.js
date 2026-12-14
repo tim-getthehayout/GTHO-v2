@@ -503,3 +503,63 @@ describe('#541 Sx2 wiring — calendar block and past event sheet (13, 14, 15)',
     expect(document.querySelector('[data-testid="past-event-detail-event-total-heading"]')).toBeNull();
   });
 });
+
+describe('part B set 2: DMI-8 Actual on the #541 fixture (A2 and A3)', () => {
+  const dateIn = deriveEventStartDate(EV.id, { paddockWindows: F.paddockWindows, groupWindows: F.groupWindows, event: EV });
+  const classes = Object.fromEntries(F.animalClasses.map(c => [c.id, c]));
+  const dctx = (date, feedEntries = F.feedEntries) => ({
+    event: { ...EV, dateIn }, date, groupWindows: F.groupWindows, memberships: F.memberships, animals: F.animals,
+    animalWeightRecords: F.weightRecords, animalClasses: classes, paddockWindows: F.paddockWindows,
+    locations: Object.fromEntries(F.locations.map(l => [l.id, { ...l, areaHa: l.areaHectares }])),
+    forageTypes: Object.fromEntries(F.locations.map(l => [l.id, { dmKgPerCmPerHa: 100 }])),
+    observations: F.paddockWindows.map(pw => ({ locationId: pw.locationId, type: 'open', source: 'event', sourceId: pw.id, forageHeightCm: 20, forageCoverPct: 100 })),
+    feedEntries, feedChecks: F.feedChecks, feedCheckItems: F.feedCheckItems,
+    batches: Object.fromEntries(F.feedBatches.map(b => [b.id, b])),
+    feedTypes: Object.fromEntries(F.feedTypes.map(ft => [ft.id, ft])),
+  });
+  const fctx = () => ({
+    today: TODAY, events: [EV], paddockWindows: F.paddockWindows, groupWindows: F.groupWindows,
+    memberships: F.memberships, animals: F.animals, animalClasses: F.animalClasses,
+    animalWeightRecords: F.weightRecords, locations: F.locations, observations: [],
+    feedEntries: F.feedEntries, feedChecks: F.feedChecks, feedCheckItems: F.feedCheckItems,
+    batches: F.feedBatches, feedTypes: F.feedTypes, batchNutritionalProfiles: [],
+  });
+  const rowsOn = (d) => eventDayDemandRows(EV.id, d, fctx());
+  const sum = (rows, k) => rows.reduce((s, r) => s + r[k], 0);
+  const dayAmount = bar => bar.storedDmiKg + bar.pastureDmiKg + (bar.deficitKg || 0);
+  // The 04-21 delivery moved to 01:00, before the 15:10 event open.
+  const earlyFeed = () => F.feedEntries.map(e => (e.date === dateIn ? { ...e, time: '01:00' } : e));
+
+  it('A2: DMI-8 Actual starts the first day at the event open instant (15:10), not the delivery clock (15:40)', () => {
+    const dmi8 = getCalcByName('DMI-8');
+    expect(F.feedEntries.some(e => e.date === dateIn && e.time === '15:40')).toBe(true);
+    const actual = dmi8.fn(dctx(dateIn));
+    expect(actual.status).toBe('actual');
+    // 15:10 → midnight = 8 h 50 m = 0.3681 of the day, of the 430.256 kg full-day rate.
+    expect(dayAmount(actual)).toBeCloseTo(158.358141, 5);
+    expect(dayAmount(actual)).toBeCloseTo(sum(rowsOn(dateIn), 'need'), 5);
+    // Moving the delivery clock does not move the Actual first day.
+    expect(dayAmount(dmi8.fn(dctx(dateIn, earlyFeed())))).toBeCloseTo(dayAmount(actual), 9);
+    // Known difference (ruling 12): the estimate starts at the delivery clock.
+    const est = dmi8.fn({ ...dctx(dateIn), feedChecks: [], feedCheckItems: [] });
+    expect(est.status).toBe('estimated');
+    expect(est.totalDmiKg).toBeCloseTo(149.394472, 5);          // 15:40 → midnight
+    const estEarly = dmi8.fn({ ...dctx(dateIn, earlyFeed()), feedChecks: [], feedCheckItems: [] });
+    expect(estEarly.totalDmiKg).not.toBeCloseTo(est.totalDmiKg, 3); // the estimate follows the delivery clock
+  });
+
+  it('A3: DMI-8 Actual builds its demand from real demand rows (day amount, not full-day kg)', () => {
+    const dmi8 = getCalcByName('DMI-8');
+    for (const d of ['2026-04-25', '2026-04-29', '2026-05-06']) {
+      const bar = dmi8.fn(dctx(d));
+      const need = sum(rowsOn(d), 'need');
+      const kg = sum(rowsOn(d), 'kg');
+      expect(bar.status).toBe('actual');
+      expect(need).toBeLessThan(kg);                 // a full-day demand would fail below
+      expect(dayAmount(bar)).toBeCloseTo(need, 5);   // stored + pasture + deficit = the day's real need
+    }
+    const open = dmi8.fn(dctx(dateIn));
+    expect(dayAmount(open)).toBeCloseTo(sum(rowsOn(dateIn), 'need'), 5);
+    expect(dayAmount(dmi8.fn(dctx('2026-04-25')))).toBeCloseTo(423.244593, 5);
+  });
+});

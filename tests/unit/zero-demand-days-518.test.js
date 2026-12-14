@@ -108,8 +108,22 @@ describe('#518 Zd1 species level: a species leaves its own days when it has no d
     const whole = pasture(none);                                          // left at midnight: no half day
     // countedDays cancels (per head = kg / head-days). The only residual is the half day's own
     // intake mix (sheep and cattle share that day's hay differently): 1.0463 vs 1.0472 kg (0.08 %).
-    expect(half.bySpecies.sheep.totalPerHeadKg).toBeCloseTo(whole.bySpecies.sheep.totalPerHeadKg, 2);
-    expect(half.bySpecies.sheep.pasturePerHeadKg).toBeCloseTo(whole.bySpecies.sheep.pasturePerHeadKg, 2);
+    // Pinned to 4 decimals, so later drift cannot hide inside a tolerance.
+    const d4 = x => Number(x.toFixed(4));
+    expect(d4(half.bySpecies.sheep.pasturePerHeadKg)).toBe(1.0463);
+    expect(d4(whole.bySpecies.sheep.pasturePerHeadKg)).toBe(1.0472);
+    expect(d4(half.bySpecies.sheep.totalPerHeadKg)).toBe(1.5);
+    expect(d4(whole.bySpecies.sheep.totalPerHeadKg)).toBe(1.5);
+    expect(d4(half.bySpecies.cattle.pasturePerHeadKg)).toBe(8.6701);
+    expect(d4(whole.bySpecies.cattle.pasturePerHeadKg)).toBe(8.6585);
+    // The combined pasture across species is the herd's pasture: the half-day hay split
+    // moves pasture between species, not the total.
+    for (const p of [half, whole]) {
+      expect(p.bySpecies.cattle.signedDmKg + p.bySpecies.sheep.signedDmKg).toBeCloseTo(p.signedDmKg, 9);
+      expect(p.signedDmKg).toBeCloseTo(p.demandDmKg - p.storedDmKg, 9);
+    }
+    expect(half.signedDmKg).toBeCloseTo(9062.5, 9);
+    expect(whole.signedDmKg).toBeCloseTo(9025, 9);
     // The per-day figure is the one that moves (divides by whole counted days, 8 vs 7 own days).
     expect(half.bySpecies.sheep.demandDmKgPerDay).toBeCloseTo(70.3125, 6);
     expect(whole.bySpecies.sheep.demandDmKgPerDay).toBeCloseTo(75, 6);

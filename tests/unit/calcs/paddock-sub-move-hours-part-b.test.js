@@ -97,6 +97,42 @@ describe('set 2, B3: Down East edge cases', () => {
   });
 });
 
+describe('step 3 timing: the no-sub-move fast path gives the same shares as the hour split', () => {
+  // The slow path, written out: normalise paddockWindowDayFractions (what the fast path skips).
+  const slow = (pool, date, opts = {}) => {
+    const fr = paddockWindowDayFractions(pool, date, area, opts);
+    let total = 0;
+    for (const v of fr.values()) total += v;
+    const out = new Map();
+    if (total > 0) { for (const q of pool) out.set(q, (fr.get(q) || 0) / total); return out; }
+    const ws = pool.map(q => area(q));
+    const sw = ws.reduce((a, b) => a + b, 0);
+    pool.forEach((q, i) => out.set(q, sw > 0 ? ws[i] / sw : 1 / Math.max(1, pool.length)));
+    return out;
+  };
+  const same = (a, b) => { expect([...a.keys()]).toEqual([...b.keys()]); for (const [k, v] of a) expect(b.get(k)).toBeCloseTo(v, 12); };
+  const A = pw({ id: 'A', locationId: 'A', dateOpened: '2026-10-10' });
+  const C = pw({ id: 'C', locationId: 'C', dateOpened: '2026-10-11', areaPct: 50 });
+
+  it('strips open all day: fast path = hour split, and = the area share', () => {
+    const pool = [A, C];
+    const fast = paddockWindowDayShares(pool, D, area);
+    same(fast, slow(pool, D));
+    expect(fast.get(A)).toBeCloseTo(2 / 5, 12);   // 2 ha vs 6 ha x 50 %
+    expect(fast.get(C)).toBeCloseTo(3 / 5, 12);
+  });
+  it('a single strip open all day: 1', () => {
+    same(paddockWindowDayShares([A], D, area), slow([A], D));
+    expect(paddockWindowDayShares([A], D, area).get(A)).toBe(1);
+  });
+  it('sub-move day and event close day do not take the fast path, and still match the hour split', () => {
+    same(paddockWindowDayShares([old14, new14], D, area), slow([old14, new14], D));
+    expect(paddockWindowDayShares([old14, new14], D, area).get(old14)).toBeCloseTo(14 / 24, 12);
+    const opts = { dateOut: D, closeTime: '09:00' };
+    same(paddockWindowDayShares([A, C], D, area, opts), slow([A, C], D, opts));
+  });
+});
+
 describe('set 2, B5: one strip share for NPK, AUD and pasture DMI', () => {
   it('Locations (NPK / AUD), MAP hay and the F1 day share agree on a sub-move day', () => {
     const day = { date: D, dateOut: null, closeTime: null };

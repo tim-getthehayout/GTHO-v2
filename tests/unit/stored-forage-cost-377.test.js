@@ -121,8 +121,8 @@ afterEach(() => { vi.restoreAllMocks(); });
 
 describe('#377 slice 2a release gate', () => {
   it('runs at the released ceiling 66 with an empty held set, and registers FED-9 / FED-10 / FED-11', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(68);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([69]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(69);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     for (const name of ['FED-9', 'FED-10', 'FED-11']) expect(getCalcByName(name)?.category).toBe('feed');
   });
 });

@@ -503,7 +503,8 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 68;
     return b;
   },
-  // 068 → 069 (signup hardening, HELD until the verified apply): no-op for backups. user_profiles is per
+  // 068 → 069 (signup hardening, released; applied 2026-12-14 11:22:27 AM ET, ledger 20261214162227, stamp 69,
+  // Tim card t2421s9603): no-op for backups. user_profiles is per
   // person, not farm data: not in BACKUP_TABLES, excluded from export, restore and the demo clone.
   68: (b) => {
     b.schema_version = 69;

@@ -15,10 +15,11 @@
  * animal_lactation_periods), schema 64 (#437 PR C1, connector write
  * tools), schema 65 (#437 PR D Phase 1a, onboarding), schema 66 (#437
  * P6f, guided-setup lifecycle), schema 67 (#437 PR D Phase 2 D3a,
- * guided-setup spreadsheet uploads) and schema 68 (#437 PR D Phase 2
- * D3-M1, guided-setup editable draft table) are released after verified apply.
+ * guided-setup spreadsheet uploads), schema 68 (#437 PR D Phase 2
+ * D3-M1, guided-setup editable draft table) and schema 69 (signup
+ * hardening, user_profiles) are released after verified apply.
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 68;
+export const RELEASED_SCHEMA_VERSION = 69;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -129,22 +130,24 @@ export const ONBOARDING_UPLOADS_SCHEMA_VERSION = 67;
 // STAGED_TABLES has no entry and STAGED_COLUMNS[68] is an empty proof. The function fills the draft
 // only once the ceiling reaches 68 (isOnboardingDraftReleased), and only after it is redeployed.
 export const ONBOARDING_DRAFT_SCHEMA_VERSION = 68;
-// Signup hardening (069, HELD; brief design-scratch/SIGNUP_HARDENING_2026-12-14.md §5, §7): user_profiles,
+// Signup hardening (069; brief design-scratch/SIGNUP_HARDENING_2026-12-14.md §5, §7): user_profiles,
 // one row per person (name, country, region, the first-run answers, profile_completed_at, prompt_seen_at,
 // grandfathered), own-row RLS, and the grandfather backfill of every accepted member of an existing farm.
-// File only until Tim's apply card with a verified backup; a separate release PR raises the ceiling after
-// the verified apply (067 / 068 pattern). Per person, not farm data: not in BACKUP_TABLES, not synced, so
-// STAGED_TABLES has no entry and STAGED_COLUMNS[69] is an empty proof. The app reads and writes profiles,
-// shows the profile questions and prompts, and gtho-onboarding enforces the email + profile gate, only
-// once 69 is released (isUserProfilesReleased). The signup fields (auth metadata), Turnstile and the
+// Released after the verified apply of 069 user_profiles on v2 prod (2026-12-14 11:22:27 AM ET, ledger
+// 20261214162227, all 3 operations at stamp 69; backup gtho-v2-prod-2026-12-14-pre-069, verified first; Tim
+// card t2421s9603). This release PR raises the ceiling to 69 and clears the held set (067 / 068 pattern).
+// Per person, not farm data: not in BACKUP_TABLES, not synced, so STAGED_TABLES has no entry and
+// STAGED_COLUMNS[69] is an empty proof. The app reads and writes profiles and shows the profile questions
+// and prompts; gtho-onboarding enforces the email + profile gate only once 69 is released
+// (isUserProfilesReleased), and only after it is redeployed. The signup fields (auth metadata), Turnstile and the
 // invite redirect need no table and work at the current ceiling.
 export const USER_PROFILES_SCHEMA_VERSION = 69;
-export const HELD_SCHEMA_VERSIONS = [69];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 069 (signup hardening, held): user_profiles is per person, not in BACKUP_TABLES. Empty proof so a
+  // 069 (signup hardening, released): user_profiles is per person, not in BACKUP_TABLES. Empty proof so a
   // ceiling of 69 can pass serverHasStagedColumns.
   69: {},
   // 068 (#437 PR D Phase 2 D3-M1, released): server-only draft tables, none in BACKUP_TABLES. Empty proof so a

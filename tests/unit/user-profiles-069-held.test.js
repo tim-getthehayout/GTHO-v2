@@ -1,6 +1,6 @@
 /**
- * @file Signup hardening (brief SIGNUP_HARDENING_2026-12-14 §5, §7) — 069 user_profiles is HELD: file only,
- * ceiling stays 68, nothing schema-dependent is live. The SQL behaviour (RLS, guard, grandfather backfill;
+ * @file Signup hardening (brief SIGNUP_HARDENING_2026-12-14 §5, §7) — 069 user_profiles is RELEASED: ceiling 69,
+ * nothing held, profile storage and the email + profile gate are on. The SQL behaviour (RLS, guard, grandfather backfill;
  * tests 12, 19, 24) is in tests/sql/run-user-profiles-069.mjs.
  */
 import { describe, it, expect } from 'vitest';
@@ -15,13 +15,13 @@ import { BACKUP_TABLES } from '../../src/data/backup-export.js';
 const ROOT = path.resolve(__dirname, '../..');
 const SQL = readFileSync(path.join(ROOT, 'supabase/migrations/069_user_profiles.sql'), 'utf8');
 
-describe('069 user_profiles held bookkeeping', () => {
-  it('ceiling 68, 69 held, empty staged proof, gate off', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(68);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([69]);
+describe('069 user_profiles released bookkeeping', () => {
+  it('ceiling 69, nothing held, empty staged proof, gate on', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(69);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(USER_PROFILES_SCHEMA_VERSION).toBe(69);
     expect(STAGED_COLUMNS[69]).toEqual({});
-    expect(isUserProfilesReleased()).toBe(false);
+    expect(isUserProfilesReleased()).toBe(true);
     expect(isUserProfilesReleased(69, [69])).toBe(false);
     expect(isUserProfilesReleased(69, [])).toBe(true);
     expect(isUserProfilesReleased(68, [])).toBe(false);

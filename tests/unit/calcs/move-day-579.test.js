@@ -606,7 +606,8 @@ function seedMove574({ timed = true } = {}) {
     dateLeft: '2026-12-02', timeLeft: t, headCount: 1, avgWeightKg: 453.6,
   });
   put('feedTypes', FeedTypeEntity, 'feed_types', {
-    id: FT, operationId: OP, name: 'Hay', category: 'hay', unit: 'bale',
+    // Neutral name and category: no hay-kind default applies, so the leftover credit stays 0 (as the oracles expect).
+    id: FT, operationId: OP, name: 'Round bale', category: 'other', unit: 'bale',
   });
   put('batches', BatchEntity, 'batches', {
     id: BATCH, operationId: OP, feedTypeId: FT, name: 'Hay batch',

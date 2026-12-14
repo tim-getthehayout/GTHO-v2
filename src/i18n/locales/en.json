@@ -710,6 +710,7 @@
   },
   "locations": {
     "partial": " (partial)",
+    "residualDefaultNpk": "Leftover hay uses default NPK % ({kind}) — no forage test",
     "paddocks": "paddocks",
     "paddocksOne": "paddock",
     "baleDays": {
@@ -791,14 +792,18 @@
       "legendUnit": "Imported fertility (N + P + K, elemental) per acre ({unit})",
       "legendOver": "over {v}",
       "legendUpTo": "up to {v}",
-      "caption": "Fertility brought in with stored feed: manure NPK × stored-feed share of intake, added up over the range.",
+      "caption": "Fertility brought in with stored feed: manure NPK × stored-feed share of intake, plus leftover-hay NPK, added up over the range.",
       "noneKnown": "No paddock has imported-fertility data in this range.",
-      "popupValue": "Imported fertility: {value}",
       "popupNoData": "Imported fertility: No data",
-      "popupNoAcreage": "Imported fertility: {value} · No acreage",
       "popupStored": "Stored feed: {pct}% of intake",
-      "popupLeftover": "Leftover hay NPK: {value} (not in the shading)",
-      "hoverNpk": "N {n} / P {p} / K {k} {unit}"
+      "heading": "Imported fertility:",
+      "npkGroup": "N {n} · P {p} · K {k} {unit}",
+      "lineLivestock": "Livestock- N {n} · P {p} · K {k} {unit}",
+      "lineResidual": "Residual Feed (Est.)- N {n} · P {p} · K {k} {unit}",
+      "lineTotal": "Total- N {n} · P {p} · K {k} {unit}",
+      "lineResidualDash": "Residual Feed (Est.)- —",
+      "residualNotCounted": " (residual not counted)",
+      "noAcreage": " · No acreage"
     }
   },
   "onboarding": {
@@ -2466,6 +2471,15 @@
     "deleteBlockedAction": "View locations",
     "metaLine": "DM {dm}% · N {n} / P {p} / K {k} {unit}"
   },
+  "hayNpk": {
+    "kind": {
+      "grass": "grass hay",
+      "mixed": "mixed hay",
+      "legume": "legume / alfalfa hay",
+      "peanut": "peanut hay",
+      "silage": "baleage / haylage / silage"
+    }
+  },
   "calculations": {
     "title": "Calculations",
     "back": "← Settings",
@@ -2490,6 +2504,14 @@
     "specRef": "Spec",
     "builtOn": "Built on",
     "farmSetting": "farm setting",
+    "hayDefaults": {
+      "heading": "Default hay NPK % (used when there is no forage test)",
+      "kind": "Hay kind",
+      "unit": "elemental, % of DM",
+      "citation": "{publisher}, FSA3043 \"{title}\" ({author}; {documentCode}); {url}",
+      "nFromCp": "N = CP / 6.25",
+      "override": "A forage test on the batch or feed type overrides the default."
+    },
     "exposure": {
       "tools": "Assistant: {tools}",
       "folded": "Applied in every assistant read",

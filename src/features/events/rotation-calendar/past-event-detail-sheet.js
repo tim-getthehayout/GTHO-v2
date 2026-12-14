@@ -68,6 +68,7 @@ function metricCtxFromStore(today) {
     feedCheckItems: getAll('eventFeedCheckItems'),
     batches: getAll('batches'),
     feedTypes: getAll('feedTypes'),
+    forageTypes: getAll('forageTypes'),
     batchNutritionalProfiles: getAll('batchNutritionalProfiles'),
   };
 }

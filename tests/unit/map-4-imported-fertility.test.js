@@ -161,13 +161,16 @@ describe('MAP-4 states (brief §4.2, T4, T6, T7, pending)', () => {
   });
 });
 
-describe('MAP-4 T8 leftover hay is reported, never shaded', () => {
-  it('a close reading with hay left changes leftover NPK only', () => {
+describe('MAP-4 T8 leftover hay changes the shading value (Total) and the residual, not Livestock', () => {
+  it('a close reading with hay left changes Total and the residual, not Livestock', () => {
     const none = computeImportedFertility(L1, ctxFor(closedBaleEvent({ left: 0 })));
     const some = computeImportedFertility(L1, ctxFor(closedBaleEvent({ left: 1 })));
     expect(some.leftoverNpkKg).toBeGreaterThan(none.leftoverNpkKg);
+    expect(some.residualNpkKg).toBeGreaterThan(none.residualNpkKg);
     expect(some.importedNpkKg).toBeCloseTo(none.importedNpkKg, 9);
     expect(some.importedNpkPerHa).toBeCloseTo(none.importedNpkPerHa, 9);
+    expect(some.totalNpkKg).toBeGreaterThan(none.totalNpkKg);
+    expect(some.totalNpkPerHa).toBeGreaterThan(none.totalNpkPerHa);
   });
 });
 
@@ -201,7 +204,7 @@ describe('MAP-4 T9 bins and colours (brief §5)', () => {
     const bins = locations.map(l => map.byLocation.get(l.id).bin);
     expect(bins).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
     expect(map.bins.map(b => b.count)).toEqual([2, 2, 2, 2, 2]);
-    const v = locations.map(l => map.byLocation.get(l.id).importedNpkPerHa);
+    const v = locations.map(l => map.byLocation.get(l.id).totalNpkPerHa);
     for (let i = 1; i < v.length; i++) expect(v[i]).toBeGreaterThan(v[i - 1]);
   });
 
@@ -244,7 +247,7 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
     expect(m.items[2].label).toMatch(/^\d[\d.,]* – \d/);
     expect(m.high).toBe('Most');
     expect(m.low).toBe('Least');
-    expect(m.caption).toBe('Fertility brought in with stored feed: manure NPK × stored-feed share of intake, added up over the range.');
+    expect(m.caption).toBe('Fertility brought in with stored feed: manure NPK × stored-feed share of intake, plus leftover-hay NPK, added up over the range.');
     expect(importedLegendModel({ emptyRange: false, knownCount: 0, bins: [], cuts: null }, 'imperial').caption)
       .toBe('No paddock has imported-fertility data in this range.');
     expect(importedLegendModel({ emptyRange: true })).toEqual({ items: [], caption: '' });
@@ -278,32 +281,44 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
     expect(zl.items.map(i => i.label).join(' ')).not.toMatch(/under|up to/);
   });
 
-  it('popup lines in order: imported value, stored %, bale days, leftover; the value line hovers N / P / K and P₂O₅ / K₂O', () => {
+  it('popup lines in order: heading, Livestock, Residual, Total, stored %, bale days; each nutrient line hovers P₂O₅ / K₂O only', () => {
     const row = map.byLocation.get('P4');
     const lines = importedPopupLines(row, 'imperial');
     expect(lines.map(l => l.text)).toEqual([
-      expect.stringMatching(/^Imported fertility: [\d.,]+ lb\/ac$/),
+      'Imported fertility:',
+      expect.stringMatching(/^Livestock- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac$/),
+      expect.stringMatching(/^Residual Feed \(Est\.\)- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac$/),
+      expect.stringMatching(/^Total- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac$/),
       'Stored feed: 100% of intake',
       'Bale-grazed: 5 days',
-      expect.stringMatching(/^Leftover hay NPK: .* \(not in the shading\)$/),
     ]);
-    expect(lines[0].title).toMatch(/^N [\d.,]+ \/ P [\d.,]+ \/ K [\d.,]+ lb\/ac/);
-    expect(lines[0].title).toMatch(/P₂O₅/);
+    expect(lines.map(l => l.text).join('\n')).not.toMatch(/Leftover hay NPK|not in the shading/);
+    expect(lines[0].title).toBeUndefined();
+    for (const line of [lines[1], lines[2], lines[3]]) {
+      expect(line.title).toMatch(/P₂O₅/);
+      expect(line.title).not.toMatch(/N [\d.,]+ \/ P/);
+    }
     expect(importedValueHover({ eligible: false })).toBeNull();
   });
 
   it('popup states: partial suffix, No data, No acreage total, ineligible, one day, feed check', () => {
     const row = map.byLocation.get('P0');
-    expect(importedPopupLines(row, 'imperial')[2].text).toBe('Bale-grazed: 1 day');
-    expect(importedPopupLines({ ...row, partial: true }, 'imperial')[0].text).toMatch(/ \(partial\)$/);
+    expect(importedPopupLines(row, 'imperial')[5].text).toBe('Bale-grazed: 1 day');
+    const partial = importedPopupLines({ ...row, partial: true }, 'imperial');
+    expect(partial[1].text).toMatch(/ \(partial\)$/);
+    expect(partial[3].text).toMatch(/ \(partial\)$/);
+    expect(partial[2].text).not.toMatch(/partial/);
     expect(importedPopupLines({ ...row, unknown: true }, 'imperial')[0].text).toBe('Imported fertility: No data');
-    expect(importedPopupLines({ ...row, hasArea: false }, 'imperial')[0].text).toMatch(/^Imported fertility: [\d.,]+ lb · No acreage$/);
+    const noAc = importedPopupLines({ ...row, hasArea: false }, 'imperial');
+    expect(noAc[0].text).toBe('Imported fertility:');
+    expect(noAc[3].text).toMatch(/ · No acreage$/);
+    expect(noAc[1].text).not.toMatch(/No acreage/);
     expect(importedPopupLines({ eligible: false }, 'imperial')).toEqual([{ text: 'Not a pasture or mixed-use paddock' }]);
     expect(importedPopupLines({ ...row, feedCheckNeeded: true }, 'imperial').at(-1).text).toBe('Feed check needed');
   });
 
   it('metric farms read kg/ha', () => {
-    expect(importedPopupLines(map.byLocation.get('P4'), 'metric')[0].text).toMatch(/kg\/ha$/);
+    expect(importedPopupLines(map.byLocation.get('P4'), 'metric')[1].text).toMatch(/kg\/ha$/);
     expect(importedLegendModel(map, 'metric').unit).toMatch(/\(kg\/ha\)$/);
   });
 });
@@ -362,8 +377,8 @@ describe('MAP-4 T2 restated (Design ruling R2)', () => {
     const most = bale.reduce((a, b) => (b.baleDays > a.baleDays ? b : a));
     expect(most.name).toBe('BaleMost');
     expect(most.bin).toBe(4);
-    const darkest = Math.max(...rows.map(r => r.importedNpkPerHa));
-    expect(most.importedNpkPerHa).toBe(darkest);
+    const darkest = Math.max(...rows.map(r => r.totalNpkPerHa));
+    expect(most.totalNpkPerHa).toBe(darkest);
   });
 });
 
@@ -397,26 +412,34 @@ describe('MAP-4 review 4583 pins (tests only)', () => {
     const locationsResidual = residual.nKg + residual.pKg + residual.kKg;
     expect(locationsResidual).toBeGreaterThan(0);
     expect(r.leftoverNpkKg).toBeCloseTo(locationsResidual, 9);
+    expect(r.residualNpkKg).toBeCloseTo(locationsResidual, 9);
+    expect(r.totalNpkKg).toBeCloseTo(r.importedNpkKg + locationsResidual, 9);
     const m3 = computeBaleNpk(L1, ctx);
     expect(m3.baleDays).toBe(0);
     expect(m3.nKg + m3.pKg + m3.kKg).toBe(0); // MAP-3 Source 2: flagged events only
   });
 
-  it('M11 / M12 (R8): the popup leftover line shows "—" only when nothing was counted and some items were skipped', () => {
-    const row = { eligible: true, unknown: false, hasArea: true, areaHectares: 4, importedNpkPerHa: 1, storedPctOfDmi: 50, baleDays: 0 };
-    const line = (over) => importedPopupLines({ ...row, ...over }, 'imperial')[3].text;
-    const zero = num(0) + ' lb/ac';
-    // (a) zero with nothing skipped shows a formatted 0
-    expect(line({ leftoverNpkKg: 0, leftoverSkipped: 0 })).toBe('Leftover hay NPK: ' + zero + ' (not in the shading)');
-    // (b) some counted plus some skipped shows the number
-    expect(line({ leftoverNpkKg: 8, leftoverSkipped: 2 })).toBe('Leftover hay NPK: ' + num(2) + ' lb/ac (not in the shading)');
-    // (c) none counted with some skipped shows "—"
-    expect(line({ leftoverNpkKg: 0, leftoverSkipped: 1 })).toBe('Leftover hay NPK: — (not in the shading)');
-    // (d) zero counted with nothing skipped is not a dash
-    expect(line({ leftoverNpkKg: 0, leftoverSkipped: 0 })).not.toContain('—');
+  it('M11 / M12: Residual shows "—" only when nothing was counted and a reading was skipped, and Total says residual was not counted', () => {
+    const row = {
+      eligible: true, unknown: false, hasArea: true, areaHectares: 4, partial: false,
+      importedNKg: 4, importedPKg: 0, importedKKg: 0,
+      residualNKg: 0, residualPKg: 0, residualKKg: 0, residualDash: false,
+      totalNKg: 4, totalPKg: 0, totalKKg: 0,
+      storedPctOfDmi: 50, baleDays: 0,
+    };
+    const lines = (over) => importedPopupLines({ ...row, ...over }, 'imperial');
+    const zero = 'Residual Feed (Est.)- N 0.0 · P 0.0 · K 0.0 lb/ac';
+    expect(lines({})[2].text).toBe(zero);
+    expect(lines({})[2].text).not.toContain('\u2014');
+    const counted = lines({ residualNKg: 8, residualPKg: 0, residualKKg: 0, totalNKg: 12 });
+    expect(counted[2].text).toBe('Residual Feed (Est.)- N ' + num(2) + ' · P 0.0 · K 0.0 lb/ac');
+    const skipped = lines({ residualDash: true, residualNKg: null, residualPKg: null, residualKKg: null });
+    expect(skipped[2].text).toBe('Residual Feed (Est.)- \u2014');
+    expect(skipped[3].text).toMatch(/lb\/ac \(residual not counted\)$/);
+    expect(skipped.map(l => l.text).join('\n')).not.toMatch(/not in the shading/);
   });
 
-  it('M14: bins and cuts rank paddocks by imported NPK per area, not by total kg', () => {
+  it('M14: bins and cuts rank paddocks by Total NPK per area, not by total kg', () => {
     // Six paddocks, flagged for 1..6 days, with areas chosen so the total-kg order differs from the per-area order.
     const areas = [1, 8, 2, 10, 3, 12];
     const locations = [];
@@ -433,14 +456,14 @@ describe('MAP-4 review 4583 pins (tests only)', () => {
     const map = computeImportedFertilityMap(locations, ctx, { windowStart: ctx.windowStart, windowEnd: ctx.windowEnd, today: ctx.today });
     const rows = locations.map(l => map.byLocation.get(l.id));
     expect(map.knownCount).toBe(6);
-    const byArea = [...rows].sort((a, b) => a.importedNpkPerHa - b.importedNpkPerHa).map(r => r.name);
-    const byTotal = [...rows].sort((a, b) => a.importedNpkKg - b.importedNpkKg).map(r => r.name);
+    const byArea = [...rows].sort((a, b) => a.totalNpkPerHa - b.totalNpkPerHa).map(r => r.name);
+    const byTotal = [...rows].sort((a, b) => a.totalNpkKg - b.totalNpkKg).map(r => r.name);
     expect(byTotal).not.toEqual(byArea); // the fixture tells the two rankings apart
     // Each bin holds the paddocks in its place of the per-area order.
     const binOfRank = new Map(byArea.map((name, i) => [name, rows.find(r => r.name === name).bin]));
     const binsInAreaOrder = byArea.map(n => binOfRank.get(n));
     for (let i = 1; i < binsInAreaOrder.length; i++) expect(binsInAreaOrder[i]).toBeGreaterThanOrEqual(binsInAreaOrder[i - 1]);
-    const perAreaSorted = byArea.map(n => rows.find(r => r.name === n).importedNpkPerHa);
+    const perAreaSorted = byArea.map(n => rows.find(r => r.name === n).totalNpkPerHa);
     expect(map.cuts).toEqual(quintileCuts(perAreaSorted));
     expect(rows.find(r => r.name === byArea.at(-1)).bin).toBe(4);
     expect(rows.find(r => r.name === byArea[0]).bin).toBe(0);

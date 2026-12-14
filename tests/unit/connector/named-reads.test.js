@@ -598,8 +598,8 @@ describe('feed_inventory places', () => {
     expect(r.on_hand_dm_kg).toBe(direct.dmKg);
   });
 
-  it('tool version 4 (paddock_imported_fertility) and READ_TABLES carries the balances and profiles tables', () => {
-    expect(TOOL_VERSION).toBe('4');
+  it('tool version 5 (paddock_imported_fertility) and READ_TABLES carries the balances and profiles tables', () => {
+    expect(TOOL_VERSION).toBe('5');
     expect(READ_TABLES.batchLocationBalances).toBe('batch_location_balances');
     expect(READ_TABLES.batchNutritionalProfiles).toBe('batch_nutritional_profiles');
   });
@@ -654,6 +654,15 @@ describe('paddock_imported_fertility (MAP-4)', () => {
     expect(south).toMatchObject({ status: 'known', bale_days: 10, stored_pct_of_dmi: 100, partial: false });
     expect(south.imported_npk_per_ha).toBeGreaterThan(0);
     expect(south.display.imported_npk_per_area).toMatch(/\d/);
+    expect(south.livestock_npk_kg).toBe(south.imported_npk_kg);
+    expect(south.livestock_npk_per_ha).toBe(south.imported_npk_per_ha);
+    expect(south.residual_npk_kg).toBe(0);
+    expect(south.residual_source).toBe('none');
+    expect(south.residual_hay_kinds).toEqual([]);
+    expect(south.residual_skipped).toBe(0);
+    expect(south.total_npk_kg).toBe(south.imported_npk_kg);
+    expect(south.display.livestock_line).toMatch(/^Livestock- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac$/);
+    expect(south.display.total_line).toBe('Total- ' + south.display.total_npk_per_area);
   });
 
   it('T10 matches computeImportedFertilityMap on the same rows (connector parity)', async () => {
@@ -679,6 +688,15 @@ describe('paddock_imported_fertility (MAP-4)', () => {
       expect(p.bale_days).toBe(d.baleDays);
       expect(p.leftover_npk_kg).toBe(d.leftoverNpkKg);
       expect(p.partial).toBe(d.partial);
+      expect(p.livestock_n_kg).toBe(d.importedNKg);
+      expect(p.livestock_npk_kg).toBe(d.importedNpkKg);
+      expect(p.total_n_kg).toBe(d.totalNKg);
+      expect(p.total_p_kg).toBe(d.totalPKg);
+      expect(p.total_k_kg).toBe(d.totalKKg);
+      expect(p.total_npk_kg).toBe(d.totalNpkKg);
+      expect(p.total_npk_per_ha).toBe(d.totalNpkPerHa);
+      expect(p.residual_n_kg).toBe(d.residualNKg);
+      expect(p.residual_source).toBe(d.residualSource);
     }
     expect(r.paddocks.find((p) => p.name === 'South').imported_npk_kg).toBeGreaterThan(0);
   });
@@ -686,7 +704,11 @@ describe('paddock_imported_fertility (MAP-4)', () => {
   it('one location_id (an ineligible one is still answered), and argument checks', async () => {
     const db = createDb(A);
     const one = await resultOf(db, 'paddock_imported_fertility', { location_id: A.corral.id });
-    expect(one.paddocks).toEqual([expect.objectContaining({ name: 'Corral', eligible: false, status: 'ineligible', imported_npk_kg: null, bale_days: null })]);
+    expect(one.paddocks).toEqual([expect.objectContaining({
+      name: 'Corral', eligible: false, status: 'ineligible', imported_npk_kg: null, bale_days: null,
+      residual_n_kg: null, residual_npk_kg: null, total_npk_kg: null, residual_source: null,
+      residual_hay_kinds: null, residual_skipped: null, leftover_npk_kg: null,
+    })]);
     expect((await errorOf(db, 'paddock_imported_fertility', { start: '2026-13-01' })).code).toBe('validation');
     expect((await errorOf(db, 'paddock_imported_fertility', { start: '2026-12-01', end: '2026-11-01' })).code).toBe('validation');
     expect((await errorOf(db, 'paddock_imported_fertility', { location_id: uid(9, 99) })).code).toBe('not_found');

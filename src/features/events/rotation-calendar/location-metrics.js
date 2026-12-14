@@ -29,6 +29,8 @@ import {
 } from '../../../calcs/primitives/windows.js';
 import { stripShare } from '../../../calcs/primitives/area-share.js';
 import { residualCredit } from '../../../calcs/primitives/hay-credit.js';
+import { orderHayKinds } from '../../../calcs/primitives/hay-npk-defaults.js';
+import { t } from '../../../i18n/i18n.js';
 import { eventDaySlices, animalUnits, animalUnitDays } from '../../../calcs/primitives/animal-days.js';
 import { depositOfSlice } from '../../../calcs/primitives/npk-deposition.js';
 
@@ -195,12 +197,25 @@ export function periodStartsBeforeFirstGroupWindow(periodStart, earliestWindowDa
   return String(periodStart).slice(0, 10) < String(earliestWindowDate).slice(0, 10);
 }
 
-/** OI-0276: hover note for a metrics row / totals with skipped residual hay, else null. */
+const HAY_KIND_LABEL_KEYS = {
+  grass: 'hayNpk.kind.grass',
+  mixed: 'hayNpk.kind.mixed',
+  legume: 'hayNpk.kind.legume',
+  peanut: 'hayNpk.kind.peanut',
+  silage: 'hayNpk.kind.silage',
+};
+
+/** Hover note for a metrics row or totals: skip notes first, then a default-percent note. */
 export function residualNpkNote(metrics) {
   if (!metrics) return null;
   const notes = [];
   if (metrics.residualNpkSkippedNoPct) notes.push(RESIDUAL_NPK_NOTE_NO_PCT);
   if (metrics.residualNpkSkippedNoWeightDm) notes.push(RESIDUAL_NPK_NOTE_NO_WEIGHT_DM);
+  const kinds = orderHayKinds(metrics.residualNpkDefaultKinds || []);
+  if (kinds.length) {
+    const kind = kinds.map(id => t(HAY_KIND_LABEL_KEYS[id])).join(', ');
+    notes.push(t('locations.residualDefaultNpk', { kind }));
+  }
   return notes.length ? notes.join('; ') : null;
 }
 
@@ -528,6 +543,7 @@ export function computeLocationMetrics(location, ctx) {
     feedCheckItems = [],
     batches = [],
     feedTypes = [],
+    forageTypes = [],
     batchNutritionalProfiles = [],
     // OI-0264 Mw1: restrict this location's contribution to one paddock window
     // (past-block label). Full paddockWindows still drive acre shares + Al1.
@@ -552,6 +568,7 @@ export function computeLocationMetrics(location, ctx) {
     npkKnown: true,
     residualNpkSkippedNoPct: 0,
     residualNpkSkippedNoWeightDm: 0,
+    residualNpkDefaultKinds: [],
     avgScore: null,
     scoreKnown: false,
     dmiPartial: false,
@@ -830,6 +847,7 @@ export function computeLocationMetrics(location, ctx) {
     feedCheckItems,
     batches,
     feedTypes,
+    forageTypes,
     batchNutritionalProfiles,
   });
   // OI-0276: always add what is known; skipped residual (no % / weight / DM)
@@ -908,6 +926,7 @@ export function computeLocationMetrics(location, ctx) {
     npkPartial,
     residualNpkSkippedNoPct: residual.skippedNoPct,
     residualNpkSkippedNoWeightDm: residual.skippedNoWeightDm,
+    residualNpkDefaultKinds: residual.defaultKinds || [],
     avgScore,
     scoreKnown: avgScore != null,
     storedFeedDmiKg,
@@ -960,12 +979,14 @@ export function aggregatePeriodTotals(rows = [], { history = null } = {}) {
   let npkPartial = false;
   let residualNpkSkippedNoPct = 0;
   let residualNpkSkippedNoWeightDm = 0;
+  const residualKindIds = [];
   const basisNotes = new Set();
 
   for (const r of rows || []) {
     if (r?.dmiBasisNote) basisNotes.add(r.dmiBasisNote);
     residualNpkSkippedNoPct += Number(r?.residualNpkSkippedNoPct) || 0;
     residualNpkSkippedNoWeightDm += Number(r?.residualNpkSkippedNoWeightDm) || 0;
+    if (r?.residualNpkDefaultKinds) residualKindIds.push(...r.residualNpkDefaultKinds);
     const stored = Number(r?.storedFeedDmiKg);
     storedSum += Number.isFinite(stored) ? stored : 0;
 
@@ -1019,6 +1040,7 @@ export function aggregatePeriodTotals(rows = [], { history = null } = {}) {
     npkPartial: Boolean(npkKnown && !npkIdlePoison && (npkPartial || npkNullLoc)),
     residualNpkSkippedNoPct,
     residualNpkSkippedNoWeightDm,
+    residualNpkDefaultKinds: orderHayKinds(residualKindIds),
     // OI-0279: per-location fallback notes (a group may appear at several locations).
     dmiBasisNote: basisNotes.size ? [...basisNotes].join('; ') : null,
     // #451: the history share of the totals (display held for Q-D; not rendered).

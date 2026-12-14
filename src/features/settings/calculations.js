@@ -13,6 +13,7 @@ import { getAllCalcs, getCalcByName } from '../../utils/calc-registry.js';
 import {
   catalogCounts, compareCalcIds, connectorKind, filterCalcs, sortedCalcs,
 } from '../../utils/calc-catalog.js';
+import { renderHayNpkDefaultsBlock } from './hay-npk-defaults-block.js';
 
 export const CALCULATIONS_ROUTE = '#/settings/calculations';
 
@@ -165,6 +166,7 @@ export function renderCalculationsScreen(container) {
     el('h1', { className: 'screen-heading', style: { marginTop: 'var(--space-3)' } }, [t('calculations.title')]),
     el('div', { className: 'form-hint' }, [t('calculations.intro')]),
     countsLine,
+    renderHayNpkDefaultsBlock(),
     el('div', { style: { margin: 'var(--space-3) 0' } }, [search, shownLine, emptyLine]),
     linked && !linkedCalc ? el('div', { className: 'form-hint', 'data-testid': 'calculations-id-not-found' }, [t('calculations.idNotFound', { id: linked })]) : null,
     list,

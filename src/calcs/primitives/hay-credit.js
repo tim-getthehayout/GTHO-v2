@@ -7,14 +7,24 @@
  */
 import { feedSnapshot, dmKg } from './feed-dm.js';
 import { resolveFeedNpkPercents } from './nutrient-pct.js';
+import { orderHayKinds } from './hay-npk-defaults.js';
 
 const mapById = rows => (Array.isArray(rows) ? Object.fromEntries(rows.map(r => [r.id, r])) : rows || {});
 
+/** One leftover's source: the shared per-nutrient source, or 'mixed'. */
+function readingSource(sources) {
+  const levels = [sources?.n, sources?.p, sources?.k].filter(Boolean);
+  if (levels.length === 0) return 'none';
+  return levels.every(level => level === levels[0]) ? levels[0] : 'mixed';
+}
+
 /**
  * Residual-feed NPK (R1) left on locationId from close readings in the window.
- * OI-0276 (amends R1): a positive residual with no N/P/K %, or no weight / DM,
- * contributes 0 and is reported as skipped; it never nulls the totals.
- * known stays true; skippedNoPct / skippedNoWeightDm count the skips.
+ * OI-0276 (amends R1): a positive residual with no N/P/K % (and no hay-kind default), or no weight
+ * / DM, contributes 0 and is reported as skipped; it never nulls the totals.
+ * known stays true. source is the common counted-reading source, else 'mixed',
+ * or 'none' when nothing was counted. defaultKinds lists kinds that supplied
+ * at least one default nutrient, in the section 5.4 table order.
  */
 export function residualCredit(locationId, {
   windowStart,
@@ -24,6 +34,7 @@ export function residualCredit(locationId, {
   feedCheckItems = [],
   batches = {},
   feedTypes = {},
+  forageTypes = {},
   batchNutritionalProfiles = [],
 } = {}) {
   const batchMap = mapById(batches);
@@ -33,6 +44,9 @@ export function residualCredit(locationId, {
   let kKg = 0;
   let skippedNoPct = 0;
   let skippedNoWeightDm = 0;
+  let counted = 0;
+  const readingSources = [];
+  const kindIds = [];
 
   for (const check of feedChecks || []) {
     if (!check?.isCloseReading) continue;
@@ -58,6 +72,7 @@ export function residualCredit(locationId, {
         feedTypeId,
         batchNutritionalProfiles,
         feedTypes: typeMap,
+        forageTypes,
       });
       if (pct.n == null || pct.p == null || pct.k == null) {
         skippedNoPct += 1; // OI-0276: adds 0
@@ -66,8 +81,28 @@ export function residualCredit(locationId, {
       nKg += dmMass * pct.n / 100;
       pKg += dmMass * pct.p / 100;
       kKg += dmMass * pct.k / 100;
+      counted += 1;
+      readingSources.push(readingSource(pct.sources));
+      if (pct.hayKind && [pct.sources?.n, pct.sources?.p, pct.sources?.k].includes('default')) {
+        kindIds.push(pct.hayKind);
+      }
     }
   }
 
-  return { nKg, pKg, kKg, known: true, skippedNoPct, skippedNoWeightDm };
+  const source = counted === 0
+    ? 'none'
+    : (readingSources.every(level => level === readingSources[0]) ? readingSources[0] : 'mixed');
+
+  return {
+    nKg,
+    pKg,
+    kKg,
+    known: true,
+    skippedNoPct,
+    skippedNoWeightDm,
+    counted,
+    source,
+    defaultKinds: orderHayKinds(kindIds),
+    skipped: skippedNoPct + skippedNoWeightDm,
+  };
 }

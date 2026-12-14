@@ -6,7 +6,7 @@
  */
 import { t } from '../../i18n/i18n.js';
 import { getAll } from '../../data/store.js';
-import { formatMeasure, formatPerArea, shortUnit } from '../../utils/units.js';
+import { formatPerArea, shortUnit } from '../../utils/units.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { inMetricsPass, memoByStoreVersion } from '../../calcs/metrics-memo.js';
@@ -14,6 +14,7 @@ import { homeDmiCtxFromStore } from '../dashboard/home-dmi.js';
 import { computeImportedFertilityMap, IMPORTED_BIN_COLORS } from '../../calcs/imported-fertility.js';
 import { NO_DATA_FILL, NO_DATA_STROKE } from '../../calcs/map-heat.js';
 import { fertilizerHover } from '../../calcs/fertilizer-equivalents.js';
+import { importedBreakdownLines } from './imported-format.js';
 
 /** Same fill opacity as the other heat layers (brief §5.1: shade, not opacity). */
 const FILL_OPACITY = 0.75;
@@ -47,48 +48,37 @@ export function importedStyle(row, heat = {}) {
   return { color: IMPORTED_STROKE, weight: 2, fillColor: IMPORTED_BIN_COLORS[row.bin], fillOpacity: FILL_OPACITY };
 }
 
-const perArea = (v, unitSystem) => formatPerArea(v, 'npk', { unitSystem, unitInHeader: true }) + ' ' + shortUnit('npk', unitSystem, { perArea: true });
-const total = (v, unitSystem) => formatMeasure(v, 'npk', { unitSystem, unitInHeader: true }) + ' ' + shortUnit('npk', unitSystem);
-
-/** Line 2 hover: N / P / K per area (or totals without area) and the P₂O₅ / K₂O equivalents. */
-export function importedValueHover(row, unitSystem = getUnitSystem()) {
-  if (!row?.eligible || row.unknown || row.importedNKg == null) return null;
+/** Oxide-only hover for one N/P/K triple. Null when P or K is unknown. */
+function oxideHover(pKg, kKg, row, unitSystem) {
+  if (pKg == null || kKg == null) return null;
   const ha = Number(row.areaHectares);
-  const hasArea = row.hasArea && ha > 0;
-  const f = (kg) => (hasArea ? formatPerArea(kg / ha, 'npk', { unitSystem, unitInHeader: true }) : formatMeasure(kg, 'npk', { unitSystem, unitInHeader: true }));
-  const unit = shortUnit('npk', unitSystem, { perArea: hasArea });
-  const npk = t('map.imported.hoverNpk', { n: f(row.importedNKg), p: f(row.importedPKg), k: f(row.importedKKg), unit });
-  const fert = hasArea
-    ? fertilizerHover(row.importedPKg / ha, row.importedKKg / ha, { unitSystem, perArea: true })
-    : fertilizerHover(row.importedPKg, row.importedKKg, { unitSystem });
-  return [npk, fert].filter(Boolean).join('. ');
+  const perArea = row.hasArea && ha > 0;
+  return perArea
+    ? fertilizerHover(pKg / ha, kKg / ha, { unitSystem, perArea: true })
+    : fertilizerHover(pKg, kKg, { unitSystem });
+}
+
+/** Livestock-line hover (P₂O₅ / K₂O only). Kept for callers that ask for the value hover. */
+export function importedValueHover(row, unitSystem = getUnitSystem()) {
+  if (!row?.eligible || row.unknown) return null;
+  return oxideHover(row.importedPKg, row.importedKKg, row, unitSystem);
 }
 
 /**
- * The lines the Imported fertility popup adds under name and acres (brief §6). Each line is
- * { text, title? }; title is the hover. An ineligible location says so.
+ * The lines the Imported fertility popup adds under name and acres. Each nutrient
+ * line is { text, title? }; title is that line's P₂O₅ / K₂O hover. An ineligible
+ * location says so. Unknown stays one "No data" line.
  */
 export function importedPopupLines(row, unitSystem = getUnitSystem()) {
-  if (!row?.eligible) return [{ text: t('map.heat.popupNotEligible') }];
-  const lines = [];
-  if (row.unknown) {
-    lines.push({ text: t('map.imported.popupNoData') });
-  } else if (!row.hasArea) {
-    lines.push({ text: t('map.imported.popupNoAcreage', { value: total(row.importedNpkKg ?? 0, unitSystem) }), title: importedValueHover(row, unitSystem) });
-  } else {
-    const value = row.importedNpkPerHa > 0 ? perArea(row.importedNpkPerHa, unitSystem) : '0';
-    lines.push({
-      text: t('map.imported.popupValue', { value }) + (row.partial ? t('locations.partial') : ''),
-      title: importedValueHover(row, unitSystem),
-    });
-  }
-  const pct = row.storedPctOfDmi == null || !Number.isFinite(Number(row.storedPctOfDmi)) ? '\u2014' : String(Math.round(row.storedPctOfDmi));
-  lines.push({ text: t('map.imported.popupStored', { pct }) });
-  lines.push({ text: t(row.baleDays === 1 ? 'map.baleFed.popupDaysOne' : 'map.baleFed.popupDays', { n: row.baleDays ?? 0 }) });
-  const leftoverDash = !(row.leftoverNpkKg > 0) && row.leftoverSkipped > 0;
-  const leftover = leftoverDash ? '\u2014' : (row.hasArea ? perArea((row.leftoverNpkKg || 0) / Number(row.areaHectares), unitSystem) : total(row.leftoverNpkKg || 0, unitSystem));
-  lines.push({ text: t('map.imported.popupLeftover', { value: leftover }) });
-  if (row.feedCheckNeeded) lines.push({ text: t('map.baleFed.feedCheckNeeded') });
+  const lines = importedBreakdownLines(row, unitSystem);
+  if (!row?.eligible || row.unknown) return lines;
+  const titled = (line, pKg, kKg) => {
+    const title = oxideHover(pKg, kKg, row, unitSystem);
+    return title ? { ...line, title } : line;
+  };
+  lines[1] = titled(lines[1], row.importedPKg, row.importedKKg);
+  if (!row.residualDash) lines[2] = titled(lines[2], row.residualPKg, row.residualKKg);
+  lines[3] = titled(lines[3], row.totalPKg, row.totalKKg);
   return lines;
 }
 

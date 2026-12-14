@@ -65,6 +65,7 @@ import {
   includeArchivedInMetrics,
 } from './location-metrics.js';
 import { computeBaleNpk } from '../../../calcs/bale-npk.js';
+import { orderHayKinds } from '../../../calcs/primitives/hay-npk-defaults.js';
 import { baleDaysNpkHoverSentence, baleSummaryText, baleNpkHoverNotes, perAreaParenthetical, isPhoneViewport } from './bale-npk-display.js';
 import { winterHistoryTotals, winterHistoryBlocksFor } from './winter-history-metrics.js';
 import { renderWinterHistoryRow, renderWinterHistoryStripNote, historyOverlaps } from './winter-history-row.js';
@@ -370,6 +371,7 @@ function renderCalendarGridNow(container, { onViewChange } = {}) {
   const allFeedCheckItems = getAll('eventFeedCheckItems');
   const allBatches = getAll('batches');
   const allFeedTypes = getAll('feedTypes');
+  const allForageTypes = getAll('forageTypes');
   const allBatchProfiles = getAll('batchNutritionalProfiles');
   // #451: winter hay history (045), read-only; strip totals only.
   const allHistoricalFeedings = getAll('historicalFeedings');
@@ -447,6 +449,7 @@ function renderCalendarGridNow(container, { onViewChange } = {}) {
     feedCheckItems: allFeedCheckItems,
     batches: allBatches,
     feedTypes: allFeedTypes,
+    forageTypes: allForageTypes,
     batchNutritionalProfiles: allBatchProfiles,
     historicalFeedings: allHistoricalFeedings,
     historicalAnimalBasis: allHistoricalBasis,
@@ -815,6 +818,7 @@ function renderCalendarGridNow(container, { onViewChange } = {}) {
       kKg: metricRows.reduce((s, r) => s + Number(r.baleNpk?.kKg || 0), 0),
       residualNpkSkippedNoPct: metricRows.reduce((s, r) => s + (r.baleNpk?.residualNpkSkippedNoPct || 0), 0),
       residualNpkSkippedNoWeightDm: metricRows.reduce((s, r) => s + (r.baleNpk?.residualNpkSkippedNoWeightDm || 0), 0),
+      residualNpkDefaultKinds: orderHayKinds(metricRows.flatMap(r => r.baleNpk?.residualNpkDefaultKinds || [])),
     }, unitSystem);
     container.appendChild(el('div', {
       className: 'loc-mgmt__bale-summary',

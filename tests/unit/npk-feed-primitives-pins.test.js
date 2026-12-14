@@ -371,7 +371,10 @@ describe('§6.4 feed DM, percents, stored share, prices', () => {
     expect(resolveFeedNpkPercents({ batchId: 'x', feedTypeId: 't', batchNutritionalProfiles: profiles, feedTypes }))
       .toMatchObject({ n: 1, p: 0.2, k: 1.5, source: 'feedType' });
     expect(resolveFeedNpkPercents({ batchId: 'x', feedTypeId: 'none', batchNutritionalProfiles: [], feedTypes }))
-      .toEqual({ n: null, p: null, k: null, source: null });
+      .toEqual({
+        n: null, p: null, k: null, source: null,
+        sources: { n: null, p: null, k: null }, hayKind: null, kindAssumed: false,
+      });
     expect(resolveFeedNpkPercents({ batchId: 'b', feedTypeId: 't', batchNutritionalProfiles: [{ batchId: 'b', nPct: 2.1, testedAt: '2026-01-01' }], feedTypes }))
       .toMatchObject({ n: 2.1, p: 0.2, k: 1.5, source: 'batch' });
   });

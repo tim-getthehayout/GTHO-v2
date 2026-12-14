@@ -24,6 +24,7 @@ import { getCalcByName } from '../../../utils/calc-registry.js';
 import { calcMetadata, filterCalcs, sortedCalcs } from '../../../utils/calc-catalog.js';
 import { formatMeasure, formatPerArea } from '../../../utils/units-core.js';
 import { computeImportedFertilityMap } from '../../../calcs/imported-fertility.js';
+import { importedBreakdownLines, importedPerAreaDisplays } from '../../map/imported-format.js';
 import { defaultMapWindow } from '../../../calcs/map-heat.js';
 // Imported for their registerCalc side effects: every registered calc (calc_catalog lists them all;
 // REC-1, DMI-8, FOR-4 are computed here). None of these modules touches the store.
@@ -117,7 +118,7 @@ export const NAMED_READ_DEFS = Object.freeze([
   },
   {
     name: 'paddock_imported_fertility', title: 'Paddock imported fertility',
-    description: 'Fertility brought in with stored feed, per paddock, over a date range (MAP-4, the map\'s Imported fertility view): manure N, P and K (elemental) times the stored-feed share of intake each day, added up; per area when the paddock has acreage. Also the stored-feed percent of intake, bale-grazed days and leftover hay NPK (leftover is not in the imported value). partial is true when some days could not be known; a paddock with no knowable day is unknown. One location_id, or every pasture and mixed-use paddock by default; start and end default to the map\'s last 12 months through the farm\'s local today.' + COMMON,
+    description: 'Fertility brought in with stored feed, per paddock, over a date range (MAP-4, the map\'s Imported fertility view). Livestock is manure N, P and K (elemental) times the stored-feed share of intake each day, added up. Residual Feed is leftover-hay NPK, using a hay-kind default percent when the batch and feed type have no test. Total is Livestock plus Residual (a skipped residual counts as 0) and is the shaded value. Per area when the paddock has acreage. Also the stored-feed percent of intake, bale-grazed days, residual_source and residual_hay_kinds. partial is true when some livestock days could not be known; a paddock with no knowable livestock day is unknown. One location_id, or every pasture and mixed-use paddock by default; start and end default to the map\'s last 12 months through the farm\'s local today.' + COMMON,
     inputSchema: schema({
       location_id: { type: 'string', description: 'Optional location id (a UUID). Default: every pasture and mixed-use paddock.' },
       start: { type: 'string', description: 'Optional first day, YYYY-MM-DD. Default: one year before end.' },
@@ -564,7 +565,7 @@ async function calcCatalog(args) {
 
 const IMPORTED_ENTITIES = [
   'events', 'eventPaddockWindows', 'eventGroupWindows', 'eventFeedEntries', 'eventFeedChecks', 'eventFeedCheckItems',
-  'batches', 'feedTypes', 'batchNutritionalProfiles', 'locations', 'animals', 'animalClasses', 'animalWeightRecords',
+  'batches', 'feedTypes', 'forageTypes', 'batchNutritionalProfiles', 'locations', 'animals', 'animalClasses', 'animalWeightRecords',
   'animalCalvingRecords', 'animalGroupMemberships', 'groups',
 ];
 
@@ -593,7 +594,7 @@ async function paddockImportedFertility(args, ctx) {
     animalWeightRecords: r.animalWeightRecords, calvingRecords: r.animalCalvingRecords,
     animalLactationPeriods: lactation.rows, locations: r.locations, groups: r.groups,
     feedEntries: r.eventFeedEntries, feedChecks: r.eventFeedChecks, feedCheckItems: r.eventFeedCheckItems,
-    batches: r.batches, feedTypes: r.feedTypes, batchNutritionalProfiles: r.batchNutritionalProfiles,
+    batches: r.batches, feedTypes: r.feedTypes, forageTypes: r.forageTypes, batchNutritionalProfiles: r.batchNutritionalProfiles,
   }, { windowStart: start, windowEnd: end, today: facts.asOf }));
   const unknown = [];
   if (lactation.unknown) unknown.push('lactation-periods-not-included');
@@ -604,24 +605,52 @@ async function paddockImportedFertility(args, ctx) {
     if (!row?.eligible && !requested) continue;
     if (row?.unknown) unknown.push('imported-fertility-unknown');
     else if (row?.partial) unknown.push('imported-fertility-partial');
-    const known = row?.eligible && !row.unknown;
+    const eligible = !!row?.eligible;
+    const known = eligible && !row.unknown;
+    const dash = !!row?.residualDash;
+    const perArea = known ? importedPerAreaDisplays(row, facts.unitSystem) : null;
+    const lines = known ? importedBreakdownLines(row, facts.unitSystem) : null;
     paddocks.push({
-      location_id: loc.id, name: loc.name ?? null, eligible: !!row?.eligible, status: row?.status ?? 'ineligible',
+      location_id: loc.id, name: loc.name ?? null, eligible, status: row?.status ?? 'ineligible',
       area_hectares: row?.hasArea ? Number(row.areaHectares) : null,
       imported_n_kg: known ? row.importedNKg : null,
       imported_p_kg: known ? row.importedPKg : null,
       imported_k_kg: known ? row.importedKKg : null,
       imported_npk_kg: known ? row.importedNpkKg : null,
       imported_npk_per_ha: known && row.hasArea ? row.importedNpkPerHa : null,
+      livestock_n_kg: known ? row.importedNKg : null,
+      livestock_p_kg: known ? row.importedPKg : null,
+      livestock_k_kg: known ? row.importedKKg : null,
+      livestock_npk_kg: known ? row.importedNpkKg : null,
+      livestock_npk_per_ha: known && row.hasArea ? row.importedNpkPerHa : null,
+      residual_n_kg: eligible && !dash ? row.residualNKg : null,
+      residual_p_kg: eligible && !dash ? row.residualPKg : null,
+      residual_k_kg: eligible && !dash ? row.residualKKg : null,
+      residual_npk_kg: eligible && !dash ? row.residualNpkKg : null,
+      residual_npk_per_ha: eligible && !dash && row.hasArea && row.residualNpkKg != null ? row.residualNpkKg / Number(row.areaHectares) : null,
+      total_n_kg: known ? row.totalNKg : null,
+      total_p_kg: known ? row.totalPKg : null,
+      total_k_kg: known ? row.totalKKg : null,
+      total_npk_kg: known ? row.totalNpkKg : null,
+      total_npk_per_ha: known && row.hasArea ? row.totalNpkPerHa : null,
+      residual_source: eligible ? (row.residualSource || 'none') : null,
+      residual_hay_kinds: eligible ? (row.residualDefaultKinds || []) : null,
+      residual_skipped: eligible ? (row.residualSkipped ?? 0) : null,
       stored_pct_of_dmi: row?.storedPctOfDmi ?? null,
-      // Brief §4.4: an ineligible location has every value null (Design ruling R5).
-      bale_days: row?.eligible ? (row.baleDays ?? 0) : null,
+      // An ineligible location has every value null.
+      bale_days: eligible ? (row.baleDays ?? 0) : null,
       leftover_npk_kg: row?.leftoverNpkKg ?? null,
       partial: !!row?.partial,
       feed_check_needed: !!row?.feedCheckNeeded,
       display: known ? {
         imported_npk: formatMeasure(row.importedNpkKg, 'npk', u),
         imported_npk_per_area: row.hasArea ? formatPerArea(row.importedNpkPerHa, 'npk', u) : null,
+        livestock_npk_per_area: perArea.livestock,
+        residual_npk_per_area: perArea.residual,
+        total_npk_per_area: perArea.total,
+        livestock_line: lines[1].text,
+        residual_line: lines[2].text,
+        total_line: lines[3].text,
       } : null,
     });
   }

@@ -95,6 +95,7 @@ export function homeDmiCtxFromStore() {
     feedCheckItems: getAll('eventFeedCheckItems'),
     batches: getAll('batches'),
     feedTypes: getAll('feedTypes'),
+    forageTypes: getAll('forageTypes'),
     batchNutritionalProfiles: getAll('batchNutritionalProfiles'),
     farmSettings: getAll('farmSettings')[0] || null,
     historicalFeedings: getAll('historicalFeedings'),

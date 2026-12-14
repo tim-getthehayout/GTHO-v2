@@ -64,7 +64,7 @@ const withResidual = (items, feedTypes = FEED_TYPES_NO_NPK) => ({
 });
 
 describe('OI-0276 residual hay without NPK % never blanks manure NPK', () => {
-  it('all 3 feed types lack NPK %: pasture still shows manure NPK, hay adds 0, note present, no partial', () => {
+  it('named hay with no test uses the default and never blanks manure NPK; a grain feed still skips', () => {
     const base = computeLocationMetrics(loc, baseCtx);
     expect(base.nKg).toBeGreaterThan(0);
     const m = computeLocationMetrics(loc, withResidual([
@@ -72,19 +72,26 @@ describe('OI-0276 residual hay without NPK % never blanks manure NPK', () => {
       item({ feedTypeId: 'ftGrass', remainingQuantity: 2 }),
       item({ feedTypeId: 'ftPeanut', remainingQuantity: 1 }),
     ]));
+    // 0.5, 2 and 1 bales × 500 kg × 80% DM. Legume 3.12/0.31/2.18, grass 2.10/0.38/1.98, peanut 1.82/0.16/1.63.
     expect(m.npkKnown).toBe(true);
-    expect(m.nKg).toBeCloseTo(base.nKg, 6);
-    expect(m.pKg).toBeCloseTo(base.pKg, 6);
-    expect(m.kKg).toBeCloseTo(base.kKg, 6);
-    expect(m.nPerHa).toBeCloseTo(base.nPerHa, 6);
+    expect(m.nKg - base.nKg).toBeCloseTo(30.32, 5);
+    expect(m.pKg - base.pKg).toBeCloseTo(4.3, 5);
+    expect(m.kKg - base.kKg).toBeCloseTo(26.72, 5);
     expect(formatMetricValue(m.nKg)).not.toBe('\u2014');
     expect(m.npkPartial).toBe(false);
-    expect(m.residualNpkSkippedNoPct).toBe(3);
-    expect(residualNpkNote(m)).toBe(RESIDUAL_NPK_NOTE_NO_PCT);
+    expect(m.residualNpkSkippedNoPct).toBe(0);
+    expect(m.residualNpkDefaultKinds).toEqual(['grass', 'legume', 'peanut']);
+    expect(residualNpkNote(m)).toBe('Leftover hay uses default NPK % (grass hay, legume / alfalfa hay, peanut hay) — no forage test');
     expect(residualNpkNote(m)).not.toMatch(/partial/i);
     expect(RESIDUAL_NPK_NOTE_NO_PCT).toBe('Leftover hay not counted — feed type has no NPK %');
-    // DMI / AUDs untouched by R1
     expect(m.auds).toBeCloseTo(base.auds, 6);
+    const grain = computeLocationMetrics(loc, withResidual(
+      [item({ feedTypeId: 'ftCorn', remainingQuantity: 2 })],
+      [{ id: 'ftCorn', name: 'Corn', category: 'grain', unit: 'bale', dmPct: 85, nPct: null, pPct: null, kPct: null }],
+    ));
+    expect(grain.nKg).toBeCloseTo(base.nKg, 6);
+    expect(grain.residualNpkSkippedNoPct).toBe(1);
+    expect(residualNpkNote(grain)).toBe(RESIDUAL_NPK_NOTE_NO_PCT);
   });
 
   it('residual with known % still adds as today, with no note', () => {
@@ -103,8 +110,11 @@ describe('OI-0276 residual hay without NPK % never blanks manure NPK', () => {
     const base = computeLocationMetrics(loc, baseCtx);
     const m = computeLocationMetrics(loc, withResidual([
       item({ feedTypeId: 'hay' }),
-      item({ feedTypeId: 'ftGrass', remainingQuantity: 5 }),
-    ], [{ id: 'hay', unit: 'bale', nPct: 2, pPct: 1, kPct: 3, dmPct: 80 }, ...FEED_TYPES_NO_NPK]));
+      item({ feedTypeId: 'ftCorn', remainingQuantity: 5 }),
+    ], [
+      { id: 'hay', unit: 'bale', nPct: 2, pPct: 1, kPct: 3, dmPct: 80 },
+      { id: 'ftCorn', name: 'Corn', category: 'grain', unit: 'bale', dmPct: 80, nPct: null, pPct: null, kPct: null },
+    ]));
     expect(m.nKg - base.nKg).toBeCloseTo(16, 5);
     expect(m.residualNpkSkippedNoPct).toBe(1);
     expect(m.npkPartial).toBe(false);
@@ -156,7 +166,8 @@ describe('OI-0276 residual hay without NPK % never blanks manure NPK', () => {
     expect(m.nKg).toBeGreaterThan(0);
     expect(m.npkKnown).toBe(true);
     expect(m.npkPartial).toBe(true);
-    expect(m.residualNpkSkippedNoPct).toBe(1);
+    expect(m.residualNpkSkippedNoPct).toBe(0);
+    expect(m.residualNpkDefaultKinds).toEqual(['grass']);
   });
 
   it('period totals (OI-0250) follow the rule: numeric N/P/K + summed skip counts, no partial from hay', () => {
@@ -165,8 +176,9 @@ describe('OI-0276 residual hay without NPK % never blanks manure NPK', () => {
     const tot = aggregatePeriodTotals([a, b]);
     expect(tot.nKg).toBeCloseTo(a.nKg + b.nKg, 6);
     expect(tot.npkPartial).toBe(false);
-    expect(tot.residualNpkSkippedNoPct).toBe(1);
-    expect(residualNpkNote(tot)).toBe(RESIDUAL_NPK_NOTE_NO_PCT);
+    expect(tot.residualNpkSkippedNoPct).toBe(0);
+    expect(tot.residualNpkDefaultKinds).toEqual(['grass']);
+    expect(residualNpkNote(tot)).toBe('Leftover hay uses default NPK % (grass hay) — no forage test');
   });
 });
 
@@ -213,14 +225,14 @@ describe('OI-0276 grid: hover note on N/P/K and Total N/P/K, no partial marker',
     for (const key of ['nKg', 'pKg', 'kKg']) {
       const cell = row.querySelector(`.loc-mgmt__metric[data-key="${key}"]`);
       expect(cell.dataset.residualNote).toBe('true');
-      expect(cell.title).toContain(RESIDUAL_NPK_NOTE_NO_PCT);
+      expect(cell.title).toContain('Leftover hay uses default NPK % (grass hay) — no forage test');
       expect(cell.querySelector('.loc-mgmt__metric-value').textContent).not.toMatch(/^—/);
       expect(cell.querySelector('.loc-mgmt__metric-partial')).toBeNull();
       expect(cell.dataset.partial).not.toBe('true');
     }
     for (const key of ['n', 'p', 'k']) {
       const tot = c.querySelector(`[data-testid="loc-mgmt-period-total-${key}"]`);
-      expect(tot.title).toContain(RESIDUAL_NPK_NOTE_NO_PCT);
+      expect(tot.title).toContain('Leftover hay uses default NPK % (grass hay) — no forage test');
       expect(tot.querySelector('.loc-mgmt__period-total-value').textContent).not.toMatch(/^—/);
       expect(tot.querySelector('.loc-mgmt__metric-partial')).toBeNull();
     }

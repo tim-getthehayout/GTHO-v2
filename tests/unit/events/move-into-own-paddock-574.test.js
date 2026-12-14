@@ -137,7 +137,8 @@ function seed({ twoGroups = false, flaggedJ33 = false, onlyJ33 = false } = {}) {
 
 function seedHay({ j33 = 10, j31 = 0 } = {}) {
   add('feedTypes', FeedTypeEntity.create({
-    id: FEED_TYPE, operationId: OP, name: 'Hay', category: 'hay', unit: 'bale',
+    // Neutral name and category: no hay-kind default applies, so the leftover credit stays 0 and the oracles are unchanged.
+    id: FEED_TYPE, operationId: OP, name: 'Round bale', category: 'other', unit: 'bale',
   }), FeedTypeEntity.validate, FeedTypeEntity.toSupabaseShape, 'feed_types');
   add('batches', BatchEntity.create({
     id: BATCH, operationId: OP, feedTypeId: FEED_TYPE, name: 'Hay batch',

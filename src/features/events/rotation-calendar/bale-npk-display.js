@@ -7,6 +7,7 @@ import { t } from '../../../i18n/i18n.js';
 import { formatMeasure, formatPerArea, shortUnit } from '../../../utils/units.js';
 import { fertilizerHover } from '../../../calcs/fertilizer-equivalents.js';
 import { residualNpkNote } from './location-metrics.js';
+import { orderHayKinds } from '../../../calcs/primitives/hay-npk-defaults.js';
 
 export function npkIsNull(row) {
   return !row || (row.nKg == null && row.pKg == null && row.kKg == null);
@@ -111,10 +112,18 @@ export function baleNpkHoverNotes(row, unitSystem, { perArea = false } = {}) {
   return [fert, residual].filter(Boolean).join('. ') || null;
 }
 
+function defaultKindsOf(rows) {
+  return orderHayKinds((rows || []).flatMap(r => r.residualNpkDefaultKinds || []));
+}
+
 export function sumBaleNpkRows(rows) {
   const known = rows.filter(r => !npkIsNull(r));
   if (!known.length && rows.some(r => npkIsNull(r))) {
-    return { nKg: null, pKg: null, kKg: null, npkPartial: false, baleDays: rows.reduce((s, r) => s + (r.baleDays || 0), 0) };
+    return {
+      nKg: null, pKg: null, kKg: null, npkPartial: false,
+      baleDays: rows.reduce((s, r) => s + (r.baleDays || 0), 0),
+      residualNpkDefaultKinds: defaultKindsOf(rows),
+    };
   }
   return {
     nKg: known.reduce((s, r) => s + Number(r.nKg || 0), 0),
@@ -124,5 +133,6 @@ export function sumBaleNpkRows(rows) {
     baleDays: rows.reduce((s, r) => s + (r.baleDays || 0), 0),
     residualNpkSkippedNoPct: rows.reduce((s, r) => s + (r.residualNpkSkippedNoPct || 0), 0),
     residualNpkSkippedNoWeightDm: rows.reduce((s, r) => s + (r.residualNpkSkippedNoWeightDm || 0), 0),
+    residualNpkDefaultKinds: defaultKindsOf(rows),
   };
 }

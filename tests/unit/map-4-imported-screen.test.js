@@ -170,7 +170,7 @@ describe('OI-0306 legend and popup', () => {
     expect(legend.querySelectorAll('[data-testid="map-legend-item"]')).toHaveLength(5);
     expect(legend.querySelector('[data-testid="map-legend-nodata"]')).not.toBeNull();
     expect(legend.querySelector('[data-testid="map-legend-caption"]').textContent)
-      .toBe('Fertility brought in with stored feed: manure NPK × stored-feed share of intake, added up over the range.');
+      .toBe('Fertility brought in with stored feed: manure NPK × stored-feed share of intake, plus leftover-hay NPK, added up over the range.');
   });
 
   it('popup: name, acres, imported value with its hover, stored %, bale days, leftover; crop says not eligible', async () => {
@@ -179,13 +179,15 @@ describe('OI-0306 legend and popup', () => {
     const node = resolve(byName('Pad 5').popup);
     const t = node.textContent;
     expect(t).toContain('Pad 5');
-    expect(t).toMatch(/Imported fertility: [\d.,]+ lb\/ac/);
+    expect(t).toContain('Imported fertility:');
+    expect(t).toMatch(/Livestock- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac/);
     expect(t).toContain('Stored feed: 100% of intake');
     expect(t).toContain('Bale-grazed: 6 days');
-    expect(t).toMatch(/Leftover hay NPK: .* \(not in the shading\)/);
-    const valueRow = [...node.querySelectorAll('div')].find(d => d.textContent.startsWith('Imported fertility:'));
-    expect(valueRow.title).toMatch(/^N [\d.,]+ \/ P [\d.,]+ \/ K [\d.,]+ lb\/ac/);
+    expect(t).not.toMatch(/Leftover hay NPK|not in the shading/);
+    const livestock = [...node.querySelectorAll('div')].find(d => d.textContent.startsWith('Livestock-'));
+    expect(livestock.title).toMatch(/P₂O₅/);
+    expect(livestock.title).not.toMatch(/N [\d.,]+ \/ P/);
     expect(text(byName('Crop field').popup)).toContain('Not a pasture or mixed-use paddock');
-    expect(text(byName('No acre pad').popup)).toMatch(/Imported fertility: [\d.,]+ lb · No acreage/);
+    expect(text(byName('No acre pad').popup)).toMatch(/Total- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb · No acreage/);
   });
 });

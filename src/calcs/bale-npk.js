@@ -35,6 +35,7 @@ function emptyResult(location, eligible) {
     npkPartial: false,
     residualNpkSkippedNoPct: eligible ? 0 : null,
     residualNpkSkippedNoWeightDm: eligible ? 0 : null,
+    residualNpkDefaultKinds: eligible ? [] : null,
     areaHectares: area,
   };
 }
@@ -79,6 +80,7 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
     feedCheckItems = [],
     batches = [],
     feedTypes = [],
+    forageTypes = [],
     batchNutritionalProfiles = [],
   } = ctx;
   const result = emptyResult(location, true);
@@ -172,6 +174,7 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
     feedCheckItems,
     batches,
     feedTypes,
+    forageTypes,
     batchNutritionalProfiles,
   });
   nKg += residual.nKg;
@@ -192,6 +195,7 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
   result.npkPartial = npkPartial;
   result.residualNpkSkippedNoPct = residual.skippedNoPct;
   result.residualNpkSkippedNoWeightDm = residual.skippedNoWeightDm;
+  result.residualNpkDefaultKinds = residual.defaultKinds || [];
   const area = Number(location.areaHectares);
   const hasArea = Number.isFinite(area) && area > 0;
   result.nPerHa = hasArea && npkKnown ? nKg / area : null;
@@ -216,7 +220,7 @@ registerCalc({
   title: 'Bale-Grazing NPK by Paddock',
   category: 'map',
   description: 'N, P and K deposited on a paddock on its bale-grazed days, plus leftover-hay NPK from those events\' close readings',
-  formula: 'counted days = MAP-2 baleGrazedDays (optional eventId restricts to that event); Source 1 manure = Σ over those days, each flagged event, each present group: NPK-1(head, live avg weight, TIM-3 fraction, group-day class rates) × acre share of all open windows of that event (Mx1); unknown-weight slices are Zp partial, not 0; Source 2 = residualCredit over events with a flagged window on the paddock (only when baleDays > 0); nKg = Source 1 + Source 2; hay DM × hay % is not a source; baleDays 0 → nKg=pKg=kKg=0 and per-area null; no known slice and at least one unknown → null; per-area = kg ÷ area_hectares (null without area)',
+  formula: 'counted days = MAP-2 baleGrazedDays (optional eventId restricts to that event); Source 1 manure = Σ over those days, each flagged event, each present group: NPK-1(head, live avg weight, TIM-3 fraction, group-day class rates) × acre share of all open windows of that event (Mx1); unknown-weight slices are Zp partial, not 0; Source 2 = residualCredit over events with a flagged window on the paddock (only when baleDays > 0; a missing batch and feed-type test uses the hay-kind default %); nKg = Source 1 + Source 2; hay DM × hay % is not a source; baleDays 0 → nKg=pKg=kKg=0 and per-area null; no known slice and at least one unknown → null; per-area = kg ÷ area_hectares (null without area)',
   source: 'GTHO rule',
   ruling: 'session_briefs/ANIMALS_FILTER_BALE_GRAZING_532_533_2026-12-01.md Part D (Tim t1871s7479, Np0); V2_CALCULATION_SPEC.md §4.13 MAP-3',
   specRef: 'V2_CALCULATION_SPEC.md §4.13',
@@ -228,7 +232,7 @@ registerCalc({
     { name: 'ctx', type: 'object', unit: 'store rows (events, windows, animals, weights, feed checks, batches, profiles)' },
     { name: 'eventId', type: 'string|null', unit: 'optional; event view' },
   ],
-  output: { type: 'object', shape: '{ byLocation: Map<id, { baleDays, nKg, pKg, kKg, nPerHa, pPerHa, kPerHa, npkPartial, residualNpkSkippedNoPct, residualNpkSkippedNoWeightDm, areaHectares }> }', unit: 'days; kg elemental; kg/ha (canonical)' },
+  output: { type: 'object', shape: '{ byLocation: Map<id, { baleDays, nKg, pKg, kKg, nPerHa, pPerHa, kPerHa, npkPartial, residualNpkSkippedNoPct, residualNpkSkippedNoWeightDm, residualNpkDefaultKinds, areaHectares }> }', unit: 'days; kg elemental; kg/ha (canonical)' },
   example: {
     inputs: {
       locations: [{ id: 'L1', name: 'L1', type: 'land', landUse: 'pasture', areaHectares: 4 }],

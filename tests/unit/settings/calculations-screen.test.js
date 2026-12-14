@@ -38,6 +38,22 @@ describe('Calculations screen (OI-0297 P1)', () => {
     const headers = [...document.querySelectorAll('[data-testid^="calculations-category-"]')].map((h) => h.textContent);
     expect(headers).toEqual([...headers].sort());
     expect(headers).toContain('FEED');
+    const block = document.querySelector('[data-testid="calculations-hay-defaults"]');
+    expect(block.textContent).toContain('Default hay NPK % (used when there is no forage test)');
+    expect(block.textContent).toContain('elemental, % of DM');
+    expect(block.textContent).toContain('FSA3043-PD-6-2015RV');
+    expect(block.textContent).toContain('https://www.uaex.uada.edu/publications/pdf/FSA-3043.pdf');
+    expect(block.textContent).toContain('N = CP / 6.25');
+    expect(block.textContent).toContain('A forage test on the batch or feed type overrides the default.');
+    expect(block.querySelector('[data-testid="calculations-hay-defaults-grass"]').textContent).toContain('2.10');
+    expect(block.querySelector('[data-testid="calculations-hay-defaults-grass"]').textContent).toContain('grass hay');
+    expect(block.querySelector('[data-testid="calculations-hay-defaults-mixed"]').textContent).toContain('1.84');
+    expect(block.querySelector('[data-testid="calculations-hay-defaults-legume"]').textContent).toContain('3.12');
+    expect(block.querySelector('[data-testid="calculations-hay-defaults-peanut"]').textContent).toContain('1.82');
+    expect(block.querySelector('[data-testid="calculations-hay-defaults-silage"]').textContent).toContain('2.16');
+    const list = document.querySelector('[data-testid="calculations-list"]');
+    expect(block.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(all).toHaveLength(67);
   });
 
   it('shows equation, inputs, output, source, ruling, example, screens and spec ref for a calc', () => {

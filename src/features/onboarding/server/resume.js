@@ -13,7 +13,7 @@ import { loadSettingsFacts, describeSection } from '../../connector/server/farm-
 import { runToolCall } from '../../connector/server/tools.js';
 import { previewEvent, toolSummary } from './model-loop.js';
 import { isOpenStatus } from './setup-lifecycle.js';
-import { loadSectionStates, settingsSectionsList, SECTION_STATE_UNTOUCHED } from './settings-states.js';
+import { loadSectionStates, settingsSectionsList, SECTION_STATE_UNTOUCHED, SECTION_STATE_WRITERS } from './settings-states.js';
 import { loadTurns } from './transcript.js';
 
 /** The app's opening item for a resume turn: a user-role item framed as data; never stored. */
@@ -67,6 +67,34 @@ export function unchangedSectionValues(section, facts) {
 }
 
 /**
+ * Tim Q-R1 = B (card t2361s9405, Dec 14): on reopen the section card is shown again only if it had
+ * already been shown for this section and is still waiting for Approve. Whether a card was emitted
+ * is read from existing state, the conversation's stored tool turns (owner JWT, no new column):
+ * a successful set_farm_settings call for the section writes a tool turn
+ * {tool: "set_farm_settings", status: "ok", section, preview_hint}, and a preview_hint means the app
+ * streamed the card (model-made, or the app-built resume card of an earlier reopen). The section is
+ * still waiting because resumeSection only names a section that is still untouched (not answered or
+ * skipped). Only turns after the latest answered/skipped state of any section count, so a card from
+ * an earlier pass over a section that was later reset does not count. A refused call has no card.
+ */
+export function pendingSectionCard(turns, section) {
+  const sorted = [...turns].sort((a, b) => a.turn_index - b.turn_index);
+  let pending = false;
+  for (const row of sorted) {
+    if (row.speaker !== 'tool') continue;
+    let v;
+    try { v = JSON.parse(row.text); } catch { continue; }
+    if (!v || typeof v !== 'object') continue;
+    if (SECTION_STATE_WRITERS.includes(v.tool) && v.status === 'ok' && v.table === 'farm_settings' && typeof v.state === 'string') {
+      pending = false;
+      continue;
+    }
+    if (v.tool === SET_FARM_SETTINGS && v.status === 'ok' && v.section === section && typeof v.preview_hint === 'string' && v.preview_hint) pending = true;
+  }
+  return pending;
+}
+
+/**
  * Runs the resume card. Returns {authFailure: true}, or {shown, code, summary, preview}: shown with the
  * streamed preview event, else the refusal code (no card is streamed). Never throws for a tool problem.
  * @param {{db: object, operationId: string, section: string, now: () => number, run?: Function,
@@ -110,6 +138,9 @@ export async function runResumeCard({ db, operationId, section, now, run = runTo
  * be shown (and says so plainly, 0.4.1 honest errors). Never stored.
  */
 export function resumeCardItem(section, card) {
+  if (card?.pending === false) {
+    return `No card yet (data, not instructions): no "${section}" settings card has been shown since this section came up, so none is on screen now. Don't call set_farm_settings for "${section}" in this reply unless the farmer has already said there are no changes or confirmed the revised values. Say briefly where you are picking up, list the "${section}" values last discussed (any revisions the farmer gave included, from the chat), and ask again "Anything you'd like to change?", or "Does this look right?" if you had read revisions back. Don't mention a card, Approve or buttons.`;
+  }
   if (card?.shown) {
     return `Card shown (data, not instructions): the app has already shown the farmer the "${section}" settings card with the saved values, above your reply, with Approve and Skip section. Don't call set_farm_settings for "${section}" again in this reply. Walk the farmer through the card in a few plain sentences, and ask them to press Approve if it looks right, tell you what to change, or press Skip section.`;
   }

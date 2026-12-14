@@ -92,7 +92,7 @@ export const ONBOARDING_RUNTIME = 'gtho-onboarding';
  * 0.10.1 (feed locations D2, Tim Q-L4 B): bulk_insert dates a first-placement move with no date and
  * the placement preview rows carry the batch and place names for the Approve card (patch).
  */
-export const ONBOARDING_FUNCTION_VERSION = '0.10.1';
+export const ONBOARDING_FUNCTION_VERSION = '0.10.2';
 /** The session conversation's build_stamp. */
 export const ONBOARDING_BUILD_STAMP = `${ONBOARDING_RUNTIME}-fn@${ONBOARDING_FUNCTION_VERSION}`;
 

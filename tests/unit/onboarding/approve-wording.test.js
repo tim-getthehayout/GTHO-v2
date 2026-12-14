@@ -160,7 +160,7 @@ describe('cards are gone after a reload or a broken stream (slice 5 item 2)', ()
     // §18.4: prompt v0.2.0 (Design, template commit bd764dd6) ships with PR B.
     // Guided setup chat polish (brief 2026-12-10) bumps the template to 0.3.0.
     // Driver 0.4.3 (card first) bumps it to 0.4.3.
-    // D3-M1 (draft table) bumps it to 0.5.0.
-    expect(readFileSync('bots/templates/gtho-onboarding/VERSION', 'utf8').trim()).toBe('0.5.0');
+    // D3-M1 (draft table) bumps it to 0.5.0; driver 0.5.1 (ask first) bumps it to 0.5.1.
+    expect(readFileSync('bots/templates/gtho-onboarding/VERSION', 'utf8').trim()).toBe('0.5.1');
   });
 });

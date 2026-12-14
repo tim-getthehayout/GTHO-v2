@@ -22,7 +22,7 @@ import { ensureConversation, loadTurns, createTurnWriter, contextFromTurns, tool
 import { ONBOARDING_TURN_BUDGETS, ONBOARDING_RUNTIME, ONBOARDING_BUILD_STAMP, plannedInputTokens } from './config.js';
 import { loadSettingsFacts } from '../../connector/server/farm-settings.js';
 import { loadSectionStates, settingsSectionsList, sectionsContextItem } from './settings-states.js';
-import { resumeSection, resumeItem, runResumeCard, resumeCardItem } from './resume.js';
+import { resumeSection, resumeItem, runResumeCard, resumeCardItem, pendingSectionCard } from './resume.js';
 
 export const MAX_TURN_TEXT = 4000;
 /** A lock older than the turn cap plus this margin belongs to a turn that died; it is cleared. */
@@ -256,12 +256,17 @@ export function createTurnRunner(deps) {
               // before the model runs, and streams the card; the model is told whether it is on screen.
               let cardItem = [];
               if (resume) {
-                resumeCard = await runResumeCard({
-                  db, operationId, section: resumeTarget, now: () => now().getTime(), log,
-                  onTool: ({ name, status }) => send('tool', { name, status }),
-                  onPreview: (preview) => send('preview', preview),
-                });
-                if (resumeCard.authFailure) return { status: 'auth_failed' };
+                // Tim Q-R1 = B: show the card again only if it was already shown and still waits for Approve.
+                if (!pendingSectionCard(history, resumeTarget)) {
+                  resumeCard = { pending: false, shown: false, code: null, summary: null, preview: null };
+                } else {
+                  resumeCard = await runResumeCard({
+                    db, operationId, section: resumeTarget, now: () => now().getTime(), log,
+                    onTool: ({ name, status }) => send('tool', { name, status }),
+                    onPreview: (preview) => send('preview', preview),
+                  });
+                  if (resumeCard.authFailure) return { status: 'auth_failed' };
+                }
                 cardItem = [resumeCardItem(resumeTarget, resumeCard)];
               }
               const fixed = estimateTokens(prompt.instructions) + estimateTokens(providerTools()) + (uploadTools ? estimateTokens(providerTools(uploadTools.defs)) : 0) + [...(sectionsItem ?? []), ...cardItem].reduce((n, item) => n + estimateTokens(item), 0);

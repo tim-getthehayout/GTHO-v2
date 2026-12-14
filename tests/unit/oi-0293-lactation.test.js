@@ -8,10 +8,10 @@ import {
   calendarDateOf,
 } from '../../src/calcs/lactation.js';
 import {
-  groupDayDmi, groupDayExcretionRates, groupWindowsDailyDemand, dmiBasisNote,
+  groupDayDmi, groupWindowsDailyDemand, dmiBasisNote,
 } from '../../src/calcs/window-helpers.js';
 import { groupDayMembers } from '../../src/calcs/primitives/animal-days.js';
-import { classDmiPctFor, DEFAULT_DMI_PCT } from '../../src/calcs/primitives/rates.js';
+import { classDmiPctFor, DEFAULT_DMI_PCT, groupDayExcretionRates } from '../../src/calcs/primitives/rates.js';
 import { getCalcByName } from '../../src/utils/calc-registry.js';
 import '../../src/calcs/feed-forage.js';
 import '../../src/calcs/lactation.js';

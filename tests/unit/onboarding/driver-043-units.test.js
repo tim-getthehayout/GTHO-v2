@@ -40,6 +40,22 @@ describe('driver 0.4.3: settings unit rounding (shared helper in unit-convert)',
     expect(storedSettingValue(12, 365.76, RING, 'imperial', { storedDecimals: 2 })).toEqual({ unchanged: true, value: 365.76 });
   });
 
+  it('the smallest visible change still saves: 12.1 ft on a 365.76 row is 368.81; 12 ft stays unchanged', () => {
+    expect(storedSettingValue(12.1, 365.76, RING, 'imperial', { storedDecimals: 2 })).toEqual({ unchanged: false, value: 368.81 });
+    expect(storedSettingValue(12, 365.76, RING, 'imperial', { storedDecimals: 2 }).unchanged).toBe(true);
+    const f = facts();
+    expect(sectionChanges('feeding', { bale_ring_residue_diameter_cm: 12.1 }, f).changes).toEqual({ baleRingResidueDiameterCm: 368.81 });
+  });
+
+  it('a measure with no unit conversion (no measureType) is unchanged only when exactly equal', () => {
+    const days = desc('defaultRecoveryMinDays');
+    expect(days.measureType).toBeNull();
+    expect(storedSettingValue(21, 21, days, 'imperial')).toEqual({ unchanged: true, value: 21 });
+    expect(storedSettingValue(21.4, 21, days, 'imperial')).toEqual({ unchanged: false, value: 21.4 });
+    expect(storedSettingValue(22, 21, days, 'metric')).toEqual({ unchanged: false, value: 22 });
+    expect(storedSettingValue(22, null, days, 'imperial')).toEqual({ unchanged: false, value: 22 });
+  });
+
   it('13 ft gives 396.24, stored at 2 decimals', () => {
     const f = facts();
     const { changes, fields } = sectionChanges('feeding', { bale_ring_residue_diameter_cm: 13 }, f);
@@ -47,7 +63,7 @@ describe('driver 0.4.3: settings unit rounding (shared helper in unit-convert)',
     expect(ringCol(sectionCard('feeding', fields, f, changes))).toMatchObject({ before: 12, after: 13, changed: true });
   });
 
-  it('a metric farm is untouched: a metric value is stored as entered, and only an equal value is unchanged', () => {
+  it('a metric farm is untouched: a metric value is stored as entered, and a value equal at the display precision (1 dp) is unchanged', () => {
     const f = facts('metric', { bale_ring_residue_diameter_cm: 300 });
     expect(sectionChanges('feeding', { bale_ring_residue_diameter_cm: 300 }, f).changes).toEqual({});
     // 300.04 cm shows as 300.0 at the metric display precision (1 decimal), the same as 300: unchanged.

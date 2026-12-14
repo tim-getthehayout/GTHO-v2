@@ -26,6 +26,8 @@ import { buildLocationCard } from '../../src/features/dashboard/index.js';
 import { eventNpkToDate } from '../../src/calcs/primitives/npk-deposition.js';
 import { crossEventKeepFn } from '../../src/calcs/primitives/windows.js';
 import { getAll } from '../../src/data/store.js';
+import { inMetricsPass } from '../../src/calcs/metrics-memo.js';
+import { formatMeasure } from '../../src/utils/units.js';
 
 const TODAY = '2026-06-20';
 
@@ -220,6 +222,41 @@ describe('home-npk on the store (location card prints $ only with a price row)',
     const direct = eventNpkToDate(ctx.events[0], ctx, { today: TODAY, crossKeep: ctx.crossKeep });
     expect(homeEventNpk(ctx.events[0], ctx).nKg).toBeCloseTo(direct.nKg, 9);
     expect(direct.nKg).toBeGreaterThan(0);
+  });
+
+  it('the event card counts a departed group (pins index.js EVENT_CARD_WINDOW_FILTER, Tim Q2 A)', () => {
+    seed();
+    const GRP2 = '00000000-0000-0000-0000-000000009e02';
+    put('groups', GroupEntity, 'groups', { id: GRP2, operationId: OP, farmId: FARM, name: 'Leavers' });
+    put('eventGroupWindows', GroupWindowEntity, 'event_group_windows', {
+      id: '00000000-0000-0000-0000-000000009e22', operationId: OP, eventId: EVT, groupId: GRP2,
+      dateJoined: '2026-06-01', timeJoined: '08:00', dateLeft: '2026-06-10', timeLeft: '08:00', headCount: 6, avgWeightKg: 450,
+    });
+    for (let i = 0; i < 6; i++) {
+      const aid = '00000000-0000-0000-0000-00000009b0' + i;
+      put('animals', AnimalEntity, 'animals', { id: aid, operationId: OP, tagNum: 'l' + i, active: true, classId: CLS, dateBorn: '2024-01-01', sex: 'F' });
+      put('animalGroupMemberships', MembershipEntity, 'animal_group_memberships', { operationId: OP, animalId: aid, groupId: GRP2, dateJoined: '2026-06-01', dateLeft: '2026-06-10' });
+      put('animalWeightRecords', WeightEntity, 'animal_weight_records', { operationId: OP, animalId: aid, recordedAt: '2026-06-01T12:00:00.000Z', weightKg: 450, source: 'manual' });
+    }
+    const ctx = homeNpkCtx({ today: TODAY });
+    const ev = ctx.events[0];
+    const all = homeEventNpk(ev, ctx);
+    const stayers = homeEventNpk(ev, ctx, { windowFilter: gw => !gw.dateLeft });
+    const fmt = (kg) => formatMeasure(kg, 'npk', { unitSystem: 'imperial', unitInHeader: true });
+    expect(fmt(all.nKg)).not.toBe(fmt(stayers.nKg));
+    const line = buildLocationCard(getAll('events')[0], OP, FARM, 'imperial')
+      .querySelector('[data-testid="dashboard-loc-npk-' + EVT + '"]').textContent;
+    expect(line).toContain('N' + fmt(all.nKg) + ' / P' + fmt(all.pKg) + ' / K' + fmt(all.kKg));
+  });
+
+  it('homeNpkCtx is built once per render pass and today; outside a pass each call is fresh', () => {
+    seed();
+    const [a, b, c] = inMetricsPass(() => [homeNpkCtx({ today: TODAY }), homeNpkCtx({ today: TODAY }), homeNpkCtx({ today: '2026-06-21' })]);
+    expect(a).toBe(b);
+    expect(c).not.toBe(a);
+    expect(homeNpkCtx({ today: TODAY })).not.toBe(homeNpkCtx({ today: TODAY }));
+    const d = inMetricsPass(() => homeNpkCtx({ today: TODAY }));
+    expect(d).not.toBe(a);
   });
 
   it('the card line has no $ without a price row, and the newest row prices it with one', () => {

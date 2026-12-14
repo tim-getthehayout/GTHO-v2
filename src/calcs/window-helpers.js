@@ -23,12 +23,11 @@ import {
 } from './primitives/animal-days.js';
 import { DEFAULT_DMI_PCT, classDmiPctFor } from './primitives/rates.js';
 
-// Animal facts and rates live in primitives/animal-days.js and primitives/rates.js;
-// re-exported here for the many callers that read them from this module.
+// Animal facts live in primitives/animal-days.js; re-exported here for the many callers that
+// read them from this module. Excretion rates: import groupDayExcretionRates from primitives/rates.js.
 export {
   animalHeadCount, latestWeightForAnimal, getLiveWindowHeadCount, getLiveWindowAvgWeight,
 } from './primitives/animal-days.js';
-export { groupDayExcretionRates } from './primitives/rates.js';
 import { localDayBounds } from './primitives/time.js';
 import { resolveEventCloseTime, groupPresenceSpanOnDate, groupDayKeepByHours } from './primitives/windows.js';
 

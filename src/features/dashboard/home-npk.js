@@ -21,8 +21,16 @@ import { npkPriceRow, npkValue } from '../../calcs/primitives/prices.js';
  */
 export const EVENT_CARD_WINDOW_FILTER = null;
 
-/** Store rows the Home NPK figures read, plus the cross-event keep (built once per today). */
+/**
+ * Store rows the Home NPK figures read, plus the cross-event keep. Built once per render pass
+ * and today (the tile, the group cards and the event cards share it, so homeEventNpk's pass
+ * memo hits across them); outside a pass every call builds a fresh ctx.
+ */
 export function homeNpkCtx({ today }) {
+  return passMemo('homeNpkCtx', metricsPassActive() ? String(today) : null, () => buildHomeNpkCtx(today));
+}
+
+function buildHomeNpkCtx(today) {
   const groupWindows = getAll('eventGroupWindows');
   const paddockWindows = getAll('eventPaddockWindows');
   const events = getAll('events');

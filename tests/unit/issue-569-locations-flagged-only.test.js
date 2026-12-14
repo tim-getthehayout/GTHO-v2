@@ -227,7 +227,8 @@ describe('#569 Ch1 untimed close day', () => {
     const untimedAlloc = eventAllocationForMetrics(untimedCtx.events[0], untimedCtx);
     const untimedClose = untimedAlloc.byDate.get('2026-10-11');
     expect(untimedClose.frac).toBe(0.5);
-    expect(untimedClose.need).toBeCloseTo(untimedClose.demand * 0.5, 6);
+    // Part B (ruling 2): demand is already the noon-cut day amount, so need = demand (no second 0.5).
+    expect(untimedClose.need).toBeCloseTo(untimedClose.demand, 6);
     expect(untimedClose.hay).toBe(0);
     const untimed = computeLocationMetrics(L1, untimedCtx);
     expect(untimed.storedFeedDmiKg).toBeCloseTo(HAY_DM, 6);

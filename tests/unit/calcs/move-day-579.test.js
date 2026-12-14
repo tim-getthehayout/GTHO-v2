@@ -244,18 +244,22 @@ describe('#579 / OI-0287 move-day calc (brief §5)', () => {
     const bCtx = seedFixtureF({ closeP2: '04:00' });
     const b1 = computeLocationMetrics(loc(P1), bCtx);
     const b2 = computeLocationMetrics(loc(P2), bCtx);
-    expect(b1.auds).toBeCloseTo(5.833333, 6);
-    expect(b2.auds).toBeCloseTo(2.666667, 6);
+    // Part B (ruling 6): hours supersede "closing at or after the close": P2 closing at 04:00
+    // keeps its 4 h of the close day (was 5.833 / 2.667 with P2 out of the pool). Total unchanged.
+    expect(b1.auds).toBeCloseTo(5.722222, 6);
+    expect(b2.auds).toBeCloseTo(2.777778, 6);
     expect(b1.auds + b2.auds).toBeCloseTo(8.5, 6);
     const allocB = eventAllocationForMetrics(bCtx.events[0], bCtx);
-    const grazingB = allocB.byDate.get('2026-12-18').grazing.map(pw => pw.id);
-    expect(grazingB).toEqual([PW1]);
+    const grazingB = allocB.byDate.get('2026-12-18').grazing.map(pw => pw.id).sort();
+    expect(grazingB).toEqual([PW1, PW2].sort());
   });
 
-  it('4. leaving window counts to the event close, R1.4 (G2 frac 0.25, total 11.75 AUDs)', () => {
+  it('4. leaving window counts to its own earlier timeLeft on the close day (S6; G2 frac 0.125, total 11.625 AUDs)', () => {
+    // Was 0.25 / 11.75 (to the 06:00 event close). A window's own timed stop
+    // wins when it is earlier than the event close (S6, part B ruling 3).
     const ctx = seedFixtureF({ g2Leave: '03:00' });
     const m = computeLocationMetrics(loc(P1), ctx);
-    expect(m.auds).toBeCloseTo(11.75, 6);
+    expect(m.auds).toBeCloseTo(11.625, 6);
   });
 
   it('5. past block, R1: P1 window AUDs match test 1', () => {
@@ -681,7 +685,10 @@ describe('#579 / OI-0287 — #574 fixture and consumers (brief §5 tests 7, 15�
     const baseA = baseEventAllocationForMetrics(evA, ctx);
     const baseB = baseEventAllocationForMetrics(evB, ctx);
     const closeDay = baseA.byDate.get('2026-12-02');
-    expect(closeDay.need).toBeCloseTo(closeDay.demand * clockFraction(DEFAULT_UNTIMED_TIME), 6);
+    // Part B (ruling 2): demand is already the noon-cut day amount, so need = demand, and that is
+    // the full-day rate × the noon clock fraction.
+    expect(closeDay.need).toBeCloseTo(closeDay.demand, 6);
+    expect(closeDay.frac).toBeCloseTo(clockFraction(DEFAULT_UNTIMED_TIME), 6);
     inMetricsPass(() => {
       expect(eventAllocationForMetrics(evA, ctx)).toBe(baseEventAllocationForMetrics(evA, ctx));
       expect(eventAllocationForMetrics(evB, ctx)).toBe(baseEventAllocationForMetrics(evB, ctx));

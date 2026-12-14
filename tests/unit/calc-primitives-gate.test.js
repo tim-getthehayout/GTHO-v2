@@ -90,6 +90,14 @@ describe('calc primitives gate (T1–T5 ratchet)', () => {
     }
   });
 
+  it('part B left no "OI-0309 B" entry (the date-only rest moved to OI-0310 B)', () => {
+    const count = (label) => allowlist.filter((e) => e.removedBy === label).length;
+    expect(count('OI-0309 B')).toBe(0);
+    expect(count('OI-0310 B')).toBe(13);
+    expect(count('OI-0310 A')).toBe(13);
+    expect(allowlist.filter((e) => e.removedBy.startsWith('kept')).length).toBe(6);
+  });
+
   it('no new hits and no count above the allowlist', () => {
     const over = [];
     for (const [key, n] of hits) {

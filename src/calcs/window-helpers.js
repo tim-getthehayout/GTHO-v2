@@ -20,6 +20,8 @@ import { passMemo, ref, metricsPassActive } from './metrics-memo.js';
 import { ANIMAL_CLASSES_BY_SPECIES } from '../features/onboarding/seed-data.js';
 import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
 import { lactationStatusOn, splitLotDayMembers } from './lactation.js';
+import { localDayBounds } from './primitives/time.js';
+import { resolveEventCloseTime, groupPresenceSpanOnDate, groupDayKeepByHours } from './primitives/windows.js';
 
 function isMembershipLive(m, groupId, now) {
   if (m.groupId !== groupId) return false;
@@ -258,28 +260,60 @@ export {
   resetWarnedDuplicateGroupDays, compareGroupWindowDemandPreference, dedupeGroupWindowsForEventDay,
   groupWindowKeepFractions, crossEventGroupDayKeep, applyGroupDayKeep,
 } from './primitives/windows.js';
-import { dedupeGroupWindowsForEventDay } from './primitives/windows.js';
 
 /**
- * Farm-wide filter for daily demand: the group windows that count on `dt`.
- * A window counts only if its event exists and is open on `dt` and the
- * window itself is active on `dt` (so each window is clipped to the overlap
- * of its own dates and its event's). A group counts at most once per day
- * (`dedupeGroupWindowsForEventDay`): when two windows qualify for the same
- * group, the latest-joined one counts and a logger warning gives the group
- * name, window count and date (never ids).
- * `events` is an array or an id-keyed map; `groups` (optional) supplies names.
+ * Part B (rulings 2-4, 11): the span of one group window that counts toward
+ * demand on dt, from the one presence span function (groupPresenceSpanOnDate,
+ * also used by the NPK / AUD loops). With an event: nothing before its dateIn
+ * or after its dateOut; on the close date the S6 close (event timeOut, latest
+ * group timeLeft, latest paddock timeClosed, noon), cut to the window's own
+ * earlier timed timeLeft. Open windows run to the end of through (default dt).
+ * clip { startMs, endMs } cuts it to an event-present interval (DMI-8, F1).
  */
-export function farmDemandWindowsOn(dt, { groupWindows, events, groups } = {}) {
-  const eventById = Array.isArray(events) ? new Map(events.map(e => [e.id, e])) : new Map(Object.entries(events || {}));
-  const qualifying = [];
-  for (const gw of groupWindows || []) {
-    if (gw.dateJoined > dt) continue;
-    if (gw.dateLeft && gw.dateLeft <= dt) continue;
-    if (!eventOpenOn(eventById.get(gw.eventId), dt)) continue;
-    qualifying.push(gw);
+export function groupDemandSpanOnDate(gw, dt, { event = null, paddockWindows = [], groupWindows = [], through = null, clip = null } = {}) {
+  if (!gw || !dt) return null;
+  if (event) {
+    if (!event.dateIn || event.dateIn > dt) return null;
+    if (event.dateOut && dt > event.dateOut) return null;
   }
-  return dedupeGroupWindowsForEventDay(qualifying, dt, { groups });
+  const isClose = !!(event?.dateOut && dt === event.dateOut);
+  const span = groupPresenceSpanOnDate(gw, dt, {
+    eventDateOut: event?.dateOut ?? null,
+    eventTimeOut: event?.timeOut ?? null,
+    throughDate: through || dt,
+    ...(isClose ? {
+      closeTime: resolveEventCloseTime(event.id ?? null, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows }),
+    } : {}),
+  });
+  if (!span) return null;
+  const startMs = clip && Number.isFinite(clip.startMs) ? Math.max(span.startMs, clip.startMs) : span.startMs;
+  const endMs = clip && Number.isFinite(clip.endMs) ? Math.min(span.endMs, clip.endMs) : span.endMs;
+  return endMs > startMs ? { startMs, endMs } : null;
+}
+
+/**
+ * Farm-wide filter for daily demand: the group windows that count on dt and
+ * their spans. A window counts only if its event exists, dt is inside the
+ * event's dates and the window overlaps dt by more than 0 h (S7; a leave day
+ * counts to the leave instant, the close day to the S6 close). A group counts
+ * once per instant (groupDayKeepByHours, ruling 4): keep gives each window's
+ * kept share of its span. events is an array or an id-keyed map; groups
+ * (optional) supplies names for the overlap warning.
+ * @returns {{ windows: object[], duplicates: number, keep: Map, spans: Map }}
+ */
+export function farmDemandWindowsOn(dt, { groupWindows, events, groups, paddockWindows = [], through = null, clip = null } = {}) {
+  const eventById = Array.isArray(events) ? new Map(events.map(e => [e.id, e])) : new Map(Object.entries(events || {}));
+  const spans = new Map();
+  for (const gw of groupWindows || []) {
+    const event = eventById.get(gw.eventId);
+    if (!event) continue;
+    const span = groupDemandSpanOnDate(gw, dt, { event, paddockWindows, groupWindows, through, clip });
+    if (span) spans.set(gw, span);
+  }
+  const candidates = [...spans.keys()];
+  const keep = groupDayKeepByHours(candidates, dt, gw => spans.get(gw), { groups });
+  const windows = candidates.filter(gw => (keep.get(gw) ?? 1) > 0);
+  return { windows, duplicates: candidates.length - windows.length, keep, spans };
 }
 
 /**
@@ -582,37 +616,70 @@ export function dmiBasisNote(results) {
  */
 export function groupWindowsDailyDemand(dt, opts = {}) {
   const { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods, events, groups } = opts;
+  const clip = opts.clip ? (opts.clip.startMs + ':' + opts.clip.endMs) : '';
   const rows = passMemo('groupWindowsDailyDemand', metricsPassActive()
-    ? `${dt}|${ref(groupWindows)}|${ref(memberships)}|${ref(animals)}|${classesKey(animalClasses)}|${ref(animalWeightRecords)}|${ref(calvingRecords)}|${ref(animalLactationPeriods)}|${ref(events)}|${ref(groups)}`
+    ? (dt + '|' + ref(groupWindows) + '|' + ref(memberships) + '|' + ref(animals) + '|' + classesKey(animalClasses) + '|' + ref(animalWeightRecords) + '|' + ref(calvingRecords) + '|' + ref(animalLactationPeriods) + '|' + ref(events) + '|' + ref(groups)
+      + '|' + (opts.event ? ref(opts.event) : '') + '|' + ref(opts.paddockWindows) + '|' + (opts.through || '') + '|' + clip + '|' + (opts.endOfDayHerd ? 1 : 0))
     : null, () => computeGroupWindowsDailyDemand(dt, opts));
   return rows.slice();
 }
 
-function computeGroupWindowsDailyDemand(dt, { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods, events, groups } = {}) {
+function computeGroupWindowsDailyDemand(dt, { groupWindows, memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods, events, groups,
+  event = null, paddockWindows = [], through = null, clip = null, endOfDayHerd = false } = {}) {
   const rows = [];
-  const counted = events ? farmDemandWindowsOn(dt, { groupWindows, events, groups }).windows : groupWindows;
+  let counted = groupWindows || [];
+  let keep = null;
+  let spans = null;
+  if (events) {
+    const farm = farmDemandWindowsOn(dt, { groupWindows, events, groups, paddockWindows, through, clip });
+    counted = farm.windows;
+    keep = farm.keep;
+    spans = farm.spans;
+  }
+  const day = localDayBounds(dt);
+  const dayMs = day.endMs - day.startMs;
   const classMap = classMapOf(animalClasses);
   const classObj = passMemo('classObj', metricsPassActive() ? String(ref(classMap)) : null, () => Object.fromEntries(classMap));
-  for (const gw of counted || []) {
-    if (gw.dateJoined > dt) continue;
-    if (gw.dateLeft && gw.dateLeft <= dt) continue;
+  for (const gw of counted) {
+    const span = spans ? spans.get(gw) : groupDemandSpanOnDate(gw, dt, { event, paddockWindows, groupWindows, through, clip });
+    if (!span || !(dayMs > 0)) continue;
+    // Ruling 5: future days use the herd present at the end of today at
+    // full-day kg (a group that joined today counts in full, one that left
+    // today not at all), so today's partial hours are never carried forward.
+    let fraction;
+    if (endOfDayHerd) fraction = span.endMs >= day.endMs ? 1 : 0;
+    else fraction = Math.min(1, (span.endMs - span.startMs) / dayMs) * (keep ? (keep.get(gw) ?? 1) : 1);
+    if (!(fraction > 0)) continue;
     const d = groupDayDmi(gw, dt, { memberships, animals, animalClasses: classMap, animalWeightRecords, calvingRecords, animalLactationPeriods });
     rows.push({ groupWindow: gw, eventId: gw.eventId, species: null, speciesMix: liveSpeciesMix(gw, dt, { memberships, animals, animalClasses: classObj, animalWeightRecords }),
-      head: d.head, avgWeightKg: d.avgWeightKg, dmiPct: d.dmiPct, basis: d.basis, fallbacks: d.fallbacks, kg: d.kg });
+      head: d.head, avgWeightKg: d.avgWeightKg, dmiPct: d.dmiPct, basis: d.basis, fallbacks: d.fallbacks,
+      // kg is the full-day rate (unchanged meaning); need is the day amount
+      // (kg x the window's presence fraction that day, ruling 13).
+      kg: d.kg, fraction, need: d.kg * fraction, span });
   }
   return rows;
 }
 
 /**
- * Predicted daily DMI (kg) of every group window that counts on `dt`:
- * head × average weight × effective per-class DMI% (OI-0279), live for open
- * windows (OI-0091). Shared by DMI-8's daily demand and the feed run rate
- * forecast. When `events` is given (farm demand), only windows on events
- * open on `dt` count, once per group (farmDemandWindowsOn); DMI-8 passes one
- * event's windows and no `events`.
+ * Day amount (kg) of predicted DMI on dt: Σ row.need, each group window's
+ * full-day kg (head × average weight × effective per-class DMI%, OI-0279)
+ * times its presence fraction that day (part B: group-level hours, S4).
+ * When events is given (farm demand), only windows on events present on dt
+ * count, once per group per instant (farmDemandWindowsOn); DMI-8 passes one
+ * event's windows with event (and clip).
  * Sums `groupWindowsDailyDemand` so DMI-8, FED-6 and DMI-9 share one demand.
  */
 export function groupWindowsDailyDmiKg(dt, opts = {}) {
+  let total = 0;
+  for (const row of groupWindowsDailyDemand(dt, opts)) total += row.need;
+  return total;
+}
+
+/**
+ * Full-day rate (kg / day) of the group windows present on dt (Σ kg, not
+ * scaled by hours). For "per day" denominators such as FOR-4's days remaining.
+ */
+export function groupWindowsDailyRateKg(dt, opts = {}) {
   let total = 0;
   for (const row of groupWindowsDailyDemand(dt, opts)) total += row.kg;
   return total;

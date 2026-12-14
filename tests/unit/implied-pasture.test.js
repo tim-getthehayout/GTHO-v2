@@ -169,9 +169,10 @@ describe('DMI-9 implied pasture, window lane', () => {
       { id: 'g2', eventId: 'e2', groupId: 'sheep', dateJoined: '2026-11-10', dateLeft: null, headCount: 40, avgWeightKg: 50 },
     ];
     const p = computeFeedRunRate(input).impliedPasture;
-    // Nov 5–9 on the closed window are sheep; Nov 10–14 the feed on e has no animals (dropped).
-    expect(p.dropped.storedWithoutDemand).toBe(5);
-    expect(p.countedDays).toBe(5);
+    // Nov 5–9 on the closed window are sheep, and (part B) Nov 10 to the untimed noon leave;
+    // Nov 11–14 the feed on e has no animals (dropped).
+    expect(p.dropped.storedWithoutDemand).toBe(4);
+    expect(p.countedDays).toBe(6);
     expect(Object.keys(p.bySpecies)).toEqual(['sheep']);
     expect(p.bySpecies.sheep.avgHead).toBe(40);
     expect(p.bySpecies.sheep.demandDmKg).toBeCloseTo(p.demandDmKg);

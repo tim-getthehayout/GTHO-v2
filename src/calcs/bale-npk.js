@@ -19,12 +19,12 @@ import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
 import {
   isManagementLocation,
   acreShareInPool,
-  groupPresenceFractionOnDate,
   crossEventKeepFn,
   groupWindowsForEventDay,
   residualFeedNpkForLocation,
 } from '../features/events/rotation-calendar/location-metrics.js';
-import { deriveEventCloseTime, eventWindowsOnDate } from './f1-close-allocation.js';
+import { deriveEventCloseTime } from './f1-close-allocation.js';
+import { groupPresenceFractionOnDate, paddockWindowsWithHoursOnDate, paddockWindowSpanOnDate } from './primitives/windows.js';
 
 const isFlagged = (pw) => !!pw?.noPasture;
 
@@ -127,6 +127,10 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
     const ev = eventsById.get(pw.eventId);
     if (ev?.dateOut && ev.dateOut === pw.dateClosed && pw.dateClosed >= windowStart && pw.dateClosed <= through) {
       npkDays.add(pw.dateClosed);
+    } else if (pw.dateClosed >= windowStart && pw.dateClosed <= through && paddockWindowSpanOnDate(pw, pw.dateClosed)) {
+      // Part B (set 2, B2): a mid-event (sub-move) close day adds its hours to
+      // the NPK amount; it is not a bale day (baleGrazedDays stays close-exclusive).
+      npkDays.add(pw.dateClosed);
     }
   }
 
@@ -139,7 +143,7 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
     // Close-day candidates: flagged windows of this location closing on the event close date.
     for (const pw of dayPws) {
       const ev = eventsById.get(pw.eventId);
-      if (isFlagged(pw) && ev?.dateOut && date === ev.dateOut && pw.dateClosed === date) eventIdsToday.add(pw.eventId);
+      if (isFlagged(pw) && pw.dateClosed === date && ev && (ev.dateOut === date || paddockWindowSpanOnDate(pw, date))) eventIdsToday.add(pw.eventId);
     }
 
     for (const evId of eventIdsToday) {
@@ -149,11 +153,13 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
       const closeTime = isCloseDate
         ? deriveEventCloseTime(evId, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows })
         : undefined;
-      const eventOpen = isCloseDate
-        ? eventWindowsOnDate(paddockWindows, { eventId: evId, date, dateOut: event.dateOut, closeTime })
-        : openPaddockWindowsOnDate(paddockWindows, { eventId: evId, date });
+      // Part B (set 2 wiring): amount site, strips with hours on the day.
+      const eventOpen = paddockWindowsWithHoursOnDate(paddockWindows, {
+        eventId: evId, date, dateOut: event.dateOut ?? null, closeTime: closeTime ?? null,
+      });
       if (!eventOpen.some(pw => isFlagged(pw) && pw.locationId === location.id)) continue;
-      const npkShare = acreShareInPool(eventOpen, location.id, locationsById);
+      // Ruling 7: the hour-then-area strip share, as Locations.
+      const npkShare = acreShareInPool(eventOpen, location.id, locationsById, { date, dateOut: event.dateOut ?? null, closeTime: closeTime ?? null });
       if (!(npkShare > 0)) continue;
 
       // OI-0305 B: one window per group per event-day (same rule as Locations).

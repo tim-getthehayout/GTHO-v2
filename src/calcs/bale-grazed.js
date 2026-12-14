@@ -11,10 +11,7 @@
 import { registerCalc } from '../utils/calc-registry.js';
 import { getLocalTodayStr } from '../utils/date-utils.js';
 import { openPaddockWindowsOnDate, baleGrazedDays } from './location-type.js';
-import {
-  f1MeasuredHayOnEventDay,
-  acreShareAmong,
-} from './f1-close-allocation.js';
+import { f1MeasuredHayOnEventDay } from './f1-close-allocation.js';
 import {
   isManagementLocation,
   deriveEventStartDate,
@@ -132,7 +129,10 @@ export function computeBaleGrazed(location, ctx = {}, { includeArchived = false 
       // No usable demand that day (the event-wide allocation has the date but
       // did not spread hay onto it) — leave the day out, never silently 0.
       if (!day || !(day.demand > 0)) { unknownDays.add(d); continue; }
-      dayHay.set(d, (dayHay.get(d) || 0) + day.hay * acreShareAmong(open, location.id, locationsById));
+      // Ruling 7 / B5: this paddock's strip share from the same allocation day (one share function).
+      let share = 0;
+      for (const pw of open) if (pw.locationId === location.id) share += day.shareByPw?.get(pw.id) || 0;
+      dayHay.set(d, (dayHay.get(d) || 0) + day.hay * share);
     }
   }
 

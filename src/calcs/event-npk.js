@@ -23,10 +23,10 @@ import {
   eventOpenOn, applyGroupDayKeep,
 } from './window-helpers.js';
 import {
-  groupPresenceFractionOnDate, deriveEventStartDate, eachDateInclusive, crossEventKeepFn, groupWindowsForEventDay,
+  deriveEventStartDate, eachDateInclusive, crossEventKeepFn, groupWindowsForEventDay,
 } from '../features/events/rotation-calendar/location-metrics.js';
-import { deriveEventCloseTime, eventWindowsOnDate } from './f1-close-allocation.js';
-import { openPaddockWindowsOnDate } from './location-type.js';
+import { groupPresenceFractionOnDate, paddockWindowsWithHoursOnDate } from './primitives/windows.js';
+import { deriveEventCloseTime } from './f1-close-allocation.js';
 import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
 import { getLocalTodayStr } from '../utils/date-utils.js';
 import { formatMeasure, shortUnit } from '../utils/units.js';
@@ -99,9 +99,10 @@ export function computeEventNpkToDate(event, { today } = {}) {
         const closeTime = isCloseDate
           ? deriveEventCloseTime(event.id, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows: gws })
           : undefined;
-        const eventOpen = isCloseDate
-          ? eventWindowsOnDate(paddockWindows, { eventId: event.id, date, dateOut: event.dateOut, closeTime })
-          : openPaddockWindowsOnDate(paddockWindows, { eventId: event.id, date });
+        // Part B (set 2 wiring): amount site, strips with hours on the day.
+        const eventOpen = paddockWindowsWithHoursOnDate(paddockWindows, {
+          eventId: event.id, date, dateOut: event.dateOut ?? null, closeTime: closeTime ?? null,
+        });
         // No open paddock window of the event that day → no paddock row, nothing to sum.
         if (!eventOpen.length) continue;
 

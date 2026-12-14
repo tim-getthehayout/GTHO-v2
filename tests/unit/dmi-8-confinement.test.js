@@ -70,11 +70,12 @@ describe('DMI-8 confinement (OI-0209)', () => {
     expect(result.status).not.toBe('no_pasture_data');
     expect(result.status).toMatch(/actual|estimated/);
     expect(result.pastureDmiKg).toBe(0);
-    expect(result.storedDmiKg).toBeCloseTo(275 * (16 / 24), 5);
+    // Part B ruling 12: overlap starts at max(group's untimed noon join, 08:00 delivery) → 12/24.
+    expect(result.storedDmiKg).toBeCloseTo(275 * (12 / 24), 5);
     expect(result.deficitKg).toBe(0);
-    expect(result.totalDmiKg).toBeCloseTo(275 * (16 / 24), 5);
+    expect(result.totalDmiKg).toBeCloseTo(275 * (12 / 24), 5);
     expect(result.dailyDemandKg).toBe(275);
-    expect(result.remainingStoredDmKg).toBeCloseTo(1765.5 - 275 * (16 / 24), 5);
+    expect(result.remainingStoredDmKg).toBeCloseTo(1765.5 - 275 * (12 / 24), 5);
   });
 
   it('works without acreage, ignores stale forage, and treats type as authoritative regardless of noPasture', () => {
@@ -143,13 +144,13 @@ describe('shared end-of-today feed-days projection (OI-0209)', () => {
     return { ctx, projection: projectEventFeedDays({ dmi8Fn: dmi8.fn, for4Fn: for4.fn, ctx, today: overrides.date || TODAY }) };
   }
 
-  it('Corral-shaped two-bale fixture estimates 5.75 days after today', () => {
+  it('Corral-shaped two-bale fixture estimates 5.92 days after today (part B: first day from the noon join)', () => {
     const { projection } = project();
     expect(projection.visible).toBe(true);
     expect(projection.isPureConfinement).toBe(true);
-    expect(projection.days).toBe(5.75);
+    expect(projection.days).toBe(5.92);
     expect(projection.demandKg).toBe(275);
-    expect(formatFeedRemainingLabel(projection.days)).toBe('Est. feed remaining: ~5.75 days');
+    expect(formatFeedRemainingLabel(projection.days)).toBe('Est. feed remaining: ~5.92 days');
     expect(FEED_REMAINING_ESTIMATE_CAPTION).toBe('end-of-today daily-model estimate');
   });
 
@@ -261,7 +262,7 @@ describe('shared end-of-today feed-days projection (OI-0209)', () => {
     });
     expect(projection.visible).toBe(true);
     expect(projection.demandKg).toBeCloseTo(22 * 500 * 0.025, 5);
-    expect(projection.days).toBe(5.75);
+    expect(projection.days).toBe(5.92);
   });
 
   it('a confinement window in a mixed event contributes no pasture even with stale forage', () => {

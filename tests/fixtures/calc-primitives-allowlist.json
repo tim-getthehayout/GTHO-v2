@@ -109,91 +109,84 @@
     "rule": "T2",
     "count": 1,
     "reason": "Date setter day math outside primitives (feature-layer calc; migrate to primitives/time.js)",
-    "removedBy": "OI-0309 B"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/features/dashboard/index.js",
     "rule": "T1",
     "count": 2,
     "reason": "ms-per-day/hour constant outside primitives (feature-layer calc; migrate to primitives/time.js)",
-    "removedBy": "OI-0309 B"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/features/dev-mode/audit-resolvers.js",
     "rule": "T2",
     "count": 1,
     "reason": "Date setter day math outside primitives (feature-layer calc; migrate to primitives/time.js)",
-    "removedBy": "OI-0309 B"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/features/events/dmi-chart-context.js",
     "rule": "T2",
     "count": 1,
     "reason": "Date setter day math outside primitives (feature-layer calc; migrate to primitives/time.js)",
-    "removedBy": "OI-0309 B"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/features/events/dmi-chart-context.js",
     "rule": "T4",
     "count": 1,
     "reason": "local-midnight literal without Z (feature-layer calc; migrate to primitives/time.js)",
-    "removedBy": "OI-0309 B"
-  },
-  {
-    "file": "src/features/events/rotation-calendar/location-metrics.js",
-    "rule": "T1",
-    "count": 1,
-    "reason": "ms-per-day/hour constant outside primitives (feature-layer calc; migrate to primitives/time.js)",
-    "removedBy": "OI-0309 B"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/features/events/rotation-calendar/readiness.js",
     "rule": "T4",
     "count": 1,
     "reason": "local-midnight literal without Z (feature-layer calc; migrate to primitives/time.js)",
-    "removedBy": "OI-0309 B"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/features/events/rotation-calendar/winter-history-row.js",
     "rule": "T2",
     "count": 1,
     "reason": "Date setter day math outside primitives (feature-layer calc; migrate to primitives/time.js)",
-    "removedBy": "OI-0309 B"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/features/events/rotation-calendar/winter-history-row.js",
     "rule": "T4",
     "count": 2,
     "reason": "local-midnight literal without Z (feature-layer calc; migrate to primitives/time.js)",
-    "removedBy": "OI-0309 B"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/features/feed/stored-forage-forecast-block.js",
     "rule": "T3",
     "count": 1,
     "reason": "local-zone Date from parts (feature-layer calc; migrate to primitives/time.js)",
-    "removedBy": "OI-0309 B"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/features/feed/stored-forage-scorecard.js",
     "rule": "T3",
     "count": 1,
     "reason": "local-zone Date from parts (feature-layer calc; migrate to primitives/time.js)",
-    "removedBy": "OI-0309 B"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/features/milk/milk-calcs.js",
     "rule": "T1",
     "count": 1,
     "reason": "ms-per-day/hour constant outside primitives (feature-layer calc; migrate to primitives/time.js)",
-    "removedBy": "OI-0309 B"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/features/milk/milk-calcs.js",
     "rule": "T2",
     "count": 1,
     "reason": "Date setter day math outside primitives (feature-layer calc; migrate to primitives/time.js)",
-    "removedBy": "OI-0309 B"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/features/onboarding/client/upload-xlsx.js",
@@ -228,6 +221,6 @@
     "rule": "T1",
     "count": 1,
     "reason": "ms-per-day/hour constant outside primitives (feature-layer calc; migrate to primitives/time.js)",
-    "removedBy": "OI-0309 B"
+    "removedBy": "OI-0310 B"
   }
 ]

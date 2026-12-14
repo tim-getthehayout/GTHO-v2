@@ -296,13 +296,13 @@ describe('OI-0075 Bug 7 / OI-0277 — computePasturePercent (top stat card)', ()
     expect(r.color).toBe('var(--color-green-base)');
   });
 
-  it('untimed open (noon): Home total DMI is a whole day but pasture is the noon-weighted half → 50% (OI-0309 Part B)', () => {
-    // Mixed basis, pinned on purpose until OI-0309 moves Home's total DMI to the same noon-weighted basis:
-    // total 125 kg (whole day) vs pasture 62.5 kg (noon default, Tim card t2166s8658).
+  it('untimed open (noon): Home total DMI and pasture are both the noon-weighted half → 100% (part B)', () => {
+    // Part B moves Home's total DMI to the same noon-weighted basis as pasture:
+    // total 62.5 kg and pasture 62.5 kg (noon default, Tim card t2166s8658).
     const evt = seedOneDayEvent({ timed: false });
 
     const r = computePasturePercent('All', [evt], { today: TODAY });
-    expect(r.pasturePercent).toBe(50);
+    expect(r.pasturePercent).toBe(100);
   });
 
   it('shifts to amber band when 50–74% pasture', () => {

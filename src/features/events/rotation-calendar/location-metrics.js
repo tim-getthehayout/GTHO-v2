@@ -22,12 +22,17 @@
  * pasture day (carry from the closing event's hay over need).
  */
 
-import { untimedClock } from '../../../calcs/primitives/time.js';
 import { eachDate } from '../../../calcs/primitives/time.js';
-import { leaveDayKeepFractions } from '../../../calcs/primitives/windows.js';
+import {
+  leaveDayKeepFractions, groupPresentOnDate, groupPresenceSpanOnDate, groupPresenceFractionOnDate,
+  paddockWindowDayShareOf, paddockWindowsWithHoursOnDate,
+} from '../../../calcs/primitives/windows.js';
+
+// Moved to primitives/windows.js (ruling 11); re-exported for existing callers.
+export { groupPresentOnDate, groupPresenceSpanOnDate, groupPresenceFractionOnDate };
 import { getCalcByName } from '../../../utils/calc-registry.js';
 import { passMemo, ref, metricsPassActive } from '../../../calcs/metrics-memo.js';
-import { daysBetweenInclusive, getLocalTodayStr, addDays } from '../../../utils/date-utils.js';
+import { daysBetweenInclusive, getLocalTodayStr } from '../../../utils/date-utils.js';
 import {
   getLiveWindowHeadCount,
   getLiveWindowAvgWeight,
@@ -39,19 +44,14 @@ import {
   crossEventGroupDayKeep,
   applyGroupDayKeep,
 } from '../../../calcs/window-helpers.js';
-import {
-  localDayStartMs,
-  localDayEndMs,
-  localHoursInDay,
-  DEFAULT_UNTIMED_TIME,
-} from '../../../calcs/partial-day-demand.js';
+import { DEFAULT_UNTIMED_TIME } from '../../../calcs/partial-day-demand.js';
 import { localInstantMs, feedSnapshot } from '../../../calcs/feed-pools.js';
+import { untimedClock } from '../../../calcs/primitives/time.js';
 import { openPaddockWindowsOnDate, baleGrazedDays } from '../../../calcs/location-type.js';
 import {
   f1MeasuredHayOnEventDay,
   eventDmiAllocation,
   deriveEventCloseTime,
-  eventWindowsOnDate,
   moveDayCarryKg,
   NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
 } from '../../../calcs/f1-close-allocation.js';
@@ -161,88 +161,12 @@ function mapById(rows) {
   return Object.fromEntries(rows.map(r => [r.id, r]));
 }
 
-export function groupPresentOnDate(gw, date) {
-  if (!gw || !date) return false;
-  const open = gw.dateJoined || '9999-12-31';
-  if (open > date) return false;
-  if (gw.dateLeft && gw.dateLeft <= date) return false;
-  return true;
-}
 
 // Brief §3.6 E @ 9af54f04 (Tim card t2166s8658): a missing start or stop time
 // is DEFAULT_UNTIMED_TIME = '12:00' farm-local (defined in partial-day-demand.js).
 export { DEFAULT_UNTIMED_TIME };
 
-/**
- * TIM-3 presence span ({ startMs, endMs }) for a group window on one local
- * calendar day, or null when it is not present. Open through end-of-day of
- * `throughDate` when the window has no close. `groupPresenceFractionOnDate`
- * is this span divided by the day's hours.
- */
-export function groupPresenceSpanOnDate(gw, date, {
-  eventDateOut = null,
-  eventTimeOut = null,
-  throughDate = null,
-  closeTime,
-} = {}) {
-  if (closeTime !== undefined && eventDateOut && date === eventDateOut) {
-    if (!gw || !date) return null;
-    const openDate = gw.dateJoined;
-    if (!openDate || openDate > date) return null;
-    if (gw.dateLeft && gw.dateLeft < date) return null;
-    // Missing close time → DEFAULT_UNTIMED_TIME (noon, card t2166s8658).
-    const closeClock = closeTime || untimedClock();
-    const dayStart = localDayStartMs(date);
-    const joinInstant = openDate < date
-      ? dayStart
-      : localInstantMs(openDate, gw.timeJoined || untimedClock());
-    const from = Math.max(dayStart, joinInstant);
-    const to = localInstantMs(date, closeClock);
-    return to > from ? { startMs: from, endMs: to } : null;
-  }
-  // S4: a mid-event leave counts to its leave instant (the leave day is visited).
-  if (!groupPresentOnDate(gw, date) && !(gw.dateLeft && gw.dateLeft === date)) return null;
-  const openDate = gw.dateJoined;
-  if (!openDate) return null;
-  // Missing start / stop times → DEFAULT_UNTIMED_TIME (noon, card t2166s8658),
-  // so an untimed join is half the open day and an untimed move day sums to 1.0.
-  const openMs = openDate < date
-    ? localDayStartMs(date)
-    : localInstantMs(openDate, gw.timeJoined || untimedClock());
-  let closeMs;
-  if (gw.dateLeft) {
-    closeMs = gw.dateLeft > date
-      ? localDayEndMs(date)
-      : localInstantMs(gw.dateLeft, gw.timeLeft || untimedClock());
-  } else if (eventDateOut) {
-    closeMs = eventDateOut > date
-      ? localDayEndMs(date)
-      : localInstantMs(eventDateOut, eventTimeOut || untimedClock());
-  } else if (throughDate) {
-    closeMs = throughDate > date ? localDayEndMs(date) : localDayEndMs(throughDate);
-  } else {
-    return null;
-  }
-  const from = Math.max(localDayStartMs(date), openMs);
-  const to = Math.min(localDayEndMs(date), closeMs);
-  return to > from ? { startMs: from, endMs: to } : null;
-}
 
-/**
- * TIM-3 presence fraction (0–1) for a group window on one local calendar day.
- * Open through end-of-day of `throughDate` when the window has no close.
- */
-export function groupPresenceFractionOnDate(gw, date, opts = {}) {
-  const span = groupPresenceSpanOnDate(gw, date, opts);
-  if (!span) return 0;
-  const hours = (span.endMs - span.startMs) / 3600000;
-  const dayHours = localHoursInDay(date);
-  if (!(dayHours > 0)) return 0;
-  const frac = hours / dayHours;
-  if (frac <= 0) return 0;
-  if (frac >= 1) return 1;
-  return Math.round(frac * 10000) / 10000;
-}
 
 /**
  * Group overlap prevention (b): a window's presence span on a day in its own
@@ -334,8 +258,8 @@ export function pastureInferenceWindows(eventOpen = []) {
 }
 
 /** Acre share within an explicit window pool (Mx1 pasture vs all-open NPK). */
-export function acreShareInPool(pool, locationId, locationsById) {
-  return acreShareForLocation(pool || [], locationId, locationsById);
+export function acreShareInPool(pool, locationId, locationsById, day = null) {
+  return acreShareForLocation(pool || [], locationId, locationsById, day);
 }
 
 /** Effective-area weight for one paddock window. */
@@ -343,8 +267,12 @@ export function paddockWindowAreaWeight(pw, locationsById) {
   return effectiveAreaHa(pw, locationsById);
 }
 
-function acreShareForLocation(eventOpen, locationId, locationsById) {
+// With day ({ date, dateOut, closeTime }): the hour-then-area strip share (ruling 6).
+function acreShareForLocation(eventOpen, locationId, locationsById, day = null) {
   if (!eventOpen.length) return 0;
+  if (day?.date) {
+    return paddockWindowDayShareOf(eventOpen, pw => pw.locationId === locationId, day.date, pw => effectiveAreaHa(pw, locationsById), day);
+  }
   const weights = eventOpen.map(pw => effectiveAreaHa(pw, locationsById));
   const sumW = weights.reduce((s, a) => s + a, 0);
   const mine = eventOpen.filter(pw => pw.locationId === locationId);
@@ -560,22 +488,29 @@ function eventDayDemandRowsFn(eventId, ctx = {}) {
   const classes = Array.isArray(animalClasses)
     ? Object.fromEntries(animalClasses.map(c => [c.id, c]))
     : (animalClasses || {});
-  return (date, { isClose = false } = {}) => {
-    if (!date) return [];
-    const gws = isClose
-      ? evGws.map(gw => (gw.dateLeft === date ? { ...gw, dateLeft: addDays(date, 1) } : gw))
-      : evGws;
-    const decorated = { id: eventId, dateIn: openDate, dateOut: isClose ? addDays(date, 1) : dateOut };
+  // Part B (rulings 2-3): each group's day amount inside the event open
+  // instant → S6 close (no close-day dateLeft shift, no second event fraction).
+  const openTime = openDate ? deriveEventStartTime(eventId, openDate, { paddockWindows, groupWindows }) : null;
+  const closeTime = deriveEventCloseTime(eventId, dateOut, event.timeOut ?? null, { paddockWindows, groupWindows });
+  const decorated = { id: eventId, dateIn: openDate, dateOut, timeOut: event.timeOut ?? null };
+  const events = [decorated];
+  const clip = openDate ? {
+    startMs: localInstantMs(openDate, openTime || untimedClock()),
+    endMs: dateOut ? localInstantMs(dateOut, closeTime || untimedClock()) : Infinity,
+  } : null;
+  // isClose is kept in the signature for callers; the close day needs no special case now.
+  return (date) => {
+    if (!date || !openDate) return [];
     const rows = [];
     for (const row of groupWindowsDailyDemand(date, {
-      groupWindows: gws, memberships, animals, animalClasses: classes, animalWeightRecords,
+      groupWindows: evGws, memberships, animals, animalClasses: classes, animalWeightRecords,
       calvingRecords,
       animalLactationPeriods,
-      events: [decorated], groups: [],
+      events, groups: [], paddockWindows, clip,
     })) {
       if (row.eventId !== eventId || !(row.head > 0)) continue;
       if (!(Number.isFinite(row.avgWeightKg) && row.avgWeightKg > 0)) continue;
-      if (!(row.kg > 0)) continue;
+      if (!(row.need > 0)) continue;
       rows.push(row);
     }
     return rows;
@@ -588,8 +523,8 @@ function eventDayDemandShare(event, date, groupId, ctx, { isClose = false } = {}
   let total = 0;
   let mine = 0;
   for (const row of rows) {
-    total += row.kg;
-    if (row.groupWindow?.groupId === groupId) mine += row.kg;
+    total += row.need;
+    if (row.groupWindow?.groupId === groupId) mine += row.need;
   }
   return total > 0 ? mine / total : 0;
 }
@@ -644,7 +579,7 @@ export function baseEventAllocationForMetrics(event, ctx = {}) {
         const isClose = !!(dateOut && date === dateOut);
         let kg = 0;
         for (const row of rowsOnDate(date, { isClose })) {
-          kg += row.kg * keepFor(row.groupWindow, date);
+          kg += row.need * keepFor(row.groupWindow, date);
         }
         demandByDate.set(date, kg);
       }
@@ -907,17 +842,18 @@ export function computeLocationMetrics(location, ctx) {
     && (!onlyPaddockWindowId || pw.id === onlyPaddockWindowId);
   const locPws = (paddockWindows || []).filter(isMine);
   // Acre share of "mine" in a pool; identical to the location share unless scoped to one window.
-  const scopedShare = (pool) => {
+  const scopedShare = (pool, day = null) => {
     if (!pool.length) return 0;
+    if (day?.date) return paddockWindowDayShareOf(pool, isMine, day.date, pw => effectiveAreaHa(pw, locationsById), day);
     const sumW = pool.reduce((sum, pw) => sum + effectiveAreaHa(pw, locationsById), 0);
     const mine = pool.filter(isMine);
     const myW = mine.reduce((sum, pw) => sum + effectiveAreaHa(pw, locationsById), 0);
     if (sumW > 0) return myW / sumW;
     return mine.length / Math.max(1, pool.length);
   };
-  const shareInPool = (pool) => (onlyPaddockWindowId
-    ? scopedShare(pool)
-    : acreShareForLocation(pool, location.id, locationsById));
+  const shareInPool = (pool, day = null) => (onlyPaddockWindowId
+    ? scopedShare(pool, day)
+    : acreShareForLocation(pool, location.id, locationsById, day));
   const aniAu = getCalcByName('ANI-AU');
   const aniAud = getCalcByName('ANI-AUD');
   const npk1 = getCalcByName('NPK-1');
@@ -1010,9 +946,11 @@ export function computeLocationMetrics(location, ctx) {
         : undefined;
       // #579 R1.3: Ch1 pool on the close date (windows open that day plus those
       // closing at or after the close time). Other dates stay date-exclusive.
-      const eventOpen = isCloseDate
-        ? eventWindowsOnDate(paddockWindows, { eventId, date, dateOut: event.dateOut, closeTime })
-        : openPaddockWindowsOnDate(paddockWindows, { eventId, date });
+      // Part B (ruling 6, set 2 wiring): NPK / AUD amounts use every strip with
+      // hours on the day; on the close date strips end at the event close.
+      const eventOpen = paddockWindowsWithHoursOnDate(paddockWindows, {
+        eventId, date, dateOut: event.dateOut ?? null, closeTime: closeTime ?? null,
+      });
       const openMine = eventOpen.filter(isMine);
       if (!openMine.length) continue;
 
@@ -1021,15 +959,17 @@ export function computeLocationMetrics(location, ctx) {
       // (infer from other open windows). Solo no_pasture still keeps its own AUDs.
       const pasturePool = pastureInferenceWindows(eventOpen);
       const mineNoPastureOnly = openMine.every(isNoPasturePw);
+      // Ruling 7: NPK, AUD and pasture DMI use the same hour-then-area strip share.
+      const dayShare = { date, dateOut: event.dateOut ?? null, closeTime: closeTime ?? null };
       let audShare;
       if (mineNoPastureOnly && pasturePool.length === 0) {
-        audShare = shareInPool(eventOpen);
+        audShare = shareInPool(eventOpen, dayShare);
       } else if (mineNoPastureOnly) {
         audShare = 0;
       } else {
-        audShare = shareInPool(pasturePool.length ? pasturePool : eventOpen);
+        audShare = shareInPool(pasturePool.length ? pasturePool : eventOpen, dayShare);
       }
-      const npkShare = shareInPool(eventOpen);
+      const npkShare = shareInPool(eventOpen, dayShare);
       if (!(audShare > 0) && !(npkShare > 0)) continue;
 
       // #579 R1.4: on the close date, windows leaving that day still count

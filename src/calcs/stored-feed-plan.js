@@ -71,12 +71,14 @@ export function validatePlanLines(plan, rows = []) {
 }
 
 /**
- * Farm herd need (kg DM) on `date`. Past and today: OI-0279 actual herd.
- * Future days: today's farm-wide need held flat (OI-0221 §4 / OI-0281).
+ * Farm herd need (kg DM) on date. Past and today: OI-0279 actual herd,
+ * hours-weighted per group window (part B, S4). Future days: the herd present
+ * at the end of today at full-day kg, held flat (OI-0221 §4 / OI-0281; part B
+ * ruling 5: today's partial hours are never carried forward).
  */
 export function needOnDate(date, { today, demandOpts }) {
-  const dt = today && date > today ? today : date;
-  return groupWindowsDailyDmiKg(dt, demandOpts) || 0;
+  if (today && date > today) return groupWindowsDailyDmiKg(today, { ...demandOpts, endOfDayHerd: true }) || 0;
+  return groupWindowsDailyDmiKg(date, demandOpts) || 0;
 }
 
 /** Planned stored DM (kg) on `date` from the covering line, or 0 if uncovered. */

@@ -1,9 +1,9 @@
 /** Implausible-intake check between consecutive pool readings. Pure: no DOM, writes or clock. */
 import { registerCalc } from '../utils/calc-registry.js';
 import { rowInstant } from '../utils/date-utils.js';
-import { addDays as timeAddDays, localInstantMs, presenceDaysBetween, elapsedHours, hoursOnDay } from './primitives/time.js';
+import { addDays as timeAddDays, localInstantMs, presenceDaysBetween, elapsedHours, hoursOnDay, localDayBounds } from './primitives/time.js';
 import { isConfinementLocation, openPaddockWindowsOnDate } from './location-type.js';
-import { hasUnknownLiveWindowWeights, groupWindowsDailyDmiKg } from './window-helpers.js';
+import { hasUnknownLiveWindowWeights, groupWindowsDailyDemand } from './window-helpers.js';
 import { poolKey, poolHistory, replayFeedPools, poolDailyObservation, feedSnapshot } from './feed-pools.js';
 
 const holdsFeed = pool => !!pool && (pool.m == null || pool.m !== 0 || (pool.q != null && pool.q !== 0));
@@ -68,12 +68,15 @@ function intervalIntakeDm(poolInput, key, prev, next) {
 
 function expectedDemand(fromMs, toMs, demand) {
   let weighted = 0, hours = 0, unknown = false, anyWindow = false;
-  const groupWindows = demand.groupWindows || [];
   const classList = demand.animalClasses
     ? (Array.isArray(demand.animalClasses) ? demand.animalClasses : Object.values(demand.animalClasses))
     : null;
+  // Ruling 13 (interval): expected kg = Σ over groups of full-day kg × the
+  // group's own overlap with the check interval ÷ that day's length; the rate
+  // is that over the interval's presence days. Never row.need × another fraction.
   forEachIntervalDay(fromMs, toMs, (date, h) => {
-    const live = groupWindows.filter(gw => gw.dateJoined <= date && (!gw.dateLeft || gw.dateLeft > date));
+    const rows = groupWindowsDailyDemand(date, demand); // demand carries calvingRecords
+    const live = rows.map(row => row.groupWindow);
     if (live.length) anyWindow = true;
     if (demand.memberships && live.some(gw => hasUnknownLiveWindowWeights(gw, {
       memberships: demand.memberships,
@@ -82,11 +85,16 @@ function expectedDemand(fromMs, toMs, demand) {
       animalClasses: classList,
       now: date,
     }))) unknown = true;
-    weighted += groupWindowsDailyDmiKg(date, demand) * h;
-    hours += h;
+    const b = localDayBounds(date);
+    const dayMs = b.endMs - b.startMs;
+    for (const row of rows) {
+      const ov = Math.min(row.span.endMs, toMs) - Math.max(row.span.startMs, fromMs);
+      if (ov > 0 && dayMs > 0) weighted += row.kg * ov / dayMs;
+    }
+    hours += b.hours > 0 ? h / b.hours : 0; // presence days: the interval hours over that day length
   });
   if (unknown || !anyWindow || !(hours > 0)) return { skip: true, expected: 0 };
-  const expected = weighted / hours;
+  const expected = weighted / hours; // kg over the interval ÷ its presence days
   if (!(expected > 0)) return { skip: true, expected };
   return { skip: false, expected };
 }
@@ -300,3 +308,6 @@ registerCalc({
   },
   fn: feedCheckPlausibility,
 });
+
+// Exported for the part B interval pin (ruling 13).
+export { expectedDemand as _expectedDemand };

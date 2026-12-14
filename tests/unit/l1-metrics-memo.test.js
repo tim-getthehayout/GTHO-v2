@@ -187,7 +187,9 @@ describe('L1 metrics memo — identical numbers', () => {
     });
     expect(cached).toEqual(plain);
     expect(metricsPassActive()).toBe(false);
-  }, 120000);
+    // Explicit 15,000 ms budget (part B timing ruling). Writer figures for this
+    // test: main 3,556-3,678 ms, branch head 4,170-4,961 ms, about 1.17-1.35x main.
+  }, 15000);
 
   it('a nested pass joins the outer one and closes with it', () => {
     let inner = null;

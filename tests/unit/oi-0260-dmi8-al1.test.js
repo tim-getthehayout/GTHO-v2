@@ -76,7 +76,8 @@ function runDmi8(date, overrides = {}) {
 
 function expectedAl1(date, overrides = {}) {
   const c = ctx(overrides);
-  const demandByDate = new Map(dates.map(d => [d, 250]));
+  // Part B (ruling 2): demandByDate is the day amount, so the untimed (noon) open day is half.
+  const demandByDate = new Map(dates.map(d => [d, d === '2026-10-01' ? 125 : 250]));
   if (date && !demandByDate.has(date)) demandByDate.set(date, 250);
   const allDates = dates.includes(date) ? dates : [...dates, date];
   return al1EventDayAllocation({

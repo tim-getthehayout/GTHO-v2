@@ -33,6 +33,7 @@ import * as PwEntity from '../../src/entities/event-paddock-window.js';
 import * as GwEntity from '../../src/entities/event-group-window.js';
 import {
   computeLocationMetrics, eventAllocationForMetrics, deriveEventStartDate,
+  baseEventAllocationForMetrics, eventDayDemandRows,
 } from '../../src/features/events/rotation-calendar/location-metrics.js';
 import {
   pastWindowSpan, computePaddockWindowMetrics, computeEventTotalMetrics, headRangeInWindow, formatHeadRange,
@@ -76,26 +77,40 @@ const windowMetrics = (name) => {
 const NAMES = ['F-1', 'F-4', 'F-5', 'F-2', 'F-3'];
 
 describe('#541 fixture (anonymised event, Ch1) — brief §7 items 1–4, 10, 11, 14', () => {
-  it('1. paddocks sum to the event total ≈ 5,581.8 kg (12,306 lb), exactly the allocation', () => {
+  // Part B (group hours): the 04-25 and 04-29 untimed handoffs now count each window to noon,
+  // so the event's pasture figures move (5,581.8 → 5,610.1 kg); stored feed stays 374.18 kg.
+  it('1. paddocks sum to the event total ≈ 5,610.1 kg (12,368 lb), exactly the allocation', () => {
     const sum = NAMES.reduce((s, n) => s + windowMetrics(n).dmi, 0);
     const alloc = eventAllocationForMetrics(EV, fctx());
     expect(sum).toBeCloseTo(alloc.pastureDmiKg, 6);
-    expect(sum).toBeCloseTo(5581.838, 2);
-    expect(lb(sum)).toBe('12,306 lb');
+    expect(sum).toBeCloseTo(5610.098, 2);
+    expect(lb(sum)).toBe('12,368 lb');
   });
 
-  it('2. F-1 is its area share ≈ 2,840.6 kg (6,262 lb), never ≈ the event total', () => {
+  it('part B (set 2, A3): the Locations allocation builds demandByDate from real demand rows (day amount, not full-day kg)', () => {
+    const ctx = fctx();
+    const alloc = baseEventAllocationForMetrics(EV, ctx);
+    for (const d of ['2026-04-21', '2026-04-25', '2026-04-29']) {
+      const rows = eventDayDemandRows(EV.id, d, ctx);
+      const need = rows.reduce((s, r) => s + r.need, 0);
+      const kg = rows.reduce((s, r) => s + r.kg, 0);
+      expect(alloc.byDate.get(d).demand).toBeCloseTo(need, 6);
+      expect(need).toBeLessThan(kg); // a full-day demandByDate would fail here
+    }
+  });
+
+  it('2. F-1 is its area share ≈ 2,973.8 kg (6,556 lb), never ≈ the event total', () => {
     const m = windowMetrics('F-1');
-    expect(m.dmi).toBeCloseTo(2840.55, 1);
-    expect(lb(m.dmi)).toBe('6,262 lb');
+    expect(m.dmi).toBeCloseTo(2973.84, 1);
+    expect(lb(m.dmi)).toBe('6,556 lb');
   });
 
-  it('3. F-4: window-scoped call and event-wide allocation both give 697.6 kg (1,538 lb)', () => {
+  it('3. F-4: window-scoped call and event-wide allocation both give 678.4 kg (1,496 lb)', () => {
     const w = windowMetrics('F-4').dmi;
     const wide = computeLocationMetrics(byName('F-4'), fctx({ windowStart: '2026-04-01', windowEnd: '2026-05-31' })).dmiKg;
-    expect(w).toBeCloseTo(697.56, 1);
+    expect(w).toBeCloseTo(678.36, 1);
     expect(wide).toBeCloseTo(w, 9);
-    expect(lb(w)).toBe('1,538 lb');
+    expect(lb(w)).toBe('1,496 lb');
     // and every other paddock: window-scoped = event-wide slice
     for (const n of NAMES) {
       const ew = computeLocationMetrics(byName(n), fctx({ windowStart: '2026-04-01', windowEnd: '2026-05-31' })).dmiKg;
@@ -104,7 +119,8 @@ describe('#541 fixture (anonymised event, Ch1) — brief §7 items 1–4, 10, 11
   });
 
   it('4. stored feed = 374.18 kg (825 lb): per-window split sums to it, eventStoredFeedDmiKg on every window, hayOver 0', () => {
-    const split = { 'F-1': 195.36, 'F-4': 31.58, 'F-5': 9.01, 'F-2': 76.78, 'F-3': 61.46 };
+    // Sub-move, ruling 6 (Apr 28): the split moves; the event total 374.18 kg does not.
+    const split = { 'F-1': 204.82, 'F-4': 26.20, 'F-5': 8.74, 'F-2': 74.57, 'F-3': 59.85 };
     let sum = 0;
     for (const n of NAMES) {
       const raw = windowMetrics(n).raw;
@@ -117,12 +133,15 @@ describe('#541 fixture (anonymised event, Ch1) — brief §7 items 1–4, 10, 11
     expect(lb(sum)).toBe('825 lb');
   });
 
-  it('per-paddock Ch1 values (F-1 2,840.55 · F-4 697.56 · F-5 330.57 · F-2 983.50 · F-3 729.64 kg)', () => {
-    const want = { 'F-1': 2840.55, 'F-4': 697.56, 'F-5': 330.57, 'F-2': 983.50, 'F-3': 729.64 };
+  it('per-paddock Ch1 values, sub-move by hours (F-1 2,973.84 · F-4 678.36 · F-5 315.29 · F-2 946.66 · F-3 695.94 kg; sum 5,610.10 unchanged)', () => {
+    // Sub-move, ruling 6: the Apr 28 move day splits by hours (was 0 / 1 by date, #541 R6);
+    // conservation: the five strips still sum to the event total.
+    const want = { 'F-1': 2973.84, 'F-4': 678.36, 'F-5': 315.29, 'F-2': 946.66, 'F-3': 695.94 };
     for (const n of NAMES) expect(windowMetrics(n).dmi).toBeCloseTo(want[n], 1);
+    expect(Object.values(want).reduce((s, v) => s + v, 0)).toBeCloseTo(5610.098, 1);
   });
 
-  it('10. Ch1 close day: windows open at the 14:30 close get May 6 to 14:30 and countedDays +1; F-4/F-5 (closed Apr 28) unchanged', () => {
+  it('10. Ch1 close day: windows open at the 14:30 close get May 6 to 14:30 and countedDays +1; F-4/F-5 (closed Apr 28, untimed) +1 for their move-day hours (S4)', () => {
     expect(deriveEventCloseTime(EV.id, EV.dateOut, EV.timeOut, { paddockWindows: F.paddockWindows, groupWindows: F.groupWindows })).toBe('14:30');
     const alloc = eventAllocationForMetrics(EV, fctx());
     const may6 = alloc.byDate.get('2026-05-06');
@@ -131,7 +150,8 @@ describe('#541 fixture (anonymised event, Ch1) — brief §7 items 1–4, 10, 11
     expect(may6.hay).toBeCloseTo(0, 9); // the last span (May 5 11:53 → May 6 14:30) ate 0 kg
     expect(may6.pasture).toBeCloseTo(may6.need, 9);
     const counted = Object.fromEntries(NAMES.map(n => [n, windowMetrics(n).raw.countedDays]));
-    expect(counted).toEqual({ 'F-1': 16, 'F-4': 4, 'F-5': 3, 'F-2': 9, 'F-3': 8 });
+    // S4 supersedes #541 R6's day-granular sub-move: F-4 and F-5 have hours on Apr 28 (to noon), so +1 each.
+    expect(counted).toEqual({ 'F-1': 16, 'F-4': 5, 'F-5': 4, 'F-2': 9, 'F-3': 8 });
     // R5: the open day counts from 15:10
     const apr21 = alloc.byDate.get('2026-04-21');
     expect(apr21.frac).toBeCloseTo((24 - (15 + 10 / 60)) / 24, 4);
@@ -175,7 +195,7 @@ describe('#541 fixture (anonymised event, Ch1) — brief §7 items 1–4, 10, 11
     const ws = NAMES.map(windowMetrics);
     expect(et.paddockCount).toBe(5);
     expect(et.pastureKg).toBeCloseTo(ws.reduce((s, w) => s + w.dmi, 0), 9);
-    expect(lb(et.pastureKg)).toBe('12,306 lb');
+    expect(lb(et.pastureKg)).toBe('12,368 lb');
     expect(et.storedKg).toBeCloseTo(374.18, 2);
     expect(et.totalKg).toBeCloseTo(et.pastureKg + et.storedKg, 9);
     expect(et.auds).toBeCloseTo(ws.reduce((s, w) => s + w.auds, 0), 9);
@@ -197,8 +217,8 @@ describe('#541 fixture (anonymised event, Ch1) — brief §7 items 1–4, 10, 11
 
   it('16. Locations columns stay paddock-only (F-1 column = F-1 share, not the event total)', () => {
     const m = computeLocationMetrics(byName('F-1'), fctx({ windowStart: '2026-01-01', windowEnd: '2026-12-31' }));
-    expect(m.dmiKg).toBeCloseTo(2840.55, 1);
-    expect(m.dmiPerHa).toBeCloseTo(2840.55 / byName('F-1').areaHectares, 0);
+    expect(m.dmiKg).toBeCloseTo(2973.84, 1);
+    expect(m.dmiPerHa).toBeCloseTo(2973.84 / byName('F-1').areaHectares, 0);
   });
 });
 
@@ -481,5 +501,65 @@ describe('#541 Sx2 wiring — calendar block and past event sheet (13, 14, 15)',
     expect(buildPastEventDetailModel({ eventId: E1, paddockWindowId: PC }).eventTotalStats).toBeNull();
     openPastEventDetailSheet({ eventId: E1, paddockWindowId: PC });
     expect(document.querySelector('[data-testid="past-event-detail-event-total-heading"]')).toBeNull();
+  });
+});
+
+describe('part B set 2: DMI-8 Actual on the #541 fixture (A2 and A3)', () => {
+  const dateIn = deriveEventStartDate(EV.id, { paddockWindows: F.paddockWindows, groupWindows: F.groupWindows, event: EV });
+  const classes = Object.fromEntries(F.animalClasses.map(c => [c.id, c]));
+  const dctx = (date, feedEntries = F.feedEntries) => ({
+    event: { ...EV, dateIn }, date, groupWindows: F.groupWindows, memberships: F.memberships, animals: F.animals,
+    animalWeightRecords: F.weightRecords, animalClasses: classes, paddockWindows: F.paddockWindows,
+    locations: Object.fromEntries(F.locations.map(l => [l.id, { ...l, areaHa: l.areaHectares }])),
+    forageTypes: Object.fromEntries(F.locations.map(l => [l.id, { dmKgPerCmPerHa: 100 }])),
+    observations: F.paddockWindows.map(pw => ({ locationId: pw.locationId, type: 'open', source: 'event', sourceId: pw.id, forageHeightCm: 20, forageCoverPct: 100 })),
+    feedEntries, feedChecks: F.feedChecks, feedCheckItems: F.feedCheckItems,
+    batches: Object.fromEntries(F.feedBatches.map(b => [b.id, b])),
+    feedTypes: Object.fromEntries(F.feedTypes.map(ft => [ft.id, ft])),
+  });
+  const fctx = () => ({
+    today: TODAY, events: [EV], paddockWindows: F.paddockWindows, groupWindows: F.groupWindows,
+    memberships: F.memberships, animals: F.animals, animalClasses: F.animalClasses,
+    animalWeightRecords: F.weightRecords, locations: F.locations, observations: [],
+    feedEntries: F.feedEntries, feedChecks: F.feedChecks, feedCheckItems: F.feedCheckItems,
+    batches: F.feedBatches, feedTypes: F.feedTypes, batchNutritionalProfiles: [],
+  });
+  const rowsOn = (d) => eventDayDemandRows(EV.id, d, fctx());
+  const sum = (rows, k) => rows.reduce((s, r) => s + r[k], 0);
+  const dayAmount = bar => bar.storedDmiKg + bar.pastureDmiKg + (bar.deficitKg || 0);
+  // The 04-21 delivery moved to 01:00, before the 15:10 event open.
+  const earlyFeed = () => F.feedEntries.map(e => (e.date === dateIn ? { ...e, time: '01:00' } : e));
+
+  it('A2: DMI-8 Actual starts the first day at the event open instant (15:10), not the delivery clock (15:40)', () => {
+    const dmi8 = getCalcByName('DMI-8');
+    expect(F.feedEntries.some(e => e.date === dateIn && e.time === '15:40')).toBe(true);
+    const actual = dmi8.fn(dctx(dateIn));
+    expect(actual.status).toBe('actual');
+    // 15:10 → midnight = 8 h 50 m = 0.3681 of the day, of the 430.256 kg full-day rate.
+    expect(dayAmount(actual)).toBeCloseTo(158.358141, 5);
+    expect(dayAmount(actual)).toBeCloseTo(sum(rowsOn(dateIn), 'need'), 5);
+    // Moving the delivery clock does not move the Actual first day.
+    expect(dayAmount(dmi8.fn(dctx(dateIn, earlyFeed())))).toBeCloseTo(dayAmount(actual), 9);
+    // Known difference (ruling 12): the estimate starts at the delivery clock.
+    const est = dmi8.fn({ ...dctx(dateIn), feedChecks: [], feedCheckItems: [] });
+    expect(est.status).toBe('estimated');
+    expect(est.totalDmiKg).toBeCloseTo(149.394472, 5);          // 15:40 → midnight
+    const estEarly = dmi8.fn({ ...dctx(dateIn, earlyFeed()), feedChecks: [], feedCheckItems: [] });
+    expect(estEarly.totalDmiKg).not.toBeCloseTo(est.totalDmiKg, 3); // the estimate follows the delivery clock
+  });
+
+  it('A3: DMI-8 Actual builds its demand from real demand rows (day amount, not full-day kg)', () => {
+    const dmi8 = getCalcByName('DMI-8');
+    for (const d of ['2026-04-25', '2026-04-29', '2026-05-06']) {
+      const bar = dmi8.fn(dctx(d));
+      const need = sum(rowsOn(d), 'need');
+      const kg = sum(rowsOn(d), 'kg');
+      expect(bar.status).toBe('actual');
+      expect(need).toBeLessThan(kg);                 // a full-day demand would fail below
+      expect(dayAmount(bar)).toBeCloseTo(need, 5);   // stored + pasture + deficit = the day's real need
+    }
+    const open = dmi8.fn(dctx(dateIn));
+    expect(dayAmount(open)).toBeCloseTo(sum(rowsOn(dateIn), 'need'), 5);
+    expect(dayAmount(dmi8.fn(dctx('2026-04-25')))).toBeCloseTo(423.244593, 5);
   });
 });

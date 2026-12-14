@@ -127,7 +127,7 @@ export function homeTotalDmiKg(start, end, ctx) {
       events,
       groups: ctx.groups,
     })) {
-      totalDmiKg += row.kg || 0;
+      totalDmiKg += row.need || 0; // day amount (part B)
       rows.push(row);
     }
   }

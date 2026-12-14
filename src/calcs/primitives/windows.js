@@ -7,7 +7,9 @@
  */
 import { logger } from '../../utils/logger.js';
 import { compareWindowInstants, rowInstant } from '../../utils/date-utils.js';
-import { untimedClock, localInstantMs, localDayBounds, presence } from './time.js';
+import {
+  untimedClock, localInstantMs, localDayBounds, localDayStartMs, localDayEndMs, presence,
+} from './time.js';
 
 /**
  * S6 event close clock: event.timeOut, else the latest group timeLeft on
@@ -291,4 +293,245 @@ export function eventPresenceDays(event, start, { paddockWindows = [], groupWind
     ? { date: event.dateOut, time: resolveEventCloseTime(event.id ?? null, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows }) }
     : null;
   return presence({ open: { date: start.date, time: start.time ?? null }, close, through: close ? null : through, tz }).days;
+}
+
+// Group presence per farm-local day (moved from location-metrics.js, ruling
+// 11): one span function for demand, NPK and AUD.
+
+/** Date-only presence: joined on or before the date and not left on or before it. */
+export function groupPresentOnDate(gw, date) {
+  if (!gw || !date) return false;
+  const open = gw.dateJoined || '9999-12-31';
+  if (open > date) return false;
+  if (gw.dateLeft && gw.dateLeft <= date) return false;
+  return true;
+}
+
+/**
+ * TIM-3 presence span ({ startMs, endMs }) for a group window on one local
+ * calendar day, or null when it is not present. Open through end-of-day of
+ * `throughDate` when the window has no close. `groupPresenceFractionOnDate`
+ * is this span divided by the day's hours.
+ */
+export function groupPresenceSpanOnDate(gw, date, {
+  eventDateOut = null,
+  eventTimeOut = null,
+  throughDate = null,
+  closeTime,
+} = {}) {
+  if (closeTime !== undefined && eventDateOut && date === eventDateOut) {
+    if (!gw || !date) return null;
+    const openDate = gw.dateJoined;
+    if (!openDate || openDate > date) return null;
+    if (gw.dateLeft && gw.dateLeft < date) return null;
+    // Missing close time → DEFAULT_UNTIMED_TIME (noon, card t2166s8658).
+    const closeClock = closeTime || untimedClock();
+    const dayStart = localDayStartMs(date);
+    const joinInstant = openDate < date
+      ? dayStart
+      : localInstantMs(openDate, gw.timeJoined || untimedClock());
+    const from = Math.max(dayStart, joinInstant);
+    // S6 (ruling 3): a window's own timed stop wins over the event close when
+    // it is earlier; an untimed timeLeft on the close date stays the event
+    // close (the better evidence), not noon.
+    const closeMs = localInstantMs(date, closeClock);
+    const ownMs = gw.dateLeft === date && gw.timeLeft ? localInstantMs(date, gw.timeLeft) : Infinity;
+    const to = Math.min(closeMs, ownMs);
+    return to > from ? { startMs: from, endMs: to } : null;
+  }
+  // S4: a mid-event leave counts to its leave instant (the leave day is visited).
+  if (!groupPresentOnDate(gw, date) && !(gw.dateLeft && gw.dateLeft === date)) return null;
+  const openDate = gw.dateJoined;
+  if (!openDate) return null;
+  // Missing start / stop times → DEFAULT_UNTIMED_TIME (noon, card t2166s8658),
+  // so an untimed join is half the open day and an untimed move day sums to 1.0.
+  const openMs = openDate < date
+    ? localDayStartMs(date)
+    : localInstantMs(openDate, gw.timeJoined || untimedClock());
+  let closeMs;
+  if (gw.dateLeft) {
+    closeMs = gw.dateLeft > date
+      ? localDayEndMs(date)
+      : localInstantMs(gw.dateLeft, gw.timeLeft || untimedClock());
+  } else if (eventDateOut) {
+    closeMs = eventDateOut > date
+      ? localDayEndMs(date)
+      : localInstantMs(eventDateOut, eventTimeOut || untimedClock());
+  } else if (throughDate) {
+    closeMs = throughDate > date ? localDayEndMs(date) : localDayEndMs(throughDate);
+  } else {
+    return null;
+  }
+  const from = Math.max(localDayStartMs(date), openMs);
+  const to = Math.min(localDayEndMs(date), closeMs);
+  return to > from ? { startMs: from, endMs: to } : null;
+}
+
+/**
+ * TIM-3 presence fraction (0–1) for a group window on one local calendar day.
+ * Open through end-of-day of `throughDate` when the window has no close.
+ */
+export function groupPresenceFractionOnDate(gw, date, opts = {}) {
+  const span = groupPresenceSpanOnDate(gw, date, opts);
+  if (!span) return 0;
+  const b = localDayBounds(date);
+  const dayMs = b.endMs - b.startMs;
+  if (!(dayMs > 0)) return 0;
+  const frac = (span.endMs - span.startMs) / dayMs;
+  if (frac <= 0) return 0;
+  if (frac >= 1) return 1;
+  return Math.round(frac * 10000) / 10000;
+}
+
+/**
+ * Ruling 4: one window per group per instant for farm demand on dt, by hours
+ * (groupWindowKeepFractions): the latest-joined window counts in full, an
+ * overlapping lesser window only outside it, and a handoff (left 13:45,
+ * rejoined 14:30, or left and rejoined at the same instant) keeps both.
+ * The "counted once" warning fires for a true overlap only, once per group-day.
+ * spanOf(gw) returns the window's { startMs, endMs } on dt, or null.
+ * @returns {Map<object, number>} keep fraction (0-1) per window
+ */
+export function groupDayKeepByHours(candidates, dt, spanOf, { groups } = {}) {
+  const keep = groupWindowKeepFractions(candidates, spanOf);
+  const overlapped = new Map();
+  for (const [gw, f] of keep) {
+    if (!(f < 1)) continue;
+    const key = gw.groupId ?? gw.id;
+    overlapped.set(key, (overlapped.get(key) ?? 1) + 1);
+  }
+  for (const [key, n] of overlapped) {
+    const warnKey = key + '|' + dt;
+    if (warnedDuplicateGroupDays.has(warnKey)) continue;
+    warnedDuplicateGroupDays.add(warnKey);
+    const groupList = Array.isArray(groups) ? groups : Object.values(groups || {});
+    const name = groupList.find(g => g.id === key)?.name || 'A group';
+    logger.warn('demand', name + ' has ' + n + ' open windows on ' + dt + '; counted once', { windows: n, date: dt });
+  }
+  return keep;
+}
+
+
+// Paddock windows per farm-local day (part B rulings 6, 7, 15): one span
+// function for the strip split, NPK / AUD and pasture DMI.
+
+/**
+ * Presence span ({ startMs, endMs }) of a paddock window on one local day, or
+ * null when it is not there for more than 0 h. Missing open / close times are
+ * DEFAULT_UNTIMED_TIME (noon, card t2166s8658), so an untimed sub-move splits
+ * the day 0.5 / 0.5 and an untimed same-day open and close is 0 h. On the event
+ * close date (dateOut, closeTime) the span ends at the event close, and an
+ * untimed close on that date is the event close (as ruling 3 for groups).
+ */
+export function paddockWindowSpanOnDate(pw, date, { dateOut = null, closeTime = null } = {}) {
+  if (!pw || !date || !pw.dateOpened || pw.dateOpened > date) return null;
+  if (pw.dateClosed && pw.dateClosed < date) return null;
+  const dayStart = localDayStartMs(date);
+  const dayEnd = localDayEndMs(date);
+  const startMs = pw.dateOpened < date ? dayStart : localInstantMs(date, pw.timeOpened || untimedClock());
+  const isClose = !!(dateOut && date === dateOut);
+  let endMs = dayEnd;
+  if (pw.dateClosed === date) {
+    const clock = pw.timeClosed || (isClose ? (closeTime || untimedClock()) : untimedClock());
+    endMs = localInstantMs(date, clock);
+  }
+  if (isClose) endMs = Math.min(endMs, localInstantMs(date, closeTime || untimedClock()));
+  const from = Math.max(dayStart, startMs);
+  const to = Math.min(dayEnd, endMs);
+  return to > from ? { startMs: from, endMs: to } : null;
+}
+
+/**
+ * Paddock windows of an event with more than 0 h on date (ruling 6 spans), for
+ * the sites that compute an AMOUNT (hay, pasture DMI, NPK, AUD). Day counts and
+ * "is this window open" tests keep openPaddockWindowsOnDate (date meaning,
+ * close exclusive), so MAP-2 / MAP-3 bale days do not move (Tim t1824s7244,
+ * t1871s7479). A window that closes before it opens on a day has 0 h and is
+ * left out; on the event close date windows end at the event close.
+ */
+export function paddockWindowsWithHoursOnDate(paddockWindows = [], { eventId = null, date, dateOut = null, closeTime = null } = {}) {
+  return (paddockWindows || []).filter(pw => (!eventId || pw.eventId === eventId)
+    && (wholeDayOpen(pw, date, dateOut) || !!paddockWindowSpanOnDate(pw, date, { dateOut, closeTime })));
+}
+
+// Fast path: open before date and not closing on it (and not the event close
+// date) means the whole day, with no instant arithmetic.
+function wholeDayOpen(pw, date, dateOut) {
+  return !!(pw && pw.dateOpened && pw.dateOpened < date && (!pw.dateClosed || pw.dateClosed > date)
+    && !(dateOut && dateOut === date));
+}
+
+/**
+ * Ruling 6: each window's fraction of the day (0-1): its hours on the day
+ * divided by the day's length, and inside hours where strips overlap, split by
+ * the existing area share (weightOf). The fractions sum to the share of the day
+ * covered by any window of the pool (the event's present fraction when the pool
+ * is the event's strips). Untimed: 0.5 / 0.5.
+ * @returns {Map<object, number>} fraction per window (windows with 0 h omitted)
+ */
+export function paddockWindowDayFractions(pool, date, weightOf, opts = {}) {
+  const items = [];
+  for (const pw of pool || []) {
+    const span = paddockWindowSpanOnDate(pw, date, opts);
+    if (!span) continue;
+    const w = Number(weightOf ? weightOf(pw) : 1);
+    items.push({ pw, span, w: Number.isFinite(w) && w > 0 ? w : 0 });
+  }
+  const out = new Map();
+  if (!items.length) return out;
+  const day = localDayBounds(date);
+  const dayMs = day.endMs - day.startMs;
+  if (!(dayMs > 0)) return out;
+  const cuts = [...new Set(items.flatMap(i => [i.span.startMs, i.span.endMs]))].sort((a, b) => a - b);
+  for (let k = 0; k < cuts.length - 1; k += 1) {
+    const a = cuts[k];
+    const b = cuts[k + 1];
+    const live = items.filter(i => i.span.startMs <= a && i.span.endMs >= b);
+    if (!live.length) continue;
+    const sumW = live.reduce((s, i) => s + i.w, 0);
+    for (const i of live) {
+      const share = sumW > 0 ? i.w / sumW : 1 / live.length;
+      out.set(i.pw, (out.get(i.pw) || 0) + share * (b - a) / dayMs);
+    }
+  }
+  return out;
+}
+
+/**
+ * The one strip share for NPK, AUD and pasture DMI (rulings 7, B5).
+ * Approximation: a group that joins or leaves on a sub-move day is spread over
+ * the strip hours of the event-present interval (not weighted by its own hours).
+ * The strip split as shares of the day's amount (sum 1 over the pool): the
+ * paddockWindowDayFractions normalised. A day where no window has hours falls
+ * back to the area share, so a total is never dropped.
+ * @returns {Map<object, number>} share per window
+ */
+export function paddockWindowDayShares(pool, date, weightOf, opts = {}) {
+  const list = pool || [];
+  // Fast path (no sub-move that day): every strip is there all day, so the
+  // split is the plain area share.
+  const allDay = list.length > 0 && list.every(pw => wholeDayOpen(pw, date, opts.dateOut ?? null));
+  const fr = allDay ? new Map() : paddockWindowDayFractions(list, date, weightOf, opts);
+  let total = 0;
+  for (const v of fr.values()) total += v;
+  const out = new Map();
+  if (total > 0) {
+    for (const pw of list) out.set(pw, (fr.get(pw) || 0) / total);
+    return out;
+  }
+  const weights = list.map(pw => {
+    const w = Number(weightOf ? weightOf(pw) : 1);
+    return Number.isFinite(w) && w > 0 ? w : 0;
+  });
+  const sumW = weights.reduce((s, w) => s + w, 0);
+  list.forEach((pw, i) => out.set(pw, sumW > 0 ? weights[i] / sumW : 1 / Math.max(1, list.length)));
+  return out;
+}
+
+/** Share of the pool's day amount that belongs to the windows matching isMine. */
+export function paddockWindowDayShareOf(pool, isMine, date, weightOf, opts = {}) {
+  if (!pool || !pool.length) return 0;
+  let share = 0;
+  for (const [pw, s] of paddockWindowDayShares(pool, date, weightOf, opts)) if (isMine(pw)) share += s;
+  return share;
 }

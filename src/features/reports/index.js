@@ -332,7 +332,7 @@ function renderNpkTab() {
     className: 'ft-row-detail',
     'data-testid': 'reports-npk-period',
     dataset: { windowStart, windowEnd },
-  }, [`Period: ${formatShortDate(windowStart)} – ${formatShortDate(windowEnd)}`]));
+  }, [t('reports.periodLine', { start: formatShortDate(windowStart), end: formatShortDate(windowEnd) })]));
   const unitSys = getUnitSystem();
   const npkText = (kg) => formatMeasure(kg, 'npk', { unitSystem: unitSys });
   const perAreaText = (perHa) => formatPerArea(perHa, 'npk', { unitSystem: unitSys });

@@ -9,9 +9,8 @@ import { groupWindowsDailyDmiKg, groupWindowsDailyDemand } from './window-helper
 import { eventOpenOn } from './primitives/windows.js';
 import { isPureConfinementOnDate } from './location-type.js';
 import { foldFeedUnit } from '../utils/feed-units.js';
-import { rowInstant } from '../utils/date-utils.js';
+import { rowInstant, addDaysStrict } from '../utils/date-utils.js';
 import { dmKg } from './primitives/feed-dm.js';
-import { addDays as timeAddDays } from './primitives/time.js';
 
 export const RUN_RATE_WINDOWS = Object.freeze([7, 14, 30, 60]);
 export const DEFAULT_RUN_RATE_DAYS = 30;
@@ -20,13 +19,9 @@ export const FALLBACK_COST_PER_BALE = 56;
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const mapOf = rows => Array.isArray(rows) ? Object.fromEntries(rows.map(row => [row.id, row])) : rows || {};
-// #486: kept (not addDays) as a throwing wrapper: a bad date throws here, which stops the `date <= today` loop below
-// (time.addDays returns 'NaN-NaN-NaN' and the loop could run forever).
-export function shiftDate(date, days) {
-  const out = timeAddDays(date, days);
-  if (out === 'NaN-NaN-NaN') throw new RangeError('Invalid time value');
-  return out;
-}
+// #486: the one throwing calendar step, addDaysStrict (a bad date throws RangeError here, which stops the
+// `date <= today` loop below; time.addDays returns 'NaN-NaN-NaN' and the loop could run forever).
+export const shiftDate = addDaysStrict;
 // Run-rate days follow group windows: the close day itself is not an open day.
 const openOn = eventOpenOn;
 /** Count figures are shown only for bale-like units; ton/kg/lb pools add to DM only (decision D). */

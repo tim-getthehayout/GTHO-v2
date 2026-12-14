@@ -175,7 +175,8 @@ export function daysSince(start, end) {
   const s = toDateOnly(start);
   const e = toDateOnly(end);
   if (!s || !e) return null;
-  return calendarDaysBetween(s, e);
+  const n = calendarDaysBetween(s, e);
+  return Number.isFinite(n) ? n : null;
 }
 
 export function toDateOnly(value) {

@@ -186,16 +186,20 @@ describe('#486 shiftDate → addDays parity', () => {
 
   it('the throwing calendar steps still throw RangeError on an invalid date (addDays returns NaN-NaN-NaN)', () => {
     // Calendar-primitives part B: home-dmi and milk use the one throwing step, addDaysStrict
-    // (date-utils over primitives/time.js addDays); feed-run-rate keeps its own wrapper.
+    // (date-utils over primitives/time.js addDays); feed-run-rate aliases the same step (Design ruling 7).
     for (const fn of [runRateShiftDate, milkShiftDate, addDaysStrict]) {
       expect(() => fn('not-a-date', 1)).toThrow(RangeError);
+      expect(() => fn('2026-13-45', 1)).toThrow(RangeError);
+      expect(() => fn('2026-12-32', 1)).toThrow(RangeError);
       expect(fn('2026-03-08', 1)).toBe(addDays('2026-03-08', 1));
       expect(fn('2026-03-08', -9)).toBe(addDays('2026-03-08', -9));
     }
     expect(milkShiftDate).toBe(addDaysStrict);
+    expect(runRateShiftDate).toBe(addDaysStrict);
     expect(addDays('not-a-date', 1)).toBe('NaN-NaN-NaN');
     expect(() => homePeriodRange('7d', { today: 'not-a-date' })).toThrow(RangeError);
-    expect(read('src/calcs/feed-run-rate.js')).toMatch(/#486: kept \(not addDays\)/);
+    expect(read('src/calcs/feed-run-rate.js')).not.toMatch(/function shiftDate\(/);
+    expect(read('src/calcs/feed-run-rate.js')).toMatch(/export const shiftDate = addDaysStrict;/);
     for (const f of ['src/features/dashboard/home-dmi.js', 'src/features/milk/milk-calcs.js']) {
       expect(read(f)).not.toMatch(/function shiftDate\(/);
       expect(read(f)).toMatch(/addDaysStrict/);

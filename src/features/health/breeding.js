@@ -8,6 +8,7 @@ import * as HeatRecordEntity from '../../entities/animal-heat-record.js';
 import { localFormTimestamp, isCalendarDate } from '../../utils/form-values.js';
 import * as BreedingEntity from '../../entities/animal-breeding-record.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
+import { addDays } from '../../calcs/primitives/time.js';
 
 let breedingSheet = null;
 
@@ -104,9 +105,8 @@ export function openBreedingSheet(animal, operationId) {
     heatSection.style.display = subtype === 'heat' ? 'block' : 'none';
     // Auto-calc calving date for AI/bull
     if ((subtype === 'ai' || subtype === 'bull') && dateInput.value && !calvingDateInput.value) {
-      const d = new Date(dateInput.value + 'T00:00:00');
-      d.setDate(d.getDate() + 283);
-      calvingDateInput.value = d.toISOString().slice(0, 10);
+      // Calendar step (S8): the old local-midnight + setDate + toISOString gave the previous day east of UTC.
+      calvingDateInput.value = addDays(dateInput.value, 283);
     }
   });
   // Initial state

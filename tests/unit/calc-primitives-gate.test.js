@@ -21,7 +21,6 @@ export const UI_LAYOUT_EXEMPT = {
   'src/features/connector/activity-data.js': '7-day activity filter',
   'src/features/settings/member-management.js': 'invite expiry display',
   'src/features/connector/server/provision.js': 'token TTL',
-  'src/features/health/breeding.js': 'until migrated (calving date input)',
 };
 
 /** Per-line UI exemption (dashboard activity-feed period cutoffs only). */

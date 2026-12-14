@@ -8,7 +8,7 @@
 
 import { getCalcByName } from '../../../utils/calc-registry.js';
 import { getLocalTodayStr } from '../../../utils/date-utils.js';
-import { calendarDaysBetween } from '../../../calcs/primitives/time.js';
+import { calendarDaysBetween, localDateOf as farmLocalDateOf } from '../../../calcs/primitives/time.js';
 
 /**
  * Last graze end date for a location (YYYY-MM-DD), or null if never grazed.
@@ -40,12 +40,10 @@ export function localDateOf(value) {
   if (value == null || value === '') return null;
   const str = String(value);
   if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
-  const d = value instanceof Date ? value : new Date(str);
-  if (Number.isNaN(d.getTime())) return null;
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  const ms = value instanceof Date ? value.getTime() : Date.parse(str);
+  if (Number.isNaN(ms)) return null;
+  // Farm-local calendar date (S1): the connector runtime (UTC) dates an evening survey like the app.
+  return farmLocalDateOf(ms);
 }
 
 function instantMs(value) {

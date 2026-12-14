@@ -720,7 +720,13 @@
     "farmYearSummary": "This farm's year: {range}",
     "farmYearDefault": "Farm year default",
     "farmYearMetrics": "Farm year metrics:",
-    "farmYearStart": "Farm year start"
+    "farmYearStart": "Farm year start",
+    "farmYearSaved": "Farm year saved",
+    "farmYearStartMonth": "Farm year start month",
+    "farmYearStartDay": "Farm year start day",
+    "farmYearEndMonth": "Farm year end month",
+    "farmYearEndDay": "Farm year end day",
+    "farmYearMetricsEmpty": "Add pasture or mixed-use locations to manage rotations and farm year metrics."
   },
   "map": {
     "title": "Farm map",

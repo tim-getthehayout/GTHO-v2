@@ -124,7 +124,7 @@ describe('#402 released at schema 49', () => {
     expect(FarmSetting.fromSupabaseShape(sb)).toMatchObject({ seasonStartMonth: 10, seasonStartDay: 1, seasonEndMonth: 9, seasonEndDay: 30 });
     // editor closes, note shows, and a device without a custom range follows the new default
     expect(q(c, 'farm-season-editor')).toBeNull();
-    expect(q(c, 'farm-season-saved').textContent).toBe('Farm season saved');
+    expect(q(c, 'farm-season-saved').textContent).toBe('Farm year saved');
     expect(window_(c)).toEqual([want.start, want.end]);
     expect(localStorage.getItem('gtho_v2_locations_metric_window')).toBeNull();
   });

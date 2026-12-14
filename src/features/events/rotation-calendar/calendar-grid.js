@@ -1204,7 +1204,7 @@ function renderPeriodBar({ windowStart, windowEnd, onUpdate, farmSettings = {}, 
   }, ['Farm default…']) : null;
 
   const savedNote = farmSeasonSavedNote
-    ? el('span', { className: 'loc-mgmt__period-note', dataset: { testid: 'farm-season-saved' }, role: 'status' }, ['Farm season saved'])
+    ? el('span', { className: 'loc-mgmt__period-note', dataset: { testid: 'farm-season-saved' }, role: 'status' }, [t('locations.farmYearSaved')])
     : null;
   farmSeasonSavedNote = false; // shown once
 
@@ -1277,10 +1277,10 @@ function renderFarmSeasonEditor({ farmSettings, today, onUpdate }) {
     dataset: { testid },
     'aria-label': label,
   });
-  const startMonth = monthSelect(current.startMonth, 'farm-season-start-month', 'Farm season start month');
-  const startDay = dayInput(current.startDay, 'farm-season-start-day', 'Farm season start day');
-  const endMonth = monthSelect(current.endMonth, 'farm-season-end-month', 'Farm season end month');
-  const endDay = dayInput(current.endDay, 'farm-season-end-day', 'Farm season end day');
+  const startMonth = monthSelect(current.startMonth, 'farm-season-start-month', t('locations.farmYearStartMonth'));
+  const startDay = dayInput(current.startDay, 'farm-season-start-day', t('locations.farmYearStartDay'));
+  const endMonth = monthSelect(current.endMonth, 'farm-season-end-month', t('locations.farmYearEndMonth'));
+  const endDay = dayInput(current.endDay, 'farm-season-end-day', t('locations.farmYearEndDay'));
 
   const values = () => ({
     startMonth: startMonth.value, startDay: startDay.value,
@@ -2100,7 +2100,7 @@ function renderEmptyState({ operationId = null, farmId = null } = {}) {
     dataset: { testid: 'calendar-empty' },
   }, [
     el('h2', {}, ['No pasture locations yet']),
-    el('p', {}, ['Add pasture or mixed-use locations to manage rotations and season metrics.']),
+    el('p', {}, [t('locations.farmYearMetricsEmpty')]),
     el('button', {
       className: 'btn btn--primary',
       onClick: () => openLocationSheet(null, operationId, farmId), // OI-0265 Lk1

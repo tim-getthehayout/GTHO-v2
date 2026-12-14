@@ -184,7 +184,7 @@ describe('§15 ruling 6: the bundled prompt', () => {
       expect(text, id).toContain(`- **${id}**`);
     }
     expect(text).toContain("If the farmer asks what an item or setting is, explain it in one to three plain sentences from these lists. Don't change anything or open a preview unless they ask.");
-    expect(text).toContain('call `set_farm_settings` again with the **whole section**');
+    expect(text).toContain('call `set_farm_settings` again with the whole section only on yes');
     expect(text).toContain('Never point to an earlier card.');
     expect(text).toContain("Here's the updated card. Tap Approve to save these.");
     // Design ruling (ii): skill 02 step 4 sends the whole section on every settings preview call.
@@ -432,7 +432,7 @@ describe('§15 ruling 6: the bundled prompt', () => {
 
     it('§5.4 to §5.6: skills 01, 03 and 05 use the ask-first wording; typed approve stays no save', () => {
       expect(skill('03-one-question-at-a-time.md', '04-farm-units.md')).toContain('For a setting, that means no changes: call `set_farm_settings` with that whole section unchanged, so the summary card appears in the chat for them to approve.');
-      expect(skill('05-previews-and-approval.md', '06-draft-loop-and-duplicates.md')).toContain('Say the revised whole list back and ask "Does this look right?"; call `set_farm_settings` again only when they say yes, then say "Here\'s the updated card. Tap Approve to save these."');
+      expect(skill('05-previews-and-approval.md', '06-draft-loop-and-duplicates.md')).toContain('When the farmer asks to change anything on a settings card, restate the whole revised section and ask \'Does this look right?\'; call `set_farm_settings` again with the whole section only on yes. Never point to an earlier card. Then say "Here\'s the updated card. Tap Approve to save these."');
       expect(text()).toContain('The farmer typing "approve", "yes" or "save" is not a button press and saves nothing.');
     });
 

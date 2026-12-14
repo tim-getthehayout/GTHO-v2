@@ -364,8 +364,8 @@ function renderFarmSeasonFields(fs) {
   ]);
   return {
     el: el('div', { 'data-testid': 'settings-farm-season' }, [
-      row(t('settings.seasonStart') || 'Season start', inputs.seasonStartMonth, inputs.seasonStartDay),
-      row(t('settings.seasonEnd') || 'Season end', inputs.seasonEndMonth, inputs.seasonEndDay),
+      row(t('settings.seasonStart') || 'Farm year start', inputs.seasonStartMonth, inputs.seasonStartDay),
+      row(t('settings.seasonEnd') || 'Farm year end', inputs.seasonEndMonth, inputs.seasonEndDay),
       label,
     ]),
     values,

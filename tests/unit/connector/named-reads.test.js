@@ -668,7 +668,7 @@ describe('paddock_imported_fertility (MAP-4)', () => {
   it('one location_id (an ineligible one is still answered), and argument checks', async () => {
     const db = createDb(A);
     const one = await resultOf(db, 'paddock_imported_fertility', { location_id: A.corral.id });
-    expect(one.paddocks).toEqual([expect.objectContaining({ name: 'Corral', eligible: false, status: 'ineligible', imported_npk_kg: null })]);
+    expect(one.paddocks).toEqual([expect.objectContaining({ name: 'Corral', eligible: false, status: 'ineligible', imported_npk_kg: null, bale_days: null })]);
     expect((await errorOf(db, 'paddock_imported_fertility', { start: '2026-13-01' })).code).toBe('validation');
     expect((await errorOf(db, 'paddock_imported_fertility', { start: '2026-12-01', end: '2026-11-01' })).code).toBe('validation');
     expect((await errorOf(db, 'paddock_imported_fertility', { location_id: uid(9, 99) })).code).toBe('not_found');

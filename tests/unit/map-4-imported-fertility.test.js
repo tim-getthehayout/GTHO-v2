@@ -18,6 +18,7 @@ import {
   importedStyle, importedPopupLines, importedLegendModel, importedValueHover, IMPORTED_STROKE,
 } from '../../src/features/map/imported-layer.js';
 import { loc, event, pw, gw, bales, check, ctxOf, closedBaleEvent } from '../fixtures/bale-grazed-533.js';
+import { formatPerArea } from '../../src/utils/units.js';
 
 beforeAll(() => setLocale('en', enLocale));
 
@@ -232,12 +233,13 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
     expect(importedStyle({ eligible: false }, map)).toMatchObject({ fill: false, fillOpacity: 0 });
   });
 
-  it('legend: unit line, five swatches darkest → lightest with over / range / under labels, Most / Least, caption', () => {
+  it('legend: unit line, five swatches darkest → lightest with over / range / up to labels, Most / Least, caption', () => {
     const m = importedLegendModel(map, 'imperial');
     expect(m.unit).toBe('Imported fertility (N + P + K, elemental) per acre (lb/ac)');
     expect(m.items.map(i => i.color)).toEqual(['#8C7444', '#AB8E5D', '#C9A875', '#D9C29A', '#EADBBF']);
     expect(m.items[0].label).toMatch(/^over \d/);
-    expect(m.items[4].label).toMatch(/^under \d/);
+    expect(m.items[4].label).toMatch(/^up to \d/);
+    expect(m.items.map(i => i.label).join(' ')).not.toMatch(/under/);
     expect(m.items[2].label).toMatch(/^\d[\d.,]* – \d/);
     expect(m.high).toBe('Most');
     expect(m.low).toBe('Least');
@@ -245,6 +247,34 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
     expect(importedLegendModel({ emptyRange: false, knownCount: 0, bins: [], cuts: null }, 'imperial').caption)
       .toBe('No paddock has imported-fertility data in this range.');
     expect(importedLegendModel({ emptyRange: true })).toEqual({ items: [], caption: '' });
+  });
+
+  it('lightest label is "up to {c1}", or plain "0" when the first cut is 0 (Design ruling R7)', () => {
+    const { locations, ctx } = ladder(10);
+    const map = computeImportedFertilityMap(locations, ctx, { windowStart: ctx.windowStart, windowEnd: ctx.windowEnd, today: ctx.today });
+    const m = importedLegendModel(map, 'imperial');
+    const num = (v) => formatPerArea(v, 'npk', { unitSystem: 'imperial', unitInHeader: true });
+    expect(map.cuts[0]).toBeGreaterThan(0);
+    expect(m.items[4].label).toBe('up to ' + num(map.cuts[0]));
+    // Zero ties, computed: ten grazing-only paddocks at 0 and two bale-grazed → first cut 0; the
+    // lightest swatch shows the plain formatted 0, never "under 0" or "up to 0".
+    const locs = [];
+    const spec = { events: [], paddockWindows: [], groupWindows: [] };
+    for (let i = 0; i < 12; i++) {
+      const id = 'Z' + i;
+      locs.push(loc(id));
+      const close = i < 10 ? '2026-10-05' : '2026-10-' + String(4 + i).padStart(2, '0');
+      spec.events.push(event('ze' + i, close));
+      spec.paddockWindows.push(pw('zpw' + i, 'ze' + i, id, '2026-10-01', close, { noPasture: i >= 10 }));
+      spec.groupWindows.push({ ...gw('zgw' + i, 'ze' + i, '2026-10-01', close), groupId: 'zg' + i });
+    }
+    const zc = ctxOf({ locations: locs, ...spec });
+    const zm = computeImportedFertilityMap(locs, zc, { windowStart: zc.windowStart, windowEnd: zc.windowEnd, today: zc.today });
+    expect(zm.cuts[0]).toBe(0);
+    const zl = importedLegendModel(zm, 'imperial');
+    expect(zl.items.at(-1).color).toBe(IMPORTED_BIN_COLORS[0]);
+    expect(zl.items.at(-1).label).toBe(num(0));
+    expect(zl.items.map(i => i.label).join(' ')).not.toMatch(/under|up to/);
   });
 
   it('popup lines in order: imported value, stored %, bale days, leftover; the value line hovers N / P / K and P₂O₅ / K₂O', () => {
@@ -274,5 +304,64 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
   it('metric farms read kg/ha', () => {
     expect(importedPopupLines(map.byLocation.get('P4'), 'metric')[0].text).toMatch(/kg\/ha$/);
     expect(importedLegendModel(map, 'metric').unit).toMatch(/\(kg\/ha\)$/);
+  });
+});
+
+describe('MAP-4 T2 restated (Design ruling R2)', () => {
+  /**
+   * Synthetic stand-in for the Down East shape: six grazing-only paddocks (little or no stored feed),
+   * two with stored feed on grazing days, and four bale-grazed paddocks, one with the most bale days.
+   * Each paddock has its own group of 10 head, so the paddocks do not share manure.
+   */
+  function farm() {
+    const locations = [];
+    const spec = { events: [], paddockWindows: [], groupWindows: [], feedEntries: [], checks: [] };
+    const memberships = [];
+    const herd = [];
+    const weights = [];
+    let n = 0;
+    const addPad = (name, { days, flagged, hay = 0 }) => {
+      const i = n++;
+      locations.push(loc(name));
+      const gid = 'grp' + i;
+      const close = '2026-10-' + String(1 + days).padStart(2, '0');
+      spec.events.push(event('e' + i, close));
+      spec.paddockWindows.push(pw('pw' + i, 'e' + i, name, '2026-10-01', close, { noPasture: flagged }));
+      spec.groupWindows.push({ ...gw('gw' + i, 'e' + i, '2026-10-01', close), groupId: gid });
+      for (let k = 0; k < 10; k++) {
+        const aid = 'a' + i + '_' + k;
+        herd.push({ id: aid, classId: 'ac1', archived: false, status: 'active' });
+        memberships.push({ id: 'm' + aid, animalId: aid, groupId: gid, dateJoined: '2026-01-01', dateLeft: null });
+        weights.push({ animalId: aid, weightKg: 453.6, recordedAt: '2026-09-01' });
+      }
+      if (hay) {
+        spec.feedEntries.push(bales('e' + i, name, '2026-10-01', hay));
+        spec.checks.push(check('e' + i, name, close, 0, { close: true }));
+      }
+    };
+    for (let i = 0; i < 6; i++) addPad('Grass' + i, { days: 4 + i, flagged: false });
+    addPad('Fed1', { days: 10, flagged: false, hay: 1 });
+    addPad('Fed2', { days: 10, flagged: false, hay: 2 });
+    addPad('BaleShort1', { days: 5, flagged: true });
+    addPad('BaleShort2', { days: 5, flagged: true });
+    addPad('BaleMid', { days: 6, flagged: true });
+    addPad('BaleMost', { days: 17, flagged: true });
+    const ctx = { ...ctxOf({ locations, ...spec }), memberships, animals: herd, animalWeightRecords: weights };
+    return { locations, ctx };
+  }
+
+  it('every paddock with bale days lands in the top two tan bins, and the paddock with the most bale days is darkest', () => {
+    const { locations, ctx } = farm();
+    const map = computeImportedFertilityMap(locations, ctx, { windowStart: ctx.windowStart, windowEnd: ctx.windowEnd, today: ctx.today });
+    expect(map.knownCount).toBe(12);
+    const rows = locations.map(l => map.byLocation.get(l.id));
+    const bale = rows.filter(r => r.baleDays > 0);
+    expect(bale.map(r => r.name).sort()).toEqual(['BaleMid', 'BaleMost', 'BaleShort1', 'BaleShort2']);
+    for (const r of bale) expect(r.bin, r.name).toBeGreaterThanOrEqual(3);
+    const most = bale.reduce((a, b) => (b.baleDays > a.baleDays ? b : a));
+    expect(most.name).toBe('BaleMost');
+    expect(most.bin).toBe(4);
+    const darkest = Math.max(...rows.map(r => r.importedNpkPerHa));
+    expect(most.importedNpkPerHa).toBe(darkest);
   });
 });

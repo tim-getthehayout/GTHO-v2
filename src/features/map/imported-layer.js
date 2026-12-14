@@ -109,7 +109,8 @@ export function importedLegendModel(heat, unitSystem = getUnitSystem()) {
     let label;
     if (!cuts) label = b.min === b.max ? num(b.min) : num(b.min) + '\u2013' + num(b.max);
     else if (b.index === 4) label = t('map.imported.legendOver', { v: num(cuts[3]) });
-    else if (b.index === 0) label = t('map.imported.legendUnder', { v: num(cuts[0]) });
+    // Design ruling R7: a value at the first cut is in the lightest bin, so "up to c1"; plain 0 when c1 is 0.
+    else if (b.index === 0) label = cuts[0] === 0 ? num(0) : t('map.imported.legendUpTo', { v: num(cuts[0]) });
     else label = num(cuts[b.index - 1]) + ' \u2013 ' + num(cuts[b.index]);
     return { color: IMPORTED_BIN_COLORS[b.index], label };
   });

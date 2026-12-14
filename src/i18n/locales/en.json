@@ -780,7 +780,7 @@
     "imported": {
       "legendUnit": "Imported fertility (N + P + K, elemental) per acre ({unit})",
       "legendOver": "over {v}",
-      "legendUnder": "under {v}",
+      "legendUpTo": "up to {v}",
       "caption": "Fertility brought in with stored feed: manure NPK × stored-feed share of intake, added up over the range.",
       "noneKnown": "No paddock has imported-fertility data in this range.",
       "popupValue": "Imported fertility: {value}",

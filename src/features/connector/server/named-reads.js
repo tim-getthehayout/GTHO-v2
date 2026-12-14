@@ -614,7 +614,8 @@ async function paddockImportedFertility(args, ctx) {
       imported_npk_kg: known ? row.importedNpkKg : null,
       imported_npk_per_ha: known && row.hasArea ? row.importedNpkPerHa : null,
       stored_pct_of_dmi: row?.storedPctOfDmi ?? null,
-      bale_days: row?.baleDays ?? 0,
+      // Brief §4.4: an ineligible location has every value null (Design ruling R5).
+      bale_days: row?.eligible ? (row.baleDays ?? 0) : null,
       leftover_npk_kg: row?.leftoverNpkKg ?? null,
       partial: !!row?.partial,
       feed_check_needed: !!row?.feedCheckNeeded,

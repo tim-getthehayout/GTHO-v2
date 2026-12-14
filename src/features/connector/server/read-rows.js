@@ -32,6 +32,7 @@ export const READ_TABLES = Object.freeze({
   eventFeedChecks: 'event_feed_checks',
   eventFeedCheckItems: 'event_feed_check_items',
   batches: 'batches',
+  batchLocationBalances: 'batch_location_balances',
   feedTypes: 'feed_types',
   forageTypes: 'forage_types',
   paddockObservations: 'paddock_observations',

@@ -276,6 +276,17 @@ describe('Nutrient Flow popup AUDs: the acreage line', () => {
     expect(acreage(PARTIAL).title).toContain(t('event.audsPartial'));
     expect(acreage(PARTIAL).title).not.toContain('..');
     expect(acreage(UNKNOWN).title.startsWith(def)).toBe(true);
+    // Design ruling 4: each part is a full sentence ending in exactly one period, joined by a single space.
+    expect(acreage(PARTIAL).title).toBe(
+      'Animal-unit days supported by pasture forage; stored-feed share excluded. Partial: some days had stored feed that could not be measured, so those AU-days are not counted.',
+    );
+    expect(acreage(PARTIAL).title).not.toContain('..');
+    for (const i of [FULL, PARTIAL, UNKNOWN]) {
+      for (const part of [t('event.detailAudsDefinition'), t('event.audsPartial'), t('event.dmiHayNotCounted')]) {
+        expect(part).toMatch(/[^.\s]\.$/);
+      }
+      expect(acreage(i).title).not.toMatch(/\.\.| {2}/);
+    }
   });
 
   it('A8 i18n: the three new keys exist in en.json and the partial suffix reuses locations.partial', () => {
@@ -289,5 +300,34 @@ describe('Nutrient Flow popup AUDs: the acreage line', () => {
     const src = readFileSync(join(process.cwd(), 'src/features/map/imported-format.js'), 'utf8');
     expect(src).not.toMatch(/AUD/);
     expect(TOOL_VERSION).toBe('6');
+  });
+});
+
+describe('Nutrient Flow label width (Design ruling 2): the picker wraps instead of clipping a label', () => {
+  const css = () => readFileSync(join(process.cwd(), 'src/styles/main.css'), 'utf8');
+  const rule = (sel) => {
+    const start = css().indexOf('\n' + sel + ' {');
+    if (start < 0) throw new Error('no rule ' + sel);
+    return css().slice(start, css().indexOf('}', start) + 1);
+  };
+
+  it('at every width a layer button keeps its full label width and the picker wraps to a second row', () => {
+    expect(rule('.farm-map-heat-picker')).toMatch(/flex-wrap:\s*wrap/);
+    expect(rule('.farm-map-heat-btn')).toMatch(/min-width:\s*max-content/);
+    expect(rule('.farm-map-heat-btn')).not.toMatch(/min-width:\s*0/);
+  });
+
+  it('no truncation styling on the layer buttons or the picker: no ellipsis, no hidden overflow', () => {
+    const btn = rule('.farm-map-heat-btn');
+    expect(btn).not.toMatch(/text-overflow|overflow:\s*hidden/);
+    expect(rule('.farm-map-heat-picker')).not.toMatch(/overflow/);
+  });
+
+  it('the short label under 420 px is the full name "Nutrient Flow", not an abbreviation', async () => {
+    setMapLayer('imported');
+    const c = await mount();
+    const b = c.querySelector('[data-testid="map-layer-imported"]');
+    expect(b.querySelector('.farm-map-heat-btn-short').textContent).toBe('Nutrient Flow');
+    expect(b.querySelector('.farm-map-heat-btn-long').textContent).toBe('Nutrient Flow');
   });
 });

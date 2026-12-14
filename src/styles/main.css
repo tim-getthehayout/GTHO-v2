@@ -4540,8 +4540,11 @@ body:has(.auth-overlay) .pwa-update-banner {
    short row, the legend a single horizontal bar that scrolls sideways, so neither buries the map. */
 .farm-map-heat { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .farm-map-screen .farm-map-heat { padding-left: var(--safe-left); padding-right: var(--safe-right); }
-.farm-map-heat-picker { display: flex; gap: 0; }
-.farm-map-heat-btn { flex: 1 1 0; min-width: 0; border-radius: 0; padding: 4px 8px; font-size: 12px; white-space: nowrap; }
+/* Nutrient Flow rename (Design ruling 2): at every width a button keeps its full label width and the picker
+   wraps to a second row when the labels do not all fit, so no label is clipped or runs into the next button.
+   Same rule as the #533 phone rule below, which it now covers at all widths. */
+.farm-map-heat-picker { display: flex; gap: 0; flex-wrap: wrap; row-gap: 4px; }
+.farm-map-heat-btn { flex: 1 1 auto; min-width: max-content; border-radius: 0; padding: 4px 8px; font-size: 12px; white-space: nowrap; }
 .farm-map-heat-btn:first-child { border-radius: 6px 0 0 6px; }
 .farm-map-heat-btn:last-child { border-radius: 0 6px 6px 0; }
 .farm-map-heat-btn + .farm-map-heat-btn { margin-left: -1px; }

@@ -17,6 +17,7 @@ const OP = '00000000-0000-0000-0000-00000000a0aa';
 const FARM = '00000000-0000-0000-0000-00000000a0bb';
 const BARN = '00000000-0000-0000-0000-00000000a0c1';
 const PAD = '00000000-0000-0000-0000-00000000a0c2';
+const SHED = '00000000-0000-0000-0000-00000000a0c3';
 const HAY = '00000000-0000-0000-0000-00000000a0f1';
 const SIL = '00000000-0000-0000-0000-00000000a0f2';
 const B1 = '00000000-0000-0000-0000-00000000a0b1';
@@ -87,7 +88,7 @@ describe('A3 / A8 pure grouping', () => {
 function seed() {
   add('operations', OperationEntity.create({ id: OP, name: 'Op', unitSystem: 'metric' }), OperationEntity.validate, OperationEntity.toSupabaseShape, 'operations');
   add('farms', FarmEntity.create({ id: FARM, operationId: OP, name: 'Farm' }), FarmEntity.validate, FarmEntity.toSupabaseShape, 'farms');
-  for (const l of FA.locations) add('locations', LocationEntity.create({ ...l, operationId: OP, farmId: FARM, type: 'storage' }), LocationEntity.validate, LocationEntity.toSupabaseShape, 'locations');
+  for (const l of [...FA.locations, { id: SHED, name: 'Shed' }]) add('locations', LocationEntity.create({ ...l, operationId: OP, farmId: FARM, type: 'storage' }), LocationEntity.validate, LocationEntity.toSupabaseShape, 'locations');
   for (const f of FA.feedTypes) add('feedTypes', FeedTypeEntity.create({ ...f, operationId: OP, category: 'forage', unit: 'bale' }), FeedTypeEntity.validate, FeedTypeEntity.toSupabaseShape, 'feed_types');
   for (const b of FA.batches) add('batches', BatchEntity.create({ ...b, operationId: OP, weightPerUnitKg: 20, dmPct: 85 }), BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
   for (const r of FA.balances) add('batchLocationBalances', BalanceEntity.create({ ...r, operationId: OP }), BalanceEntity.validate, BalanceEntity.toSupabaseShape, 'batch_location_balances');
@@ -222,7 +223,7 @@ describe('Feed screen views', () => {
     for (let i = 0; i < 300; i++) {
       const id = '00000000-0000-0000-0001-' + String(i).padStart(12, '0');
       add('batches', BatchEntity.create({ id, operationId: OP, feedTypeId: HAY, name: 'B' + i, quantity: 9, remaining: 9, unit: 'bale' }), BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
-      for (const [loc, n] of [[BARN, 3], [PAD, 3], [BARN, 3]].slice(0, 2)) add('batchLocationBalances', BalanceEntity.create({ batchId: id, locationId: loc, quantity: n, operationId: OP }), BalanceEntity.validate, BalanceEntity.toSupabaseShape, 'batch_location_balances');
+      for (const [loc, n] of [[BARN, 3], [PAD, 3], [SHED, 3]]) add('batchLocationBalances', BalanceEntity.create({ batchId: id, locationId: loc, quantity: n, operationId: OP }), BalanceEntity.validate, BalanceEntity.toSupabaseShape, 'batch_location_balances');
     }
     for (const view of ['batch', 'location']) {
       localStorage.setItem(FEED_VIEW_KEY, view);

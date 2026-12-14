@@ -272,10 +272,11 @@ function writeBatchMove(args) {
   return move.id;
 }
 
-/** Execution key for one Move save (one per sheet open, so a repeat tap replays). */
+/** Execution key for one Adjust save (one per sheet open, so a repeat tap replays). */
 export const batchAdjustExecutionKey = (operationId) =>
   JSON.stringify([operationId, 'batch-adjust', crypto.randomUUID(), 1]);
 
+/** Execution key for one Move save (one per sheet open, so a repeat tap replays). */
 export const batchMoveExecutionKey = (operationId) =>
   JSON.stringify([operationId, 'batch-move', crypto.randomUUID(), 1]);
 

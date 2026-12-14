@@ -33,9 +33,6 @@ const SHEET_SHELL = {
   onBackdropClick: () => deliverFeedSheet?.close(),
 };
 
-
-
-
 // #486: kept on purpose — pluralizes a feed package unit ('bale' → 'bales'); units-core unitLabel(measureType, unitSystem) is a different API that throws for these.
 function unitLabel(unit) {
   const map = { 'round-bale': 'bales', 'square-bale': 'bales', bale: 'bales', tub: 'tubs', bag: 'bags', ton: 'tons', lb: 'lbs', kg: 'kg' };
@@ -148,78 +145,78 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
       }, [section.locationId ? section.name : t('feed.noLocation')]));
 
       for (const group of groupRowsByFeedType(section.rows)) {
-      // Feed-type sub-heading (Tim Q-L1): always shown, even for a one-type section.
-      batchListEl.appendChild(el('div', {
-        'data-testid': `feed-delivery-type-${locKey}-${group.feedTypeId || 'other'}`,
-        style: { fontSize: '12px', fontWeight: '600', color: 'var(--text)', margin: '6px 0 4px 4px' },
-      }, [group.name || 'Other']));
-      for (const { batch, quantity, feedTypeName } of group.rows) {
-        const lineIdx = selectedLines.findIndex(l => l.batchId === batch.id && lineSource(l) === section.locationId);
-        const isSelected = lineIdx >= 0;
-        const line = isSelected ? selectedLines[lineIdx] : null;
-        const units = unitLabel(batch.unit);
-        const detailParts = [feedTypeName || 'Other', countLabel(quantity, batch.unit)];
-        if (batch.dmPct) detailParts.push(`${batch.dmPct}% DM`);
-        if (batch.costPerUnit) detailParts.push(`$${batch.costPerUnit.toFixed(2)}/${batch.unit || 'unit'}`);
+        // Feed-type sub-heading (Tim Q-L1): always shown, even for a one-type section.
+        batchListEl.appendChild(el('div', {
+          'data-testid': `feed-delivery-type-${locKey}-${group.feedTypeId || 'other'}`,
+          style: { fontSize: '12px', fontWeight: '600', color: 'var(--text)', margin: '6px 0 4px 4px' },
+        }, [group.name || 'Other']));
+        for (const { batch, quantity, feedTypeName } of group.rows) {
+          const lineIdx = selectedLines.findIndex(l => l.batchId === batch.id && lineSource(l) === section.locationId);
+          const isSelected = lineIdx >= 0;
+          const line = isSelected ? selectedLines[lineIdx] : null;
+          const units = unitLabel(batch.unit);
+          const detailParts = [feedTypeName || 'Other', countLabel(quantity, batch.unit)];
+          if (batch.dmPct) detailParts.push(`${batch.dmPct}% DM`);
+          if (batch.costPerUnit) detailParts.push(`$${batch.costPerUnit.toFixed(2)}/${batch.unit || 'unit'}`);
 
-        const cardChildren = [];
+          const cardChildren = [];
 
-        // Batch selector row
-        cardChildren.push(el('div', {
-          className: `batch-sel${isSelected ? ' on' : ''}`,
-          'data-testid': `feed-delivery-row-${locKey}-${batch.id}`,
-          style: { border: 'none', borderRadius: '0', background: 'transparent', margin: '0' },
-          onClick: () => toggleRow(batch.id, section.locationId),
-        }, [
-          el('div', {}, [
-            el('div', { style: { fontSize: '13px', fontWeight: '600', color: 'var(--text)' } }, [batch.name]),
-            el('div', { style: { fontSize: '11px', color: 'var(--text2)' } }, [detailParts.join(' \u00B7 ')]),
-          ]),
-          el('div', { className: 'chk' }, isSelected ? [
-            el('svg', { width: '12', height: '12', viewBox: '0 0 12 12', fill: 'none' }, [
-              el('polyline', { points: '2,6 5,9 10,3', stroke: 'white', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
+          // Batch selector row
+          cardChildren.push(el('div', {
+            className: `batch-sel${isSelected ? ' on' : ''}`,
+            'data-testid': `feed-delivery-row-${locKey}-${batch.id}`,
+            style: { border: 'none', borderRadius: '0', background: 'transparent', margin: '0' },
+            onClick: () => toggleRow(batch.id, section.locationId),
+          }, [
+            el('div', {}, [
+              el('div', { style: { fontSize: '13px', fontWeight: '600', color: 'var(--text)' } }, [batch.name]),
+              el('div', { style: { fontSize: '11px', color: 'var(--text2)' } }, [detailParts.join(' \u00B7 ')]),
             ]),
-          ] : []),
-        ]));
+            el('div', { className: 'chk' }, isSelected ? [
+              el('svg', { width: '12', height: '12', viewBox: '0 0 12 12', fill: 'none' }, [
+                el('polyline', { points: '2,6 5,9 10,3', stroke: 'white', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
+              ]),
+            ] : []),
+          ]));
 
-        // Inline stepper (when selected)
-        if (isSelected) {
-          const qty = line.qty;
+          // Inline stepper (when selected)
+          if (isSelected) {
+            const qty = line.qty;
 
-          // Detail line
-          let detailLine = '';
-          if (qty > 0) {
-            const parts = [];
-            if (batch.weightPerUnitKg) {
-              // OI-0278 S3 row 38: farm unit via the shared helper.
-              const asFedKg = qty * batch.weightPerUnitKg;
-              parts.push(`${formatMeasure(asFedKg, 'weight')} as-fed`);
-              if (batch.dmPct) parts.push(`${formatMeasure(asFedKg * batch.dmPct / 100, 'weight')} DM`);
+            // Detail line
+            let detailLine = '';
+            if (qty > 0) {
+              const parts = [];
+              if (batch.weightPerUnitKg) {
+                // OI-0278 S3 row 38: farm unit via the shared helper.
+                const asFedKg = qty * batch.weightPerUnitKg;
+                parts.push(`${formatMeasure(asFedKg, 'weight')} as-fed`);
+                if (batch.dmPct) parts.push(`${formatMeasure(asFedKg * batch.dmPct / 100, 'weight')} DM`);
+              }
+              if (batch.costPerUnit) parts.push(`$${(qty * batch.costPerUnit).toFixed(2)}`);
+              detailLine = parts.join(' \u00B7 ');
             }
-            if (batch.costPerUnit) parts.push(`$${(qty * batch.costPerUnit).toFixed(2)}`);
-            detailLine = parts.join(' \u00B7 ');
+
+            cardChildren.push(el('div', {
+              style: { padding: '8px 10px 4px', background: 'var(--green-l)', borderTop: '0.5px solid var(--green-l2)' },
+              onClick: (e) => e.stopPropagation(),
+            }, [
+              el('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, [
+                el('div', { style: { flex: '1', fontSize: '12px', color: 'var(--green-d)', fontWeight: '500' } }, [`${t('feed.quantity')} (${units})`]),
+                el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, [
+                  el('button', { className: 'qty-btn', style: { background: 'var(--green-l2)' }, type: 'button', onClick: () => adjQty(lineIdx, -0.5) }, ['\u2212']),
+                  el('span', { className: 'qty-val', style: { minWidth: '32px', textAlign: 'center' } }, [qty.toString()]),
+                  el('button', { className: 'qty-btn', style: { background: 'var(--green-l2)' }, type: 'button', onClick: () => adjQty(lineIdx, 0.5) }, ['+']),
+                ]),
+              ]),
+              detailLine ? el('div', { style: { fontSize: '11px', color: 'var(--green-d)', marginTop: '3px', opacity: '.8' } }, [detailLine]) : null,
+            ].filter(Boolean)));
           }
 
-          cardChildren.push(el('div', {
-            style: { padding: '8px 10px 4px', background: 'var(--green-l)', borderTop: '0.5px solid var(--green-l2)' },
-            onClick: (e) => e.stopPropagation(),
-          }, [
-            el('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, [
-              el('div', { style: { flex: '1', fontSize: '12px', color: 'var(--green-d)', fontWeight: '500' } }, [`${t('feed.quantity')} (${units})`]),
-              el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, [
-                el('button', { className: 'qty-btn', style: { background: 'var(--green-l2)' }, type: 'button', onClick: () => adjQty(lineIdx, -0.5) }, ['\u2212']),
-                el('span', { className: 'qty-val', style: { minWidth: '32px', textAlign: 'center' } }, [qty.toString()]),
-                el('button', { className: 'qty-btn', style: { background: 'var(--green-l2)' }, type: 'button', onClick: () => adjQty(lineIdx, 0.5) }, ['+']),
-              ]),
-            ]),
-            detailLine ? el('div', { style: { fontSize: '11px', color: 'var(--green-d)', marginTop: '3px', opacity: '.8' } }, [detailLine]) : null,
-          ].filter(Boolean)));
+          batchListEl.appendChild(el('div', {
+            style: { border: `0.5px solid ${isSelected ? 'var(--green)' : 'var(--border)'}`, borderRadius: 'var(--radius)', marginBottom: '4px', overflow: 'hidden', background: isSelected ? 'var(--green-l)' : 'var(--bg)', color: 'var(--text)' },
+          }, cardChildren));
         }
-
-        batchListEl.appendChild(el('div', {
-          style: { border: `0.5px solid ${isSelected ? 'var(--green)' : 'var(--border)'}`, borderRadius: 'var(--radius)', marginBottom: '4px', overflow: 'hidden', background: isSelected ? 'var(--green-l)' : 'var(--bg)', color: 'var(--text)' },
-        }, cardChildren));
-      }
       }
     }
   }

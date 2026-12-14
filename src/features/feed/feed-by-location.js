@@ -8,6 +8,26 @@
  */
 
 const STOCK_EPSILON = 1e-9;
+
+// Pluralizes a feed package unit ('bale' to 'bales'). Moved here from delivery.js
+// so every feed count on screen shares one wording helper.
+const PLURAL_UNITS = { 'round-bale': 'bales', 'square-bale': 'bales', bale: 'bales', tub: 'tubs', bag: 'bags', ton: 'tons', lb: 'lbs', kg: 'kg' };
+const SINGULAR_UNITS = { 'round-bale': 'bale', 'square-bale': 'bale', bale: 'bale', tub: 'tub', bag: 'bag', ton: 'ton', lb: 'lb', kg: 'kg' };
+
+/** The plural unit word ('bales'); 'units' when there is no unit. */
+export function pluralUnit(unit) {
+  return PLURAL_UNITS[unit] || (unit ? unit + 's' : 'units');
+}
+
+/**
+ * The one count wording used by By batch, By location and Log feeding:
+ * "1 bale", "60 bales", "0.5 bales" (only exactly 1 is singular).
+ */
+export function countLabel(quantity, unit) {
+  const n = Number(quantity);
+  const word = n === 1 ? (SINGULAR_UNITS[unit] || unit || 'unit') : pluralUnit(unit);
+  return `${quantity} ${word}`;
+}
 const byName = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { sensitivity: 'base' });
 
 /** Balance rows indexed by batch id (one pass). */
@@ -63,14 +83,15 @@ export function groupFeedByLocation({ batches = [], balances = [], locations = [
   for (const batch of batches || []) {
     if (!batch || batch.archived) continue;
     const feedTypeName = feedTypesById.get(batch.feedTypeId)?.name || null;
+    const feedTypeId = feedTypeName ? batch.feedTypeId : null;
     const rows = balancesByBatch.get(batch.id) || [];
     if (!rows.length) {
-      if (Number(batch.remaining) > STOCK_EPSILON) section(null).rows.push({ batch, quantity: Number(batch.remaining), feedTypeName, alsoElsewhere: false });
+      if (Number(batch.remaining) > STOCK_EPSILON) section(null).rows.push({ batch, quantity: Number(batch.remaining), feedTypeId, feedTypeName, alsoElsewhere: false });
       continue;
     }
     const holdings = rows.filter(row => Number(row.quantity) > STOCK_EPSILON);
     for (const row of holdings) {
-      section(row.locationId).rows.push({ batch, quantity: Number(row.quantity), feedTypeName, alsoElsewhere: holdings.length > 1 });
+      section(row.locationId).rows.push({ batch, quantity: Number(row.quantity), feedTypeId, feedTypeName, alsoElsewhere: holdings.length > 1 });
     }
   }
   const rowOrder = (a, b) => {
@@ -83,13 +104,31 @@ export function groupFeedByLocation({ batches = [], balances = [], locations = [
   return out.sort((a, b) => rank(a) - rank(b) || byName(a.name, b.name));
 }
 
-/** Per-device view choice (§3): 'batch' or 'location'; anything else reads as 'batch'. */
+/**
+ * Feed-type sub-groups of one section's rows (Log feeding, brief §5.1): ordered
+ * by feed-type name A to Z, batches by name A to Z inside; a batch with no feed
+ * type goes under "Other", last. A one-type section still has its group.
+ * @returns {Array<{ feedTypeId: string|null, name: string|null, rows: object[] }>}
+ */
+export function groupRowsByFeedType(rows = []) {
+  const groups = new Map();
+  for (const row of rows) {
+    const key = row.feedTypeId || null;
+    if (!groups.has(key)) groups.set(key, { feedTypeId: key, name: key ? row.feedTypeName : null, rows: [] });
+    groups.get(key).rows.push(row);
+  }
+  return [...groups.values()]
+    .map(g => ({ ...g, rows: [...g.rows].sort((a, b) => byName(a.batch.name, b.batch.name)) }))
+    .sort((a, b) => (!a.name - !b.name) || byName(a.name, b.name));
+}
+
+/** Per-device view choice (§3, Tim Q-L2 B): 'batch' or 'location'; a missing or bad value reads as 'location'. */
 export const FEED_VIEW_KEY = 'gtho_feed_view';
 export function readFeedView(storage = globalThis.localStorage) {
   try {
-    return storage?.getItem(FEED_VIEW_KEY) === 'location' ? 'location' : 'batch';
+    return storage?.getItem(FEED_VIEW_KEY) === 'batch' ? 'batch' : 'location';
   } catch {
-    return 'batch';
+    return 'location';
   }
 }
 export function writeFeedView(view, storage = globalThis.localStorage) {

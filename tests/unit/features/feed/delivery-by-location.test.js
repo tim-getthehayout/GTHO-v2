@@ -68,14 +68,50 @@ describe('Log feeding by storage location', () => {
     openDeliverFeedSheet({ id: EVT }, OP, { review: { bind(value) { binding = value; }, requestConfirmation: run => run() } });
   });
 
-  it('B1: sections Barn, Field pad, No location; no feed-type headings and no From select', () => {
-    const sections = [...panel().querySelectorAll('[data-testid^="feed-delivery-loc-"]')].map(n => n.getAttribute('data-testid'));
-    expect(sections).toEqual(['feed-delivery-loc-' + BARN, 'feed-delivery-loc-' + PAD, 'feed-delivery-loc-none']);
-    const rows = [...panel().querySelectorAll('[data-testid^="feed-delivery-row-"]')].map(n => n.getAttribute('data-testid'));
-    expect(rows).toEqual(['feed-delivery-row-' + BARN + '-' + B1, 'feed-delivery-row-' + BARN + '-' + B2, 'feed-delivery-row-' + PAD + '-' + B1, 'feed-delivery-row-none-' + B3]);
+  const subheads = () => [...panel().querySelectorAll('[data-testid^="feed-delivery-type-"]')].map(n => n.getAttribute('data-testid') + '=' + n.textContent);
+  // Document order of sections, sub-headings and rows.
+  const outline = () => [...panel().querySelectorAll('[data-testid^="feed-delivery-loc-"], [data-testid^="feed-delivery-type-"], [data-testid^="feed-delivery-row-"]')].map(n => n.getAttribute('data-testid'));
+
+  it('B1: sections by location with a feed-type sub-heading in each (also a one-type section and No location); no From select', () => {
+    expect(outline()).toEqual([
+      'feed-delivery-loc-' + BARN, 'feed-delivery-type-' + BARN + '-' + HAY, 'feed-delivery-row-' + BARN + '-' + B1, 'feed-delivery-row-' + BARN + '-' + B2,
+      'feed-delivery-loc-' + PAD, 'feed-delivery-type-' + PAD + '-' + HAY, 'feed-delivery-row-' + PAD + '-' + B1,
+      'feed-delivery-loc-none', 'feed-delivery-type-none-' + SIL, 'feed-delivery-row-none-' + B3,
+    ]);
+    expect(subheads()).toEqual([
+      'feed-delivery-type-' + BARN + '-' + HAY + '=Hay', 'feed-delivery-type-' + PAD + '-' + HAY + '=Hay', 'feed-delivery-type-none-' + SIL + '=Silage',
+    ]);
     expect(q('feed-delivery-row-' + PAD + '-' + B1).textContent).toContain('Hay · 40 bales');
+    expect(q('feed-delivery-row-none-' + B3).textContent).toContain('10 tons');
     expect(panel().querySelector('[data-testid^="feed-delivery-source-"]')).toBeNull();
     expect(panel().textContent).not.toContain('Spoiled');
+  });
+
+  it('B1a: two feed types at one location give two sub-headings, Baleage then Hay; batches A to Z; no feed type is Other, last', () => {
+    document.body.replaceChildren();
+    const BAL = '00000000-0000-0000-0000-00000000b0f3';
+    const B6 = '00000000-0000-0000-0000-00000000b0b6';
+    const B7 = '00000000-0000-0000-0000-00000000b0b7';
+    add('feedTypes', FeedTypeEntity.create({ id: BAL, name: 'Baleage', operationId: OP, category: 'forage', unit: 'bale' }), FeedTypeEntity.validate, FeedTypeEntity.toSupabaseShape, 'feed_types');
+    add('batches', BatchEntity.create({ id: B6, name: 'Baleage roll', feedTypeId: BAL, unit: 'bale', quantity: 12, remaining: 12, operationId: OP, weightPerUnitKg: 20, dmPct: 85 }), BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
+    add('batchLocationBalances', BalanceEntity.create({ batchId: B6, locationId: BARN, quantity: 12, operationId: OP }), BalanceEntity.validate, BalanceEntity.toSupabaseShape, 'batch_location_balances');
+    add('batches', BatchEntity.create({ id: B7, name: 'Mystery', feedTypeId: '00000000-0000-0000-0000-00000000b0ff', unit: 'bale', quantity: 2, remaining: 2, operationId: OP }), BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
+    add('batchLocationBalances', BalanceEntity.create({ batchId: B7, locationId: BARN, quantity: 2, operationId: OP }), BalanceEntity.validate, BalanceEntity.toSupabaseShape, 'batch_location_balances');
+    openDeliverFeedSheet({ id: EVT }, OP, { review: { bind(value) { binding = value; }, requestConfirmation: run => run() } });
+    const barn = outline().slice(0, outline().indexOf('feed-delivery-loc-' + PAD));
+    expect(barn).toEqual([
+      'feed-delivery-loc-' + BARN,
+      'feed-delivery-type-' + BARN + '-' + BAL, 'feed-delivery-row-' + BARN + '-' + B6,
+      'feed-delivery-type-' + BARN + '-' + HAY, 'feed-delivery-row-' + BARN + '-' + B1, 'feed-delivery-row-' + BARN + '-' + B2,
+      'feed-delivery-type-' + BARN + '-other', 'feed-delivery-row-' + BARN + '-' + B7,
+    ]);
+    expect(q('feed-delivery-type-' + BARN + '-other').textContent).toBe('Other');
+    expect(q('feed-delivery-row-' + BARN + '-' + B6).textContent).toContain('12 bales');
+    // Field pad and No location are unchanged.
+    expect(outline().slice(outline().indexOf('feed-delivery-loc-' + PAD))).toEqual([
+      'feed-delivery-loc-' + PAD, 'feed-delivery-type-' + PAD + '-' + HAY, 'feed-delivery-row-' + PAD + '-' + B1,
+      'feed-delivery-loc-none', 'feed-delivery-type-none-' + SIL, 'feed-delivery-row-none-' + B3,
+    ]);
   });
 
   it('B2: the source follows the section, and picking the batch under another place moves the line', async () => {

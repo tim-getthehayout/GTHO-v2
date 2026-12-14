@@ -6,7 +6,7 @@
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { Sheet } from '../../ui/sheet.js';
-import { getAll, getById, add, update } from '../../data/store.js';
+import { getAll, getById, add, update, runDurableWrite } from '../../data/store.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { logger } from '../../utils/logger.js';
 import { convert, unitLabel } from '../../utils/units.js';
@@ -25,6 +25,7 @@ import {
   batchPlaceExecutionKey,
   planInitialPlacement,
   applyRemainingDelta,
+  batchAdjustExecutionKey,
 } from './batch-balances.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { normalizeFeedUnit, FEED_UNIT_LABEL_KEYS } from '../../utils/feed-units.js';
@@ -717,6 +718,7 @@ export function openBatchAdjustSheet(batch, operationId, existingAdj = null, opt
     ? (existingAdj.adjustmentDate || (existingAdj.createdAt || '').slice(0, 10))
     : '';
 
+  const adjustKey = batchAdjustExecutionKey(operationId);
   const placeMode = !existingAdj && Object.prototype.hasOwnProperty.call(opts || {}, 'placeLocationId');
   const placeId = placeMode ? (opts.placeLocationId || null) : null;
   const balanceRows = balancesFor(batch.id);
@@ -806,23 +808,33 @@ export function openBatchAdjustSheet(batch, operationId, existingAdj = null, opt
               batchAdjustSheet.close();
               return;
             }
-            const balanceError = applyRemainingDelta(batch.id, placeMode ? placeId : (inputs.locationId?.value || null), delta);
-            if (balanceError) {
-              statusEl.appendChild(el('span', {}, [t('feed.moveTooMuch')]));
-              return;
+            // One durable write: the balance, the batch remaining and the adjustment row
+            // save together or not at all (a throw rolls all three back).
+            try {
+              runDurableWrite(adjustKey, () => {
+                const balanceError = applyRemainingDelta(batch.id, placeMode ? placeId : (inputs.locationId?.value || null), delta);
+                if (balanceError) throw Object.assign(new Error(balanceError), { tooMuch: true });
+                const fresh = getById('batches', batch.id);
+                const adj = BatchAdjustmentEntity.create({
+                  batchId: batch.id,
+                  operationId,
+                  previousQty: batch.remaining,
+                  newQty: fresh?.remaining ?? newQty,
+                  delta: (fresh?.remaining ?? newQty) - Number(batch.remaining),
+                  reason: inputs.reason.value,
+                  adjustmentDate,
+                });
+                add('batchAdjustments', adj, BatchAdjustmentEntity.validate,
+                  BatchAdjustmentEntity.toSupabaseShape, 'batch_adjustments');
+                return adj.id;
+              });
+            } catch (err) {
+              if (err.tooMuch) {
+                statusEl.appendChild(el('span', {}, [t('feed.moveTooMuch')]));
+                return;
+              }
+              throw err;
             }
-            const fresh = getById('batches', batch.id);
-            const adj = BatchAdjustmentEntity.create({
-              batchId: batch.id,
-              operationId,
-              previousQty: batch.remaining,
-              newQty: fresh?.remaining ?? newQty,
-              delta: (fresh?.remaining ?? newQty) - Number(batch.remaining),
-              reason: inputs.reason.value,
-              adjustmentDate,
-            });
-            add('batchAdjustments', adj, BatchAdjustmentEntity.validate,
-              BatchAdjustmentEntity.toSupabaseShape, 'batch_adjustments');
           }
 
           batchAdjustSheet.close();

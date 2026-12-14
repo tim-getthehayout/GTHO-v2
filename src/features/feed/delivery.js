@@ -20,7 +20,7 @@ import {
   availableDeliveryStock, exceedsAvailableStock,
 } from './batch-balances.js';
 import { allocateFeedingLines, reconcileAllocatedLines } from '../assistant/feeding-clarification.js';
-import { groupFeedByLocation } from './feed-by-location.js';
+import { groupFeedByLocation, groupRowsByFeedType, countLabel } from './feed-by-location.js';
 import * as FeedCheckEntity from '../../entities/event-feed-check.js';
 import * as FeedCheckItemEntity from '../../entities/event-feed-check-item.js';
 
@@ -34,8 +34,10 @@ const SHEET_SHELL = {
 };
 
 
+
+
 // #486: kept on purpose — pluralizes a feed package unit ('bale' → 'bales'); units-core unitLabel(measureType, unitSystem) is a different API that throws for these.
-export function unitLabel(unit) {
+function unitLabel(unit) {
   const map = { 'round-bale': 'bales', 'square-bale': 'bales', bale: 'bales', tub: 'tubs', bag: 'bags', ton: 'tons', lb: 'lbs', kg: 'kg' };
   return map[unit] || (unit ? unit + 's' : 'units');
 }
@@ -145,12 +147,18 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
         style: { fontSize: '11px', fontWeight: '600', color: 'var(--text2)', margin: '8px 0 4px', textTransform: 'uppercase', letterSpacing: '.4px' },
       }, [section.locationId ? section.name : t('feed.noLocation')]));
 
-      for (const { batch, quantity, feedTypeName } of section.rows) {
+      for (const group of groupRowsByFeedType(section.rows)) {
+      // Feed-type sub-heading (Tim Q-L1): always shown, even for a one-type section.
+      batchListEl.appendChild(el('div', {
+        'data-testid': `feed-delivery-type-${locKey}-${group.feedTypeId || 'other'}`,
+        style: { fontSize: '12px', fontWeight: '600', color: 'var(--text)', margin: '6px 0 4px 4px' },
+      }, [group.name || 'Other']));
+      for (const { batch, quantity, feedTypeName } of group.rows) {
         const lineIdx = selectedLines.findIndex(l => l.batchId === batch.id && lineSource(l) === section.locationId);
         const isSelected = lineIdx >= 0;
         const line = isSelected ? selectedLines[lineIdx] : null;
         const units = unitLabel(batch.unit);
-        const detailParts = [feedTypeName || 'Other', `${quantity} ${units}`];
+        const detailParts = [feedTypeName || 'Other', countLabel(quantity, batch.unit)];
         if (batch.dmPct) detailParts.push(`${batch.dmPct}% DM`);
         if (batch.costPerUnit) detailParts.push(`$${batch.costPerUnit.toFixed(2)}/${batch.unit || 'unit'}`);
 
@@ -211,6 +219,7 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
         batchListEl.appendChild(el('div', {
           style: { border: `0.5px solid ${isSelected ? 'var(--green)' : 'var(--border)'}`, borderRadius: 'var(--radius)', marginBottom: '4px', overflow: 'hidden', background: isSelected ? 'var(--green-l)' : 'var(--bg)', color: 'var(--text)' },
         }, cardChildren));
+      }
       }
     }
   }

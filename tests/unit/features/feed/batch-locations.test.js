@@ -61,6 +61,7 @@ describe('feed batch locations', () => {
   beforeEach(() => {
     // #604: first placement is a durable write, which reloads from localStorage.
     localStorage.clear();
+    localStorage.setItem('gtho_feed_view', 'batch'); // these suites drive the By batch cards (the device default is now By location)
     setLocale('en', en);
     _reset();
     document.body.replaceChildren();

@@ -10,9 +10,8 @@ import '../../calcs/feed-forage.js';
 import * as BatchEntity from '../../entities/batch.js';
 import { deleteBatchWithLocations } from './batch-balances.js';
 import {
-  indexBalancesByBatch, indexById, batchPlaceLines, groupFeedByLocation, readFeedView, writeFeedView,
+  indexBalancesByBatch, indexById, batchPlaceLines, groupFeedByLocation, readFeedView, writeFeedView, countLabel,
 } from './feed-by-location.js';
-import { unitLabel } from './delivery.js';
 import { renderFeedDayGoalBanner, refreshFeedDayGoalBanner } from './feed-day-goal.js';
 import { closeStoredFeedPlanSheet } from './stored-feed-plan-card.js';
 import { isBatchBudgeted } from '../../calcs/budget-batch-flag.js';
@@ -44,14 +43,16 @@ let unsubs = [];
 /** Session toggle: include archived batches in the feed list. */
 let showArchived = false;
 
-/** By batch / By location (per device, gtho_feed_view; brief OI0311 §4.1). */
-let feedView = null;
+/** By batch / By location (per device, gtho_feed_view; brief OI0311 §4.1). An object, not a `let`, so the module keeps one owner of its state. */
+const viewState = { value: 'location' };
 
 // ---------------------------------------------------------------------------
 // Main render
 // ---------------------------------------------------------------------------
 
 export function renderFeedScreen(container) {
+  // Per-device choice, read on each screen render (brief §4.1).
+  viewState.value = readFeedView();
   unsubs.forEach(fn => fn());
   unsubs = [];
   // OI-0265 Ft1: drop an on-demand dialog wrapper so the screen's own is the only one.
@@ -89,7 +90,7 @@ export function renderFeedScreen(container) {
             'data-testid': testId,
             'data-view': view,
             onClick: () => {
-              feedView = view;
+              viewState.value = view;
               writeFeedView(view);
               renderBatchList(container, operationId);
             },
@@ -228,11 +229,11 @@ function syncArchivedPill(rootContainer) {
 
 function syncViewToggle(rootContainer) {
   for (const button of rootContainer.querySelectorAll('[data-testid="feed-view-toggle"] button')) {
-    button.className = button.getAttribute('data-view') === feedView ? 'fp active' : 'fp';
+    button.className = button.getAttribute('data-view') === viewState.value ? 'fp active' : 'fp';
   }
   // Show archived applies to By batch only; archived batches are not on-hand stock.
   const pill = rootContainer.querySelector('[data-testid="feed-show-archived"]');
-  if (pill) pill.style.display = feedView === 'location' ? 'none' : '';
+  if (pill) pill.style.display = viewState.value === 'location' ? 'none' : '';
 }
 
 function renderBatchList(rootContainer, operationId) {
@@ -240,7 +241,6 @@ function renderBatchList(rootContainer, operationId) {
   if (!listEl) return;
   clear(listEl);
   syncArchivedPill(rootContainer);
-  if (feedView == null) feedView = readFeedView();
   syncViewToggle(rootContainer);
 
   const allBatches = getAll('batches');
@@ -267,7 +267,7 @@ function renderBatchList(rootContainer, operationId) {
   // One read of balances and locations per render (§10), never per batch.
   const balances = getAll('batchLocationBalances');
   const locations = getAll('locations');
-  if (feedView === 'location') {
+  if (viewState.value === 'location') {
     renderByLocation(listEl, { batches: allBatches, balances, locations, feedTypes, operationId });
     return;
   }
@@ -286,7 +286,7 @@ function renderBatchList(rootContainer, operationId) {
       : places.lines.length === 1
         ? [places.lines[0].name]
         : places.lines.map(line => el('div', { 'data-testid': `feed-batch-location-${batch.id}-${line.locationId}` }, [
-          `${line.name} · ${line.quantity} ${unitLabel(batch.unit)}`,
+          `${line.name} · ${countLabel(line.quantity, batch.unit)}`,
         ]));
     listEl.appendChild(el('div', {
       className: 'card batch-card',
@@ -408,7 +408,7 @@ function renderByLocation(listEl, { batches, balances, locations, feedTypes, ope
     ]);
     for (const row of section.rows) {
       const { batch } = row;
-      const detail = [row.feedTypeName, `${row.quantity} ${batch.unit}`].filter(Boolean).join(' · ');
+      const detail = [row.feedTypeName, countLabel(row.quantity, batch.unit)].filter(Boolean).join(' · ');
       card.appendChild(el('div', {
         className: 'batch-card-detail',
         'data-testid': `feed-loc-row-${locKey}-${batch.id}`,
@@ -442,11 +442,6 @@ function renderByLocation(listEl, { batches, balances, locations, feedTypes, ope
     }
     listEl.appendChild(card);
   }
-}
-
-/** Test hook: forget the in-memory view so the next render reads the device choice. */
-export function _resetFeedViewForTests() {
-  feedView = null;
 }
 
 setBatchListRenderer(renderBatchList);

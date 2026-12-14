@@ -2,8 +2,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { _reset, add, getAll, getById, setSyncAdapter } from '../../../../src/data/store.js';
 import * as store from '../../../../src/data/store.js';
-import { renderFeedScreen, _resetFeedViewForTests } from '../../../../src/features/feed/index.js';
-import { groupFeedByLocation, batchPlaceLines, indexBalancesByBatch, indexById, FEED_VIEW_KEY } from '../../../../src/features/feed/feed-by-location.js';
+import { renderFeedScreen } from '../../../../src/features/feed/index.js';
+import { countLabel, groupFeedByLocation, batchPlaceLines, indexBalancesByBatch, indexById, FEED_VIEW_KEY } from '../../../../src/features/feed/feed-by-location.js';
 import { setLocale } from '../../../../src/i18n/i18n.js';
 import en from '../../../../src/i18n/locales/en.json';
 import * as OperationEntity from '../../../../src/entities/operation.js';
@@ -43,6 +43,17 @@ const FA = {
     { batchId: B5, locationId: BARN, quantity: 5 },
   ],
 };
+
+describe('one shared count wording (A2 and A3)', () => {
+  it('"1 bale", "60 bales", "0.5 bales", "1 ton", "10 tons"', () => {
+    expect(countLabel(1, 'bale')).toBe('1 bale');
+    expect(countLabel(60, 'bale')).toBe('60 bales');
+    expect(countLabel(0.5, 'bale')).toBe('0.5 bales');
+    expect(countLabel(1, 'round-bale')).toBe('1 bale');
+    expect(countLabel(1, 'ton')).toBe('1 ton');
+    expect(countLabel(10, 'ton')).toBe('10 tons');
+  });
+});
 
 describe('A3 / A8 pure grouping', () => {
   it('sections Barn, Field pad, No location with rows and quantities at each place', () => {
@@ -94,32 +105,36 @@ describe('Feed screen views', () => {
     localStorage.clear();
     setLocale('en', en);
     _reset();
-    _resetFeedViewForTests();
     document.body.replaceChildren();
     setSyncAdapter(null);
     seed();
   });
 
-  it('A1: opens By batch, a tap saves By location and a fresh render reads it back; a bad value falls back', () => {
+  it('A1: opens By location with no saved choice; taps save each view and a fresh render reads it back; a bad value falls back to By location', () => {
     mount();
-    expect(q('feed-view-by-batch').className).toBe('fp active');
-    expect(q('feed-batch-' + B1)).not.toBeNull();
-    q('feed-view-by-location').click();
-    expect(localStorage.getItem(FEED_VIEW_KEY)).toBe('location');
+    expect(q('feed-view-by-location').className).toBe('fp active');
     expect(q('feed-loc-' + BARN)).not.toBeNull();
     expect(q('feed-show-archived').style.display).toBe('none');
+    q('feed-view-by-batch').click();
+    expect(localStorage.getItem(FEED_VIEW_KEY)).toBe('batch');
+    expect(q('feed-batch-' + B1)).not.toBeNull();
+    expect(q('feed-show-archived').style.display).toBe('');
     document.body.replaceChildren();
-    _resetFeedViewForTests();
+    mount();
+    expect(q('feed-view-by-batch').className).toBe('fp active');
+    q('feed-view-by-location').click();
+    expect(localStorage.getItem(FEED_VIEW_KEY)).toBe('location');
+    document.body.replaceChildren();
     mount();
     expect(q('feed-view-by-location').className).toBe('fp active');
     localStorage.setItem(FEED_VIEW_KEY, 'nonsense');
     document.body.replaceChildren();
-    _resetFeedViewForTests();
     mount();
-    expect(q('feed-view-by-batch').className).toBe('fp active');
+    expect(q('feed-view-by-location').className).toBe('fp active');
   });
 
   it('A2: By batch lists each place on its own line', () => {
+    localStorage.setItem(FEED_VIEW_KEY, 'batch');
     mount();
     expect(q('feed-batch-location-' + B1 + '-' + BARN).textContent).toBe('Barn · 60 bales');
     expect(q('feed-batch-location-' + B1 + '-' + PAD).textContent).toBe('Field pad · 40 bales');
@@ -138,12 +153,26 @@ describe('Feed screen views', () => {
     expect(sections).toEqual(['feed-loc-' + BARN, 'feed-loc-' + PAD, 'feed-loc-none']);
     expect(q('feed-loc-' + BARN).textContent).toContain('2 batches');
     expect(q('feed-loc-' + PAD).textContent).toContain('1 batch');
-    expect(q('feed-loc-row-' + BARN + '-' + B1).textContent).toContain('Hay · 60 bale');
+    expect(q('feed-loc-row-' + BARN + '-' + B1).textContent).toContain('Hay · 60 bales');
     expect(q('feed-loc-row-' + BARN + '-' + B1).textContent).toContain('of 100 total');
     expect(q('feed-loc-row-' + BARN + '-' + B2).textContent).not.toContain('total');
-    expect(q('feed-loc-row-none-' + B3).textContent).toContain('Silage · 10 ton');
+    expect(q('feed-loc-row-none-' + B3).textContent).toContain('Silage · 10 tons');
     expect(document.querySelector('[data-testid$="-' + B4 + '"][data-testid^="feed-loc-row"]')).toBeNull();
     expect(document.querySelector('[data-testid$="-' + B5 + '"][data-testid^="feed-loc-row"]')).toBeNull();
+  });
+
+  it('singular count in both views: one bale reads "1 bale" on a By batch line and a By location row', () => {
+    const one = '00000000-0000-0000-0000-00000000a0b7';
+    add('batches', BatchEntity.create({ id: one, operationId: OP, feedTypeId: HAY, name: 'Single', quantity: 3, remaining: 3, unit: 'bale' }), BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
+    for (const [loc, n] of [[BARN, 1], [PAD, 2]]) add('batchLocationBalances', BalanceEntity.create({ batchId: one, locationId: loc, quantity: n, operationId: OP }), BalanceEntity.validate, BalanceEntity.toSupabaseShape, 'batch_location_balances');
+    localStorage.setItem(FEED_VIEW_KEY, 'batch');
+    mount();
+    expect(q('feed-batch-location-' + one + '-' + BARN).textContent).toBe('Barn · 1 bale');
+    expect(q('feed-batch-location-' + one + '-' + PAD).textContent).toBe('Field pad · 2 bales');
+    q('feed-view-by-location').click();
+    expect(q('feed-loc-row-' + BARN + '-' + one).textContent).toContain('Hay · 1 bale');
+    expect(q('feed-loc-row-' + BARN + '-' + one).textContent).not.toContain('1 bales');
+    expect(q('feed-loc-row-' + PAD + '-' + one).textContent).toContain('Hay · 2 bales');
   });
 
   it('A4: Move from a row preselects From and Move all; saving moves the batch to the new place', () => {
@@ -197,7 +226,6 @@ describe('Feed screen views', () => {
     }
     for (const view of ['batch', 'location']) {
       localStorage.setItem(FEED_VIEW_KEY, view);
-      _resetFeedViewForTests();
       document.body.replaceChildren();
       const spy = vi.spyOn(store, 'getAll');
       mount();

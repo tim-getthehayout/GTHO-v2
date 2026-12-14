@@ -121,6 +121,7 @@ const snapshot = () => JSON.stringify({
 describe('feed batch Move all / Move part (#594 / OI-0290, slice 1a)', () => {
   beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem('gtho_feed_view', 'batch'); // these suites drive the By batch cards (the device default is now By location)
     setLocale('en', en);
     _reset();
     document.body.replaceChildren();

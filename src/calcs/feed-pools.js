@@ -6,7 +6,7 @@ import { POOL_COUNT_UNITS } from '../utils/feed-units.js';
 import { feedSnapshot, foldFeedUnit } from './primitives/feed-dm.js';
 
 // The feed snapshot, the stamped-row rule and the unit fold live in primitives/feed-dm.js.
-export { feedSnapshot, isStampedFeedRow, foldFeedUnit } from './primitives/feed-dm.js';
+export { feedSnapshot, foldFeedUnit } from './primitives/feed-dm.js';
 export const poolKey = row => `${row.eventId}|${row.locationId}|${row.feedTypeId}`;
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const validWeight = value => finite(value) && value > 0;

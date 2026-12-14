@@ -3,7 +3,7 @@
  * Synthetic ids only. Does not cover the Apply button or F2–F4.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { feedSnapshot, isStampedFeedRow } from '../../src/calcs/feed-pools.js';
+import { feedSnapshot, isStampedFeedRow } from '../../src/calcs/primitives/feed-dm.js';
 import { storedFedByDate, sumFed } from '../../src/calcs/stored-forage-cost.js';
 import { computeFeedEntryDm, feedEntryDmConversion } from '../../src/features/events/detail.js';
 import { reportFeedEntryTotals } from '../../src/features/reports/index.js';

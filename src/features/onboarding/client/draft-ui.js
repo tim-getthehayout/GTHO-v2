@@ -6,12 +6,13 @@
 import { el, clear } from '../../../ui/dom.js';
 import { t } from '../../../i18n/i18n.js';
 import { columnLabel, valueText } from './preview-card.js';
-import { convert, unitLabel } from '../../../utils/units-core.js';
+import { formatMeasure, unitLabel } from '../../../utils/units-core.js';
 
-/** B2: a stored (metric) value in the farm's units, for showing and for the edit box. */
+/** B2: a stored (metric) value in the farm's units, for showing and for the edit box (shared display helper). */
 export function shownValue(value, unitKind, unitSystem) {
   if (typeof value !== 'number' || !unitKind || unitSystem !== 'imperial') return value;
-  return Math.round(convert(value, unitKind, 'toImperial') * 100) / 100;
+  const text = formatMeasure(value, unitKind, { unitSystem: 'imperial', decimals: 2, unitInHeader: true });
+  return Number(text.replace(/,/g, ''));
 }
 
 /** An in-card confirm (no browser dialog): title, body lines, a yes button and Cancel. */

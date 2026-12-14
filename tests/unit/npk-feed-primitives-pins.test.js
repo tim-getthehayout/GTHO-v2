@@ -437,6 +437,19 @@ describe('§5.2 / §10 primitives on the catalog', () => {
   });
 });
 
+describe('NPK-3 area edge', () => {
+  const npk3 = (windows) => getCalcByName('NPK-3').fn({ windows, totalNKg: 100, totalPKg: 20, totalKKg: 80 });
+  it('a window with a NaN area gets 0 and the other takes the whole total', () => {
+    const out = npk3([{ durationHours: 24, areaHectares: NaN, areaPct: 100 }, { durationHours: 24, areaHectares: 2, areaPct: 100 }]);
+    expect(out[0]).toEqual({ nKg: 0, pKg: 0, kKg: 0 });
+    expect(out[1]).toEqual({ nKg: 100, pKg: 20, kKg: 80 });
+  });
+  it('every area NaN or missing gives zeros, never NaN', () => {
+    const out = npk3([{ durationHours: 24, areaHectares: NaN, areaPct: 100 }, { durationHours: 24, areaPct: 50 }]);
+    expect(out).toEqual([{ nKg: 0, pKg: 0, kKg: 0 }, { nKg: 0, pKg: 0, kKg: 0 }]);
+  });
+});
+
 describe('second pins and the zone-sensitive caller', () => {
   it('M05 second pin: a group own timed timeLeft on the event close day cuts its slice', () => {
     inZones(NY, () => {

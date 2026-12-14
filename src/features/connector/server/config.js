@@ -18,7 +18,7 @@
  */
 
 export const CONNECTOR_VERSION = '0.1.0';
-export const TOOL_VERSION = '2';
+export const TOOL_VERSION = '3';
 export const MCP_SERVER_NAME = 'gtho-mcp';
 
 /** 060 §10 `context.limits` (the rate limits live in connector_begin_call). */

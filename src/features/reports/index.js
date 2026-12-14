@@ -136,7 +136,7 @@ export function reportFeedEntryTotals(feedEntries, batches) {
     if (isStampedFeedRow(fe)) {
       const snap = feedSnapshot(fe, batches);
       if (snap.weight != null && snap.dmPct != null) {
-        totalDmKg += dmKg((fe.kind === 'pool_removal' ? -1 : 1) * fe.quantity, snap) ?? 0;
+        totalDmKg += dmKg((fe.kind === 'pool_removal' ? -1 : 1) * Number(fe.quantity), snap) ?? 0;
       } else {
         unknownPoolDm = true;
       }
@@ -145,7 +145,7 @@ export function reportFeedEntryTotals(feedEntries, batches) {
       }
     } else if (batch) {
       // Legacy unstamped row: weight defaults to 1 and DM % to 0 here only (feed.dmKg).
-      totalDmKg += dmKg(fe.quantity, { weight: batch.weightPerUnitKg ?? 1, dmPct: batch.dmPct ?? 0 }) ?? 0;
+      totalDmKg += dmKg(Number(fe.quantity), { weight: batch.weightPerUnitKg ?? 1, dmPct: batch.dmPct ?? 0 }) ?? 0;
       costEntries.push({ qtyUnits: fe.quantity, costPerUnit: batch.costPerUnit ?? 0 });
     }
   }

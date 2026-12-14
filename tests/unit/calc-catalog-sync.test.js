@@ -209,6 +209,20 @@ describe('calc catalog sync (OI-0297 §5 checks 1–6)', () => {
     expect(bad).toEqual([]);
   });
 
+  it('7a. TIME_RULE_PENDING_B has no stale entry: each still has a date/HH:MM input and no time.* / windows.* anchor', () => {
+    const stale = [];
+    for (const name of Object.keys(TIME_RULE_PENDING_B)) {
+      const calc = getCalcByName(name);
+      if (!calc) { stale.push(name + ' is not registered'); continue; }
+      const timed = (calc.inputs || []).some((i) => i.type === 'date' || (i.type === 'text' && i.unit === 'HH:MM'));
+      const anchored = (calc.primitives ?? []).some((id) => id.startsWith('time.') || id.startsWith('windows.'));
+      if (!timed) stale.push(name + ' has no date/HH:MM input any more');
+      if (anchored) stale.push(name + ' now has a real time anchor: delete it from TIME_RULE_PENDING_B');
+    }
+    expect(stale).toEqual([]);
+    expect(Object.keys(TIME_RULE_PENDING_B).sort()).toEqual(['ANI-3', 'FED-2', 'FOR-6', 'REC-1']);
+  });
+
   it('7b. calcMetadata returns primitives (default []) and calc_catalog carries them', () => {
     for (const calc of getAllCalcs()) expect(calcMetadata(calc).primitives).toEqual(calc.primitives ?? []);
     expect(calcMetadata(getCalcByName('NPK-1')).primitives).toEqual(['npk.deposition', 'rates.excretion']);

@@ -11,7 +11,7 @@ import { t } from '../../i18n/i18n.js';
 import { getAll } from '../../data/store.js';
 import { formatMeasure } from '../../utils/units.js';
 import { periodMonthRows } from '../../calcs/budget-period.js';
-import { farmStoredDmiByDate, needOnDate } from '../../calcs/stored-feed-plan.js';
+import { farmStoredDmiByDate, needOnDate, planDates } from '../../calcs/stored-feed-plan.js';
 import { storedFedByDate, FALLBACK_COST_PER_BALE_LAST_SEASON } from '../../calcs/stored-forage-cost.js';
 import {
   priorYearWindow, lastWinterByMonth, computeStoredForageScorecard,
@@ -20,7 +20,6 @@ import { winterHistoryFor } from '../events/rotation-calendar/winter-history-met
 import { renderRunRatePanel } from './run-rate-panel.js';
 import { eventsWithStart } from './stored-feed-fill-preview.js';
 import { renderPaceBlock, formatDollars, dollarsSuffix } from './stored-forage-cost-block.js';
-import { eachDate } from '../../calcs/primitives/time.js';
 
 /** 045 history rows for this farm (rows with no farm belong to every farm). */
 export function farmHistoryRows(farmId) {
@@ -54,7 +53,7 @@ export function lastWinterNeedByDate(ctx, hist, window, today) {
   }
   const end = today && today < window.end ? today : window.end;
   const demandOpts = demandOptsOf(ctx);
-  for (const d of eachDate(window.start, end)) add(d, needOnDate(d, { today, demandOpts }));
+  for (const d of planDates(window.start, end)) add(d, needOnDate(d, { today, demandOpts }));
   return need;
 }
 

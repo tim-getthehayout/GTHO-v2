@@ -578,8 +578,8 @@ describe('feed_inventory places', () => {
     expect(r.on_hand_dm_kg).toBe(direct.dmKg);
   });
 
-  it('tool version 2 and READ_TABLES carries the balances table', () => {
-    expect(TOOL_VERSION).toBe('2');
+  it('tool version 3 (primitives field, MAP-3 text, DM edge values) and READ_TABLES carries the balances table', () => {
+    expect(TOOL_VERSION).toBe('3');
     expect(READ_TABLES.batchLocationBalances).toBe('batch_location_balances');
   });
 });

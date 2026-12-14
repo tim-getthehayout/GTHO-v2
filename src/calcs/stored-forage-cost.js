@@ -29,11 +29,10 @@ import { registerCalc } from '../utils/calc-registry.js';
 import { foldFeedUnit } from '../utils/feed-units.js';
 import { addDays } from '../utils/date-utils.js';
 import { FALLBACK_COST_PER_BALE } from './feed-run-rate.js';
-import { plannedStoredDmKg } from './stored-feed-plan.js';
+import { plannedStoredDmKg, planDates } from './stored-feed-plan.js';
 import { liveBatches, batchDmFacts } from './stored-forage-forecast.js';
 import { isBatchBudgeted } from './budget-batch-flag.js';
 import { historyFeedingDmKg } from './winter-history.js';
-import { eachDate } from './primitives/time.js';
 import { dmKg, isStampedFeedRow } from './primitives/feed-dm.js';
 
 /** D5 fallback, this season (round bale with no recorded cost). */
@@ -282,7 +281,7 @@ export function computeStoredForagePace({ plan, rows = [], eatenByDate = new Map
   if (end < plan.periodStart) return { status: 'not_started', windowDays: 0, tone: 'none' };
   let start = addDays(end, -(Number(days) - 1));
   if (start < plan.periodStart) start = plan.periodStart;
-  const windowDates = eachDate(start, end);
+  const windowDates = planDates(start, end);
   const windowDays = windowDates.length;
 
   let eatenKg = 0; let plannedKg = 0; let countedDays = 0;

@@ -18,7 +18,18 @@ import { resolveEventCloseTime } from './primitives/windows.js';
 import { eachDate } from './primitives/time.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** Longest span the stored-plan walks cover (per-day allocation work is heavy). */
+export const PLAN_MAX_DAYS = 800;
 const finite = v => v != null && v !== '' && Number.isFinite(Number(v));
+
+/**
+ * Stored-plan day walk: the inclusive dates start..end, or [] unless both are
+ * YYYY-MM-DD; at most PLAN_MAX_DAYS days. A policy wrapper over time.eachDate.
+ */
+export function planDates(start, end) {
+  if (!DATE_RE.test(start ?? '') || !DATE_RE.test(end ?? '') || start > end) return [];
+  return eachDate(start, end).slice(0, PLAN_MAX_DAYS);
+}
 
 export function lineKind(row) {
   const hasPct = finite(row?.plannedPct);
@@ -99,7 +110,7 @@ export function farmStoredDmiByDate({
   feedEntries = [], feedChecks = [], feedCheckItems = [], batches = {}, feedTypes = {},
 } = {}) {
   const end = today && to > today ? today : to;
-  const dates = eachDate(from, end);
+  const dates = planDates(from, end);
   const byDate = new Map();
   if (!dates.length) return byDate;
 
@@ -212,7 +223,7 @@ export function summarizeStoredFeedPlan({ plan, rows = [], eatenByDate = new Map
   const season = emptyBucket();
   const thisMonth = emptyBucket();
   const to = today && today < plan.periodEnd ? today : plan.periodEnd;
-  for (const date of eachDate(plan.periodStart, to)) {
+  for (const date of planDates(plan.periodStart, to)) {
     const day = eatenByDate.get(date);
     if (!day?.counted) continue;
     const needKg = day.needKg != null

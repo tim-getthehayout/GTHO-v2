@@ -6,7 +6,7 @@
  * inputs `missing` when the source isn't found.
  */
 import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
-import { _reset, add } from '../../../src/data/store.js';
+import { _reset, add, getById } from '../../../src/data/store.js';
 import { setLocale } from '../../../src/i18n/i18n.js';
 import enLocale from '../../../src/i18n/locales/en.json';
 import * as OperationEntity from '../../../src/entities/operation.js';
@@ -32,6 +32,7 @@ import '../../../src/calcs/core.js'; // OI-0157-B2: NPK-1 + NPK-3 + ANI-AU/AUD/A
 import '../../../src/calcs/advanced.js'; // OI-0157-B2: NPK-2 + NPK-4 + CST-3 + REC-1
 import { resolveCalcForCalcCard, getResolverNames } from '../../../src/features/dev-mode/audit-resolvers.js';
 import { DEFAULT_EXCRETION_RATES } from '../../../src/calcs/excretion-defaults.js';
+import { computeEventNpkToDate } from '../../../src/calcs/event-npk.js';
 
 const OP = '00000000-0000-0000-0000-0000000000aa';
 const FARM = '00000000-0000-0000-0000-0000000000bb';
@@ -275,6 +276,28 @@ describe('audit-resolvers (OI-0157-B2 — NPK / fertility / stocking)', () => {
       expect(inst.output).toHaveProperty('nKg');
       expect(inst.output.nKg).toBeGreaterThan(0);
       expect(inst.gateStatus).toBe('ok');
+    });
+
+    it('the audit instances add up to the event figure (eventNpkToDate), incl. a window that already left', () => {
+      seedClassWithExcretionRates();
+      seedOpenGroupWindow();
+      seedOpenPaddockWindow();
+      seedLiveMembers();
+      const second = '00000000-0000-0000-0000-0000000000e2';
+      add('groups', GroupEntity.create({ id: second, operationId: OP, name: 'Second' }),
+        GroupEntity.validate, GroupEntity.toSupabaseShape, 'groups');
+      add('eventGroupWindows', GroupWindowEntity.create({
+        id: 'gw-left', operationId: OP, eventId: EVT, groupId: second, animalClassId: CLS,
+        dateJoined: '2026-04-29', dateLeft: '2026-05-04', headCount: 3, avgWeightKg: 500,
+      }), GroupWindowEntity.validate, GroupWindowEntity.toSupabaseShape, 'event_group_windows');
+      const out = resolveCalcForCalcCard('NPK-1', { eventId: EVT });
+      expect(out.instances.length).toBeGreaterThanOrEqual(2);
+      const sum = (k) => out.instances.reduce((s, i) => s + i.output[k], 0);
+      const figure = computeEventNpkToDate(getById('events', EVT));
+      expect(figure.nKg).toBeGreaterThan(0);
+      expect(sum('nKg')).toBeCloseTo(figure.nKg, 6);
+      expect(sum('pKg')).toBeCloseTo(figure.pKg, 6);
+      expect(sum('kKg')).toBeCloseTo(figure.kKg, 6);
     });
 
     it('uses NRC defaults when the group has no live members (OI-0279: class comes from members, never the window)', () => {

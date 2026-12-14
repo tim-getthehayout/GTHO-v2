@@ -17,9 +17,8 @@
 import { registerCalc } from '../utils/calc-registry.js';
 import { normalizeFeedUnit } from '../utils/feed-units.js';
 import { periodMonthRows } from './budget-period.js';
-import { plannedStoredDmKg } from './stored-feed-plan.js';
+import { plannedStoredDmKg, planDates } from './stored-feed-plan.js';
 import { stockedBatches, batchDmFacts } from './stored-forage-forecast.js';
-import { eachDate } from './primitives/time.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const EPS = 1e-9;
@@ -35,7 +34,7 @@ const round = (v, dp) => Math.round(v * 10 ** dp) / 10 ** dp;
  */
 export function herdNeedForSpan({ startDate, endDate, needForDate } = {}) {
   if (!DATE_RE.test(startDate ?? '') || !DATE_RE.test(endDate ?? '') || endDate < startDate) return null;
-  const dates = eachDate(startDate, endDate).slice(0, MAX_LINE_DAYS);
+  const dates = planDates(startDate, endDate).slice(0, MAX_LINE_DAYS);
   if (!dates.length || typeof needForDate !== 'function') return null;
   let total = 0;
   for (const date of dates) total += Number(needForDate(date)) || 0;
@@ -120,7 +119,7 @@ export function recastPlanLines({ lines = [], needForDate, replaceEdited = false
  */
 export function previewPlanLine({ line, needForDate } = {}) {
   if (!line || !DATE_RE.test(line.startDate ?? '') || !DATE_RE.test(line.endDate ?? '') || line.endDate < line.startDate) return null;
-  const dates = eachDate(line.startDate, line.endDate).slice(0, MAX_LINE_DAYS);
+  const dates = planDates(line.startDate, line.endDate).slice(0, MAX_LINE_DAYS);
   if (!dates.length) return null;
   const kind = line.kind === 'amount' ? 'amount' : 'pct';
   const value = kind === 'amount' ? line.plannedKgDmPerDay : line.plannedPct;

@@ -22,10 +22,9 @@
  */
 import { registerCalc } from '../utils/calc-registry.js';
 import { addDays } from '../utils/date-utils.js';
-import { needOnDate, plannedStoredDmKg } from './stored-feed-plan.js';
+import { needOnDate, plannedStoredDmKg, planDates } from './stored-feed-plan.js';
 import { onHandGate, liveBatches, batchDmFacts } from './stored-forage-forecast.js';
 import { onHandDmPrice, storedFedByDate, sumFed } from './stored-forage-cost.js';
-import { eachDate } from './primitives/time.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const EPS = 1e-6;
@@ -191,7 +190,7 @@ export function budgetedOnHandSeries({ lock, rows, receipts = new Map(), through
   const plannedRows = rows ?? snapshotRows(lock);
   let balance = Number(lock.openingOnHandKgDm);
   const out = [];
-  for (const date of eachDate(lock.lockDate, end)) {
+  for (const date of planDates(lock.lockDate, end)) {
     const receivedKg = receipts.get(date)?.dmKg ?? 0;
     const plannedKg = date === lock.lockDate ? 0 : plannedStoredDmKg(date, plannedRows, needOnDate(date, needForDate || {}));
     balance += receivedKg - plannedKg;

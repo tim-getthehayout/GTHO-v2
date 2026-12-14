@@ -371,6 +371,9 @@ Tim's words (t2337u): "yes. i am not ffar enough along that it should show anyth
 
 ### 15.4 (2) Should Finish setup be hidden until everything is answered or skipped?
 
+**LOCKED (Tim, card t2338s9312, 7:44 PM ET Dec 13): "B: keep Finish setup available from the start and add the what's-left list to its confirm".** Lifecycle Q-L1 B stands. can_finish, offer_finish and the Finish setup button are unchanged. Only the §15.3 still-left list goes on the confirms. Option A is rejected.
+
+
 The proposed ruling (Finish setup offered, in the UI and by the model, only once every item is answered or skipped; Don't show this again stays available at any time as the way out, with its confirm listing what's left) **contradicts the locked Q-L1 B** ("the farmer can also finish early"). So Design does not rule it; it is one question for Tim.
 
 Notes for the question:

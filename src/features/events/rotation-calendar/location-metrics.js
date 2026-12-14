@@ -25,6 +25,7 @@
 import { eachDate } from '../../../calcs/primitives/time.js';
 import {
   leaveDayKeepFractions, groupPresentOnDate, groupPresenceSpanOnDate, groupPresenceFractionOnDate,
+  paddockWindowDayShareOf, paddockWindowsWithHoursOnDate,
 } from '../../../calcs/primitives/windows.js';
 
 // Moved to primitives/windows.js (ruling 11); re-exported for existing callers.
@@ -51,7 +52,6 @@ import {
   f1MeasuredHayOnEventDay,
   eventDmiAllocation,
   deriveEventCloseTime,
-  eventWindowsOnDate,
   moveDayCarryKg,
   NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
 } from '../../../calcs/f1-close-allocation.js';
@@ -258,8 +258,8 @@ export function pastureInferenceWindows(eventOpen = []) {
 }
 
 /** Acre share within an explicit window pool (Mx1 pasture vs all-open NPK). */
-export function acreShareInPool(pool, locationId, locationsById) {
-  return acreShareForLocation(pool || [], locationId, locationsById);
+export function acreShareInPool(pool, locationId, locationsById, day = null) {
+  return acreShareForLocation(pool || [], locationId, locationsById, day);
 }
 
 /** Effective-area weight for one paddock window. */
@@ -267,8 +267,12 @@ export function paddockWindowAreaWeight(pw, locationsById) {
   return effectiveAreaHa(pw, locationsById);
 }
 
-function acreShareForLocation(eventOpen, locationId, locationsById) {
+// With day ({ date, dateOut, closeTime }): the hour-then-area strip share (ruling 6).
+function acreShareForLocation(eventOpen, locationId, locationsById, day = null) {
   if (!eventOpen.length) return 0;
+  if (day?.date) {
+    return paddockWindowDayShareOf(eventOpen, pw => pw.locationId === locationId, day.date, pw => effectiveAreaHa(pw, locationsById), day);
+  }
   const weights = eventOpen.map(pw => effectiveAreaHa(pw, locationsById));
   const sumW = weights.reduce((s, a) => s + a, 0);
   const mine = eventOpen.filter(pw => pw.locationId === locationId);
@@ -838,17 +842,18 @@ export function computeLocationMetrics(location, ctx) {
     && (!onlyPaddockWindowId || pw.id === onlyPaddockWindowId);
   const locPws = (paddockWindows || []).filter(isMine);
   // Acre share of "mine" in a pool; identical to the location share unless scoped to one window.
-  const scopedShare = (pool) => {
+  const scopedShare = (pool, day = null) => {
     if (!pool.length) return 0;
+    if (day?.date) return paddockWindowDayShareOf(pool, isMine, day.date, pw => effectiveAreaHa(pw, locationsById), day);
     const sumW = pool.reduce((sum, pw) => sum + effectiveAreaHa(pw, locationsById), 0);
     const mine = pool.filter(isMine);
     const myW = mine.reduce((sum, pw) => sum + effectiveAreaHa(pw, locationsById), 0);
     if (sumW > 0) return myW / sumW;
     return mine.length / Math.max(1, pool.length);
   };
-  const shareInPool = (pool) => (onlyPaddockWindowId
-    ? scopedShare(pool)
-    : acreShareForLocation(pool, location.id, locationsById));
+  const shareInPool = (pool, day = null) => (onlyPaddockWindowId
+    ? scopedShare(pool, day)
+    : acreShareForLocation(pool, location.id, locationsById, day));
   const aniAu = getCalcByName('ANI-AU');
   const aniAud = getCalcByName('ANI-AUD');
   const npk1 = getCalcByName('NPK-1');
@@ -941,9 +946,11 @@ export function computeLocationMetrics(location, ctx) {
         : undefined;
       // #579 R1.3: Ch1 pool on the close date (windows open that day plus those
       // closing at or after the close time). Other dates stay date-exclusive.
-      const eventOpen = isCloseDate
-        ? eventWindowsOnDate(paddockWindows, { eventId, date, dateOut: event.dateOut, closeTime })
-        : openPaddockWindowsOnDate(paddockWindows, { eventId, date });
+      // Part B (ruling 6, set 2 wiring): NPK / AUD amounts use every strip with
+      // hours on the day; on the close date strips end at the event close.
+      const eventOpen = paddockWindowsWithHoursOnDate(paddockWindows, {
+        eventId, date, dateOut: event.dateOut ?? null, closeTime: closeTime ?? null,
+      });
       const openMine = eventOpen.filter(isMine);
       if (!openMine.length) continue;
 
@@ -952,15 +959,17 @@ export function computeLocationMetrics(location, ctx) {
       // (infer from other open windows). Solo no_pasture still keeps its own AUDs.
       const pasturePool = pastureInferenceWindows(eventOpen);
       const mineNoPastureOnly = openMine.every(isNoPasturePw);
+      // Ruling 7: NPK, AUD and pasture DMI use the same hour-then-area strip share.
+      const dayShare = { date, dateOut: event.dateOut ?? null, closeTime: closeTime ?? null };
       let audShare;
       if (mineNoPastureOnly && pasturePool.length === 0) {
-        audShare = shareInPool(eventOpen);
+        audShare = shareInPool(eventOpen, dayShare);
       } else if (mineNoPastureOnly) {
         audShare = 0;
       } else {
-        audShare = shareInPool(pasturePool.length ? pasturePool : eventOpen);
+        audShare = shareInPool(pasturePool.length ? pasturePool : eventOpen, dayShare);
       }
-      const npkShare = shareInPool(eventOpen);
+      const npkShare = shareInPool(eventOpen, dayShare);
       if (!(audShare > 0) && !(npkShare > 0)) continue;
 
       // #579 R1.4: on the close date, windows leaving that day still count

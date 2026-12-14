@@ -442,6 +442,26 @@ export function paddockWindowSpanOnDate(pw, date, { dateOut = null, closeTime = 
 }
 
 /**
+ * Paddock windows of an event with more than 0 h on date (ruling 6 spans), for
+ * the sites that compute an AMOUNT (hay, pasture DMI, NPK, AUD). Day counts and
+ * "is this window open" tests keep openPaddockWindowsOnDate (date meaning,
+ * close exclusive), so MAP-2 / MAP-3 bale days do not move (Tim t1824s7244,
+ * t1871s7479). A window that closes before it opens on a day has 0 h and is
+ * left out; on the event close date windows end at the event close.
+ */
+export function paddockWindowsWithHoursOnDate(paddockWindows = [], { eventId = null, date, dateOut = null, closeTime = null } = {}) {
+  return (paddockWindows || []).filter(pw => (!eventId || pw.eventId === eventId)
+    && (wholeDayOpen(pw, date, dateOut) || !!paddockWindowSpanOnDate(pw, date, { dateOut, closeTime })));
+}
+
+// Fast path: open before date and not closing on it (and not the event close
+// date) means the whole day, with no instant arithmetic.
+function wholeDayOpen(pw, date, dateOut) {
+  return !!(pw && pw.dateOpened && pw.dateOpened < date && (!pw.dateClosed || pw.dateClosed > date)
+    && !(dateOut && dateOut === date));
+}
+
+/**
  * Ruling 6: each window's fraction of the day (0-1): its hours on the day
  * divided by the day's length, and inside hours where strips overlap, split by
  * the existing area share (weightOf). The fractions sum to the share of the day
@@ -478,6 +498,9 @@ export function paddockWindowDayFractions(pool, date, weightOf, opts = {}) {
 }
 
 /**
+ * The one strip share for NPK, AUD and pasture DMI (rulings 7, B5).
+ * Approximation: a group that joins or leaves on a sub-move day is spread over
+ * the strip hours of the event-present interval (not weighted by its own hours).
  * The strip split as shares of the day's amount (sum 1 over the pool): the
  * paddockWindowDayFractions normalised. A day where no window has hours falls
  * back to the area share, so a total is never dropped.
@@ -485,7 +508,10 @@ export function paddockWindowDayFractions(pool, date, weightOf, opts = {}) {
  */
 export function paddockWindowDayShares(pool, date, weightOf, opts = {}) {
   const list = pool || [];
-  const fr = paddockWindowDayFractions(list, date, weightOf, opts);
+  // Fast path (no sub-move that day): every strip is there all day, so the
+  // split is the plain area share.
+  const allDay = list.length > 0 && list.every(pw => wholeDayOpen(pw, date, opts.dateOut ?? null));
+  const fr = allDay ? new Map() : paddockWindowDayFractions(list, date, weightOf, opts);
   let total = 0;
   for (const v of fr.values()) total += v;
   const out = new Map();

@@ -12,7 +12,7 @@
 import { untimedClock } from './primitives/time.js';
 import { feedSnapshot, poolKey, poolHistory, replayFeedPools, elapsedDayShares, localInstantMs } from './feed-pools.js';
 import { rowInstant } from '../utils/date-utils.js';
-import { resolveEventCloseTime, feedAllocationStamp, feedReadingAllocationInstant } from './primitives/windows.js';
+import { resolveEventCloseTime, feedAllocationStamp, feedReadingAllocationInstant, paddockWindowDayShares, paddockWindowDayShareOf, paddockWindowsWithHoursOnDate } from './primitives/windows.js';
 import { openPaddockWindowsOnDate } from './location-type.js';
 import { localDayStartMs, localDayEndMs } from './partial-day-demand.js';
 import { passMemo, ref, metricsPassActive } from './metrics-memo.js';
@@ -366,6 +366,10 @@ function holdsAny(spans, date) {
 export const NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK = 'span-fallback';
 export const NO_PASTURE_ONLY_DAY_HAY_ALWAYS = 'always';
 
+// Part B (rulings 2-set B4): prorateSpanHayByDemand takes FULL-DAY demand and
+// its frac is the part of the day inside the hay span. It has no production
+// caller (computeEventDmiAllocation is the event allocation) and is kept for its
+// tests only; it is not re-wired for sub-move hours. Design follow-up deletes it.
 export function prorateSpanHayByDemand({
   hayDm,
   spanStartMs,
@@ -584,19 +588,19 @@ function computeEventDmiAllocation({
     const from = Math.max(dayStart, openMs);
     const to = Math.min(dayEnd, endMs);
     const frac = to > from && len > 0 ? (to - from) / len : 0;
-    const open = eventWindowsOnDate(paddockWindows, { eventId, date, dateOut, closeTime });
+    // Part B (ruling 6, set 2 wiring): amounts use every strip with hours on
+    // the day (the old strip on a sub-move day to its close instant).
+    const open = paddockWindowsWithHoursOnDate(paddockWindows, { eventId, date, dateOut: dateOut ?? null, closeTime: closeTime ?? null });
     const grazing = open.filter(isGrazingPaddockWindow);
     const flagged = open.filter(pw => !isGrazingPaddockWindow(pw));
     const noPastureOnly = !grazing.length && open.length > 0;
     // Grazing days (including mixed): share among grazing windows (Mx-a).
     // Flagged-only days: share among flagged windows (MAP-2 acreShareAmong).
     const sharePool = noPastureOnly ? flagged : grazing;
-    const weights = sharePool.map(pw => effectiveAreaHa(pw, locationsById));
-    const sumW = weights.reduce((sum, value) => sum + value, 0);
+    // Ruling 6: hours per strip, then the area share inside overlapping strips.
+    const shares = paddockWindowDayShares(sharePool, date, pw => effectiveAreaHa(pw, locationsById), { dateOut: dateOut ?? null, closeTime: closeTime ?? null });
     const shareByPw = new Map();
-    sharePool.forEach((pw, i) => {
-      shareByPw.set(pw.id, sumW > 0 ? weights[i] / sumW : 1 / sharePool.length);
-    });
+    sharePool.forEach((pw) => { shareByPw.set(pw.id, shares.get(pw) || 0); });
     // Part B (ruling 2): demandByDate is the day amount (each group's kg times
     // its own presence that day, cut to this event's span), so it is not
     // multiplied by the event fraction again; a day with no event time has none.
@@ -756,9 +760,15 @@ export function al1EventDayAllocation({
   return { kind: 'measured', storedDmiKg: day.hay, pastureDmiKg: day.noPastureOnly ? 0 : day.pasture };
 }
 
-/** Acre (effective-area) share of `windows` belonging to `locationId` (Mx-a grazing set). */
-export function acreShareAmong(windows, locationId, locationsById) {
+/**
+ * Acre (effective-area) share of `windows` belonging to `locationId` (Mx-a grazing set).
+ * With day ({ date, dateOut, closeTime }) it is the hour-then-area strip share (ruling 6).
+ */
+export function acreShareAmong(windows, locationId, locationsById, day = null) {
   if (!windows.length) return 0;
+  if (day?.date) {
+    return paddockWindowDayShareOf(windows, pw => pw.locationId === locationId, day.date, pw => effectiveAreaHa(pw, locationsById), day);
+  }
   const weights = windows.map(pw => effectiveAreaHa(pw, locationsById));
   const sumW = weights.reduce((sum, value) => sum + value, 0);
   const mine = windows.filter(pw => pw.locationId === locationId);

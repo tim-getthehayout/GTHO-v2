@@ -101,6 +101,20 @@ describe('#518 Zd1 species level: a species leaves its own days when it has no d
     // Per day differs by the half leave day (70.3 vs 75); per head-day is the same.
   });
 
+  it('part B (set 2, A1): per-head figures do not depend on a half leave day; only per-day figures divide by whole counted days', () => {
+    const half = pasture(mixed({ sheepOut: '2026-11-12' }));            // untimed leave: 11-12 to noon
+    const none = mixed({ sheepOut: '2026-11-12' });
+    none.groupWindows = none.groupWindows.map(w => (w.id === 'g2' ? { ...w, timeLeft: '00:00' } : w));
+    const whole = pasture(none);                                          // left at midnight: no half day
+    // countedDays cancels (per head = kg / head-days). The only residual is the half day's own
+    // intake mix (sheep and cattle share that day's hay differently): 1.0463 vs 1.0472 kg (0.08 %).
+    expect(half.bySpecies.sheep.totalPerHeadKg).toBeCloseTo(whole.bySpecies.sheep.totalPerHeadKg, 2);
+    expect(half.bySpecies.sheep.pasturePerHeadKg).toBeCloseTo(whole.bySpecies.sheep.pasturePerHeadKg, 2);
+    // The per-day figure is the one that moves (divides by whole counted days, 8 vs 7 own days).
+    expect(half.bySpecies.sheep.demandDmKgPerDay).toBeCloseTo(70.3125, 6);
+    expect(whole.bySpecies.sheep.demandDmKgPerDay).toBeCloseTo(75, 6);
+  });
+
   it('a species with no demand in the whole window has no row', () => {
     const p = pasture(mixed({ sheepOut: '2026-10-01' }));
     expect(p.bySpecies.sheep).toBeUndefined();

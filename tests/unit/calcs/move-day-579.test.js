@@ -244,12 +244,14 @@ describe('#579 / OI-0287 move-day calc (brief §5)', () => {
     const bCtx = seedFixtureF({ closeP2: '04:00' });
     const b1 = computeLocationMetrics(loc(P1), bCtx);
     const b2 = computeLocationMetrics(loc(P2), bCtx);
-    expect(b1.auds).toBeCloseTo(5.833333, 6);
-    expect(b2.auds).toBeCloseTo(2.666667, 6);
+    // Part B (ruling 6): hours supersede "closing at or after the close": P2 closing at 04:00
+    // keeps its 4 h of the close day (was 5.833 / 2.667 with P2 out of the pool). Total unchanged.
+    expect(b1.auds).toBeCloseTo(5.722222, 6);
+    expect(b2.auds).toBeCloseTo(2.777778, 6);
     expect(b1.auds + b2.auds).toBeCloseTo(8.5, 6);
     const allocB = eventAllocationForMetrics(bCtx.events[0], bCtx);
-    const grazingB = allocB.byDate.get('2026-12-18').grazing.map(pw => pw.id);
-    expect(grazingB).toEqual([PW1]);
+    const grazingB = allocB.byDate.get('2026-12-18').grazing.map(pw => pw.id).sort();
+    expect(grazingB).toEqual([PW1, PW2].sort());
   });
 
   it('4. leaving window counts to its own earlier timeLeft on the close day (S6; G2 frac 0.125, total 11.625 AUDs)', () => {

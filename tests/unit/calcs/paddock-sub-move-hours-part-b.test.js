@@ -1,9 +1,13 @@
 import { describe, it, expect } from 'vitest';
+import { execSync } from 'node:child_process';
 import {
-  paddockWindowSpanOnDate, paddockWindowDayFractions, paddockWindowDayShares,
+  paddockWindowSpanOnDate, paddockWindowDayFractions, paddockWindowDayShares, paddockWindowsWithHoursOnDate,
 } from '../../../src/calcs/primitives/windows.js';
+import { openPaddockWindowsOnDate, baleGrazedDays } from '../../../src/calcs/location-type.js';
+import { acreShareAmong } from '../../../src/calcs/f1-close-allocation.js';
+import { acreShareInPool } from '../../../src/features/events/rotation-calendar/location-metrics.js';
 
-// Part B pins: the paddock-window span and strip split by hours (ruling 6). Dates avoid DST except the DST pins.
+// Part B pins: paddock sub-move days by hours (ruling 6; set 2 B2, B3, B5, A5). Dates avoid DST except the DST pins.
 const D = '2026-10-14';
 const pw = (o) => ({ eventId: 'ev', areaPct: 100, dateClosed: null, ...o });
 const old14 = pw({ id: 'old', locationId: 'A', dateOpened: '2026-10-10', dateClosed: D, timeClosed: '14:00' });
@@ -59,5 +63,53 @@ describe('ruling 6: hours per strip, then area share', () => {
     const a = pw({ id: 'a', locationId: 'A', dateOpened: '2026-10-10', dateClosed: D });
     const span = paddockWindowSpanOnDate(a, D, { dateOut: D, closeTime: '16:00' });
     expect((span.endMs - span.startMs) / 3.6e6).toBeCloseTo(16, 9);
+  });
+});
+
+
+describe('set 2, B2: day counts keep the date meaning; only amounts follow hours', () => {
+  const opts = { windowStart: '2026-10-01', windowEnd: '2026-10-31', today: '2026-10-31' };
+  it('openPaddockWindowsOnDate is unchanged (close exclusive); the hours selection adds the old strip', () => {
+    expect(openPaddockWindowsOnDate([old14, new14], { eventId: 'ev', date: D }).map(p => p.id)).toEqual(['new']);
+    expect(paddockWindowsWithHoursOnDate([old14, new14], { eventId: 'ev', date: D }).map(p => p.id)).toEqual(['old', 'new']);
+  });
+  it('baleGrazedDays does not count a sub-move close day (timed 14:00 or untimed)', () => {
+    const timed = pw({ id: 't', locationId: 'A', noPasture: true, dateOpened: '2026-10-12', dateClosed: D, timeClosed: '14:00' });
+    const untimed = pw({ id: 'u', locationId: 'A', noPasture: true, dateOpened: '2026-10-12', dateClosed: D });
+    expect([...baleGrazedDays([timed], 'A', opts)]).toEqual(['2026-10-12', '2026-10-13']);
+    expect([...baleGrazedDays([untimed], 'A', opts)]).toEqual(['2026-10-12', '2026-10-13']);
+  });
+});
+
+describe('set 2, B3: Down East edge cases', () => {
+  it('a strip that closes before it opens on the same day (a082 6fb3 shape) has 0 h and leaves the share denominator', () => {
+    const odd = pw({ id: 'odd', locationId: 'C', dateOpened: D, dateClosed: D, timeClosed: '09:00' }); // opens noon, closes 09:00
+    expect(paddockWindowSpanOnDate(odd, D)).toBeNull();
+    expect(paddockWindowsWithHoursOnDate([odd, old14, new14], { date: D }).map(p => p.id)).toEqual(['old', 'new']);
+    const s = paddockWindowDayShares([odd, old14, new14], D, area);
+    expect(s.get(odd)).toBe(0);
+    expect(s.get(old14) + s.get(new14)).toBeCloseTo(1, 12);
+  });
+  it('a strip whose dateClosed is after the event close (a082 87a5 shape) is clamped to the event close', () => {
+    const late = pw({ id: 'late', locationId: 'A', dateOpened: '2026-10-10', dateClosed: '2026-10-15' });
+    const span = paddockWindowSpanOnDate(late, D, { dateOut: D, closeTime: '09:00' });
+    expect((span.endMs - span.startMs) / (60 * 60 * 1000)).toBeCloseTo(9, 9);
+  });
+});
+
+describe('set 2, B5: one strip share for NPK, AUD and pasture DMI', () => {
+  it('Locations (NPK / AUD), MAP hay and the F1 day share agree on a sub-move day', () => {
+    const day = { date: D, dateOut: null, closeTime: null };
+    const shares = paddockWindowDayShares([old14, new14], D, area);
+    expect(acreShareInPool([old14, new14], 'A', locs, day)).toBeCloseTo(shares.get(old14), 12);
+    expect(acreShareAmong([old14, new14], 'A', locs, day)).toBeCloseTo(shares.get(old14), 12);
+    expect(acreShareInPool([old14, new14], 'B', locs, day)).toBeCloseTo(10 / 24, 12);
+  });
+});
+
+describe('set 2, A5: the test-only plausibility export stays out of src', () => {
+  it('nothing in src imports _expectedDemand', () => {
+    const out = execSync('git grep -n "_expectedDemand" -- src', { encoding: 'utf8', cwd: process.cwd() }).trim().split('\n');
+    expect(out.every(l => l.startsWith('src/calcs/feed-check-plausibility.js'))).toBe(true);
   });
 });

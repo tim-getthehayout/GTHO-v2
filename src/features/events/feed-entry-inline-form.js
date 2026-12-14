@@ -8,7 +8,8 @@ import { inventoryPoolSnapshot } from '../feed/pool-ledger.js';
  * Two modes:
  * - add: tap-to-toggle batch selector; multi-batch save creates N event_feed_entries rows
  *   sharing the same date.
- * - edit: batch is locked to the entry's batch; only date + qty editable.
+ * - edit: batch is locked to the entry's batch; date, qty and the delivery
+ *   paddock ("Delivered to", Tim card t2273s9063 Q1 A) are editable.
  *   Save updates the row + adjusts batch.remaining by the delta.
  *
  * OI-0117 note on `event.dateIn` reads below: `events.date_in` was dropped
@@ -27,6 +28,8 @@ import { balancesFor, availableDeliveryStock, exceedsAvailableStock, deductDeliv
 import { t } from '../../i18n/i18n.js';
 import { explicitObservationTime, validateObservationTime } from '../../ui/explicit-observation-time.js';
 import { isCalendarDate } from '../../utils/form-values.js';
+import { activeOnDay } from '../../calcs/primitives/windows.js';
+import { farmZone, farmToday, localInstantMs, localDayEndMs, untimedClock } from '../../calcs/primitives/time.js';
 
 // ─── Module-level form state ────────────────────────────────────────────────
 
@@ -35,6 +38,7 @@ let state = {
   editingEntryId: null,
   date: null, time: null, explicitTimeDate: null,
   lines: [], // [{ batchId, qty }]
+  locationId: null, // delivery paddock picked in the form ("Delivered to")
   error: null,
 };
 
@@ -48,7 +52,7 @@ export function isFormOpen() {
 
 /** Reset to a closed form. Exported for tests. */
 export function closeForm() {
-  state = { mode: null, editingEntryId: null, date: null, time: null, explicitTimeDate: null, lines: [], error: null };
+  state = { mode: null, editingEntryId: null, date: null, time: null, explicitTimeDate: null, lines: [], locationId: null, error: null };
 }
 
 /**
@@ -68,6 +72,7 @@ export function openAddMode(event) {
     date: clampDateToEvent(getLocalTodayStr(), event),
     time: new Date().toTimeString().slice(0, 5), explicitTimeDate: null,
     lines: [],
+    locationId: null, // set to the top offered paddock on first render
     error: null,
   };
 }
@@ -78,8 +83,80 @@ export function openEditMode(entry) {
     editingEntryId: entry.id,
     date: entry.date, time: entry.time || null, explicitTimeDate: null,
     lines: [{ batchId: entry.batchId, qty: entry.quantity, ...(entry.sourceLocationId ? { sourceLocationId: entry.sourceLocationId } : {}) }],
+    locationId: entry.locationId || null,
     error: null,
   };
+}
+
+// ─── Delivery paddock ("Delivered to") ─────────────────────────────────────
+//
+// The delivery paddock is event_feed_entries.location_id (where the feed was
+// fed), not the storage location (source_location_id, where it was drawn).
+
+// Most recently opened first; a null open time orders as 00:00 (the OI-0140
+// picker rule). Ordering only: the open/closed test below uses noon (S2).
+const openStamp = (pw) => `${pw.dateOpened || ''}T${pw.timeOpened || '00:00'}`;
+
+function distinctByRecency(windows) {
+  const out = [];
+  for (const pw of [...windows].sort((a, b) => openStamp(b).localeCompare(openStamp(a)))) {
+    if (pw.locationId && !out.includes(pw.locationId)) out.push(pw.locationId);
+  }
+  return out;
+}
+
+/**
+ * A paddock window's span in the farm zone: [open, close). Untimed open and
+ * untimed close both read as noon (S2); an open window runs to the end of
+ * the farm-local today.
+ */
+export function paddockWindowSpan(pw, { tz, todayStr } = {}) {
+  if (!pw?.dateOpened) return null;
+  const startMs = localInstantMs(pw.dateOpened, pw.timeOpened || untimedClock(), { tz });
+  const endMs = pw.dateClosed
+    ? localInstantMs(pw.dateClosed, pw.timeClosed || untimedClock(), { tz })
+    : localDayEndMs(todayStr || farmToday(tz), { tz });
+  return { startMs, endMs };
+}
+
+/**
+ * Edit mode (Tim card t2273s9063, Q1 A): the event's paddocks that were open
+ * on the given date (overlap the farm-local day by more than 0 h, S7
+ * activeOnDay), plus the delivery's current paddock, which is always offered.
+ * Pure: exported for testing.
+ * @returns {string[]} location ids, most recently opened first
+ */
+export function offeredEditPaddocks({ eventId, date, currentLocationId = null, paddockWindows = [], tz, todayStr } = {}) {
+  const mine = (paddockWindows || []).filter(pw => pw.eventId === eventId);
+  const open = mine.filter(pw => activeOnDay(paddockWindowSpan(pw, { tz, todayStr }), date, { tz }));
+  const current = currentLocationId ? mine.filter(pw => pw.locationId === currentLocationId) : [];
+  const ids = distinctByRecency([...open, ...current]);
+  if (currentLocationId && !ids.includes(currentLocationId)) ids.push(currentLocationId);
+  return ids;
+}
+
+/**
+ * Add mode (Q2 A): the event's paddock windows open now, most recently opened
+ * first (the Log feeding rule). Does not follow the form's Date input.
+ * Pure: exported for testing.
+ */
+export function offeredAddPaddocks({ eventId, paddockWindows = [] } = {}) {
+  return distinctByRecency((paddockWindows || []).filter(pw => pw.eventId === eventId && !pw.dateClosed));
+}
+
+function formZone(event) {
+  return farmZone(event?.operationId ? getById('operations', event.operationId) : null).tz;
+}
+
+function offeredFor(event) {
+  const paddockWindows = getAll('eventPaddockWindows');
+  if (state.mode !== 'edit') return offeredAddPaddocks({ eventId: event.id, paddockWindows });
+  const entry = getById('eventFeedEntries', state.editingEntryId);
+  const tz = formZone(event);
+  return offeredEditPaddocks({
+    eventId: event.id, date: state.date, currentLocationId: entry?.locationId || null,
+    paddockWindows, tz, todayStr: farmToday(tz),
+  });
 }
 
 // ─── Pure validation ────────────────────────────────────────────────────────
@@ -197,9 +274,16 @@ export function commitAdd({ operationId, event, locationId, date, time = null, l
   return entries;
 }
 
-export function commitEdit({ entry, newDate, newTime = entry.time, newQty, newBatchId = entry.batchId, newSourceLocationId = entry.sourceLocationId }) {
+/**
+ * @param {string} [args.newLocationId] - delivery paddock; defaults to the entry's.
+ *   A paddock-only change is not an inventory change (no preflight, stock untouched).
+ * @param {string[]} [args.offeredLocationIds] - when given, newLocationId must be one
+ *   of them, else Error('invalid-feeding-paddock') and nothing is written.
+ */
+export function commitEdit({ entry, newDate, newTime = entry.time, newQty, newBatchId = entry.batchId, newSourceLocationId = entry.sourceLocationId, newLocationId = entry.locationId, offeredLocationIds = null }) {
   if(['pool_carry','pool_removal'].includes(entry.kind))throw new Error(t('manualEntry.unsupportedFeed'));
-  const next = { ...entry, ...(newBatchId !== entry.batchId ? inventoryPoolSnapshot(getById('batches', newBatchId)) : {}), date: newDate, time: newTime || null, quantity: Number(newQty), batchId: newBatchId, sourceLocationId: newSourceLocationId || null };
+  if (offeredLocationIds && !offeredLocationIds.includes(newLocationId)) throw new Error('invalid-feeding-paddock');
+  const next = { ...entry, ...(newBatchId !== entry.batchId ? inventoryPoolSnapshot(getById('batches', newBatchId)) : {}), date: newDate, time: newTime || null, quantity: Number(newQty), batchId: newBatchId, sourceLocationId: newSourceLocationId || null, locationId: newLocationId || entry.locationId };
   validRecord(next);
   // A date-only change to legacy data does not invent a stock location.
   const inventoryChanged = next.quantity !== entry.quantity || next.batchId !== entry.batchId || next.sourceLocationId !== (entry.sourceLocationId || null);
@@ -256,6 +340,31 @@ export function renderInlineFeedForm(container, { event, operationId, onAfterSav
   card.appendChild(el('div', { className: 'field' }, [el('label', {}, [t('manualEntry.time')]), timeInput]));
   card.appendChild(explicitObservationTime(state, dateInput, timeInput));
 
+  // Delivered to (delivery paddock). Edit mode follows the Date input; add mode
+  // offers the paddocks open now. Rebuilt in place so the date input keeps focus.
+  const paddockWrap = el('div', {});
+  const renderPaddock = () => {
+    const offered = offeredFor(event);
+    if (!offered.includes(state.locationId)) {
+      state.locationId = isEdit ? (getById('eventFeedEntries', state.editingEntryId)?.locationId || offered[0] || null) : (offered[0] || null);
+    }
+    clear(paddockWrap);
+    const field = buildPaddockField(offered);
+    if (field) paddockWrap.appendChild(field);
+  };
+  renderPaddock();
+  if (isEdit) {
+    // explicitObservationTime's own change listener may already have copied the
+    // value into state.date, so compare against this listener's last seen value.
+    let seenDate = state.date;
+    dateInput.addEventListener('change', () => {
+      if (!dateInput.isConnected || dateInput.value === seenDate) return;
+      seenDate = state.date = dateInput.value;
+      renderPaddock();
+    });
+  }
+  card.appendChild(paddockWrap);
+
   // Batch selector — locked in edit mode (single fixed line)
   card.appendChild(buildBatchSelector(activeBatches, isEdit, () => renderInlineFeedForm(container, { event, operationId, onAfterSave, onAfterCancel })));
 
@@ -289,6 +398,20 @@ export function renderInlineFeedForm(container, { event, operationId, onAfterSav
 
   clear(container);
   container.appendChild(card);
+}
+
+function buildPaddockField(offered) {
+  if (!offered.length) return null;
+  const nameOf = (id) => getById('locations', id)?.name || '?';
+  const control = offered.length === 1
+    ? el('div', { className: 'form-hint', 'data-testid': 'feed-form-paddock-chip' }, [`\u2192 ${nameOf(offered[0])}`])
+    : el('select', {
+      'data-testid': 'feed-form-paddock',
+      'aria-label': t('event.feedDeliveredTo'),
+      onChange: e => { state.locationId = e.target.value; },
+    }, offered.map(id => el('option', { value: id, selected: id === state.locationId }, [nameOf(id)])));
+  if (control.tagName === 'SELECT') control.value = state.locationId;
+  return el('div', { className: 'field' }, [el('label', {}, [t('event.feedDeliveredTo')]), control]);
 }
 
 function buildBatchSelector(activeBatches, isEdit, rerender) {
@@ -413,17 +536,21 @@ function handleSave(event, operationId, container, { onAfterSave }) {
         renderInlineFeedForm(container, { event, operationId, onAfterSave, onAfterCancel: null });
         return;
       }
+      // The offered set is taken from the Date value at save time.
+      const offered = offeredFor(event);
       commitEdit({
         entry: existing,
         newDate: state.date, newTime: state.time,
         newQty: state.lines[0].qty,
         newBatchId: state.lines[0].batchId,
         newSourceLocationId: state.lines[0].sourceLocationId || null,
+        newLocationId: state.locationId || existing.locationId,
+        offeredLocationIds: offered,
         batches,
       });
     } else {
-      const pws = getAll('eventPaddockWindows').filter(pw => pw.eventId === event.id && !pw.dateClosed).sort((a, b) => `${b.dateOpened}T${b.timeOpened || '00:00'}`.localeCompare(`${a.dateOpened}T${a.timeOpened || '00:00'}`));
-      const locationId = pws[0]?.locationId || null;
+      const offered = offeredAddPaddocks({ eventId: event.id, paddockWindows: getAll('eventPaddockWindows') });
+      const locationId = offered.includes(state.locationId) ? state.locationId : (offered[0] || null);
       if (!locationId) {
         state.error = 'No open paddock on this event to attribute the feed entry to.';
         renderInlineFeedForm(container, { event, operationId, onAfterSave, onAfterCancel: null });
@@ -439,7 +566,7 @@ function handleSave(event, operationId, container, { onAfterSave }) {
       });
     }
   } catch (err) {
-    state.error = err.message;
+    state.error = err.message === 'invalid-feeding-paddock' ? t('event.feedPaddockInvalid') : err.message;
     renderInlineFeedForm(container, { event, operationId, onAfterSave, onAfterCancel: null });
     return;
   }

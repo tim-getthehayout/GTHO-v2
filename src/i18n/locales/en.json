@@ -598,6 +598,8 @@
     "feedEntryDm": "{n} {unit} DM",
     "feedEntryDmMissing": "Batch is missing weight-per-unit or DM %. Edit the batch in Feed to populate.",
     "confirmDeleteFeed": "Delete this feed entry?",
+    "feedDeliveredTo": "Delivered to",
+    "feedPaddockInvalid": "Pick a paddock that was open on this date.",
     "deliverFeed": "Deliver feed",
     "feedChecks": "Feed Checks",
     "noFeedChecks": "No feed checks recorded.",

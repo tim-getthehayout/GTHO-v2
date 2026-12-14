@@ -6,9 +6,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { runToolCall } from '../../../src/features/connector/server/tools.js';
 import * as LM from '../../../src/features/events/rotation-calendar/location-metrics.js';
-import { computeImportedFertility } from '../../../src/calcs/imported-fertility.js';
+import { computeImportedFertility, computeImportedFertilityMap } from '../../../src/calcs/imported-fertility.js';
 import { withZone } from '../../../src/calcs/primitives/time.js';
-import { metricsPassActive } from '../../../src/calcs/metrics-memo.js';
+import { inMetricsPass, metricsPassActive } from '../../../src/calcs/metrics-memo.js';
 import * as Operation from '../../../src/entities/operation.js';
 import * as Farm from '../../../src/entities/farm.js';
 import * as Location from '../../../src/entities/location.js';
@@ -201,22 +201,25 @@ describe('OI-0347 connector paddock_imported_fertility perf', () => {
     expect(res.paddocks.some((p) => p.residual_npk_kg > 0)).toBe(true);
   });
 
-  it('computeImportedFertilityMap shares allocations across paddocks and matches per-paddock results', async () => {
-    const w = buildProdFarm();
-    const { computeImportedFertilityMap } = await import('../../../src/calcs/imported-fertility.js');
+  const ctxOfRecords = (r) => ({
+    events: r.events, paddockWindows: r.eventPaddockWindows, groupWindows: r.eventGroupWindows,
+    memberships: r.animalGroupMemberships, animals: r.animals, animalClasses: r.animalClasses,
+    animalWeightRecords: r.animalWeightRecords ?? [], calvingRecords: [], animalLactationPeriods: [],
+    locations: r.locations, groups: r.groups,
+    feedEntries: r.eventFeedEntries, feedChecks: r.eventFeedChecks ?? [], feedCheckItems: r.eventFeedCheckItems ?? [],
+    batches: r.batches, feedTypes: r.feedTypes, forageTypes: [], batchNutritionalProfiles: [],
+  });
+
+  /** Map rows without status/bin, keyed for comparison with the per-paddock reference. */
+  const plainRows = (map) => [...map.byLocation.values()].map(({ status, bin, ...rest }) => rest);
+
+  const checkMapSharesAndMatches = (w, wrap) => {
     const r = w.records;
     const list = r.locations.filter((l) => !l.archived);
-    const ctx = {
-      events: r.events, paddockWindows: r.eventPaddockWindows, groupWindows: r.eventGroupWindows,
-      memberships: r.animalGroupMemberships, animals: r.animals, animalClasses: r.animalClasses,
-      animalWeightRecords: r.animalWeightRecords ?? [], calvingRecords: [], animalLactationPeriods: [],
-      locations: r.locations, groups: r.groups,
-      feedEntries: r.eventFeedEntries, feedChecks: r.eventFeedChecks ?? [], feedCheckItems: r.eventFeedCheckItems ?? [],
-      batches: r.batches, feedTypes: r.feedTypes, forageTypes: [], batchNutritionalProfiles: [],
-    };
+    const ctx = ctxOfRecords(r);
     const spy = vi.spyOn(LM, 'eventAllocationForMetrics');
     try {
-      const map = withZone('America/New_York', () => computeImportedFertilityMap(list, ctx, { windowStart: START, windowEnd: TODAY, today: TODAY }));
+      const map = withZone('America/New_York', () => wrap(() => computeImportedFertilityMap(list, ctx, { windowStart: START, windowEnd: TODAY, today: TODAY })));
       const per = new Map();
       for (const c of spy.mock.calls) per.set(c[0].id, (per.get(c[0].id) || 0) + 1);
       expect(Math.max(...per.values())).toBe(1);
@@ -229,5 +232,48 @@ describe('OI-0347 connector paddock_imported_fertility perf', () => {
     } finally {
       spy.mockRestore();
     }
+  };
+
+  it('computeImportedFertilityMap shares allocations across paddocks and matches per-paddock results', () => {
+    checkMapSharesAndMatches(buildProdFarm(), (fn) => fn());
+  });
+
+  it('computeImportedFertilityMap shares allocations and matches per-paddock results inside a metrics pass', () => {
+    checkMapSharesAndMatches(buildProdFarm(), (fn) => inMetricsPass(fn));
+    expect(metricsPassActive()).toBe(false);
+  });
+
+  it('the connector runs the whole-farm call inside a metrics pass, and closes it afterwards', async () => {
+    const w = buildProdFarm();
+    const real = LM.eventAllocationForMetrics;
+    const seen = [];
+    const spy = vi.spyOn(LM, 'eventAllocationForMetrics').mockImplementation((...a) => { seen.push(metricsPassActive()); return real(...a); });
+    try {
+      await wholeFarm(w);
+      expect(seen.length).toBeGreaterThan(10);
+      expect(seen.every(Boolean)).toBe(true);
+      expect(metricsPassActive()).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('no stale leak: a second map call on changed data matches its own unmemoized reference', () => {
+    const w = buildProdFarm();
+    const list = w.records.locations.filter((l) => !l.archived);
+    const win = { windowStart: START, windowEnd: TODAY, today: TODAY };
+    const runMap = () => withZone('America/New_York', () => computeImportedFertilityMap(list, ctxOfRecords(w.records), win));
+
+    const first = plainRows(runMap());
+    expect(first).toEqual(unmemoized(w));
+
+    // Change the data in between: double every delivered hay quantity and every animal weight.
+    w.records.eventFeedEntries = w.records.eventFeedEntries.map((e) => ({ ...e, quantity: e.quantity * 2 }));
+    w.records.animalWeightRecords = w.records.animalWeightRecords.map((x) => ({ ...x, weightKg: x.weightKg * 1.5 }));
+
+    const second = plainRows(runMap());
+    const secondRef = unmemoized(w);
+    expect(second).toEqual(secondRef);
+    expect(second).not.toEqual(first);
   });
 });

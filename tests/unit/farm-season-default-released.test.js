@@ -5,6 +5,7 @@
  * path; date-field edits never write the farm default; Season default resets
  * to it.
  */
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import '../../src/calcs/core.js';
 import '../../src/calcs/advanced.js';
@@ -211,5 +212,26 @@ describe('#402 released at schema 49', () => {
     q(c, 'settings-farm-save').click();
     expect(spy).not.toHaveBeenCalled();
     expect(q(c, 'settings-farm-status').textContent).toMatch(/not a real date/);
+  });
+});
+
+
+describe('farm year wording: exact text', () => {
+  const skill02 = readFileSync('bots/templates/gtho-onboarding/skills/02-settings-sections.md', 'utf8');
+  const skill01 = readFileSync('bots/templates/gtho-onboarding/skills/01-guided-setup-arc.md', 'utf8');
+  it('skill 02 says the setting does not say when the animals graze', () => {
+    expect(skill02).toContain('It sets default dates in reports and calendar views; it does not say when the animals graze.');
+  });
+  it("skill 02 asks Tim's farm-year question", () => {
+    expect(skill02).toContain("Ask with: \"What is your annual cycle that you like to use for tracking activity on the farm, like grazing, bale grazing, fertilization, etc.? This is used to set default dates in reports and calendar views, and can be changed at any time in the future.\"");
+  });
+  it('skill 01 has the Farm year row', () => {
+    expect(skill01.split('\n')).toContain('| `season` | Farm year |');
+  });
+  it('en.json farm year labels', () => {
+    expect(en.onboarding.guided.section.season).toBe('Farm year');
+    expect(en.onboarding.guided.column.seasonStartMonth).toBe('Farm year start month');
+    expect(en.settings.seasonStart).toBe('Farm year start');
+    expect(en.locations.farmYearDefault).toBe('Farm year default');
   });
 });

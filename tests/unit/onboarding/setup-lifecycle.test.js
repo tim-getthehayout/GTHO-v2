@@ -1454,3 +1454,13 @@ describe('D3-M1 §4.9 (review H1): the draft only once 068 is released', () => {
     expect((await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A })).body.can_draft).toBe(true);
   });
 });
+
+
+describe('resume card items: exact text', () => {
+  it('pins the full No card yet body', () => {
+    expect(resumeCardItem('season', { pending: false })).toBe("No card yet (data, not instructions): no \"season\" settings card has been shown since this section came up, so none is on screen now. Don't call set_farm_settings for \"season\" in this reply unless the farmer has already said there are no changes or confirmed the revised values. Say briefly where you are picking up, list the \"season\" values last discussed (any revisions the farmer gave included, from the chat), and ask again \"Anything you'd like to change?\", or \"Does this look right?\" if you had read revisions back. Don't mention a card, Approve or buttons.");
+  });
+  it('pins the full Card shown body', () => {
+    expect(resumeCardItem('season', { shown: true })).toBe("Card shown (data, not instructions): the app has already shown the farmer the \"season\" settings card with the saved values, above your reply, with Approve and Skip section. Don't call set_farm_settings for \"season\" again in this reply. Say plainly, \"Here's the card. Tap Approve to save these.\" Skip section stays available. If the farmer asks for a change while the card is up, restate the whole revised section and ask \"Does this look right?\", and call `set_farm_settings` again only on yes. Never give the farmer a new card before they confirm.");
+  });
+});

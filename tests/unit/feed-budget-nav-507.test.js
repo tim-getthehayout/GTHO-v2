@@ -124,8 +124,8 @@ afterEach(() => {
 
 describe('#507 release gate', () => {
   it('runs at the released ceiling 66 with an empty held set', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(67);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([68]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(68);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
   });
 });
 

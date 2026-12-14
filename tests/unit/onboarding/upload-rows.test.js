@@ -127,8 +127,8 @@ describe('card emission (lazy, fixed runs of 400)', () => {
 
 describe('upload gate and caps (release PR)', () => {
   it('raises the schema ceiling to 67 with nothing held, so uploads are released', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(67);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([68]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(68);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(isOnboardingUploadsReleased()).toBe(true);
     expect(isOnboardingUploadsReleased(66)).toBe(false);
     expect(isOnboardingUploadsReleased(67)).toBe(true);

@@ -1429,10 +1429,10 @@ describe('D3-M1 §4.9 (review H1): the draft only once 068 is released', () => {
   const toolNames = (body) => (body.tools ?? []).map((t) => t.name ?? t.function?.name);
   const DRAFT_ACTIONS = ['draft_get', 'draft_edit', 'draft_include', 'draft_leave_out_attention', 'draft_undo', 'draft_clear', 'draft_import'];
 
-  it('held (the default): uploads on, no draft tools offered to the model, draft actions 403 draft-off, can_draft false', async () => {
+  it('held: uploads on, no draft tools offered to the model, draft actions 403 draft-off, can_draft false', async () => {
     const bodies = [];
     const respond = async (body, opts) => { bodies.push(globalThis.structuredClone(body)); return answer('Hi.')(body, opts); };
-    const { handler } = await started({ uploadsReleased: true, config: uploadEnv(), respond });
+    const { handler } = await started({ uploadsReleased: true, draftReleased: false, config: uploadEnv(), respond });
     expect((await turnOf(handler, 'Hello')).status).toBe(200);
     const names = toolNames(bodies.at(-1));
     expect(names).toContain('list_uploads');
@@ -1445,10 +1445,12 @@ describe('D3-M1 §4.9 (review H1): the draft only once 068 is released', () => {
     expect([s.body.can_upload, s.body.can_draft]).toEqual([true, false]);
   });
 
-  it('released: the five draft tools are offered and can_draft is true', async () => {
+  it('released (the default since the schema 68 release): the five draft tools are offered and can_draft is true', async () => {
     const bodies = [];
     const respond = async (body, opts) => { bodies.push(globalThis.structuredClone(body)); return answer('Hi.')(body, opts); };
-    const { handler } = await started({ uploadsReleased: true, draftReleased: true, config: uploadEnv(), respond });
+    const { handler } = await started({ uploadsReleased: true, config: uploadEnv(), respond });
+    const { isOnboardingDraftReleased } = await import('../../../src/data/schema-release.js');
+    expect(isOnboardingDraftReleased()).toBe(true);
     expect((await turnOf(handler, 'Hello')).status).toBe(200);
     expect(toolNames(bodies.at(-1)).filter((n) => /^draft_/.test(n))).toEqual(['draft_view', 'draft_fix_rows', 'draft_remove_rows', 'draft_restore_rows', 'draft_undo_last']);
     expect((await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A })).body.can_draft).toBe(true);

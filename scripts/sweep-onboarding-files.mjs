@@ -5,6 +5,9 @@
  *   node scripts/sweep-onboarding-files.mjs            dry run (default): lists what would happen
  *   node scripts/sweep-onboarding-files.mjs --apply    stamps missing delete_after, deletes past-due files
  *
+ * Since the schema 68 release, each swept file's draft rows (068) are listed (dry run) and deleted
+ * (apply) by default. --draft-rows is still accepted and does the same.
+ *
  * Reads SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY from its environment (never printed, never an
  * argument; same pattern as publish-onboarding-driver.mjs). Service role, delete-only:
  *   1. files of ended or expired sessions with no delete_after get session end + 30 days;
@@ -37,7 +40,7 @@ export function planSweep({ files, sessions, nowMs }) {
 }
 
 /**
- * Q-M1 seam (pending with Tim; built to default A): a swept file's draft rows (068) are deleted
+ * Q-M1 A (confirmed by Tim Dec 13): a swept file's draft rows (068) are deleted
  * before the file is marked deleted; the dry run lists their count. Draft rows with no file are
  * never swept. If Tim picks B, only this function changes.
  */
@@ -49,7 +52,7 @@ export async function draftRowsSweep({ get, del, fileId, apply }) {
 
 export const objectFolder = (f) => f.operation_id + '/' + f.session_id + '/' + f.id;
 
-// draftRows: true once 068 is applied (the draft table exists); --draft-rows on the CLI.
+// draftRows: on by default since the schema 68 release (068 applied); pass draftRows: false to skip the draft step.
 export async function runSweep({ fetch: fetchFn, supabaseUrl, serviceKey, apply = false, nowMs = Date.now(), print = console.log, ...options }) {
   const base = supabaseUrl.replace(/\/$/, '');
   const headers = (extra = {}) => ({ apikey: serviceKey, Authorization: 'Bearer ' + serviceKey, Accept: 'application/json', ...extra });
@@ -64,7 +67,7 @@ export async function runSweep({ fetch: fetchFn, supabaseUrl, serviceKey, apply 
   const plan = planSweep({ files, sessions, nowMs });
   print((apply ? 'APPLY' : 'DRY RUN') + ': ' + plan.stamp.length + ' to stamp, ' + plan.remove.length + ' to delete');
   for (const s of plan.stamp) print('stamp ' + s.id + ' delete_after ' + s.delete_after);
-  const draftAware = options.draftRows === true;
+  const draftAware = options.draftRows !== false;
   const del = async (path) => {
     const res = await fetchFn(base + '/rest/v1/' + path, { method: 'DELETE', headers: headers({ Prefer: 'return=minimal' }) });
     if (!res.ok) throw new Error('draft-delete-failed ' + res.status);
@@ -105,6 +108,6 @@ if (isMain) {
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !serviceKey) { console.error('sweep-onboarding-files: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required'); process.exit(2); }
-  runSweep({ fetch: globalThis.fetch, supabaseUrl, serviceKey, apply: args.includes('--apply'), draftRows: args.includes('--draft-rows') })
+  runSweep({ fetch: globalThis.fetch, supabaseUrl, serviceKey, apply: args.includes('--apply'), draftRows: true })
     .catch((err) => { console.error('sweep-onboarding-files: ' + err.message); process.exit(1); });
 }

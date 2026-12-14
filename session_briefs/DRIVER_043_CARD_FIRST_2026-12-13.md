@@ -185,3 +185,76 @@ For Test Farm \`9d22be42-…\`, the session around 7:00 PM ET Dec 13, read only:
 ## 9. Docs block line for the code PR
 
 \`Docs: session_briefs/DRIVER_043_CARD_FIRST_2026-12-13.md (driver 0.4.3 card-first, same-turn card, no unconfirmed "showing" or "saved"; Tim live check 7:02 and 7:04 PM ET Dec 13).\`
+
+## 10. Build's findings (read-only, Test Farm session 663aa526) and Design rulings
+
+**Findings (Build, 7:06 PM ET):**
+1. The resume turn and the turns after it (7:00:36 to 7:02:02 PM) made **zero** connector calls. The model never called the preview tool; it described the Feeding values in prose and claimed a card was showing. The first preview, \`set_farm_settings\` for \`feeding\`, was at 7:03:34 PM, \`status\` \`ok\`, after Tim pushed back. No \`commit\`.
+2. The session's stored pin is still \`gtho-onboarding@0.2.0\`. The log has \`driver-fallback pin-unavailable 0.2.0\` at 7:00:56.
+3. One 502 at 7:00:48 wrapping an \`onboarding-error\` 403 at open.
+
+This confirms §2: the card came one turn late because the tool was first called on the typed-"approve" turn, and nothing was saved.
+
+### 10.1 Resume: ruling — both, with the server-built card as the guarantee
+
+Build asked whether to build (a) a 0.4.3 prompt rule or (b) the resume turn building the card server-side. **Ruling: both. (b) is required; (a) is the backstop.**
+
+- **What the rulings require.** Lifecycle R7 (Q-P1, Tim: "Yes, show the current section's card with my saved values as soon as the chat opens") sets the outcome, not the mechanism: acceptance test 1 says reopening "starts one resume turn and **streams a Feeding and forage settings card** showing the current saved values, with **Approve** and **Skip section**". Test 4 says that if the resume preview fails, no card is shown and the assistant says plainly the card couldn't be shown. R7 also says the resume needs "function and client code". Neither R7 nor the OI-0325 rulings (OI-0325 R7 only fixes **when** resume fires: once per chat instance) says the model must be the one to call the tool. A prompt rule alone cannot guarantee the outcome: 0.4.2 already tells the model to lead with the card, and the model made no call.
+- **(b) Server-built resume card.** On a resume turn the function itself makes the settings preview for the resume section (\`resumeTarget\`, \`resume.js:39-40\`) with the whole section unchanged, through the same preview path the model's \`set_farm_settings\` uses, so the card, its \`preview_id\`, Approve and Skip section behave exactly as a model-made card. It streams the \`preview\` event in that turn. The model's text walks the farmer through it (R3 point 4). Design does not specify the implementation beyond this outcome.
+  - **At most one open card:** if the model also calls \`set_farm_settings\` for the same section in the resume turn, the client already replaces an earlier open card with the same label (\`client/chat.js:168-175\`), so at most one open card for that section stays on screen (R7 test 2). Build confirms this holds for the server-made card and says so in the PR body.
+  - **Failure:** if the server preview fails (R7 test 4), no card streams, and the model is told, as data, that the card couldn't be shown, so it says so plainly (0.4.1 honest errors). It must not claim a card.
+  - **The model must know a card was made,** so it doesn't call again needlessly or describe the values as if no card exists. Build chooses the form (for example a data item) and lists it in the PR body.
+  - Metering: the server preview is a connector call like any preview; Build confirms it is counted and logged in \`connector_calls\` the same way, and that the resume turn's reservation still covers it.
+- **(a) Prompt backstop:** the 0.4.3 rules in §3 and §4 stay. They cover every turn the server does not build: section start, a save/keep/approve request, moving on after Approve or Skip, and the Nutrient prices turn Tim saw.
+- **Non-resume turns are not server-built in this change.** Nutrient prices and the other triggers stay prompt-driven under 0.4.3. If the live check after 0.4.3 still shows a missing card on those turns, the server-built approach can be extended; that would be a separate decision.
+
+### 10.2 Stale pin \`gtho-onboarding@0.2.0\`
+
+- **Behaviour:** \`driver-loader.js\` \`resolve(pin)\` loads the pinned version if it is published; if it is not available it logs \`driver-fallback pin-unavailable\` and returns the **active** driver (\`driver-loader.js:186-189\`). So the fallback is logged, and the turns ran the active 0.4.2 unless 0.2.0 is still published. Build confirms 0.2.0 is not in the bucket (or is blocked).
+- **Ruling:** do **not** rewrite stored pins. The pin records which driver a conversation started with; changing history is a data write and buys nothing while the fallback resolves to the active driver. No migration.
+- **Optional, later:** log the resolved driver version once per turn (version only, no text), so a check like this can confirm from logs which driver ran. Not required for 0.4.3.
+
+### 10.3 The 502 at 7:00:48 wrapping \`onboarding-error\` 403
+
+- In \`handler.js:872-880\`, an app error with its own status and code is returned as-is. The \`onboarding-error\` log line with a 502 \`onboarding-failed\` response happens only for other errors, including a \`RestError\` from PostgREST or Auth (\`rest.js:9-13\`). So the 403 is most likely a **database or auth permission refusal (HTTP 403) on some read or write at open**, not one of the app's own 403 codes (\`owner-required\`, \`membership-required\`, \`onboarding-not-enabled\`).
+- **Ask Build to investigate (read only):** which request returned 403 (the \`onboarding-error\` line's \`code\` is the PostgREST/Auth code), which action was running at open (history, setup, resume), and whether the chat still opened and the resume still ran. Say whether it repeats on the next open. If it blocked or delayed the resume turn, it becomes part of this fix; if it is unrelated and harmless, record it and leave it.
+
+## 11. Units: "residue 12 cm" in the 7:03 \`set_farm_settings\` call vs "12 ft" on the card
+
+**Finding: harmless. It is a column-name artefact, not a display mismatch and not a wrong write.**
+
+- The stored column is \`bale_ring_residue_diameter_cm\`, in centimetres (\`src/entities/farm-setting.js:91\`; default 365.76 cm = 12 ft, \`:140\`).
+- The tool takes values **in the farm's display units**: "the bale-ring diameter in feet on imperial farms" (\`tools.js\` \`set_farm_settings\` description). The argument key is the column name, so the logged \`args\` read \`bale_ring_residue_diameter_cm: 12\`, and "12 cm" is that key plus the number.
+- On an imperial farm the server converts feet to cm on the way in: \`toStoredValue\` multiplies by 12 and converts inches to cm (\`src/features/settings/unit-convert.js:37-40\`), called from \`farm-settings.js:230\`. \`connector_calls.args\` stores the arguments as sent (\`tools.js:524-531\`), before conversion.
+- The card builds "before" from the stored row and shows display units (\`preview-card.js:55-58\`). Tim saw 12 ft → 12 ft, which is consistent with 12 meaning feet.
+- **On Approve:** the commit applies the stored preview, which already holds the converted value, so it would save 365.76 cm = 12 ft. Nothing was committed (Build: no \`commit\`), and Tim still has to press Approve.
+- **Check for Build (read only):** confirm the Test Farm's \`unit_system\` is imperial, and that the 7:03 preview's stored change for the residue equals 365.76 (cm). If the farm is metric, 12 would mean 12 cm and the card would not show 12 ft; report that instead.
+
+## 12. UI bug: the setup chat does not scroll the newest reply into view (Tim, 7:05 PM ET)
+
+**Code facts at 2e311f70:**
+- The chat component is \`src/features/onboarding/client/chat.js\`. The scrolling element is \`.guided-chat-main\` (\`chat.js:55\`; \`overflow-y: auto\`, \`src/styles/main.css:4957\`), which holds the checklist and \`.guided-messages\` (\`chat.js:463-464\`).
+- No code in \`src/features/onboarding/\` sets \`scrollTop\`, or calls \`scrollIntoView\` or \`scrollTo\`. So nothing scrolls to a new reply, card or note.
+- The same chat is used in the desktop side panel (\`.setup-chat-panel\`, \`main.css:4674-4676\`) and the phone sheet, whose bottom is \`calc(56px + var(--safe-bottom))\` above the bottom nav (\`main.css:4694\`). Because the panel is a flex column with the composer outside the scrolling area, scrolling the messages container to its bottom puts the newest item above the composer in both layouts.
+
+**Spec (client only; batch with the prompt and resume fix in the same PR):**
+1. When a new assistant reply, farmer message, card, note or error is added, scroll \`.guided-chat-main\` so the newest item is visible above the composer.
+2. While the assistant's reply streams in (\`delta\`), keep the newest text in view.
+3. Don't yank the view if the farmer has scrolled up to read earlier messages: if they are not near the bottom, leave their position and keep following only once they are back near the bottom. Build picks the "near" threshold and lists it.
+4. On opening or resuming the chat, start at the newest message.
+5. Works the same in full screen, the desktop panel and the phone sheet; no change to the 56px + safe-area layout.
+
+**Tests (client):**
+- After an assistant reply, a streamed reply and a preview card, the messages container is scrolled to the bottom (jsdom: stub \`scrollHeight\`/\`clientHeight\` and assert \`scrollTop\`).
+- A farmer who scrolled up is not moved by a new reply.
+- Opening with history lands at the bottom.
+- The phone sheet rule still ends above \`calc(56px + var(--safe-bottom))\` (existing CSS test pattern from OI-0325).
+- Live check on desktop and phone: Tim should not need to scroll down to see the reply or the card.
+
+## 13. Batching, release and docs
+
+- **One PR** if practical: driver 0.4.3 prompt (§4), server-built resume card (§10.1), auto-scroll (§12). The server-built card needs a \`gtho-onboarding\` redeploy on Tim's card; the driver 0.4.3 publish and activate is on Tim's card; rollback of the driver is to 0.4.2.
+- If Build prefers to split, the prompt can ship first, but the resume card guarantee (R7 acceptance test 1) is only met by the server-built card.
+- **Docs block line:** \`Docs: session_briefs/DRIVER_043_CARD_FIRST_2026-12-13.md (driver 0.4.3 card-first and same-turn card, server-built resume card per lifecycle R7, setup chat auto-scroll; Tim live check 7:02-7:05 PM ET Dec 13).\`
+
+**Question for Tim:** none required. The optional server-side text guard question in §6 stays optional.

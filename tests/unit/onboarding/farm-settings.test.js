@@ -111,10 +111,15 @@ describe('§16 ruling 2 / T15: the same conversion and validation as the Setting
     const prices = sectionChanges('nutrient_prices', { n_price_per_kg: 0.55 }, factsOf()).changes;
     expect(prices.nPricePerKg).toBe(toStoredValue(0.55, desc('nPricePerKg'), 'imperial'));
     expect(prices.nPricePerKg).toBeGreaterThan(0.55);
-    const ring = sectionChanges('feeding', { bale_ring_residue_diameter_cm: 12 }, factsOf()).changes;
-    expect(ring.baleRingResidueDiameterCm).toBe(toStoredValue(12, desc('baleRingResidueDiameterCm'), 'imperial'));
-    expect(ring.baleRingResidueDiameterCm).toBeCloseTo(365.76, 2);
-    expect(sectionChanges('grazing', { default_au_weight_kg: 454 }, factsOf({ unitSystem: 'metric' })).changes.defaultAuWeightKg).toBe(454);
+    // Driver 0.4.3: 12 ft is what the default 365.76 cm shows, so it is unchanged and left out; 13 ft is a
+    // real change, stored at the column's 2-decimal precision (the converted 396.2398… becomes 396.24).
+    expect(sectionChanges('feeding', { bale_ring_residue_diameter_cm: 12 }, factsOf()).changes).toEqual({});
+    const ring = sectionChanges('feeding', { bale_ring_residue_diameter_cm: 13 }, factsOf()).changes;
+    expect(ring.baleRingResidueDiameterCm).toBe(396.24);
+    expect(toStoredValue(13, desc('baleRingResidueDiameterCm'), 'imperial')).toBeCloseTo(396.24, 2);
+    // Driver 0.4.3: 454 kg is the stored default, so it is unchanged and left out; a different metric value is stored as entered.
+    expect(sectionChanges('grazing', { default_au_weight_kg: 454 }, factsOf({ unitSystem: 'metric' })).changes).toEqual({});
+    expect(sectionChanges('grazing', { default_au_weight_kg: 460 }, factsOf({ unitSystem: 'metric' })).changes.defaultAuWeightKg).toBe(460);
   });
 
   it('season: same verdicts as validateFarmSeason, and the normalized four are saved', () => {

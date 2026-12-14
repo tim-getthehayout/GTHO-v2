@@ -9,7 +9,7 @@
  * still open (not completed, not dismissed), and the first section still to do is a settings
  * section. A record item (paddocks to feed on hand) as the first thing to do gets no card.
  */
-import { loadSettingsFacts, describeSection, sectionChanges, sectionCard } from '../../connector/server/farm-settings.js';
+import { loadSettingsFacts, describeSection } from '../../connector/server/farm-settings.js';
 import { runToolCall } from '../../connector/server/tools.js';
 import { previewEvent, toolSummary } from './model-loop.js';
 import { isOpenStatus } from './setup-lifecycle.js';
@@ -54,24 +54,16 @@ export const SET_FARM_SETTINGS = 'set_farm_settings';
 export const resumeCardIntent = (section) => `App: show the saved "${section}" settings on the card when the farmer comes back to an unfinished setup (no farmer request).`;
 
 /**
- * The section's current values in the farm's display units, as the tool takes them. A column is sent
- * only when sending its shown value changes nothing (the shown value is rounded for display, so a
- * rounded value can differ from the stored one), and a column with no value yet is not sent; the card
- * still lists every column of the section, before and after.
- * If no column round-trips exactly, every shown value is sent (what the model itself would send).
+ * The section's current values in the farm's display units, as the tool takes them: every column that
+ * has a value. A column with no value yet is not sent (sending null would clear it). The tool itself
+ * (sectionChanges, through the shared storedSettingValue) leaves out any shown value that shows the
+ * same as the stored one, so the card is "No changes". If no column has a value, every shown value is
+ * sent, so the call still names a column.
  */
 export function unchangedSectionValues(section, facts) {
   const columns = describeSection(section, facts).columns;
-  const exact = {};
-  for (const c of columns) {
-    if (c.value === null || c.value === undefined) continue; // not set yet: sending null would be a change
-    try {
-      const { changes, errors, fields } = sectionChanges(section, { [c.column]: c.value }, facts);
-      if (errors.length) continue;
-      if (sectionCard(section, fields, facts, changes).columns.every((col) => !col.changed)) exact[c.column] = c.value;
-    } catch { /* a column the tool refuses alone is simply not sent */ }
-  }
-  return Object.keys(exact).length ? exact : Object.fromEntries(columns.map((c) => [c.column, c.value]));
+  const set = columns.filter((c) => c.value !== null && c.value !== undefined);
+  return Object.fromEntries((set.length ? set : columns).map((c) => [c.column, c.value]));
 }
 
 /**

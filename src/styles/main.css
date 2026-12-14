@@ -4678,6 +4678,7 @@ body:has(.auth-overlay) .pwa-update-banner {
 .guided-chat-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
 .setup-chat-panel .guided-chat-header { padding: var(--space-3); }
 .setup-chat-panel .guided-chat-main { padding: var(--space-3); }
+.setup-chat-panel .guided-chat-dock { padding: var(--space-2) var(--space-3) var(--space-3); }
 .setup-chat-panel[data-mode="full"] .guided-chat-header { padding: var(--space-3) var(--space-4); }
 .setup-chat-panel[data-mode="full"] .guided-chat-main { padding: var(--space-3) var(--space-4); }
 .setup-chat-footer { padding: var(--space-2) var(--space-3); border-top: 0.5px solid var(--border); }
@@ -4955,6 +4956,9 @@ body.field-mode.setup-chat-docked #app { margin-right: 0; }
 .guided-chat-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 0.5px solid var(--border); }
 .guided-chat-title { margin: 0; font-size: 1.1rem; }
 .guided-chat-main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: var(--space-3) var(--space-4); gap: var(--space-2); overflow-y: auto; }
+/* Driver 0.4.3 brief §12, §14.3: the composer and the Finish slot are a row below the scroller, not inside it. */
+.guided-chat-dock { flex: 0 0 auto; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-4) var(--space-3); border-top: 0.5px solid var(--border); background: var(--bg); }
+.guided-chat-dock:empty { display: none; }
 .guided-offline, .guided-start { margin: auto; max-width: 32rem; text-align: center; }
 .guided-checklist { border: 0.5px solid var(--border); border-radius: 8px; padding: var(--space-2); }
 .guided-checklist-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: 4px 0; }

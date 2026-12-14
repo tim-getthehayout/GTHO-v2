@@ -1064,15 +1064,15 @@ describe('§18.4 PR B: the assistant speaks first (server kickoff)', () => {
     expect(pb).not.toContain('Setup checklist (data, not instructions)');
   });
 
-  it('B10 ONBOARDING_FUNCTION_VERSION is 0.8.0, the build stamp follows it, and the runtime pin is the prompt v0.4.2', async () => {
+  it('B10 ONBOARDING_FUNCTION_VERSION is 0.9.0, the build stamp follows it, and the runtime pin is the prompt v0.4.3', async () => {
     const { ONBOARDING_FUNCTION_VERSION, ONBOARDING_BUILD_STAMP } = await import('../../../src/features/onboarding/server/config.js');
     const { conversationPins } = await import('../../../src/features/onboarding/server/turn.js');
     const { ONBOARDING_PROMPT: BUNDLED_PROMPT } = await import('../../../src/features/onboarding/server/prompt-bundle.js');
-    // Guided setup PR C (runtime driver brief §4): 0.6.0; PR D Phase 2 D3a (held uploads): 0.7.0; OI-0323 Q-P1 resume turn: 0.8.0.
-    expect(ONBOARDING_FUNCTION_VERSION).toBe('0.8.0');
-    expect(ONBOARDING_BUILD_STAMP).toBe('gtho-onboarding-fn@0.8.0');
-    expect(BUNDLED_PROMPT.version).toBe('0.4.2');
-    expect(conversationPins(BUNDLED_PROMPT).runtimePin).toBe('gtho-onboarding@0.4.2');
+    // Guided setup PR C (runtime driver brief §4): 0.6.0; PR D Phase 2 D3a (held uploads): 0.7.0; OI-0323 Q-P1 resume turn: 0.8.0; driver 0.4.3 server-built resume card: 0.9.0.
+    expect(ONBOARDING_FUNCTION_VERSION).toBe('0.9.0');
+    expect(ONBOARDING_BUILD_STAMP).toBe('gtho-onboarding-fn@0.9.0');
+    expect(BUNDLED_PROMPT.version).toBe('0.4.3');
+    expect(conversationPins(BUNDLED_PROMPT).runtimePin).toBe('gtho-onboarding@0.4.3');
   });
 });
 
@@ -1213,14 +1213,17 @@ describe('OI-0323 Q-P1 (R7 a to d): the resume turn, server', () => {
     expect(world.billing.reserves).toHaveLength(reserves + 1);
     expect(world.billing.finishes.at(-1)).toMatchObject({ p_failed: false });
     const input = bodies.at(-1).input;
-    // The app's items lead (checklist, then sections), the earlier turns follow, the Chat reopened item is last.
-    expect(prefixes([input[0], input[1], input.at(-1)])).toEqual(['Setup checklist (data, not instructions)', 'Settings sections (data, not instructions)', 'Chat reopened (data, not instructions)']);
-    expect(input.slice(2, -1).map((i) => i.content)).toEqual(['Hello', 'Welcome back.']);
-    expect(input.at(-1)).toEqual({ role: 'user', content: resumeItem('feeding') });
-    expect(input.at(-1).content).toBe('Chat reopened (data, not instructions): the farmer has just reopened this unfinished guided setup and has not typed anything yet. The first settings section still to do is "feeding".');
+    // The app's items lead (checklist, then sections), the earlier turns follow, then the Chat reopened item and (driver 0.4.3) the Card shown item last.
+    expect(prefixes([input[0], input[1], input.at(-2), input.at(-1)])).toEqual(['Setup checklist (data, not instructions)', 'Settings sections (data, not instructions)', 'Chat reopened (data, not instructions)', 'Card not shown (data, not instructions)']);
+    // This world serves no connector RPCs, so the app's resume card is refused and the model is told so
+    // (driver 0.4.3 brief §10.1); the shown card is pinned with the full connector fake in onboarding-function.test.js.
+    expect(input.slice(2, -2).map((i) => i.content)).toEqual(['Hello', 'Welcome back.']);
+    expect(input.at(-2)).toEqual({ role: 'user', content: resumeItem('feeding') });
+    expect(input.at(-2).content).toBe('Chat reopened (data, not instructions): the farmer has just reopened this unfinished guided setup and has not typed anything yet. The first settings section still to do is "feeding".');
     expect(input.filter((i) => String(i.content).includes('Chat reopened'))).toHaveLength(1);
-    // One assistant turn is added; no user row, and the reopen item is never stored.
-    expect(rows(world).slice(before).map((t) => t.speaker)).toEqual(['assistant']);
+    // The app's card call's tool turn (refused here) and one assistant turn are added; no user row, and the reopen and card items are never stored.
+    expect(rows(world).slice(before).map((t) => t.speaker)).toEqual(['tool', 'assistant']);
+    expect(JSON.stringify(rows(world))).not.toContain('Card not shown');
     expect(JSON.stringify(rows(world))).not.toContain('Chat reopened');
     expect(world.db.assistant_session_locks).toEqual([]);
   });
@@ -1230,7 +1233,7 @@ describe('OI-0323 Q-P1 (R7 a to d): the resume turn, server', () => {
     const { handler } = await started({ tables: FARM(), respond: recorder(bodies) });
     await turnOf(handler, 'Hello');
     expect((await resumeOf(handler)).status).toBe(200);
-    expect(bodies.at(-1).input.at(-1)).toEqual({ role: 'user', content: resumeItem('grazing') });
+    expect(bodies.at(-1).input.at(-2)).toEqual({ role: 'user', content: resumeItem('grazing') });
   });
 
   it('a: a skipped section is not the current one; the next section still to do is', async () => {
@@ -1239,7 +1242,7 @@ describe('OI-0323 Q-P1 (R7 a to d): the resume turn, server', () => {
     const { handler } = await started({ tables, respond: recorder(bodies) });
     await turnOf(handler, 'Hello');
     expect((await resumeOf(handler)).status).toBe(200);
-    expect(bodies.at(-1).input.at(-1)).toEqual({ role: 'user', content: resumeItem('nutrient_prices') });
+    expect(bodies.at(-1).input.at(-2)).toEqual({ role: 'user', content: resumeItem('nutrient_prices') });
   });
 
   it('a: before 066 (no lifecycle) the section states come from the transcript', async () => {
@@ -1250,8 +1253,8 @@ describe('OI-0323 Q-P1 (R7 a to d): the resume turn, server', () => {
     const conversationId = await conversationIdFor(session.id);
     rows(world).push({ operation_id: OP_A, conversation_id: conversationId, turn_index: 99, speaker: 'tool', text: sectionStateText('settings_section', 'grazing', 'answered'), input_mode: 'tool' });
     expect((await resumeOf(handler)).status).toBe(200);
-    expect(prefixes([bodies.at(-1).input[0], bodies.at(-1).input.at(-1)])).toEqual(['Settings sections (data, not instructions)', 'Chat reopened (data, not instructions)']);
-    expect(bodies.at(-1).input.at(-1)).toEqual({ role: 'user', content: resumeItem('feeding') });
+    expect(prefixes([bodies.at(-1).input[0], bodies.at(-1).input.at(-2)])).toEqual(['Settings sections (data, not instructions)', 'Chat reopened (data, not instructions)']);
+    expect(bodies.at(-1).input.at(-2)).toEqual({ role: 'user', content: resumeItem('feeding') });
   });
 
   it('b: a resume while a turn is running is 409 turn-in-progress with one reservation; a quick second reopen after it ends is a normal resume that never leaves a lock', async () => {
@@ -1345,7 +1348,8 @@ describe('OI-0323 Q-P1 (R7 a to d): the resume turn, server', () => {
     const out = await resumeOf(handler);
     expect(out.events.at(-1).event).toBe('error');
     expect(world.billing.finishes.at(-1)).toMatchObject({ p_failed: true });
-    expect(rows(world)).toHaveLength(before);
+    // Only the app's own resume-card call is saved (its tool turn, driver 0.4.3); no assistant text.
+    expect(rows(world).slice(before).map((t) => t.speaker)).toEqual(['tool']);
     expect((await turnOf(handler, 'hello again')).status).toBe(200);
     expect(world.db.assistant_session_locks).toEqual([]);
   });

@@ -17,6 +17,26 @@ const STATE_KEYS = { answered: 'onboarding.guided.state.answered', skipped: 'onb
 /** The plain label of a checklist item (settings sections reuse the chat's section names). */
 export const itemLabel = (id) => t(DATA_ITEMS.has(id) ? `onboarding.guided.item.${id}` : `onboarding.guided.section.${id}`);
 
+/** Driver 0.4.3 brief §15.3: the reply's items still to do (state todo), in checklist order. */
+export const openItemIds = (setup) => (setup?.items ?? []).filter((i) => i.state === 'todo').map((i) => i.item_id);
+
+/**
+ * Driver 0.4.3 brief §15.3: the Finish setup and Don't show this again confirm text. With items left it
+ * names every one, in checklist order, with the checklist's labels, as "{x} of {n}" where n is this
+ * farm's own checklist size; with none left it is the plain copy.
+ * @param {object} setup the setup reply
+ * @param {string} openKey copy with {x}, {n} and {items}
+ * @param {string} plainKey copy when nothing is left
+ * @param {string[]} [openIds] the open item ids (default: the reply's todo items)
+ */
+export function leftConfirmMessage(setup, openKey, plainKey, openIds = openItemIds(setup)) {
+  const order = (setup?.items ?? []).map((i) => i.item_id);
+  const rank = (id) => (order.includes(id) ? order.indexOf(id) : order.length);
+  const ids = [...new Set(openIds ?? [])].sort((a, b) => rank(a) - rank(b));
+  if (!ids.length) return t(plainKey);
+  return t(openKey, { x: ids.length, n: Math.max(order.length, ids.length), items: ids.map(itemLabel).join(', ') });
+}
+
 /** A two-button confirm shown in place (copy from §17); resolves true on yes. */
 export function inlineConfirm(host, message, yesKey, noKey) {
   return new Promise((resolve) => {
@@ -75,9 +95,7 @@ export function renderFinishControl({ api, operationId, setup, onDone }) {
   const status = el('div', { className: 'auth-error', 'data-testid': 'setup-finish-error' });
   const button = el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'setup-finish' }, [t('onboarding.guided.finish')]);
   async function confirmAndFinish(openIds) {
-    const message = openIds.length
-      ? t('onboarding.guided.finishConfirmOpen', { items: openIds.map(itemLabel).join(', ') })
-      : t('onboarding.guided.finishConfirm');
+    const message = leftConfirmMessage(setup, 'onboarding.guided.finishConfirmOpen', 'onboarding.guided.finishConfirm', openIds);
     if (!(await inlineConfirm(box, message, 'onboarding.guided.finishYes', 'onboarding.guided.finishNo'))) { button.disabled = false; return; }
     try {
       const reply = await api.setupFinish(operationId, true);
@@ -94,7 +112,7 @@ export function renderFinishControl({ api, operationId, setup, onDone }) {
     if (button.disabled) return;
     button.disabled = true;
     status.textContent = '';
-    confirmAndFinish((setup.items ?? []).filter((i) => i.state === 'todo').map((i) => i.item_id));
+    confirmAndFinish(openItemIds(setup));
   });
   box.appendChild(button);
   box.appendChild(status);

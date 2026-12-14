@@ -420,7 +420,8 @@ describe('R5 / R6 / R9 — Finish, Don\'t show this again, live state (tests 6, 
     expect(link.textContent).toBe("Don't show this again");
     link.click();
     await flush();
-    expect(q(panel(), 'guided-confirm-text').textContent).toBe(en.onboarding.guided.dismissConfirm);
+    // Driver 0.4.3 §15.3: the confirm lists what is still left (here Grazing, 1 of 1 on this fake).
+    expect(q(panel(), 'guided-confirm-text').textContent).toBe('Stop showing setup on your dashboard and menu? You still have 1 of 1 left: Grazing. Your progress is kept, and you can open guided setup again any time from Settings.');
     expect(api.setupDismiss).not.toHaveBeenCalled();
     q(panel(), 'guided-confirm-yes').click();
     await flush();
@@ -741,5 +742,31 @@ describe('store events', () => {
     resetSetupChat();
     expect(panels()).toHaveLength(0);
     expect(getSetupChatState().visible).toBe(true);
+  });
+});
+
+describe('driver 0.4.3 §14.3: a hidden panel shown again opens at the newest message', () => {
+  it('Hide, scroll away, Show: the thread is back at the newest message; the composer stays below the thread', async () => {
+    const proto = HTMLElement.prototype;
+    Object.defineProperty(proto, 'scrollHeight', { configurable: true, get() { return 100 + 40 * this.querySelectorAll('*').length; } });
+    Object.defineProperty(proto, 'clientHeight', { configurable: true, get() { return 300; } });
+    Object.defineProperty(proto, 'scrollTop', { configurable: true, get() { return this.__top ?? 0; }, set(v) { this.__top = Math.max(0, Math.min(v, this.scrollHeight - 300)); } });
+    try {
+      const api = mkApi({ history: Array.from({ length: 20 }, (_, i) => ({ speaker: i % 2 ? 'user' : 'assistant', text: 'Turn ' + i })) });
+      await startAndOpen(api);
+      const main = q(panel(), 'guided-chat-main');
+      expect(main.scrollTop).toBe(main.scrollHeight - 300);
+      hideSetupChat();
+      main.scrollTop = 0;
+      main.dispatchEvent(new Event('scroll'));
+      openSetupChat();
+      expect(panel().hidden).toBe(false);
+      expect(main.scrollTop).toBe(main.scrollHeight - 300);
+      expect(main.contains(panel().querySelector('.guided-compose'))).toBe(false);
+      // Panel order: the chat (header, thread, composer and Finish), then the Don't show this again footer.
+      expect([...panel().children].map((c) => c.dataset.testid)).toEqual(['guided-chat', 'setup-chat-footer']);
+    } finally {
+      delete proto.scrollHeight; delete proto.clientHeight; delete proto.scrollTop;
+    }
   });
 });

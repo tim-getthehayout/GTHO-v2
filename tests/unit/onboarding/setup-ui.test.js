@@ -71,7 +71,7 @@ describe('L11: the dashboard card', () => {
     await flush();
     q(slot, 'setup-card-dismiss').click();
     await flush();
-    expect(q(slot, 'guided-confirm-text').textContent).toBe('Stop showing setup on your dashboard and menu? Your progress is kept, and you can open guided setup again any time from Settings.');
+    expect(q(slot, 'guided-confirm-text').textContent).toBe('Stop showing setup on your dashboard and menu? You still have 2 of 5 left: Feeding and forage, Animals. Your progress is kept, and you can open guided setup again any time from Settings.');
     expect(q(slot, 'guided-confirm-yes').textContent).toBe('Don\'t show again');
     expect(q(slot, 'guided-confirm-no').textContent).toBe('Keep showing');
     q(slot, 'guided-confirm-no').click();
@@ -176,7 +176,7 @@ describe('Finish control (§17 copy, Q-L1 B)', () => {
     document.body.appendChild(box);
     q(box, 'setup-finish').click();
     await flush();
-    expect(q(box, 'guided-confirm-text').textContent).toBe('Finish setup? These are still open and will be marked skipped: Feeding and forage, Animals. You can open setup again later from Settings → Guided setup.');
+    expect(q(box, 'guided-confirm-text').textContent).toBe('Finish setup? You still have 2 of 5 left: Feeding and forage, Animals. These will be marked skipped. You can open setup again later from Settings → Guided setup.');
     expect([q(box, 'guided-confirm-yes').textContent, q(box, 'guided-confirm-no').textContent]).toEqual(['Finish setup', 'Not yet']);
     q(box, 'guided-confirm-yes').click();
     await flush();

@@ -121,7 +121,7 @@ describe('own lines for restore-in-progress, session-changed and hosted-login-fa
 });
 
 describe('cards are gone after a reload or a broken stream (slice 5 item 2)', () => {
-  const CARDS_GONE = 'Review cards from earlier in this chat are no longer shown. Just ask again and the assistant will show them again.';
+  const CARDS_GONE = "Cards from earlier in this chat aren't shown again."; // driver 0.4.3 brief §14 note copy
   const baseApi = (over) => ({ sessions: vi.fn(async () => ({ sessions: [SESSION], can_start: false })), history: vi.fn(async () => []), ...over });
 
   it('opening a session with earlier turns says so; a new session shows the intro instead', async () => {
@@ -159,6 +159,7 @@ describe('cards are gone after a reload or a broken stream (slice 5 item 2)', ()
     // Design owns bots/templates/gtho-onboarding; this slice only changes the client.
     // §18.4: prompt v0.2.0 (Design, template commit bd764dd6) ships with PR B.
     // Guided setup chat polish (brief 2026-12-10) bumps the template to 0.3.0.
-    expect(readFileSync('bots/templates/gtho-onboarding/VERSION', 'utf8').trim()).toBe('0.4.2');
+    // Driver 0.4.3 (card first) bumps it to 0.4.3.
+    expect(readFileSync('bots/templates/gtho-onboarding/VERSION', 'utf8').trim()).toBe('0.4.3');
   });
 });

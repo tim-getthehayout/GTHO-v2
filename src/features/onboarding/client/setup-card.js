@@ -10,7 +10,7 @@ import { t } from '../../../i18n/i18n.js';
 import { isSetupLifecycleReleased } from '../../../data/schema-release.js';
 import { getOnboardingApi } from './api.js';
 import { applySetupReply, getCachedSetup, openSetupChat, readSetup, subscribeSetupChat } from './setup-chat-host.js';
-import { inlineConfirm } from './setup-checklist.js';
+import { inlineConfirm, leftConfirmMessage } from './setup-checklist.js';
 import { errorKey } from './messages.js';
 
 /**
@@ -47,7 +47,7 @@ export function renderSetupCard(operationId, deps = {}) {
       el('button', {
         type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'setup-card-dismiss',
         onClick: async () => {
-          if (!(await inlineConfirm(card, t('onboarding.guided.dismissConfirm'), 'onboarding.guided.dismissYes', 'onboarding.guided.dismissNo'))) return;
+          if (!(await inlineConfirm(card, leftConfirmMessage(setup, 'onboarding.guided.dismissConfirmOpen', 'onboarding.guided.dismissConfirm'), 'onboarding.guided.dismissYes', 'onboarding.guided.dismissNo'))) return;
           try {
             const api = await apiOf();
             const reply = await api.setupDismiss(operationId);

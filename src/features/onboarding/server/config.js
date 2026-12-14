@@ -83,8 +83,11 @@ export const ONBOARDING_RUNTIME = 'gtho-onboarding';
  * the upload actions and the three upload tools (minor). Used only once 067 is released.
  * 0.8.0 adds the resume turn (resume:true, OI-0323 Q-P1): reopening an unfinished setup chat
  * makes the assistant speak first with the current settings section's card (minor).
+ * 0.9.0 builds that card itself (driver 0.4.3 brief §10.1): on a resume turn the function previews
+ * the section, whole section unchanged, through the same set_farm_settings path, streams the card
+ * before the model speaks and tells the model, as data, whether it is on screen (minor).
  */
-export const ONBOARDING_FUNCTION_VERSION = '0.8.0';
+export const ONBOARDING_FUNCTION_VERSION = '0.9.0';
 /** The session conversation's build_stamp. */
 export const ONBOARDING_BUILD_STAMP = `${ONBOARDING_RUNTIME}-fn@${ONBOARDING_FUNCTION_VERSION}`;
 

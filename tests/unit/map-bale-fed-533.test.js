@@ -126,13 +126,13 @@ afterEach(() => {
 });
 
 describe('#533 C picker', () => {
-  it('has four views in order, Bale-grazed last; the stored value is bale_fed and `bale` keeps meaning the top 10', async () => {
+  it('Bale-grazed follows the top 10 (Imported fertility, OI-0306, comes after it); the stored value is bale_fed and `bale` keeps meaning the top 10', async () => {
     const c = await mount();
     const buttons = [...c.querySelectorAll('button[data-testid^="map-layer-"]')].map(b => b.dataset.testid);
-    expect(buttons).toEqual(['map-layer-normal', 'map-layer-heat', 'map-layer-bale', 'map-layer-bale_fed']);
+    expect(buttons).toEqual(['map-layer-normal', 'map-layer-heat', 'map-layer-bale', 'map-layer-bale_fed', 'map-layer-imported']);
     expect(c.querySelector('[data-testid="map-layer-bale_fed"] .farm-map-heat-btn-long').textContent).toBe('Bale-grazed');
     expect(c.querySelector('[data-testid="map-layer-bale"]').getAttribute('aria-label')).toBe('Bale-grazing top 10');
-    expect(MAP_LAYERS).toEqual(['normal', 'heat', 'bale', 'bale_fed']);
+    expect(MAP_LAYERS).toEqual(['normal', 'heat', 'bale', 'bale_fed', 'imported']);
     click(c, 'map-layer-bale_fed');
     expect(localStorage.getItem(LAYER_KEY)).toBe('bale_fed');
     expect(getMapLayer()).toBe('bale_fed');

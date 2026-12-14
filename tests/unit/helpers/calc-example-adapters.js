@@ -15,6 +15,7 @@ export const ADAPTERS = {
   'MAP-1': (fn, i) => fn(i.locations, i.ctx, i.window),
   'MAP-2': (fn, i) => fn(i.locations, i.ctx),
   'MAP-3': (fn, i) => fn(i.locations, i.ctx),
+  'MAP-4': (fn, i) => fn(i.locations, i.ctx),
   'FED-9': (fn, i) => fn({ ...i, fedByDate: asMap(i.fedByDate) }),
   'FED-11': (fn, i) => fn({ ...i, eatenByDate: asMap(i.eatenByDate), fedByDate: asMap(i.fedByDate) }),
   'FED-12': (fn, i) => fn({

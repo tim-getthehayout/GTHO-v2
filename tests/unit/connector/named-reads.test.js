@@ -34,6 +34,8 @@ import { getCalcByName } from '../../../src/utils/calc-registry.js';
 import * as store from '../../../src/data/store.js';
 import { buildDmi8ChartContext } from '../../../src/features/events/dmi-chart-context.js';
 import { isLactationPeriodsReleased } from '../../../src/data/schema-release.js';
+import { computeImportedFertilityMap } from '../../../src/calcs/imported-fertility.js';
+import { withZone } from '../../../src/calcs/primitives/time.js';
 import * as Period from '../../../src/entities/animal-lactation-period.js';
 
 // 2026-12-05 12:00 PM ET
@@ -160,7 +162,7 @@ const ARGS = {
 
 describe('T11 the six named reads: shape', () => {
   it('registers exactly the six farm reads, then calc_catalog (OI-0297, no farm rows: see calc-catalog-tool.test.js)', () => {
-    expect([...NAMED_READ_NAMES]).toEqual([...Object.keys(ARGS), 'calc_catalog']);
+    expect([...NAMED_READ_NAMES]).toEqual([...Object.keys(ARGS), 'calc_catalog', 'paddock_imported_fertility']);
   });
 
   it.each(Object.keys(ARGS))('%s carries as_of, calc_ids, unknown, unit_system and display; the envelope names the farm', async (name) => {
@@ -578,8 +580,98 @@ describe('feed_inventory places', () => {
     expect(r.on_hand_dm_kg).toBe(direct.dmKg);
   });
 
-  it('tool version 3 (primitives field, MAP-3 text, DM edge values) and READ_TABLES carries the balances table', () => {
-    expect(TOOL_VERSION).toBe('3');
+  it('tool version 4 (paddock_imported_fertility) and READ_TABLES carries the balances and profiles tables', () => {
+    expect(TOOL_VERSION).toBe('4');
     expect(READ_TABLES.batchLocationBalances).toBe('batch_location_balances');
+    expect(READ_TABLES.batchNutritionalProfiles).toBe('batch_nutritional_profiles');
+  });
+});
+
+
+// OI-0306 (brief session_briefs/OI-0306_IMPORTED_FERTILITY_MAP_2026-12-10.md §8, T10): MAP-4 on the connector.
+describe('paddock_imported_fertility (MAP-4)', () => {
+  // A 10-day bale graze on South (no pasture), 10 head at 500 kg, inside the default range.
+  const extra = (w, f) => {
+    const records = {};
+    const tables = {};
+    const put = (key, table, mod, data) => {
+      const record = mod.create({ operationId: w.op, ...data });
+      (records[key] ??= []).push(record);
+      (tables[table] ??= []).push(mod.toSupabaseShape(record));
+      return record;
+    };
+    const farmId = w.records.farms[0].id;
+    const ev = put('events', 'events', EventEntity, { id: uid(f, 60), farmId, type: 'graze', dateOut: '2026-11-11' });
+    put('eventPaddockWindows', 'event_paddock_windows', PaddockWindow, {
+      id: uid(f, 61), eventId: ev.id, locationId: w.south.id, dateOpened: '2026-11-01', dateClosed: '2026-11-11', noPasture: true,
+    });
+    put('eventGroupWindows', 'event_group_windows', GroupWindow, {
+      id: uid(f, 62), eventId: ev.id, groupId: w.records.groups[0].id, dateJoined: '2026-11-01', dateLeft: '2026-11-11', headCount: 10, avgWeightKg: 500,
+    });
+    return { records, tables };
+  };
+  const merged = (w, x) => {
+    const r = {};
+    for (const k of new Set([...Object.keys(w.records), ...Object.keys(x.records)])) r[k] = [...(w.records[k] ?? []), ...(x.records[k] ?? [])];
+    return r;
+  };
+  const tablesOf = (w, x) => {
+    const t = {};
+    for (const k of new Set([...Object.keys(w.tables), ...Object.keys(x.tables)])) t[k] = [...(w.tables[k] ?? []), ...(x.tables[k] ?? [])];
+    return t;
+  };
+
+  it('is a read-only named read with calc_ids MAP-4, as_of, unit_system and display', async () => {
+    const xa = extra(A, 1);
+    const db = createDb({ ...A, tables: tablesOf(A, xa) }, { level: 'look_only' });
+    const r = await resultOf(db, 'paddock_imported_fertility', {});
+    expect(r.calc_ids).toEqual(['MAP-4']);
+    expect(r.as_of).toBe(TODAY);
+    expect(r.unit_system).toBe('imperial');
+    expect(r.end).toBe(TODAY);
+    expect(r.start).toBe('2025-12-05');
+    // Pasture paddocks only by default (Corral is confinement).
+    expect(r.paddocks.map((p) => p.name).sort()).toEqual(['North', 'South']);
+    const south = r.paddocks.find((p) => p.name === 'South');
+    expect(south).toMatchObject({ status: 'known', bale_days: 10, stored_pct_of_dmi: 100, partial: false });
+    expect(south.imported_npk_per_ha).toBeGreaterThan(0);
+    expect(south.display.imported_npk_per_area).toMatch(/\d/);
+  });
+
+  it('T10 matches computeImportedFertilityMap on the same rows (connector parity)', async () => {
+    const xa = extra(A, 1);
+    const db = createDb({ ...A, tables: tablesOf(A, xa) });
+    const r = await resultOf(db, 'paddock_imported_fertility', { start: '2026-01-01', end: TODAY });
+    const recs = merged(A, xa);
+    // Same farm zone the connector applies (the farm is America/New_York).
+    const direct = withZone('America/New_York', () => computeImportedFertilityMap(recs.locations.filter((l) => !l.archived), {
+      events: recs.events, paddockWindows: recs.eventPaddockWindows, groupWindows: recs.eventGroupWindows,
+      memberships: recs.animalGroupMemberships, animals: recs.animals, animalClasses: recs.animalClasses,
+      animalWeightRecords: [], calvingRecords: [], animalLactationPeriods: [], locations: recs.locations, groups: recs.groups,
+      feedEntries: recs.eventFeedEntries, feedChecks: [], feedCheckItems: [], batches: recs.batches, feedTypes: recs.feedTypes,
+      batchNutritionalProfiles: [],
+    }, { windowStart: '2026-01-01', windowEnd: TODAY, today: TODAY }));
+    for (const p of r.paddocks) {
+      const d = direct.byLocation.get(p.location_id);
+      expect(p.imported_n_kg).toBe(d.importedNKg);
+      expect(p.imported_p_kg).toBe(d.importedPKg);
+      expect(p.imported_k_kg).toBe(d.importedKKg);
+      expect(p.imported_npk_per_ha).toBe(d.importedNpkPerHa);
+      expect(p.stored_pct_of_dmi).toBe(d.storedPctOfDmi);
+      expect(p.bale_days).toBe(d.baleDays);
+      expect(p.leftover_npk_kg).toBe(d.leftoverNpkKg);
+      expect(p.partial).toBe(d.partial);
+    }
+    expect(r.paddocks.find((p) => p.name === 'South').imported_npk_kg).toBeGreaterThan(0);
+  });
+
+  it('one location_id (an ineligible one is still answered), and argument checks', async () => {
+    const db = createDb(A);
+    const one = await resultOf(db, 'paddock_imported_fertility', { location_id: A.corral.id });
+    expect(one.paddocks).toEqual([expect.objectContaining({ name: 'Corral', eligible: false, status: 'ineligible', imported_npk_kg: null })]);
+    expect((await errorOf(db, 'paddock_imported_fertility', { start: '2026-13-01' })).code).toBe('validation');
+    expect((await errorOf(db, 'paddock_imported_fertility', { start: '2026-12-01', end: '2026-11-01' })).code).toBe('validation');
+    expect((await errorOf(db, 'paddock_imported_fertility', { location_id: uid(9, 99) })).code).toBe('not_found');
+    expect((await errorOf(db, 'paddock_imported_fertility', { nope: 1 })).code).toBe('validation');
   });
 });

@@ -762,7 +762,9 @@
       "popupNotEligible": "Not a pasture or mixed-use paddock",
       "rankBadge": "Bale-grazing rank {n}: {name}",
       "baleFed": "Bale-grazed",
-      "baleFedShort": "Bale days"
+      "baleFedShort": "Bale days",
+      "imported": "Imported fertility",
+      "importedShort": "Imported"
     },
     "baleFed": {
       "popupDays": "Bale-grazed: {n} days",
@@ -774,6 +776,19 @@
       "legendNone": "None in this window",
       "caption": "Where bales were fed (100% stored feed windows)",
       "popupNpk": "NPK deposited (elemental): N {n} / P {p} / K {k} {unit}"
+    },
+    "imported": {
+      "legendUnit": "Imported fertility (N + P + K, elemental) per acre ({unit})",
+      "legendOver": "over {v}",
+      "legendUnder": "under {v}",
+      "caption": "Fertility brought in with stored feed: manure NPK × stored-feed share of intake, added up over the range.",
+      "noneKnown": "No paddock has imported-fertility data in this range.",
+      "popupValue": "Imported fertility: {value}",
+      "popupNoData": "Imported fertility: No data",
+      "popupNoAcreage": "Imported fertility: {value} · No acreage",
+      "popupStored": "Stored feed: {pct}% of intake",
+      "popupLeftover": "Leftover hay NPK: {value} (not in the shading)",
+      "hoverNpk": "N {n} / P {p} / K {k} {unit}"
     }
   },
   "onboarding": {

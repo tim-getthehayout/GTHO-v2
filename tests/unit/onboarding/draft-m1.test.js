@@ -393,3 +393,137 @@ describe('review nits: placements and links are reported, never skipped silently
     expect(draftImportedText({ animals: 1 }, 1, 0, { count: 1, first: ['#1 tag not unique'] })).toContain('1 group links not made: #1 tag not unique.');
   });
 });
+
+describe('review R1: held release through the upload actions (B1 wiring)', () => {
+  const MAP = '66666666-6666-4666-8666-666666666666';
+  /** A batches file (Where: blank, Barn, Nowhere) with a proposed mapping; mapWhere maps Where to storage_location. */
+  async function batchesWorld(draftReleased, { mapWhere = true } = {}) {
+    const { db } = world();
+    db.tables.onboarding_files = [{ id: FILE.id, operation_id: OP, session_id: SESSION.id, label: 'hay.csv', kind: 'spreadsheet', byte_size: 10, row_count: 3, status: 'ready' }];
+    const rows = { v: 1, header: ['Lot', 'Feed', 'Qty', 'Left', 'Where'], rows: [['L1', 'Hay', '10', '6', ''], ['L2', 'Hay', '4', '4', 'Barn'], ['L3', 'Hay', '5', '5', 'Nowhere']] };
+    const { rowsPath, mappingHash } = await import('../../../src/features/onboarding/server/upload-files.js');
+    const storage = { download: async (p) => { if (p !== rowsPath(db.tables.onboarding_files[0])) throw new Error('missing ' + p); return JSON.stringify(rows); }, signUpload: async () => 'u', remove: async () => {} };
+    const columns = [{ source: 'Lot', field: 'name' }, { source: 'Feed', field: 'feed_type_id' }, { source: 'Qty', field: 'quantity' }, { source: 'Left', field: 'remaining' }, ...(mapWhere ? [{ source: 'Where', field: 'storage_location' }] : [])];
+    const mapping = { columns, constants: { unit: 'bale' } };
+    db.tables.onboarding_file_mappings = [{ id: MAP, operation_id: OP, file_id: FILE.id, table_name: 'batches', mapping, hash: await mappingHash(FILE.id, 'batches', mapping), status: 'proposed', left_out_rows: [], plan: null }];
+    const { createUploadActions } = await import('../../../src/features/onboarding/server/upload-actions.js');
+    const up = createUploadActions({ config: { uploadLimits: { spreadsheetRows: 2000, uploadFilesPerSession: 20 } }, now: () => new Date('2026-12-13T12:00:00Z'), randomUUID: () => crypto.randomUUID(), log: () => {}, hosted: {}, withHostedDb: (_h, _r, w) => w(db), lock: { acquire: async () => true, release: async () => {} }, conversationOf: async () => 'c', appendTurn: async () => {}, setupStore: { ensure: async () => {} }, stamp: 67, draftReleased, approve: farmerApprove });
+    return { db, up, ctx: { ...ctxOf(db), storage }, storage, hash: db.tables.onboarding_file_mappings[0].hash };
+  }
+  async function toolsFor(w, draftReleased) {
+    const { createUploadTools } = await import('../../../src/features/onboarding/server/upload-tools.js');
+    // draft: as handler.js passes it (draftOn); held is the default.
+    return createUploadTools({ ownerDb: w.db, storage: w.storage, session: SESSION, limits: { spreadsheetRows: 2000 }, randomUUID: () => crypto.randomUUID(), stamp: 67, ...(draftReleased ? { draft: true } : {}) });
+  }
+  const batchFields = (d) => d.envelope.result.tables.batches.map((f) => f.field);
+
+  it('held: Use this mapping builds the D3a batch card with no storage-location check, and the upload tools neither offer nor accept storage_location', async () => {
+    for (const mapWhere of [false, true]) {
+      const w = await batchesWorld(false, { mapWhere });
+      const out = await w.up.upload_mapping_confirm(w.ctx, { mapping_id: MAP, hash: w.hash });
+      expect(out.draft).toBeUndefined();
+      const card = out.cards[0];
+      expect([mapWhere, card.include_rows, card.left_out]).toEqual([mapWhere, [1, 2, 3], []]);
+      expect(JSON.stringify(card)).not.toContain('storage location');
+      expect(await loadRows(w.db, OP)).toEqual([]);
+    }
+    const w = await batchesWorld(false);
+    const tools = await toolsFor(w, false);
+    expect(batchFields(await tools.run('describe_upload', { file_id: FILE.id }, { db: w.db }))).not.toContain('storage_location');
+    const p = await tools.run('propose_upload_mapping', { file_id: FILE.id, table: 'batches', columns: [{ source: 'Lot', field: 'name' }, { source: 'Where', field: 'storage_location' }] }, { db: w.db });
+    expect([p.isError, p.envelope.error?.code]).toEqual([true, 'validation']);
+    // Wiring: handler.js builds the upload tools with the draft gate (draftOn), not draft-on.
+    const fs = await import('node:fs');
+    const handlerSrc = fs.readFileSync('src/features/onboarding/server/handler.js', 'utf8');
+    expect(handlerSrc).toContain('stamp: uploadStamp, draft: draftOn }');
+    expect(handlerSrc).not.toContain('stamp: uploadStamp, draft: true }');
+    // Wiring: buildRowSet offers storage_location only when farm.draft is true (held cards never store it, so this is pinned on the source).
+    expect(fs.readFileSync('src/features/onboarding/server/row-builder.js', 'utf8')).toContain('mappableFields(table, farm.stamp, { draft: farm.draft === true })');
+  });
+
+  it('released twin: Use this mapping fills the draft with the storage-location checks, and the upload tools offer and accept storage_location', async () => {
+    const w = await batchesWorld(true);
+    const out = await w.up.upload_mapping_confirm(w.ctx, { mapping_id: MAP, hash: w.hash });
+    expect(out.cards).toBeUndefined();
+    expect((await loadRows(w.db, OP)).map((r) => [r.ref, r.status, r.reason, r.storage_location_name])).toEqual([
+      [1, 'needs-attention', 'storage location missing', null],
+      [2, 'new', null, 'Barn'],
+      [3, 'needs-attention', 'location not found: Nowhere', 'Nowhere'],
+    ]);
+    const tools = await toolsFor(w, true);
+    expect(batchFields(await tools.run('describe_upload', { file_id: FILE.id }, { db: w.db }))).toContain('storage_location');
+    const p = await tools.run('propose_upload_mapping', { file_id: FILE.id, table: 'batches', columns: [{ source: 'Lot', field: 'name' }, { source: 'Where', field: 'storage_location' }] }, { db: w.db });
+    expect(p.isError).toBe(false);
+  });
+});
+
+describe('review R2: import progress is stored before the rows are marked approved', () => {
+  it('when marking approved fails once, the progress is stored and the resume does not reuse that run key or save twice', async () => {
+    const { db } = world();
+    await fill(db, animalFile(3), animalMapping);
+    const realUpsert = db.upsert.bind(db);
+    let fail = true;
+    db.upsert = async (n, rows, ...rest) => {
+      if (n === 'onboarding_draft_rows' && fail) { fail = false; throw new Error('mark failed'); }
+      return realUpsert(n, rows, ...rest);
+    };
+    const approvals = [];
+    const approve = async (args) => { approvals.push(args.idempotencyKey); return farmerApprove(args); };
+    const locked = async (_ctx, work) => { const { body } = await work(); return body; };
+    const a = createDraftActions({ now: () => new Date('2026-12-13T20:00:00Z'), randomUUID: () => crypto.randomUUID(), hosted: null, withHostedDb: (_h, _r, fn) => fn(db), stamp: 68, locked, approve });
+    const draft = (await a.view(db, OP)).draft;
+    await expect(a.actions.draft_import(ctxOf(db), { version: draft.version, hash: draft.hash })).rejects.toThrow('mark failed');
+    const [imp] = db.tables.onboarding_draft_imports;
+    expect(imp.status).toBe('running');
+    expect(imp.progress.runs).toEqual({ animals: 1 });
+    expect(imp.progress.saved).toEqual({ animals: 3 });
+    expect((await loadRows(db, OP)).map((r) => r.status)).toEqual(['new', 'new', 'new']);
+    expect(db.tables.animals).toHaveLength(3);
+    expect(approvals).toHaveLength(1);
+    expect(approvals[0].endsWith(':animals:0')).toBe(true);
+    // Resume: the saved rows are now in GTHO, so the re-check stops the import before any write.
+    const again = await a.actions.draft_import(ctxOf(db), { import_id: imp.id });
+    expect(again.import.status).toBe('stopped');
+    expect(again.import.stop_reason).toContain('already in GTHO');
+    expect(approvals).toHaveLength(1);
+    expect(db.tables.animals).toHaveLength(3);
+  });
+});
+
+describe('review N3: model edits stamp updated_by', () => {
+  it('a model draft_fix_rows through tools built as handler.js builds them records the session owner', async () => {
+    const { db } = world();
+    await fill(db, animalFile(2), animalMapping);
+    const a = actions(db);
+    const fs = await import('node:fs');
+    const src = fs.readFileSync('src/features/onboarding/server/handler.js', 'utf8');
+    // The wiring in handler.js: the draft tools get the session's starter as the caller.
+    expect(src).toContain('caller: session?.started_by ? { user: { id: session.started_by } } : null');
+    const session = { ...SESSION, started_by: '55555555-5555-4555-8555-555555555555' };
+    const tools = createDraftTools({ ctx: { ownerDb: db, operationId: OP, row: session, caller: session?.started_by ? { user: { id: session.started_by } } : null }, draft: a });
+    const v = (await a.view(db, OP)).draft;
+    expect((await tools.run('draft_fix_rows', { version: v.version, changes: [{ ref: 1, field: 'tag_num', value: 'T9' }] })).isError).toBe(false);
+    expect(db.tables.onboarding_drafts[0].updated_by).toBe('55555555-5555-4555-8555-555555555555');
+  });
+});
+
+describe('review nit: an unchanged imperial edit keeps the stored value', () => {
+  it('Enter on an untouched 10 ha cell (shown 24.71 ac) sends full precision and saves 10 ha; a changed cell is sent as typed', async () => {
+    const { editValue, shownValue } = await import('../../../src/features/onboarding/client/draft-ui.js');
+    expect(shownValue(10, 'area', 'imperial')).toBe(24.71);
+    const sent = editValue('24.71', 10, 'area', 'imperial');
+    expect(sent).not.toBe('24.71');
+    expect(editValue('25', 10, 'area', 'imperial')).toBe('25');
+    expect(editValue('10', 10, 'area', 'metric')).toBe('10');
+    const { db } = world();
+    db.tables.operations[0].unit_system = 'imperial';
+    await fill(db, { label: 'fields.csv', header: ['Name', 'Area'], rows: [['North', '10']] }, { table: 'locations', columns: [{ source: 'Name', field: 'name' }, { source: 'Area', field: 'area_hectares' }] });
+    const a = actions(db);
+    let v = (await a.view(db, OP)).draft;
+    await a.actions.draft_edit(ctxOf(db), { version: v.version, ref: 1, field: 'area_hectares', value: sent });
+    expect((await loadRows(db, OP))[0].field_values.area_hectares).toBe(10);
+    v = (await a.view(db, OP)).draft;
+    await a.actions.draft_edit(ctxOf(db), { version: v.version, ref: 1, field: 'area_hectares', value: '24.71' });
+    expect((await loadRows(db, OP))[0].field_values.area_hectares).toBeCloseTo(9.9998, 4);
+  });
+});

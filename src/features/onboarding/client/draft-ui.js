@@ -15,6 +15,18 @@ export function shownValue(value, unitKind, unitSystem) {
   return Number(text.replace(/,/g, ''));
 }
 
+/**
+ * Review nit: the edit box shows 2 decimals, so pressing Enter on an unchanged imperial cell would
+ * re-save the rounded value (10 ha shows 24.71 ac, which saves back as 9.9998 ha). When the typed
+ * text is still the shown value, send the full-precision display value instead, so the stored value
+ * is kept.
+ */
+export function editValue(typed, stored, unitKind, unitSystem) {
+  if (typeof stored !== 'number' || !unitKind || unitSystem !== 'imperial') return typed;
+  if (String(typed).trim() !== String(shownValue(stored, unitKind, unitSystem))) return typed;
+  return formatMeasure(stored, unitKind, { unitSystem: 'imperial', decimals: 12, unitInHeader: true }).replace(/,/g, '');
+}
+
 /** An in-card confirm (no browser dialog): title, body lines, a yes button and Cancel. */
 export function inlineConfirm(host, { title, body = [], yes, testid }, onYes) {
   const box = el('div', { className: 'guided-confirm', 'data-testid': testid, role: 'alertdialog' }, [
@@ -213,7 +225,7 @@ export function openDraftSheet({ operationId, api, say = () => {}, onChange = ()
       clear(td); td.appendChild(input); input.focus();
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') { clear(td); td.appendChild(document.createTextNode(valueText(value))); }
-        if (e.key === 'Enter') act(() => api.draftEdit(operationId, { version: state.draft.version, ref: r.ref, field: column, value: input.value }));
+        if (e.key === 'Enter') act(() => api.draftEdit(operationId, { version: state.draft.version, ref: r.ref, field: column, value: editValue(input.value, stored, state.kinds?.get(column), state.draft?.unit_system) }));
       });
     });
     return td;

@@ -59,3 +59,38 @@ describe('Import confirm in the card (review nit: no browser dialog)', () => {
     window.confirm = confirm;
   });
 });
+
+describe('Edit box precision (review nit)', () => {
+  it('Enter on an untouched imperial area cell sends the full-precision value; a typed change is sent as typed', async () => {
+    const { openDraftSheet } = await import('../../../src/features/onboarding/client/draft-ui.js');
+    const draft = {
+      version: 2, unit_system: 'imperial', pages: 1, can_undo: false, counts: {},
+      fields: { locations: [{ column: 'name', unit_kind: null }, { column: 'area_hectares', unit_kind: 'area' }] },
+      rows: [{ ref: 1, status: 'new', values: { name: 'North', area_hectares: 10 }, refs: {}, edited: false }],
+    };
+    const api = { draftGet: vi.fn(async () => ({ draft })), draftEdit: vi.fn(async () => ({ draft })) };
+    const sheet = openDraftSheet({ operationId: OP, api });
+    document.body.appendChild(sheet);
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    await tick(); await tick();
+    sheet.querySelector('[data-testid="guided-draft-tab-locations"]').click();
+    await tick(); await tick();
+    const cell = () => sheet.querySelector('td[data-column="area_hectares"]');
+    expect(cell().textContent).toBe('24.71');
+    cell().click();
+    let input = cell().querySelector('input');
+    expect(input.value).toBe('24.71');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await tick(); await tick();
+    const first = api.draftEdit.mock.calls[0][1];
+    expect(first.value).not.toBe('24.71');
+    expect(Math.round(Number(first.value) / 2.47105 * 1e6) / 1e6).toBe(10);
+    cell().click();
+    input = cell().querySelector('input');
+    input.value = '25';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await tick();
+    expect(api.draftEdit.mock.calls[1][1].value).toBe('25');
+    sheet.remove();
+  });
+});

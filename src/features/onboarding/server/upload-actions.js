@@ -26,8 +26,12 @@ const okKind = (k) => k === 'spreadsheet';
  *   withHostedDb: Function, lock: {acquire: Function, release: Function}, conversationOf: Function,
  *   appendTurn: Function, setupStore: object|null, stamp: number}} deps
  */
+import { createDraftActions, draftUpdatedText } from './draft-actions.js';
+import { fillDraft, deleteFileDraftRows } from './draft-store.js';
+import { convertValue } from './row-builder.js';
+
 export function createUploadActions(deps) {
-  const { config, now, randomUUID, log, hosted, withHostedDb, lock, conversationOf, appendTurn, setupStore, stamp } = deps;
+  const { config, now, randomUUID, log, hosted, withHostedDb, lock, conversationOf, appendTurn, setupStore, stamp, draftReleased = false, approve } = deps;
   const limits = () => config.uploadLimits;
 
   async function noticeAccepted(ownerDb, operationId) {
@@ -110,6 +114,8 @@ export function createUploadActions(deps) {
     const file = await fileOf(ctx.ownerDb, ctx.row, body?.file_id);
     await ctx.storage.remove([rowsPath(file), fileFolder(file)]);
     await ctx.ownerDb.update('onboarding_files', new URLSearchParams({ id: 'eq.' + file.id, operation_id: 'eq.' + file.operation_id }), { status: 'deleted', deleted_at: now().toISOString() });
+    // D3-M1 §4.8, Q-M1 default A (pending with Tim): the file's rows not imported leave the draft.
+    if (draftReleased) await deleteFileDraftRows(ctx.ownerDb, ctx.operationId, file.id);
     log({ type: 'onboarding-upload-deleted' });
     return { deleted: true, file_id: file.id };
   }
@@ -131,6 +137,7 @@ export function createUploadActions(deps) {
       if (mapping.status === 'replaced' || mapping.hash !== body?.hash) throw httpError(409, 'mapping-stale');
       return withHostedDb(hosted, ctx.row, async (db) => {
         const { file, farm, rowSet } = await cardContext(ctx, mapping, db);
+        if (draftReleased) return fillFromMapping(ctx, { mapping, file, farm, rowSet });
         // Review 4463 B1/B2: the card plan is frozen here, once, and stored on the mapping.
         const plan = mapping.plan ?? freezePlan(rowSet, mapping.table_name);
         if (mapping.status === 'proposed' || !mapping.plan) {
@@ -175,7 +182,22 @@ export function createUploadActions(deps) {
     });
   }
 
+  /** D3-M1 §4.1: once 068 is released, Use this mapping fills the draft instead of building card 1. */
+  async function fillFromMapping(ctx, { mapping, file, farm, rowSet }) {
+    const filled = await fillDraft({ ownerDb: ctx.ownerDb, operationId: ctx.operationId, session: ctx.row, file, mapping, rowSet, farm, stamp, convertValue, randomUUID });
+    await ctx.ownerDb.update('onboarding_file_mappings', new URLSearchParams({ id: 'eq.' + mapping.id, operation_id: 'eq.' + ctx.operationId }), { status: 'confirmed', plan: null });
+    const view = await draft.view(ctx.ownerDb, ctx.operationId, {});
+    return {
+      body: { draft: { ...view.draft, rows: [] } },
+      turn: draftUpdatedText({ label: file.label, added: filled.added, add: filled.counts.add, already: filled.counts.already, attention: filled.counts.attention }),
+    };
+  }
+
+  const draft = createDraftActions({ now, randomUUID, hosted, withHostedDb, stamp, locked, approve, log });
+
   return {
+    ...(draftReleased ? draft.actions : {}),
+    draft,
     upload_notice: uploadNotice,
     upload_start: uploadStart,
     upload_done: uploadDone,

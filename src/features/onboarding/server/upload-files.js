@@ -91,12 +91,13 @@ export async function mappingOf(ownerDb, operationId, mappingId) {
   return row;
 }
 
-const REF_SELECT = { farms: 'id,name', animal_classes: 'id,name', forage_types: 'id,name', feed_types: 'id,name', groups: 'id,name' };
+const REF_SELECT = { farms: 'id,name', animal_classes: 'id,name', forage_types: 'id,name', feed_types: 'id,name', groups: 'id,name', locations: 'id,name,archived' };
 
 /** The names the row builder resolves and the target table's existing rows, read as the hosted login. */
 export async function loadFarmContext(db, operationId, table, stamp) {
   const refs = {};
-  const needed = new Set([...Object.values(REF_COLUMNS), 'groups']);
+  // D3-M1 §15.2: locations too, so a batch's storage location name can be checked.
+  const needed = new Set([...Object.values(REF_COLUMNS), 'groups', 'locations']);
   for (const t of needed) {
     refs[t] = await db.select(t, new URLSearchParams({ select: REF_SELECT[t], operation_id: 'eq.' + operationId, limit: '5000' }));
   }
@@ -115,7 +116,7 @@ export function farmToday(nowMs, timezone) {
 }
 
 /** The ids of each reference by name, so a run of rows can be sent to bulk_insert. */
-function resolveRefs(entry, farm) {
+export function resolveRefs(entry, farm) {
   const norm = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
   const out = { ...entry.values };
   for (const [col, name] of Object.entries(entry.refs)) {

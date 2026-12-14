@@ -119,11 +119,22 @@ export const SETUP_LIFECYCLE_SCHEMA_VERSION = 66;
 // the held set. Server state only: not in BACKUP_TABLES, not synced. The function and the app use
 // uploads only once the ceiling reaches 67 (isOnboardingUploadsReleased).
 export const ONBOARDING_UPLOADS_SCHEMA_VERSION = 67;
-export const HELD_SCHEMA_VERSIONS = [];
+// #437 PR D Phase 2 D3-M1 (068, HELD): onboarding_drafts, onboarding_draft_imports,
+// onboarding_draft_rows (owner-only guided-setup draft, with storage_location_name on batch rows)
+// and onboarding_files kind 'pdf' plus page_count for D3c. File only until Tim's apply card with a
+// verified backup; a separate release PR raises the ceiling after the verified apply (067 pattern).
+// Server state only: not in BACKUP_TABLES, not synced, so STAGED_TABLES has no entry and
+// STAGED_COLUMNS[68] is an empty proof. The function fills the draft only once the ceiling reaches
+// 68 (isOnboardingDraftReleased); until then file mappings keep the D3a row cards.
+export const ONBOARDING_DRAFT_SCHEMA_VERSION = 68;
+export const HELD_SCHEMA_VERSIONS = [68];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 068 (#437 PR D Phase 2 D3-M1, held): server-only draft tables, none in BACKUP_TABLES. Empty proof so a
+  // ceiling of 68 can pass serverHasStagedColumns.
+  68: {},
   // 067 (#437 PR D Phase 2 D3a, released): server-only upload tables and two operation_setup columns,
   // none in BACKUP_TABLES. Empty proof so a ceiling of 67 can pass serverHasStagedColumns.
   67: {},
@@ -268,4 +279,12 @@ export function isSetupLifecycleReleased(ceiling = RELEASED_SCHEMA_VERSION) {
 /** #437 PR D Phase 2 D3a: file uploads in guided setup (067) are used only once the client releases 67. */
 export function isOnboardingUploadsReleased(ceiling = RELEASED_SCHEMA_VERSION) {
   return Number.isInteger(ceiling) && ceiling >= ONBOARDING_UPLOADS_SCHEMA_VERSION;
+}
+
+/**
+ * #437 PR D Phase 2 D3-M1: the guided-setup draft table (068) is used only once 68 is released
+ * (ceiling >= 68 and 68 not held). Until then file mappings keep the D3a row cards.
+ */
+export function isOnboardingDraftReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
+  return Number.isInteger(ceiling) && ceiling >= ONBOARDING_DRAFT_SCHEMA_VERSION && !held.includes(ONBOARDING_DRAFT_SCHEMA_VERSION);
 }

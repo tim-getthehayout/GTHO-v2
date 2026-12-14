@@ -1075,6 +1075,42 @@
           "upload-missing": "The file didn't finish uploading. Add it again.",
           "card-invalid": "That card isn't available any more."
         }
+      },
+      "draft": {
+        "title": "Draft",
+        "review": "Review draft",
+        "import": "Import this draft",
+        "continue": "Continue import",
+        "count": {
+          "toAdd": "{n} to add",
+          "attention": "{n} need attention",
+          "already": "{n} already in GTHO",
+          "leftOut": "{n} left out",
+          "saved": "{n} saved"
+        },
+        "all": "All",
+        "blocked": "{n} rows need attention. Fix them or leave them out before importing.",
+        "leaveOut": "Leave these out",
+        "confirmTitle": "Import {n} rows?",
+        "confirmBody": "{tables}. Rows already in GTHO and rows left out are not saved. An import can't be undone yet; you can fix mistakes by editing or archiving in the app.",
+        "dateDefaulted": "{n} group links have no join date and will use today ({date}).",
+        "placed": "{n} batches will be stored at their location.",
+        "progress": "Saving {table}: {done} of {total}",
+        "stopped": "Stopped before saving {table}: {reason}. {saved} were saved. Check the draft and import again.",
+        "done": "Saved {counts}.",
+        "clearConfirm": "Clear the draft? Rows you already imported stay saved.",
+        "fileDeleteConfirm": "Delete this file? Rows from it that aren't imported yet leave the draft too. Records you already imported stay saved.",
+        "undo": "Undo",
+        "clear": "Clear draft",
+        "edited": "edited",
+        "storedAt": "Stored at",
+        "error": {
+          "full": "Your draft is full. Import it or clear it to add more.",
+          "stale": "The draft changed. It has been reloaded; check it and try again.",
+          "running": "An import is already running.",
+          "nothingToUndo": "There's nothing to undo.",
+          "fieldInvalid": "That column can't be edited here."
+        }
       }
     }
   },

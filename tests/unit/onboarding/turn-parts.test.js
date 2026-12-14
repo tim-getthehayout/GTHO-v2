@@ -176,8 +176,8 @@ describe('§15 ruling 6: the bundled prompt', () => {
 
   it('guided setup chat polish (brief 2026-12-10, items 2 and 4a): template 0.4.3, explain rule and whole-section re-preview rule present', () => {
     const template = readTemplate(TEMPLATE_DIR);
-    expect(template.version).toBe('0.4.3');
-    expect(ONBOARDING_PROMPT.version).toBe('0.4.3');
+    expect(template.version).toBe('0.5.0');
+    expect(ONBOARDING_PROMPT.version).toBe('0.5.0');
     const text = ONBOARDING_PROMPT.instructions;
     expect(text).toContain('### What each record item is');
     for (const id of ['locations', 'groups', 'animal_classes', 'animals', 'feed_types', 'batches']) {
@@ -211,7 +211,7 @@ describe('§15 ruling 6: the bundled prompt', () => {
   });
 
   it('review follow-ups (Design comment 4380): prompt 0.4.3 uses the stop-for-now sentence; no "leave and come back" phrasing', () => {
-    expect(ONBOARDING_PROMPT.version).toBe('0.4.3');
+    expect(ONBOARDING_PROMPT.version).toBe('0.5.0');
     const text = ONBOARDING_PROMPT.instructions;
     const sentence = "You can stop any time; everything you've approved is saved, and you can pick up again from Settings → Guided setup.";
     expect(text.split(sentence).length - 1).toBe(3);
@@ -319,8 +319,8 @@ describe('§15 ruling 6: the bundled prompt', () => {
     it('prompt only: the tool list and the reviewed terms are unchanged (22 tools, 25 terms), and nothing new is unregistered', async () => {
       const { namedTools, unregisteredTokens } = await import('../../../src/features/onboarding/server/driver-manifest.js');
       const { REVIEWED_DRIVER_TERMS } = await import('../../../scripts/onboarding-driver-terms.mjs');
-      expect(namedTools(text())).toHaveLength(22);
-      expect(REVIEWED_DRIVER_TERMS).toHaveLength(25);
+      expect(namedTools(text())).toHaveLength(27);
+      expect(REVIEWED_DRIVER_TERMS).toHaveLength(26);
       expect(unregisteredTokens(text()).filter((n) => !REVIEWED_DRIVER_TERMS.includes(n))).toEqual([]);
       // The set_farm_settings tool description is function code and stays untouched by this change.
       expect(ONBOARDING_TOOL_DEFS.find((d) => d.name === 'set_farm_settings').description).toContain('asks to save, keep or approve the section, call this tool with the whole section, even if nothing changed');
@@ -382,11 +382,11 @@ describe('§15 ruling 6: the bundled prompt', () => {
     it('8: version 0.4.3 in the template and the bundle, the bundle is fresh, 22 tools and 25 terms', async () => {
       const { namedTools, unregisteredTokens } = await import('../../../src/features/onboarding/server/driver-manifest.js');
       const { REVIEWED_DRIVER_TERMS } = await import('../../../scripts/onboarding-driver-terms.mjs');
-      expect(readTemplate(TEMPLATE_DIR).version).toBe('0.4.3');
-      expect(ONBOARDING_PROMPT.version).toBe('0.4.3');
+      expect(readTemplate(TEMPLATE_DIR).version).toBe('0.5.0');
+      expect(ONBOARDING_PROMPT.version).toBe('0.5.0');
       expect(readFileSync(BUNDLE_FILE, 'utf8')).toBe(renderBundle(readTemplate(TEMPLATE_DIR)));
-      expect(namedTools(text())).toHaveLength(22);
-      expect(REVIEWED_DRIVER_TERMS).toHaveLength(25);
+      expect(namedTools(text())).toHaveLength(27);
+      expect(REVIEWED_DRIVER_TERMS).toHaveLength(26);
       expect(unregisteredTokens(text()).filter((n) => !REVIEWED_DRIVER_TERMS.includes(n))).toEqual([]);
       expect(readFileSync(join(TEMPLATE_DIR, 'CHANGELOG.md'), 'utf8')).toMatch(/^- 0\.4\.3 — 2026-12-13 — .*Rollback is to 0\.4\.2\./m);
     });

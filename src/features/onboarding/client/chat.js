@@ -282,6 +282,9 @@ export function openGuidedChat({
         } else if (event === 'mapping') {
           uploads?.appendMapping(data);
           answer = null;
+        } else if (event === 'draft') {
+          uploads?.appendDraft?.(data);
+          answer = null;
         } else if (event === 'sections') {
           if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }
         } else if (event === 'done') {
@@ -334,6 +337,9 @@ export function openGuidedChat({
           answer = null;
         } else if (event === 'mapping') {
           uploads?.appendMapping(data);
+          answer = null;
+        } else if (event === 'draft') {
+          uploads?.appendDraft?.(data);
           answer = null;
         } else if (event === 'sections') {
           if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }
@@ -393,6 +399,9 @@ export function openGuidedChat({
           answer = null;
         } else if (event === 'mapping') {
           uploads?.appendMapping(data);
+          answer = null;
+        } else if (event === 'draft') {
+          uploads?.appendDraft?.(data);
           answer = null;
         } else if (event === 'sections') {
           if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }

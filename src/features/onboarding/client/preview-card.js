@@ -10,6 +10,7 @@ import { errorKey, approveErrorKey } from './messages.js';
 
 /** Settings column → label key (Settings screen labels where they exist). */
 export const COLUMN_LABEL_KEYS = Object.freeze({
+  storage_location: 'onboarding.guided.draft.storedAt',
   default_au_weight_kg: 'settings.auWeight',
   default_residual_height_cm: 'settings.residualHeight',
   default_utilization_pct: 'settings.utilizationPct',

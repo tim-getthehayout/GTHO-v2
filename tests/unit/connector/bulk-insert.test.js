@@ -81,7 +81,7 @@ describe('surfaces', () => {
   it('caps are keyed by tool (S0 ruling 4)', () => {
     expect(TOOL_LIMITS.bulk_insert).toEqual({ rows: 400, payloadBytes: 1048576 });
     for (const t of ['insert', 'update', 'archive']) expect(TOOL_LIMITS[t]).toEqual({ rows: 200, payloadBytes: 262144 });
-    expect(BULK_INSERT_TABLES).toEqual(['locations', 'groups', 'animal_classes', 'animals', 'animal_group_memberships', 'feed_types', 'forage_types', 'batches']);
+    expect(BULK_INSERT_TABLES).toEqual(['locations', 'groups', 'animal_classes', 'animals', 'animal_group_memberships', 'feed_types', 'forage_types', 'batches', 'batch_location_balances', 'batch_moves']);
   });
 });
 

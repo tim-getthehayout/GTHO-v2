@@ -8,6 +8,8 @@ export const REVIEWED_DRIVER_TERMS = Object.freeze([
   'animal_classes',
   'animal_group_memberships',
   'connector_gate_closed',
+  // D3-M1 §15 (prompt 0.5.0): the batches "Stored at" field of the mapping card.
+  'storage_location',
   'created_at',
   'farm_id',
   'feed_types',

@@ -11,6 +11,7 @@ import { el, clear } from '../../../ui/dom.js';
 import { t } from '../../../i18n/i18n.js';
 import { approveErrorKey } from './messages.js';
 import { columnLabel, valueText } from './preview-card.js';
+import { renderDraftCard } from './draft-ui.js';
 import { SPREADSHEET_ACCEPT, UploadParseError, readSpreadsheetFile, buildRowsJson } from './upload-parse.js';
 
 export const UPLOAD_ERROR_CODES = Object.freeze([
@@ -389,6 +390,7 @@ export function createUploadFlow({ operationId, api, messages, noticeAccepted = 
         const reply = await api.uploadMappingConfirm(operationId, m.mapping_id, m.hash);
         const plan = { label: m.label, approved: [], skipped: [], nextToApprove: 1 };
         plans.set(m.mapping_id, plan);
+        if (reply.draft) { appendDraft(reply.draft); return; }
         for (const c of reply.cards ?? []) showCard(c, plan);
       },
       onChange: () => say('onboarding.guided.upload.changeHint'),
@@ -397,5 +399,13 @@ export function createUploadFlow({ operationId, api, messages, noticeAccepted = 
     return card;
   }
 
-  return { chip, appendMapping, sendFile, showCard, get noticeAccepted() { return accepted; } };
+  /** D3-M1 §5: one live draft card; a newer one replaces the earlier. */
+  function appendDraft(draft) {
+    for (const earlier of messages.querySelectorAll('[data-testid="guided-draft-card"][data-state="open"]')) earlier.markReplaced?.();
+    const card = renderDraftCard(draft, { operationId, api, say, onImported: () => afterCard?.(t('onboarding.guided.draft.title'), 'approved') });
+    messages.appendChild(card);
+    return card;
+  }
+
+  return { chip, appendMapping, appendDraft, sendFile, showCard, get noticeAccepted() { return accepted; } };
 }

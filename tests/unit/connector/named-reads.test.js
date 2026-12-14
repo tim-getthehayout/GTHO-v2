@@ -226,6 +226,24 @@ describe('T11 one farm only (two farms, two bots, and a leaky database)', () => 
     }
   });
 
+  it('paddock_imported_fertility: another farm\'s location_id is not found, and farm B\'s paddocks never appear in farm A\'s list (leaky db too)', async () => {
+    for (const db of both(A, B)) {
+      expect((await errorOf(db, 'paddock_imported_fertility', { location_id: B.north.id })).code).toBe('not_found');
+      expect((await errorOf(db, 'paddock_imported_fertility', { location_id: B.south.id })).code).toBe('not_found');
+    }
+    for (const db of both(B, A)) {
+      expect((await errorOf(db, 'paddock_imported_fertility', { location_id: A.north.id })).code).toBe('not_found');
+    }
+    const leaky = createDb(A, { others: [B], leaky: true });
+    const list = await resultOf(leaky, 'paddock_imported_fertility');
+    expect(list.paddocks.map((p) => p.location_id).sort()).toEqual([A.north.id, A.south.id].sort());
+    const ids = JSON.stringify(list);
+    for (const id of [B.north.id, B.south.id, B.corral.id]) expect(ids).not.toContain(id);
+    const bList = await resultOf(createDb(B, { others: [A], leaky: true }), 'paddock_imported_fertility');
+    expect(bList.paddocks.map((p) => p.location_id).sort()).toEqual([B.north.id, B.south.id].sort());
+    expect(JSON.stringify(bList)).not.toContain('-0000001');
+  });
+
   it('farm B\'s bot gets farm B\'s units and rows (metric) and never farm A\'s', async () => {
     const db = createDb(B, { others: [A], leaky: true });
     const inv = await resultOf(db, 'feed_inventory');

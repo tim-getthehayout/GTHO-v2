@@ -11,7 +11,8 @@ import {
   computeImportedFertility, computeImportedFertilityMap, IMPORTED_BIN_COLORS,
 } from '../../src/calcs/imported-fertility.js';
 import { computeBaleNpk } from '../../src/calcs/bale-npk.js';
-import { TOP10_COLORS, NO_DATA_FILL } from '../../src/calcs/map-heat.js';
+import { TOP10_COLORS, NO_DATA_FILL, quintileCuts } from '../../src/calcs/map-heat.js';
+import { residualCredit } from '../../src/calcs/primitives/hay-credit.js';
 import { computeLocationMetrics } from '../../src/features/events/rotation-calendar/location-metrics.js';
 import { getCalcByName } from '../../src/utils/calc-registry.js';
 import {
@@ -363,5 +364,85 @@ describe('MAP-4 T2 restated (Design ruling R2)', () => {
     expect(most.bin).toBe(4);
     const darkest = Math.max(...rows.map(r => r.importedNpkPerHa));
     expect(most.importedNpkPerHa).toBe(darkest);
+  });
+});
+
+describe('MAP-4 review 4583 pins (tests only)', () => {
+  const num = (v) => formatPerArea(v, 'npk', { unitSystem: 'imperial', unitInHeader: true });
+
+  it('M3: the darkest legend label is exactly "over " + the last cut (cuts[3])', () => {
+    const { locations, ctx } = ladder(10);
+    const map = computeImportedFertilityMap(locations, ctx, { windowStart: ctx.windowStart, windowEnd: ctx.windowEnd, today: ctx.today });
+    const m = importedLegendModel(map, 'imperial');
+    expect(num(map.cuts[2])).not.toBe(num(map.cuts[3]));
+    expect(m.items[0].label).toBe('over ' + num(map.cuts[3]));
+    expect(m.items[1].label).toBe(num(map.cuts[2]) + ' – ' + num(map.cuts[3]));
+  });
+
+  it('M5 (R4): leftover hay counts every event on the paddock, as Locations; MAP-3 counts flagged events only', () => {
+    // A closed, non-flagged graze on L1 with 2 bales fed and 1 left at the close reading; hay N / P / K % known.
+    const spec = {
+      events: [event('ev1', '2026-10-11')],
+      paddockWindows: [pw('pw-ev1', 'ev1', 'L1', '2026-10-01', '2026-10-11', { noPasture: false })],
+      groupWindows: [gw('gw-ev1', 'ev1', '2026-10-01', '2026-10-11')],
+      feedEntries: [bales('ev1', 'L1', '2026-10-01', 2)],
+      checks: [check('ev1', 'L1', '2026-10-11', 1, { close: true })],
+    };
+    const ctx = ctxFor(spec);
+    const r = computeImportedFertility(L1, ctx);
+    const residual = residualCredit('L1', {
+      windowStart: ctx.windowStart, windowEnd: ctx.windowEnd, events: ctx.events, feedChecks: ctx.feedChecks,
+      feedCheckItems: ctx.feedCheckItems, batches: ctx.batches, feedTypes: ctx.feedTypes, batchNutritionalProfiles: ctx.batchNutritionalProfiles,
+    });
+    const locationsResidual = residual.nKg + residual.pKg + residual.kKg;
+    expect(locationsResidual).toBeGreaterThan(0);
+    expect(r.leftoverNpkKg).toBeCloseTo(locationsResidual, 9);
+    const m3 = computeBaleNpk(L1, ctx);
+    expect(m3.baleDays).toBe(0);
+    expect(m3.nKg + m3.pKg + m3.kKg).toBe(0); // MAP-3 Source 2: flagged events only
+  });
+
+  it('M11 / M12 (R8): the popup leftover line shows "—" only when nothing was counted and some items were skipped', () => {
+    const row = { eligible: true, unknown: false, hasArea: true, areaHectares: 4, importedNpkPerHa: 1, storedPctOfDmi: 50, baleDays: 0 };
+    const line = (over) => importedPopupLines({ ...row, ...over }, 'imperial')[3].text;
+    const zero = num(0) + ' lb/ac';
+    // (a) zero with nothing skipped shows a formatted 0
+    expect(line({ leftoverNpkKg: 0, leftoverSkipped: 0 })).toBe('Leftover hay NPK: ' + zero + ' (not in the shading)');
+    // (b) some counted plus some skipped shows the number
+    expect(line({ leftoverNpkKg: 8, leftoverSkipped: 2 })).toBe('Leftover hay NPK: ' + num(2) + ' lb/ac (not in the shading)');
+    // (c) none counted with some skipped shows "—"
+    expect(line({ leftoverNpkKg: 0, leftoverSkipped: 1 })).toBe('Leftover hay NPK: — (not in the shading)');
+    // (d) zero counted with nothing skipped is not a dash
+    expect(line({ leftoverNpkKg: 0, leftoverSkipped: 0 })).not.toContain('—');
+  });
+
+  it('M14: bins and cuts rank paddocks by imported NPK per area, not by total kg', () => {
+    // Six paddocks, flagged for 1..6 days, with areas chosen so the total-kg order differs from the per-area order.
+    const areas = [1, 8, 2, 10, 3, 12];
+    const locations = [];
+    const spec = { events: [], paddockWindows: [], groupWindows: [] };
+    for (let i = 0; i < 6; i++) {
+      const id = 'A' + i;
+      locations.push(loc(id, { areaHectares: areas[i] }));
+      const close = '2026-10-' + String(2 + i).padStart(2, '0');
+      spec.events.push(event('ae' + i, close));
+      spec.paddockWindows.push(pw('apw' + i, 'ae' + i, id, '2026-10-01', close));
+      spec.groupWindows.push({ ...gw('agw' + i, 'ae' + i, '2026-10-01', close), groupId: 'ag' + i });
+    }
+    const ctx = ctxOf({ locations, ...spec });
+    const map = computeImportedFertilityMap(locations, ctx, { windowStart: ctx.windowStart, windowEnd: ctx.windowEnd, today: ctx.today });
+    const rows = locations.map(l => map.byLocation.get(l.id));
+    expect(map.knownCount).toBe(6);
+    const byArea = [...rows].sort((a, b) => a.importedNpkPerHa - b.importedNpkPerHa).map(r => r.name);
+    const byTotal = [...rows].sort((a, b) => a.importedNpkKg - b.importedNpkKg).map(r => r.name);
+    expect(byTotal).not.toEqual(byArea); // the fixture tells the two rankings apart
+    // Each bin holds the paddocks in its place of the per-area order.
+    const binOfRank = new Map(byArea.map((name, i) => [name, rows.find(r => r.name === name).bin]));
+    const binsInAreaOrder = byArea.map(n => binOfRank.get(n));
+    for (let i = 1; i < binsInAreaOrder.length; i++) expect(binsInAreaOrder[i]).toBeGreaterThanOrEqual(binsInAreaOrder[i - 1]);
+    const perAreaSorted = byArea.map(n => rows.find(r => r.name === n).importedNpkPerHa);
+    expect(map.cuts).toEqual(quintileCuts(perAreaSorted));
+    expect(rows.find(r => r.name === byArea.at(-1)).bin).toBe(4);
+    expect(rows.find(r => r.name === byArea[0]).bin).toBe(0);
   });
 });

@@ -79,6 +79,9 @@ function createWorld(opts = {}) {
     operations: [], farm_settings: [], locations: [], groups: [], animal_classes: [], animals: [],
     animal_group_memberships: [], feed_types: [], batches: [],
     operation_setup: [], operation_setup_items: [], operation_setup_cutover: [],
+    // Signup hardening, schema 69 released: the email + profile gate is on by default, so the people here
+    // are confirmed (below) and grandfathered, as the 069 backfill made every accepted member.
+    user_profiles: [OWNER, ADMIN, TEAM, OWNER_B, NEWCOMER].map((user_id) => ({ user_id, grandfathered: true })),
     ...(opts.tables ?? {}),
   };
   const billing = { reserves: [], finishes: [] };
@@ -112,7 +115,7 @@ function createWorld(opts = {}) {
     const forced = opts.fail?.({ path: url.pathname, method, body, token, db });
     if (forced) return forced;
     const p = url.pathname;
-    if (p === '/auth/v1/user') return TOKENS[token] ? ok({ id: TOKENS[token], app_metadata: token === 'bot-jwt' ? { gtho_bot: true } : {} }) : fail(401);
+    if (p === '/auth/v1/user') return TOKENS[token] ? ok({ id: TOKENS[token], app_metadata: token === 'bot-jwt' ? { gtho_bot: true } : {}, email_confirmed_at: '2026-12-01T00:00:00Z' }) : fail(401);
     if (p === '/auth/v1/admin/users' && method === 'POST') { users.set(NEW_BOT, { ...body, id: NEW_BOT }); return ok({ id: NEW_BOT, ...body }); }
     if (p.startsWith('/auth/v1/admin/users/') && method === 'DELETE') { users.delete(p.split('/').pop()); return ok(undefined, 204); }
     if (p.startsWith('/auth/v1/admin/users/') && method === 'PUT') { const id = p.split('/').pop(); users.set(id, { ...(users.get(id) ?? { id }), ...body }); return ok({ id }); }

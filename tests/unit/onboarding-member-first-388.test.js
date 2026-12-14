@@ -341,6 +341,14 @@ describe('onboarding member-first sync (#388)', () => {
     root.querySelector('[data-testid="onboarding-next-2"]').click();
     root.querySelector('[data-testid="onboarding-species-beef_cattle"]').click();
     root.querySelector('[data-testid="onboarding-next-3"]').click();
+    // Schema 69 released: the "About you" step (4) comes before the review; answer it (no signup metadata here).
+    const pickProfile = (id, v) => { const s = root.querySelector(`[data-testid="${id}"]`); s.value = v; s.dispatchEvent(new Event('change')); };
+    const nameInput = root.querySelector('[data-testid="profile-full-name"]');
+    if (nameInput) { nameInput.value = 'Ann Lee'; nameInput.dispatchEvent(new Event('input')); pickProfile('profile-country', 'IE'); }
+    pickProfile('profile-how-heard', 'friend');
+    pickProfile('profile-intended-use', 'own_farm');
+    pickProfile('profile-herd-size', '25_100');
+    root.querySelector('[data-testid="onboarding-next-profile"]').click();
     root.querySelector('[data-testid="onboarding-confirm"]').click();
     await vi.waitFor(() => expect(done).toHaveBeenCalledOnce());
     expect(adapter.refused).toEqual([]);

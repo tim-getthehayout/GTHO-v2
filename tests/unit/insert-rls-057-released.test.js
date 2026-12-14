@@ -19,9 +19,9 @@ const sql = readFileSync(resolve(root, 'supabase/migrations/057_insert_rls_anon_
 
 describe('#388 migration 057 is released', () => {
   it('the compiled ceiling is 64 and the held set is empty', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(68);
-    expect(CURRENT_SCHEMA_VERSION).toBe(68);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([69]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(69);
+    expect(CURRENT_SCHEMA_VERSION).toBe(69);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
   });
 
   it('has an empty staged-column proof and no staged table (policy, grant and RPC only)', () => {
@@ -47,7 +47,7 @@ describe('#388 migration 057 is released', () => {
   it('a 56 backup migrates forward to 66 and 57–66 stamps are accepted', () => {
     const b56 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 56, operation_id: 'op', tables: { operations: [{ schema_version: 56 }] } };
     expect(validateBackup(b56).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b56))).toMatchObject({ migrated: true, from: 56, to: 68 });
+    expect(migrateBackupForward(structuredClone(b56))).toMatchObject({ migrated: true, from: 56, to: 69 });
     expect(validateBackup({ ...b56, schema_version: 57 }).valid).toBe(true);
     expect(validateBackup({ ...b56, schema_version: 58 }).valid).toBe(true);
     expect(validateBackup({ ...b56, schema_version: 59 }).valid).toBe(true);
@@ -60,7 +60,8 @@ describe('#388 migration 057 is released', () => {
     expect(validateBackup({ ...b56, schema_version: 66 }).valid).toBe(true);
     expect(validateBackup({ ...b56, schema_version: 67 }).valid).toBe(true);
     expect(validateBackup({ ...b56, schema_version: 68 }).valid).toBe(true);
-    expect(validateBackup({ ...b56, schema_version: 69 }).valid).toBe(false);
+    expect(validateBackup({ ...b56, schema_version: 69 }).valid).toBe(true);
+    expect(validateBackup({ ...b56, schema_version: 70 }).valid).toBe(false);
   });
 
   it('no client code is gated on 57', () => {

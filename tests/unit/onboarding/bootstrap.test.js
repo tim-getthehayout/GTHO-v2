@@ -5,6 +5,15 @@ import { renderGuidedBootstrap, bootstrapData, deviceTimeZone } from '../../../s
 const intlWith = (zone) => ({ DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: zone }) }) });
 const q = (root, id) => root.querySelector(`[data-testid="${id}"]`);
 const type = (input, value) => { input.value = value; input.dispatchEvent(new Event('input')); };
+// Schema 69 released: the guided bootstrap also asks the "About you" questions (no signed-in metadata here).
+const answerProfile = (root) => {
+  const pick = (id, v) => { const s = q(root, id); s.value = v; s.dispatchEvent(new Event('change')); };
+  const nameInput = q(root, 'profile-full-name');
+  if (nameInput) { type(nameInput, 'Ann Lee'); pick('profile-country', 'IE'); }
+  pick('profile-how-heard', 'friend');
+  pick('profile-intended-use', 'own_farm');
+  pick('profile-herd-size', '25_100');
+};
 
 describe('guided bootstrap', () => {
   it('reads the device time zone and never falls back to UTC silently', () => {
@@ -33,10 +42,12 @@ describe('guided bootstrap', () => {
     expect(q(root, 'bootstrap-farm-name').value).toBe('Joseph Farm');
     q(root, 'bootstrap-unit-metric').click();
     q(root, 'bootstrap-species-dairy_cattle').click();
+    answerProfile(root);
     q(root, 'bootstrap-confirm').click();
     await vi.waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
     expect(execute).toHaveBeenCalledTimes(1);
-    expect(execute.mock.calls[0][0]).toEqual({ operationName: 'Joseph Farm', timezone: 'America/Chicago', unitSystem: 'metric', farmName: 'Joseph Farm', farmArea: '', species: ['dairy_cattle'] });
+    expect(execute.mock.calls[0][0]).toMatchObject({ operationName: 'Joseph Farm', timezone: 'America/Chicago', unitSystem: 'metric', farmName: 'Joseph Farm', farmArea: '', species: ['dairy_cattle'] });
+    expect(execute.mock.calls[0][0].profile).toMatchObject({ full_name: 'Ann Lee', country: 'IE', how_heard: 'friend', intended_use: 'own_farm', herd_size_band: '25_100' });
   });
 
   it('Change opens the time zone field; a device with no zone shows the field at once', () => {
@@ -60,6 +71,7 @@ describe('guided bootstrap', () => {
     expect(execute).not.toHaveBeenCalled();
     type(q(root, 'bootstrap-operation-name'), 'A');
     q(root, 'bootstrap-species-sheep').click();
+    answerProfile(root);
     q(root, 'bootstrap-confirm').click();
     await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(q(root, 'bootstrap-error').textContent).not.toBe(''));

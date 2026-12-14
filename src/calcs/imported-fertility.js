@@ -97,6 +97,9 @@ export function computeImportedFertility(location, ctx = {}) {
     animalClasses = [], animalWeightRecords = [], calvingRecords = [], animalLactationPeriods = [],
     locations = [], feedEntries = [], feedChecks = [], feedCheckItems = [], batches = [], feedTypes = [],
     forageTypes = [], batchNutritionalProfiles = [], linkEvents = null,
+    // Optional cache shared by computeImportedFertilityMap across paddocks, so each
+    // event's allocation is computed once per map call instead of once per paddock.
+    importedAllocs = null,
   } = ctx;
   const result = emptyResult(location, true);
   if (!location?.id || !isIso(windowStart) || !isIso(windowEnd)) return result;
@@ -119,7 +122,7 @@ export function computeImportedFertility(location, ctx = {}) {
     animalWeightRecords, calvingRecords, animalLactationPeriods, locationsById, feedEntries, feedChecks,
     feedCheckItems, batches, feedTypes, events, linkEvents: linkEvents ?? events,
   };
-  const allocs = new Map();
+  const allocs = importedAllocs instanceof Map ? importedAllocs : new Map();
   const allocFor = (event) => {
     if (!allocs.has(event.id)) allocs.set(event.id, eventAllocationForMetrics(event, allocCtx));
     return allocs.get(event.id);
@@ -295,10 +298,11 @@ export function computeImportedFertilityMap(locations, ctx, win) {
   const empty = !isIso(windowStart) || !isIso(windowEnd) || windowEnd < windowStart;
   const byLocation = new Map();
   const rows = [];
+  const importedAllocs = new Map();
   for (const loc of locations || []) {
     const row = empty
       ? emptyResult(loc, isManagementLocation(loc))
-      : computeImportedFertility(loc, { ...ctx, locations: ctx?.locations || locations, windowStart, windowEnd, today });
+      : computeImportedFertility(loc, { ...ctx, locations: ctx?.locations || locations, windowStart, windowEnd, today, importedAllocs });
     row.status = !row.eligible ? 'ineligible' : (row.unknown ? 'unknown' : (row.hasArea ? 'known' : 'noAcreage'));
     row.bin = null;
     byLocation.set(loc.id, row);

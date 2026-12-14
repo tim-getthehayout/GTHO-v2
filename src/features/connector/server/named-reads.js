@@ -30,6 +30,7 @@ import { defaultMapWindow } from '../../../calcs/map-heat.js';
 // REC-1, DMI-8, FOR-4 are computed here). None of these modules touches the store.
 import '../../../calcs/register-all.js';
 import { withZone, farmZone } from '../../../calcs/primitives/time.js';
+import { inMetricsPass } from '../../../calcs/metrics-memo.js';
 import { ToolError } from './tools-errors.js';
 import { createRowLoader } from './read-rows.js';
 
@@ -588,14 +589,17 @@ async function paddockImportedFertility(args, ctx) {
   if (wanted && !requested) throw new ToolError('not_found', 'No such location on this farm.');
   const active = r.locations.filter((l) => !l.archived);
   const list = requested ? [requested] : active;
-  const map = withZone(facts.tz, () => computeImportedFertilityMap(list, {
+  // One metrics pass for the whole-farm call, as the browser map path does
+  // (imported-layer.js), so the pass memo serves repeated group-day and hay
+  // helpers. The memo changes no number.
+  const map = withZone(facts.tz, () => inMetricsPass(() => computeImportedFertilityMap(list, {
     events: r.events, paddockWindows: r.eventPaddockWindows, groupWindows: r.eventGroupWindows,
     memberships: r.animalGroupMemberships, animals: r.animals, animalClasses: r.animalClasses,
     animalWeightRecords: r.animalWeightRecords, calvingRecords: r.animalCalvingRecords,
     animalLactationPeriods: lactation.rows, locations: r.locations, groups: r.groups,
     feedEntries: r.eventFeedEntries, feedChecks: r.eventFeedChecks, feedCheckItems: r.eventFeedCheckItems,
     batches: r.batches, feedTypes: r.feedTypes, forageTypes: r.forageTypes, batchNutritionalProfiles: r.batchNutritionalProfiles,
-  }, { windowStart: start, windowEnd: end, today: facts.asOf }));
+  }, { windowStart: start, windowEnd: end, today: facts.asOf })));
   const unknown = [];
   if (lactation.unknown) unknown.push('lactation-periods-not-included');
   const u = { unitSystem: facts.unitSystem };

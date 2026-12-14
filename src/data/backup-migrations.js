@@ -511,4 +511,11 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 69;
     return b;
   },
+  // 069 → 070 (signup alert, held): no-op for backups. signup_alerts is server only, not farm data: not in
+  // BACKUP_TABLES, excluded from export, restore and the demo clone.
+  69: (b) => {
+    b.schema_version = 70;
+    for (const op of b.tables?.operations || []) op.schema_version = 70;
+    return b;
+  },
 };

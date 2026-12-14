@@ -33,3 +33,9 @@ verify_jwt = true
 [functions.gtho-onboarding]
 entrypoint = './functions/gtho-onboarding/index.js'
 verify_jwt = true
+
+# Signup alert (brief SIGNUP_ALERT_2026-12-14 §5): called only by pg_net from migration 070's trigger, which
+# sends no user JWT. The function checks the Vault trigger secret header itself (401 without it).
+[functions.gtho-signup-alert]
+entrypoint = './functions/gtho-signup-alert/index.js'
+verify_jwt = false

@@ -142,11 +142,19 @@ export const ONBOARDING_DRAFT_SCHEMA_VERSION = 68;
 // (isUserProfilesReleased), and only after it is redeployed. The signup fields (auth metadata), Turnstile and the
 // invite redirect need no table and work at the current ceiling.
 export const USER_PROFILES_SCHEMA_VERSION = 69;
-export const HELD_SCHEMA_VERSIONS = [];
+// Signup alert (brief SIGNUP_ALERT_2026-12-14): 070 adds server-only signup_alerts, its trigger on
+// user_profiles and pg_net. HELD: file only until Tim's apply card with a verified backup; a separate release
+// PR raises the ceiling to 70 (067 / 068 / 069 pattern). Not farm data: not in BACKUP_TABLES, not synced, so
+// STAGED_COLUMNS[70] is an empty proof. No app code reads it; the gtho-signup-alert function compiles in no ceiling.
+export const SIGNUP_ALERTS_SCHEMA_VERSION = 70;
+export const HELD_SCHEMA_VERSIONS = [70];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 070 (signup alert, held): signup_alerts is server only, not in BACKUP_TABLES. Empty proof so a ceiling of
+  // 70 can pass serverHasStagedColumns once released.
+  70: {},
   // 069 (signup hardening, released): user_profiles is per person, not in BACKUP_TABLES. Empty proof so a
   // ceiling of 69 can pass serverHasStagedColumns.
   69: {},
@@ -313,4 +321,9 @@ export function isOnboardingDraftReleased(ceiling = RELEASED_SCHEMA_VERSION, hel
  */
 export function isUserProfilesReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
   return Number.isInteger(ceiling) && ceiling >= USER_PROFILES_SCHEMA_VERSION && !held.includes(USER_PROFILES_SCHEMA_VERSION);
+}
+
+/** 070 signup alert: true only once the ceiling reaches 70 and 70 is not held. Bookkeeping only (no reader). */
+export function isSignupAlertsReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
+  return Number.isInteger(ceiling) && ceiling >= SIGNUP_ALERTS_SCHEMA_VERSION && !held.includes(SIGNUP_ALERTS_SCHEMA_VERSION);
 }

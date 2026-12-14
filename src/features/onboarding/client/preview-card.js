@@ -7,6 +7,7 @@
 import { el, clear } from '../../../ui/dom.js';
 import { t } from '../../../i18n/i18n.js';
 import { errorKey, approveErrorKey } from './messages.js';
+import { getAll } from '../../../data/store.js';
 
 /** Settings column → label key (Settings screen labels where they exist). */
 export const COLUMN_LABEL_KEYS = Object.freeze({
@@ -76,7 +77,30 @@ function settingsRows(settings) {
 }
 
 const COUNT_KEYS = ['rows', 'duplicates', 'skipped', 'warnings', 'errors'];
-function rowText(r) {
+/**
+ * Feed-locations brief 7.2 point 4: plain labels for the two placement tables. A row shows the batch,
+ * where it is stored and how much, in that order; ids never show when the name is on this device.
+ */
+const PLACEMENT_COLUMNS = Object.freeze({
+  batch_location_balances: [['batch_id', 'batch'], ['location_id', 'storedAt'], ['quantity', 'quantityThere']],
+  batch_moves: [['batch_id', 'batch'], ['to_location_id', 'placedAt'], ['quantity', 'quantity'], ['moved_at', 'date']],
+});
+const NAME_ENTITY = Object.freeze({ batch_id: 'batches', location_id: 'locations', to_location_id: 'locations' });
+
+function nameOf(column, value) {
+  const entity = NAME_ENTITY[column];
+  if (!entity || value === null || value === undefined || value === '') return value;
+  try { return getAll(entity).find((x) => x.id === value)?.name ?? value; } catch { return value; }
+}
+
+function placementText(r, table) {
+  const values = r.after ?? r.values ?? {};
+  const parts = PLACEMENT_COLUMNS[table].map(([column, key]) => t('onboarding.guided.preview.placement.' + key) + ': ' + valueText(nameOf(column, values[column])));
+  return t('onboarding.guided.preview.row', { row: String(r.row ?? '') }) + ' ' + parts.join(', ');
+}
+
+function rowText(r, table) {
+  if (PLACEMENT_COLUMNS[table]) return placementText(r, table);
   const values = r.after ?? r.values ?? {};
   const parts = Object.entries(values).filter(([k]) => !['id', 'operation_id', 'farm_id', 'created_at', 'updated_at'].includes(k))
     .map(([k, v]) => `${k}: ${v === null || v === undefined ? t('onboarding.guided.blank') : String(v)}`);
@@ -102,7 +126,7 @@ export function renderPreviewCard(preview, { operationId, api, newKey = () => gl
     const countText = COUNT_KEYS.filter((k) => Number.isFinite(counts[k])).map((k) => t(`onboarding.guided.preview.count.${k}`, { count: String(counts[k]) }));
     if (!countText.length && Number.isFinite(preview.row_count)) countText.push(t('onboarding.guided.preview.count.rows', { count: String(preview.row_count) }));
     if (countText.length) body.appendChild(el('div', { className: 'form-hint', 'data-testid': 'guided-preview-counts' }, [countText.join(' · ')]));
-    body.appendChild(el('ul', { className: 'guided-preview-rows', 'data-testid': 'guided-preview-rows' }, (rows ?? []).map((r) => el('li', {}, [rowText(r)]))));
+    body.appendChild(el('ul', { className: 'guided-preview-rows', 'data-testid': 'guided-preview-rows' }, (rows ?? []).map((r) => el('li', {}, [rowText(r, preview.table)]))));
     if (errors?.length) {
       body.appendChild(el('ul', { className: 'guided-preview-errors auth-error', 'data-testid': 'guided-preview-errors' }, errors.map((e) => el('li', {}, [
         `${t('onboarding.guided.preview.row', { row: String(e.row ?? '') })} ${String(e.message ?? '')}`,

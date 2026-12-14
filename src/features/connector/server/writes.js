@@ -28,6 +28,7 @@ import {
   PADDOCK_ALREADY_HAS_WINDOW_IN_RANGE,
 } from '../../../calcs/window-bounds.js';
 import { eventCloseValidation, findGroupDayOverlapsFromWindows } from '../../../calcs/window-close-rules.js';
+import { farmToday } from '../../../calcs/primitives/time.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
@@ -568,6 +569,37 @@ async function appendPlacementValidation(table, begin, db, previews) {
   }
 }
 
+const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Feed-locations brief 7.2 point 2: a first-placement move that names no date is saved dated the
+ * batch's purchase date, else the farm's today (farm zone). Only bulk_insert (the onboarding
+ * surface) calls this, so a farm assistant's Move through insert keeps the entity default.
+ */
+async function defaultPlacementDates(previews, begin, db, nowMs) {
+  const open = previews.filter((p) => (p.defaulted ?? []).some((d) => d.column === 'moved_at'));
+  if (!open.length) return;
+  const ids = inList(open.map((p) => p.after.batch_id));
+  const batches = ids === 'in.()' ? [] : await db.select('batches', new URLSearchParams({
+    select: 'id,purchase_date', operation_id: 'eq.' + begin.farm.operation_id, id: ids,
+  }));
+  let today = null;
+  for (const p of open) {
+    const bought = batches.find((b) => b.id === p.after.batch_id)?.purchase_date;
+    let value = typeof bought === 'string' && DAY_TEXT.test(bought) ? bought : null;
+    const source = value ? 'batch purchase date' : 'farm today';
+    if (!value) {
+      if (today === null) {
+        const [operation] = await db.select('operations', new URLSearchParams({ select: 'id,timezone', id: 'eq.' + begin.farm.operation_id, limit: '1' }));
+        today = farmToday(operation?.timezone, nowMs);
+      }
+      value = today;
+    }
+    p.after.moved_at = value;
+    Object.assign(p.defaulted.find((d) => d.column === 'moved_at'), { value, source });
+  }
+}
+
 /** One row of a trimmed bulk preview: its 1-based number in the call and what will be saved. */
 function bulkPageRow(preview, index) {
   return { row: index + 1, id: preview.id, after: preview.after, defaulted: preview.defaulted, left_blank: preview.left_blank };
@@ -595,7 +627,7 @@ function bulkIssues(previews, blocking) {
  * per-row errors / warnings; the full resolved rows stay in the token payload only.
  * Dedupe (Q-D5) and the duplicates / skipped counts land with the import runner (D2).
  */
-export async function previewBulkInsert(args, { begin, db }) {
+export async function previewBulkInsert(args, { begin, db, now = Date.now }) {
   if (!isOnboardingConnection(begin)) {
     throw new ToolError('not_onboarding', 'bulk_insert is only available during farm onboarding.');
   }
@@ -611,6 +643,7 @@ export async function previewBulkInsert(args, { begin, db }) {
   const sourceDocument = sourceDocumentFor(begin, args.source_document);
   const input = requireRowList(args.rows, 'bulk_insert');
   const previews = await resolveInsertRows(table, input, begin, db);
+  if (table === 'batch_moves') await defaultPlacementDates(previews, begin, db, now());
   const errors = bulkIssues(previews, true);
   const warnings = bulkIssues(previews, false);
   const counts = {

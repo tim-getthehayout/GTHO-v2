@@ -306,3 +306,139 @@ describe('placements (D3-M1 §15.5, feed-locations §7.2): the per-place stock s
     expect(messages(bad)).toContain('must match the quantity at that place');
   });
 });
+
+describe('D2 (feed-locations brief 7.2, Tim Q-L4 B): bot-made batches are placed by a second approval', () => {
+  const OP_B = '00000000-0000-4000-8000-0000000000b2';
+  const B1 = '00000000-0000-4000-8000-0000000000b1';
+  const B2 = '00000000-0000-4000-8000-0000000000b2';
+  const BX = '00000000-0000-4000-8000-0000000000b9';
+  const L1 = '00000000-0000-4000-8000-0000000000c1';
+  const L2 = '00000000-0000-4000-8000-0000000000c2';
+  const L3 = '00000000-0000-4000-8000-0000000000c3';
+  const LX = '00000000-0000-4000-8000-0000000000c9';
+  const tables = () => ({
+    batches: [
+      { id: B1, operation_id: OP_A, remaining: 6, archived: false, purchase_date: '2026-11-20' },
+      { id: B2, operation_id: OP_A, remaining: 10, archived: true, purchase_date: null },
+      { id: BX, operation_id: OP_B, remaining: 6, archived: false, purchase_date: null },
+    ],
+    locations: [
+      { id: L1, operation_id: OP_A, archived: false },
+      { id: L2, operation_id: OP_A, archived: true },
+      { id: L3, operation_id: OP_A, archived: false },
+      { id: LX, operation_id: OP_B, archived: false },
+    ],
+    batch_location_balances: [],
+    operations: [{ id: OP_A, timezone: 'America/New_York' }],
+  });
+  const run = (table, rows, t = tables(), nowMs = 1_000) => {
+    const fake = createFakeSupabase({ begin: () => onboardingBegin(), tables: t });
+    return runToolCall({ name: 'bulk_insert', args: { intent: 'place the hay', table, source_document: 'chat', rows }, db: dbFor(fake), now: () => nowMs, surface: 'onboarding' }).then((out) => ({ out, fake }));
+  };
+  const text = (out) => JSON.stringify(out.envelope);
+  const issued = (fake) => rpcBody(fake, 'connector_issue_confirm_token');
+
+  it('the onboarding tool lists both placement tables; the farm assistant surface still has no bulk_insert', () => {
+    const def = ONBOARDING_TOOL_DEFS.find((d) => d.name === 'bulk_insert');
+    expect(def.inputSchema.properties.table.enum.slice(-2)).toEqual(['batch_location_balances', 'batch_moves']);
+    expect(def.description).toContain('batch_location_balances, batch_moves');
+    expect(TOOL_NAMES).not.toContain('bulk_insert');
+  });
+
+  it('the second approval: balances split across places add up to what is left and issue one token', async () => {
+    const { out, fake } = await run('batch_location_balances', [
+      { batch_id: B1, location_id: L1, quantity: 2 }, { batch_id: B1, location_id: L3, quantity: 4 },
+    ]);
+    expect(out.isError).toBe(false);
+    expect(resultOf(out)).toMatchObject({ table: 'batch_location_balances', counts: { rows: 2, to_add: 2, errors: 0 } });
+    expect(issued(fake)).toMatchObject({ p_tool: 'bulk_insert', p_target_table: 'batch_location_balances', p_row_count: 2 });
+    expect(rpcNames(fake).filter((n) => n === 'connector_issue_confirm_token')).toHaveLength(1);
+  });
+
+  it('stock already placed counts toward the sum (a later call can add the rest)', async () => {
+    const t = tables();
+    t.batch_location_balances.push({ batch_id: B1, location_id: L1, quantity: 2, operation_id: OP_A });
+    expect((await run('batch_location_balances', [{ batch_id: B1, location_id: L3, quantity: 4 }], t)).out.isError).toBe(false);
+    const short = await run('batch_location_balances', [{ batch_id: B1, location_id: L3, quantity: 3 }], t);
+    expect(text(short.out)).toContain("Quantities at each place must add up to what's left: 5 of 6.");
+  });
+
+  it.each([
+    ['an archived batch', 'batch_location_balances', { batch_id: B2, location_id: L1, quantity: 10 }, 'That batch is archived.'],
+    ['a batch of another farm', 'batch_location_balances', { batch_id: BX, location_id: L1, quantity: 6 }, 'No such batch on this farm.'],
+    ['a location of another farm', 'batch_location_balances', { batch_id: B1, location_id: LX, quantity: 6 }, 'No such location on this farm.'],
+    ['an archived location', 'batch_location_balances', { batch_id: B1, location_id: L2, quantity: 6 }, 'That location is archived.'],
+    ['a negative quantity', 'batch_location_balances', { batch_id: B1, location_id: L1, quantity: -1 }, 'Quantity must be 0 or more.'],
+    ['a move to a location of another farm', 'batch_moves', { batch_id: B1, from_location_id: null, to_location_id: LX, quantity: 6, moved_at: '2026-12-13' }, 'No such location on this farm.'],
+    ['a move of 0', 'batch_moves', { batch_id: B1, from_location_id: null, to_location_id: L1, quantity: 0, moved_at: '2026-12-13' }, 'Quantity must be more than 0.'],
+  ])('%s refuses the whole preview: no token, nothing saved', async (_name, table, bad, message) => {
+    const t = tables();
+    t.batch_location_balances.push({ batch_id: B1, location_id: L1, quantity: 6, operation_id: OP_A });
+    const good = table === 'batch_moves'
+      ? { batch_id: B1, from_location_id: null, to_location_id: L1, quantity: 6, moved_at: '2026-12-13' }
+      : { batch_id: B1, location_id: L3, quantity: 0 };
+    const { out, fake } = await run(table, [good, bad], t);
+    expect(out.isError).toBe(true);
+    expect(text(out)).toContain(message);
+    expect(errorOf(out).errors.some((e) => e.row === 2 && e.message === message)).toBe(true);
+    expect(rpcNames(fake)).not.toContain('connector_issue_confirm_token');
+    expect(rpcNames(fake)).not.toContain('connector_apply_rows');
+  });
+
+  it('a duplicate (batch, place) inside the saved stock is refused with row numbers', async () => {
+    const t = tables();
+    t.batch_location_balances.push({ batch_id: B1, location_id: L1, quantity: 6, operation_id: OP_A });
+    const { out } = await run('batch_location_balances', [{ batch_id: B1, location_id: L1, quantity: 0 }], t);
+    expect(errorOf(out).errors).toEqual([{ row: 1, column: 'location_id', message: 'That batch already has a quantity at that place.' }]);
+  });
+
+  it('a first-placement move matching its balance passes; a different quantity or place does not', async () => {
+    const t = tables();
+    t.batch_location_balances.push({ batch_id: B1, location_id: L1, quantity: 6, operation_id: OP_A });
+    const ok = await run('batch_moves', [{ batch_id: B1, from_location_id: null, to_location_id: L1, quantity: 6, moved_at: '2026-12-13' }], t);
+    expect(ok.out.isError).toBe(false);
+    expect(issued(ok.fake)).toMatchObject({ p_target_table: 'batch_moves', p_row_count: 1 });
+    const wrongQty = await run('batch_moves', [{ batch_id: B1, to_location_id: L1, quantity: 5, moved_at: '2026-12-13' }], t);
+    expect(text(wrongQty.out)).toContain('must match the quantity at that place');
+    const wrongPlace = await run('batch_moves', [{ batch_id: B1, to_location_id: L3, quantity: 6, moved_at: '2026-12-13' }], t);
+    expect(text(wrongPlace.out)).toContain('must match the quantity at that place');
+  });
+
+  it("a move with no date is dated the batch's purchase date; a named date is kept", async () => {
+    const t = tables();
+    t.batch_location_balances.push({ batch_id: B1, location_id: L1, quantity: 6, operation_id: OP_A });
+    const { out, fake } = await run('batch_moves', [{ batch_id: B1, to_location_id: L1, quantity: 6 }], t);
+    expect(out.isError).toBe(false);
+    expect(issued(fake).p_payload.rows[0].after.moved_at).toBe('2026-11-20');
+    expect(resultOf(out).rows[0].defaulted).toContainEqual({ column: 'moved_at', value: '2026-11-20', source: 'batch purchase date' });
+    expect(issued(fake).p_preview_markers[0].defaulted).toContainEqual({ column: 'moved_at', value: '2026-11-20', source: 'batch purchase date' });
+    const named = await run('batch_moves', [{ batch_id: B1, to_location_id: L1, quantity: 6, moved_at: '2026-12-01' }], t);
+    expect(issued(named.fake).p_payload.rows[0].after.moved_at).toBe('2026-12-01');
+    expect(resultOf(named.out).rows[0].defaulted.map((d) => d.column)).not.toContain('moved_at');
+  });
+
+  it('with no purchase date a move is dated the farm\'s today in the farm zone', async () => {
+    const t = tables();
+    t.batches[0].purchase_date = null;
+    t.batch_location_balances.push({ batch_id: B1, location_id: L1, quantity: 6, operation_id: OP_A });
+    // 2026-12-14 03:30 UTC is still Dec 13 in New York.
+    const { out, fake } = await run('batch_moves', [{ batch_id: B1, to_location_id: L1, quantity: 6 }], t, Date.UTC(2026, 11, 14, 3, 30));
+    expect(out.isError).toBe(false);
+    expect(issued(fake).p_payload.rows[0].after.moved_at).toBe('2026-12-13');
+    expect(resultOf(out).rows[0].defaulted).toContainEqual({ column: 'moved_at', value: '2026-12-13', source: 'farm today' });
+    t.operations[0].timezone = 'Pacific/Auckland';
+    const nz = await run('batch_moves', [{ batch_id: B1, to_location_id: L1, quantity: 6 }], t, Date.UTC(2026, 11, 14, 3, 30));
+    expect(issued(nz.fake).p_payload.rows[0].after.moved_at).toBe('2026-12-14');
+  });
+
+  it('the generic insert keeps the entity default for a missing date (the purchase date is bulk_insert only)', async () => {
+    const t = tables();
+    t.batch_location_balances.push({ batch_id: B1, location_id: L1, quantity: 6, operation_id: OP_A });
+    const fake = createFakeSupabase({ begin: () => onboardingBegin(), tables: t });
+    const out = await runToolCall({ name: 'insert', args: { intent: 'place hay', table: 'batch_moves', source_document: 'chat', rows: [{ batch_id: B1, to_location_id: L1, quantity: 6 }] }, db: dbFor(fake), now: () => 1_000, surface: 'onboarding' });
+    expect(out.isError).toBe(false);
+    const moved = issued(fake).p_payload.rows[0].after.moved_at;
+    expect(moved).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(moved).not.toBe('2026-11-20');
+  });
+});

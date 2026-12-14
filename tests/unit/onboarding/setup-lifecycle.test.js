@@ -595,6 +595,14 @@ describe('L7: checklist items', () => {
     expect(await selectAll(fakeDb(many), 'animals', { operation_id: `eq.${OP_A}` }, 2)).toHaveLength(5);
   });
 
+  it('feed-locations 7.2 point 5: a batch with no place still answers Feed on hand, and the check never reads the balances', async () => {
+    const asked = [];
+    const db = { async select(table) { asked.push(table); return table === 'batches' ? [{ id: 'b1', operation_id: OP_A, archived: false }] : []; } };
+    expect(Object.fromEntries(await loadDataAreas(db, OP_A)).batches).toBe(true);
+    expect(asked).not.toContain('batch_location_balances');
+    expect(asked).not.toContain('batch_moves');
+  });
+
   it('Q4 (Dec 8): archived-only classes and inactive-only animals do not count; archived classes and inactive animals never block done', async () => {
     const fakeDb = (tables) => ({
       async select(table, params) {

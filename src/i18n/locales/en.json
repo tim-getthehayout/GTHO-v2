@@ -927,6 +927,14 @@
         "skipSection": "Skip section",
         "source": "From: {source}",
         "row": "Row {row}:",
+        "placement": {
+          "batch": "Batch",
+          "storedAt": "Stored at",
+          "quantityThere": "Quantity there",
+          "placedAt": "Placed at",
+          "quantity": "Quantity",
+          "date": "Date"
+        },
         "page": "Page {page} of {total}",
         "previous": "Previous",
         "next": "Next",

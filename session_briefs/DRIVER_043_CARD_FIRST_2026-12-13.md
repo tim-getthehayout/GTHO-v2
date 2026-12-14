@@ -258,3 +258,74 @@ Build asked whether to build (a) a 0.4.3 prompt rule or (b) the resume turn buil
 - **Docs block line:** \`Docs: session_briefs/DRIVER_043_CARD_FIRST_2026-12-13.md (driver 0.4.3 card-first and same-turn card, server-built resume card per lifecycle R7, setup chat auto-scroll; Tim live check 7:02-7:05 PM ET Dec 13).\`
 
 **Question for Tim:** none required. The optional server-side text guard question in §6 stays optional.
+
+## 14. Addendum (Tim 7:08 PM ET): panel layout, composer pinned, history on resume, note wording, Build's confirmation
+
+### 14.1 What Tim saw (desktop screenshot, docked Guided setup panel, 7:08 PM ET)
+
+- When the panel opened, the composer was not at the bottom, and the view was not scrolled to the newest message.
+- He saw only old messages, then the "Don't show this again" link at the bottom. He had to scroll to reach the reply box.
+- The visible thread held old assistant text ("If the card isn't visible, try refreshing the screen or closing/reopening the chat"), his bubble "Can you handle the feeding and forage settings directly now?", and the note "Review cards from earlier in this chat are no longer shown. Just ask again and the assistant will show them again". After that came the resume greeting "Hi again Tim's Test Farm—welcome back to guided setup… Here's the current Feeding and forage card with the values…", with the values in prose and no card.
+
+### 14.2 Why the composer is not at the bottom (code at 2e311f70)
+
+- The panel is a flex column (.setup-chat-panel, main.css:4674), and the hosted chat fills it (.setup-chat-panel .guided-chat, :4676, flex column). The panel footer with "Don't show this again" is appended after the chat (setup-chat-host.js:223, :236), so it sits at the bottom of the panel.
+- Inside the chat, .guided-chat-main is the one scrolling area (main.css:4957, overflow-y: auto). But the composer is **inside** it: chat.js:463-472 appends the checklist, the messages, the tool line, the composer (.guided-compose) and the Finish slot to main. So the composer scrolls with the thread. When the thread is long, the composer and Finish sit below the fold, and the panel footer ("Don't show this again") is the only thing pinned at the bottom. That matches the screenshot.
+- The phone sheet uses the same chat and the same main, with the sheet ending at calc(56px + var(--safe-bottom)) (main.css:4694).
+
+### 14.3 Layout and scroll spec (extends §12)
+
+1. **Pinned composer.** The composer is outside the scrolling region. Layout, top to bottom: chat header; scrolling thread (checklist, messages, tool line); composer (with the upload chip); Finish slot; then, in the panel, the "Don't show this again" footer. The thread is the only part that scrolls. Build chooses the markup (for example moving .guided-compose and the Finish slot out of main to be siblings after it, inside the flex column); Design does not prescribe it beyond this order.
+2. **Open at the newest message.** When the panel, the phone sheet or full screen opens, and when a hidden panel is shown again, the thread is scrolled to the newest message, with the composer visible.
+3. **Auto-scroll on each new reply, card, note or error,** and while a reply streams, as in §12. Don't move a farmer who has scrolled up.
+4. **Phone sheet:** the composer stays above the bottom nav (the sheet already ends at 56px + safe area). Also keep it visible when the on-screen keyboard opens, if the current layout allows; Build reports what it finds.
+5. Applies to full screen, the desktop panel (docked and overlay) and the phone sheet. No change to the panel widths, z-index or the bottom nav.
+
+**Tests (client):**
+- Layout: the composer and the Finish slot are not descendants of the scrolling thread container; the thread container is the scrolling element.
+- On open with a long history, the thread is scrolled to the bottom and the composer comes after the thread in DOM order (jsdom: stub sizes, assert scrollTop).
+- Showing a hidden panel again scrolls to the newest message.
+- A new assistant reply, a streamed reply and a preview card scroll the thread to the bottom; a farmer who scrolled up is not moved.
+- CSS: the phone sheet still ends at calc(56px + var(--safe-bottom)); the panel is still a flex column.
+- Live check, desktop panel and phone: on opening, the newest message and the reply box are both visible without scrolling.
+
+### 14.4 History on resume: keep, collapse, or start fresh
+
+**What the rulings say:**
+- OI-0325 R4: "Reload or a new tab: the instance is rebuilt from the saved text history; cards are not stored, so Q-P1 re-shows the current section's card. (Today's 'cards are gone' note stays for the cases Q-P1 does not cover.)" So the saved history is shown today, and no ruling says to hide it.
+- OI-0325 R12: no change to what the chat asks or saves. Nothing rules on collapsing.
+- Lifecycle R7 (Q-P1) requires the card on reopen; it says nothing about the earlier text.
+- Tim's answers (Q-P1, Q-M1, Q-M2) don't cover it.
+
+**What the code renders today:** the saved text history is drawn in full (chat.js:336-341 on re-read; the initial render draws history). The note onboarding.guided.cardsGone is added after the history when the chat has earlier turns (chat.js:458), and after a re-read (:341).
+
+**The problem:** the old history now contains false lines from the 0.4.2 model ("try refreshing the screen or closing/reopening the chat", "should now be visible"), shown right above the new resume greeting. Starting fresh would hide the farmer's own earlier answers, which may matter. Collapsing keeps them one tap away and puts the resume turn and its card first.
+
+**Decision: not covered by existing rulings or Tim's answers, so it is a question for Tim (§14.6).** Until he answers, the default is **collapse**: on a resume, the earlier messages are folded behind a "Show earlier messages" control, and the newest resume turn with its card is shown. Nothing is deleted; the history stays saved. This is client only and can ride the same PR if Tim agrees, or follow later.
+
+### 14.5 The "Review cards… no longer shown" note
+
+- Text today (src/i18n/locales/en.json:949): "Review cards from earlier in this chat are no longer shown. Just ask again and the assistant will show them again."
+- It is removed only when the resume turn streams a preview (chat.js:430-431). In Tim's check the model made no preview, so the note stayed, and it told him to "ask again", which conflicts with Q-P1 (the card should come without asking).
+- **Conflict with the server-built resume card (§10.1):** once the resume turn streams the card itself, the note is removed whenever that card appears. It still shows when resume does not apply (the first thing to do is a record item, or resume is refused with 409 resume-not-needed) or when the resume preview fails. In those cases the note must not tell the farmer to ask again for a card the app should bring back, and must not suggest loading the page again.
+- **Ruling (copy, Design-owned):** change the note to: **"Cards from earlier in this chat aren't shown again."** Drop "Just ask again and the assistant will show them again." Build lists the copy in the PR body. If the history is collapsed (§14.4), the note goes with the earlier messages or is dropped when the resume card is shown.
+
+### 14.6 Question for Tim (plain language, recommended default first)
+
+> **When you come back to an unfinished setup, what should the chat show above the new message?**
+> - ★ **A (default): Fold the earlier messages away** behind a "Show earlier messages" link, and show the new welcome-back message and its card first. Nothing is deleted.
+> - **B: Keep showing all earlier messages,** as now, scrolled to the newest.
+> - **C: Start the visible chat fresh** with just the welcome-back message and its card.
+
+### 14.7 Build's confirmation (evidence, recorded)
+
+Build confirmed, read only:
+- After 7:00 PM the only call was one set_farm_settings preview at 7:03:34 PM. There was **no commit**, and farm_settings is unchanged since Dec 10 (bale ring 365.76 cm = 12 ft).
+- **No Nutrient prices preview exists.**
+- Edge logs show nothing after 7:03:32 PM, so Tim's typed "approve" around 7:04 PM reached **no tool**. The model made up both the save ("Feeding and forage is now saved") and the next card ("The card is ready for you to approve").
+
+This supports §2 and §3 (f) and (g): typed "approve" saved nothing, and the Nutrient prices card was never proposed. It also confirms §11: the stored bale ring is still 365.76 cm.
+
+### 14.8 Docs block line (updated)
+
+Docs: session_briefs/DRIVER_043_CARD_FIRST_2026-12-13.md (driver 0.4.3 card-first and same-turn card, server-built resume card per lifecycle R7, setup chat auto-scroll and pinned composer, cards-gone note copy; Tim live check 7:02-7:08 PM ET Dec 13).

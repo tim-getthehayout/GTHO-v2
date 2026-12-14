@@ -2093,7 +2093,17 @@
     "changingPassword": "Updating…",
     "passwordUpdateFailed": "Could not update the password. {error}",
     "recoveryLinkInvalid": "This reset link is invalid or expired. Request a new one.",
-    "botLoginRefused": "This login belongs to a connected assistant. It can't open the GTHO app."
+    "botLoginRefused": "This login belongs to a connected assistant. It can't open the GTHO app.",
+    "fullName": "Full name",
+    "country": "Country",
+    "state": "State",
+    "selectCountry": "Country…",
+    "selectState": "State…",
+    "fullNameRequired": "Enter your full name.",
+    "countryRequired": "Choose your country.",
+    "stateRequired": "Choose your state.",
+    "captchaRequired": "Finish the check above, then try again.",
+    "privacyNote": "We ask a few questions about you and your farm to keep GTHO for real farmers."
   },
   "settings": {
     "title": "Settings",
@@ -2664,5 +2674,54 @@
     "changeAccessConfirm": "Change {label} to {level}?",
     "accessChangeFailed": "Could not change access. Try again.",
     "onboardingInApp": "GTHO Onboarding (in this app)"
+  },
+  "profile": {
+    "title": "About you",
+    "stepTitle": "About you and your farm",
+    "intro": "Tell us a bit about you and your farm. This opens guided setup and file uploads.",
+    "promptIntro": "Tell us a bit about you and your farm. You can do this later; nothing in your farm changes.",
+    "choose": "Choose…",
+    "save": "Save",
+    "later": "Later",
+    "howHeardLabel": "How did you find GTHO?",
+    "howHeard": {
+      "search": "Search engine",
+      "social": "Social media",
+      "friend": "Friend or neighbour",
+      "advisor": "Farm advisor or extension",
+      "event": "Event or show",
+      "other": "Other"
+    },
+    "howHeardOther": "How did you find us?",
+    "intendedUseLabel": "What will you use GTHO for?",
+    "intendedUse": {
+      "own_farm": "Running my own farm",
+      "advising": "Advising or consulting for farms",
+      "study": "School or study",
+      "looking": "Just looking"
+    },
+    "herdSizeLabel": "Herd size (head, all species)",
+    "herdSize": {
+      "under_25": "Under 25",
+      "25_100": "25–100",
+      "101_500": "101–500",
+      "over_500": "Over 500"
+    },
+    "phoneLabel": "Mobile phone (optional)",
+    "websiteLabel": "Farm website or social link (optional)",
+    "howHeardRequired": "Choose how you found GTHO.",
+    "howHeardOtherRequired": "Tell us how you found GTHO.",
+    "intendedUseRequired": "Choose what you will use GTHO for.",
+    "herdSizeRequired": "Choose your herd size.",
+    "gate": {
+      "emailUnconfirmed": "Confirm your email to use guided setup.",
+      "resend": "Resend confirmation email",
+      "resendSent": "Sent. Check your email for the confirmation link.",
+      "resendFailed": "Could not send the email. Try again in a few minutes.",
+      "profileIncomplete": "Tell us a bit about you and your farm first.",
+      "tellUs": "Tell us about you",
+      "checkFailed": "We couldn't check your account just now. Try again in a moment.",
+      "retry": "Try again"
+    }
   }
 }

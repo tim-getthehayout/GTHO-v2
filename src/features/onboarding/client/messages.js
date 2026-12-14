@@ -35,6 +35,10 @@ export const ERROR_KEYS = Object.freeze({
   'restore-in-progress': 'onboarding.guided.error.restoreInProgress',
   'session-changed': 'onboarding.guided.error.sessionChanged',
   'hosted-login-failed': 'onboarding.guided.error.hostedLoginFailed',
+  // Signup hardening §6.2: the gate's refusals (the gate card normally shows first).
+  'email-unconfirmed': 'profile.gate.emailUnconfirmed',
+  'profile-incomplete': 'profile.gate.profileIncomplete',
+  'profile-check-failed': 'profile.gate.checkFailed',
 });
 
 export const GENERIC_ERROR_KEY = 'onboarding.guided.error.generic';

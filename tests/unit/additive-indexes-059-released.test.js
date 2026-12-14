@@ -20,9 +20,9 @@ const sql = readFileSync(resolve(root, 'supabase/migrations/059_additive_indexes
 
 describe('059 additive indexes (#487) stay released at ceiling 66', () => {
   it('the compiled ceiling is 64 and the held set is empty', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(67);
-    expect(CURRENT_SCHEMA_VERSION).toBe(67);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([68]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(68);
+    expect(CURRENT_SCHEMA_VERSION).toBe(68);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([69]);
   });
 
   it('has an empty staged-column proof and no staged table (indexes only)', () => {
@@ -63,7 +63,7 @@ describe('059 additive indexes (#487) stay released at ceiling 66', () => {
   it('a 56 backup migrates forward to 66 and 57–66 stamps are accepted', () => {
     const b56 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 56, operation_id: 'op', tables: { operations: [{ schema_version: 56 }] } };
     expect(validateBackup(b56).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b56))).toMatchObject({ migrated: true, from: 56, to: 67 });
+    expect(migrateBackupForward(structuredClone(b56))).toMatchObject({ migrated: true, from: 56, to: 68 });
     expect(validateBackup({ ...b56, schema_version: 57 }).valid).toBe(true);
     expect(validateBackup({ ...b56, schema_version: 58 }).valid).toBe(true);
     expect(validateBackup({ ...b56, schema_version: 59 }).valid).toBe(true);
@@ -75,6 +75,7 @@ describe('059 additive indexes (#487) stay released at ceiling 66', () => {
     expect(validateBackup({ ...b56, schema_version: 65 }).valid).toBe(true);
     expect(validateBackup({ ...b56, schema_version: 66 }).valid).toBe(true);
     expect(validateBackup({ ...b56, schema_version: 67 }).valid).toBe(true);
-    expect(validateBackup({ ...b56, schema_version: 68 }).valid).toBe(false);
+    expect(validateBackup({ ...b56, schema_version: 68 }).valid).toBe(true);
+    expect(validateBackup({ ...b56, schema_version: 69 }).valid).toBe(false);
   });
 });

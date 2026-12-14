@@ -233,13 +233,14 @@ function createWorld(opts = {}) {
   return { fetch, get db() { return db; }, users, requests, billing };
 }
 
-function makeHandler(world, { config = configWith(), clock = { t: T0 }, logs = [], prompt = FIXTURE_PROMPT, respond, turnOptions, lifecycleReleased = true, uploadsReleased, draftReleased } = {}) {
+function makeHandler(world, { config = configWith(), clock = { t: T0 }, logs = [], prompt = FIXTURE_PROMPT, respond, turnOptions, lifecycleReleased = true, uploadsReleased, draftReleased, profilesReleased } = {}) {
   let n = 0;
   const uuid = () => IDS[n] ?? `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   return createOnboardingHandler({
     config, fetch: world.fetch, randomUUID: () => { const id = uuid(); n += 1; return id; }, now: () => new Date(clock.t), log: (e) => logs.push(e), prompt,
     respond, turnOptions, lifecycleReleased, ...(uploadsReleased === undefined ? {} : { uploadsReleased }),
     ...(draftReleased === undefined ? {} : { draftReleased }),
+    ...(profilesReleased === undefined ? {} : { profilesReleased }),
   });
 }
 const post = (token, body) => new Request('https://fn.test/functions/v1/gtho-onboarding', {
@@ -261,7 +262,7 @@ async function started(opts = {}) {
   const world = createWorld(opts);
   const clock = { t: T0 };
   const logs = [];
-  const handler = makeHandler(world, { clock, logs, config: opts.config, respond: opts.respond, turnOptions: opts.turnOptions, lifecycleReleased: opts.lifecycleReleased ?? true, uploadsReleased: opts.uploadsReleased, draftReleased: opts.draftReleased });
+  const handler = makeHandler(world, { clock, logs, config: opts.config, respond: opts.respond, turnOptions: opts.turnOptions, lifecycleReleased: opts.lifecycleReleased ?? true, uploadsReleased: opts.uploadsReleased, draftReleased: opts.draftReleased, profilesReleased: opts.profilesReleased });
   const res = await send(handler, 'owner-jwt', { action: 'start', operation_id: OP_A });
   expect(res.status).toBe(201);
   return { world, clock, logs, handler, res };
@@ -1079,8 +1080,8 @@ describe('§18.4 PR B: the assistant speaks first (server kickoff)', () => {
     const { conversationPins } = await import('../../../src/features/onboarding/server/turn.js');
     const { ONBOARDING_PROMPT: BUNDLED_PROMPT } = await import('../../../src/features/onboarding/server/prompt-bundle.js');
     // Guided setup PR C (runtime driver brief §4): 0.6.0; PR D Phase 2 D3a (held uploads): 0.7.0; OI-0323 Q-P1 resume turn: 0.8.0; driver 0.4.3 server-built resume card: 0.9.0.
-    expect(ONBOARDING_FUNCTION_VERSION).toBe('0.10.2');
-    expect(ONBOARDING_BUILD_STAMP).toBe('gtho-onboarding-fn@0.10.2');
+    expect(ONBOARDING_FUNCTION_VERSION).toBe('0.11.0');
+    expect(ONBOARDING_BUILD_STAMP).toBe('gtho-onboarding-fn@0.11.0');
     expect(BUNDLED_PROMPT.version).toBe('0.5.1');
     expect(conversationPins(BUNDLED_PROMPT).runtimePin).toBe('gtho-onboarding@0.5.1');
   });
@@ -1190,6 +1191,123 @@ describe('D3a upload gate (every upload action)', () => {
     expect((await send(handler, 'admin-jwt', bodyOf('upload_notice'))).status).toBe(403);
     const res = await send(handler, 'owner-jwt', bodyOf('upload_start'));
     expect([res.status, res.body.error]).toEqual([409, 'upload-notice-required']);
+  });
+});
+
+// Signup hardening (brief SIGNUP_HARDENING_2026-12-14 §6, §7; tests 13, 14, 15, 18, 20): the email +
+// profile gate beside the allowlists on Start, every turn and every upload action, once 069 is released.
+describe('signup hardening: email + profile gate (server)', () => {
+  const UPLOAD_ACTIONS = ['upload_notice', 'upload_start', 'upload_done', 'upload_delete', 'upload_mapping_confirm', 'upload_update_card'];
+  const FID = '00000000-0000-4000-8000-00000000f001';
+  const bodyOf = (action) => ({ action, operation_id: OP_A, file_id: FID, mapping_id: FID, hash: 'a'.repeat(64), card: 1, label: 'herd.csv', kind: 'spreadsheet', byte_size: 10, row_count: 1 });
+  const uploadEnv = (extra = {}) => configWith({
+    GTHO_ONBOARDING_UPLOAD_OPERATIONS: OP_A,
+    GTHO_ONBOARDING_LIMITS: JSON.stringify({ rateRequests: 30, rateWindowSeconds: 600, sessionRequests: 1500, monthlyRequestStop: 4500, uploadFilesPerSession: 20, spreadsheetRows: 2000 }),
+    ...extra,
+  });
+  const COMPLETE = (user_id, extra = {}) => ({
+    user_id, full_name: 'Owner One', country: 'US', region: 'NC', how_heard: 'friend', how_heard_other: null,
+    intended_use: 'own_farm', herd_size_band: '25_100', profile_completed_at: '2026-12-14T12:00:00.000Z', grandfathered: false, ...extra,
+  });
+  /** confirmed: the verified Auth user's email_confirmed_at (what Supabase returns; never a client value). */
+  function gateWorld({ confirmed = true, profiles = [COMPLETE(OWNER)], profileReadFails = false } = {}) {
+    const state = { confirmed };
+    const ok = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const world = createWorld({
+      tables: { user_profiles: profiles },
+      fail: ({ path, token }) => {
+        if (path === '/auth/v1/user' && TOKENS[token] && token !== 'bot-jwt') {
+          return ok({ id: TOKENS[token], app_metadata: {}, email: 'x@example.test', email_confirmed_at: state.confirmed ? '2026-12-01T00:00:00Z' : null });
+        }
+        if (path === '/rest/v1/user_profiles' && profileReadFails) return new Response('{"message":"down"}', { status: 500 });
+        return null;
+      },
+    });
+    return { world, state };
+  }
+  const handlerOf = (world, extra = {}) => makeHandler(world, { config: uploadEnv(), uploadsReleased: true, profilesReleased: true, ...extra });
+  const startOf = (handler, body = {}) => send(handler, 'owner-jwt', { action: 'start', operation_id: OP_A, ...body });
+  const profileReads = (world) => world.requests.filter((r) => r.path === '/rest/v1/user_profiles');
+
+  it('test 13: unconfirmed email — Start refused with email-unconfirmed; the session list says why', async () => {
+    const { world } = gateWorld({ confirmed: false });
+    const handler = handlerOf(world);
+    expect(await startOf(handler)).toMatchObject({ status: 403, body: { error: 'email-unconfirmed' } });
+    const s = await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A });
+    expect(s.status).toBe(200);
+    expect(s.body).toMatchObject({ profile_gate: 'email-unconfirmed', can_start: false, can_upload: false });
+    expect(world.db.onboarding_sessions).toEqual([]);
+  });
+
+  it('test 13: confirmed but profile incomplete (no row, or missing herd size) — refused with profile-incomplete', async () => {
+    for (const profiles of [[], [COMPLETE(OWNER, { herd_size_band: null })], [COMPLETE(OWNER, { profile_completed_at: null })]]) {
+      const { world } = gateWorld({ profiles });
+      const handler = handlerOf(world);
+      expect(await startOf(handler)).toMatchObject({ status: 403, body: { error: 'profile-incomplete' } });
+    }
+  });
+
+  it('test 13: confirmed and complete — allowed; turn and every upload action re-check the gate', async () => {
+    const { world, state } = gateWorld();
+    const handler = handlerOf(world);
+    expect((await startOf(handler)).status).toBe(201);
+    const s = await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A });
+    expect(s.body).not.toHaveProperty('profile_gate');
+    expect(s.body.can_upload).toBe(true);
+    // The profile goes incomplete mid-session: every turn and upload action is refused.
+    world.db.user_profiles[0].herd_size_band = null;
+    expect(await send(handler, 'owner-jwt', { action: 'turn', operation_id: OP_A, text: 'hi' })).toMatchObject({ status: 403, body: { error: 'profile-incomplete' } });
+    for (const action of UPLOAD_ACTIONS) {
+      const res = await send(handler, 'owner-jwt', bodyOf(action));
+      expect([action, res.status, res.body.error]).toEqual([action, 403, 'profile-incomplete']);
+    }
+    world.db.user_profiles[0].herd_size_band = '25_100';
+    state.confirmed = false;
+    for (const action of UPLOAD_ACTIONS) {
+      const res = await send(handler, 'owner-jwt', bodyOf(action));
+      expect([action, res.status, res.body.error]).toEqual([action, 403, 'email-unconfirmed']);
+    }
+  });
+
+  it('test 14: client-sent "confirmed" / "complete" flags are ignored', async () => {
+    const { world } = gateWorld({ confirmed: false, profiles: [] });
+    const handler = handlerOf(world);
+    const flags = { email_confirmed: true, email_confirmed_at: '2026-01-01T00:00:00Z', profile_complete: true, profile_gate: null, grandfathered: true };
+    expect(await startOf(handler, flags)).toMatchObject({ status: 403, body: { error: 'email-unconfirmed' } });
+    const confirmedOnly = gateWorld({ profiles: [] });
+    expect(await startOf(handlerOf(confirmedOnly.world), flags)).toMatchObject({ status: 403, body: { error: 'profile-incomplete' } });
+  });
+
+  it('test 15: allowlists unchanged — all "*" lets an eligible complete user in; a non-allowlisted farm is refused as today', async () => {
+    const { world } = gateWorld();
+    const open = handlerOf(world, { config: uploadEnv({ GTHO_ONBOARDING_OPERATIONS: '*', GTHO_ONBOARDING_GUIDED_USERS: '*' }) });
+    expect((await startOf(open)).status).toBe(201);
+    const closed = gateWorld({ profiles: [COMPLETE(OWNER_B)] });
+    const res = await send(handlerOf(closed.world), 'ownerb-jwt', { action: 'start', operation_id: OP_B });
+    expect(res.status).toBe(403);
+    expect(['email-unconfirmed', 'profile-incomplete', 'profile-check-failed']).not.toContain(res.body.error);
+    expect(profileReads(closed.world)).toEqual([]); // the allowlist refuses before the gate reads anything
+  });
+
+  it('test 18: a grandfathered member gets guided setup without a complete profile', async () => {
+    const { world } = gateWorld({ profiles: [{ user_id: OWNER, grandfathered: true, profile_completed_at: null }] });
+    expect((await startOf(handlerOf(world))).status).toBe(201);
+    // A grandfathered but unconfirmed address is still refused (confirmation comes first).
+    const unconfirmed = gateWorld({ confirmed: false, profiles: [{ user_id: OWNER, grandfathered: true }] });
+    expect(await startOf(handlerOf(unconfirmed.world))).toMatchObject({ status: 403, body: { error: 'email-unconfirmed' } });
+  });
+
+  it('test 20: confirmation OFF (Supabase confirms at signup) passes; while 069 is held the gate reads nothing', async () => {
+    const { world } = gateWorld({ confirmed: true });
+    expect((await startOf(handlerOf(world))).status).toBe(201);
+    const held = gateWorld({ confirmed: false, profiles: [] });
+    expect((await startOf(handlerOf(held.world, { profilesReleased: false }))).status).toBe(201);
+    expect(profileReads(held.world)).toEqual([]);
+  });
+
+  it('a failed profile read refuses with 503 profile-check-failed (fail closed)', async () => {
+    const { world } = gateWorld({ profileReadFails: true });
+    expect(await startOf(handlerOf(world))).toMatchObject({ status: 503, body: { error: 'profile-check-failed' } });
   });
 });
 
@@ -1429,10 +1547,10 @@ describe('D3-M1 §4.9 (review H1): the draft only once 068 is released', () => {
   const toolNames = (body) => (body.tools ?? []).map((t) => t.name ?? t.function?.name);
   const DRAFT_ACTIONS = ['draft_get', 'draft_edit', 'draft_include', 'draft_leave_out_attention', 'draft_undo', 'draft_clear', 'draft_import'];
 
-  it('held (the default): uploads on, no draft tools offered to the model, draft actions 403 draft-off, can_draft false', async () => {
+  it('held: uploads on, no draft tools offered to the model, draft actions 403 draft-off, can_draft false', async () => {
     const bodies = [];
     const respond = async (body, opts) => { bodies.push(globalThis.structuredClone(body)); return answer('Hi.')(body, opts); };
-    const { handler } = await started({ uploadsReleased: true, config: uploadEnv(), respond });
+    const { handler } = await started({ uploadsReleased: true, draftReleased: false, config: uploadEnv(), respond });
     expect((await turnOf(handler, 'Hello')).status).toBe(200);
     const names = toolNames(bodies.at(-1));
     expect(names).toContain('list_uploads');
@@ -1445,10 +1563,12 @@ describe('D3-M1 §4.9 (review H1): the draft only once 068 is released', () => {
     expect([s.body.can_upload, s.body.can_draft]).toEqual([true, false]);
   });
 
-  it('released: the five draft tools are offered and can_draft is true', async () => {
+  it('released (the default since the schema 68 release): the five draft tools are offered and can_draft is true', async () => {
     const bodies = [];
     const respond = async (body, opts) => { bodies.push(globalThis.structuredClone(body)); return answer('Hi.')(body, opts); };
-    const { handler } = await started({ uploadsReleased: true, draftReleased: true, config: uploadEnv(), respond });
+    const { handler } = await started({ uploadsReleased: true, config: uploadEnv(), respond });
+    const { isOnboardingDraftReleased } = await import('../../../src/data/schema-release.js');
+    expect(isOnboardingDraftReleased()).toBe(true);
     expect((await turnOf(handler, 'Hello')).status).toBe(200);
     expect(toolNames(bodies.at(-1)).filter((n) => /^draft_/.test(n))).toEqual(['draft_view', 'draft_fix_rows', 'draft_remove_rows', 'draft_restore_rows', 'draft_undo_last']);
     expect((await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A })).body.can_draft).toBe(true);

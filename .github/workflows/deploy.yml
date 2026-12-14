@@ -46,11 +46,14 @@ jobs:
           PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-onboarding-pr-d-065.mjs
           PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-setup-lifecycle-066.mjs
           PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-onboarding-draft-068.mjs
+          PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-user-profiles-069.mjs
       - run: npm run build
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_GTHO_ASSISTANT: ${{ vars.VITE_GTHO_ASSISTANT }}
+          # Signup hardening: the Cloudflare Turnstile site key (public; a repo variable). Unset = no widget.
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
 
       - uses: actions/configure-pages@v5
 

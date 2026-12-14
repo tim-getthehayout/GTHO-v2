@@ -11,6 +11,10 @@
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { executeOnboarding } from './index.js';
+import { getUser } from '../auth/session.js';
+import { isUserProfilesReleased } from '../../data/schema-release.js';
+import { validateProfileAnswers } from '../profile/profile-rules.js';
+import { emptyProfileAnswers, knownIdentity, renderProfileFields } from '../profile/profile-form.js';
 
 const SPECIES = ['beef_cattle', 'dairy_cattle', 'sheep', 'goat'];
 const SPECIES_LABEL = { beef_cattle: 'onboarding.beefCattle', dairy_cattle: 'onboarding.dairyCattle', sheep: 'onboarding.sheep', goat: 'onboarding.goat' };
@@ -27,9 +31,13 @@ export function deviceTimeZone(intl = globalThis.Intl) {
 
 /**
  * The bootstrap answers as executeOnboarding expects them, or {error} naming the first problem.
+ * Signup hardening §4 (069 released): with `profile`, the About-you answers are checked too and returned
+ * as data.profile (guided setup needs a complete profile, so the guided path asks them here as well).
+ * @param {object} form
+ * @param {{answers: object, identity: object|null} | null} [profile]
  * @returns {{data: object} | {error: string}}
  */
-export function bootstrapData(form) {
+export function bootstrapData(form, profile = null) {
   const operationName = String(form.operationName ?? '').trim();
   const farmName = String(form.farmName ?? '').trim() || operationName;
   const timezone = String(form.timezone ?? '').trim();
@@ -40,14 +48,23 @@ export function bootstrapData(form) {
   const species = SPECIES.filter((s) => (form.species ?? []).includes(s));
   if (!species.length) return { error: 'onboarding.noSpecies' };
   const area = String(form.farmArea ?? '').trim();
-  return { data: { operationName, timezone, unitSystem: form.unitSystem, farmName, farmArea: area, species } };
+  const data = { operationName, timezone, unitSystem: form.unitSystem, farmName, farmArea: area, species };
+  if (profile) {
+    const out = validateProfileAnswers(profile.answers, { role: 'owner', askIdentity: !profile.identity });
+    if (out.error) return { error: out.error };
+    data.profile = { ...(profile.identity ?? {}), ...out.row };
+  }
+  return { data };
 }
 
 /**
  * @param {HTMLElement} container
- * @param {{onComplete: Function, execute?: Function, intl?: object}} opts
+ * @param {{onComplete: Function, execute?: Function, intl?: object, profilesReleased?: boolean, user?: object}} opts
  */
-export function renderGuidedBootstrap(container, { onComplete, execute = executeOnboarding, intl } = {}) {
+export function renderGuidedBootstrap(container, { onComplete, execute = executeOnboarding, intl, profilesReleased, user } = {}) {
+  const withProfile = profilesReleased ?? isUserProfilesReleased();
+  const identity = withProfile ? knownIdentity(null, user ?? getUser()) : null;
+  const profileAnswers = emptyProfileAnswers();
   const zone = deviceTimeZone(intl);
   const form = { operationName: '', farmName: '', farmNameEdited: false, unitSystem: 'imperial', species: [], farmArea: '', timezone: zone ?? '', editZone: !zone };
   let busy = false;
@@ -99,6 +116,10 @@ export function renderGuidedBootstrap(container, { onComplete, execute = execute
           onInput: (e) => { form.farmArea = e.target.value; },
         }),
         el('p', { className: 'form-hint' }, [t('onboarding.farmAreaOptional')]),
+        ...(withProfile ? [
+          el('h3', { className: 'wizard-step-title', 'data-testid': 'bootstrap-profile-title' }, [t('profile.stepTitle')]),
+          renderProfileFields(profileAnswers, { role: 'owner', askIdentity: !identity }),
+        ] : []),
         el('div', { className: 'auth-error', 'data-testid': 'bootstrap-error' }, errorKey ? [t(errorKey)] : []),
         status,
         el('div', { className: 'btn-row wizard-actions' }, [
@@ -106,7 +127,7 @@ export function renderGuidedBootstrap(container, { onComplete, execute = execute
             className: 'btn btn-green', 'data-testid': 'bootstrap-confirm', disabled: busy,
             onClick: async () => {
               if (busy) return;
-              const out = bootstrapData(form);
+              const out = bootstrapData(form, withProfile ? { answers: profileAnswers, identity } : null);
               if (out.error) { render(out.error); return; }
               busy = true;
               render();

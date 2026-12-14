@@ -58,9 +58,9 @@ beforeEach(() => {
 afterEach(() => { setSyncAdapter(null); vi.restoreAllMocks(); });
 
 it('runs at the real released ceiling 66 with an empty held set', () => {
-  expect(RELEASED_SCHEMA_VERSION).toBe(67);
-  expect(CURRENT_SCHEMA_VERSION).toBe(67);
-  expect(HELD_SCHEMA_VERSIONS).toEqual([68]);
+  expect(RELEASED_SCHEMA_VERSION).toBe(68);
+  expect(CURRENT_SCHEMA_VERSION).toBe(68);
+  expect(HELD_SCHEMA_VERSIONS).toEqual([69]);
   expect(isTableReleased('milk_pickups', RELEASED_SCHEMA_VERSION)).toBe(true);
   expect(isTableReleased('calf_milk_feedings', RELEASED_SCHEMA_VERSION)).toBe(true);
 });
@@ -431,7 +431,7 @@ describe('9 · backup at 51', () => {
   });
   it('a 50 backup restores at 65 with both tables empty', async () => {
     setSyncAdapter(new CustomSync());
-    expect(CURRENT_SCHEMA_VERSION).toBe(67);
+    expect(CURRENT_SCHEMA_VERSION).toBe(68);
     db.rows.operations = [{ id: OP, name: 'Farm', schema_version: 64 }];
     const backup = { format: 'gtho-v2-backup', format_version: 1, schema_version: 50, operation_id: OP, tables: { operations: [{ id: OP, name: 'Farm', schema_version: 50 }] } };
     const result = await importOperationBackup(backup, OP, null, { skipAutoBackup: true });

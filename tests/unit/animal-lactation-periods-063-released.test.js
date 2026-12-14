@@ -29,9 +29,9 @@ const STAGED_COLS = ['operation_id', 'animal_id', 'head_count', 'start_date', 'e
 
 describe('063 released markers', () => {
   it('the compiled ceiling is 64 and the held set is empty; staged proof names the table and columns', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(67);
-    expect(CURRENT_SCHEMA_VERSION).toBe(67);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([68]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(68);
+    expect(CURRENT_SCHEMA_VERSION).toBe(68);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([69]);
     expect(LACTATION_PERIODS_SCHEMA_VERSION).toBe(63);
     expect(isLactationPeriodsReleased()).toBe(true);
     expect(isLactationPeriodsReleased(62)).toBe(false);
@@ -46,7 +46,7 @@ describe('063 released markers', () => {
   it('063 is present; 060, 061 and 062 SHAs are unchanged; 065 is the newest migration file', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
     expect(files).toContain('063_animal_lactation_periods.sql');
-    expect(files.at(-1)).toBe('068_onboarding_draft_rows.sql');
+    expect(files.at(-1)).toBe('069_user_profiles.sql');
     expect(sha('supabase/migrations/060_bot_connector.sql')).toBe(
       'a0208bcd2b92e33cabfdadddc829f14fbe9d1a125b32f613148e374754d5e448',
     );
@@ -96,16 +96,17 @@ describe('063 released markers', () => {
     const base = { format: 'gtho-v2-backup', format_version: 1, schema_version: 62, operation_id: OP, tables: { operations: [{ schema_version: 62 }] } };
     expect(validateBackup(base).valid).toBe(true);
     const forwarded = structuredClone(base);
-    expect(migrateBackupForward(forwarded)).toMatchObject({ migrated: true, from: 62, to: 67 });
-    expect(forwarded.schema_version).toBe(67);
-    expect(forwarded.tables.operations[0].schema_version).toBe(67);
+    expect(migrateBackupForward(forwarded)).toMatchObject({ migrated: true, from: 62, to: 68 });
+    expect(forwarded.schema_version).toBe(68);
+    expect(forwarded.tables.operations[0].schema_version).toBe(68);
     expect(forwarded.tables.animal_lactation_periods).toEqual([]);
     expect(validateBackup({ ...base, schema_version: 63 }).valid).toBe(true);
     expect(validateBackup({ ...base, schema_version: 64 }).valid).toBe(true);
     expect(validateBackup({ ...base, schema_version: 65 }).valid).toBe(true);
     expect(validateBackup({ ...base, schema_version: 66 }).valid).toBe(true);
     expect(validateBackup({ ...base, schema_version: 67 }).valid).toBe(true);
-    expect(validateBackup({ ...base, schema_version: 68 }).valid).toBe(false);
+    expect(validateBackup({ ...base, schema_version: 68 }).valid).toBe(true);
+    expect(validateBackup({ ...base, schema_version: 69 }).valid).toBe(false);
 
     const withTable = {
       format: 'gtho-v2-backup', format_version: 1, schema_version: 63, operation_id: OP,

@@ -91,8 +91,11 @@ export const ONBOARDING_RUNTIME = 'gtho-onboarding';
  * runner saves in runs of 400 (placements of batches included). While held, nothing changes.
  * 0.10.1 (feed locations D2, Tim Q-L4 B): bulk_insert dates a first-placement move with no date and
  * the placement preview rows carry the batch and place names for the Approve card (patch).
+ * 0.11.0 (signup hardening, 069 held): Start, turns and every upload / draft action also need a confirmed
+ * email and a complete (or grandfathered) profile, 403 email-unconfirmed / profile-incomplete; sessions
+ * and setup report profile_gate (minor). Only once 069 is released; while held, nothing changes.
  */
-export const ONBOARDING_FUNCTION_VERSION = '0.10.2';
+export const ONBOARDING_FUNCTION_VERSION = '0.11.0';
 /** The session conversation's build_stamp. */
 export const ONBOARDING_BUILD_STAMP = `${ONBOARDING_RUNTIME}-fn@${ONBOARDING_FUNCTION_VERSION}`;
 

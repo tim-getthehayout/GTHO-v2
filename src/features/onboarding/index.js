@@ -6,6 +6,10 @@ import { add, addAndAwaitQueue, getAll, getSyncAdapter, isQueueAcked } from '../
 import { listUnacked } from '../../data/unacked.js';
 import { bindOnboardingHeldRelease, holdOnboardingWrites } from './held-sync.js';
 import { getUser } from '../auth/session.js';
+import { isUserProfilesReleased } from '../../data/schema-release.js';
+import { saveOwnProfile } from '../profile/profile-store.js';
+import { validateProfileAnswers, profileFromMetadata } from '../profile/profile-rules.js';
+import { emptyProfileAnswers, knownIdentity, renderProfileFields, profileReviewRows } from '../profile/profile-form.js';
 import { create as createOperation, validate as validateOperation, toOnboardingSupabaseShape as opToSb } from '../../entities/operation.js';
 import { create as createFarm, validate as validateFarm, toSupabaseShape as farmToSb } from '../../entities/farm.js';
 import { create as createFarmSetting, validate as validateFarmSetting, toSupabaseShape as fsToSb } from '../../entities/farm-setting.js';
@@ -33,11 +37,21 @@ export function needsOnboarding() {
 
 /**
  * Render the onboarding wizard.
+ * Signup hardening (brief §4; once 069 is released): an "About you" step before the review asks how they
+ * found GTHO, intended use and herd size (required), phone and website (optional), and name / country /
+ * state when the signup metadata lacks them. The review shows the answers; Confirm saves them with
+ * profile_completed_at (executeOnboarding). Before 069 is released the wizard is the four steps as before.
  * @param {HTMLElement} container
  * @param {Function} onComplete - Called when onboarding finishes
+ * @param {{profilesReleased?: boolean, execute?: Function}} [opts]
  */
-export function renderOnboarding(container, onComplete) {
+export function renderOnboarding(container, onComplete, opts = {}) {
   let step = 1;
+  const withProfile = opts.profilesReleased ?? isUserProfilesReleased();
+  const execute = opts.execute ?? executeOnboarding;
+  const totalSteps = withProfile ? 5 : 4;
+  const PROFILE_STEP = 4;
+  const REVIEW_STEP = withProfile ? 5 : 4;
   const data = {
     operationName: '',
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
@@ -45,7 +59,9 @@ export function renderOnboarding(container, onComplete) {
     farmName: '',
     farmArea: '',
     species: [],
+    profile: null,
   };
+  const profileAnswers = emptyProfileAnswers();
 
   function render() {
     clear(container);
@@ -58,7 +74,7 @@ export function renderOnboarding(container, onComplete) {
 
   function renderDots() {
     const dots = [];
-    for (let i = 1; i <= 4; i++) {
+    for (let i = 1; i <= totalSteps; i++) {
       dots.push(el('span', {
         className: `wizard-dot${i === step ? ' active' : ''}${i < step ? ' done' : ''}`,
         'data-testid': `onboarding-dot-${i}`,
@@ -71,7 +87,41 @@ export function renderOnboarding(container, onComplete) {
     if (step === 1) return renderStep1();
     if (step === 2) return renderStep2();
     if (step === 3) return renderStep3();
+    if (withProfile && step === PROFILE_STEP) return renderProfileStep();
     return renderStep4();
+  }
+
+  function renderProfileStep() {
+    const identity = knownIdentity(null, getUser());
+    const errorEl = el('div', { className: 'auth-error', 'data-testid': 'onboarding-profile-error' });
+    return el('div', { className: 'wizard-step', 'data-testid': 'onboarding-profile-step' }, [
+      el('h2', { className: 'wizard-step-title' }, [t('profile.stepTitle')]),
+      el('p', { className: 'form-hint' }, [t('profile.intro')]),
+      renderProfileFields(profileAnswers, { role: 'owner', askIdentity: !identity }),
+      errorEl,
+      el('div', { className: 'btn-row wizard-actions' }, [
+        el('button', {
+          className: 'btn btn-outline',
+          'data-testid': 'onboarding-back-profile',
+          onClick: () => { step = 3; render(); },
+        }, [t('action.back')]),
+        el('button', {
+          className: 'btn btn-green',
+          'data-testid': 'onboarding-next-profile',
+          onClick: () => {
+            clear(errorEl);
+            const out = validateProfileAnswers(profileAnswers, { role: 'owner', askIdentity: !identity });
+            if (out.error) {
+              errorEl.appendChild(el('span', {}, [t(out.error)]));
+              return;
+            }
+            data.profile = { ...(identity ?? {}), ...out.row };
+            step = REVIEW_STEP;
+            render();
+          },
+        }, [t('action.next')]),
+      ]),
+    ]);
   }
 
   function renderStep1() {
@@ -218,7 +268,7 @@ export function renderOnboarding(container, onComplete) {
               errorEl.appendChild(el('span', {}, [t('onboarding.noSpecies')]));
               return;
             }
-            step = 4;
+            step = 4; // the profile step when 069 is released, else the review
             render();
           },
         }, [t('action.next')]),
@@ -261,13 +311,17 @@ export function renderOnboarding(container, onComplete) {
           el('span', { className: 'review-label' }),
           el('span', { className: 'review-value form-hint' }, [t('onboarding.classesWillSeed', { count: classCount })]),
         ]),
+        ...profileReviewRows(withProfile ? data.profile : null).map(([labelKey, value]) => el('div', { className: 'review-row', 'data-testid': 'onboarding-review-profile' }, [
+          el('span', { className: 'review-label' }, [t(labelKey)]),
+          el('span', { className: 'review-value' }, [value]),
+        ])),
       ]),
       statusEl,
       el('div', { className: 'btn-row wizard-actions' }, [
         el('button', {
           className: 'btn btn-outline',
           'data-testid': 'onboarding-back-4',
-          onClick: () => { step = 3; render(); },
+          onClick: () => { step = withProfile ? PROFILE_STEP : 3; render(); },
         }, [t('action.back')]),
         el('button', {
           className: 'btn btn-green',
@@ -276,7 +330,7 @@ export function renderOnboarding(container, onComplete) {
             e.target.disabled = true;
             statusEl.textContent = t('onboarding.creating');
             try {
-              await executeOnboarding(data);
+              await execute(data);
               onComplete();
             } catch {
               statusEl.textContent = t('error.generic');
@@ -343,6 +397,16 @@ export async function executeOnboarding(data) {
   const userId = user?.id;
   if (!userId) throw new Error('onboarding-requires-signed-in-user');
 
+  // Signup hardening §4, §5: the first-run answers (069 released) are saved first, online, with
+  // profile_completed_at, so guided setup can start right after. Offline they wait and go out on
+  // reconnect (test 22); a failed profile save never stops the farm being created.
+  if (data.profile && isUserProfilesReleased()) {
+    const stamp = new Date().toISOString();
+    await saveOwnProfile(userId, { ...data.profile, profile_completed_at: stamp, prompt_seen_at: stamp });
+  }
+  // §4: the owner's full name becomes the owner member's display name (new operations only).
+  const ownerName = data.profile?.full_name || profileFromMetadata(user?.user_metadata).full_name || null;
+
   // 1. Create (or reuse) the operation and wait for the queue to settle it.
   let operation = getAll('operations')[0];
   let opConfirmed;
@@ -375,7 +439,7 @@ export async function executeOnboarding(data) {
     member = createOpMember({
       operationId: operation.id,
       userId,
-      displayName: user?.email?.split('@')[0] || 'Owner',
+      displayName: ownerName || user?.email?.split('@')[0] || 'Owner',
       email: user?.email || '',
       role: 'owner',
       acceptedAt: new Date().toISOString(),

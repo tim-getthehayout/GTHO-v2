@@ -93,14 +93,15 @@ export async function initSession() {
  * Log in with email and password.
  * @param {string} email
  * @param {string} password
+ * @param {{captchaToken?: string}} [captcha] the Turnstile token once captcha protection is on (R5)
  * @returns {Promise<{user: object|null, error: string|null}>}
  */
-export async function login(email, password) {
+export async function login(email, password, captcha) {
   if (!supabase) {
     return { user: null, error: 'Supabase not configured' };
   }
 
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword(withCaptcha({ email, password }, captcha));
 
   if (error) {
     logger.warn('auth', 'Login failed', { error: error.message });
@@ -119,17 +120,36 @@ export async function login(email, password) {
 }
 
 /**
+ * Signup hardening (brief §3): add options only when there is something to send, so a plain call stays
+ * exactly { email, password } as before.
+ */
+function withOptions(payload, options) {
+  const clean = Object.fromEntries(Object.entries(options ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+  return Object.keys(clean).length ? { ...payload, options: clean } : payload;
+}
+/** Supabase captcha protection (Turnstile, R5) applies to sign-in, sign-up and reset alike. */
+function withCaptcha(payload, captcha) {
+  return withOptions(payload, { captchaToken: captcha?.captchaToken });
+}
+
+/**
  * Sign up with email and password.
+ * Signup hardening §3, §9: `data` (full_name, country, region) goes into the auth user's metadata so a
+ * signup that never confirms still records what was claimed; `captchaToken` is the Turnstile token;
+ * `emailRedirectTo` carries an invite through the confirmation email.
  * @param {string} email
  * @param {string} password
+ * @param {{data?: object, captchaToken?: string, emailRedirectTo?: string}} [options]
  * @returns {Promise<{user: object|null, error: string|null, needsConfirmation: boolean}>}
  */
-export async function signup(email, password) {
+export async function signup(email, password, options = {}) {
   if (!supabase) {
     return { user: null, error: 'Supabase not configured', needsConfirmation: false };
   }
 
-  const { data, error } = await supabase.auth.signUp({ email, password });
+  const { data, error } = await supabase.auth.signUp(withOptions({ email, password }, {
+    data: options.data, captchaToken: options.captchaToken, emailRedirectTo: options.emailRedirectTo,
+  }));
 
   if (error) {
     logger.warn('auth', 'Signup failed', { error: error.message });
@@ -155,13 +175,14 @@ export async function signup(email, password) {
  * @param {string} email
  * @returns {Promise<{ error: string|null }>}
  */
-export async function requestPasswordReset(email) {
+export async function requestPasswordReset(email, captcha) {
   if (!supabase) {
     return { error: 'Supabase not configured' };
   }
 
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: passwordResetRedirectTo(),
+    ...(captcha?.captchaToken ? { captchaToken: captcha.captchaToken } : {}),
   });
 
   if (error) {
@@ -169,6 +190,26 @@ export async function requestPasswordReset(email) {
     return { error: error.message };
   }
 
+  return { error: null };
+}
+
+/**
+ * Signup hardening §6.2: send the signup confirmation email again (the "Resend confirmation email" button
+ * on the guided-setup gate card). Unknown or already-confirmed addresses resolve without saying so.
+ * @param {string} email
+ * @param {{captchaToken?: string, emailRedirectTo?: string}} [options]
+ * @returns {Promise<{ error: string|null }>}
+ */
+export async function resendConfirmation(email, options = {}) {
+  if (!supabase) return { error: 'Supabase not configured' };
+  if (!email) return { error: 'no-email' };
+  const { error } = await supabase.auth.resend(withOptions({ type: 'signup', email }, {
+    captchaToken: options.captchaToken, emailRedirectTo: options.emailRedirectTo,
+  }));
+  if (error) {
+    logger.warn('auth', 'Resend confirmation failed', { error: error.message });
+    return { error: error.message };
+  }
   return { error: null };
 }
 

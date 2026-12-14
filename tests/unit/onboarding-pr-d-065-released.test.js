@@ -27,9 +27,9 @@ const OP = '00000000-0000-4000-8000-0000000065aa';
 
 describe('065 released markers', () => {
   it('the compiled ceiling is 66 and the held set is empty; the staged proof names assistant_conversations.session_id', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(67);
-    expect(CURRENT_SCHEMA_VERSION).toBe(67);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([68]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(68);
+    expect(CURRENT_SCHEMA_VERSION).toBe(68);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([69]);
     expect(ONBOARDING_PR_D_SCHEMA_VERSION).toBe(65);
     expect(STAGED_COLUMNS[65]).toEqual({ assistant_conversations: ['session_id'] });
     expect(STAGED_COLUMNS[64]).toEqual({});
@@ -39,7 +39,7 @@ describe('065 released markers', () => {
 
   it('065 is the last migration and unchanged since its apply; 060, 061, 062, 064 and 065 stay at their applied SHA-256', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
-    expect(files.at(-1)).toBe('068_onboarding_draft_rows.sql');
+    expect(files.at(-1)).toBe('069_user_profiles.sql');
     expect(files.filter((f) => f.startsWith('058_'))).toEqual([]);
     const sql = repo('supabase/migrations/065_onboarding_pr_d.sql');
     expect(sql).toMatch(/WRITTEN ONLY \/ NOT APPLIED/);
@@ -81,13 +81,14 @@ describe('065 released markers', () => {
   it('a 64 backup migrates forward 64→65→66; a 65 stamp and a session_id column are accepted, 67 is not', () => {
     const b64 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 64, operation_id: OP, tables: { operations: [{ schema_version: 64 }] } };
     expect(validateBackup(b64).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b64))).toMatchObject({ migrated: true, from: 64, to: 67 });
+    expect(migrateBackupForward(structuredClone(b64))).toMatchObject({ migrated: true, from: 64, to: 68 });
     const b65 = { ...b64, schema_version: 65, tables: { operations: [{ schema_version: 65 }] } };
     expect(validateBackup(b65).valid).toBe(true);
     const withSession = { ...b65, tables: { ...b65.tables, assistant_conversations: [{ id: 'c1', session_id: null }] } };
     expect(validateBackup(withSession).valid).toBe(true);
     expect(validateBackup({ ...b64, schema_version: 66 }).valid).toBe(true);
     expect(validateBackup({ ...b64, schema_version: 67 }).valid).toBe(true);
-    expect(validateBackup({ ...b64, schema_version: 68 }).valid).toBe(false);
+    expect(validateBackup({ ...b64, schema_version: 68 }).valid).toBe(true);
+    expect(validateBackup({ ...b64, schema_version: 69 }).valid).toBe(false);
   });
 });

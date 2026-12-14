@@ -27,9 +27,9 @@ const sha = (rel) => createHash('sha256').update(readFileSync(resolve(process.cw
 
 describe('062 released markers', () => {
   it('the compiled ceiling is 64 and the held set is empty; the staged proof names the one column', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(67);
-    expect(CURRENT_SCHEMA_VERSION).toBe(67);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([68]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(68);
+    expect(CURRENT_SCHEMA_VERSION).toBe(68);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([69]);
     expect(ASSIGN_TO_ALL_SCHEMA_VERSION).toBe(62);
     expect(isAssignToAllReleased()).toBe(true);
     expect(isAssignToAllReleased(61)).toBe(false);
@@ -44,7 +44,7 @@ describe('062 released markers', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
     expect(files).toContain('062_todo_assign_to_all.sql');
     expect(files).toContain('063_animal_lactation_periods.sql');
-    expect(files.at(-1)).toBe('068_onboarding_draft_rows.sql');
+    expect(files.at(-1)).toBe('069_user_profiles.sql');
     expect(files).toContain('061_connector_share_member_names.sql');
     expect(sha('supabase/migrations/061_connector_share_member_names.sql')).toBe(
       'f6e347f014f9f51a0bf17c1b678f19a459d2b3bc6ce2d20ca553622a3953a6a7',
@@ -97,7 +97,7 @@ describe('062 released markers', () => {
   it('a 60 backup migrates forward to 66; 61–66 stamps are accepted, 67 is not', () => {
     const b60 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 60, operation_id: OP, tables: { operations: [{ schema_version: 60 }] } };
     expect(validateBackup(b60).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b60))).toMatchObject({ migrated: true, from: 60, to: 67 });
+    expect(migrateBackupForward(structuredClone(b60))).toMatchObject({ migrated: true, from: 60, to: 68 });
     expect(validateBackup({ ...b60, schema_version: 61 }).valid).toBe(true);
     expect(validateBackup({ ...b60, schema_version: 62 }).valid).toBe(true);
     expect(validateBackup({ ...b60, schema_version: 63 }).valid).toBe(true);
@@ -105,7 +105,8 @@ describe('062 released markers', () => {
     expect(validateBackup({ ...b60, schema_version: 65 }).valid).toBe(true);
     expect(validateBackup({ ...b60, schema_version: 66 }).valid).toBe(true);
     expect(validateBackup({ ...b60, schema_version: 67 }).valid).toBe(true);
-    expect(validateBackup({ ...b60, schema_version: 68 }).valid).toBe(false);
+    expect(validateBackup({ ...b60, schema_version: 68 }).valid).toBe(true);
+    expect(validateBackup({ ...b60, schema_version: 69 }).valid).toBe(false);
   });
 
   it('the entity sends and reads the field now that 62 is released', () => {

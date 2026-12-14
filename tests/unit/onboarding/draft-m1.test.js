@@ -105,12 +105,13 @@ const ctxOf = (db) => ({ ownerDb: db, operationId: OP, row: SESSION, caller: { u
 
 beforeEach(() => { commits.length = 0; actions.turns = []; });
 
-describe('D3-M1 held release (§4.9)', () => {
-  it('068 is held, the ceiling stays 67, the draft is off while held', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(67);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([68]);
+describe('D3-M1 release (§4.9)', () => {
+  it('068 is released, the ceiling is 68 with nothing held, the draft is on', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(68);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([69]);
     expect(STAGED_COLUMNS[68]).toEqual({});
-    expect(isOnboardingDraftReleased()).toBe(false);
+    expect(isOnboardingDraftReleased()).toBe(true);
+    expect(isOnboardingDraftReleased(67, [])).toBe(false);
     expect(isOnboardingDraftReleased(68, [])).toBe(true);
     expect(isOnboardingDraftReleased(68, [68])).toBe(false);
   });
@@ -275,12 +276,34 @@ describe('Q-M1 default A (§4.8)', () => {
     expect(rows.filter((r) => r.file_id === FILE.id).map((r) => r.status)).toEqual(['approved']);
     expect(rows.filter((r) => r.file_id === other)).toHaveLength(2);
   });
-  it('the sweep lists and deletes a swept file\'s draft rows only with --draft-rows', async () => {
-    const { draftRowsSweep } = await import('../../../scripts/sweep-onboarding-files.mjs');
+  it('the sweep lists and deletes a swept file\'s draft rows by default since the schema 68 release', async () => {
+    const { draftRowsSweep, runSweep } = await import('../../../scripts/sweep-onboarding-files.mjs');
     const deleted = [];
     const n = await draftRowsSweep({ get: async () => [{ id: 'a' }, { id: 'b' }], del: async (p) => deleted.push(p), fileId: 'f1', apply: true });
     expect(n).toBe(2);
     expect(deleted).toEqual(['onboarding_draft_rows?file_id=eq.f1']);
+    // runSweep without draftRows reads the file's draft rows; draftRows: false skips them.
+    const past = new Date('2026-12-01T00:00:00Z').toISOString();
+    const reads = [];
+    const fetchFn = async (url) => {
+      reads.push(url);
+      const body = url.includes('onboarding_files?') ? [{ id: 'f1', operation_id: 'o1', session_id: 's1', status: 'ready', delete_after: past }]
+        : url.includes('onboarding_sessions?') ? [{ id: 's1', status: 'ended', ended_at: past, expires_at: past }]
+          : [{ id: 'r1' }, { id: 'r2' }];
+      return { ok: true, json: async () => body };
+    };
+    const lines = [];
+    await runSweep({ fetch: fetchFn, supabaseUrl: 'https://x.test', serviceKey: 'k', nowMs: Date.parse('2026-12-14T00:00:00Z'), print: (l) => lines.push(l) });
+    expect(lines).toContain('delete f1 (2 draft rows)');
+    expect(reads.some((u) => u.includes('onboarding_draft_rows?'))).toBe(true);
+    const off = [];
+    await runSweep({ fetch: fetchFn, supabaseUrl: 'https://x.test', serviceKey: 'k', draftRows: false, nowMs: Date.parse('2026-12-14T00:00:00Z'), print: (l) => off.push(l) });
+    expect(off).toContain('delete f1');
+    // The CLI passes draftRows: true, so --draft-rows stays accepted and does the same.
+    const fs = await import('node:fs');
+    const src = fs.readFileSync('scripts/sweep-onboarding-files.mjs', 'utf8');
+    expect(src).toContain("a !== '--draft-rows'");
+    expect(src).toContain('draftRows: true })');
   });
 });
 

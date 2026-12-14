@@ -5,25 +5,102 @@
 
 import { supabase } from '../../data/supabase-client.js';
 import { logger } from '../../utils/logger.js';
+import { passwordResetRedirectTo } from './recovery.js';
+
+const INVITE_UUID = /^[0-9a-f-]{36}$/i;
+/** Signup hardening §9: the query parameter that carries an invite through the confirmation email. */
+export const INVITE_QUERY_PARAM = 'invite';
 
 /**
- * Extract an invite token from the current URL hash.
- * Pattern: #invite={uuid}
+ * The invite token carried by a URL's query (?invite={uuid}), or null. Signup hardening §9: the
+ * confirmation email returns to emailRedirectTo with the invite in the query, which survives the email
+ * being opened in another tab or browser (the #invite hash and sessionStorage do not).
+ * @param {string} href
+ * @returns {string|null}
+ */
+export function readInviteFromSearch(href) {
+  try {
+    const value = new URL(href).searchParams.get(INVITE_QUERY_PARAM);
+    return value && INVITE_UUID.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The href without the invite query parameter (the hash, e.g. implicit-grant tokens, is kept). */
+export function hrefWithoutInviteSearch(href) {
+  try {
+    const url = new URL(href);
+    if (!url.searchParams.has(INVITE_QUERY_PARAM)) return href;
+    url.searchParams.delete(INVITE_QUERY_PARAM);
+    return url.href;
+  } catch {
+    return href;
+  }
+}
+
+/**
+ * Signup hardening §9: emailRedirectTo for a signup that came from an invite link — the app's base URL
+ * (as for password reset) with ?invite=<token>. The URL must be on the Supabase redirect allow-list (R3);
+ * if it is not, Supabase returns to the Site URL and the email-match claim still applies.
+ * @param {string} token
+ * @param {string} [origin]
+ * @returns {string|undefined} undefined for no / malformed token (a plain signup sends none)
+ */
+export function signupRedirectTo(token, origin) {
+  if (typeof token !== 'string' || !INVITE_UUID.test(token)) return undefined;
+  const url = new URL(passwordResetRedirectTo(origin));
+  url.searchParams.set(INVITE_QUERY_PARAM, token);
+  return url.href;
+}
+
+/**
+ * Extract an invite token from the current URL: the #invite={uuid} hash (the shareable link), else the
+ * ?invite={uuid} query (the confirmation email's return, signup hardening §9).
  * @returns {string|null}
  */
 export function extractInviteToken() {
   const hash = window.location.hash || '';
   const match = hash.match(/^#invite=([0-9a-f-]{36})$/i);
-  return match ? match[1] : null;
+  if (match) return match[1];
+  return readInviteFromSearch(window.location.href);
 }
 
 /**
- * Clear the invite hash from the URL without triggering a navigation.
+ * Clear the invite (hash or query) from the URL without triggering a navigation.
  */
 export function clearInviteHash() {
   if (window.location.hash.startsWith('#invite=')) {
-    history.replaceState(null, '', window.location.pathname);
+    history.replaceState(null, '', window.location.pathname + window.location.search);
   }
+  const cleaned = hrefWithoutInviteSearch(window.location.href);
+  if (cleaned !== window.location.href) history.replaceState(null, '', cleaned);
+}
+
+/**
+ * Signup hardening §9 / test 7: claim an invite on arrival. By token first; when the token is invalid or
+ * already used, fall back to the email-match claim (only a confirmed address can match). Returns
+ * 'joined' (token), 'already' (was a member), 'email-match' (joined by email) or 'invalid' (neither; the
+ * caller shows the invalid-invite message, then the new-farm wizard).
+ * @param {string} token
+ * @param {{id: string, email?: string}} user
+ * @param {{before?: object, lookup?: Function, byToken?: Function, byEmail?: Function}} [deps] before: the
+ *   membership already read by the caller (boot reads it first to refuse a bot login)
+ * @returns {Promise<{outcome: 'joined'|'already'|'email-match'|'invalid', membership: object}>}
+ */
+export async function claimInviteOnArrival(token, user, deps = {}) {
+  const lookup = deps.lookup ?? lookupOperationMembership;
+  const byToken = deps.byToken ?? claimInviteByToken;
+  const byEmail = deps.byEmail ?? claimPendingInviteByEmail;
+  const before = deps.before ?? await lookup(user.id);
+  const result = await byToken(token, user.id);
+  if (result?.success) return { outcome: 'joined', membership: before };
+  if (before?.status === 'member') return { outcome: 'already', membership: before };
+  if (before?.status === 'none' && user.email && await byEmail(user.email, user.id)) {
+    const after = await lookup(user.id);
+    if (after?.status === 'member') return { outcome: 'email-match', membership: after };
+  }
+  return { outcome: 'invalid', membership: before };
 }
 
 /**

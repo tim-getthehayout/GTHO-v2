@@ -13,26 +13,17 @@
 import { resolveDairySettings } from '../../entities/farm-setting.js';
 import { calfMilkKg } from '../../entities/calf-milk-feeding.js';
 import { isDairySchemaReleased, RELEASED_SCHEMA_VERSION } from '../../data/schema-release.js';
+import { calendarDaysBetween, localDateOf as farmLocalDateOf } from '../../calcs/primitives/time.js';
+import { addDaysStrict } from '../../utils/date-utils.js';
 
-/** Local calendar date (YYYY-MM-DD) of an ISO timestamp. */
+/** Farm-local calendar date (YYYY-MM-DD) of an ISO timestamp (S1). */
 export function localDateOf(ts) {
-  const d = new Date(ts);
-  if (isNaN(d.getTime())) return null;
-  const p = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  const ms = new Date(ts).getTime();
+  return Number.isNaN(ms) ? null : farmLocalDateOf(ms);
 }
 
-// #486: kept (not addDays): throws RangeError on an invalid date where addDays returns 'NaN-NaN-NaN'; #486 is strictly behavior-preserving.
-export function shiftDate(ymd, days) {
-  const d = new Date(`${ymd}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-/** Whole calendar days between two YYYY-MM-DD dates (b − a). */
-export function dayDiff(a, b) {
-  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
-}
+// #486: the throwing calendar step (a bad date throws RangeError, as the old copy did).
+export const shiftDate = addDaysStrict;
 
 /**
  * Is dairy shown for a farm? farmId null = "All farms": shown if any farm resolves shown.
@@ -87,7 +78,7 @@ export function perPickupTotals(pickups = [], feedings = []) {
       const mine = fs.filter(f => { const t = Date.parse(f.fedAt); return t > prevT && t <= pt; });
       const calfKg = mine.reduce((s, f) => s + calfMilkKg(f), 0);
       const pickupKg = Number(p.weightKg) || 0;
-      const spanDays = prev ? dayDiff(localDateOf(prev.pickedUpAt), localDateOf(p.pickedUpAt)) : null;
+      const spanDays = prev ? calendarDaysBetween(localDateOf(prev.pickedUpAt), localDateOf(p.pickedUpAt)) : null;
       const totalKg = pickupKg + calfKg;
       rows.push({
         farmId, pickup: p, prevPickedUpAt: prev?.pickedUpAt ?? null, spanDays, feedings: mine,
@@ -123,7 +114,7 @@ export function spreadDailyTotals(pickups = [], feedings = []) {
     for (const p of sorted) {
       const own = localDateOf(p.pickedUpAt);
       const kg = Number(p.weightKg) || 0;
-      const span = prevDate ? Math.max(0, dayDiff(prevDate, own)) : 0;
+      const span = prevDate ? Math.max(0, calendarDaysBetween(prevDate, own)) : 0;
       if (span <= 1) {
         day(own).pickupKg += kg;
       } else {

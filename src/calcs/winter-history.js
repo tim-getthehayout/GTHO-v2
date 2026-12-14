@@ -17,6 +17,7 @@
  * Pure: no store access.
  */
 import { dmKg } from './primitives/feed-dm.js';
+import { addDays, eachDate } from './primitives/time.js';
 // Same buckets as FED-6's pastureSpeciesGroup (feed-run-rate.js), kept local so
 // this pure module has no calc-registry side effects.
 function pastureSpeciesGroup(species) {
@@ -44,15 +45,7 @@ export function historyFeedingDmKg(row) {
 
 /** YYYY-MM-DD dates from start to end inclusive (UTC calendar days). */
 export function historyDatesInclusive(start, end) {
-  const out = [];
-  if (!start || !end || end < start) return out;
-  const d = new Date(`${start}T00:00:00Z`);
-  const stop = new Date(`${end}T00:00:00Z`).getTime();
-  while (d.getTime() <= stop) {
-    out.push(d.toISOString().slice(0, 10));
-    d.setUTCDate(d.getUTCDate() + 1);
-  }
-  return out;
+  return eachDate(start, end);
 }
 
 /** Hay on its delivery dates (only when a species has no counted basis day). */
@@ -166,10 +159,9 @@ export function sliceWinterHistory(history, start, through) {
 export function dateRuns(dates = []) {
   const sorted = [...dates].sort();
   const runs = [];
-  const next = d => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
   for (const d of sorted) {
     const last = runs.at(-1);
-    if (last && next(last.end) === d) { last.end = d; last.days += 1; } else runs.push({ start: d, end: d, days: 1 });
+    if (last && addDays(last.end, 1) === d) { last.end = d; last.days += 1; } else runs.push({ start: d, end: d, days: 1 });
   }
   return runs;
 }

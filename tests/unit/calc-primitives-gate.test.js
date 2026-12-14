@@ -30,7 +30,6 @@ export const UI_LINE_TAG = 'calc-gate: ui-layout';
 /** Entries that are not calc code: kept, with the purpose named. */
 export const NON_CALC = {
   'src/features/connector/activity-list.js': 'activity list date display',
-  'src/features/connector/client/review.js': 'connector date input validation',
   'src/features/onboarding/client/upload-xlsx.js': 'Excel serial date import',
   'src/features/onboarding/server/handler.js': 'upload link TTL',
   'src/features/onboarding/server/upload-files.js': 'upload file TTL',
@@ -100,12 +99,15 @@ describe('calc primitives gate (T1–T5 ratchet)', () => {
     }
   });
 
-  it('part B left no "OI-0309 B" entry (the date-only rest moved to OI-0310 B)', () => {
+  it('no part entry is left: OI-0310 B moved the date-only rest onto primitives/time.js (only kept non-calc entries remain)', () => {
     const count = (label) => allowlist.filter((e) => e.removedBy === label).length;
     expect(count('OI-0309 B')).toBe(0);
-    expect(count('OI-0310 B')).toBe(23);
+    expect(count('OI-0310 B')).toBe(0);
     expect(count('OI-0310 A')).toBe(0);
-    expect(allowlist.filter((e) => e.removedBy.startsWith('kept')).length).toBe(6);
+    expect(allowlist.every((e) => e.removedBy.startsWith('kept'))).toBe(true);
+    expect(allowlist.length).toBe(5);
+    // The connector review route moved to the calendar primitives: it is no longer a kept entry.
+    expect(allowlist.some((e) => e.file === 'src/features/connector/client/review.js')).toBe(false);
   });
 
   it('no new hits and no count above the allowlist', () => {
@@ -154,6 +156,8 @@ export const MOVED_NAMES = [
   'groupDayExcretionRates', 'groupDayMembers', 'getLiveWindowHeadCount', 'getLiveWindowAvgWeight',
   'deriveEventStartDate', 'deriveEventStartTime', 'crossEventKeepFn', 'groupWindowDaySpanFn',
   'groupWindowsForEventDay', 'eventOpenOn', 'snapDm', 'prorateSpanHayByDemand',
+  // OI-0310 B: date-only copies replaced by primitives/time.js (addDays, calendarDaysBetween, localDateOf).
+  'dayDiff', 'shiftDays', 'localCalendarDate',
 ];
 
 /** Declarations of NAME (function or arrow const); re-exports and plain variables are not hits. */

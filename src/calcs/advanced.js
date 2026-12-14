@@ -1,16 +1,15 @@
 /** @file Advanced calculation registrations — CP-47. 6 formulas (NPK-2, NPK-4, CST-3, REC-1, SUR-1, UNT-2). */
 
 import { registerCalc } from '../utils/calc-registry.js';
-import { addDays } from '../utils/date-utils.js';
 import { npkValue } from './primitives/prices.js';
+import { addDays, localDateOf } from './primitives/time.js';
 
-/** `YYYY-MM-DD` as-is; any other date/timestamp → its local calendar Y-M-D. */
-function localCalendarDate(value) {
+/** `YYYY-MM-DD` as-is; any other date/timestamp → its farm-local calendar date (S1/S8). */
+function calendarDateOfStamp(value) {
   const str = String(value);
   if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
-  const d = new Date(str);
-  const pad = (v) => String(v).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const ms = Date.parse(str);
+  return Number.isNaN(ms) ? 'NaN-NaN-NaN' : localDateOf(ms);
 }
 
 // NPK-2: Fertilizer Value
@@ -110,6 +109,7 @@ registerCalc({
 // REC-1: Recovery Window
 registerCalc({
   name: 'REC-1',
+  primitives: ['time.calendar'],
   title: 'Recovery Window',
   category: 'recovery',
   description: 'When a location is safe to re-graze based on close observation and recovery estimates',
@@ -133,7 +133,7 @@ registerCalc({
   fn({ observedAt, recoveryMinDays, recoveryMaxDays }) {
     // OI-0262 Dz1 — DST-safe local calendar math via the shared addDays
     // (#481). A full timestamp first becomes its local calendar date.
-    const start = localCalendarDate(observedAt);
+    const start = calendarDateOfStamp(observedAt);
     return {
       earliestReturn: addDays(start, recoveryMinDays),
       windowCloses: addDays(start, recoveryMaxDays),

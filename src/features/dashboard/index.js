@@ -30,6 +30,7 @@ import { renderOverdueWeaningCard } from '../animals/lactation-ui.js';
 import { renderSetupCard } from '../onboarding/client/setup-card.js';
 import { getEventStartDate, getEventStart } from '../events/event-start.js';
 import { eventPresenceDays } from '../../calcs/primitives/windows.js';
+import { calendarDaysBetween } from '../../calcs/primitives/time.js';
 import { buildDmi8ChartContext, computeDmi8Days } from '../events/dmi-chart-context.js';
 import { computeEventDmiActual } from '../../calcs/event-dmi-actual.js';
 import { openEditPaddockWindowDialog } from '../events/edit-paddock-window.js';
@@ -1738,7 +1739,9 @@ function renderWeaningNudge(rootContainer) {
   const memberships = getAll('animalGroupMemberships').filter(m => !m.dateLeft);
   const animals = getAll('animals');
   const animalClasses = getAll('animalClasses');
-  const now = new Date();
+  const todayStr = getLocalTodayStr();
+  // Calf age is a date-only quantity (S8): whole calendar days, birth day = 0.
+  const ageDaysOf = calf => calendarDaysBetween(calf.birthDate, todayStr);
 
   for (const group of groups) {
     const weaningTargetDays = group.weaningTargetDays;
@@ -1755,18 +1758,11 @@ function renderWeaningNudge(rootContainer) {
 
     if (!calves.length) continue;
 
-    const qualifyingCalves = calves.filter(calf => {
-      const birthDate = new Date(calf.birthDate);
-      const ageMs = now.getTime() - birthDate.getTime();
-      const ageDays = ageMs / (24 * 60 * 60 * 1000);
-      return ageDays >= (weaningTargetDays - 14);
-    });
+    const qualifyingCalves = calves.filter(calf => ageDaysOf(calf) >= (weaningTargetDays - 14));
 
     if (!qualifyingCalves.length) continue;
 
-    const avgDays = Math.round(qualifyingCalves.reduce((sum, c) => {
-      return sum + (now.getTime() - new Date(c.birthDate).getTime()) / (24 * 60 * 60 * 1000);
-    }, 0) / qualifyingCalves.length);
+    const avgDays = Math.round(qualifyingCalves.reduce((sum, c) => sum + ageDaysOf(c), 0) / qualifyingCalves.length);
 
     nudgeEl.appendChild(el('div', { className: 'card ban-teal', 'data-testid': `dashboard-weaning-${group.id}` }, [
       el('div', { style: { fontSize: '14px', fontWeight: '600', marginBottom: 'var(--space-2)' } }, [t('dashboard.weaningAlert')]),

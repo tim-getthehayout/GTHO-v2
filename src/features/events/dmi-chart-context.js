@@ -16,7 +16,7 @@
 
 import { getAll, getById } from '../../data/store.js';
 import { getEventStartDate } from './event-start.js';
-import { getLocalTodayStr } from '../../utils/date-utils.js';
+import { getLocalTodayStr, addDays } from '../../utils/date-utils.js';
 import { t } from '../../i18n/i18n.js';
 import { groupWindowsDailyDemand, dmiBasisNote } from '../../calcs/window-helpers.js';
 import { f1MeasuredHayOnEventDay } from '../../calcs/f1-close-allocation.js';
@@ -176,10 +176,9 @@ export function computeDmi8Days(event, dmi8, opts = {}) {
   }
 
   for (let i = 2; i >= 0; i--) {
-    const d = new Date(todayStr + 'T00:00:00');
-    d.setDate(d.getDate() - i);
-    const dateStr = d.toISOString().slice(0, 10);
-    const dayName = dayNames[d.getDay()];
+    // Calendar step (S8): the old local-midnight + toISOString label was the previous day east of UTC.
+    const dateStr = addDays(todayStr, -i);
+    const dayName = dayNames[new Date(dateStr + 'T00:00:00Z').getUTCDay()];
     const baseLabel = i === 0 ? `${dayName} \u2713` : dayName;
 
     // Date-routing: if this date precedes the current event's start and a

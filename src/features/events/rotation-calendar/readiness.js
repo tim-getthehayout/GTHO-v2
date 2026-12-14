@@ -7,7 +7,8 @@
  */
 
 import { getCalcByName } from '../../../utils/calc-registry.js';
-import { getLocalTodayStr, daysBetweenInclusive } from '../../../utils/date-utils.js';
+import { getLocalTodayStr } from '../../../utils/date-utils.js';
+import { calendarDaysBetween } from '../../../calcs/primitives/time.js';
 
 /**
  * Last graze end date for a location (YYYY-MM-DD), or null if never grazed.
@@ -208,9 +209,10 @@ export function selectReadinessAnchor(closeAnchor, surveyAnchor) {
 /** "Sep 20" — local short month + day for readiness labels. */
 export function formatReadinessDate(iso) {
   if (!iso) return '';
-  const d = new Date(`${String(iso).slice(0, 10)}T00:00:00`);
+  // Calendar date shown as written: UTC midnight formatted in UTC (no device-zone shift).
+  const d = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
 /**
@@ -306,7 +308,7 @@ export function computeReadiness(location, {
       earliestReturn,
       windowCloses,
       confidence,
-      daysSinceLastGraze: daysBetweenInclusive(last, today) - 1,
+      daysSinceLastGraze: calendarDaysBetween(last, today),
       relativeRank: null,
       peerCount: 0,
       label: readinessLabel(anchor, earliestReturn),
@@ -315,14 +317,14 @@ export function computeReadiness(location, {
   }
 
   // Relative days since last graze
-  const daysSince = daysBetweenInclusive(last, today) - 1;
+  const daysSince = calendarDaysBetween(last, today);
   let relativeRank = null;
   let peerCount = 0;
   if (peerLastGrazeDates instanceof Map) {
     const peers = [];
     for (const [id, date] of peerLastGrazeDates) {
       if (!date) continue;
-      peers.push({ id, days: daysBetweenInclusive(date, today) - 1 });
+      peers.push({ id, days: calendarDaysBetween(date, today) });
     }
     peerCount = peers.length;
     peers.sort((a, b) => b.days - a.days); // most rested first
@@ -384,8 +386,9 @@ export function readinessConfidence(today, earliestReturn, windowCloses) {
   if (today < earliestReturn) return 'min';
   if (today > windowCloses) return 'past_max';
   // Midpoint of window
-  const span = daysBetweenInclusive(earliestReturn, windowCloses);
-  const into = daysBetweenInclusive(earliestReturn, today);
+  // Both ends counted (same numbers as the old inclusive count).
+  const span = calendarDaysBetween(earliestReturn, windowCloses) + 1;
+  const into = calendarDaysBetween(earliestReturn, today) + 1;
   if (into <= Math.ceil(span / 2)) return 'mid';
   return 'max';
 }

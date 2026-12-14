@@ -9,7 +9,8 @@
 import { el } from '../../../ui/dom.js';
 import { formatMeasure } from '../../../utils/units.js';
 import { formatShortDate } from '../../../utils/date-format.js';
-import { dateToPx } from './timeline.js';
+import { dateToPx, parseTimelineDay } from './timeline.js';
+import { addDays } from '../../../calcs/primitives/time.js';
 import { renderTodayLine } from './today-line.js';
 import { TIMELINE_CLASS } from './scroll-owner.js';
 
@@ -72,9 +73,10 @@ function figuresCell(slice, { unitSystem }) {
 }
 
 function renderBlock(block, { range: canvas, unitSystem }) {
-  const start = new Date(`${block.start}T00:00:00`);
-  const endExcl = new Date(`${block.end}T00:00:00`);
-  endExcl.setDate(endExcl.getDate() + 1);
+  // Same timeline frame as the canvas (local midnights via the timeline parser); calendar step via the primitive.
+  const start = parseTimelineDay(block.start);
+  const endExcl = parseTimelineDay(addDays(block.end, 1));
+  if (!start || !endExcl) return null;
   if (endExcl <= canvas.start || start > canvas.end) return null;
   const leftPx = Math.max(0, dateToPx(start < canvas.start ? canvas.start : start, canvas.start, canvas.pxPerDay));
   const rightPx = dateToPx(endExcl > canvas.end ? canvas.end : endExcl, canvas.start, canvas.pxPerDay);

@@ -1,7 +1,7 @@
 /** @file Core calculation registrations — CP-45. 9 immediately-available formulas. */
 
 import { registerCalc } from '../utils/calc-registry.js';
-import { presence, calendarDaysTouched } from './primitives/time.js';
+import { presence, calendarDaysTouched, addDays } from './primitives/time.js';
 import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
 import { excretion } from './primitives/npk-deposition.js';
 import { effectiveAreaHa } from './primitives/area-share.js';
@@ -153,6 +153,7 @@ registerCalc({
 // ANI-3: Weaning Target Date
 registerCalc({
   name: 'ANI-3',
+  primitives: ['time.calendar'],
   title: 'Weaning Target Date',
   category: 'animal',
   description: 'Expected weaning date for calf',
@@ -170,9 +171,8 @@ registerCalc({
     output: '2026-09-09',
   },
   fn({ birthDate, weaningAgeDays }) {
-    const d = new Date(birthDate);
-    d.setDate(d.getDate() + weaningAgeDays);
-    return d.toISOString().slice(0, 10);
+    // Date-only calendar step in one frame (S8): no DST day lost on a spring-crossing span.
+    return addDays(String(birthDate).slice(0, 10), weaningAgeDays);
   },
 });
 

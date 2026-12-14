@@ -33,6 +33,7 @@ import { orderHayKinds } from '../../../calcs/primitives/hay-npk-defaults.js';
 import { t } from '../../../i18n/i18n.js';
 import { eventDaySlices, animalUnits, animalUnitDays } from '../../../calcs/primitives/animal-days.js';
 import { depositOfSlice } from '../../../calcs/primitives/npk-deposition.js';
+import { storedShareOfDay } from '../../../calcs/primitives/stored-share.js';
 
 // Moved to primitives/windows.js (ruling 11, event start); re-exported for existing callers.
 export { groupPresentOnDate, groupPresenceSpanOnDate, groupPresenceFractionOnDate, deriveEventStartDate, deriveEventStartTime };
@@ -522,6 +523,32 @@ export function eventAllocationForMetrics(event, ctx = {}) {
   });
 }
 
+/**
+ * OI-0343 §3.5 (Design default D3; Tim §11 Q1 may flip it): how an open event's
+ * "no feed check yet" day (OI-0285 B) counts in AUDs.
+ * 'exclude' (★A): those AU-days are left out and the figure is marked partial.
+ * 'estimate' (B): counted as no stored feed (s = 0), shown "~" + "Feed check needed", as DMI.
+ */
+export const PENDING_CHECK_AUD_RULE = 'exclude';
+
+/**
+ * OI-0343: the stored-feed share s of one event-day for AUDs, from the same F1
+ * allocation day record MAP-4 reads (storedShareOfDay, primitive npk.storedShare).
+ * A "no check yet" day is pending only while the event is open (as Locations DMI
+ * and MAP-4). s is null when the day's AU-days are left out: unknown hay, no
+ * day record, or pending under the 'exclude' rule.
+ * @param {object|null|undefined} raw - allocation day record for the date
+ * @param {{ event: object, isMine: (pw: object) => boolean, rule?: 'exclude'|'estimate' }} opts
+ * @returns {{ s: number|null, pending: boolean }}
+ */
+export function audStoredShare(raw, { event, isMine, rule = PENDING_CHECK_AUD_RULE }) {
+  const day = raw ? { ...raw, pendingCheck: !!raw.pendingCheck && !event?.dateOut } : null;
+  const isFlaggedWindow = !!raw?.noPastureOnly && (raw.flagged || []).some(isMine);
+  const { s, state } = storedShareOfDay(day, { isFlaggedWindow });
+  if (state === 'pending') return { s: rule === 'estimate' ? 0 : null, pending: true };
+  return { s: state === 'unknown' ? null : s, pending: false };
+}
+
 export function computeLocationMetrics(location, ctx) {
   const {
     windowStart,
@@ -551,6 +578,8 @@ export function computeLocationMetrics(location, ctx) {
     // #579: full event list for move-day links when `events` is narrowed
     // (past blocks pass events: [event] and linkEvents: the original list).
     linkEvents = null,
+    // OI-0343: test seam for the pending-check rule (default the shipped constant).
+    pendingCheckAudRule = PENDING_CHECK_AUD_RULE,
   } = ctx;
 
   const empty = {
@@ -562,6 +591,11 @@ export function computeLocationMetrics(location, ctx) {
     dmiKnown: false,
     auds: 0,
     audsKnown: true,
+    // OI-0343: forage AUDs; unknown-hay (and pending) days are left out and mark it partial.
+    audsPartial: false,
+    audsExcludedAuDays: 0,
+    audsHayNotCounted: false,
+    audsFeedCheckNeeded: false,
     nKg: 0,
     pKg: 0,
     kKg: 0,
@@ -608,6 +642,13 @@ export function computeLocationMetrics(location, ctx) {
   const shareInPool = (pool, day = null) => stripShare({ pool, isMine, locationsById, day });
 
   let auds = 0;
+  // OI-0343 §3.4: AU-days left out (unknown hay / pending), and slice-days with AU > 0
+  // that counted (a known zero too) or were left out (Zp, as DMI).
+  let audsExcludedAuDays = 0;
+  let audKnownSlices = 0;
+  let audExcludedSlices = 0;
+  let audPendingExcluded = false;
+  let audPendingEstimated = false;
   let nKg = 0;
   let pKg = 0;
   let kKg = 0;
@@ -670,6 +711,17 @@ export function computeLocationMetrics(location, ctx) {
   const crossKeep = crossEventKeepFn({ events: linkEvents ?? events ?? [], paddockWindows, groupWindows, today });
   // Rates read the member mix with the pass class map (same memo key as the demand rows).
   const npkRateCtx = { memberships, animals, animalClasses: classMap, animalWeightRecords };
+  // The ONE event-wide F1 allocation per event (DMI below, and the AUD stored share).
+  const allocCtx = {
+    today, paddockWindows, groupWindows, memberships, animals, animalClasses: classMap,
+    animalWeightRecords, calvingRecords, animalLactationPeriods, locationsById, feedEntries, feedChecks, feedCheckItems, batches, feedTypes,
+    events, linkEvents: linkEvents ?? events,
+  };
+  const allocByEvent = new Map();
+  const allocOf = (event) => {
+    if (!allocByEvent.has(event.id)) allocByEvent.set(event.id, eventAllocationForMetrics(event, allocCtx));
+    return allocByEvent.get(event.id);
+  };
   for (const date of eachDate(windowStart, through)) {
     const openHere = openPaddockWindowsOnDate(locPws, { date });
     if (openHere.length) anyDemandDay = true;
@@ -707,7 +759,8 @@ export function computeLocationMetrics(location, ctx) {
 
       eventIds.add(eventId);
       // OI-0256 Mx1: NPK keeps all open windows; on mixed events AUDs omit no_pasture
-      // (infer from other open windows). Solo no_pasture still keeps its own AUDs.
+      // (infer from other open windows). OI-0343 D1: a solo no_pasture stay keeps the
+      // day's share but its stored share is 1, so it adds 0 forage AUDs.
       const pasturePool = pastureInferenceWindows(eventOpen);
       const mineNoPastureOnly = openMine.every(isNoPasturePw);
       // Ruling 7: NPK, AUD and pasture DMI use the same hour-then-area strip share.
@@ -731,9 +784,28 @@ export function computeLocationMetrics(location, ctx) {
         event, date, today, crossKeep, closeTime,
         ctx: { groupWindows, paddockWindows, memberships, animals, animalClasses, animalWeightRecords },
       });
+      // OI-0343 (Tim t2396s9529): forage AUDs = AU × presence × (1 − s) × paddock share,
+      // s = the event-day stored share (one value for every slice of the event-day).
+      const audDay = audShare > 0
+        ? audStoredShare(allocOf(event).byDate.get(date), { event, isMine, rule: pendingCheckAudRule })
+        : null;
       for (const slice of slices) {
-        const dayAuds = animalUnitDays(animalUnits(slice.headCount, slice.avgWeightKg), slice.frac);
-        if (audShare > 0) auds += dayAuds * audShare;
+        const au = animalUnits(slice.headCount, slice.avgWeightKg);
+        if (audDay && audDay.s == null) {
+          // §3.4: left out; the AU-days are counted for the hover and mark the figure partial.
+          const present = animalUnitDays(au, slice.frac) * audShare;
+          if (present > 0) {
+            audsExcludedAuDays += present;
+            audExcludedSlices += 1;
+            if (audDay.pending) audPendingExcluded = true;
+          }
+        } else if (audDay) {
+          auds += animalUnitDays(au, slice.frac, audDay.s) * audShare;
+          if (au > 0) {
+            audKnownSlices += 1;
+            if (audDay.pending) audPendingEstimated = true;
+          }
+        }
         // OI-0249 Gg: keep known-weight groups; count missing-weight as unknown slices (Zp).
         // OI-0256 Mx1: no_pasture window still participates in NPK deposits.
         // OI-0279: class rates from the group's member mix that day.
@@ -791,11 +863,7 @@ export function computeLocationMetrics(location, ctx) {
   for (const eventId of touchedEventIds) {
     const event = eventsById.get(eventId);
     if (!event) continue;
-    const alloc = eventAllocationForMetrics(event, {
-      today, paddockWindows, groupWindows, memberships, animals, animalClasses: classMap,
-      animalWeightRecords, calvingRecords, animalLactationPeriods, locationsById, feedEntries, feedChecks, feedCheckItems, batches, feedTypes,
-      events, linkEvents: linkEvents ?? events,
-    });
+    const alloc = allocOf(event);
     if (!alloc.dates.length) continue;
     let touched = false;
     for (const date of alloc.dates) {
@@ -901,6 +969,10 @@ export function computeLocationMetrics(location, ctx) {
   const stripDmiPartial = dmiHasKnown && dmiHasUnknown;
   const stripPastureUnknown = dmiHasUnknown && !dmiHasKnown;
   const finalStripPasture = stripPastureUnknown ? null : stripPastureDmiKg;
+  // OI-0343 §3.4 (Zp): the known sum marked partial; — only when every AU-day was left out.
+  const audsKnown = !(audExcludedSlices > 0 && audKnownSlices === 0);
+  const audsPartial = audExcludedSlices > 0 && audKnownSlices > 0;
+  const finalAuds = audsKnown ? auds : null;
 
   return {
     locationId: location.id,
@@ -917,8 +989,14 @@ export function computeLocationMetrics(location, ctx) {
     // OI-0285 B: some counted days are hay-0 estimates on an open event with no
     // feed check since the feed went out (~ marker + "Feed check needed").
     dmiFeedCheckNeeded: finalDmi != null && dmiFeedCheckNeededDays > 0,
-    auds,
-    audsKnown: true,
+    auds: finalAuds,
+    audsKnown,
+    audsPartial,
+    audsExcludedAuDays,
+    // OI-0343 §3.5: a pending day was left out ("Hay not counted yet: do a feed check."),
+    // or ('estimate' rule) counted as no stored feed ("~" + "Feed check needed").
+    audsHayNotCounted: audPendingExcluded,
+    audsFeedCheckNeeded: finalAuds != null && audPendingEstimated,
     nKg: npkKnown ? nKg : null,
     pKg: npkKnown ? pKg : null,
     kKg: npkKnown ? kKg : null,
@@ -939,7 +1017,7 @@ export function computeLocationMetrics(location, ctx) {
     baleDays: isManagementLocation(location) ? baleGrazedDays(locPws, location.id, { windowStart, windowEnd, today }).size : null,
     countedDays,
     dmiPerHa: ha != null && finalDmi != null ? finalDmi / ha : null,
-    audsPerHa: ha != null ? auds / ha : null,
+    audsPerHa: ha != null && finalAuds != null ? finalAuds / ha : null,
     nPerHa: ha != null && npkKnown ? nKg / ha : null,
     pPerHa: ha != null && npkKnown ? pKg / ha : null,
     kPerHa: ha != null && npkKnown ? kKg / ha : null,

@@ -434,3 +434,54 @@ describe('OI-0285 — 6b. OI-0283 sheet shows the partial cue + hay note', () =>
     expect(q('past-event-detail-dmi-hay')).toBeNull();
   });
 });
+
+
+// OI-0343 (brief session_briefs/OI-0343_FORAGE_ONLY_AUDS_2026-12-14.md §3.5/§3.7, A3): the same
+// "hay out part-way, no check" event leaves its pending days out of AUDs (PENDING_CHECK_AUD_RULE
+// 'exclude'); the days before the delivery still count, so every surface shows the known sum as partial.
+describe('OI-0343 — forage AUDs partial on the calendar, past block and sheet', () => {
+  beforeAll(() => setLocale('en', enLocale));
+  afterEach(() => {
+    resetPastEventDetailSheet();
+    resetSheetScrollLock();
+    document.body.innerHTML = '';
+  });
+  const AUDS_PARTIAL = 'Partial: some days had stored feed that could not be measured, so those AU-days are not counted.';
+
+  it('the window metrics are a known sum marked partial, with the pending (hay not counted) reason', () => {
+    seedStore({ daysAgo: 6, deliveredDaysAgo: 2 });
+    const s = buildPwDmiStats(getById('eventPaddockWindows', PW), getById('locations', LOC), getById('events', EVT));
+    expect(s.auds).toBeGreaterThan(0);
+    expect(s.audsPartial).toBe(true);
+    expect(s.audsHayNotCounted).toBe(true);
+    expect(s.audsFeedCheckNeeded).toBe(false);
+  });
+
+  it('sheet: AUDs and AUDs / area carry " (partial)", the definition hover and the two notes', () => {
+    seedStore({ daysAgo: 6, deliveredDaysAgo: 2 });
+    openPastEventDetailSheet({ eventId: EVT, paddockWindowId: PW });
+    expect(val('past-event-detail-dmi-auds')).toMatch(/^[\d,]+ \(partial\)$/);
+    expect(q('past-event-detail-dmi-auds').title).toBe('Animal-unit days supported by pasture forage; stored-feed share excluded.');
+    expect(val('past-event-detail-dmi-auds-per-area')).toMatch(/ \(partial\)$/);
+    expect(q('past-event-detail-dmi-auds-partial').textContent).toBe(AUDS_PARTIAL);
+    expect(q('past-event-detail-dmi-auds-hay').textContent).toBe(HAY_NOTE);
+  });
+
+  it('calendar row: the AUDs cell is partial with the reason; the past block reads "N AUDS (partial)"', () => {
+    seedStore({ daysAgo: 6, deliveredDaysAgo: 2 });
+    resetCalendarState();
+    window.history.replaceState(null, '', '#/events');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    renderCalendarGrid(container);
+    const cell = container.querySelector(`[data-testid="loc-mgmt-metrics"][data-location-id="${LOC}"]`);
+    const m = cell.querySelector('.loc-mgmt__metric[data-key="auds"]');
+    expect(m.dataset.partial).toBe('true');
+    expect(m.getAttribute('title')).toContain('Animal-unit days supported by pasture forage; stored-feed share excluded. (partial)');
+    expect(m.getAttribute('title')).toContain(AUDS_PARTIAL);
+    expect(m.getAttribute('title')).toContain(HAY_NOTE);
+    expect(m.getAttribute('title')).not.toMatch(/missing weights/);
+    const strip = container.querySelector(`[data-testid="timeline-strip"][data-location-id="${LOC}"]`);
+    expect(strip.textContent).toMatch(/ · [\d,]+ AUDS \(partial\) · \d+d/);
+  });
+});

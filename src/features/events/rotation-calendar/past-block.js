@@ -138,7 +138,8 @@ export function pastBlockHoverLines({
  * @param {number} opts.leftPx - Left offset in the timeline
  * @param {number} opts.widthPx - Width in pixels
  * @param {Array<{id: string, name: string}>} opts.groups - Event groups
- * @param {number} opts.auds - AUDS value
+ * @param {number|null} opts.auds - forage AUDS value (OI-0343); null → "—"
+ * @param {boolean} [opts.audsPartial] - OI-0343: some stored-feed days were left out → " (partial)"
  * @param {number} opts.days - Duration in days
  * @param {number|null} opts.pasturePct - Pasture percentage; null/unknown → "—" (OI-0253 B1)
  * @param {number|null} opts.feedPct - Feed percentage; null → "—" (OI-0264 Mw1)
@@ -168,7 +169,7 @@ export function pastBlockHoverLines({
 export function renderPastBlock({
   leftPx, widthPx, groups, auds, days, pasturePct, feedPct, dmi, headCount,
   isActive, isStripGraze, strips, stripNote, isLinkedSecondary, linkedPrimaryName,
-  storedFeedOnly = false, eventId, paddockWindowId = null, onClickBlock, dmiEstimate = false,
+  storedFeedOnly = false, eventId, paddockWindowId = null, onClickBlock, dmiEstimate = false, audsPartial = false,
   headLabel = null, hoverLines = [], pending = false, eventTotal = null,
 }) {
   const groupLabel = buildGroupLabel(groups);
@@ -183,7 +184,8 @@ export function renderPastBlock({
     groupSpan.title = groupLabel.tooltip;
   }
   line1Parts.push(groupSpan);
-  line1Parts.push(el('span', {}, [pending ? '' : ` · ${auds} AUDS · ${days}d`]));
+  const audsText = `${auds == null ? '—' : auds} AUDS${auds != null && audsPartial ? t('locations.partial') : ''}`;
+  line1Parts.push(el('span', {}, [pending ? '' : ` · ${audsText} · ${days}d`]));
 
   // Line 2: Pasture/Feed/DMI/Head (OI-0253 B1: unknown → — not 0)
   const line2Parts = [];

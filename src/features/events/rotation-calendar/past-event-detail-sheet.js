@@ -116,6 +116,10 @@ export function buildPwDmiStats(pw, loc, event, { today = getLocalTodayStr() } =
     feedPct,
     auds: wm.auds,
     audsPerHa: wm.auds != null && raw.hasArea ? (raw.audsPerHa ?? null) : null,
+    // OI-0343: forage AUDs; partial when stored-feed days were left out.
+    audsPartial: !!wm.audsPartial,
+    audsHayNotCounted: !!raw.audsHayNotCounted,
+    audsFeedCheckNeeded: wm.auds != null && !!raw.audsFeedCheckNeeded,
     hasArea: !!raw.hasArea,
     storedFeedOnly: !!wm.storedFeedOnly,
     dmiPartial: !!raw.dmiPartial,
@@ -569,17 +573,24 @@ function renderDmiRows(contentEl, s, us, prefix) {
     `${storedDm(s.storedKg)} · ${pct(s.feedPct)}`,
     `${prefix}-stored`,
   ));
-  contentEl.appendChild(row(
+  // OI-0343: forage AUDs ("~" on a pending-check estimate, " (partial)" when days were left out).
+  const audMark = s.audsFeedCheckNeeded ? '~' : '';
+  const audPartial = s.audsPartial ? t('locations.partial') : '';
+  const audsRow = row(
     t('event.detailAuds'),
-    s.auds == null ? '—' : formatMeasure(s.auds, 'count', { unitSystem: us, decimals: 0 }),
+    s.auds == null ? '—' : `${audMark}${formatMeasure(s.auds, 'count', { unitSystem: us, decimals: 0 })}${audPartial}`,
     `${prefix}-auds`,
-  ));
+  );
+  audsRow.title = t('event.detailAudsDefinition');
+  contentEl.appendChild(audsRow);
   if (s.hasArea) {
-    contentEl.appendChild(row(
+    const perAreaRow = row(
       t('event.detailAudsPerArea'),
-      s.audsPerHa == null ? '—' : formatPerArea(s.audsPerHa, 'count', { unitSystem: us }),
+      s.audsPerHa == null ? '—' : `${audMark}${formatPerArea(s.audsPerHa, 'count', { unitSystem: us })}${audPartial}`,
       `${prefix}-auds-per-area`,
-    ));
+    );
+    perAreaRow.title = t('event.detailAudsPerAreaDefinition', { area: us === 'metric' ? 'hectare' : 'acre' });
+    contentEl.appendChild(perAreaRow);
   }
   contentEl.appendChild(row(t('event.detailDays'), s.days == null ? '—' : String(s.days), `${prefix}-days`));
   // OI-0285: weight note only when weights caused it; hay note when hay was not counted.
@@ -590,6 +601,14 @@ function renderDmiRows(contentEl, s, us, prefix) {
     contentEl.appendChild(noteLine(t('event.dmiFeedCheckNeeded'), `${prefix}-feed-check`));
   }
   if (s.dmiHayUnknown) contentEl.appendChild(noteLine(t('event.dmiHayNotCounted'), `${prefix}-hay`));
+  // OI-0343: why AUDs are partial (the pending line only when DMI has not already said it).
+  if (s.audsPartial) contentEl.appendChild(noteLine(t('event.audsPartial'), `${prefix}-auds-partial`));
+  if (s.audsHayNotCounted && !s.dmiHayUnknown) {
+    contentEl.appendChild(noteLine(t('event.dmiHayNotCounted'), `${prefix}-auds-hay`));
+  }
+  if (s.audsFeedCheckNeeded && !s.dmiFeedCheckNeeded) {
+    contentEl.appendChild(noteLine(t('event.dmiFeedCheckNeeded'), `${prefix}-auds-feed-check`));
+  }
 }
 
 /**

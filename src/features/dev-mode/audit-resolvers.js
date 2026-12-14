@@ -832,7 +832,11 @@ function resolveANIAU(ctx) {
   return { name: 'ANI-AU', applicable: true, instances };
 }
 
-/** ANI-AUD — per group window. au × days → AU-days. */
+/**
+ * ANI-AUD — per group window. au × days → AU-days present (before the stored-feed
+ * share). OI-0343 D6: the numbers stay presence AU-days (storedShare 0); the forage
+ * AUDs on user screens apply the event-day stored share.
+ */
 function resolveANIAUD(ctx) {
   const calc = getCalcByName('ANI-AUD');
   if (!calc) return null;
@@ -867,7 +871,7 @@ function resolveANIAUD(ctx) {
       label: auInst.label,
       groupWindowId: auInst.groupWindowId,
       inputs, output, gateStatus,
-      outputMeasure: null, outputSuffix: ' AU-days',
+      outputMeasure: null, outputSuffix: ' AU-days present (before stored-feed share)',
     });
   }
   return { name: 'ANI-AUD', applicable: true, instances };
@@ -894,7 +898,7 @@ function resolveANIADA(ctx) {
     const areaHa = effectiveAreaHa(pw, loc ? { [loc.id]: loc } : {});
     const areaAcres = areaHa * 2.47105; // hectare → acre conversion before fn().
     const inputs = [
-      input('auds', totalAuds, `composed: Σ ANI-AUD[${audResult.instances.length}].output across overlapping group windows`),
+      input('auds', totalAuds, `composed: Σ ANI-AUD[${audResult.instances.length}].output (AU-days present, before stored-feed share) across overlapping group windows`),
       input('areaAcres', areaAcres, loc
         ? `(locations.${loc.id}.areaHectares × eventPaddockWindows.${pw.id}.areaPct/100) × 2.47105`
         : `eventPaddockWindows.${pw.id} × 2.47105 (no location)`,

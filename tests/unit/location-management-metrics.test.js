@@ -250,8 +250,13 @@ describe('computeLocationMetrics', () => {
     expect(withResidual.nKg - base.nKg).toBeCloseTo(16, 5);
     expect(withResidual.pKg - base.pKg).toBeCloseTo(8, 5);
     expect(withResidual.kKg - base.kKg).toBeCloseTo(24, 5);
-    // AUDs / DMI unchanged by R1
-    expect(withResidual.auds).toBeCloseTo(base.auds, 5);
+    // R1 adds no AU-days. OI-0343: the close reading alone leaves those days' hay
+    // unmeasured (DMI's dmiHayUnknown), so their AU-days are left out (90 → 85, partial).
+    expect(withResidual.dmiHayUnknown).toBe(true);
+    expect(withResidual.auds).toBeCloseTo(85, 5);
+    expect(withResidual.audsPartial).toBe(true);
+    expect(withResidual.audsExcludedAuDays).toBeCloseTo(5, 5);
+    expect(withResidual.auds + withResidual.audsExcludedAuDays).toBeCloseTo(base.auds, 5);
   });
 
   it('Al1: delivery + close (no mid-check) makes hay days known and reduces pasture DMI', () => {
@@ -523,7 +528,9 @@ describe('OI-0249 Zp+Gg+Ua+Sc season rollup', () => {
     expect(withMarchZero.auds).toBeGreaterThan(0);
     expect(withMarchZero.audsKnown).toBe(true);
     expect(withMarchZero.dmiPartial).toBe(true);
-    expect(withMarchZero).not.toHaveProperty('audsPartial');
+    // OI-0343 adds audsPartial (hay only); a missing weight never sets it.
+    expect(withMarchZero.audsPartial).toBe(false);
+    expect(withMarchZero.audsExcludedAuDays).toBe(0);
   });
 
   it('leaves Score as the survey average when some weights are missing (Sc)', () => {

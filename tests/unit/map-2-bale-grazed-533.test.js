@@ -233,11 +233,13 @@ describe('MAP-2 wiring', () => {
     expect(m1).toEqual({
       // Brief §3.6 E, card t2166s8658: untimed close day now half a day; its hay is unknown → partial.
       locationId: 'L1', locationName: 'L1', areaHectares: 4, hasArea: true, dmiKg: 0, dmiKnown: true, dmiPartial: true,
-      dmiHayUnknown: true, dmiWeightUnknown: false, dmiFeedCheckNeeded: false, auds: 100, audsKnown: true,
+      dmiHayUnknown: true, dmiWeightUnknown: false, dmiFeedCheckNeeded: false,
+      // OI-0343 D1: all-flagged (stored feed only) → s = 1, 0 forage AUDs, known even with the close day's hay unknown (was 100).
+      auds: 0, audsKnown: true, audsPartial: false, audsExcludedAuDays: 0, audsHayNotCounted: false, audsFeedCheckNeeded: false,
       nKg: 12.952200000000001, pKg: 2.7097600000000006, kKg: 10.418959999999998, npkKnown: true, npkPartial: false,
       residualNpkSkippedNoPct: 0, residualNpkSkippedNoWeightDm: 0, residualNpkDefaultKinds: [], avgScore: null, scoreKnown: false,
       eventHayOverNeedKg: 0, stripPastureDmiKg: 0, stripDmiPartial: false,
-      dmiBasisNote: null, eventCount: 1, countedDays: 0, dmiPerHa: 0, audsPerHa: 25, nPerHa: 3.2380500000000003, pPerHa: 0.6774400000000002,
+      dmiBasisNote: null, eventCount: 1, countedDays: 0, dmiPerHa: 0, audsPerHa: 0, nPerHa: 3.2380500000000003, pPerHa: 0.6774400000000002,
       kPerHa: 2.6047399999999996,
     });
     expect(stored1).toBeCloseTo(eventStored1, 9);
@@ -245,6 +247,8 @@ describe('MAP-2 wiring', () => {
       // Brief §3.6 E, card t2166s8658: untimed close day counted (half) → countedDays 6.
       locationId: 'L2', locationName: 'L2', areaHectares: 4, hasArea: true, dmiKg: 567, dmiKnown: true, dmiPartial: false,
       dmiHayUnknown: false, dmiWeightUnknown: false, dmiFeedCheckNeeded: false, auds: 50, audsKnown: true,
+      // OI-0343: no hay on L2, so its AUDs are unchanged; the new fields are added.
+      audsPartial: false, audsExcludedAuDays: 0, audsHayNotCounted: false, audsFeedCheckNeeded: false,
       nKg: 3.2885999999999997, pKg: 0.92988, kKg: 3.08448, npkKnown: true, npkPartial: false,
       residualNpkSkippedNoPct: 0, residualNpkSkippedNoWeightDm: 0, residualNpkDefaultKinds: [], avgScore: null, scoreKnown: false,
       storedFeedDmiKg: 0, eventStoredFeedDmiKg: 0, eventHayOverNeedKg: 0, stripPastureDmiKg: 567, stripDmiPartial: false,

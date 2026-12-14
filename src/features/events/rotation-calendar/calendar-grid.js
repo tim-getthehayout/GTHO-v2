@@ -131,7 +131,8 @@ export function metricCols(unitSystem = getUnitSystem()) {
       title: `Implied pasture DMI per ${areaWord} (${perArea}); no area shows —`,
       family: 'weight',
     },
-    { key: 'auds', label: 'AUDs', head: 'AUDs', title: 'Animal Unit Days', family: null },
+    // OI-0343: forage AUDs; the title carries the one definition.
+    { key: 'auds', label: 'AUDs', head: 'AUDs', title: t('event.detailAudsDefinition'), family: null },
     // #462: narrow heads keep N/P/K; the elemental wording goes in the title.
     { key: 'nKg', label: 'N', head: `N ${w}`, title: `Nitrogen deposited, elemental ${w}`, family: 'npk' },
     { key: 'pKg', label: 'P', head: `P ${w}`, title: `Phosphorus deposited, elemental ${w}`, family: 'npk' },
@@ -236,13 +237,19 @@ function renderMetricCol(col, metrics, { includePerAcre = true, compact = false,
   const perAcreText = includePerAcre && perAreaVal != null && metrics?.hasArea
     ? perAreaParenthetical(perAreaVal, unitSystem, perArea.family)
     : '';
+  const isAuds = col.key === 'auds';
   const isPartial = (col.key === 'dmiKg' && metrics?.dmiPartial)
-    || ((col.key === 'nKg' || col.key === 'pKg' || col.key === 'kKg') && metrics?.npkPartial);
+    || ((col.key === 'nKg' || col.key === 'pKg' || col.key === 'kKg') && metrics?.npkPartial)
+    || (isAuds && metrics?.audsPartial && text !== '—');
   // OI-0285: partial reason names weights only when weights caused it.
-  const dmiWeightReason = col.key !== 'dmiKg' || metrics?.dmiWeightUnknown !== false;
+  // OI-0343: AUDs are partial only for left-out stored-feed days (reason in audsNote).
+  const dmiWeightReason = !isAuds && (col.key !== 'dmiKg' || metrics?.dmiWeightUnknown !== false);
   const baseTitle = isPartial
     ? `${col.title} (partial${dmiWeightReason ? ' — some groups missing weights' : ''})`
     : col.title;
+  const audsNote = isPartial && isAuds ? t('event.audsPartial') : null;
+  // OI-0343 §3.5: a pending (no feed check yet) day was left out of AUDs.
+  const audsHayNote = isAuds && metrics?.audsHayNotCounted ? t('event.dmiHayNotCounted') : null;
   // OI-0276: leftover hay without NPK % / weight / DM adds 0 — subtle hover note only.
   const isNpk = col.key === 'nKg' || col.key === 'pKg' || col.key === 'kKg';
   const hayNote = isNpk ? residualNpkNote(metrics) : null;
@@ -253,7 +260,9 @@ function renderMetricCol(col, metrics, { includePerAcre = true, compact = false,
   const dmiHayNote = isDmi && metrics?.dmiHayUnknown ? t('event.dmiHayNotCounted') : null;
   // OI-0285 B: open event, no feed check since the feed went out — hay 0 estimate,
   // shown with the ~ marker and "Feed check needed" (DMI and DMI/area alike).
-  const feedCheckNeeded = isDmi && !!metrics?.dmiFeedCheckNeeded && text !== '—';
+  // OI-0343 'estimate' rule: AUDs counted as no stored feed on such days get the same marker.
+  const feedCheckNeeded = ((isDmi && !!metrics?.dmiFeedCheckNeeded) || (isAuds && !!metrics?.audsFeedCheckNeeded))
+    && text !== '—';
   const checkNote = feedCheckNeeded ? t('event.dmiFeedCheckNeeded') : null;
   const shownText = feedCheckNeeded ? `~${text}` : text;
   // #462 (Design 1610): P cell → P₂O₅, K cell → K₂O hover (same unit + rounding); N none.
@@ -261,7 +270,8 @@ function renderMetricCol(col, metrics, { includePerAcre = true, compact = false,
     ? fertilizerCellHover(col.key === 'pKg' ? 'p' : 'k', raw, { unitSystem })
     : null;
   const baleNpkTitle = col.key === 'baleDays' ? baleDaysNpkHoverSentence(metrics?.baleNpk, unitSystem) : '';
-  const title = [baseTitle, baleNpkTitle, hayNote, checkNote, dmiHayNote, basisNote, fertNote].filter(Boolean).join('. ');
+  const title = [baseTitle, baleNpkTitle, hayNote, checkNote, dmiHayNote, audsNote, audsHayNote, basisNote, fertNote]
+    .filter(Boolean).join('. ');
   return el('div', {
     className: `loc-mgmt__metric${isPartial ? ' loc-mgmt__metric--partial' : ''}`,
     title,
@@ -1895,7 +1905,9 @@ function renderManagementRow(opts) {
           leftPx,
           widthPx: pastWidthPx,
           groups: hc.groups,
-          auds: wm.auds != null ? Math.round(wm.auds) : 0,
+          // OI-0343: unknown forage AUDs show "—" (not 0); partial carries a marker.
+          auds: wm.auds != null ? Math.round(wm.auds) : null,
+          audsPartial: !!wm.audsPartial,
           days: span.days,
           pasturePct: wm.pasturePct,
           feedPct: wm.feedPct,

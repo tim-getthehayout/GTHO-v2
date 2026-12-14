@@ -235,14 +235,16 @@ export function headRangeInWindow(span, {
  * Mw1 — label metrics for one paddock window: the List metrics calc
  * (`computeLocationMetrics`) scoped to the window's dates, its event and the
  * window itself. storedFeedOnly (OI-0256) wins; unknown DMI → null (OI-0253).
- * @returns {{ auds: number|null, dmi: number|null, pasturePct: number|null, feedPct: number|null, storedFeedOnly: boolean, raw: object|null }}
+ * OI-0343: auds are forage AUDs; audsPartial when stored-feed days were left out.
+ * @returns {{ auds: number|null, audsPartial: boolean, dmi: number|null, pasturePct: number|null, feedPct: number|null, storedFeedOnly: boolean, raw: object|null }}
  */
 export function computePaddockWindowMetrics(pw, location, event, span, ctx = {}) {
   const raw = runWindowMetrics(pw, location, event, span, ctx);
   const auds = raw?.audsKnown ? raw.auds : null;
+  const audsPartial = auds != null && !!raw?.audsPartial;
   // OI-0256 Mt1 first: stored-feed-only window is Pasture 0 / Feed 100 / 0 DMI.
   if (pw?.noPasture) {
-    return { auds, dmi: 0, pasturePct: 0, feedPct: 100, storedFeedOnly: true, raw };
+    return { auds, audsPartial, dmi: 0, pasturePct: 0, feedPct: 100, storedFeedOnly: true, raw };
   }
   const dmiKnown = !!raw?.dmiKnown && raw.dmiKg != null;
   const dmi = dmiKnown ? raw.dmiKg : null;
@@ -257,7 +259,7 @@ export function computePaddockWindowMetrics(pw, location, event, span, ctx = {})
       feedPct = 100 - pasturePct;
     }
   }
-  return { auds, dmi, pasturePct, feedPct, storedFeedOnly: false, raw };
+  return { auds, audsPartial, dmi, pasturePct, feedPct, storedFeedOnly: false, raw };
 }
 
 /**
@@ -278,7 +280,8 @@ export function computePaddockWindowMetrics(pw, location, event, span, ctx = {})
  *   pastureKg: number|null, storedKg: number|null, totalKg: number|null,
  *   pasturePct: number|null, feedPct: number|null, auds: number|null,
  *   areaHa: number|null, hasArea: boolean, pastureKgPerHa: number|null,
- *   audsPerHa: number|null, storedFeedOnly: boolean, dmiPartial: boolean,
+ *   audsPerHa: number|null, audsPartial: boolean, audsHayNotCounted: boolean,
+ *   audsFeedCheckNeeded: boolean, storedFeedOnly: boolean, dmiPartial: boolean,
  *   dmiWeightUnknown: boolean, dmiHayUnknown: boolean, dmiFeedCheckNeeded: boolean }}
  */
 export function computeEventTotalMetrics(event, {
@@ -299,8 +302,12 @@ export function computeEventTotalMetrics(event, {
   let pastureKnown = 0;
   let storedKg = 0;
   let storedKnown = true;
+  // OI-0343 §3.7: sum the known windows; partial when any window is partial or unknown.
   let auds = 0;
-  let audsKnown = true;
+  let audsKnownWins = 0;
+  let audsPartial = false;
+  let audsHayNotCounted = false;
+  let audsFeedCheckNeeded = false;
   let allStoredOnly = true;
   let dmiPartial = false;
   let dmiWeightUnknown = false;
@@ -316,12 +323,15 @@ export function computeEventTotalMetrics(event, {
     const raw = wm?.raw || {};
     const ha = Number(loc?.areaHectares);
     areaByLoc.set(pw.locationId, Number.isFinite(ha) && ha > 0 ? ha : null);
-    if (!wm) { dmiPartial = true; storedKnown = false; audsKnown = false; allStoredOnly = false; continue; }
+    if (!wm) { dmiPartial = true; storedKnown = false; audsPartial = true; allStoredOnly = false; continue; }
     if (!wm.storedFeedOnly) allStoredOnly = false;
     if (wm.dmi != null) { pastureKg += wm.dmi; pastureKnown += 1; } else dmiPartial = true;
     if (raw.storedFeedDmiKg != null) storedKg += Number(raw.storedFeedDmiKg) || 0;
     else if (!wm.storedFeedOnly) storedKnown = false;
-    if (wm.auds != null) auds += wm.auds; else audsKnown = false;
+    if (wm.auds != null) { auds += wm.auds; audsKnownWins += 1; } else audsPartial = true;
+    if (wm.audsPartial) audsPartial = true;
+    if (raw.audsHayNotCounted) audsHayNotCounted = true;
+    if (raw.audsFeedCheckNeeded) audsFeedCheckNeeded = true;
     if (raw.dmiPartial) dmiPartial = true;
     if (raw.dmiWeightUnknown) dmiWeightUnknown = true;
     if (!wm.storedFeedOnly && raw.dmiHayUnknown) dmiHayUnknown = true;
@@ -340,7 +350,7 @@ export function computeEventTotalMetrics(event, {
   const areas = [...areaByLoc.values()];
   const hasArea = areas.length > 0 && areas.every(a => a != null);
   const areaHa = hasArea ? areas.reduce((s, a) => s + a, 0) : null;
-  const eventAuds = audsKnown ? auds : null;
+  const eventAuds = audsKnownWins > 0 ? auds : null;
   return {
     paddockCount: wins.length,
     span: { start, end },
@@ -355,12 +365,43 @@ export function computeEventTotalMetrics(event, {
     hasArea,
     pastureKgPerHa: hasArea && pasture != null ? pasture / areaHa : null,
     audsPerHa: hasArea && eventAuds != null ? eventAuds / areaHa : null,
+    audsPartial: eventAuds != null && audsPartial,
+    audsHayNotCounted,
+    audsFeedCheckNeeded: eventAuds != null && audsFeedCheckNeeded,
     storedFeedOnly: allStoredOnly,
     dmiPartial,
     dmiWeightUnknown,
     dmiHayUnknown,
     dmiFeedCheckNeeded,
   };
+}
+
+/**
+ * OI-0343 §3.7 (acceptance A5): an event's forage AUDs = Σ its paddock windows
+ * (the calendar's per-window Locations calc), for any number of windows, so the
+ * dashboard "ADA est" uses the same AUDs as the past blocks and the event total.
+ * @param {object} event
+ * @param {{ eventWindows?: object[], locationsById?: Map|object, ctx?: object, today?: string, fallbackStart?: string|null }} opts
+ * @returns {{ auds: number|null, partial: boolean }} null when no window has known AUDs
+ */
+export function computeEventForageAuds(event, {
+  eventWindows = [], locationsById = {}, ctx = {}, today = getLocalTodayStr(), fallbackStart = null,
+} = {}) {
+  if (!event) return { auds: null, partial: false };
+  const locOf = (id) => (typeof locationsById?.get === 'function' ? locationsById.get(id) : locationsById?.[id]) || null;
+  let auds = 0;
+  let known = 0;
+  let partial = false;
+  for (const pw of (eventWindows || []).filter(w => w && w.eventId === event.id)) {
+    const loc = locOf(pw.locationId);
+    const span = pastWindowSpan(pw, event, { today, fallbackStart });
+    const wm = loc && span ? computePaddockWindowMetrics(pw, loc, event, span, { ...ctx, today }) : null;
+    if (!wm || wm.auds == null) { partial = true; continue; }
+    auds += wm.auds;
+    known += 1;
+    if (wm.audsPartial) partial = true;
+  }
+  return { auds: known ? auds : null, partial: known > 0 && partial };
 }
 
 function runWindowMetrics(pw, location, event, span, ctx) {

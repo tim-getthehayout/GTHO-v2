@@ -369,7 +369,12 @@ export function animalUnits(headCount, avgWeightKg) {
   return (headCount * avgWeightKg) / 453.6;
 }
 
-/** Animal-unit days: AU × days. ANI-AUD's registered fn. */
-export function animalUnitDays(au, days) {
-  return au * days;
+/**
+ * Animal-unit days: AU × days × (1 − storedShare). ANI-AUD's registered fn.
+ * OI-0343 (Tim t2396s9529): storedShare (0 to 1, default 0) is the stored-feed
+ * share of the day's intake, so AUDs count only the pasture-supported share.
+ * The default keeps every presence AU-days call unchanged.
+ */
+export function animalUnitDays(au, days, storedShare = 0) {
+  return au * days * (1 - storedShare);
 }

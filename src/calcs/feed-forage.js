@@ -463,7 +463,7 @@ registerCalc({
   specRef: 'V2_CALCULATION_SPEC.md §4.3',
   connector: { planned: 'OI-0297 P3' },
   inputs: [
-    { name: 'actualAuds', type: 'number', unit: 'AUDs' },
+    { name: 'actualAuds', type: 'number', unit: 'AUDs', notes: 'forage AUDs (OI-0343)' },
     { name: 'estimatedAuds', type: 'number', unit: 'AUDs' },
   ],
   output: { type: 'number', unit: '%' },

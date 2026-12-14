@@ -21,6 +21,7 @@ import * as GroupWindowEntity from '../../src/entities/event-group-window.js';
 import * as AnimalEntity from '../../src/entities/animal.js';
 import * as MembershipEntity from '../../src/entities/animal-group-membership.js';
 import * as PaddockObsEntity from '../../src/entities/paddock-observation.js';
+import * as FeedEntryEntity from '../../src/entities/event-feed-entry.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
 import '../../src/calcs/core.js';
@@ -28,10 +29,10 @@ import '../../src/calcs/feed-forage.js';
 import '../../src/calcs/advanced.js';
 import '../../src/calcs/capacity.js';
 import { getLocalTodayStr } from '../../src/utils/date-utils.js';
-import { formatMeasure } from '../../src/utils/units.js';
+import { formatMeasure, formatPerArea } from '../../src/utils/units.js';
 import { groupWindowsDailyDmiKg } from '../../src/calcs/window-helpers.js';
 import {
-  buildLocationMetricRows, aggregatePeriodTotals,
+  buildLocationMetricRows, aggregatePeriodTotals, computeLocationMetrics,
 } from '../../src/features/events/rotation-calendar/location-metrics.js';
 import {
   HOME_PERIOD_DAYS, homePeriodRange, homeDmiCtxFromStore, homeTotalDmiKg,
@@ -357,6 +358,34 @@ describe('OI-0278 S2 — location card units (no doubled units)', () => {
     const npk = c.querySelector(`[data-testid="dashboard-loc-npk-${EVT_B}"]`);
     // #462: label reads elemental.
     expect(npk.textContent).toMatch(/^NPK \(elemental\): N[\d.,]+ \/ P[\d.,]+ \/ K[\d.,]+ lb$/);
+  });
+
+  it('OI-0343 A5: ADA est × area equals the event forage AUDs (the Locations calc over the event)', () => {
+    const today = getLocalTodayStr();
+    const c = card('metric');
+    const m = computeLocationMetrics(getAll('locations').find(l => l.id === LOC_B), {
+      windowStart: shift(today, -2), windowEnd: today, today,
+      events: getAll('events').filter(e => e.id === EVT_B), linkEvents: getAll('events'),
+      paddockWindows: getAll('eventPaddockWindows'), groupWindows: getAll('eventGroupWindows'),
+      memberships: getAll('animalGroupMemberships'), animals: getAll('animals'),
+      animalClasses: getAll('animalClasses'), animalWeightRecords: getAll('animalWeightRecords'),
+      locations: getAll('locations'), feedEntries: [], feedChecks: [], feedCheckItems: [], batches: [], feedTypes: [],
+    });
+    expect(m.auds).toBeGreaterThan(0);
+    expect(m.audsPartial).toBe(false);
+    expect(c.textContent).toContain(`ADA est: ${formatPerArea(m.auds / 2, 'count', { unitSystem: 'metric' })}`);
+  });
+
+  it('OI-0343 A5: hay out with no feed check yet → ADA est is omitted, never a 0', () => {
+    const today = getLocalTodayStr();
+    seed({ today, unitSystem: 'metric' });
+    add('eventFeedEntries', FeedEntryEntity.create({
+      operationId: OP, eventId: EVT_B, locationId: LOC_B, date: shift(today, -2), time: '00:00', quantity: 2,
+      kind: 'pool_carry', entryType: 'delivery', feedTypeId: FT, transferId: '00000000-0000-4000-8000-000000034301',
+      unitSnapshot: 'bale', weightPerUnitKgSnapshot: 500, dmPctSnapshot: 90, sourceEventId: EVT_A, sourceLocationId: LOC_A,
+    }), FeedEntryEntity.validate, FeedEntryEntity.toSupabaseShape, 'event_feed_entries');
+    const c = buildLocationCard({ id: EVT_B, dateIn: shift(today, -2), dateOut: null }, OP, FARM, 'metric');
+    expect(c.textContent).not.toContain('ADA est');
   });
 
   it('metric: area "2.00 ha", cm, ADA "/ha", kg (no lb anywhere)', () => {

@@ -589,9 +589,13 @@ function renderSeasonTab() {
 
   const cst1 = getCalcByName('CST-1');
 
-  // AUDs by paddock: the Locations AU-days (AU × presence days × area share, per day),
-  // same rows and window as Locations and the NPK tab (no head × inclusive-days, no 1/N split).
+  // AUDs by paddock: the Locations forage AUDs (AU × presence days × (1 − stored share) ×
+  // area share, per day; OI-0343), same rows and window as Locations and the NPK tab.
   wrap.appendChild(sectionHeading(t('reports.audsByPaddock')));
+  wrap.appendChild(el('div', {
+    className: 'ft-row-detail',
+    'data-testid': 'reports-season-auds-definition',
+  }, [t('reports.audsDefinition')]));
 
   const todayStr = getLocalTodayStr();
   const farmSettings = getAll('farmSettings')[0] || null;
@@ -611,11 +615,18 @@ function renderSeasonTab() {
   } else {
     for (const row of audRows) {
       const value = row.audsKnown && row.auds != null ? row.auds.toFixed(1) : '\u2014';
-      wrap.appendChild(statCard(
+      // OI-0343 §3.7: known sum + " (partial)" when unknown-hay days were left out.
+      const partial = value !== '\u2014' && row.audsPartial ? t('locations.partial') : '';
+      const card = statCard(
         row.locationName,
-        `${value} ${t('reports.auds')}`,
+        `${value} ${t('reports.auds')}${partial}`,
         `reports-season-auds-${row.locationId}`,
-      ));
+      );
+      if (partial) {
+        card.title = [t('event.audsPartial'), row.audsHayNotCounted ? t('event.dmiHayNotCounted') : null]
+          .filter(Boolean).join(' ');
+      }
+      wrap.appendChild(card);
     }
   }
 

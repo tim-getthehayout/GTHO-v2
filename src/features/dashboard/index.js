@@ -47,6 +47,7 @@ import { FEED_REMAINING_ESTIMATE_CAPTION } from '../../calcs/event-feed-days.js'
 import { homeNpkCtx, homeNpkTotals, homeGroupNpk, homeEventNpk, homeNpkValue, EVENT_CARD_WINDOW_FILTER } from './home-npk.js';
 import { fertilizerHover, ELEMENTAL_SUFFIX } from '../../calcs/fertilizer-equivalents.js';
 import { dmKg } from '../../calcs/primitives/feed-dm.js';
+import { computeEventForageAuds } from '../events/rotation-calendar/past-window.js';
 
 
 /** Unsubscribe functions */
@@ -388,6 +389,31 @@ export function eventStoredFeedDm(eventId) {
 }
 
 /** OI-0279: store rows for groupDayDmi on Home. */
+/** OI-0343: store rows for the per-window Locations calc behind the card's ADA est (as the calendar). */
+function forageAudsCtx(today) {
+  return {
+    today,
+    events: getAll('events'),
+    paddockWindows: getAll('eventPaddockWindows'),
+    groupWindows: getAll('eventGroupWindows'),
+    memberships: getAll('animalGroupMemberships'),
+    animals: getAll('animals'),
+    animalClasses: getAll('animalClasses'),
+    animalWeightRecords: getAll('animalWeightRecords'),
+    calvingRecords: getAll('animalCalvingRecords'),
+    animalLactationPeriods: getAll('animalLactationPeriods'),
+    locations: getAll('locations'),
+    observations: getAll('paddockObservations'),
+    feedEntries: getAll('eventFeedEntries'),
+    feedChecks: getAll('eventFeedChecks'),
+    feedCheckItems: getAll('eventFeedCheckItems'),
+    batches: getAll('batches'),
+    feedTypes: getAll('feedTypes'),
+    forageTypes: getAll('forageTypes'),
+    batchNutritionalProfiles: getAll('batchNutritionalProfiles'),
+  };
+}
+
 function groupDmiCtx() {
   return {
     memberships: getAll('animalGroupMemberships'),
@@ -1283,12 +1309,22 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
     avgWeightKg: totalWeightKg / Math.max(totalHead, 1),
   });
 
-  // ADA (animal days per acre) — OI-0157-B1: ANI-AUD + ANI-ADA chain.
-  // OI-0278 S2 row 21: ADA per canonical ha (AUDs ÷ ha — ANI-ADA's ratio on the
-  // stored area); the helper shows "/ac" or "/ha".
-  const aUds = getCalcByName('ANI-AUD').fn({ au: auValue, days: presenceDayCount });
-  const adaPerHa = totalAreaHa > 0 ? aUds / totalAreaHa : 0;
-  const adaText = totalAreaHa > 0 ? `ADA est: ${formatPerArea(adaPerHa, 'count', { unitSystem: unitSys })}` : '';
+  // ADA (animal days per acre). OI-0278 S2 row 21: ADA per canonical ha (AUDs ÷ ha —
+  // ANI-ADA's ratio on the stored area); the helper shows "/ac" or "/ha".
+  // OI-0343 §3.7 (A5): the AUDs are the event's forage AUDs (Σ its paddock windows, the
+  // same per-window Locations calc as the calendar and the event total), so ADA est × area
+  // equals them. Unknown → omitted; partial → " (partial)"; never a fake 0.
+  const forageAuds = totalAreaHa > 0 ? computeEventForageAuds(event, {
+    eventWindows: getAll('eventPaddockWindows').filter(pw => pw.eventId === event.id),
+    locationsById: new Map(getAll('locations').map(l => [l.id, l])),
+    ctx: forageAudsCtx(todayStr),
+    today: todayStr,
+    fallbackStart: eventStartDate,
+  }) : { auds: null, partial: false };
+  const adaPerHa = forageAuds.auds != null ? forageAuds.auds / totalAreaHa : 0;
+  const adaText = forageAuds.auds != null
+    ? `ADA est: ${formatPerArea(adaPerHa, 'count', { unitSystem: unitSys })}${forageAuds.partial ? t('locations.partial') : ''}`
+    : '';
 
   // NPK
   let npkLine = null;

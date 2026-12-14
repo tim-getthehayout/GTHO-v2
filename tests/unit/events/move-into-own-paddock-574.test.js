@@ -782,7 +782,9 @@ describe('#574 OI-0286 — Move into the paddock the closing event holds', () =>
 
     it('test 15: stored DMI, hay, cost, countedDays and allocation are conserved; AUD/NPK/pasture equal one uninterrupted window', () => {
       const { split, continuous, splitDemand, continuousDemand } = runMoveTotalsFixture();
-      expect(continuous.auds).toBeCloseTo(17.5, 4);
+      // OI-0343: forage AUDs (was 17.5 AU-days present): hay over need (s = 1) and
+      // no-check-yet days (left out) leave 0.5; split still equals continuous.
+      expect(continuous.auds).toBeCloseTo(0.5, 4);
       expect(continuous.pastureDmiKg).toBeCloseTo(102.06 - 5.67, 5);
       expect(continuous.nKg).toBeCloseTo(1.183896 * 17.5 / 18, 6);
       expect(continuous.pKg).toBeCloseTo(0.3347568 * 17.5 / 18, 6);
@@ -807,7 +809,8 @@ describe('#574 OI-0286 — Move into the paddock the closing event holds', () =>
     // #579: Locations close-day AUD/NPK now count midnight → the Ch1 close instant.
     it('test 15: split AUD and NPK equal one uninterrupted window (#579 Ch1 morning gap)', () => {
       const { split, continuous } = runMoveTotalsFixture();
-      expect(continuous.auds).toBeCloseTo(17.5, 4);
+      // OI-0343: forage AUDs (was 17.5 AU-days present); see the test above.
+      expect(continuous.auds).toBeCloseTo(0.5, 4);
       expect(continuous.nKg).toBeCloseTo(1.183896 * 17.5 / 18, 6);
       expect(continuous.pKg).toBeCloseTo(0.3347568 * 17.5 / 18, 6);
       expect(continuous.kKg).toBeCloseTo(1.1104128 * 17.5 / 18, 6);

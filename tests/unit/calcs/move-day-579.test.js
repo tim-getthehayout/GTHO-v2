@@ -656,7 +656,13 @@ describe('#579 / OI-0287 — #574 fixture and consumers (brief §5 tests 7, 15�
   it('7. #574 test 15 fixture: split AUD/NPK/pasture equal the continuous oracles', () => {
     const ctx = seedMove574();
     const m = computeLocationMetrics(loc(J33), ctx);
-    expect(m.auds).toBeCloseTo(18, 6);
+    // OI-0343: forage AUDs (was 18 AU-days present). Day 1 has no hay (1 AUD); the
+    // source's hay days are over need (s = 1, 0); the destination's carried hay has no
+    // check yet (pending → left out under PENDING_CHECK_AUD_RULE 'exclude', partial).
+    expect(m.auds).toBeCloseTo(1, 6);
+    expect(m.audsPartial).toBe(true);
+    expect(m.audsExcludedAuDays).toBeCloseTo(8 + 4.49 / 11.34, 2);
+    expect(m.audsHayNotCounted).toBe(true);
     expect(m.nKg).toBeCloseTo(1.183896, 6);
     expect(m.pKg).toBeCloseTo(0.3347568, 6);
     expect(m.kKg).toBeCloseTo(1.1104128, 6);

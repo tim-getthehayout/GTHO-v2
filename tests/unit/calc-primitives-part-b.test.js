@@ -211,4 +211,22 @@ describe('Reports → Season AUDs on the Locations basis', () => {
     expect(period.dataset).toMatchObject({ windowStart: def.start, windowEnd: def.end });
     expect(period.textContent).toMatch(/^Period: /);
   });
+
+  it('OI-0343: forage AUDs — the definition line, and a known sum marked " (partial)" when hay was never measured', () => {
+    // Hay fed on Mar 7 with no reading before the close → Mar 7–9 are hay-unknown, left out.
+    put('eventFeedEntries', {
+      id: 'fe1', operationId: 'op', eventId: 'ev1', locationId: 'Big', date: '2026-03-07', time: '08:00', quantity: 1,
+      weightPerUnitKgSnapshot: 500, dmPctSnapshot: 80, kind: 'inventory_feeding', feedTypeId: 'hay', batchId: 'b1',
+    });
+    const root = renderSeason();
+    expect(root.querySelector('[data-testid="reports-season-auds-definition"]').textContent)
+      .toBe('Animal-unit days supported by pasture forage; stored-feed share excluded.');
+    for (const id of ['Big', 'Small']) {
+      expect(shownAuds(root, id)).toMatch(new RegExp('^' + id + '[\\d.]+ AUDs \\(partial\\)$'));
+      expect(root.querySelector('[data-testid="reports-season-auds-' + id + '"]').title)
+        .toBe('Partial: some days had stored feed that could not be measured, so those AU-days are not counted.');
+    }
+    expect(Number(shownAuds(root, 'Big').replace(/[^\d.]/g, ''))).toBeLessThan(37.5);
+    expect(shownAuds(root, 'Idle')).toBe('Idle0.0 AUDs');
+  });
 });

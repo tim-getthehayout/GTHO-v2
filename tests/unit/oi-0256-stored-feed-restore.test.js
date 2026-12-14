@@ -103,7 +103,11 @@ describe('OI-0256 Mt1 known Pasture 0', () => {
     });
     expect(m.dmiKnown).toBe(true);
     expect(m.dmiKg).toBe(0);
-    expect(m.auds).toBeGreaterThan(0); // solo no_pasture still keeps AUDs; Mx1 omit is mixed-only
+    // OI-0343 D1: the solo no_pasture exception is retired: a stored-feed-only stay
+    // has stored share 1, so 0 forage AUDs, known (was > 0).
+    expect(m.auds).toBe(0);
+    expect(m.audsKnown).toBe(true);
+    expect(m.audsPartial).toBe(false);
     expect(m.npkKnown).toBe(true);
     expect(m.nKg).toBeGreaterThan(0); // still participates in NPK
   });

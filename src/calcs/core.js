@@ -213,11 +213,12 @@ registerCalc({
 // ANI-AUD: Animal Unit Days
 registerCalc({
   name: 'ANI-AUD',
-  primitives: ['animal.au'],
+  primitives: ['animal.au', 'npk.storedShare'],
   title: 'Animal-Unit-Days',
   category: 'animal',
-  description: 'Animal-Unit-Days for a window — AU multiplied by duration in days',
-  formula: 'auds = au × days',
+  // OI-0343 (Tim t2396s9529): forage AUDs; the stored-feed share of the day is excluded.
+  description: 'Animal-unit days supported by pasture forage; stored-feed share excluded. Optional stored-feed share (0 to 1) removes that share of the AU-days.',
+  formula: 'auds = au × days × (1 − storedShare)',
   source: 'Standard livestock accounting',
   specRef: 'V2_CALCULATION_SPEC.md §4.4',
   screens: ['dashboard', 'locations'],
@@ -225,14 +226,16 @@ registerCalc({
   inputs: [
     { name: 'au', type: 'number', unit: 'AU' },
     { name: 'days', type: 'number', unit: 'days' },
+    { name: 'storedShare', type: 'number', unit: 'share', notes: 'Optional, 0 to 1, default 0: the stored-feed share of the day (npk.storedShare). 0 gives AU-days present.' },
   ],
   output: { type: 'number', unit: 'AU-days' },
   example: {
-    inputs: { au: 60, days: 14 },
-    output: 840,
+    // 60 × 14 × (1 − 0.5) = 420: a 50% stored-feed share counts half the AU-days.
+    inputs: { au: 60, days: 14, storedShare: 0.5 },
+    output: 420,
   },
-  fn({ au, days }) {
-    return animalUnitDays(au, days);
+  fn({ au, days, storedShare = 0 }) {
+    return animalUnitDays(au, days, storedShare);
   },
 });
 
@@ -241,7 +244,8 @@ registerCalc({
   name: 'ANI-ADA',
   title: 'AU-Days per Acre (stocking density)',
   category: 'animal',
-  description: 'Stocking density expressed as AU-days per acre',
+  // OI-0343: divides whatever AUDs it is given (forage AUDs on every screen).
+  description: 'Stocking density expressed as AU-days per acre (forage AUDs on every screen)',
   formula: 'adaPerAc = auds / areaAcres',
   source: 'Standard pasture accounting',
   specRef: 'V2_CALCULATION_SPEC.md §4.4',

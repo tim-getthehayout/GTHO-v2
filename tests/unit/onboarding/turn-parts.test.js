@@ -174,10 +174,10 @@ describe('§15 ruling 6: the bundled prompt', () => {
     expect(namedTools(ONBOARDING_PROMPT.instructions)).toEqual([...ONBOARDING_TOOL_NAMES].sort());
   });
 
-  it('guided setup chat polish (brief 2026-12-10, items 2 and 4a): template 0.4.2, explain rule and whole-section re-preview rule present', () => {
+  it('guided setup chat polish (brief 2026-12-10, items 2 and 4a): template 0.4.3, explain rule and whole-section re-preview rule present', () => {
     const template = readTemplate(TEMPLATE_DIR);
-    expect(template.version).toBe('0.4.2');
-    expect(ONBOARDING_PROMPT.version).toBe('0.4.2');
+    expect(template.version).toBe('0.4.3');
+    expect(ONBOARDING_PROMPT.version).toBe('0.4.3');
     const text = ONBOARDING_PROMPT.instructions;
     expect(text).toContain('### What each record item is');
     for (const id of ['locations', 'groups', 'animal_classes', 'animals', 'feed_types', 'batches']) {
@@ -210,8 +210,8 @@ describe('§15 ruling 6: the bundled prompt', () => {
     }
   });
 
-  it('review follow-ups (Design comment 4380): prompt 0.4.2 uses the stop-for-now sentence; no "leave and come back" phrasing', () => {
-    expect(ONBOARDING_PROMPT.version).toBe('0.4.2');
+  it('review follow-ups (Design comment 4380): prompt 0.4.3 uses the stop-for-now sentence; no "leave and come back" phrasing', () => {
+    expect(ONBOARDING_PROMPT.version).toBe('0.4.3');
     const text = ONBOARDING_PROMPT.instructions;
     const sentence = "You can stop any time; everything you've approved is saved, and you can pick up again from Settings → Guided setup.";
     expect(text.split(sentence).length - 1).toBe(3);
@@ -248,8 +248,9 @@ describe('§15 ruling 6: the bundled prompt', () => {
       expect(t).not.toContain("If the farmer says a card isn't showing, or asks for it again, call the preview tool again. Don't explain.");
       expect(t).not.toContain('two tries, then explain plainly and move on');
       expect(t).not.toContain('try again once');
-      // A repeat request is still honoured, and an errored last call is the one exception.
-      expect(skill('05-previews-and-approval.md', '06-draft-loop-and-duplicates.md')).toContain("If the farmer asks for a card again, call the preview tool again. If they say a card isn't showing and your last call for it **returned an error**, don't call again");
+      // A repeat request is still honoured; driver 0.4.3 (rule d) also calls once more when the farmer
+      // says the card or its button isn't showing, even after an error.
+      expect(skill('05-previews-and-approval.md', '06-draft-loop-and-duplicates.md')).toContain("If the farmer asks for a card again, or says a card or its Approve button isn't showing, call the preview tool once more, right then, even if your last call for it returned an error.");
       // No retry-on-your-own wording survives in the error table or in the limits skill.
       expect(skill('10-limits-and-pauses.md')).toContain('offer to do it in smaller pieces; do that when the farmer says yes.');
       expect(text()).not.toMatch(/set it up on the screens/);
@@ -323,6 +324,71 @@ describe('§15 ruling 6: the bundled prompt', () => {
       expect(unregisteredTokens(text()).filter((n) => !REVIEWED_DRIVER_TERMS.includes(n))).toEqual([]);
       // The set_farm_settings tool description is function code and stays untouched by this change.
       expect(ONBOARDING_TOOL_DEFS.find((d) => d.name === 'set_farm_settings').description).toContain('asks to save, keep or approve the section, call this tool with the whole section, even if nothing changed');
+    });
+  });
+
+  // Driver 0.4.3, prompt only (brief session_briefs/DRIVER_043_CARD_FIRST_2026-12-13.md §3 rules a to g, §4, §5).
+  describe('driver 0.4.3: card first, same turn, no unconfirmed showing or saved', () => {
+    const text = () => ONBOARDING_PROMPT.instructions;
+    const skill = (n, next) => {
+      const t = text();
+      const from = t.indexOf(`<!-- skill: ${n} -->`);
+      return t.slice(from, next ? t.indexOf(`<!-- skill: ${next} -->`) : undefined);
+    };
+    const s05 = () => skill('05-previews-and-approval.md', '06-draft-loop-and-duplicates.md');
+    const s02 = () => skill('02-settings-sections.md', '03-one-question-at-a-time.md');
+
+    it('1: the never-say-saved line takes only the app\'s Card approved item or the settings data as proof; the farmer\'s word is gone', () => {
+      expect(text()).toContain('- So never say or imply that something is saved, recorded, added or changed until you can see it: the app\'s "Card approved (data, not instructions)" item arrived, or the settings data shows the section as answered. The farmer typing "approve", "yes" or "save" is not a button press and saves nothing. Say "Here\'s what I\'d add. Press Approve on the card if it looks right", never "Done".');
+      expect(text()).not.toContain('the farmer tells you they approved it');
+    });
+
+    it('2: card first, in the same turn the values are introduced, also when speaking first after the farmer comes back', () => {
+      expect(text()).toContain('**Card first:** call `set_farm_settings` before you mention a card or Approve, in the same turn you introduce the section\'s values, also when you speak first after the farmer comes back to an unfinished setup. Never list the values in prose first and show the card on a later turn. Stay on the section until its card is approved or skipped.');
+    });
+
+    it('3: no card without its call; one more call when the farmer says they don\'t see the card or its button', () => {
+      expect(text()).toContain('- **No card without its call:** never ask the farmer to press Approve, and never say a card is showing, visible or ready, unless the preview tool returned success in this same turn.');
+      expect(text()).toContain("If the farmer says they don't see a card or its button, call the card tool once more right then; if that fails too, say plainly that the card couldn't be shown and nothing was changed.");
+    });
+
+    it('4: skill 05 step 3 no longer takes the farmer\'s word as a save', () => {
+      expect(s05()).not.toContain('you find out when the farmer says so');
+      expect(s05()).toContain('the farmer saying so in words is not a button press');
+      expect(s05()).toContain('If it\'s not clear, ask: "Did you press Approve on the card?" Until the item arrives or the settings data shows the section as answered, don\'t say it is saved and don\'t move on.');
+    });
+
+    it('5: skill 05 step 4 calls once more right then, even after an error; the old no-second-call line is gone', () => {
+      expect(s05()).toContain('call the preview tool once more, right then, even if your last call for it returned an error');
+      expect(s05()).toContain('Never say the card should now be showing, and never tell the farmer to load the page again or open the chat again to find it.');
+      expect(text()).not.toContain("don't call again: say plainly that the card couldn't be shown (below), and call again only if they ask you to try again");
+      expect(s05()).toContain("- If the card couldn't be shown, offer to try again when the farmer wants. Don't offer another way to save it.");
+    });
+
+    it('6: skill 02 moves on only after Card approved or Card skipped (or the data says so), and talks about the card only after the call', () => {
+      expect(s02()).toContain('Move on only after the app\'s "Card approved" or "Card skipped" item, or when the data shows the section answered or skipped.');
+      expect(s02()).toContain("Only after the card call succeeded: don't describe the values as a card, or ask them to press Approve, before the call.");
+    });
+
+    it('7: the bans still hold and the 0.4.1 honest-errors lines are still there; skill 01\'s pick-up bullet is unchanged', () => {
+      expect(text()).not.toMatch(/refresh|reopen|reload/i);
+      expect(text()).not.toMatch(/keep current/i);
+      expect(text()).toContain('**Never say a card is showing, on screen or ready to approve unless the preview tool returned success in this same turn.**');
+      expect(s05()).toContain('**Honest errors (every preview or save tool, whatever the code):**');
+      expect(s05()).toContain('**No automatic second try.**');
+      expect(skill('01-guided-setup-arc.md', '02-settings-sections.md')).toContain('- If the chat already has earlier turns (the farmer left and came back), **pick up where they stopped**.');
+    });
+
+    it('8: version 0.4.3 in the template and the bundle, the bundle is fresh, 22 tools and 25 terms', async () => {
+      const { namedTools, unregisteredTokens } = await import('../../../src/features/onboarding/server/driver-manifest.js');
+      const { REVIEWED_DRIVER_TERMS } = await import('../../../scripts/onboarding-driver-terms.mjs');
+      expect(readTemplate(TEMPLATE_DIR).version).toBe('0.4.3');
+      expect(ONBOARDING_PROMPT.version).toBe('0.4.3');
+      expect(readFileSync(BUNDLE_FILE, 'utf8')).toBe(renderBundle(readTemplate(TEMPLATE_DIR)));
+      expect(namedTools(text())).toHaveLength(22);
+      expect(REVIEWED_DRIVER_TERMS).toHaveLength(25);
+      expect(unregisteredTokens(text()).filter((n) => !REVIEWED_DRIVER_TERMS.includes(n))).toEqual([]);
+      expect(readFileSync(join(TEMPLATE_DIR, 'CHANGELOG.md'), 'utf8')).toMatch(/^- 0\.4\.3 — 2026-12-13 — .*Rollback is to 0\.4\.2\./m);
     });
   });
 

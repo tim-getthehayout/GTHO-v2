@@ -113,8 +113,10 @@ describe('guided chat composer', () => {
     expect(follows(compose, q(root, 'guided-finish-slot'))).toBe(true);
     expect(follows(q(root, 'guided-messages'), compose)).toBe(true);
     expect(follows(q(root, 'guided-checklist'), q(root, 'guided-messages'))).toBe(true);
-    const main = q(root, 'guided-chat-main');
-    expect(main.lastElementChild).toBe(q(root, 'guided-finish-slot'));
+    // Driver 0.4.3 §14.3: the composer and the Finish slot sit below the scroller, outside it.
+    const dock = q(root, 'guided-chat-dock');
+    expect(dock.lastElementChild).toBe(q(root, 'guided-finish-slot'));
+    expect(q(root, 'guided-chat-main').contains(compose)).toBe(false);
   });
 });
 

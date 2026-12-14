@@ -26,6 +26,9 @@ export const HANDOFF_POLL_MS = 3000;
 
 const STATE_KEYS = { answered: 'onboarding.guided.state.answered', skipped: 'onboarding.guided.state.skipped', untouched: 'onboarding.guided.state.untouched' };
 
+/** Driver 0.4.3 brief §12: within this many pixels of the bottom the chat keeps following new messages. */
+export const NEAR_NEWEST_PX = 80;
+
 /**
  * @param {{operationId: string, api: object, onLeave?: () => void, root?: HTMLElement,
  *          host?: {onHide?: () => void, onToggleFull?: () => void, readSetup?: (force?: boolean) => Promise<object|null>,
@@ -53,6 +56,22 @@ export function openGuidedChat({
   let uploads = null;
 
   const main = el('div', { className: 'guided-chat-main', 'data-testid': 'guided-chat-main' });
+  // Driver 0.4.3 brief §12, §14.3: the composer (with the upload chip) and the Finish slot sit below
+  // the scroller, outside it, so they stay in view; only the thread (checklist, messages, tool line) scrolls.
+  const dock = el('div', { className: 'guided-chat-dock', 'data-testid': 'guided-chat-dock' });
+  // §12: follow the newest message while the farmer is at (or near) the bottom; once they scroll up
+  // to read, new replies, cards, notes, errors and streamed text don't pull them back down.
+  let followNewest = true;
+  const distanceFromNewest = () => main.scrollHeight - main.scrollTop - main.clientHeight;
+  main.addEventListener('scroll', () => { followNewest = distanceFromNewest() <= NEAR_NEWEST_PX; });
+  function scrollToNewest(force = false) {
+    if (!force && !followNewest) return;
+    main.scrollTop = main.scrollHeight;
+    followNewest = true;
+  }
+  const Observer = globalThis.MutationObserver;
+  const follower = typeof Observer === 'function' ? new Observer(() => scrollToNewest()) : null;
+  follower?.observe(main, { childList: true, subtree: true, characterData: true });
   // OI-0325: with a host the chat lives in the host's panel (Full screen and Hide replace Leave for now,
   // and the panel owns the dialog / region role); without one it is the full-screen overlay as before.
   const fullButton = host
@@ -69,6 +88,7 @@ export function openGuidedChat({
       el('div', { className: 'guided-chat-header-actions' }, headerButtons),
     ]),
     main,
+    dock,
   ]);
   /** Host mode only: the panel's mode changed; the toggle names the other mode. */
   function setFull(full) {
@@ -76,7 +96,7 @@ export function openGuidedChat({
   }
 
   function stopPoll() { if (poll !== null) { clearTimer(poll); poll = null; } }
-  function close() { stopPoll(); overlay.remove(); }
+  function close() { stopPoll(); follower?.disconnect(); overlay.remove(); }
 
   function note(key, vars) {
     return el('div', { className: 'guided-note form-hint', 'data-testid': 'guided-note', role: 'status' }, [t(key, vars)]);
@@ -85,6 +105,7 @@ export function openGuidedChat({
   // ---- hand-off (no live session) ----------------------------------------------------------
   function renderOffline() {
     clear(main);
+    clear(dock);
     main.appendChild(el('div', { className: 'guided-offline', 'data-testid': 'guided-offline' }, [t('onboarding.guided.offline')]));
     if (poll === null) poll = setTimer(() => { if (isOnline() && isReady()) { stopPoll(); load(); } }, HANDOFF_POLL_MS);
   }
@@ -92,6 +113,7 @@ export function openGuidedChat({
   function renderStart(reply, errorCode = null) {
     void host?.readSetup?.(false); // R6: a hand-off read that failed (not acked yet) is retried once the chat is reachable
     clear(main);
+    clear(dock);
     const box = el('div', { className: 'guided-start', 'data-testid': 'guided-start-panel' }, [el('p', {}, [t('onboarding.guided.startIntro')])]);
     // §17.4 / §18.3 item 4 as deferred from #705 into #708 (Design ruling): the §18.7 short notice
     // sits above the Start control on the chat start screen, whichever way the farmer came in
@@ -121,12 +143,14 @@ export function openGuidedChat({
   async function load() {
     if (!isOnline() || !isReady()) { renderOffline(); return; }
     clear(main);
+    clear(dock);
     main.appendChild(note('onboarding.guided.loading'));
     let reply;
     try {
       reply = await api.sessions(operationId);
     } catch (err) {
       clear(main);
+    clear(dock);
       main.appendChild(el('div', { className: 'auth-error', 'data-testid': 'guided-error' }, [t(errorKey(err?.code))]));
       return;
     }
@@ -449,6 +473,7 @@ export function openGuidedChat({
   async function renderChat(history) {
     stopPoll();
     clear(main);
+    clear(dock);
     clear(messages);
     for (const turn of history ?? []) bubble(turn.speaker, turn.text);
     // Slice 5: after a reload the earlier Approve cards are not shown again; say so plainly.
@@ -466,10 +491,12 @@ export function openGuidedChat({
     uploads = uploadInfo.can
       ? createUploadFlow({ operationId, api, messages, noticeAccepted: uploadInfo.notice, afterUpload: afterUploadTurn, afterCard: (label, outcome) => queueAfterApprove(label, outcome) })
       : null;
-    main.appendChild(el('div', { className: 'guided-compose' }, [input, ...(uploads ? [uploads.chip()] : []), sendButton]));
+    dock.appendChild(el('div', { className: 'guided-compose' }, [input, ...(uploads ? [uploads.chip()] : []), sendButton]));
     // Guided chat UI ruling (Dec 10): Finish setup is a secondary action below the composer,
     // not the green primary at the top. Same control and same can_finish rule as before.
-    main.appendChild(finishSlot);
+    dock.appendChild(finishSlot);
+    // §14.2, §14.4 B (Tim): the whole history stays; the chat opens at the newest message.
+    scrollToNewest(true);
     lastSpoken = spokenCount();
     renderFinish();
     if (autoKickoff) await kickoff();
@@ -478,5 +505,5 @@ export function openGuidedChat({
 
   root.appendChild(overlay);
   load();
-  return { close, element: overlay, setFull };
+  return { close, element: overlay, setFull, scrollToNewest: () => scrollToNewest(true) };
 }

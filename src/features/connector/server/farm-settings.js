@@ -15,7 +15,7 @@
  * farms. The T17 list is never a field here.
  */
 import { FARM_FIELD_DESCRIPTORS } from '../../settings/farm-field-descriptors.js';
-import { toDisplayValue, toStoredValue } from '../../settings/unit-convert.js';
+import { toDisplayValue, toStoredValue, storedSettingValue, STORED_DECIMALS } from '../../settings/unit-convert.js';
 import {
   validatePregCheckThresholds, validateReturnToCycleDays, PREG_CHECK_SPECIES_SECTIONS, RETURN_TO_CYCLE_SPECIES_SECTIONS,
 } from '../../settings/preg-check-rules.js';
@@ -227,7 +227,15 @@ export function sectionChanges(section, values, facts, ceiling = RELEASED_SCHEMA
     if (f.kind === 'measure') {
       // The Farm card: an empty field saves null (the column default); a number converts with the descriptor.
       if (v === null) changes[f.key] = null;
-      else if (typeof v === 'number' && Number.isFinite(v)) changes[f.key] = toStoredValue(v, f.descriptor, unitSystem);
+      else if (typeof v === 'number' && Number.isFinite(v)) {
+        // Driver 0.4.3 (Design ruling on the units check): a value that shows the same as the current one
+        // at the farm's display precision is unchanged and is left out, so it is never on the card as a
+        // change and never written; a real change is stored at the column's stored precision.
+        const got = storedSettingValue(v, record[f.key] ?? null, f.descriptor, unitSystem, {
+          storedDecimals: STORED_DECIMALS[f.key], displayDecimals: f.descriptor?.precision?.[unitSystem] ?? 1,
+        });
+        if (!got.unchanged) changes[f.key] = got.value;
+      }
       else errors.push({ column: column(f.key), message: `${column(f.key)} must be a number in the farm's units.` });
     } else if (f.kind === 'bool') {
       if (typeof v === 'boolean') changes[f.key] = v;

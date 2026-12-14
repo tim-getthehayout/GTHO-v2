@@ -22,7 +22,7 @@ import { ensureConversation, loadTurns, createTurnWriter, contextFromTurns, tool
 import { ONBOARDING_TURN_BUDGETS, ONBOARDING_RUNTIME, ONBOARDING_BUILD_STAMP, plannedInputTokens } from './config.js';
 import { loadSettingsFacts } from '../../connector/server/farm-settings.js';
 import { loadSectionStates, settingsSectionsList, sectionsContextItem } from './settings-states.js';
-import { resumeSection, resumeItem } from './resume.js';
+import { resumeSection, resumeItem, runResumeCard, resumeCardItem } from './resume.js';
 
 export const MAX_TURN_TEXT = 4000;
 /** A lock older than the turn cap plus this margin belongs to a turn that died; it is cleared. */
@@ -223,6 +223,8 @@ export function createTurnRunner(deps) {
         };
         const timer = setTimer(() => abort.abort('turn-timeout'), budgets.turnTimeoutMs);
         const progress = {};
+        // Driver 0.4.3 brief §10.1: the server-built resume card (its tool turn is saved before the model's).
+        let resumeCard = null;
         (async () => {
           let failure = null;
           let outcome = null;
@@ -250,10 +252,23 @@ export function createTurnRunner(deps) {
                 if (err instanceof RestError && err.status === 401) throw err;
                 log({ type: 'onboarding-sections-failed' });
               }
-              const fixed = estimateTokens(prompt.instructions) + estimateTokens(providerTools()) + (uploadTools ? estimateTokens(providerTools(uploadTools.defs)) : 0) + (sectionsItem ?? []).reduce((n, item) => n + estimateTokens(item), 0);
+              // Driver 0.4.3 brief §10.1: on a resume turn the app previews the resume section itself,
+              // before the model runs, and streams the card; the model is told whether it is on screen.
+              let cardItem = [];
+              if (resume) {
+                resumeCard = await runResumeCard({
+                  db, operationId, section: resumeTarget, now: () => now().getTime(), log,
+                  onTool: ({ name, status }) => send('tool', { name, status }),
+                  onPreview: (preview) => send('preview', preview),
+                });
+                if (resumeCard.authFailure) return { status: 'auth_failed' };
+                cardItem = [resumeCardItem(resumeTarget, resumeCard)];
+              }
+              const fixed = estimateTokens(prompt.instructions) + estimateTokens(providerTools()) + (uploadTools ? estimateTokens(providerTools(uploadTools.defs)) : 0) + [...(sectionsItem ?? []), ...cardItem].reduce((n, item) => n + estimateTokens(item), 0);
               const input = [
                 ...(sectionsItem ?? []),
                 ...contextFromTurns(history, kickoff ? KICKOFF_ITEM : resume ? resumeItem(resumeTarget) : afterApprove ? afterApproveItem(label, cardOutcome) : afterUpload ? AFTER_UPLOAD_ITEM : text, { budgetTokens: Math.max(1, planned - fixed - HISTORY_HEADROOM_TOKENS), estimate: estimateTokens }),
+                ...cardItem.map((content) => ({ role: 'user', content })),
               ];
               return runTurn({
                 // No send meter here; progress.sends counts each send before it goes out, and finishUsage reads it.
@@ -280,6 +295,7 @@ export function createTurnRunner(deps) {
           // Save what exists: tool summaries, then whatever text arrived.
           let assistantIndex = null;
           try {
+            if (resumeCard?.summary) await writer.write('tool', toolTurnText(resumeCard.summary), 'tool');
             for (const call of progress.toolCalls ?? []) await writer.write('tool', toolTurnText(call.summary), 'tool');
             const said = (outcome?.text ?? progress.text ?? '').trim();
             if (said) assistantIndex = await writer.write('assistant', said, 'text');

@@ -18,7 +18,7 @@
  */
 import { el, clear } from '../../../ui/dom.js';
 import { t } from '../../../i18n/i18n.js';
-import { isSetupLifecycleReleased, inlineConfirm } from './setup-checklist.js';
+import { isSetupLifecycleReleased, inlineConfirm, leftConfirmMessage } from './setup-checklist.js';
 import { errorKey } from './messages.js';
 import { openGuidedChat } from './chat.js';
 
@@ -194,7 +194,7 @@ function renderFooter() {
     if (link.disabled) return;
     link.disabled = true;
     status.textContent = '';
-    const yes = await inlineConfirm(footer, t('onboarding.guided.dismissConfirm'), 'onboarding.guided.dismissYes', 'onboarding.guided.dismissNo');
+    const yes = await inlineConfirm(footer, leftConfirmMessage(setup, 'onboarding.guided.dismissConfirmOpen', 'onboarding.guided.dismissConfirm'), 'onboarding.guided.dismissYes', 'onboarding.guided.dismissNo');
     if (!yes) { link.disabled = false; return; }
     try {
       const reply = await state.api.setupDismiss(state.operationId);
@@ -212,6 +212,7 @@ function setShown(shown) {
   state.shown = shown;
   if (shown) state.unread = false;
   paintPanel();
+  if (shown) state.chat?.scrollToNewest?.(); // driver 0.4.3 §14.3: a panel shown again opens at the newest message
   notify('ui');
 }
 

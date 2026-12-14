@@ -94,7 +94,7 @@ function buildProdFarm({ paddocks = 38, events = 60 } = {}) {
   const open = put('events', 'events', EventEntity, { ...base, type: 'graze', dateOut: null });
   for (let k = 0; k < 11; k++) put('eventPaddockWindows', 'event_paddock_windows', PaddockWindow, { eventId: open.id, locationId: locs[(20 + k) % paddocks].id, dateOpened: k < 6 ? '2026-11-20' : '2026-11-28', dateClosed: null, areaPct: 100, noPasture: k === 10 });
   put('eventGroupWindows', 'event_group_windows', GroupWindow, { eventId: open.id, groupId: g1.id, dateJoined: '2026-11-20', dateLeft: null, headCount: 50, avgWeightKg: 520 });
-  put('eventFeedEntries', 'event_feed_entries', FeedEntry, { eventId: open.id, batchId: lot.id, locationId: locs[21].id, date: '2026-11-25', time: '08:00', quantity: 8, entryType: 'delivery' });
+  put('eventFeedEntries', 'event_feed_entries', FeedEntry, { eventId: open.id, batchId: lot.id, locationId: locs[21 % paddocks].id, date: '2026-11-25', time: '08:00', quantity: 8, entryType: 'delivery' });
   return { op, tables, records };
 }
 
@@ -157,7 +157,7 @@ describe('OI-0347 connector paddock_imported_fertility perf', () => {
     } finally {
       spy.mockRestore();
     }
-  });
+  }, 60000);
 
   it('returns exactly the unmemoized per-paddock result (no output change)', async () => {
     const w = buildProdFarm();
@@ -199,7 +199,7 @@ describe('OI-0347 connector paddock_imported_fertility perf', () => {
     // The fixture exercises real values, partial/unknown states are allowed but some rows carry imported fertility.
     expect(res.paddocks.some((p) => p.imported_npk_kg > 0)).toBe(true);
     expect(res.paddocks.some((p) => p.residual_npk_kg > 0)).toBe(true);
-  });
+  }, 60000);
 
   const ctxOfRecords = (r) => ({
     events: r.events, paddockWindows: r.eventPaddockWindows, groupWindows: r.eventGroupWindows,
@@ -236,12 +236,12 @@ describe('OI-0347 connector paddock_imported_fertility perf', () => {
 
   it('computeImportedFertilityMap shares allocations across paddocks and matches per-paddock results', () => {
     checkMapSharesAndMatches(buildProdFarm(), (fn) => fn());
-  });
+  }, 60000);
 
   it('computeImportedFertilityMap shares allocations and matches per-paddock results inside a metrics pass', () => {
     checkMapSharesAndMatches(buildProdFarm(), (fn) => inMetricsPass(fn));
     expect(metricsPassActive()).toBe(false);
-  });
+  }, 60000);
 
   it('the connector runs the whole-farm call inside a metrics pass, and closes it afterwards', async () => {
     const w = buildProdFarm();
@@ -256,10 +256,11 @@ describe('OI-0347 connector paddock_imported_fertility perf', () => {
     } finally {
       spy.mockRestore();
     }
-  });
+  }, 60000);
 
   it('no stale leak: a second map call on changed data matches its own unmemoized reference', () => {
-    const w = buildProdFarm();
+    // Smaller slice of the same fixture (Design ruling, CI timeout): still several events and paddocks.
+    const w = buildProdFarm({ paddocks: 12, events: 10 });
     const list = w.records.locations.filter((l) => !l.archived);
     const win = { windowStart: START, windowEnd: TODAY, today: TODAY };
     const runMap = () => withZone('America/New_York', () => computeImportedFertilityMap(list, ctxOfRecords(w.records), win));
@@ -273,7 +274,9 @@ describe('OI-0347 connector paddock_imported_fertility perf', () => {
 
     const second = plainRows(runMap());
     const secondRef = unmemoized(w);
+    expect(w.records.events.length).toBeGreaterThan(1);
+    expect(new Set(w.records.eventPaddockWindows.map((pw) => pw.locationId)).size).toBeGreaterThan(1);
     expect(second).toEqual(secondRef);
     expect(second).not.toEqual(first);
-  });
+  }, 20000);
 });

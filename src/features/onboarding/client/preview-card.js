@@ -79,7 +79,8 @@ function settingsRows(settings) {
 const COUNT_KEYS = ['rows', 'duplicates', 'skipped', 'warnings', 'errors'];
 /**
  * Feed-locations brief 7.2 point 4: plain labels for the two placement tables. A row shows the batch,
- * where it is stored and how much, in that order; ids never show when the name is on this device.
+ * where it is stored and how much, in that order. Names come from the server, else this device,
+ * else a plain word; a raw id never shows.
  */
 const PLACEMENT_COLUMNS = Object.freeze({
   batch_location_balances: [['batch_id', 'batch'], ['location_id', 'storedAt'], ['quantity', 'quantityThere']],
@@ -87,15 +88,28 @@ const PLACEMENT_COLUMNS = Object.freeze({
 });
 const NAME_ENTITY = Object.freeze({ batch_id: 'batches', location_id: 'locations', to_location_id: 'locations' });
 
-function nameOf(column, value) {
-  const entity = NAME_ENTITY[column];
-  if (!entity || value === null || value === undefined || value === '') return value;
-  try { return getAll(entity).find((x) => x.id === value)?.name ?? value; } catch { return value; }
+const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const plain = (v) => (typeof v === 'string' && v.trim() !== '' && !UUID_TEXT.test(v.trim()) ? v : null);
+
+/** Name for the card: the server's name on the row, else the device's, else a plain word. Never an id. */
+function nameOf(r, column, value) {
+  const unknown = t('onboarding.guided.preview.placement.' + (column === 'batch_id' ? 'unknownBatch' : 'unknownPlace'));
+  if (value === null || value === undefined || value === '') return t('onboarding.guided.blank');
+  const fromServer = plain(r.names?.[column === 'batch_id' ? 'batch' : 'location']);
+  if (fromServer) return fromServer;
+  try {
+    const fromDevice = plain(getAll(NAME_ENTITY[column]).find((x) => x.id === value)?.name);
+    if (fromDevice) return fromDevice;
+  } catch { /* the device store is not loaded: use the plain word */ }
+  return unknown;
 }
 
 function placementText(r, table) {
   const values = r.after ?? r.values ?? {};
-  const parts = PLACEMENT_COLUMNS[table].map(([column, key]) => t('onboarding.guided.preview.placement.' + key) + ': ' + valueText(nameOf(column, values[column])));
+  const parts = PLACEMENT_COLUMNS[table].map(([column, key]) => {
+    const shown = NAME_ENTITY[column] ? nameOf(r, column, values[column]) : valueText(values[column]);
+    return t('onboarding.guided.preview.placement.' + key) + ': ' + shown;
+  });
   return t('onboarding.guided.preview.row', { row: String(r.row ?? '') }) + ' ' + parts.join(', ');
 }
 

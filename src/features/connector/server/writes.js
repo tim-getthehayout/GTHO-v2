@@ -518,8 +518,8 @@ async function appendPlacementValidation(table, begin, db, previews) {
     return db.select(t, new URLSearchParams({ select, operation_id: op, [col]: list }));
   };
   const [batches, locations, balances] = await Promise.all([
-    pick('batches', 'id,remaining,archived', 'id', batchIds),
-    pick('locations', 'id,archived', 'id', locIds),
+    pick('batches', 'id,name,remaining,archived', 'id', batchIds),
+    pick('locations', 'id,name,archived', 'id', locIds),
     pick('batch_location_balances', 'batch_id,location_id,quantity', 'batch_id', batchIds),
   ]);
   const batchOf = new Map(batches.map((b) => [b.id, b]));
@@ -536,6 +536,15 @@ async function appendPlacementValidation(table, begin, db, previews) {
     if (!l) add(p, column, 'No such location on this farm.');
     else if (l.archived === true) add(p, column, 'That location is archived.');
   };
+  // Review of the placement card (Design, PR #744): the Approve card shows names, never ids. The
+  // names ride on the preview row beside defaulted / left_blank; after and the token payload stay as is.
+  const nameOfRow = (x) => (typeof x?.name === 'string' && x.name.trim() !== '' ? x.name : null);
+  for (const p of previews) {
+    p.names = {
+      batch: nameOfRow(batchOf.get(p.after.batch_id)),
+      location: nameOfRow(locOf.get(table === 'batch_moves' ? p.after.to_location_id : p.after.location_id)),
+    };
+  }
   if (table === 'batch_location_balances') {
     const sums = new Map();
     for (const p of previews) {
@@ -602,7 +611,9 @@ async function defaultPlacementDates(previews, begin, db, nowMs) {
 
 /** One row of a trimmed bulk preview: its 1-based number in the call and what will be saved. */
 function bulkPageRow(preview, index) {
-  return { row: index + 1, id: preview.id, after: preview.after, defaulted: preview.defaulted, left_blank: preview.left_blank };
+  const row = { row: index + 1, id: preview.id, after: preview.after, defaulted: preview.defaulted, left_blank: preview.left_blank };
+  if (preview.names) row.names = preview.names;
+  return row;
 }
 
 /** Per-row issues with the row numbers of the call (1-based), capped for the model. */

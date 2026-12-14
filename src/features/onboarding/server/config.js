@@ -89,8 +89,10 @@ export const ONBOARDING_RUNTIME = 'gtho-onboarding';
  * 0.10.0 (#437 PR D Phase 2 D3-M1): the editable draft table (068, held). Once 068 is released, Use this
  * mapping fills the draft, the draft_* app actions and the five draft tools exist, and the import
  * runner saves in runs of 400 (placements of batches included). While held, nothing changes.
+ * 0.10.1 (feed locations D2, Tim Q-L4 B): bulk_insert dates a first-placement move with no date and
+ * the placement preview rows carry the batch and place names for the Approve card (patch).
  */
-export const ONBOARDING_FUNCTION_VERSION = '0.10.0';
+export const ONBOARDING_FUNCTION_VERSION = '0.10.1';
 /** The session conversation's build_stamp. */
 export const ONBOARDING_BUILD_STAMP = `${ONBOARDING_RUNTIME}-fn@${ONBOARDING_FUNCTION_VERSION}`;
 

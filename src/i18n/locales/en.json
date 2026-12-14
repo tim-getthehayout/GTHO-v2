@@ -933,7 +933,9 @@
           "quantityThere": "Quantity there",
           "placedAt": "Placed at",
           "quantity": "Quantity",
-          "date": "Date"
+          "date": "Date",
+          "unknownBatch": "that batch",
+          "unknownPlace": "that place"
         },
         "page": "Page {page} of {total}",
         "previous": "Previous",

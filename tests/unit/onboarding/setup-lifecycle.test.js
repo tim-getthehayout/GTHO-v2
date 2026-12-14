@@ -1078,8 +1078,8 @@ describe('§18.4 PR B: the assistant speaks first (server kickoff)', () => {
     const { conversationPins } = await import('../../../src/features/onboarding/server/turn.js');
     const { ONBOARDING_PROMPT: BUNDLED_PROMPT } = await import('../../../src/features/onboarding/server/prompt-bundle.js');
     // Guided setup PR C (runtime driver brief §4): 0.6.0; PR D Phase 2 D3a (held uploads): 0.7.0; OI-0323 Q-P1 resume turn: 0.8.0; driver 0.4.3 server-built resume card: 0.9.0.
-    expect(ONBOARDING_FUNCTION_VERSION).toBe('0.10.0');
-    expect(ONBOARDING_BUILD_STAMP).toBe('gtho-onboarding-fn@0.10.0');
+    expect(ONBOARDING_FUNCTION_VERSION).toBe('0.10.1');
+    expect(ONBOARDING_BUILD_STAMP).toBe('gtho-onboarding-fn@0.10.1');
     expect(BUNDLED_PROMPT.version).toBe('0.5.0');
     expect(conversationPins(BUNDLED_PROMPT).runtimePin).toBe('gtho-onboarding@0.5.0');
   });

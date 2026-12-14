@@ -442,3 +442,81 @@ describe('D2 (feed-locations brief 7.2, Tim Q-L4 B): bot-made batches are placed
     expect(moved).not.toBe('2026-11-20');
   });
 });
+
+describe('D2 review (PR #744): server names on placement preview rows, and the two surviving nits', () => {
+  const OP_B = '00000000-0000-4000-8000-0000000000b2';
+  const B1 = '00000000-0000-4000-8000-0000000000b1';
+  const BX = '00000000-0000-4000-8000-0000000000b9';
+  const L1 = '00000000-0000-4000-8000-0000000000c1';
+  const L3 = '00000000-0000-4000-8000-0000000000c3';
+  const tables = () => ({
+    batches: [
+      { id: B1, operation_id: OP_A, name: 'Orchard grass 2026', remaining: 6, archived: false, purchase_date: '2026-11-20' },
+      { id: BX, operation_id: OP_B, name: 'Other farm hay', remaining: 6, archived: false, purchase_date: '2026-10-01' },
+    ],
+    locations: [
+      { id: L1, operation_id: OP_A, name: 'Hay barn', archived: false },
+      { id: L3, operation_id: OP_A, name: 'Field pad', archived: false },
+    ],
+    batch_location_balances: [],
+    operations: [{ id: OP_A, timezone: 'America/New_York' }],
+  });
+  const run = (table, rows, t = tables()) => {
+    const fake = createFakeSupabase({ begin: () => onboardingBegin(), tables: t });
+    return runToolCall({ name: 'bulk_insert', args: { intent: 'place the hay', table, source_document: 'chat', rows }, db: dbFor(fake), now: () => Date.UTC(2026, 11, 14, 17, 0), surface: 'onboarding' }).then((out) => ({ out, fake }));
+  };
+  const issued = (fake) => rpcBody(fake, 'connector_issue_confirm_token');
+
+  it('balance rows carry names { batch, location } beside defaulted / left_blank; after and the token payload have none', async () => {
+    const { out, fake } = await run('batch_location_balances', [{ batch_id: B1, location_id: L1, quantity: 2 }, { batch_id: B1, location_id: L3, quantity: 4 }]);
+    expect(out.isError).toBe(false);
+    expect(resultOf(out).rows.map((r) => r.names)).toEqual([
+      { batch: 'Orchard grass 2026', location: 'Hay barn' },
+      { batch: 'Orchard grass 2026', location: 'Field pad' },
+    ]);
+    for (const r of resultOf(out).rows) expect(r.after).not.toHaveProperty('names');
+    expect(JSON.stringify(issued(fake).p_payload)).not.toContain('names');
+    expect(JSON.stringify(issued(fake).p_payload)).not.toContain('Orchard grass 2026');
+    expect(JSON.stringify(issued(fake).p_preview_markers ?? null)).not.toContain('Orchard grass 2026');
+  });
+
+  it('move rows carry the batch name and the to-place name', async () => {
+    const t = tables();
+    t.batch_location_balances.push({ batch_id: B1, location_id: L3, quantity: 6, operation_id: OP_A });
+    const { out } = await run('batch_moves', [{ batch_id: B1, to_location_id: L3, quantity: 6 }], t);
+    expect(out.isError).toBe(false);
+    expect(resultOf(out).rows[0].names).toEqual({ batch: 'Orchard grass 2026', location: 'Field pad' });
+  });
+
+  it('other tables get no names field', async () => {
+    const { out } = await run('locations', [{ name: 'North paddock', type: 'land' }]);
+    expect(out.isError).toBe(false);
+    expect(resultOf(out).rows[0]).not.toHaveProperty('names');
+  });
+
+  it('nit: a sum short by 0.3 is refused', async () => {
+    const { out, fake } = await run('batch_location_balances', [{ batch_id: B1, location_id: L1, quantity: 5.7 }]);
+    expect(out.isError).toBe(true);
+    expect(JSON.stringify(out.envelope)).toContain("Quantities at each place must add up to what's left: 5.7 of 6.");
+    expect(rpcNames(fake)).not.toContain('connector_issue_confirm_token');
+  });
+
+  it('nit: the purchase-date lookup for the moved_at default is filtered to this farm', async () => {
+    const t = tables();
+    t.batch_location_balances.push({ batch_id: B1, location_id: L1, quantity: 6, operation_id: OP_A });
+    const { out, fake } = await run('batch_moves', [{ batch_id: B1, to_location_id: L1, quantity: 6 }], t);
+    expect(out.isError).toBe(false);
+    const lookups = fake.requests.filter((q) => q.method === 'GET' && String(q.url).includes('/rest/v1/batches') && String(q.url).includes('purchase_date'));
+    expect(lookups.length).toBeGreaterThan(0);
+    for (const q of lookups) expect(decodeURIComponent(String(q.url))).toContain('operation_id=eq.' + OP_A);
+  });
+
+  it("nit: another farm's batch with a purchase date is refused and its date is not used", async () => {
+    const t = tables();
+    t.batch_location_balances.push({ batch_id: BX, location_id: L1, quantity: 6, operation_id: OP_A });
+    const { out, fake } = await run('batch_moves', [{ batch_id: BX, to_location_id: L1, quantity: 6 }], t);
+    expect(out.isError).toBe(true);
+    expect(JSON.stringify(out.envelope)).toContain('No such batch on this farm.');
+    expect(rpcNames(fake)).not.toContain('connector_issue_confirm_token');
+  });
+});

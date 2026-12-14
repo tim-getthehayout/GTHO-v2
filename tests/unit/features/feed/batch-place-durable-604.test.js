@@ -97,6 +97,7 @@ function mount() {
 describe('durable first placement and unique Move test ids (#604)', () => {
   beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem('gtho_feed_view', 'batch'); // these suites drive the By batch cards (the device default is now By location)
     setLocale('en', en);
     _reset();
     document.body.replaceChildren();

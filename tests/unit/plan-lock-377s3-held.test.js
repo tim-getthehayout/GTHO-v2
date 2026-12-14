@@ -59,6 +59,7 @@ const lockRow = (extra = {}) => Lock.create({
 const JAN = { startDate: '2027-01-01', endDate: '2027-01-31', plannedKgDmPerDay: 125, amountSource: 'herd' };
 
 beforeEach(() => {
+    localStorage.setItem('gtho_feed_view', 'batch'); // these suites drive the By batch cards (the device default is now By location)
   setLocale('en', en);
   _reset();
   document.body.replaceChildren();

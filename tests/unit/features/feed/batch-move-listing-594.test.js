@@ -121,6 +121,7 @@ const snapshot = () => JSON.stringify({
 describe('feed batch Move all / Move part (#594 / OI-0290, slice 1a)', () => {
   beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem('gtho_feed_view', 'batch'); // these suites drive the By batch cards (the device default is now By location)
     setLocale('en', en);
     _reset();
     document.body.replaceChildren();
@@ -201,8 +202,9 @@ describe('feed batch Move all / Move part (#594 / OI-0290, slice 1a)', () => {
     expect(last).toMatchObject({ fromLocationId: BARN, toLocationId: SHED, movedAt: '2026-11-20', notes: 'Second pile' });
     await flush();
     const summary = document.querySelector(`[data-testid="feed-batch-locations-${BATCH}"]`).textContent;
-    expect(summary).toContain('Hay Barn (5.5)');
-    expect(summary).toContain('Shed (4.5)');
+    // One line per place since the By batch vertical list (brief OI0311 §4.2).
+    expect(summary).toContain('Hay Barn · 5.5 bales');
+    expect(summary).toContain('Shed · 4.5 bales');
   });
 
   it('T4 q equal to the holding is Move all; q above, zero, negative, blank and NaN are blocked with no writes', () => {

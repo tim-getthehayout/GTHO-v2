@@ -61,6 +61,7 @@ describe('feed batch locations', () => {
   beforeEach(() => {
     // #604: first placement is a durable write, which reloads from localStorage.
     localStorage.clear();
+    localStorage.setItem('gtho_feed_view', 'batch'); // these suites drive the By batch cards (the device default is now By location)
     setLocale('en', en);
     _reset();
     document.body.replaceChildren();
@@ -131,8 +132,9 @@ describe('feed batch locations', () => {
     expect(transfer.movedAt).toBe(getLocalTodayStr());
 
     const summary = document.querySelector(`[data-testid="feed-batch-locations-${batch.id}"]`).textContent;
-    expect(summary).toContain('Field Pad (4)');
-    expect(summary).toContain('Hay Barn (6)');
+    // OI-0311 Slice A: one line per place, A to Z (brief §4.2).
+    expect(summary).toContain('Field Pad · 4 bales');
+    expect(summary).toContain('Hay Barn · 6 bales');
     expect(document.querySelector(`[data-testid="feed-batch-${batch.id}"] [data-testid="feed-batch-activity-${batch.id}"]`)).toBeNull();
 
     document.querySelector(`[data-testid="feed-batch-details-${batch.id}"]`).click();
@@ -163,11 +165,9 @@ describe('feed batch locations', () => {
     openDeliverFeedSheet({ id: EVT }, OP);
     const source = document.querySelector(`[data-testid="feed-delivery-source-${batch.id}"]`);
     expect(source).toBeNull();
-    document.querySelector('.batch-sel').click();
-    const picker = document.querySelector(`[data-testid="feed-delivery-source-${batch.id}"]`);
-    expect(picker).not.toBeNull();
-    picker.value = BARN;
-    picker.dispatchEvent(new Event('change'));
+    // Sections by storage location replace the From select (brief OI0311 §5.1).
+    expect(document.querySelector(`[data-testid="feed-delivery-row-${PAD}-${batch.id}"]`)).not.toBeNull();
+    document.querySelector(`[data-testid="feed-delivery-row-${BARN}-${batch.id}"]`).click();
     const plus = [...document.querySelectorAll('.qty-btn')].find(btn => btn.textContent === '+');
     plus.click();
     plus.click();

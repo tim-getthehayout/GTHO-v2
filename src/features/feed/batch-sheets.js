@@ -6,7 +6,7 @@
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { Sheet } from '../../ui/sheet.js';
-import { getAll, getById, add, update } from '../../data/store.js';
+import { getAll, getById, add, update, runDurableWrite } from '../../data/store.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { logger } from '../../utils/logger.js';
 import { convert, unitLabel } from '../../utils/units.js';
@@ -25,6 +25,7 @@ import {
   batchPlaceExecutionKey,
   planInitialPlacement,
   applyRemainingDelta,
+  batchAdjustExecutionKey,
 } from './batch-balances.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { normalizeFeedUnit, FEED_UNIT_LABEL_KEYS } from '../../utils/feed-units.js';
@@ -201,7 +202,11 @@ function messageForBatchWriteError(err) {
  * Move sheet: Move all / Move part (#594 / OI-0290). The whole save is one
  * durable write (commitBatchMove). Opens from the listing card and from Details.
  */
-export function openBatchMoveSheet(batchArg, operationId) {
+/**
+ * @param {object} [opts]
+ * @param {string} [opts.fromLocationId] - preselect From (a By location row's place).
+ */
+export function openBatchMoveSheet(batchArg, operationId, { fromLocationId: preselectedFrom = null } = {}) {
   if (!batchMoveSheet) batchMoveSheet = new Sheet('batch-move-sheet-wrap');
   const panel = document.getElementById('batch-move-sheet-panel');
   if (!panel) return;
@@ -279,6 +284,7 @@ export function openBatchMoveSheet(batchArg, operationId) {
       className: 'auth-select',
       'data-testid': 'batch-move-from',
     }, holdings.map(row => el('option', { value: row.locationId }, [holdingLabel(row)])));
+    if (preselectedFrom && holdings.some(row => row.locationId === preselectedFrom)) inputs.fromLocationId.value = preselectedFrom;
     panel.appendChild(inputs.fromLocationId);
   }
   const fromLocationId = () => (unplaced ? null : (inputs.fromLocationId?.value || holdings[0]?.locationId || null));
@@ -691,7 +697,14 @@ function reasonSelectOptions(current) {
   return options;
 }
 
-export function openBatchAdjustSheet(batch, operationId, existingAdj = null) {
+/**
+ * @param {object} [opts]
+ * @param {string|null} [opts.placeLocationId] - "this place" mode from a By location
+ *   row (brief OI0311 §4.5): the field is the quantity at that place and the
+ *   difference is applied there; null means the batch's unplaced stock. The
+ *   batch_adjustments row keeps batch-level previous / new quantities.
+ */
+export function openBatchAdjustSheet(batch, operationId, existingAdj = null, opts = {}) {
   if (!batchAdjustSheet) {
     batchAdjustSheet = new Sheet('batch-adjust-sheet-wrap');
   }
@@ -705,13 +718,21 @@ export function openBatchAdjustSheet(batch, operationId, existingAdj = null) {
     ? (existingAdj.adjustmentDate || (existingAdj.createdAt || '').slice(0, 10))
     : '';
 
+  const adjustKey = batchAdjustExecutionKey(operationId);
+  const placeMode = !existingAdj && Object.prototype.hasOwnProperty.call(opts || {}, 'placeLocationId');
+  const placeId = placeMode ? (opts.placeLocationId || null) : null;
+  const balanceRows = balancesFor(batch.id);
+  const placeRow = placeId ? balanceRows.find(row => row.locationId === placeId) : null;
+  const placeQty = placeMode ? Number(placeId ? (placeRow?.quantity ?? 0) : batch.remaining) : null;
+
   panel.appendChild(el('h2', { className: 'wizard-step-title' }, [t('feed.adjustBatchTitle')]));
   panel.appendChild(el('p', { className: 'form-hint', style: { marginBottom: 'var(--space-4)' } }, [
-    `${batch.name} — ${batch.remaining}/${batch.quantity} ${batch.unit}`,
+    placeMode
+      ? `${batch.name} — ${placeId ? (locationName(placeId) || '?') : t('feed.noLocation')}`
+      : `${batch.name} — ${batch.remaining}/${batch.quantity} ${batch.unit}`,
   ]));
 
-  const balanceRows = balancesFor(batch.id);
-  if (balanceRows.length > 1) {
+  if (!placeMode && balanceRows.length > 1) {
     panel.appendChild(el('label', { className: 'form-label' }, [t('feed.adjustLocation')]));
     inputs.locationId = el('select', {
       className: 'auth-select',
@@ -723,10 +744,12 @@ export function openBatchAdjustSheet(batch, operationId, existingAdj = null) {
   }
 
   // New quantity
-  panel.appendChild(el('label', { className: 'form-label' }, [t('feed.adjustNewQty')]));
+  panel.appendChild(el('label', { className: 'form-label', 'data-testid': 'batch-adjust-new-qty-label' }, [
+    placeMode && placeId ? t('feed.adjustNewQtyAt', { name: locationName(placeId) || '?' }) : t('feed.adjustNewQty'),
+  ]));
   inputs.newQty = el('input', {
     type: 'number', className: 'auth-input settings-input',
-    value: existingAdj ? existingAdj.newQty : batch.remaining,
+    value: existingAdj ? existingAdj.newQty : placeMode ? placeQty : batch.remaining,
     'data-testid': 'batch-adjust-new-qty',
   });
   panel.appendChild(inputs.newQty);
@@ -780,24 +803,38 @@ export function openBatchAdjustSheet(batch, operationId, existingAdj = null) {
               adjustmentDate,
             }, BatchAdjustmentEntity.validate, BatchAdjustmentEntity.toSupabaseShape, 'batch_adjustments');
           } else {
-            const delta = newQty - batch.remaining;
-            const balanceError = applyRemainingDelta(batch.id, inputs.locationId?.value || null, delta);
-            if (balanceError) {
-              statusEl.appendChild(el('span', {}, [t('feed.moveTooMuch')]));
+            const delta = placeMode ? newQty - placeQty : newQty - batch.remaining;
+            if (placeMode && delta === 0) {
+              batchAdjustSheet.close();
               return;
             }
-            const fresh = getById('batches', batch.id);
-            const adj = BatchAdjustmentEntity.create({
-              batchId: batch.id,
-              operationId,
-              previousQty: batch.remaining,
-              newQty: fresh?.remaining ?? newQty,
-              delta: (fresh?.remaining ?? newQty) - Number(batch.remaining),
-              reason: inputs.reason.value,
-              adjustmentDate,
-            });
-            add('batchAdjustments', adj, BatchAdjustmentEntity.validate,
-              BatchAdjustmentEntity.toSupabaseShape, 'batch_adjustments');
+            // One durable write: the balance, the batch remaining and the adjustment row
+            // save together or not at all (a throw rolls all three back).
+            try {
+              runDurableWrite(adjustKey, () => {
+                const balanceError = applyRemainingDelta(batch.id, placeMode ? placeId : (inputs.locationId?.value || null), delta);
+                if (balanceError) throw Object.assign(new Error(balanceError), { tooMuch: true });
+                const fresh = getById('batches', batch.id);
+                const adj = BatchAdjustmentEntity.create({
+                  batchId: batch.id,
+                  operationId,
+                  previousQty: batch.remaining,
+                  newQty: fresh?.remaining ?? newQty,
+                  delta: (fresh?.remaining ?? newQty) - Number(batch.remaining),
+                  reason: inputs.reason.value,
+                  adjustmentDate,
+                });
+                add('batchAdjustments', adj, BatchAdjustmentEntity.validate,
+                  BatchAdjustmentEntity.toSupabaseShape, 'batch_adjustments');
+                return adj.id;
+              });
+            } catch (err) {
+              if (err.tooMuch) {
+                statusEl.appendChild(el('span', {}, [t('feed.moveTooMuch')]));
+                return;
+              }
+              throw err;
+            }
           }
 
           batchAdjustSheet.close();

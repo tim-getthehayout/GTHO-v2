@@ -25,6 +25,8 @@ import * as Membership from '../../../src/entities/animal-group-membership.js';
 import * as Animal from '../../../src/entities/animal.js';
 import * as AnimalClass from '../../../src/entities/animal-class.js';
 import * as FarmSetting from '../../../src/entities/farm-setting.js';
+import * as BatchLocationBalance from '../../../src/entities/batch-location-balance.js';
+import { TOOL_VERSION } from '../../../src/features/connector/server/config.js';
 import { computeOnHandDm } from '../../../src/calcs/stored-forage-forecast.js';
 import { computeReadiness } from '../../../src/features/events/rotation-calendar/readiness.js';
 import { projectEventFeedDays } from '../../../src/calcs/event-feed-days.js';
@@ -534,3 +536,50 @@ describe('S5 calcs only, no browser store', () => {
 });
 
 beforeAll(() => { expect(A.op).not.toBe(B.op); });
+
+
+// OI-0311 D1 (brief session_briefs/OI0311_FEED_LOCATIONS_2026-12-13.md §7.1, §9.D1): feed_inventory by place.
+describe('feed_inventory places', () => {
+  function placesWorld() {
+    const w = buildWorld(7, { metric: true, withUnknownBatch: false });
+    const put = (key, table, mod, data) => {
+      const record = mod.create({ operationId: w.op, ...data });
+      (w.records[key] ??= []).push(record);
+      (w.tables[table] ??= []).push(mod.toSupabaseShape(record));
+      return record;
+    };
+    const farmId = w.records.farms[0].id;
+    w.barn = put('locations', 'locations', Location, { id: uid(7, 60), farmId, name: 'Barn', type: 'storage' });
+    w.pad = put('locations', 'locations', Location, { id: uid(7, 61), farmId, name: 'Field pad', type: 'storage' });
+    const hay = w.records.feedTypes[0];
+    w.b1 = put('batches', 'batches', Batch, { id: uid(7, 62), feedTypeId: hay.id, name: 'Orchard grass 2026', quantity: 100, remaining: 100, unit: 'bale', weightPerUnitKg: 20, dmPct: 85 });
+    w.b3 = put('batches', 'batches', Batch, { id: uid(7, 63), feedTypeId: hay.id, name: 'Corn silage', quantity: 10, remaining: 10, unit: 'ton', weightPerUnitKg: null, dmPct: 35 });
+    put('batchLocationBalances', 'batch_location_balances', BatchLocationBalance, { id: uid(7, 64), batchId: w.b1.id, locationId: w.pad.id, quantity: 40 });
+    put('batchLocationBalances', 'batch_location_balances', BatchLocationBalance, { id: uid(7, 65), batchId: w.b1.id, locationId: w.barn.id, quantity: 60 });
+    put('batchLocationBalances', 'batch_location_balances', BatchLocationBalance, { id: uid(7, 66), batchId: w.knownBatch.id, locationId: w.barn.id, quantity: 20 });
+    return w;
+  }
+
+  it('lists each batch\'s places with FED-8 DM per place, unplaced batches, and by_location', async () => {
+    const w = placesWorld();
+    const r = await resultOf(createDb(w), 'feed_inventory');
+    const b1 = r.batches.find((b) => b.batch_id === w.b1.id);
+    expect(b1.locations.map((l) => [l.name, l.remaining, l.dm_kg])).toEqual([['Barn', 60, 1020], ['Field pad', 40, 680]]);
+    expect(b1.locations.reduce((s, l) => s + l.dm_kg, 0)).toBeCloseTo(b1.dm_kg, 9);
+    expect(b1.dm_kg).toBeCloseTo(1700, 9);
+    expect(b1.unplaced).toBe(false);
+    const b3 = r.batches.find((b) => b.batch_id === w.b3.id);
+    expect([b3.unplaced, b3.locations]).toEqual([true, []]);
+    expect(r.by_location.map((s) => s.name)).toEqual(['Barn', 'Field pad', null]);
+    expect(r.by_location[0].batch_count).toBe(2);
+    expect(r.by_location[0].batches.map((b) => [b.name, b.remaining])).toEqual([['Hay lot', 20], ['Orchard grass 2026', 60]]);
+    expect(r.by_location[2]).toMatchObject({ location_id: null, name: null, batch_count: 1 });
+    const direct = computeOnHandDm({ batches: w.records.batches, feedTypes: w.records.feedTypes });
+    expect(r.on_hand_dm_kg).toBe(direct.dmKg);
+  });
+
+  it('tool version 2 and READ_TABLES carries the balances table', () => {
+    expect(TOOL_VERSION).toBe('2');
+    expect(READ_TABLES.batchLocationBalances).toBe('batch_location_balances');
+  });
+});

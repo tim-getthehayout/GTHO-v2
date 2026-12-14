@@ -17,6 +17,7 @@ import {
 import { deriveEventStartDate, isManagementLocation } from '../../events/rotation-calendar/location-metrics.js';
 import { isLactationPeriodsReleased, LACTATION_PERIODS_SCHEMA_VERSION } from '../../../data/schema-release.js';
 import { liveBatches, batchDmFacts, computeOnHandDm, batchRemaining } from '../../../calcs/stored-forage-forecast.js';
+import { groupFeedByLocation, indexBalancesByBatch, indexById } from '../../feed/feed-by-location.js';
 import { projectEventFeedDays, formatFeedRemainingLabel, FEED_REMAINING_ESTIMATE_CAPTION } from '../../../calcs/event-feed-days.js';
 import { computeFeedRunRate, DEFAULT_RUN_RATE_DAYS } from '../../../calcs/feed-run-rate.js';
 import { getCalcByName } from '../../../utils/calc-registry.js';
@@ -92,7 +93,7 @@ export const NAMED_READ_DEFS = Object.freeze([
   },
   {
     name: 'feed_inventory', title: 'Feed inventory',
-    description: `Stored feed on hand (dry matter) over live batches. A batch with an unknown weight or dry-matter percent stays unknown; it is never filled in.${COMMON}`,
+    description: `Stored feed on hand (dry matter) over live batches. A batch with an unknown weight or dry-matter percent stays unknown; it is never filled in. Each batch lists where it is stored (locations, or unplaced when it has no place yet), and by_location lists the same live batches by storage location, with null for unplaced stock; a batch left out of the feed budget is left out here too, unlike the app's Feed screen, which shows all physical stock.${COMMON}`,
     inputSchema: schema({}, []), annotations: readOnly,
   },
   {
@@ -297,7 +298,11 @@ async function feedInventory(args, ctx) {
   onlyArgs(args, []);
   const rows = createRowLoader({ ...ctx, tool: 'feed_inventory' });
   const facts = await farmFacts({ rows, now: ctx.now });
-  const [batches, feedTypes] = await Promise.all([rows('batches'), rows('feedTypes')]);
+  const [batches, feedTypes, balances, locations] = await Promise.all([
+    rows('batches'), rows('feedTypes'), rows('batchLocationBalances'), rows('locations'),
+  ]);
+  const balancesByBatch = indexBalancesByBatch(balances);
+  const locationsById = indexById(locations);
   const fmt = (kg) => formatMeasure(kg, 'weight', { unitSystem: facts.unitSystem });
   const onHand = computeOnHandDm({ batches, feedTypes });
   const typeName = new Map(feedTypes.map((f) => [f.id, f.name]));
@@ -307,18 +312,32 @@ async function feedInventory(args, ctx) {
     const f = batchDmFacts(b, feedTypes);
     if (f.unknownWeight) unknown.push('unknown-batch-weight');
     if (f.unknownDm) unknown.push('unknown-batch-dm-pct');
+    const placeRows = balancesByBatch.get(b.id) || [];
+    // Per-place DM is FED-8's own batchDmFacts with the holding as the quantity.
+    const places = placeRows.filter((row) => Number(row.quantity) > 1e-9).map((row) => {
+      const at = batchDmFacts({ ...b, remaining: Number(row.quantity) }, feedTypes);
+      return {
+        location_id: row.locationId, name: locationsById.get(row.locationId)?.name ?? null,
+        remaining: at.remaining, dm_kg: at.dmKg, display: { dm: at.dmKg == null ? null : fmt(at.dmKg) },
+      };
+    }).sort((x, y) => String(x.name ?? '').localeCompare(String(y.name ?? ''), undefined, { sensitivity: 'base' }));
     return {
       batch_id: b.id, name: b.name, feed_type_id: b.feedTypeId, feed_type: typeName.get(b.feedTypeId) ?? null,
       unit: b.unit, remaining: f.remaining,
       weight_per_unit_kg: f.weightKg, dm_pct: f.dmPct, dm_kg: f.dmKg,
       unknown_weight: f.unknownWeight, unknown_dm_pct: f.unknownDm,
       display: { dm: f.dmKg == null ? null : fmt(f.dmKg), weight_per_unit: f.weightKg == null ? null : fmt(f.weightKg) },
+      locations: places, unplaced: placeRows.length === 0,
     };
   });
+  const byLocation = groupFeedByLocation({ batches: stocked, balances, locations, feedTypes }).map((s) => ({
+    location_id: s.locationId, name: s.locationId ? s.name : null, batch_count: s.rows.length,
+    batches: s.rows.map((r) => ({ batch_id: r.batch.id, name: r.batch.name, remaining: r.quantity, unit: r.batch.unit })),
+  }));
   const partial = onHand.unknown.length > 0;
   return finish(facts, {
     calcIds: CALC_IDS.feed_inventory, unknown, rows: list.length, table: 'batches',
-    on_hand_dm_kg: onHand.dmKg, on_hand_is_partial: partial, batches: list,
+    on_hand_dm_kg: onHand.dmKg, on_hand_is_partial: partial, batches: list, by_location: byLocation,
     display: { on_hand_dm: fmt(onHand.dmKg) },
   });
 }

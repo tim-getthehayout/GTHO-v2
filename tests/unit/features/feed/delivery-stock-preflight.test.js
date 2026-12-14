@@ -127,10 +127,8 @@ describe('delivery stock is checked in preflight', () => {
     const panel = openSheet();
     clickBatch(panel, 'Hay A');
     bumpQty(panel, 'Hay A', 2); // 1
-    clickBatch(panel, 'Hay B');
-    const picker = panel.querySelector(`[data-testid="feed-delivery-source-${BATCH_B}"]`);
-    picker.value = STORE_1;
-    picker.dispatchEvent(new Event('change'));
+    // Pick Hay B under Store 1 (sections by storage location, brief OI0311 §5.1).
+    panel.querySelector(`[data-testid="feed-delivery-row-${STORE_1}-${BATCH_B}"]`).click();
     bumpQty(panel, 'Hay B', 4); // 2
     clickSave(panel);
 

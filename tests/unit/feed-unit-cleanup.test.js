@@ -98,6 +98,7 @@ describe('real feed forms', () => {
   const inject = (select, value) => { const o = document.createElement('option'); o.value = value; o.textContent = value; select.appendChild(o); select.value = value; };
 
   beforeEach(() => {
+    localStorage.setItem('gtho_feed_view', 'batch'); // these suites drive the By batch cards (the device default is now By location)
     setLocale('en', en);
     _reset();
     document.body.replaceChildren();

@@ -8,7 +8,10 @@ import { t } from '../../i18n/i18n.js';
 import { getAll, update, subscribe } from '../../data/store.js';
 import '../../calcs/feed-forage.js';
 import * as BatchEntity from '../../entities/batch.js';
-import { locationSummaryText, deleteBatchWithLocations } from './batch-balances.js';
+import { deleteBatchWithLocations } from './batch-balances.js';
+import {
+  indexBalancesByBatch, indexById, batchPlaceLines, groupFeedByLocation, readFeedView, writeFeedView, countLabel,
+} from './feed-by-location.js';
 import { renderFeedDayGoalBanner, refreshFeedDayGoalBanner } from './feed-day-goal.js';
 import { closeStoredFeedPlanSheet } from './stored-feed-plan-card.js';
 import { isBatchBudgeted } from '../../calcs/budget-batch-flag.js';
@@ -40,11 +43,16 @@ let unsubs = [];
 /** Session toggle: include archived batches in the feed list. */
 let showArchived = false;
 
+/** By batch / By location (per device, gtho_feed_view; brief OI0311 §4.1). An object, not a `let`, so the module keeps one owner of its state. */
+const viewState = { value: 'location' };
+
 // ---------------------------------------------------------------------------
 // Main render
 // ---------------------------------------------------------------------------
 
 export function renderFeedScreen(container) {
+  // Per-device choice, read on each screen render (brief §4.1).
+  viewState.value = readFeedView();
   unsubs.forEach(fn => fn());
   unsubs = [];
   // OI-0265 Ft1: drop an on-demand dialog wrapper so the screen's own is the only one.
@@ -73,7 +81,20 @@ export function renderFeedScreen(container) {
     el('div', { 'data-testid': 'feed-batches-section' }, [
       el('div', { className: 'screen-action-bar', style: { flexWrap: 'wrap', gap: '8px' } }, [
         el('h2', { className: 'settings-section-title', style: { marginBottom: '0' } }, [t('feed.batches')]),
-        el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, [
+        el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, [
+          el('div', { 'data-testid': 'feed-view-toggle', role: 'group', 'aria-label': t('feed.viewToggle'), style: { display: 'flex', gap: '4px' } }, [
+            ['batch', 'feed-view-by-batch', 'feed.viewByBatch'],
+            ['location', 'feed-view-by-location', 'feed.viewByLocation'],
+          ].map(([view, testId, key]) => el('button', {
+            className: 'fp',
+            'data-testid': testId,
+            'data-view': view,
+            onClick: () => {
+              viewState.value = view;
+              writeFeedView(view);
+              renderBatchList(container, operationId);
+            },
+          }, [t(key)]))),
           el('button', {
             className: showArchived ? 'fp active' : 'fp',
             'data-testid': 'feed-show-archived',
@@ -206,11 +227,21 @@ function syncArchivedPill(rootContainer) {
   ));
 }
 
+function syncViewToggle(rootContainer) {
+  for (const button of rootContainer.querySelectorAll('[data-testid="feed-view-toggle"] button')) {
+    button.className = button.getAttribute('data-view') === viewState.value ? 'fp active' : 'fp';
+  }
+  // Show archived applies to By batch only; archived batches are not on-hand stock.
+  const pill = rootContainer.querySelector('[data-testid="feed-show-archived"]');
+  if (pill) pill.style.display = viewState.value === 'location' ? 'none' : '';
+}
+
 function renderBatchList(rootContainer, operationId) {
   const listEl = rootContainer.querySelector('[data-testid="feed-batch-list"]');
   if (!listEl) return;
   clear(listEl);
   syncArchivedPill(rootContainer);
+  syncViewToggle(rootContainer);
 
   const allBatches = getAll('batches');
   const archivedCount = allBatches.filter(b => b.archived).length;
@@ -233,13 +264,30 @@ function renderBatchList(rootContainer, operationId) {
     return;
   }
 
+  // One read of balances and locations per render (§10), never per batch.
+  const balances = getAll('batchLocationBalances');
+  const locations = getAll('locations');
+  if (viewState.value === 'location') {
+    renderByLocation(listEl, { batches: allBatches, balances, locations, feedTypes, operationId });
+    return;
+  }
+  const balancesByBatch = indexBalancesByBatch(balances);
+  const locationsById = indexById(locations);
+
   for (const batch of batches) {
     const ft = ftMap[batch.feedTypeId];
     const ftName = ft ? ft.name : '';
     const pct = batch.quantity > 0 ? (batch.remaining / batch.quantity) * 100 : 0;
     const progressClass = pct > 50 ? 'progress-green' : pct > 20 ? 'progress-amber' : 'progress-red';
 
-    const summary = locationSummaryText(batch.id);
+    const places = batchPlaceLines(batch.id, balancesByBatch, locationsById);
+    const placeChildren = places.noLocation
+      ? [t('feed.noLocation')]
+      : places.lines.length === 1
+        ? [places.lines[0].name]
+        : places.lines.map(line => el('div', { 'data-testid': `feed-batch-location-${batch.id}-${line.locationId}` }, [
+          `${line.name} · ${countLabel(line.quantity, batch.unit)}`,
+        ]));
     listEl.appendChild(el('div', {
       className: 'card batch-card',
       'data-testid': `feed-batch-${batch.id}`,
@@ -258,7 +306,7 @@ function renderBatchList(rootContainer, operationId) {
           el('div', {
             className: 'batch-card-detail',
             'data-testid': `feed-batch-locations-${batch.id}`,
-          }, [summary || t('feed.noLocation')]),
+          }, placeChildren),
         ]),
         el('span', { className: 'form-hint' }, [
           `${Math.round(pct)}%`,
@@ -339,6 +387,60 @@ function renderBatchList(rootContainer, operationId) {
         }, [t('action.delete')]),
       ]),
     ]));
+  }
+}
+
+// By location view (brief OI0311 §4.3 to §4.5).
+function renderByLocation(listEl, { batches, balances, locations, feedTypes, operationId }) {
+  const sections = groupFeedByLocation({ batches, balances, locations, feedTypes });
+  if (!sections.length) {
+    listEl.appendChild(el('p', { className: 'form-hint', 'data-testid': 'feed-locations-empty' }, [t('feed.locationsEmpty')]));
+    return;
+  }
+  for (const section of sections) {
+    const locKey = section.locationId || 'none';
+    const count = section.rows.length;
+    const card = el('div', { className: 'card', 'data-testid': section.locationId ? `feed-loc-${section.locationId}` : 'feed-loc-none' }, [
+      el('div', { className: 'batch-card-head' }, [
+        el('div', { className: 'batch-card-name' }, [section.locationId ? section.name : t('feed.noLocation')]),
+        el('span', { className: 'form-hint' }, [count === 1 ? t('feed.locationBatchCountOne') : t('feed.locationBatchCountMany', { count })]),
+      ]),
+    ]);
+    for (const row of section.rows) {
+      const { batch } = row;
+      const detail = [row.feedTypeName, countLabel(row.quantity, batch.unit)].filter(Boolean).join(' · ');
+      card.appendChild(el('div', {
+        className: 'batch-card-detail',
+        'data-testid': `feed-loc-row-${locKey}-${batch.id}`,
+        style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', padding: '6px 0', borderTop: '0.5px solid var(--border)', cursor: 'pointer' },
+        onClick: () => openBatchDetails(batch.id, operationId),
+      }, [
+        el('div', {}, [
+          el('div', { style: { fontWeight: '600', color: 'var(--text)' } }, [batch.name]),
+          el('div', {}, [detail]),
+          row.alsoElsewhere ? el('div', { className: 'form-hint' }, [t('feed.ofTotal', { total: batch.remaining })]) : null,
+        ]),
+        el('div', { style: { display: 'flex', gap: '6px' } }, [
+          el('button', {
+            className: 'btn btn-outline btn-xs',
+            'data-testid': `feed-loc-move-${locKey}-${batch.id}`,
+            onClick: (e) => {
+              e.stopPropagation();
+              openBatchMoveSheet(batch, operationId, { fromLocationId: section.locationId });
+            },
+          }, [t('feed.move')]),
+          el('button', {
+            className: 'btn btn-outline btn-xs',
+            'data-testid': `feed-loc-adjust-${locKey}-${batch.id}`,
+            onClick: (e) => {
+              e.stopPropagation();
+              openBatchAdjustSheet(batch, operationId, null, { placeLocationId: section.locationId });
+            },
+          }, [t('feed.adjustBatch')]),
+        ]),
+      ]));
+    }
+    listEl.appendChild(card);
   }
 }
 

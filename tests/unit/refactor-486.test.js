@@ -89,6 +89,7 @@ describe('#486 feed/index.js split', () => {
     const backdrop = id => document.querySelector(`#${id} > .sheet-backdrop`);
     const click = tid => document.querySelector(`[data-testid="${tid}"]`).click();
     beforeEach(() => {
+    localStorage.setItem('gtho_feed_view', 'batch'); // these suites drive the By batch cards (the device default is now By location)
       setLocale('en', en);
       _reset();
       document.body.replaceChildren();

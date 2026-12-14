@@ -6,12 +6,13 @@
  */
 import { t } from '../../i18n/i18n.js';
 import { getAll } from '../../data/store.js';
-import { formatPerArea, shortUnit } from '../../utils/units.js';
+import { formatMeasure, formatPerArea, shortUnit } from '../../utils/units.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { inMetricsPass, memoByStoreVersion } from '../../calcs/metrics-memo.js';
 import { homeDmiCtxFromStore } from '../dashboard/home-dmi.js';
 import { computeImportedFertilityMap, IMPORTED_BIN_COLORS } from '../../calcs/imported-fertility.js';
+import { computeLocationMetrics } from '../events/rotation-calendar/location-metrics.js';
 import { NO_DATA_FILL, NO_DATA_STROKE } from '../../calcs/map-heat.js';
 import { fertilizerHover } from '../../calcs/fertilizer-equivalents.js';
 import { importedBreakdownLines } from './imported-format.js';
@@ -34,6 +35,47 @@ export function computeImportedForMap(locations, range, today = getLocalTodayStr
       windowStart: range.start, windowEnd: range.end, today,
     });
   }));
+}
+
+/**
+ * Nutrient Flow popup AUDs (Tim t2463u): the forage AUDs of each paddock over the same map range as
+ * the NPK window, from computeLocationMetrics (the number Reports shows for that paddock and window).
+ * Cached per store version + range + day so a repaint does not recompute per paddock.
+ * @param {object[]} locations the paddocks to compute (the map passes the ones it draws)
+ * @param {{ start: string, end: string }} range the shared map range
+ * @returns {Map<string, { auds: number|null, audsKnown: boolean, audsPartial: boolean, audsHayNotCounted: boolean }>}
+ */
+export function computeImportedAudsForMap(locations, range, today = getLocalTodayStr()) {
+  return memoByStoreVersion('map-imported-auds|' + range.start + '|' + range.end + '|' + today, () => inMetricsPass(() => {
+    const ctx = { ...homeDmiCtxFromStore(), locations: getAll('locations') };
+    const byLocation = new Map();
+    for (const loc of locations || []) {
+      const m = computeLocationMetrics(loc, { ...ctx, windowStart: range.start, windowEnd: range.end, today });
+      byLocation.set(loc.id, {
+        auds: m.auds ?? null, audsKnown: m.audsKnown !== false, audsPartial: !!m.audsPartial, audsHayNotCounted: !!m.audsHayNotCounted,
+      });
+    }
+    return byLocation;
+  }));
+}
+
+/**
+ * The AUD text for the acreage line and its hover. Known: "42 AUDs" (whole number, thousands
+ * separators), plus " (partial)" when some days were left out; unknown: "— AUDs"; a known zero is "0 AUDs".
+ * @param {{ auds: number|null, audsKnown: boolean, audsPartial: boolean, audsHayNotCounted: boolean }|null|undefined} row
+ * @returns {{ text: string, title: string }}
+ */
+export function importedAudsLine(row, unitSystem = getUnitSystem()) {
+  const known = !!row && row.audsKnown !== false && row.auds != null;
+  let text = t('map.imported.popupAudsUnknown');
+  if (known) {
+    const n = formatMeasure(row.auds, 'count', { unitSystem, decimals: 0, unitInHeader: true });
+    text = t('map.imported.popupAuds', { n }) + (row.audsPartial ? t('locations.partial') : '');
+  }
+  const parts = [t('event.detailAudsDefinition')];
+  if (known && row.audsPartial) parts.push(t('event.audsPartial'));
+  if (row?.audsHayNotCounted) parts.push(t('event.dmiHayNotCounted'));
+  return { text, title: parts.join(' ') };
 }
 
 /**

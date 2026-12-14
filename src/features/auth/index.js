@@ -9,6 +9,22 @@ import { createTurnstile } from './turnstile.js';
 import { signupRedirectTo } from './invite-claim.js';
 import { validateSignupFields, NAME_MAX } from '../profile/profile-rules.js';
 import { countryOptions, US_STATES } from '../profile/regions.js';
+import { SUPPORT_EMAIL } from './support.js';
+
+/**
+ * "Need help? Email help@getthehayout.com": the address is a mailto link inside the translated
+ * sentence. The address is a constant, not part of the translation.
+ * @returns {HTMLElement}
+ */
+function supportLine() {
+  const marker = '\u0001';
+  const [before, after = ''] = t('auth.supportPrompt', { email: marker }).split(marker);
+  return el('p', { className: 'auth-support', 'data-testid': 'auth-support' }, [
+    before,
+    el('a', { href: 'mailto:' + SUPPORT_EMAIL, className: 'auth-support-link' }, [SUPPORT_EMAIL]),
+    after,
+  ]);
+}
 
 /**
  * Shared card chrome. The build stamp matches the authenticated header.
@@ -16,14 +32,16 @@ import { countryOptions, US_STATES } from '../profile/regions.js';
  *
  * @param {string} subtitle
  * @param {HTMLElement} body
+ * @param {{ support?: boolean }} [opts] support: add the help line below the body (Log In, Sign Up, Forgot password)
  * @returns {HTMLElement}
  */
-function authCard(subtitle, body) {
+function authCard(subtitle, body, { support = false } = {}) {
   return el('div', { className: 'auth-overlay', 'data-testid': 'auth-overlay' }, [
     el('div', { className: 'auth-card' }, [
       el('h1', { className: 'auth-title', 'data-testid': 'auth-title' }, [t('app.name')]),
       el('h2', { className: 'auth-subtitle', 'data-testid': 'auth-mode' }, [subtitle]),
       body,
+      ...(support ? [supportLine()] : []),
       el('span', {
         className: 'header-build-stamp',
         'data-testid': 'header-build-stamp',
@@ -58,7 +76,7 @@ export function renderAuthOverlay(container, onSuccess, opts = {}) {
         ? t('auth.signup')
         : t('auth.resetTitle');
     const body = mode === 'forgot' ? buildForgotForm() : buildForm();
-    container.appendChild(authCard(subtitle, body));
+    container.appendChild(authCard(subtitle, body, { support: true }));
   }
 
   function buildSignupFields() {

@@ -10,8 +10,8 @@ import { formatMeasure, formatPerArea, shortUnit } from '../../utils/units-core.
 /** English templates, same text as en.json, for a process that has not loaded a locale. */
 const EN = {
   'map.heat.popupNotEligible': 'Not a pasture or mixed-use paddock',
-  'map.imported.popupNoData': 'Imported fertility: No data',
-  'map.imported.heading': 'Imported fertility:',
+  'map.imported.popupNoData': 'Nutrient Flow: No data',
+  'map.imported.heading': 'Nutrient Flow:',
   'map.imported.npkGroup': 'N {n} · P {p} · K {k} {unit}',
   'map.imported.lineLivestock': 'Livestock- N {n} · P {p} · K {k} {unit}',
   'map.imported.lineResidual': 'Residual Feed (Est.)- N {n} · P {p} · K {k} {unit}',

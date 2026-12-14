@@ -123,14 +123,14 @@ afterEach(() => {
 });
 
 describe('OI-0306 picker', () => {
-  it('Imported fertility is the fifth view, after Bale-grazed; long and short labels; remembered per device', async () => {
+  it('Nutrient Flow (was Imported fertility) is the fifth view, after Bale-grazed; long and short labels; remembered per device', async () => {
     const c = await mount();
     const buttons = [...c.querySelectorAll('button[data-testid^="map-layer-"]')].map(b => b.dataset.testid);
     expect(buttons).toEqual(['map-layer-normal', 'map-layer-heat', 'map-layer-bale', 'map-layer-bale_fed', 'map-layer-imported']);
     const b = c.querySelector('[data-testid="map-layer-imported"]');
-    expect(b.querySelector('.farm-map-heat-btn-long').textContent).toBe('Imported fertility');
-    expect(b.querySelector('.farm-map-heat-btn-short').textContent).toBe('Imported');
-    expect(b.getAttribute('aria-label')).toBe('Imported fertility');
+    expect(b.querySelector('.farm-map-heat-btn-long').textContent).toBe('Nutrient Flow');
+    expect(b.querySelector('.farm-map-heat-btn-short').textContent).toBe('Nutrient Flow');
+    expect(b.getAttribute('aria-label')).toBe('Nutrient Flow');
     click(c, 'map-layer-imported');
     expect(localStorage.getItem(LAYER_KEY)).toBe('imported');
     expect(getMapLayer()).toBe('imported');
@@ -164,7 +164,7 @@ describe('OI-0306 legend and popup', () => {
     click(c, 'map-layer-imported');
     const legend = c.querySelector('[data-testid="map-heat-legend"]');
     expect(legend.hidden).toBe(false);
-    expect(legend.querySelector('.farm-map-heat-unit').textContent).toBe('Imported fertility (N + P + K, elemental) per acre (lb/ac)');
+    expect(legend.querySelector('.farm-map-heat-unit').textContent).toBe('Nutrient Flow (N + P + K, elemental) per acre (lb/ac)');
     expect(legend.querySelector('[data-testid="map-legend-high"]').textContent).toBe('Most');
     expect(legend.querySelector('[data-testid="map-legend-low"]').textContent).toBe('Least');
     expect(legend.querySelectorAll('[data-testid="map-legend-item"]')).toHaveLength(5);
@@ -179,7 +179,7 @@ describe('OI-0306 legend and popup', () => {
     const node = resolve(byName('Pad 5').popup);
     const t = node.textContent;
     expect(t).toContain('Pad 5');
-    expect(t).toContain('Imported fertility:');
+    expect(t).toContain('Nutrient Flow:');
     expect(t).toMatch(/Livestock- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac/);
     expect(t).toContain('Stored feed: 100% of intake');
     expect(t).toContain('Bale-grazed: 6 days');

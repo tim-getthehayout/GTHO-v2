@@ -777,8 +777,8 @@
       "rankBadge": "Bale-grazing rank {n}: {name}",
       "baleFed": "Bale-grazed",
       "baleFedShort": "Bale days",
-      "imported": "Imported fertility",
-      "importedShort": "Imported"
+      "imported": "Nutrient Flow",
+      "importedShort": "Nutrient Flow"
     },
     "baleFed": {
       "popupDays": "Bale-grazed: {n} days",
@@ -792,14 +792,17 @@
       "popupNpk": "NPK deposited (elemental): N {n} / P {p} / K {k} {unit}"
     },
     "imported": {
-      "legendUnit": "Imported fertility (N + P + K, elemental) per acre ({unit})",
+      "legendUnit": "Nutrient Flow (N + P + K, elemental) per acre ({unit})",
       "legendOver": "over {v}",
       "legendUpTo": "up to {v}",
       "caption": "Fertility brought in with stored feed: manure NPK × stored-feed share of intake, plus leftover-hay NPK, added up over the range.",
-      "noneKnown": "No paddock has imported-fertility data in this range.",
-      "popupNoData": "Imported fertility: No data",
+      "noneKnown": "No paddock has Nutrient Flow data in this range.",
+      "popupNoData": "Nutrient Flow: No data",
       "popupStored": "Stored feed: {pct}% of intake",
-      "heading": "Imported fertility:",
+      "popupAuds": "{n} AUDs",
+      "popupAudsUnknown": "— AUDs",
+      "popupAreaAuds": "{area} · {auds}",
+      "heading": "Nutrient Flow:",
       "npkGroup": "N {n} · P {p} · K {k} {unit}",
       "lineLivestock": "Livestock- N {n} · P {p} · K {k} {unit}",
       "lineResidual": "Residual Feed (Est.)- N {n} · P {p} · K {k} {unit}",
@@ -2106,7 +2109,8 @@
     "countryRequired": "Choose your country.",
     "stateRequired": "Choose your state.",
     "captchaRequired": "Finish the check above, then try again.",
-    "privacyNote": "We ask a few questions about you and your farm to keep GTHO for real farmers."
+    "privacyNote": "We ask a few questions about you and your farm to keep GTHO for real farmers.",
+    "supportPrompt": "Need help? Email {email}"
   },
   "settings": {
     "title": "Settings",

@@ -41,7 +41,7 @@ function grazeWithHay({ hay = 2, left = 1, unknownHay = false, locationId = 'L1'
 describe('MAP-4 registration (brief §8)', () => {
   it('is registered as a map calc answered by paddock_imported_fertility', () => {
     const c = getCalcByName('MAP-4');
-    expect(c.title).toBe('Imported Fertility by Paddock');
+    expect(c.title).toBe('Nutrient Flow by Paddock');
     expect(c.category).toBe('map');
     expect(c.connector.tools).toEqual(['paddock_imported_fertility']);
     expect(c.primitives).toContain('npk.storedShare');
@@ -239,7 +239,7 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
 
   it('legend: unit line, five swatches darkest → lightest with over / range / up to labels, Most / Least, caption', () => {
     const m = importedLegendModel(map, 'imperial');
-    expect(m.unit).toBe('Imported fertility (N + P + K, elemental) per acre (lb/ac)');
+    expect(m.unit).toBe('Nutrient Flow (N + P + K, elemental) per acre (lb/ac)');
     expect(m.items.map(i => i.color)).toEqual(['#8C7444', '#AB8E5D', '#C9A875', '#D9C29A', '#EADBBF']);
     expect(m.items[0].label).toMatch(/^over \d/);
     expect(m.items[4].label).toMatch(/^up to \d/);
@@ -249,7 +249,7 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
     expect(m.low).toBe('Least');
     expect(m.caption).toBe('Fertility brought in with stored feed: manure NPK × stored-feed share of intake, plus leftover-hay NPK, added up over the range.');
     expect(importedLegendModel({ emptyRange: false, knownCount: 0, bins: [], cuts: null }, 'imperial').caption)
-      .toBe('No paddock has imported-fertility data in this range.');
+      .toBe('No paddock has Nutrient Flow data in this range.');
     expect(importedLegendModel({ emptyRange: true })).toEqual({ items: [], caption: '' });
   });
 
@@ -285,7 +285,7 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
     const row = map.byLocation.get('P4');
     const lines = importedPopupLines(row, 'imperial');
     expect(lines.map(l => l.text)).toEqual([
-      'Imported fertility:',
+      'Nutrient Flow:',
       expect.stringMatching(/^Livestock- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac$/),
       expect.stringMatching(/^Residual Feed \(Est\.\)- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac$/),
       expect.stringMatching(/^Total- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac$/),
@@ -308,9 +308,9 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
     expect(partial[1].text).toMatch(/ \(partial\)$/);
     expect(partial[3].text).toMatch(/ \(partial\)$/);
     expect(partial[2].text).not.toMatch(/partial/);
-    expect(importedPopupLines({ ...row, unknown: true }, 'imperial')[0].text).toBe('Imported fertility: No data');
+    expect(importedPopupLines({ ...row, unknown: true }, 'imperial')[0].text).toBe('Nutrient Flow: No data');
     const noAc = importedPopupLines({ ...row, hasArea: false }, 'imperial');
-    expect(noAc[0].text).toBe('Imported fertility:');
+    expect(noAc[0].text).toBe('Nutrient Flow:');
     expect(noAc[3].text).toMatch(/ · No acreage$/);
     expect(noAc[1].text).not.toMatch(/No acreage/);
     expect(importedPopupLines({ eligible: false }, 'imperial')).toEqual([{ text: 'Not a pasture or mixed-use paddock' }]);

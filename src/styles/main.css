@@ -524,6 +524,26 @@ textarea::placeholder {
   color: var(--text);
 }
 
+/* Support line under the mode toggle (Log In, Sign Up, Forgot password). Muted like the toggle;
+   the link keeps the muted colour and is underlined so it reads in light and dark mode. */
+.auth-support {
+  margin: var(--space-3) 0 0;
+  text-align: center;
+  color: var(--text2);
+  font-size: 13px;
+  font-family: var(--font-family);
+}
+
+.auth-support-link {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.auth-support-link:hover,
+.auth-support-link:focus-visible {
+  color: var(--text);
+}
+
 /* Login reuses .header-build-stamp. Field mode and the narrow-header rule
    hide that class because the header chrome is hidden. The overlay has no
    header, so the stamp stays visible before authentication. */

@@ -20,7 +20,7 @@ import { getMapLayer, setMapLayer, currentMapRange, setCustomMapRange, resetMapR
 import { computeHeatForMap, layerStyle, heatPopupLines } from './heat-layer.js';
 import { createHeatControls } from './heat-controls.js';
 import { computeBaleFedForMap, baleFedStyle, baleFedPopupLines, computeBaleNpkForMapPopup } from './bale-fed-layer.js';
-import { computeImportedForMap, importedStyle, importedPopupLines } from './imported-layer.js';
+import { computeImportedForMap, computeImportedAudsForMap, importedAudsLine, importedStyle, importedPopupLines } from './imported-layer.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { leaveMapView } from './map-view.js';
 import * as TodoEntity from '../../entities/todo.js';
@@ -111,6 +111,8 @@ export async function renderFarmMapScreen(container) {
     else if (imported) heat = computeImportedForMap(locations, range);
     else if (activeLayer !== 'normal') heat = computeHeatForMap(locations, range);
     const unitSystem = getUnitSystem();
+    // Nutrient Flow popup: the period's AUDs on the acreage line (none for an empty range).
+    const audsByLoc = imported && !heat.emptyRange ? computeImportedAudsForMap(drawn, range) : null;
     for (const loc of drawn) {
       const row = heat ? heat.byLocation.get(loc.id) || null : null;
       let style;
@@ -120,8 +122,13 @@ export async function renderFarmMapScreen(container) {
       const layer = L.geoJSON(loc.geojson, { style });
       // An ineligible location on the Bale-grazed layer keeps the Normal popup (UX §23.8).
       let popup = paddockPopup(loc);
-      if (heat && imported) popup = paddockHeatPopup(loc, heat.emptyRange ? [] : importedPopupLines(row, unitSystem));
-      else if (heat && !(baleFed && !row?.eligible)) {
+      if (heat && imported) {
+        popup = paddockHeatPopup(
+          loc,
+          heat.emptyRange ? [] : importedPopupLines(row, unitSystem),
+          audsByLoc ? importedAudsLine(audsByLoc.get(loc.id), unitSystem) : null,
+        );
+      } else if (heat && !(baleFed && !row?.eligible)) {
         popup = paddockHeatPopup(loc, baleFed ? baleFedPopupLines(row, unitSystem) : heatPopupLines(activeLayer, row, unitSystem));
       }
       // MAP-3 is computed when the popup opens, not for every paddock on every paint.

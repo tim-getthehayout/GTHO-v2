@@ -46,8 +46,14 @@ describe('guided bootstrap', () => {
     q(root, 'bootstrap-confirm').click();
     await vi.waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
     expect(execute).toHaveBeenCalledTimes(1);
-    expect(execute.mock.calls[0][0]).toMatchObject({ operationName: 'Joseph Farm', timezone: 'America/Chicago', unitSystem: 'metric', farmName: 'Joseph Farm', farmArea: '', species: ['dairy_cattle'] });
-    expect(execute.mock.calls[0][0].profile).toMatchObject({ full_name: 'Ann Lee', country: 'IE', how_heard: 'friend', intended_use: 'own_farm', herd_size_band: '25_100' });
+    // Exact: the wizard data shape plus the About-you answers as data.profile (no extra or missing keys).
+    expect(execute.mock.calls[0][0]).toEqual({
+      operationName: 'Joseph Farm', timezone: 'America/Chicago', unitSystem: 'metric', farmName: 'Joseph Farm', farmArea: '', species: ['dairy_cattle'],
+      profile: {
+        full_name: 'Ann Lee', country: 'IE', region: null, how_heard: 'friend', how_heard_other: null,
+        intended_use: 'own_farm', herd_size_band: '25_100', website: null, phone: null,
+      },
+    });
   });
 
   it('Change opens the time zone field; a device with no zone shows the field at once', () => {
@@ -76,5 +82,19 @@ describe('guided bootstrap', () => {
     await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(q(root, 'bootstrap-error').textContent).not.toBe(''));
     expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('with no injected execute, the default handler refuses without a signed-in user: error shown, not completed', async () => {
+    const root = document.createElement('div');
+    const onComplete = vi.fn();
+    renderGuidedBootstrap(root, { onComplete, intl: intlWith('UTC'), profilesReleased: true });
+    type(q(root, 'bootstrap-operation-name'), 'A');
+    q(root, 'bootstrap-species-sheep').click();
+    answerProfile(root);
+    q(root, 'bootstrap-confirm').click();
+    // 'error.generic' is the failed-save message; a validation miss would show its own key.
+    await vi.waitFor(() => expect(q(root, 'bootstrap-error').textContent).toBe('error.generic'));
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(q(root, 'bootstrap-confirm').disabled).toBe(false);
   });
 });

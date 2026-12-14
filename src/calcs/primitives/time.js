@@ -225,7 +225,12 @@ function wallToMs(y, m, d, h, mi, s, frac, tz) {
 function parseDate(date) {
   const m = DATE_RE.exec(String(date || ''));
   if (!m) return null;
-  return { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) };
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  // A month outside 1–12 or a day outside 1–31 is not a date (it must not roll over silently).
+  // A day past the month's length (02-30) still rolls over, as Date parsing did before.
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return { y: Number(m[1]), m: month, d: day };
 }
 
 function parseClock(time) {

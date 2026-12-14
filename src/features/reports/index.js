@@ -8,9 +8,8 @@ import { getCalcByName } from '../../utils/calc-registry.js';
 import { display, formatMeasure, formatPerArea } from '../../utils/units.js';
 import { fertilizerHover, ELEMENTAL_SUFFIX } from '../../calcs/fertilizer-equivalents.js';
 import { getUnitSystem } from '../../utils/preferences.js';
-import { daysBetweenInclusive, getLocalTodayStr } from '../../utils/date-utils.js';
+import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi } from '../../calcs/window-helpers.js';
-import { getEventStartDate } from '../events/event-start.js';
 import { getReportsTab, setReportsTab } from './report-tab-state.js';
 import { deriveBullExposureIntervals, damsDueWithin } from '../../calcs/bull-exposure.js';
 import { renderStoredFeedReportTab } from './stored-feed-report.js';
@@ -333,7 +332,7 @@ function renderNpkTab() {
     className: 'ft-row-detail',
     'data-testid': 'reports-npk-period',
     dataset: { windowStart, windowEnd },
-  }, [`Period: ${formatShortDate(windowStart)} – ${formatShortDate(windowEnd)}`]));
+  }, [t('reports.periodLine', { start: formatShortDate(windowStart), end: formatShortDate(windowEnd) })]));
   const unitSys = getUnitSystem();
   const npkText = (kg) => formatMeasure(kg, 'npk', { unitSystem: unitSys });
   const perAreaText = (perHa) => formatPerArea(perHa, 'npk', { unitSystem: unitSys });
@@ -583,55 +582,38 @@ function renderSeasonTab() {
   const wrap = el('div', { 'data-testid': 'reports-season' });
   const unitSys = getUnitSystem();
 
-  const events = getAll('events');
-  const paddockWindows = getAll('eventPaddockWindows');
-  const groupWindows = getAll('eventGroupWindows');
   const feedEntries = getAll('eventFeedEntries');
   const observations = getAll('paddockObservations');
   const batches = getAll('batches');
-  const memberships = getAll('animalGroupMemberships');
-  const animals = getAll('animals');
 
   const cst1 = getCalcByName('CST-1');
 
-  // AUDS by paddock
+  // AUDs by paddock: the Locations AU-days (AU × presence days × area share, per day),
+  // same rows and window as Locations and the NPK tab (no head × inclusive-days, no 1/N split).
   wrap.appendChild(sectionHeading(t('reports.audsByPaddock')));
 
-  const audsByLocation = new Map();
+  const todayStr = getLocalTodayStr();
+  const farmSettings = getAll('farmSettings')[0] || null;
+  const { start: windowStart, end: windowEnd } = reportsNpkWindow(todayStr, farmSettings);
+  const audRows = buildLocationMetricRows(
+    getAll('locations'),
+    locationMetricsCtxFromStore(windowStart, windowEnd, todayStr, farmSettings),
+  );
+  wrap.appendChild(el('div', {
+    className: 'ft-row-detail',
+    'data-testid': 'reports-season-auds-period',
+    dataset: { windowStart, windowEnd },
+  }, [t('reports.periodLine', { start: formatShortDate(windowStart), end: formatShortDate(windowEnd) })]));
 
-  for (const event of events) {
-    const gws = groupWindows.filter(gw => gw.eventId === event.id);
-    const pws = paddockWindows.filter(pw => pw.eventId === event.id);
-    const dateIn = getEventStartDate(event.id);
-    const dateOut = event.dateOut ?? getLocalTodayStr();
-    const totalDays = dateIn ? daysBetweenInclusive(dateIn, dateOut) : 1;
-
-    // Total head-days for this event (OI-0091: live recompute for open windows)
-    let totalHeadDays = 0;
-    for (const gw of gws) {
-      const now = gw.dateLeft || event.dateOut || dateOut;
-      const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });
-      totalHeadDays += liveHead * totalDays;
-    }
-
-    // Attribute AUDs proportionally across paddock windows
-    const totalPws = pws.length || 1;
-    for (const pw of pws) {
-      const loc = getById('locations', pw.locationId);
-      const existing = audsByLocation.get(pw.locationId) ?? { name: loc?.name ?? pw.locationId, auds: 0 };
-      existing.auds += (totalHeadDays / totalPws);
-      audsByLocation.set(pw.locationId, existing);
-    }
-  }
-
-  if (audsByLocation.size === 0) {
+  if (audRows.length === 0) {
     wrap.appendChild(emptyState('reports.noEventData'));
   } else {
-    for (const [locId, info] of audsByLocation) {
+    for (const row of audRows) {
+      const value = row.audsKnown && row.auds != null ? row.auds.toFixed(1) : '\u2014';
       wrap.appendChild(statCard(
-        info.name,
-        `${info.auds.toFixed(1)} ${t('reports.auds')}`,
-        `reports-season-auds-${locId}`,
+        row.locationName,
+        `${value} ${t('reports.auds')}`,
+        `reports-season-auds-${row.locationId}`,
       ));
     }
   }

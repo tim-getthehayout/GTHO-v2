@@ -38,6 +38,7 @@
  */
 import { registerCalc } from '../utils/calc-registry.js';
 import { addDays } from '../utils/date-utils.js';
+import { calendarDaysBetween } from './primitives/time.js';
 import { lineOnDate, needOnDate, plannedStoredDmKg, planDates } from './stored-feed-plan.js';
 import { isBatchBudgeted } from './budget-batch-flag.js';
 import { dmKg as feedDmKg } from './primitives/feed-dm.js';
@@ -52,12 +53,6 @@ const finite = v => v != null && v !== '' && Number.isFinite(Number(v));
 function asList(x) {
   if (Array.isArray(x)) return x;
   return x && typeof x === 'object' ? Object.values(x) : [];
-}
-
-function dayDiff(from, to) {
-  const a = Date.parse(`${from}T00:00:00Z`);
-  const b = Date.parse(`${to}T00:00:00Z`);
-  return Math.round((b - a) / 86_400_000);
 }
 
 /** Live batches: not archived and (#377 Bf1, once 055 is released) not left out of budgeting. */
@@ -145,7 +140,7 @@ export function lastCountInfo({ batches = [], adjustments = [], today } = {}) {
   // A purchase date is a "count" only for a live batch that still has stock.
   for (const b of stockedBatches(batches)) take(b.purchaseDate);
   if (last == null) return { lastCountDate: null, daysAgo: null, level: 'never' };
-  const daysAgo = Math.max(0, dayDiff(last, today));
+  const daysAgo = Math.max(0, calendarDaysBetween(last, today));
   let level = 'ok';
   if (daysAgo > STALE_HIDE_DAYS) level = 'hide';
   else if (daysAgo > STALE_AMBER_DAYS) level = 'amber';

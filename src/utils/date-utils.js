@@ -1,4 +1,4 @@
-import { addDays as timeAddDays, untimedClock } from '../calcs/primitives/time.js';
+import { addDays as timeAddDays, calendarDaysBetween, untimedClock } from '../calcs/primitives/time.js';
 /** @file Date arithmetic and formatting helpers. Timezone-aware using operation timezone. */
 
 /**
@@ -71,6 +71,20 @@ export function addDays(ymd, days) {
 }
 
 /**
+ * `addDays` that throws RangeError on an invalid date instead of returning
+ * 'NaN-NaN-NaN' (the #486 contract of the old shiftDate copies: a bad date
+ * stops a `date <= today` walk instead of looping).
+ * @param {string} ymd - `YYYY-MM-DD`
+ * @param {number} days - Can be negative
+ * @returns {string}
+ */
+export function addDaysStrict(ymd, days) {
+  const out = timeAddDays(ymd, days);
+  if (out === 'NaN-NaN-NaN') throw new RangeError('Invalid time value');
+  return out;
+}
+
+/**
  * Difference in calendar days between two dates (inclusive).
  * daysBetween('2024-01-01', '2024-01-03') === 3
  * @param {Date|string} start
@@ -80,8 +94,9 @@ export function addDays(ymd, days) {
 export function daysBetweenInclusive(start, end) {
   const s = startOfDay(start);
   const e = startOfDay(end);
-  const ms = e.getTime() - s.getTime();
-  return Math.round(ms / 86_400_000) + 1;
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return NaN;
+  // Same count as before: the UTC calendar dates, both ends counted (calendar primitive).
+  return calendarDaysBetween(s.toISOString().slice(0, 10), e.toISOString().slice(0, 10)) + 1;
 }
 
 

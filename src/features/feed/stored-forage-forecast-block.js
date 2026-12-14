@@ -30,8 +30,8 @@ export function computeFarmForecast({ plan, rows, today, demandOpts }) {
 }
 
 function dateText(ymd) {
-  const [y, m, d] = ymd.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  // Calendar date as written: UTC midnight formatted in UTC (no device-zone Date from parts).
+  return new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
 
 function batchNames(ids) {

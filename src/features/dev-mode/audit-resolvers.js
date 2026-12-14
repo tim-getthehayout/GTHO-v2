@@ -27,6 +27,7 @@ import { groupDayMembers } from '../../calcs/primitives/animal-days.js';
 import { buildDmi8ChartContext } from '../events/dmi-chart-context.js';
 import { getEventStartDate } from '../events/event-start.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
+import { eachDate } from '../../calcs/primitives/time.js';
 import { groupWindowPresenceDays, paddockWindowPresenceHours } from '../../calcs/partial-day-demand.js';
 
 import { crossEventKeepFn, resolveEventCloseTime } from '../../calcs/primitives/windows.js';
@@ -338,10 +339,7 @@ function resolveDMI8(ctx) {
   const counts = { actual: 0, estimated: 0, needs_check: 0, no_animals: 0, no_pasture_data: 0 };
   let assumedFullCoverDays = 0;
 
-  const cursor = new Date(`${eventStart}T00:00:00Z`);
-  const stop = new Date(`${lastDate}T00:00:00Z`);
-  while (cursor.getTime() <= stop.getTime()) {
-    const dateStr = cursor.toISOString().slice(0, 10);
+  for (const dateStr of eachDate(eventStart, lastDate)) {
     let result;
     try {
       result = calc.fn({
@@ -386,7 +384,6 @@ function resolveDMI8(ctx) {
       hint: result.hint || null,
       reason: result.reason || null,
     });
-    cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
 
   // Sources roll-up.

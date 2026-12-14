@@ -2284,6 +2284,7 @@
     "calvingDue30d": "Calvings Due (30 days)",
     "audsByPaddock": "AUDs by Paddock",
     "auds": "AUDs",
+    "periodLine": "Period: {start} – {end}",
     "feedCostTotals": "Feed Cost Totals",
     "forageTrends": "Forage Survey Trends",
     "latestSurvey": "Latest Survey",

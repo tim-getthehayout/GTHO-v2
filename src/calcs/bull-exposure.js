@@ -5,6 +5,7 @@
  */
 import { assessOpenAnimal } from '../features/assistant/farm-reads.js';
 import { getLocalTodayStr, parseDate } from '../utils/date-utils.js';
+import { addDays, calendarDaysBetween } from './primitives/time.js';
 
 /** SCHEMA §9.7 — gestation days (C3-keep). */
 export const CATTLE_GESTATION_DAYS = 283;
@@ -174,8 +175,8 @@ export function daysSince(start, end) {
   const s = toDateOnly(start);
   const e = toDateOnly(end);
   if (!s || !e) return null;
-  const ms = parseDate(e).getTime() - parseDate(s).getTime();
-  return Math.round(ms / 86_400_000);
+  const n = calendarDaysBetween(s, e);
+  return Number.isFinite(n) ? n : null;
 }
 
 export function toDateOnly(value) {
@@ -193,9 +194,8 @@ export function toDateOnly(value) {
 export function addDaysToDateOnly(dateOnly, days) {
   const d = parseDate(dateOnly);
   if (!d) return null;
-  // UTC calendar arithmetic — avoid local-TZ setDate drift vs parseDate(YYYY-MM-DD).
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
+  // Calendar arithmetic through the shared primitive (a timestamp counts from its UTC date, as before).
+  return addDays(d.toISOString().slice(0, 10), days);
 }
 
 /**

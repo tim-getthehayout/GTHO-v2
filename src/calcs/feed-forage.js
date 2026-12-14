@@ -4,7 +4,7 @@ import { effectiveAreaHa } from './primitives/area-share.js';
 /** @file Feed/forage calculation registrations — CP-46/CP-54. 21 formulas (DMI, FOR, CST, FED domains). */
 
 import { rowInstant } from '../utils/date-utils.js';
-import { addDays as timeAddDays } from './primitives/time.js';
+import { addDays as timeAddDays, calendarDaysBetween } from './primitives/time.js';
 import { registerCalc } from '../utils/calc-registry.js';
 import { groupWindowsDailyDmiKg, groupWindowsDailyRateKg } from './window-helpers.js';
 import { isConfinementLocation } from './location-type.js';
@@ -557,6 +557,7 @@ registerCalc({
 // FED-2: Feed DM Delivered to Date
 registerCalc({
   name: 'FED-2',
+  primitives: ['time.calendar'],
   title: 'Feed DM Delivered to Date',
   category: 'feed',
   description: 'Total DM delivered to a paddock by a cutoff date',
@@ -583,9 +584,8 @@ registerCalc({
     output: 133,
   },
   fn({ entries, cutoffDate }) {
-    const cutoff = new Date(cutoffDate);
     return entries
-      .filter(e => new Date(e.entryDate) <= cutoff)
+      .filter(e => calendarDaysBetween(e.entryDate, cutoffDate) >= 0)
       .reduce((sum, e) => sum + e.qtyKg * (e.dmPct / 100), 0);
   },
 });
@@ -617,6 +617,7 @@ registerCalc({
 // FOR-6: Forecast Standing DM at Date
 registerCalc({
   name: 'FOR-6',
+  primitives: ['time.calendar'],
   title: 'Forecast Standing DM at Date',
   category: 'forage',
   description: 'Projected standing dry matter for a paddock at a future date, used by rotation calendar future forecast blocks',
@@ -648,9 +649,7 @@ registerCalc({
     output: { forecastDmKg: 2728, confidence: 'min' },
   },
   fn({ observedAt, residualHeightCm, targetDate, areaHectares, areaPct, coverPct, dmKgPerCmPerHa, growthCmPerDay, recoveryMinDays, recoveryMaxDays }) {
-    const obsDate = new Date(observedAt);
-    const tgtDate = new Date(targetDate);
-    const daysSinceClose = Math.round((tgtDate - obsDate) / 86400000);
+    const daysSinceClose = calendarDaysBetween(observedAt, targetDate);
     if (daysSinceClose < 0) return { forecastDmKg: 0, confidence: 'min' };
 
     const effectiveArea = areaHectares * ((areaPct ?? 100) / 100);

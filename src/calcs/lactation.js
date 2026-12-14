@@ -5,7 +5,7 @@
  */
 import { registerCalc } from '../utils/calc-registry.js';
 import { addDays } from '../utils/date-utils.js';
-import { calendarDaysBetween } from './primitives/time.js';
+import { calendarDaysBetween, localDateOf } from './primitives/time.js';
 import { passMemo, ref, metricsPassActive } from './metrics-memo.js';
 
 /**
@@ -24,20 +24,17 @@ const OFFSPRING_ROLE_BY_SPECIES = {
 
 const DRY = Object.freeze({ lactating: false, since: null, record: null });
 
-/** Local calendar date (YYYY-MM-DD) of a date or timestamptz value. */
+/** Farm-local calendar date (YYYY-MM-DD) of a date or timestamptz value (S1/S8). */
 export function calendarDateOf(stamp) {
   if (stamp == null || stamp === '') return null;
   const s = String(stamp);
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const d = new Date(s);
-  if (Number.isNaN(d.getTime())) {
+  const ms = Date.parse(s);
+  if (Number.isNaN(ms)) {
     const slice = s.slice(0, 10);
     return /^\d{4}-\d{2}-\d{2}$/.test(slice) ? slice : null;
   }
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return localDateOf(ms);
 }
 
 /** Exclusive calendar-day span (same day = 0). */

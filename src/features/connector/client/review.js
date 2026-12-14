@@ -5,6 +5,8 @@
  * The RPC returns either the full row (a member of the farm, or a farm that opted in) or the
  * redacted shape (intent_redacted and connector_shape placeholders). It does not say which, so the
  * banner is read from the rows themselves (see classifyRows). */
+import { addDays, localDayStartMs } from '../../../calcs/primitives/time.js';
+
 export const DEFAULT_REVIEW_DAYS = 30;
 export const DEFAULT_REVIEW_LIMIT = 200;
 export const MAX_REVIEW_LIMIT = 500;
@@ -20,41 +22,14 @@ export class ReviewError extends Error {
 const validDate = (s) => DATE_RE.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`))
   && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
 
-function shiftDays(dateStr, days) {
-  const d = new Date(`${dateStr}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 /**
  * Instant of local midnight for a YYYY-MM-DD calendar day in `timeZone`.
  * The reviewer's device timezone is the default (Intl), because this route
  * cannot read another farm's operations.timezone.
  */
 export function localMidnightIso(dateStr, timeZone, offsetDays = 0) {
-  const ymd = offsetDays ? shiftDays(dateStr, offsetDays) : dateStr;
-  const [y, m, d] = ymd.split('-').map(Number);
-  // Walk a UTC guess until the zoned calendar day and clock are midnight of ymd.
-  // Noon UTC of that date is always on the intended civil day in real timezones.
-  let ms = Date.UTC(y, m - 1, d, 12, 0, 0);
-  const fmt = new Intl.DateTimeFormat('en-US', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
-  });
-  const partsOf = (t) => {
-    const o = {};
-    for (const p of fmt.formatToParts(new Date(t))) if (p.type !== 'literal') o[p.type] = p.value;
-    return o;
-  };
-  for (let i = 0; i < 8; i++) {
-    const p = partsOf(ms);
-    const got = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
-    const want = Date.UTC(y, m - 1, d, 0, 0, 0);
-    const next = ms + (want - got);
-    if (next === ms) break;
-    ms = next;
-  }
-  return new Date(ms).toISOString();
+  const ymd = offsetDays ? addDays(dateStr, offsetDays) : dateStr;
+  return new Date(localDayStartMs(ymd, { tz: timeZone })).toISOString();
 }
 
 function reviewerTimeZone(override) {
@@ -82,7 +57,7 @@ export function parseReviewParams(hash) {
  */
 export function resolveReviewWindow(params, today, opts = {}) {
   const to = params?.to && validDate(params.to) ? params.to : today;
-  let from = params?.from && validDate(params.from) ? params.from : shiftDays(today, -DEFAULT_REVIEW_DAYS);
+  let from = params?.from && validDate(params.from) ? params.from : addDays(today, -DEFAULT_REVIEW_DAYS);
   if (from > to) from = to;
   const asked = Number.parseInt(params?.limit ?? '', 10);
   const limit = Number.isFinite(asked) && asked > 0 ? Math.min(asked, MAX_REVIEW_LIMIT) : DEFAULT_REVIEW_LIMIT;

@@ -45,15 +45,10 @@ function* jsFiles(dir) {
 }
 
 /**
- * Check 7 time rule: date-only calcs whose hand-rolled date math OI-0310 B moves onto
- * primitives/time.js (gate allowlist T1/T2/T9). They gain a time.* id when they move.
+ * Check 7 time rule: date-only calcs whose hand-rolled date math was pending OI-0310 B.
+ * Empty: ANI-3, FED-2, FOR-6 and REC-1 moved onto primitives/time.js and list time.calendar.
  */
-const TIME_RULE_PENDING_B = {
-  'ANI-3': 'weaning date via Date setters (T2/T9 allowlist, OI-0310 B)',
-  'FED-2': 'cutoff date compare via new Date (date-only, OI-0310 B)',
-  'FOR-6': 'daysSinceClose via ms-per-day (T1 allowlist, OI-0310 B)',
-  'REC-1': 'localCalendarDate via device getters (T9 allowlist, OI-0310 B)',
-};
+const TIME_RULE_PENDING_B = {};
 
 describe('calc catalog sync (OI-0297 §5 checks 1–6)', () => {
   it('1. registry ids equal the spec §4.1–§4.13 headings (an alias resolves to its id)', () => {
@@ -220,7 +215,8 @@ describe('calc catalog sync (OI-0297 §5 checks 1–6)', () => {
       if (anchored) stale.push(name + ' now has a real time anchor: delete it from TIME_RULE_PENDING_B');
     }
     expect(stale).toEqual([]);
-    expect(Object.keys(TIME_RULE_PENDING_B).sort()).toEqual(['ANI-3', 'FED-2', 'FOR-6', 'REC-1']);
+    expect(Object.keys(TIME_RULE_PENDING_B)).toEqual([]);
+    for (const name of ['ANI-3', 'FED-2', 'FOR-6', 'REC-1']) expect(getCalcByName(name).primitives, name).toEqual(['time.calendar']);
   });
 
   it('7b. calcMetadata returns primitives (default []) and calc_catalog carries them', () => {

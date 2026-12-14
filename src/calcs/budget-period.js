@@ -5,6 +5,7 @@
  */
 
 import { addDays } from '../utils/date-utils.js';
+import { calendarDaysBetween } from './primitives/time.js';
 
 /** Default period for new farms (Q4): Oct 1 – Sep 30. */
 export const DEFAULT_BUDGET_PERIOD = Object.freeze({ startMonth: 10, startDay: 1, endMonth: 9, endDay: 30 });
@@ -18,7 +19,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Inclusive day count from start to end (end ≥ start). */
 export function periodDays({ start, end }) {
-  return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000) + 1;
+  return calendarDaysBetween(start, end) + 1;
 }
 
 /** Same calendar date `years` later (negative = earlier); Feb 29 maps to Feb 28. */

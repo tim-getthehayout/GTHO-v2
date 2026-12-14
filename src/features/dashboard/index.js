@@ -388,7 +388,6 @@ export function eventStoredFeedDm(eventId) {
   };
 }
 
-/** OI-0279: store rows for groupDayDmi on Home. */
 /** OI-0343: store rows for the per-window Locations calc behind the card's ADA est (as the calendar). */
 function forageAudsCtx(today) {
   return {
@@ -414,6 +413,7 @@ function forageAudsCtx(today) {
   };
 }
 
+/** OI-0279: store rows for groupDayDmi on Home. */
 function groupDmiCtx() {
   return {
     memberships: getAll('animalGroupMemberships'),

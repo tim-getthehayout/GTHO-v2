@@ -22,6 +22,14 @@ import * as AnimalEntity from '../../src/entities/animal.js';
 import * as MembershipEntity from '../../src/entities/animal-group-membership.js';
 import * as PaddockObsEntity from '../../src/entities/paddock-observation.js';
 import * as FeedEntryEntity from '../../src/entities/event-feed-entry.js';
+import * as FeedTypeEntity from '../../src/entities/feed-type.js';
+import * as BatchEntity from '../../src/entities/batch.js';
+import * as FeedCheckEntity from '../../src/entities/event-feed-check.js';
+import * as FeedCheckItemEntity from '../../src/entities/event-feed-check-item.js';
+import { getCalcByName } from '../../src/utils/calc-registry.js';
+import { getEventStart } from '../../src/features/events/event-start.js';
+import { eventPresenceDays } from '../../src/calcs/primitives/windows.js';
+import { computeEventForageAuds } from '../../src/features/events/rotation-calendar/past-window.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
 import '../../src/calcs/core.js';
@@ -59,6 +67,8 @@ const GROUP = '00000000-0000-0000-0000-000000000301';
 const GW_A = '00000000-0000-0000-0000-000000000302';
 const GW_B = '00000000-0000-0000-0000-000000000303';
 const GW_B2 = '00000000-0000-0000-0000-000000000304';
+const HAYT = '00000000-0000-4000-8000-000000034310';
+const HAY_BATCH = '00000000-0000-4000-8000-000000034311';
 
 const DAY_KG = 125; // 10 head × 500 kg × 2.5 %
 
@@ -386,6 +396,98 @@ describe('OI-0278 S2 — location card units (no doubled units)', () => {
     }), FeedEntryEntity.validate, FeedEntryEntity.toSupabaseShape, 'event_feed_entries');
     const c = buildLocationCard({ id: EVT_B, dateIn: shift(today, -2), dateOut: null }, OP, FARM, 'metric');
     expect(c.textContent).not.toContain('ADA est');
+  });
+
+  // Design review of #752 (CHANGES, tests only): the card's ADA est on stored-feed days.
+  function hayOnB(today, deliveredDaysAgo, qty, checkedToday) {
+    add('feedTypes', FeedTypeEntity.create({ id: HAYT, operationId: OP, name: 'Hay', category: 'hay', unit: 'bale' }),
+      FeedTypeEntity.validate, FeedTypeEntity.toSupabaseShape, 'feed_types');
+    add('batches', BatchEntity.create({
+      id: HAY_BATCH, operationId: OP, feedTypeId: HAYT, name: 'H', source: 'purchase', quantity: 10, remaining: 9,
+      unit: 'bale', weightPerUnitKg: 500, dmPct: 85,
+    }), BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
+    add('eventFeedEntries', FeedEntryEntity.create({
+      operationId: OP, eventId: EVT_B, batchId: HAY_BATCH, locationId: LOC_B, date: shift(today, -deliveredDaysAgo), quantity: qty,
+    }), FeedEntryEntity.validate, FeedEntryEntity.toSupabaseShape, 'event_feed_entries');
+    if (checkedToday) {
+      const chk = FeedCheckEntity.create({ operationId: OP, eventId: EVT_B, date: today, time: '00:00', isCloseReading: false });
+      add('eventFeedChecks', chk, FeedCheckEntity.validate, FeedCheckEntity.toSupabaseShape, 'event_feed_checks');
+      add('eventFeedCheckItems', FeedCheckItemEntity.create({
+        operationId: OP, feedCheckId: chk.id, batchId: HAY_BATCH, locationId: LOC_B, remainingQuantity: 0,
+        unitSnapshot: 'bale', weightPerUnitKgSnapshot: 500, dmPctSnapshot: 85,
+      }), FeedCheckItemEntity.validate, FeedCheckItemEntity.toSupabaseShape, 'event_feed_check_items');
+    }
+  }
+  const cardCtx = (today) => ({
+    today,
+    events: getAll('events'),
+    paddockWindows: getAll('eventPaddockWindows'),
+    groupWindows: getAll('eventGroupWindows'),
+    memberships: getAll('animalGroupMemberships'),
+    animals: getAll('animals'),
+    animalClasses: getAll('animalClasses'),
+    animalWeightRecords: getAll('animalWeightRecords'),
+    locations: getAll('locations'),
+    feedEntries: getAll('eventFeedEntries'),
+    feedChecks: getAll('eventFeedChecks'),
+    feedCheckItems: getAll('eventFeedCheckItems'),
+    batches: getAll('batches'),
+    feedTypes: getAll('feedTypes'),
+    forageTypes: getAll('forageTypes'),
+  });
+  const adaShown = (c) => (c.textContent.match(/ADA est: [\d.,]+\/(?:ha|ac)(?: \(partial\))?/) || [null])[0];
+
+  it('ADA est with stored feed covering part of need = event forage AUDs ÷ open area, below the presence-based value', () => {
+    const today = getLocalTodayStr();
+    seed({ today, unitSystem: 'metric' });
+    add('paddockObservations', PaddockObsEntity.create({
+      operationId: OP, locationId: LOC_B, type: 'open', source: 'event', sourceId: PW_B,
+      observedAt: `${shift(today, -2)}T12:00:00Z`, forageHeightCm: 20, forageCoverPct: 80,
+    }), PaddockObsEntity.validate, PaddockObsEntity.toSupabaseShape, 'paddock_observations');
+    // 0.2 bale (85 kg DM) delivered yesterday, checked this morning with nothing left:
+    // yesterday's hay covers part of the day's need; the other days have no hay.
+    hayOnB(today, 1, 0.2, true);
+    const event = getAll('events').find(e => e.id === EVT_B);
+    const forage = computeEventForageAuds(event, {
+      eventWindows: getAll('eventPaddockWindows').filter(w => w.eventId === EVT_B),
+      locationsById: new Map(getAll('locations').map(l => [l.id, l])),
+      ctx: cardCtx(today), today, fallbackStart: shift(today, -2),
+    });
+    expect(forage.auds).toBeGreaterThan(0);
+    expect(forage.partial).toBe(false);
+    // The old card formula: current head × weight → AU × presence days, ÷ area.
+    const au = getCalcByName('ANI-AU').fn({ headCount: 10, avgWeightKg: 500 });
+    const presenceDays = eventPresenceDays(event, getEventStart(EVT_B), {
+      paddockWindows: getAll('eventPaddockWindows').filter(w => w.eventId === EVT_B),
+      groupWindows: getAll('eventGroupWindows').filter(w => w.eventId === EVT_B),
+      through: today,
+    });
+    const presenceAda = getCalcByName('ANI-AUD').fn({ au, days: presenceDays }) / 2;
+    expect(forage.auds / 2).toBeLessThan(presenceAda);
+    const c = buildLocationCard({ id: EVT_B, dateIn: shift(today, -2), dateOut: null }, OP, FARM, 'metric');
+    const shown = adaShown(c);
+    expect(shown).toBe(`ADA est: ${formatPerArea(forage.auds / 2, 'count', { unitSystem: 'metric' })}`);
+    expect(shown).not.toBe(`ADA est: ${formatPerArea(presenceAda, 'count', { unitSystem: 'metric' })}`);
+  });
+
+  it('ADA est with one known day and pending (no feed check) days ends in " (partial)"', () => {
+    const today = getLocalTodayStr();
+    seed({ today, unitSystem: 'metric' });
+    // Hay delivered yesterday with no check since: the first day has no hay (known),
+    // the later days are pending and left out of AUDs (PENDING_CHECK_AUD_RULE 'exclude').
+    hayOnB(today, 1, 1, false);
+    const event = getAll('events').find(e => e.id === EVT_B);
+    const forage = computeEventForageAuds(event, {
+      eventWindows: getAll('eventPaddockWindows').filter(w => w.eventId === EVT_B),
+      locationsById: new Map(getAll('locations').map(l => [l.id, l])),
+      ctx: cardCtx(today), today, fallbackStart: shift(today, -2),
+    });
+    expect(forage.auds).toBeGreaterThan(0);
+    expect(forage.partial).toBe(true);
+    const c = buildLocationCard({ id: EVT_B, dateIn: shift(today, -2), dateOut: null }, OP, FARM, 'metric');
+    const shown = adaShown(c);
+    expect(shown).toBe(`ADA est: ${formatPerArea(forage.auds / 2, 'count', { unitSystem: 'metric' })} (partial)`);
+    expect(shown.endsWith(' (partial)')).toBe(true);
   });
 
   it('metric: area "2.00 ha", cm, ADA "/ha", kg (no lb anywhere)', () => {

@@ -22,7 +22,9 @@ import { projectEventFeedDays, formatFeedRemainingLabel, FEED_REMAINING_ESTIMATE
 import { computeFeedRunRate, DEFAULT_RUN_RATE_DAYS } from '../../../calcs/feed-run-rate.js';
 import { getCalcByName } from '../../../utils/calc-registry.js';
 import { calcMetadata, filterCalcs, sortedCalcs } from '../../../utils/calc-catalog.js';
-import { formatMeasure } from '../../../utils/units-core.js';
+import { formatMeasure, formatPerArea } from '../../../utils/units-core.js';
+import { computeImportedFertilityMap } from '../../../calcs/imported-fertility.js';
+import { defaultMapWindow } from '../../../calcs/map-heat.js';
 // Imported for their registerCalc side effects: every registered calc (calc_catalog lists them all;
 // REC-1, DMI-8, FOR-4 are computed here). None of these modules touches the store.
 import '../../../calcs/register-all.js';
@@ -35,7 +37,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const NAMED_READ_NAMES = Object.freeze([
   'animal_reproductive_evidence', 'open_animal_set', 'paddock_grazing_evidence',
-  'paddock_readiness', 'feed_inventory', 'event_feed_outlook', 'calc_catalog',
+  'paddock_readiness', 'feed_inventory', 'event_feed_outlook', 'calc_catalog', 'paddock_imported_fertility',
 ]);
 
 /**
@@ -52,6 +54,7 @@ export const CALC_IDS = Object.freeze({
   event_feed_outlook: Object.freeze(['DMI-8', 'FOR-4', 'FED-6']),
   // calc_catalog describes calcs; it computes none.
   calc_catalog: Object.freeze([]),
+  paddock_imported_fertility: Object.freeze(['MAP-4']),
 });
 
 const CATALOG_PAGE_MAX = 25;
@@ -110,6 +113,15 @@ export const NAMED_READ_DEFS = Object.freeze([
       q: { type: 'string', maxLength: 200, description: 'Words to find in the id, title, description or input names.' },
       page_size: { type: 'integer', minimum: 1, maximum: CATALOG_PAGE_MAX, description: `Calcs per page (default ${CATALOG_PAGE_DEFAULT}).` },
       cursor: { type: 'string', description: 'next_cursor from the previous page of the same filter.' },
+    }, []), annotations: readOnly,
+  },
+  {
+    name: 'paddock_imported_fertility', title: 'Paddock imported fertility',
+    description: 'Fertility brought in with stored feed, per paddock, over a date range (MAP-4, the map\'s Imported fertility view): manure N, P and K (elemental) times the stored-feed share of intake each day, added up; per area when the paddock has acreage. Also the stored-feed percent of intake, bale-grazed days and leftover hay NPK (leftover is not in the imported value). partial is true when some days could not be known; a paddock with no knowable day is unknown. One location_id, or every pasture and mixed-use paddock by default; start and end default to the map\'s last 12 months through the farm\'s local today.' + COMMON,
+    inputSchema: schema({
+      location_id: { type: 'string', description: 'Optional location id (a UUID). Default: every pasture and mixed-use paddock.' },
+      start: { type: 'string', description: 'Optional first day, YYYY-MM-DD. Default: one year before end.' },
+      end: { type: 'string', description: 'Optional last day, YYYY-MM-DD. Default: the farm\'s local today.' },
     }, []), annotations: readOnly,
   },
 ]);
@@ -548,6 +560,77 @@ async function calcCatalog(args) {
   };
 }
 
+// ---------------------------------------------------------------- paddock_imported_fertility
+
+const IMPORTED_ENTITIES = [
+  'events', 'eventPaddockWindows', 'eventGroupWindows', 'eventFeedEntries', 'eventFeedChecks', 'eventFeedCheckItems',
+  'batches', 'feedTypes', 'batchNutritionalProfiles', 'locations', 'animals', 'animalClasses', 'animalWeightRecords',
+  'animalCalvingRecords', 'animalGroupMemberships', 'groups',
+];
+
+/** MAP-4 per paddock from the same pure calc the map uses (brief §8); no new math here. */
+async function paddockImportedFertility(args, ctx) {
+  onlyArgs(args, ['location_id', 'start', 'end']);
+  const wanted = uuidArg(args, 'location_id', { optional: true });
+  for (const key of ['start', 'end']) {
+    if (args?.[key] !== undefined && !validDate(args[key])) throw new ToolError('validation', key + ' must be a date, YYYY-MM-DD.');
+  }
+  const rowsOf = createRowLoader({ ...ctx, tool: 'paddock_imported_fertility' });
+  const facts = await farmFacts({ rows: rowsOf, now: ctx.now });
+  const end = args?.end ?? facts.asOf;
+  const start = args?.start ?? defaultMapWindow(end).start;
+  if (start > end) throw new ToolError('validation', 'start must be on or before end.');
+  const loaded = await Promise.all(IMPORTED_ENTITIES.map((e) => rowsOf(e)));
+  const r = Object.fromEntries(IMPORTED_ENTITIES.map((e, i) => [e, loaded[i]]));
+  const lactation = await loadOutlookLactationPeriods(rowsOf, Number(ctx.begin?.schema_version));
+  const requested = wanted ? r.locations.find((l) => l.id === wanted) : null;
+  if (wanted && !requested) throw new ToolError('not_found', 'No such location on this farm.');
+  const active = r.locations.filter((l) => !l.archived);
+  const list = requested ? [requested] : active;
+  const map = withZone(facts.tz, () => computeImportedFertilityMap(list, {
+    events: r.events, paddockWindows: r.eventPaddockWindows, groupWindows: r.eventGroupWindows,
+    memberships: r.animalGroupMemberships, animals: r.animals, animalClasses: r.animalClasses,
+    animalWeightRecords: r.animalWeightRecords, calvingRecords: r.animalCalvingRecords,
+    animalLactationPeriods: lactation.rows, locations: r.locations, groups: r.groups,
+    feedEntries: r.eventFeedEntries, feedChecks: r.eventFeedChecks, feedCheckItems: r.eventFeedCheckItems,
+    batches: r.batches, feedTypes: r.feedTypes, batchNutritionalProfiles: r.batchNutritionalProfiles,
+  }, { windowStart: start, windowEnd: end, today: facts.asOf }));
+  const unknown = [];
+  if (lactation.unknown) unknown.push('lactation-periods-not-included');
+  const u = { unitSystem: facts.unitSystem };
+  const paddocks = [];
+  for (const loc of list) {
+    const row = map.byLocation.get(loc.id);
+    if (!row?.eligible && !requested) continue;
+    if (row?.unknown) unknown.push('imported-fertility-unknown');
+    else if (row?.partial) unknown.push('imported-fertility-partial');
+    const known = row?.eligible && !row.unknown;
+    paddocks.push({
+      location_id: loc.id, name: loc.name ?? null, eligible: !!row?.eligible, status: row?.status ?? 'ineligible',
+      area_hectares: row?.hasArea ? Number(row.areaHectares) : null,
+      imported_n_kg: known ? row.importedNKg : null,
+      imported_p_kg: known ? row.importedPKg : null,
+      imported_k_kg: known ? row.importedKKg : null,
+      imported_npk_kg: known ? row.importedNpkKg : null,
+      imported_npk_per_ha: known && row.hasArea ? row.importedNpkPerHa : null,
+      stored_pct_of_dmi: row?.storedPctOfDmi ?? null,
+      // Brief §4.4: an ineligible location has every value null (Design ruling R5).
+      bale_days: row?.eligible ? (row.baleDays ?? 0) : null,
+      leftover_npk_kg: row?.leftoverNpkKg ?? null,
+      partial: !!row?.partial,
+      feed_check_needed: !!row?.feedCheckNeeded,
+      display: known ? {
+        imported_npk: formatMeasure(row.importedNpkKg, 'npk', u),
+        imported_npk_per_area: row.hasArea ? formatPerArea(row.importedNpkPerHa, 'npk', u) : null,
+      } : null,
+    });
+  }
+  return finish(facts, {
+    calcIds: CALC_IDS.paddock_imported_fertility, unknown, rows: paddocks.length, table: 'locations',
+    start, end, paddocks,
+  });
+}
+
 export const NAMED_READ_HANDLERS = Object.freeze({
   animal_reproductive_evidence: animalReproductiveEvidence,
   open_animal_set: openAnimalSet,
@@ -556,4 +639,5 @@ export const NAMED_READ_HANDLERS = Object.freeze({
   feed_inventory: feedInventory,
   event_feed_outlook: eventFeedOutlook,
   calc_catalog: calcCatalog,
+  paddock_imported_fertility: paddockImportedFertility,
 });

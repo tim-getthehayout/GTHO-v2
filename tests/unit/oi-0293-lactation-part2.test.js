@@ -14,9 +14,8 @@ import {
   periodCoversDay,
   overdueWeaningLots,
 } from '../../src/calcs/lactation.js';
-import {
-  groupDayDmi, groupDayExcretionRates,
-} from '../../src/calcs/window-helpers.js';
+import { groupDayDmi } from '../../src/calcs/window-helpers.js';
+import { groupDayExcretionRates } from '../../src/calcs/primitives/rates.js';
 import { groupDayMembers } from '../../src/calcs/primitives/animal-days.js';
 import { dailyDmiForAnimal, farmWideActiveDmiKg } from '../../src/features/feed/feed-day-goal.js';
 import { _reset, add, getAll, getById, mergeRemote, setSyncAdapter } from '../../src/data/store.js';

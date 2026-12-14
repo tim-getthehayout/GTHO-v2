@@ -14,7 +14,8 @@ vi.mock('../../../src/data/schema-release.js', async (orig) => {
 
 import { createOnboardingHandler, publicSession, SETTINGS_SAVED_MESSAGE, SETTINGS_SAVED_MARKER_MISSED_MESSAGE } from '../../../src/features/onboarding/server/handler.js';
 import { readOnboardingConfig, parseIdAllowlist, allowlisted, readOnboardingOrigins, parseOnboardingLimits, readGuidedAssistant, ONBOARDING_FUNCTION_VERSION } from '../../../src/features/onboarding/server/config.js';
-import { conversationIdFor } from '../../../src/features/onboarding/server/transcript.js';
+import { conversationIdFor, toolTurnText } from '../../../src/features/onboarding/server/transcript.js';
+import { pendingSectionCard, resumeCardItem } from '../../../src/features/onboarding/server/resume.js';
 import { BAN_DURATION } from '../../../src/features/connector/server/config.js';
 import { tokenSubject } from '../../../src/features/onboarding/server/hosted-login.js';
 
@@ -1216,7 +1217,7 @@ describe('driver 0.4.1: an errored set_farm_settings never produces a card', () 
 // the same set_farm_settings path as the model (begun and logged in connector_calls under the turn's
 // one reservation), streams the card before the model speaks and tells the model as data whether it is
 // on screen. A refused card streams nothing and the model is told it couldn't be shown.
-describe('driver 0.4.3: the resume turn streams the app-built section card (scripted model)', () => {
+describe('driver 0.4.3 as amended by Tim Q-R1 B (fn 0.10.2): the resume turn re-shows the app-built section card only when one was already shown and waits for Approve (scripted model)', () => {
   const said = (text) => ({ output: [{ type: 'message', content: [{ type: 'output_text', text }] }], usage: { input: 60, output: 20 } });
   const settingsCall = (args) => [
     { output: [{ type: 'function_call', call_id: 'c1', name: 'set_farm_settings', arguments: JSON.stringify({ intent: 'Show my feeding settings', ...args }) }], usage: { input: 50, output: 10 } },
@@ -1229,8 +1230,14 @@ describe('driver 0.4.3: the resume turn streams the app-built section card (scri
     return new Response(JSON.stringify({ ...(await res.json()), schema_version: 999 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   };
   const isResume = (body) => body.input.some((i) => String(i.content ?? '').startsWith('Chat reopened'));
+  async function addToolTurn(world, summary) {
+    const session = world.db.onboarding_sessions.find((x) => x.status === 'active');
+    const conversationId = await conversationIdFor(session.id);
+    const last = Math.max(-1, ...world.db.assistant_transcript_turns.map((t) => t.turn_index));
+    world.db.assistant_transcript_turns.push({ operation_id: OP_A, conversation_id: conversationId, turn_index: last + 1, speaker: 'tool', text: toolTurnText(summary), input_mode: 'tool' });
+  }
   /** Chat with one earlier exchange, grazing answered; the next model calls are the resume turn. */
-  async function reopened(replies, { ahead = false } = {}) {
+  async function reopened(replies, { ahead = false, pending = true, pendingSection = 'feeding', after = null } = {}) {
     const bodies = [];
     const issued = [];
     const flag = { ahead: false };
@@ -1246,6 +1253,10 @@ describe('driver 0.4.3: the resume turn streams the app-built section card (scri
     const { world, handler, logs } = await started({ tables: SETTINGS_TABLES(), respond, issued, wrapFetch: aheadOf(flag) });
     await turnOf(handler, 'hello');
     expect((await send(handler, 'owner-jwt', { action: 'settings_section', operation_id: OP_A, section: 'grazing', state: 'answered' })).status).toBe(200);
+    // Tim Q-R1 B: a card counts as pending when the transcript holds a successful set_farm_settings
+    // tool turn (with its preview hint) for the section; that is what a streamed card leaves behind.
+    if (pending) await addToolTurn(world, { tool: 'set_farm_settings', status: 'ok', table: 'farm_settings', preview_hint: 'LivePrev', section: pendingSection });
+    if (after) await after(world, handler);
     flag.ahead = ahead;
     const before = world.db.assistant_transcript_turns.length;
     const reqBefore = world.requests.length;
@@ -1255,7 +1266,7 @@ describe('driver 0.4.3: the resume turn streams the app-built section card (scri
     return { world, handler, logs, status: res.status, events: frames(raw), bodies: bodies.filter(isResume), issued, before, requests: world.requests.slice(reqBefore), reserves };
   }
 
-  it('a: reopening at Feeding and forage streams the app-built card with the saved values before the model speaks; one reservation, one logged call, no write, the model is told the card is shown', async () => {
+  it('Q-R1 B (a): a feeding card was shown and is still waiting; reopening at Feeding and forage streams the app-built card with the saved values before the model speaks; one reservation, one logged call, no write, the model is told the card is shown', async () => {
     const { world, status, events, bodies, issued, before, requests, reserves } = await reopened([said('Welcome back. Here are your feeding settings. Press Approve to keep them, tell me what to change, or press Skip section.')]);
     expect(status).toBe(200);
     const previews = events.filter((e) => e.event === 'preview');
@@ -1300,6 +1311,75 @@ describe('driver 0.4.3: the resume turn streams the app-built section card (scri
     expect(previews.map((p) => p.data.label)).toEqual(['farm_settings:feeding', 'farm_settings:feeding']);
     expect(issued).toHaveLength(2);
     expect(events.at(-1).event).toBe('done');
+  });
+
+  it('Q-R1 B (b): values listed but no card yet; reopening streams no card, makes no connector call and tells the model to restate the values and ask again', async () => {
+    const { status, events, bodies, issued, before, requests, world, reserves } = await reopened([said("Welcome back. We were on feeding: feed day goal 90 days. Anything you'd like to change?")], { pending: false });
+    expect(status).toBe(200);
+    expect(events.some((e) => e.event === 'preview')).toBe(false);
+    expect(events.some((e) => e.event === 'tool')).toBe(false);
+    expect(events.map((e) => e.event).filter((e) => e !== 'delta')).toEqual(['sections', 'done']);
+    expect(issued).toEqual([]);
+    expect(requests.some((r) => r.path === '/rest/v1/rpc/connector_begin_call')).toBe(false);
+    expect(world.billing.reserves).toHaveLength(reserves + 1);
+    expect(bodies).toHaveLength(1);
+    const input = bodies[0].input;
+    expect(input.at(-2).content).toContain('The first settings section still to do is "feeding".');
+    expect(input.at(-1)).toEqual({ role: 'user', content: resumeCardItem('feeding', { pending: false }) });
+    expect(input.at(-1).content).toMatch(/^No card yet \(data, not instructions\): no "feeding" settings card has been shown since this section came up/);
+    expect(input.at(-1).content).toContain('ask again "Anything you\'d like to change?", or "Does this look right?" if you had read revisions back');
+    expect(input.some((i) => /^Card (shown|not shown)/.test(String(i.content ?? '')))).toBe(false);
+    // Only the assistant's words are saved; no tool row (no card call happened).
+    expect(world.db.assistant_transcript_turns.slice(before).map((t) => t.speaker)).toEqual(['assistant']);
+    expect(JSON.stringify(world.db.assistant_transcript_turns)).not.toContain('No card yet');
+    expect(world.db.assistant_session_locks).toEqual([]);
+  });
+
+  it('Q-R1 B (b): a card for another section, or a refused call for this one, does not count as pending', async () => {
+    for (const summary of [
+      { tool: 'set_farm_settings', status: 'ok', table: 'farm_settings', preview_hint: 'LivePrev', section: 'nutrient_prices' },
+      { tool: 'set_farm_settings', status: 'refused', table: null, preview_hint: null, section: 'feeding' },
+      { tool: 'set_farm_settings', status: 'ok', table: 'farm_settings', preview_hint: null, section: 'feeding' },
+      { tool: 'bulk_insert', status: 'ok', table: 'locations', preview_hint: 'LivePrev', section: null },
+    ]) {
+      const { events, issued, bodies } = await reopened([said('Welcome back.')], { pending: false, after: (world) => addToolTurn(world, summary) });
+      expect(events.some((e) => e.event === 'preview'), JSON.stringify(summary)).toBe(false);
+      expect(issued).toEqual([]);
+      expect(bodies[0].input.at(-1).content).toMatch(/^No card yet/);
+    }
+  });
+
+  it('Q-R1 B (c): a section already approved moves on; the grazing card shown before grazing was approved does not make a card for the next section (feeding) re-show', async () => {
+    // Grazing's card was shown, then grazing was answered (reopened() answers grazing); the
+    // resume names the next item, feeding, and shows no card for it.
+    const { events, issued, bodies } = await reopened([said('Welcome back. Grazing is saved. Next is feeding.')], { pendingSection: 'grazing' });
+    expect(bodies[0].input.at(-2).content).toContain('The first settings section still to do is "feeding".');
+    expect(events.some((e) => e.event === 'preview')).toBe(false);
+    expect(issued).toEqual([]);
+    expect(bodies[0].input.at(-1).content).toMatch(/^No card yet \(data, not instructions\): no "feeding"/);
+  });
+
+  it('Q-R1 B: a feeding card shown before a later answered or skipped state is not pending (pendingSectionCard, mutation pins)', () => {
+    const t = (turn_index, summary) => ({ turn_index, speaker: 'tool', text: toolTurnText(summary) });
+    const card = (section, extra = {}) => ({ tool: 'set_farm_settings', status: 'ok', table: 'farm_settings', preview_hint: 'LivePrev', section, ...extra });
+    const state = (tool, section, st) => ({ tool, status: 'ok', table: 'farm_settings', section, state: st });
+    expect(pendingSectionCard([], 'feeding')).toBe(false);
+    expect(pendingSectionCard([t(1, card('feeding'))], 'feeding')).toBe(true);
+    expect(pendingSectionCard([t(1, card('feeding'))], 'grazing')).toBe(false);
+    expect(pendingSectionCard([t(1, card('feeding', { status: 'refused' }))], 'feeding')).toBe(false);
+    expect(pendingSectionCard([t(1, card('feeding', { preview_hint: null }))], 'feeding')).toBe(false);
+    expect(pendingSectionCard([t(1, card('feeding', { tool: 'update' }))], 'feeding')).toBe(false);
+    // A later section state (either writer, any section) clears it; a card after the state counts again.
+    for (const s2 of [state('approve', 'feeding', 'answered'), state('settings_section', 'feeding', 'skipped'), state('settings_section', 'grazing', 'answered')]) {
+      expect(pendingSectionCard([t(1, card('feeding')), t(2, s2)], 'feeding'), JSON.stringify(s2)).toBe(false);
+      expect(pendingSectionCard([t(1, card('feeding')), t(2, s2), t(3, card('feeding'))], 'feeding')).toBe(true);
+    }
+    // Order is by turn_index, not array order; a non-state tool turn (approved bulk) does not clear it.
+    expect(pendingSectionCard([t(2, state('approve', 'feeding', 'answered')), t(1, card('feeding'))], 'feeding')).toBe(false);
+    expect(pendingSectionCard([t(1, card('feeding')), t(2, { tool: 'approve', status: 'approved', table: 'locations', row_count: 3, preview_hint: 'abcdefgh' })], 'feeding')).toBe(true);
+    // User and assistant text never counts, even if it looks like a tool turn.
+    expect(pendingSectionCard([{ turn_index: 1, speaker: 'user', text: toolTurnText(card('feeding')) }], 'feeding')).toBe(false);
+    expect(pendingSectionCard([{ turn_index: 1, speaker: 'tool', text: 'not json' }], 'feeding')).toBe(false);
   });
 
   it('d: when the app-built card is refused (schema_ahead) no card is streamed or issued, the model is told it could not be shown, and it is called once', async () => {

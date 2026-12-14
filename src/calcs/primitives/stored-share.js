@@ -1,7 +1,7 @@
 /**
  * @file Stored-feed share of a day's intake (primitive id npk.storedShare),
  * the input for MAP-4 (OI-0306). Rules from the OI-0306 brief §4.1. Pure, no
- * store, no allocation of its own. Nothing in the app calls it yet.
+ * store, no allocation of its own. MAP-4 (src/calcs/imported-fertility.js) calls it.
  */
 
 /**

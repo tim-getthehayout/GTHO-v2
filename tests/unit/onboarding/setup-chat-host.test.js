@@ -675,8 +675,12 @@ describe('R11 — strings, R3 / R2 — CSS contract (tests 1, 13, 14)', () => {
     const push = block.match(/@media \(min-width: 1100px\) \{\s*body\.setup-chat-docked #app \{ margin-right: 380px; \}\s*\}/);
     expect(push).not.toBeNull();
     expect(block.match(/margin-right: 380px/g)).toHaveLength(1); // only inside the 1100px query
-    // Sheets (100) and pickers (500) sit above the panel.
-    expect(95).toBeLessThan(100);
+    // Sheets (100) and pickers (500) sit above the panel: read their z-index from the stylesheet.
+    const z = (re) => Number(css.match(re)?.[1]);
+    const panelZ = Number(rule('.setup-chat-panel').match(/z-index: (\d+);/)[1]);
+    expect(panelZ).toBe(95);
+    expect(z(/\.sheet-wrap \{[^}]*z-index: (\d+);/)).toBeGreaterThan(panelZ);
+    expect(z(/\.map-picker-overlay \{[^}]*z-index: (\d+);/)).toBeGreaterThan(panelZ);
   });
 
   it('test 1 — the phone sheet runs from the top down to the bottom nav, which stays above it', () => {
@@ -713,7 +717,10 @@ describe('R11 — strings, R3 / R2 — CSS contract (tests 1, 13, 14)', () => {
     expect(css).toMatch(/--green: var\(--color-green-base\);/);
     // White on a solid brand fill is the pair tests/unit/dark-mode-surfaces-guard.test.js allows in both themes.
     const guard = readFileSync('tests/unit/dark-mode-surfaces-guard.test.js', 'utf8');
-    expect(guard).toContain("'#639922'");
+    const brand = guard.match(/const BRAND_FILLS = \[([^\]]*)\];/);
+    expect(brand, 'the guard declares BRAND_FILLS').not.toBeNull();
+    expect(brand[1]).toContain("'#639922'");
+    expect(guard).toMatch(/fg === '#ffffff' && BRAND_FILLS\.includes\(bg\)/);
   });
 });
 

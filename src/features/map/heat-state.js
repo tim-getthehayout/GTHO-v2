@@ -1,12 +1,13 @@
 /**
  * @file #526 L1 + W1: the map layer and date range, remembered per device (localStorage).
- * Layer: 'normal' (default) | 'heat' | 'bale' (the top 10) | 'bale_fed' (#533 Bale-grazed). Range: a custom { start, end } or null = the
+ * Layer: 'normal' (default) | 'heat' | 'bale' (the top 10) | 'bale_fed' (#533 Bale-grazed) | 'imported' (OI-0306
+ * Imported fertility). Range: a custom { start, end } or null = the
  * last 12 months ending today. No `user_preferences` column; nothing syncs.
  */
 import { defaultMapWindow } from '../../calcs/map-heat.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 
-export const MAP_LAYERS = ['normal', 'heat', 'bale', 'bale_fed'];
+export const MAP_LAYERS = ['normal', 'heat', 'bale', 'bale_fed', 'imported'];
 export const LAYER_KEY = 'gtho_v2_map_layer';
 export const RANGE_KEY = 'gtho_v2_map_range';
 

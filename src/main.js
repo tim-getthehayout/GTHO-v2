@@ -82,6 +82,7 @@ import './calcs/feed-check-plausibility.js';
 import './calcs/map-heat.js';
 import './calcs/bale-grazed.js';
 import './calcs/bale-npk.js';
+import './calcs/imported-fertility.js';
 
 let showAppGen = 0;
 let lastRenderedUserId = null;

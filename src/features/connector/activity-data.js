@@ -9,11 +9,12 @@ const WEEKLY_PAGE = 1000;
 const WEEKLY_MAX_PAGES = 20;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** Read tools: five PR B reads, the six PR C2 named reads (brief §4.1, §5) and calc_catalog (OI-0297 P1). */
+/** Read tools: five PR B reads, the six PR C2 named reads (brief §4.1, §5) calc_catalog (OI-0297 P1)
+ * and paddock_imported_fertility (OI-0306). */
 export const READ_TOOLS = Object.freeze([
   'context', 'list_tables', 'describe', 'list', 'get',
   'animal_reproductive_evidence', 'open_animal_set', 'paddock_grazing_evidence',
-  'paddock_readiness', 'feed_inventory', 'event_feed_outlook', 'calc_catalog',
+  'paddock_readiness', 'feed_inventory', 'event_feed_outlook', 'calc_catalog', 'paddock_imported_fertility',
 ]);
 export const PREVIEW_TOOLS = Object.freeze(['insert', 'update', 'archive']);
 

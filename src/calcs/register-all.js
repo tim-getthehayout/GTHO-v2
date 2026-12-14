@@ -14,6 +14,7 @@ import './core.js';
 import './feed-check-plausibility.js';
 import './feed-forage.js';
 import './feed-run-rate.js';
+import './imported-fertility.js';
 import './lactation.js';
 import './map-heat.js';
 import './stored-forage-cost.js';

@@ -349,9 +349,9 @@ function renderFarmSeasonFields(fs) {
       return;
     }
     const n = check.normalized;
-    label.appendChild(document.createTextNode(`This farm's season: ${formatFarmSeason({
+    label.appendChild(document.createTextNode(t('settings.farmYearSummary', { range: formatFarmSeason({
       startMonth: n.seasonStartMonth, startDay: n.seasonStartDay, endMonth: n.seasonEndMonth, endDay: n.seasonEndDay,
-    }, today)}`));
+    }, today)})));
   };
   Object.values(inputs).forEach(input => {
     input.addEventListener('change', refresh);
@@ -364,8 +364,8 @@ function renderFarmSeasonFields(fs) {
   ]);
   return {
     el: el('div', { 'data-testid': 'settings-farm-season' }, [
-      row(t('settings.seasonStart') || 'Season start', inputs.seasonStartMonth, inputs.seasonStartDay),
-      row(t('settings.seasonEnd') || 'Season end', inputs.seasonEndMonth, inputs.seasonEndDay),
+      row(t('settings.seasonStart') || 'Farm year start', inputs.seasonStartMonth, inputs.seasonStartDay),
+      row(t('settings.seasonEnd') || 'Farm year end', inputs.seasonEndMonth, inputs.seasonEndDay),
       label,
     ]),
     values,

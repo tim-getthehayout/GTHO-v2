@@ -46,7 +46,8 @@ export const ONBOARDING_ONLY_TOOL_NAMES = Object.freeze(['bulk_insert', 'preview
  * onboarding prompt names exactly the onboarding tools and is Design's template, so adding it there needs a
  * prompt change and a gtho-onboarding redeploy that P1 does not call for (open question for Design).
  */
-export const CONNECTOR_ONLY_TOOL_NAMES = Object.freeze(['calc_catalog']);
+// OI-0306: paddock_imported_fertility (MAP-4) is connector-only for the same reason.
+export const CONNECTOR_ONLY_TOOL_NAMES = Object.freeze(['calc_catalog', 'paddock_imported_fertility']);
 /**
  * #437 PR D Phase 2 D3a (brief §4.14, Design §14 ruling 6): the onboarding upload tools. They are
  * defined and run in gtho-onboarding's server/upload-tools.js (owner db, owner storage, the

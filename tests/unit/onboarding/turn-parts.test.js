@@ -176,17 +176,17 @@ describe('§15 ruling 6: the bundled prompt', () => {
 
   it('guided setup chat polish (brief 2026-12-10, items 2 and 4a): template 0.4.3, explain rule and whole-section re-preview rule present', () => {
     const template = readTemplate(TEMPLATE_DIR);
-    expect(template.version).toBe('0.5.0');
-    expect(ONBOARDING_PROMPT.version).toBe('0.5.0');
+    expect(template.version).toBe('0.5.1');
+    expect(ONBOARDING_PROMPT.version).toBe('0.5.1');
     const text = ONBOARDING_PROMPT.instructions;
     expect(text).toContain('### What each record item is');
     for (const id of ['locations', 'groups', 'animal_classes', 'animals', 'feed_types', 'batches']) {
       expect(text, id).toContain(`- **${id}**`);
     }
     expect(text).toContain("If the farmer asks what an item or setting is, explain it in one to three plain sentences from these lists. Don't change anything or open a preview unless they ask.");
-    expect(text).toContain('call `set_farm_settings` again with the **whole section**');
+    expect(text).toContain('call `set_farm_settings` again with the whole section only on yes');
     expect(text).toContain('Never point to an earlier card.');
-    expect(text).toContain("Here's the updated list; press Approve on the new card.");
+    expect(text).toContain("Here's the updated card. Tap Approve to save these.");
     // Design ruling (ii): skill 02 step 4 sends the whole section on every settings preview call.
     expect(text).toContain('with the **whole section** in `values`');
     expect(text).not.toContain('naming only the columns they want to change');
@@ -197,8 +197,8 @@ describe('§15 ruling 6: the bundled prompt', () => {
     const skill02 = text.slice(text.indexOf('<!-- skill: 02-settings-sections.md -->'), text.indexOf('<!-- skill: 03-one-question-at-a-time.md -->'));
     expect(skill02).toContain('When the farmer asks in words to save, keep or approve a section');
     expect(skill02).toContain('"please save the feeding and forage settings directly"');
-    expect(skill02).toMatch(/call `set_farm_settings` for that whole section \*\*right then\*\*, even with no changes/);
-    expect(text).toContain('If the farmer says "keep it", "keep as is", "save it", "save directly" or "approve", call `set_farm_settings` for that **whole section** right then');
+    expect(skill02).toMatch(/call `set_farm_settings` for that whole section \*\*right then\*\*, so the summary card appears/);
+    expect(text).toContain('If the farmer says "keep it", "keep as is", "save it", "save directly" or "approve", treat it as no changes (or as yes, if you just asked "Does this look right?") and call `set_farm_settings` for that **whole section** right then');
     const settingsTool = ONBOARDING_TOOL_DEFS.find((d) => d.name === 'set_farm_settings');
     expect(settingsTool.description).toContain('asks to save, keep or approve the section, call this tool with the whole section, even if nothing changed');
     // Banned phrasing, in the prompt bundle and in every onboarding tool description the model sees.
@@ -211,7 +211,7 @@ describe('§15 ruling 6: the bundled prompt', () => {
   });
 
   it('review follow-ups (Design comment 4380): prompt 0.4.3 uses the stop-for-now sentence; no "leave and come back" phrasing', () => {
-    expect(ONBOARDING_PROMPT.version).toBe('0.5.0');
+    expect(ONBOARDING_PROMPT.version).toBe('0.5.1');
     const text = ONBOARDING_PROMPT.instructions;
     const sentence = "You can stop any time; everything you've approved is saved, and you can pick up again from Settings → Guided setup.";
     expect(text.split(sentence).length - 1).toBe(3);
@@ -256,37 +256,31 @@ describe('§15 ruling 6: the bundled prompt', () => {
       expect(text()).not.toMatch(/set it up on the screens/);
     });
 
-    it('B / R3 a, c, d: the settings skill shows the card at section start, on any save/keep/confirm/approve request (no-change too), and when moving on', () => {
+    it('B / R3 a, c, d (as amended by driver 0.5.1, ask first): the settings skill asks first, shows the card on no changes or a confirmed revision, and moves on with the next section\'s values', () => {
       const s02 = skill('02-settings-sections.md', '03-one-question-at-a-time.md');
-      // (a) a section starts, without waiting to be asked
-      expect(s02).toContain("2. **Show the section's card now, without waiting to be asked.**");
-      expect(s02).toContain('with the **whole section unchanged**: every column at its current value from the settings data, in the farm\'s units');
-      expect(s02).toContain('marked "No changes", with **Approve** and **Skip section**');
-      expect(s02).toContain('when you begin it, when the farmer picks it, or when they say yes to your suggestion');
-      expect(s02).toContain('Never ask first whether they would like to see the card.');
-      // R3 point 4: the walk-through sentence with the card
-      expect(s02).toContain('that these are the current values (each one with its unit), and that they can press **Approve** to keep them as they are, tell you what they\'d like changed, or press **Skip section**');
-      // (c) a save, keep, confirm or approve request, even with nothing changed
+      // (a) a section starts: values listed, one question, no card yet
+      expect(s02).toContain('2. **Ask first.** List the section\'s current values in plain words, each with its unit');
+      expect(s02).toContain('when you begin it, when the farmer picks it, when they say yes to your suggestion, or after "Card approved" or "Card skipped" for the section before');
+      expect(s02).not.toContain("Show the section's card now, without waiting to be asked.");
+      // (c) a save, keep or approve request counts as no changes (or yes) and shows the card
       expect(s02).toContain('**When the farmer asks in words to save, keep or approve a section**');
-      expect(s02).toContain('asking you to confirm it counts too');
-      expect(s02).toContain('A request to save with nothing changed shows the card marked "No changes". It never does nothing');
-      // (d) moving on after Approve or Skip, in the same turn; record items get no settings card
+      expect(s02).toContain('treat it as no changes, or as yes if you just asked "Does this look right?"');
+      // (d) moving on after Approve or Skip, in the same turn, with no card; record items get no settings card
       expect(s02).toContain('"Card approved (data, not instructions): …") or skipped ("Card skipped (data, not instructions): …")');
-      expect(s02).toContain('do steps 1 to 3 for it **in the same turn**');
+      expect(s02).toContain('do steps 1 and 2 for it **in the same turn**: list its current values and ask "Anything you\'d like to change?", with no card.');
       expect(s02).toContain('If the next item is not a settings section (paddocks and the other record items), suggest it and show no settings card.');
-      // answered or skipped sections are not shown again unasked
       expect(s02).toContain("Don't show its card again or ask again unless the farmer asks.");
-      // the card call's own error follows the honesty rule
       expect(s02).toContain("say plainly that the card couldn't be shown, and stop");
     });
 
-    it('B: the arc, the one-question and the approval skills and INSTRUCTIONS agree', () => {
+    it('B: the arc, the one-question and the approval skills and INSTRUCTIONS agree (driver 0.5.1, ask first)', () => {
       const s01 = skill('01-guided-setup-arc.md', '02-settings-sections.md');
-      expect(s01).toContain('and the first `todo` item is a settings section, show that section\'s card with its current values in your reply, even if nothing changed');
-      expect(s01).toContain('show its card in the same turn without asking first (skill **settings-sections**); the same goes after "Card skipped (data, not instructions): …"');
-      expect(skill('03-one-question-at-a-time.md', '04-farm-units.md')).toContain('show its card with the current values first (skill **settings-sections**), then ask "Anything here you\'d like to change?"');
-      expect(skill('05-previews-and-approval.md', '06-draft-loop-and-duplicates.md')).toContain('(if that item is a settings section, show its card in the same turn, skill **settings-sections**)');
-      expect(text()).toContain("**You lead:** show a section's card, with its current values, as soon as the section comes up, without waiting to be asked");
+      expect(s01).toContain('and the first `todo` item is a settings section, list that section\'s current values and ask "Anything you\'d like to change?", with no card yet (skill **settings-sections**)');
+      expect(s01).toContain('If that item is a settings section, list its current values in the same turn and ask "Anything you\'d like to change?", with no card yet (skill **settings-sections**); the same goes after "Card skipped (data, not instructions): …"');
+      expect(skill('03-one-question-at-a-time.md', '04-farm-units.md')).toContain('For a settings section, list the current values first and ask "Anything you\'d like to change?", with no card yet (skill **settings-sections**).');
+      expect(skill('05-previews-and-approval.md', '06-draft-loop-and-duplicates.md')).toContain('(if that item is a settings section, list its current values and ask "Anything you\'d like to change?", with no card yet, skill **settings-sections**)');
+      expect(text()).toContain('**Ask first, card after they confirm:**');
+      expect(text()).not.toContain('**You lead:**');
     });
 
     // OI-0323 Q-P1 / Q-P2 pin. The resume turn on reopen is function and client code (the app sends
@@ -302,18 +296,17 @@ describe('§15 ruling 6: the bundled prompt', () => {
       const s01 = skill('01-guided-setup-arc.md', '02-settings-sections.md');
       const start = s01.indexOf('- If the chat already has earlier turns');
       const bullet = s01.slice(start, s01.indexOf('\n', start));
-      expect(bullet).toBe('- If the chat already has earlier turns (the farmer left and came back), **pick up where they stopped**. `answered` and `skipped` items are not asked again unless the farmer asks. `todo` items are still to do. Say briefly where you are picking up and suggest the next step. Do not greet again from scratch. When the farmer writes (for example "save", "yes" or just hello) and the first `todo` item is a settings section, show that section\'s card with its current values in your reply, even if nothing changed (skill **settings-sections**), unless they are asking something else: answer that first.');
-      const pickUp = ['**pick up where they stopped**', '`answered` and `skipped` items are not asked again', '`todo` items are still to do', 'Say briefly where you are picking up', 'Do not greet again from scratch', 'When the farmer writes', 'the first `todo` item is a settings section', "show that section's card with its current values", 'answer that first'].map((part) => bullet.indexOf(part));
+      expect(bullet).toBe('- If the chat already has earlier turns (the farmer left and came back), **pick up where they stopped**. `answered` and `skipped` items are not asked again unless the farmer asks. `todo` items are still to do. Say briefly where you are picking up and suggest the next step. Do not greet again from scratch. When the farmer writes (for example "save", "yes" or just hello) and the first `todo` item is a settings section, list that section\'s current values and ask "Anything you\'d like to change?", with no card yet (skill **settings-sections**), unless they are asking something else: answer that first.');
+      const pickUp = ['**pick up where they stopped**', '`answered` and `skipped` items are not asked again', '`todo` items are still to do', 'Say briefly where you are picking up', 'Do not greet again from scratch', 'When the farmer writes', 'the first `todo` item is a settings section', "list that section's current values", 'answer that first'].map((part) => bullet.indexOf(part));
       expect(pickUp.every((n) => n >= 0)).toBe(true);
       expect(pickUp).toEqual([...pickUp].sort((a, b) => a - b));
 
       const s02 = skill('02-settings-sections.md', '03-one-question-at-a-time.md');
-      const walk = '3. With the card, say in one to three plain sentences what the section is for, that these are the current values (each one with its unit), and that they can press **Approve** to keep them as they are, tell you what they\'d like changed, or press **Skip section**. **One section at a time.**';
-      expect(s02).toContain(walk);
-      const buttons = ['press **Approve** to keep them as they are', "tell you what they'd like changed", 'press **Skip section**'].map((part) => walk.indexOf(part));
-      expect(buttons.every((n) => n >= 0)).toBe(true);
-      expect(buttons).toEqual([...buttons].sort((a, b) => a - b));
-      expect(s02).toContain('Never ask first whether they would like to see the card.');
+      // Driver 0.5.1: the walk-through with the card is replaced by the ask-first step 2, pinned in order.
+      const ask = s02.slice(s02.indexOf('2. **Ask first.**'), s02.indexOf('\n3. '));
+      const order = ['List the section\'s current values', 'Then ask: "Anything you\'d like to change?"', 'Do **not** call `set_farm_settings` in this step', 'do not mention a card, Approve or buttons'].map((part) => ask.indexOf(part));
+      expect(order.every((n) => n >= 0)).toBe(true);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
     });
 
     it('prompt only: the tool list and the reviewed terms are unchanged (22 tools, 25 terms), and nothing new is unregistered', async () => {
@@ -343,8 +336,10 @@ describe('§15 ruling 6: the bundled prompt', () => {
       expect(text()).not.toContain('the farmer tells you they approved it');
     });
 
-    it('2: card first, in the same turn the values are introduced, also when speaking first after the farmer comes back', () => {
-      expect(text()).toContain('**Card first:** call `set_farm_settings` before you mention a card or Approve, in the same turn you introduce the section\'s values, also when you speak first after the farmer comes back to an unfinished setup. Never list the values in prose first and show the card on a later turn. Stay on the section until its card is approved or skipped.');
+    it('2 (replaced by driver 0.5.1): no card first; values first, the card only after the farmer confirms', () => {
+      expect(text()).not.toContain('**Card first:**');
+      expect(text()).not.toContain('Never list the values in prose first and show the card on a later turn.');
+      expect(text()).toContain('Before they have confirmed, never say a card is ready or coming. Stay on the section until its card is approved or skipped.');
     });
 
     it('3: no card without its call; one more call when the farmer says they don\'t see the card or its button', () => {
@@ -367,7 +362,7 @@ describe('§15 ruling 6: the bundled prompt', () => {
 
     it('6: skill 02 moves on only after Card approved or Card skipped (or the data says so), and talks about the card only after the call', () => {
       expect(s02()).toContain('Move on only after the app\'s "Card approved" or "Card skipped" item, or when the data shows the section answered or skipped.');
-      expect(s02()).toContain("Only after the card call succeeded: don't describe the values as a card, or ask them to press Approve, before the call.");
+      expect(s02()).toContain('Only when the call succeeded, say: "Here\'s the card. Tap Approve to save these."');
     });
 
     it('7: the bans still hold and the 0.4.1 honest-errors lines are still there; skill 01\'s pick-up bullet is unchanged', () => {
@@ -382,13 +377,83 @@ describe('§15 ruling 6: the bundled prompt', () => {
     it('8: version 0.4.3 in the template and the bundle, the bundle is fresh, 22 tools and 25 terms', async () => {
       const { namedTools, unregisteredTokens } = await import('../../../src/features/onboarding/server/driver-manifest.js');
       const { REVIEWED_DRIVER_TERMS } = await import('../../../scripts/onboarding-driver-terms.mjs');
-      expect(readTemplate(TEMPLATE_DIR).version).toBe('0.5.0');
-      expect(ONBOARDING_PROMPT.version).toBe('0.5.0');
+      expect(readTemplate(TEMPLATE_DIR).version).toBe('0.5.1');
+      expect(ONBOARDING_PROMPT.version).toBe('0.5.1');
       expect(readFileSync(BUNDLE_FILE, 'utf8')).toBe(renderBundle(readTemplate(TEMPLATE_DIR)));
       expect(namedTools(text())).toHaveLength(27);
       expect(REVIEWED_DRIVER_TERMS).toHaveLength(26);
       expect(unregisteredTokens(text()).filter((n) => !REVIEWED_DRIVER_TERMS.includes(n))).toEqual([]);
       expect(readFileSync(join(TEMPLATE_DIR, 'CHANGELOG.md'), 'utf8')).toMatch(/^- 0\.4\.3 — 2026-12-13 — .*Rollback is to 0\.4\.2\./m);
+    });
+  });
+
+  // Driver 0.5.1 (Tim t2359u; Design spec draft design-scratch/driver-ask-first-card-flow-draft.md §4, §5, §7, §8).
+  describe('driver 0.5.1: ask first, card after the farmer confirms', () => {
+    const text = () => ONBOARDING_PROMPT.instructions;
+    const skill = (n, next) => {
+      const t = text();
+      const from = t.indexOf(`<!-- skill: ${n} -->`);
+      return t.slice(from, next ? t.indexOf(`<!-- skill: ${next} -->`) : undefined);
+    };
+    const s02 = () => skill('02-settings-sections.md', '03-one-question-at-a-time.md');
+    const instr = () => text().slice(0, text().indexOf('<!-- skill:'));
+
+    it('§5.1: INSTRUCTIONS settings-card bullet reads exactly as the spec, and the old card-first rules are gone', () => {
+      const start = instr().indexOf('- **Settings cards:**');
+      const bullet = instr().slice(start, instr().indexOf('\n', start));
+      expect(bullet).toBe('- **Settings cards:** every settings section has a summary card in this chat, with **Approve** and **Skip section** buttons that only the farmer presses. **Ask first, card after they confirm:** when a section comes up, list its current values in plain words, with units, and ask "Anything you\'d like to change?" Do not call `set_farm_settings` yet, and do not mention a card, Approve or buttons in that message (skill **settings-sections**). If the farmer wants no changes, call `set_farm_settings` for that **whole section** unchanged, and when it succeeds say "Here\'s the card. Tap Approve to save these." If they want changes, say the revised values back and ask "Does this look right?"; when they say yes, call `set_farm_settings` with the **whole section** (revised plus unchanged values), and when it succeeds say "Here\'s the updated card. Tap Approve to save these." If the farmer says "keep it", "keep as is", "save it", "save directly" or "approve", treat it as no changes (or as yes, if you just asked "Does this look right?") and call `set_farm_settings` for that **whole section** right then: the app shows the summary card, and nothing is saved until they press Approve. Never say you can\'t save, and never point the farmer outside this chat. Before they have confirmed, never say a card is ready or coming. Stay on the section until its card is approved or skipped.');
+      for (const gone of ['**You lead:**', '**Card first:**', 'without waiting to be asked', 'show its card in the same turn', 'Never ask first whether they would like to see the card.', "Here's the updated list; press Approve on the new card."]) {
+        expect(text(), gone).not.toContain(gone);
+      }
+    });
+
+    it('§5.2: "No card without its call" applies when a card is due', () => {
+      expect(instr()).toContain('if that fails too, say plainly that the card couldn\'t be shown and nothing was changed. This applies when a card is due: after the farmer confirmed, or on a turn where the app says it has shown a card.');
+    });
+
+    it('§5.3 steps 2 to 6: ask first, no-changes card, revisions read back with "Does this look right?", skip, changes after the card, next section with no card', () => {
+      const t = s02();
+      expect(t).toContain('Then ask: "Anything you\'d like to change?"');
+      expect(t).toContain('Do **not** call `set_farm_settings` in this step, and do not mention a card, Approve or buttons.');
+      expect(t).toContain('3. **One section at a time.** One question per message. Never list several sections together.');
+      expect(t).toContain('and ask: "Does this look right?" Do not call `set_farm_settings` yet. If they change more, say the new list back and ask again.');
+      expect(t).toContain('Only when the call succeeded, say: "Here\'s the updated card. Tap Approve to save these."');
+      expect(t).toContain('5. **No changes.** When they say nothing needs changing (for example "no", "keep them", "looks good", "as-is"), call `set_farm_settings` with the **whole section unchanged**. Only when the call succeeded, say: "Here\'s the card. Tap Approve to save these."');
+      expect(t).toContain('- **Skip.** If the farmer wants to skip the section before a card is shown, call `set_farm_settings` with the whole section unchanged and, when it succeeds, tell them they can press **Skip section** on the card.');
+      expect(t).toContain('- **Changes after the card is shown.** Say the revised whole list back and ask "Does this look right?"; on yes, call `set_farm_settings` again with the whole section, so a new full card replaces the old one. Never point to an earlier card.');
+      // Order: ask, then changes (read back before any call), then no changes.
+      const order = ['2. **Ask first.**', '4. **Changes.**', '5. **No changes.**', '6. **Moving to the next section.**', '7. When the settings data'].map((m) => t.indexOf(m));
+      expect(order.every((n) => n >= 0)).toBe(true);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      // In step 4 the call comes only after "Does this look right?" and the yes.
+      const step4 = t.slice(t.indexOf('4. **Changes.**'), t.indexOf('5. **No changes.**'));
+      expect(step4.indexOf('"Does this look right?"')).toBeLessThan(step4.indexOf('When they say yes, call `set_farm_settings`'));
+    });
+
+    it('§5.4 to §5.6: skills 01, 03 and 05 use the ask-first wording; typed approve stays no save', () => {
+      expect(skill('03-one-question-at-a-time.md', '04-farm-units.md')).toContain('For a setting, that means no changes: call `set_farm_settings` with that whole section unchanged, so the summary card appears in the chat for them to approve.');
+      expect(skill('05-previews-and-approval.md', '06-draft-loop-and-duplicates.md')).toContain('When the farmer asks to change anything on a settings card, restate the whole revised section and ask \'Does this look right?\'; call `set_farm_settings` again with the whole section only on yes. Never point to an earlier card. Then say "Here\'s the updated card. Tap Approve to save these."');
+      expect(text()).toContain('The farmer typing "approve", "yes" or "save" is not a button press and saves nothing.');
+    });
+
+    it('doc-import card paths are unchanged (mapping card, row cards, draft card)', () => {
+      const s05 = skill('05-previews-and-approval.md', '06-draft-loop-and-duplicates.md');
+      expect(s05).toContain('Cards from a file');
+      expect(skill('06-draft-loop-and-duplicates.md', '07-documents-and-photos.md')).toContain('**Import this draft**');
+    });
+
+    it('bans hold; version 0.5.1, bundle fresh, 27 tools and 26 terms; CHANGELOG has the 0.5.1 line', async () => {
+      const { namedTools, unregisteredTokens } = await import('../../../src/features/onboarding/server/driver-manifest.js');
+      const { REVIEWED_DRIVER_TERMS } = await import('../../../scripts/onboarding-driver-terms.mjs');
+      expect(text()).not.toMatch(/refresh|reopen|reload/i);
+      expect(text()).not.toMatch(/keep current/i);
+      expect(readTemplate(TEMPLATE_DIR).version).toBe('0.5.1');
+      expect(ONBOARDING_PROMPT.version).toBe('0.5.1');
+      expect(readFileSync(BUNDLE_FILE, 'utf8')).toBe(renderBundle(readTemplate(TEMPLATE_DIR)));
+      expect(namedTools(text())).toHaveLength(27);
+      expect(REVIEWED_DRIVER_TERMS).toHaveLength(26);
+      expect(unregisteredTokens(text()).filter((n) => !REVIEWED_DRIVER_TERMS.includes(n))).toEqual([]);
+      expect(readFileSync(join(TEMPLATE_DIR, 'CHANGELOG.md'), 'utf8')).toMatch(/^- 0\.5\.1 — 2026-12-14 — /m);
     });
   });
 

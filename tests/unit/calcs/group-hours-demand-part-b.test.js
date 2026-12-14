@@ -83,4 +83,17 @@ describe('part B: plausibility uses each group\'s interval overlap, never need �
     // kg × 10 h ÷ 24 h over 12 h ÷ 24 h of presence days = kg × 10 / 12.
     expect(r.expected).toBeCloseTo(KG * 10 / 12, 6);
   });
+  it('second pin (review M04): a part-day join over a multi-day interval uses kg, not need (need would read 0.78 × kg)', () => {
+    const demand = { groupWindows: [gw({ dateJoined: '2026-11-13', timeJoined: '18:00' })], events: [ev()] };
+    const from = localInstantMs('2026-11-13', '12:00');
+    const to = localInstantMs('2026-11-15', '12:00');
+    const r = _expectedDemand(from, to, demand);
+    expect(r.skip).toBe(false);
+    // kg × (6/24 + 1 + 12/24) over 2 presence days = 0.875 × kg; need × overlap would give 0.78125 × kg.
+    expect(r.expected).toBeCloseTo(KG * 0.875, 6);
+    // Untimed first day (half a day): a whole-day interval expects kg × 12/24, not need × 12/24.
+    const half = _expectedDemand(localInstantMs('2026-11-11', '00:00'), localInstantMs('2026-11-12', '00:00'),
+      { groupWindows: [gw({ dateJoined: '2026-11-11' })], events: [ev()] });
+    expect(half.expected).toBeCloseTo(KG * 0.5, 6);
+  });
 });

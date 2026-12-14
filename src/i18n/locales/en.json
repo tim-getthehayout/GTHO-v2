@@ -716,7 +716,17 @@
       "npkHover": "NPK deposited on those days (elemental): N {n} / P {p} / K {k} {unit}"
     },
     "baleSummary": "Bale-grazed in this window: {count} {paddocks} · {days} bale days · NPK (elemental) N {n} / P {p} / K {k} {unit}",
-    "baleSummaryNoNpk": "Bale-grazed in this window: {count} {paddocks} · {days} bale days · NPK —"
+    "baleSummaryNoNpk": "Bale-grazed in this window: {count} {paddocks} · {days} bale days · NPK —",
+    "farmYearSummary": "This farm's year: {range}",
+    "farmYearDefault": "Farm year default",
+    "farmYearMetrics": "Farm year metrics:",
+    "farmYearStart": "Farm year start",
+    "farmYearSaved": "Farm year saved",
+    "farmYearStartMonth": "Farm year start month",
+    "farmYearStartDay": "Farm year start day",
+    "farmYearEndMonth": "Farm year end month",
+    "farmYearEndDay": "Farm year end day",
+    "farmYearMetricsEmpty": "Add pasture or mixed-use locations to manage rotations and farm year metrics."
   },
   "map": {
     "title": "Farm map",
@@ -762,7 +772,9 @@
       "popupNotEligible": "Not a pasture or mixed-use paddock",
       "rankBadge": "Bale-grazing rank {n}: {name}",
       "baleFed": "Bale-grazed",
-      "baleFedShort": "Bale days"
+      "baleFedShort": "Bale days",
+      "imported": "Imported fertility",
+      "importedShort": "Imported"
     },
     "baleFed": {
       "popupDays": "Bale-grazed: {n} days",
@@ -774,6 +786,19 @@
       "legendNone": "None in this window",
       "caption": "Where bales were fed (100% stored feed windows)",
       "popupNpk": "NPK deposited (elemental): N {n} / P {p} / K {k} {unit}"
+    },
+    "imported": {
+      "legendUnit": "Imported fertility (N + P + K, elemental) per acre ({unit})",
+      "legendOver": "over {v}",
+      "legendUpTo": "up to {v}",
+      "caption": "Fertility brought in with stored feed: manure NPK × stored-feed share of intake, added up over the range.",
+      "noneKnown": "No paddock has imported-fertility data in this range.",
+      "popupValue": "Imported fertility: {value}",
+      "popupNoData": "Imported fertility: No data",
+      "popupNoAcreage": "Imported fertility: {value} · No acreage",
+      "popupStored": "Stored feed: {pct}% of intake",
+      "popupLeftover": "Leftover hay NPK: {value} (not in the shading)",
+      "hoverNpk": "N {n} / P {p} / K {k} {unit}"
     }
   },
   "onboarding": {
@@ -872,7 +897,7 @@
         "grazing": "Grazing",
         "feeding": "Feeding and forage",
         "nutrient_prices": "Nutrient prices",
-        "season": "Grazing season",
+        "season": "Farm year",
         "reporting": "Reports",
         "breeding": "Breeding",
         "dairy": "Dairy"
@@ -883,10 +908,10 @@
         "goat": "Goats"
       },
       "column": {
-        "seasonStartMonth": "Season start month",
-        "seasonStartDay": "Season start day",
-        "seasonEndMonth": "Season end month",
-        "seasonEndDay": "Season end day",
+        "seasonStartMonth": "Farm year start month",
+        "seasonStartDay": "Farm year start day",
+        "seasonEndMonth": "Farm year end month",
+        "seasonEndDay": "Farm year end day",
         "includeArchived": "Include archived locations in reports",
         "dairyMode": "Dairy mode",
         "milkDensity": "Milk weight per volume",
@@ -2193,8 +2218,9 @@
     "pregCheckMinDaysPostPartum": "Min days post-partum",
     "returnToCycleDays": "Return-to-cycle days",
     "returnToCycleSection": "Return to cycle (due band)",
-    "seasonStart": "Season start (farm default)",
-    "seasonEnd": "Season end (farm default)"
+    "seasonStart": "Farm year start",
+    "seasonEnd": "Farm year end",
+    "farmYearSummary": "This farm's year: {range}"
   },
   "fieldMode": {
     "title": "Field Mode",

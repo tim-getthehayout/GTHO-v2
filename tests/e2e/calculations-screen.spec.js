@@ -25,8 +25,8 @@ test.describe('OI-0297 P1 — Settings → Tools → Calculations', () => {
     await page.waitForSelector('[data-testid="settings-tools-section"]');
     await page.locator('[data-testid="settings-calculations-link"]').click();
     await expect(page.locator('[data-testid="calculations-screen"]')).toBeVisible();
-    await expect(page.locator('[data-testid="calculations-counts"]')).toContainText('66 calculations');
-    expect(await page.locator('[data-calc-id]').count()).toBe(66);
+    await expect(page.locator('[data-testid="calculations-counts"]')).toContainText('67 calculations');
+    expect(await page.locator('[data-calc-id]').count()).toBe(67);
 
     await page.fill('[data-testid="calculations-search"]', 'weaning');
     await expect(page.locator('[data-testid="calc-ANI-3"]')).toBeVisible();

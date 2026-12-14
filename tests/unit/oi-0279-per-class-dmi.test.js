@@ -3,9 +3,9 @@ import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import {
-  groupDayDmi, groupDayExcretionRates, dmiBasisNote, groupWindowsDailyDemand, groupWindowsDailyDmiKg,
+  groupDayDmi, dmiBasisNote, groupWindowsDailyDemand, groupWindowsDailyDmiKg,
 } from '../../src/calcs/window-helpers.js';
-import { classDmiPct, DEFAULT_DMI_PCT } from '../../src/calcs/primitives/rates.js';
+import { classDmiPct, DEFAULT_DMI_PCT, groupDayExcretionRates } from '../../src/calcs/primitives/rates.js';
 import { _reset, add, getAll } from '../../src/data/store.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import en from '../../src/i18n/locales/en.json';

@@ -28,9 +28,10 @@ export function paddockPopup(loc) {
 
 /**
  * #526: the same popup plus the heat lines (value, counted days, rank) as a DOM node.
- * Text only, no innerHTML. `lines` come from `heatPopupLines`.
+ * Text only, no innerHTML. Lines come from heatPopupLines; a line may also be
+ * { text, title } (OI-0306: the title is the line's hover).
  * @param {object} loc
- * @param {string[]} lines
+ * @param {Array<string|{ text: string, title?: string|null }>} lines
  * @returns {HTMLElement}
  */
 export function paddockHeatPopup(loc, lines) {
@@ -42,9 +43,10 @@ export function paddockHeatPopup(loc, lines) {
   const strong = document.createElement('strong');
   strong.textContent = title;
   root.appendChild(strong);
-  for (const text of [area, grazed, ...lines]) {
+  for (const line of [area, grazed, ...lines]) {
     const row = document.createElement('div');
-    row.textContent = text;
+    row.textContent = typeof line === 'string' ? line : line.text;
+    if (line && typeof line === 'object' && line.title) row.title = line.title;
     root.appendChild(row);
   }
   return root;

@@ -150,7 +150,7 @@ export function openGuidedChat({
       reply = await api.sessions(operationId);
     } catch (err) {
       clear(main);
-    clear(dock);
+      clear(dock);
       main.appendChild(el('div', { className: 'auth-error', 'data-testid': 'guided-error' }, [t(errorKey(err?.code))]));
       return;
     }

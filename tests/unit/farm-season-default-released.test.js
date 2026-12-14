@@ -99,7 +99,7 @@ describe('#402 released at schema 49', () => {
     expect(q(c, 'farm-season-start-day').value).toBe('1');
     expect(q(c, 'farm-season-end-month').value).toBe('12');
     expect(q(c, 'farm-season-end-day').value).toBe('31');
-    expect(q(c, 'farm-season-label').textContent).toBe(`This farm's season: Jan 1 – Dec 31 (${YEAR})`);
+    expect(q(c, 'farm-season-label').textContent).toBe(`This farm's year: Jan 1 – Dec 31 (${YEAR})`);
   });
 
   it('saving round-trips the month-days through the store (and the Supabase shape), then shows the note', () => {
@@ -124,7 +124,7 @@ describe('#402 released at schema 49', () => {
     expect(FarmSetting.fromSupabaseShape(sb)).toMatchObject({ seasonStartMonth: 10, seasonStartDay: 1, seasonEndMonth: 9, seasonEndDay: 30 });
     // editor closes, note shows, and a device without a custom range follows the new default
     expect(q(c, 'farm-season-editor')).toBeNull();
-    expect(q(c, 'farm-season-saved').textContent).toBe('Farm season saved');
+    expect(q(c, 'farm-season-saved').textContent).toBe('Farm year saved');
     expect(window_(c)).toEqual([want.start, want.end]);
     expect(localStorage.getItem('gtho_v2_locations_metric_window')).toBeNull();
   });
@@ -195,7 +195,7 @@ describe('#402 released at schema 49', () => {
     setVal(q(c, 'settings-farm-seasonStartMonth'), 1);
     setVal(q(c, 'settings-farm-seasonEndMonth'), 12);
     setVal(q(c, 'settings-farm-seasonEndDay'), 31);
-    expect(q(c, 'settings-farm-season-label').textContent).toBe(`This farm's season: Jan 1 – Dec 31 (${YEAR})`);
+    expect(q(c, 'settings-farm-season-label').textContent).toBe(`This farm's year: Jan 1 – Dec 31 (${YEAR})`);
     q(c, 'settings-farm-save').click();
     expect(farmSettings()).toMatchObject({ seasonStartMonth: 1, seasonStartDay: 1, seasonEndMonth: 12, seasonEndDay: 31 });
   });

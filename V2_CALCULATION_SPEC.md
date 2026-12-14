@@ -179,6 +179,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `MAP-1` | map | kg DM/ha (canonical) | planned (OI-0297 P2) |
 | `MAP-2` | map | days; kg DM; kg DM/ha (canonical) | planned (OI-0297 P2) |
 | `MAP-3` | map | days; kg elemental; kg/ha (canonical) | planned (OI-0297 P2) |
+| `MAP-4` | map | kg elemental; kg/ha (canonical); %; kg DM; days | `paddock_imported_fertility` |
 | `NPK-1` | npk | kg | planned (OI-0297 P2) |
 | `NPK-2` | npk | $ | planned (OI-0297 P4) |
 | `NPK-3` | npk | kg | planned (OI-0297 P2) |
@@ -861,7 +862,7 @@ EST-1 is parked in §4.P (OI-0297 R12; OI-0070 stays open).
 
 ---
 
-### 4.13 Map Domain (3 formulas)
+### 4.13 Map Domain (4 formulas)
 
 **MAP-1: Pasture DM per Acre by Paddock** (#526; Tim t1803u request, locked t1806s7168, 2026-12-01 6:28 AM ET; brief `session_briefs/MAP_HEAT_526_2026-12-01.md`)
 - Computes: implied pasture dry matter eaten on one paddock over a date window, per acre. This is the map-layer number for the Pasture heat and Bale-grazing top 10 views on `#/map`. It is the same implied-pasture-per-area math as the Locations list **DMI/ac** column (`computeLocationMetrics` / `dmiPerHa` in `location-metrics.js`) for the same window; the map's default window is the last 12 months, while the list defaults to the farm season (or the calendar year). Canonical unit is kg DM/ha; the screen shows lb DM/acre in imperial and kg DM/ha in metric (OI-0278).
@@ -911,6 +912,11 @@ EST-1 is parked in §4.P (OI-0297 R12; OI-0070 stays open).
 - **Invariants (tests).** (1) For a paddock whose every open day in the window is a flagged day, with no close readings, MAP-3 N / P / K equals `computeLocationMetrics` `nKg / pKg / kKg`. (2) Over any window, MAP-3 manure ≤ the Locations value (a subset). (3) With `eventId` omitted, MAP-3 = the sum over the paddock's flagged events of the `eventId` results. (4) `computeLocationMetrics`, MAP-1 and MAP-2 outputs are byte-identical before and after on a fixture with flagged windows.
 - **Eligibility, window, output.** Eligibility is MAP-2's: ineligible locations return `eligible: false` with every field null. The popup uses the map range (MAP-1 window); the Locations hover and the List summary use the Locations metric window. **Output:** `{ eligible, baleDays, nKg, pKg, kKg, nPerHa, pPerHa, kPerHa, npkPartial, residualNpkSkippedNoPct, residualNpkSkippedNoWeightDm, areaHectares }`. Compute-on-read; no schema change, no migration, no RLS.
 - Composites: wraps only `baleGrazedDays`, `openPaddockWindowsOnDate`, `acreShareInPool`, `groupPresenceFractionOnDate`, `getLiveWindowHeadCount`, `getLiveWindowAvgWeight`, `groupDayExcretionRates`, `NPK-1`, `residualFeedNpkForLocation`, `isManagementLocation`, and NPK-2 for the event view. If the per-day slice loop in `computeLocationMetrics` is shared, extract it as a pure helper and prove the Locations numbers unchanged (invariant 4); otherwise call the same primitives. Contracts (walked 2026-12-02): `locationsById` is a `Map` (`acreShareInPool`, as MAP-2 already passes); the presence test is `groupPresenceFractionOnDate(gw, d, { eventDateOut, eventTimeOut, throughDate: today }) > 0` (no need to export `groupPresentOnDate`); `baleGrazedDays` takes the paddock windows (pass only the event's windows when `eventId` is set); `residualFeedNpkForLocation` takes `windowEnd` already clipped to today. Export-only changes to existing helpers (for example `DEFAULT_EXC`) are allowed. **Unaffected by #541:** MAP-3 reads no hay and no pasture DMI, so the #541 one memoised event-wide F1 allocation and per-day floor do not enter it (that allocation matters to MAP-1 and MAP-2 only); its manure slice is the same per-day NPK loop `computeLocationMetrics` runs, and invariant (1) pins it to that loop on the post-#541 code. Registered with `registerCalc` as `MAP-3`, in a new module (suggested `src/calcs/bale-npk.js`) imported from `src/main.js`.
+
+**MAP-4: Imported Fertility by Paddock** (OI-0306; Tim t2135u, t2136u, t2138u, 2026-12-10; brief `session_briefs/OI-0306_IMPORTED_FERTILITY_MAP_2026-12-10.md` §4–§8, docs commit 8dc8133e). The gradient view beside the unchanged binary Bale-grazed view (MAP-2); MAP-1, MAP-2 and MAP-3 are unchanged.
+- Computes: per eligible paddock L over the map range `[windowStart, min(windowEnd, today)]`, `imported_npk(L) = Σ_d Σ_E M(L, E, d) × s(E, L, d)` (elemental kg N + P + K) and `imported_npk ÷ area_hectares` (kg/ha canonical). `M` is the manure slice the Locations NPK loop takes (NPK-1 per present group slice × the strip share of E's windows with hours that day). `s` is `npk.storedShare` on E's F1 allocation day record: 1 on a flagged-only day when L is flagged (even with hay unknown); otherwise `min(1, hay ÷ (hay + pasture))`; 0 on an open event's "no feed check yet" day; an unknown-hay day is unknown (adds nothing, partial). Missing weights follow OI-0249.
+- Display figures: stored % of DMI (flagged-only days count the need as stored), MAP-2 bale days, leftover-hay NPK (R1, not in the value).
+- Output: `{ eligible, importedNKg, importedPKg, importedKKg, importedNpkKg, importedNpkPerHa, storedPctOfDmi, storedFeedDmKg, pastureDmKg, baleDays, leftoverNpkKg, leftoverSkipped, partial, unknown, hasArea, areaHectares }`. Ineligible: `eligible: false`, values null. Map: five relative quintile bins (`quintileBins`) in the stored-feed tan `#EADBBF, #D9C29A, #C9A875, #AB8E5D, #8C7444` (least → most), opacity 0.75. Connector read `paddock_imported_fertility`. Compute-on-read; no schema change.
 
 ---
 

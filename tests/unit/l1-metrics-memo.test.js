@@ -16,8 +16,9 @@ import {
 import { computePaddockWindowMetrics, pastWindowSpan } from '../../src/features/events/rotation-calendar/past-window.js';
 import { computeHomeDmi } from '../../src/features/dashboard/home-dmi.js';
 import {
-  groupWindowsDailyDemand, groupDayDmi, groupDayExcretionRates, getLiveWindowAvgWeight, groupDayMembers,
+  groupWindowsDailyDemand, groupDayDmi, groupDayExcretionRates, getLiveWindowAvgWeight,
 } from '../../src/calcs/window-helpers.js';
+import { groupDayMembers } from '../../src/calcs/primitives/animal-days.js';
 import { f1HaySpans, f1MeasuredHayOnEventDay } from '../../src/calcs/f1-close-allocation.js';
 import {
   inMetricsPass, metricsPassActive, passMemo, memoByStoreVersion, bumpMetricsStoreVersion, _resetMetricsMemo,

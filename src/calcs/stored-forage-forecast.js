@@ -38,8 +38,10 @@
  */
 import { registerCalc } from '../utils/calc-registry.js';
 import { addDays } from '../utils/date-utils.js';
-import { eachDateInclusive, lineOnDate, needOnDate, plannedStoredDmKg } from './stored-feed-plan.js';
+import { lineOnDate, needOnDate, plannedStoredDmKg } from './stored-feed-plan.js';
 import { isBatchBudgeted } from './budget-batch-flag.js';
+import { eachDate } from './primitives/time.js';
+import { dmKg as feedDmKg } from './primitives/feed-dm.js';
 
 export const STALE_AMBER_DAYS = 30;
 export const STALE_HIDE_DAYS = 60;
@@ -87,7 +89,7 @@ export function batchDmFacts(batch, feedTypes) {
   const weightKg = finite(weightRaw) ? Number(weightRaw) : null;
   const dmPct = finite(dmRaw) ? Number(dmRaw) : null;
   const remaining = finite(batch.remaining) ? Number(batch.remaining) : 0;
-  const dmKg = weightKg != null && dmPct != null ? remaining * weightKg * (dmPct / 100) : null;
+  const dm = weightKg != null && dmPct != null ? feedDmKg(remaining, { weight: weightKg, dmPct }) : null;
   return {
     batchId: batch.id,
     remaining,
@@ -95,8 +97,8 @@ export function batchDmFacts(batch, feedTypes) {
     dmPct,
     unknownWeight: weightKg == null,
     unknownDm: dmPct == null,
-    dmKg,
-    dmKgPerUnit: weightKg != null && dmPct != null ? weightKg * (dmPct / 100) : null,
+    dmKg: dm,
+    dmKgPerUnit: weightKg != null && dmPct != null ? feedDmKg(1, { weight: weightKg, dmPct }) : null,
   };
 }
 
@@ -157,7 +159,7 @@ function walkOnHand({ onHandKg, rows, fromDate, toDate, needKg }) {
   let lastCovered = null;
   let reached = true;
   let coveredDays = 0;
-  for (const date of eachDateInclusive(fromDate, toDate)) {
+  for (const date of eachDate(fromDate, toDate)) {
     const planned = plannedStoredDmKg(date, rows, needKg);
     if (balance - planned < -EPS) { reached = false; break; }
     balance -= planned;
@@ -227,7 +229,7 @@ export function computeStoredForageForecast({
 
   const needTodayKg = needOnDate(today, needForDate || {});
   const tomorrow = addDays(today, 1);
-  const remainingDays = eachDateInclusive(tomorrow, plan.periodEnd);
+  const remainingDays = eachDate(tomorrow, plan.periodEnd);
   const remainingPlannedKg = remainingDays.reduce(
     (sum, date) => sum + plannedStoredDmKg(date, rows, needTodayKg), 0,
   );
@@ -274,6 +276,7 @@ export function computeStoredForageForecast({
 
 registerCalc({
   name: 'FED-8',
+  primitives: ['time.calendar', 'feed.dmKg'],
   title: 'Stored-Forage Season Forecast',
   category: 'feed',
   description: 'Stored-forage season forecast: on-hand DM today minus remaining planned stored DM to the period end (surplus or deficit), the last day on-hand covers, carry-over days past the period end, and count-staleness gating',

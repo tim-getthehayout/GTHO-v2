@@ -353,6 +353,7 @@ export function overdueWeaningLots(dateStr, ctx = {}) {
 
 registerCalc({
   name: 'ANI-LAC',
+  primitives: ['time.calendar'],
   aliases: ['Lactation status'],
   title: 'Dry / Lactating Status',
   category: 'animal',

@@ -41,7 +41,7 @@ import {
 import {
   renderPastBlock, formatEventTotalLine, formatPastureFeedDmiLine,
 } from '../../src/features/events/rotation-calendar/past-block.js';
-import { eventAllocationSlice, deriveEventCloseTime } from '../../src/calcs/f1-close-allocation.js';
+import { eventAllocationSlice } from '../../src/calcs/f1-close-allocation.js';
 import { localInstantMs } from '../../src/calcs/feed-pools.js';
 import { computeEventDmiActual } from '../../src/calcs/event-dmi-actual.js';
 import { formatMeasure } from '../../src/utils/units-core.js';
@@ -50,6 +50,7 @@ import { resetCalendarState } from '../../src/features/events/calendar-state.js'
 import {
   buildPastEventDetailModel, openPastEventDetailSheet, resetPastEventDetailSheet,
 } from '../../src/features/events/rotation-calendar/past-event-detail-sheet.js';
+import { resolveEventCloseTime } from '../../src/calcs/primitives/windows.js';
 
 beforeAll(() => setLocale('en', enLocale));
 
@@ -142,7 +143,7 @@ describe('#541 fixture (anonymised event, Ch1) — brief §7 items 1–4, 10, 11
   });
 
   it('10. Ch1 close day: windows open at the 14:30 close get May 6 to 14:30 and countedDays +1; F-4/F-5 (closed Apr 28, untimed) +1 for their move-day hours (S4)', () => {
-    expect(deriveEventCloseTime(EV.id, EV.dateOut, EV.timeOut, { paddockWindows: F.paddockWindows, groupWindows: F.groupWindows })).toBe('14:30');
+    expect(resolveEventCloseTime(EV.id, EV.dateOut, EV.timeOut, { paddockWindows: F.paddockWindows, groupWindows: F.groupWindows })).toBe('14:30');
     const alloc = eventAllocationForMetrics(EV, fctx());
     const may6 = alloc.byDate.get('2026-05-06');
     expect(may6.frac).toBeCloseTo(14.5 / 24, 4);

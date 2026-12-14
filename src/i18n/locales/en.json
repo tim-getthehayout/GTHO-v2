@@ -2441,6 +2441,7 @@
     "screens": "Seen on",
     "notes": "Notes",
     "specRef": "Spec",
+    "builtOn": "Built on",
     "farmSetting": "farm setting",
     "exposure": {
       "tools": "Assistant: {tools}",

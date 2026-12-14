@@ -1,4 +1,4 @@
-import { feedSnapshot, isStampedFeedRow } from '../../calcs/feed-pools.js';
+import { feedSnapshot, isStampedFeedRow, dmKg } from '../../calcs/primitives/feed-dm.js';
 /** @file Event Detail Sheet — SP-2. Sheet overlay for one event's full data + actions. */
 
 import { el, clear } from '../../ui/dom.js';
@@ -7,7 +7,7 @@ import { Sheet, ensureSheetDOM } from '../../ui/sheet.js';
 import { getAll, getById, subscribe, update, remove, isCurrentUserDev } from '../../data/store.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { convert, display, formatMeasure, shortUnit } from '../../utils/units.js';
-import { computeEventNpkToDate, formatEventNpkValue, eventPaddockAreaHa } from '../../calcs/event-npk.js';
+import { computeEventNpkToDate, formatEventNpkValue, eventPaddockAreaHa, eventNpkValue } from '../../calcs/event-npk.js';
 import { daysBetweenInclusive, getLocalTodayStr } from '../../utils/date-utils.js';
 import { formatShortDate } from '../../utils/date-format.js';
 import { getCalcByName } from '../../utils/calc-registry.js';
@@ -762,8 +762,9 @@ export function computeFeedEntryDm(quantity, batch, unitSys) {
   if (!canCompute) {
     return { text: t('event.feedEntryDm', { n: '—', unit: massUnit }), missing: true };
   }
-  const dmKg = (quantity || 0) * weightKg * (dmPct / 100);
-  const n = formatMeasure(dmKg, 'weight', { unitSystem: unitSys, decimals: 0, unitInHeader: true });
+  const dm = dmKg(quantity || 0, { weight: weightKg, dmPct });
+  if (dm == null) return { text: t('event.feedEntryDm', { n: '—', unit: massUnit }), missing: true };
+  const n = formatMeasure(dm, 'weight', { unitSystem: unitSys, decimals: 0, unitInHeader: true });
   return { text: t('event.feedEntryDm', { n, unit: massUnit }), missing: false };
 }
 
@@ -977,21 +978,15 @@ function renderFeedChecks(ctx) {
 // ---------------------------------------------------------------------------
 
 
-function baleNpkDollar(nKg, pKg, kKg, npk2) {
-  if (!npk2 || nKg == null) return '';
-  const prices = getAll('npkPriceHistory');
-  const latest = prices.sort((a, b) => (b.effectiveDate || '').localeCompare(a.effectiveDate || ''))[0];
-  if (!latest) return '';
-  const value = npk2.fn({
-    nKg, pKg, kKg,
-    nPricePerKg: latest.nPricePerKg ?? 0,
-    pPricePerKg: latest.pPricePerKg ?? 0,
-    kPricePerKg: latest.kPricePerKg ?? 0,
-  });
+function baleNpkDollar(nKg, pKg, kKg) {
+  if (nKg == null) return '';
+  // Newest price row (prices.npk, Tim Q1 A); no row → no $ suffix.
+  const value = eventNpkValue({ nKg, pKg, kKg });
+  if (value == null) return '';
   return ` \u00B7 $${Number(value).toFixed(2)} value`;
 }
 
-function renderBaleNpkBlock(card, event, unitSys, npk2) {
+function renderBaleNpkBlock(card, event, unitSys) {
   const pws = (getAll('eventPaddockWindows') || []).filter(pw => pw.eventId === event.id && pw.noPasture);
   if (!pws.length) return;
   const todayStr = getLocalTodayStr();
@@ -1045,7 +1040,7 @@ function renderBaleNpkBlock(card, event, unitSys, npk2) {
     const dayLine = t(npk.baleDays === 1 ? 'event.baleNpk.rowOne' : 'event.baleNpk.row', {
       name: loc.name, days: npk.baleDays,
     });
-    const dollar = arr.length === 1 ? baleNpkDollar(npk.nKg, npk.pKg, npk.kKg, npk2) : '';
+    const dollar = arr.length === 1 ? baleNpkDollar(npk.nKg, npk.pKg, npk.kKg) : '';
     const npkLine = t('event.baleNpk.npk', trip) + partialSuffix(npk) + dollar;
     const hover = baleNpkHoverNotes(npk, unitSys);
     const children = [dayLine, el('div', {}, [npkLine])];
@@ -1058,7 +1053,7 @@ function renderBaleNpkBlock(card, event, unitSys, npk2) {
 
   const total = sumBaleNpkRows(rows.map(r => r.npk));
   const showTotal = rows.length >= 2;
-  const dollar = showTotal ? baleNpkDollar(total.nKg, total.pKg, total.kKg, npk2) : '';
+  const dollar = showTotal ? baleNpkDollar(total.nKg, total.pKg, total.kKg) : '';
   if (showTotal) {
     // One combined per-acre figure: summed total / sum of the paddock areas;
     // any paddock without an area → totals only (Tim card t2234s8900).
@@ -1110,10 +1105,6 @@ function renderDmiNpk(ctx) {
     });
   }
   const dmi2 = getCalcByName('DMI-2');
-  const npk1 = getCalcByName('NPK-1');
-  const npk2 = getCalcByName('NPK-2');
-
-  if (!dmi2 && !npk1) return;
 
   const card = el('div', { className: 'card', style: { marginBottom: 'var(--space-5)' } }, [
     el('div', { className: 'sec', style: { marginBottom: 'var(--space-3)' } }, [t('event.dmiNpk')]),
@@ -1141,7 +1132,7 @@ function renderDmiNpk(ctx) {
   }
 
   // NPK line — OI-0291: shared helper (all group windows; card spacing).
-  if (npk1) {
+  {
     const totals = computeEventNpkToDate(event, { today: todayStr });
     if (totals.hasGroups) {
       // OI-0314: combined per-acre figure = whole-event total / sum of the
@@ -1156,7 +1147,7 @@ function renderDmiNpk(ctx) {
         ...(fmt.hover ? { title: fmt.hover } : {}),
       }, [fmt.line]));
     }
-    renderBaleNpkBlock(card, event, unitSys, npk2);
+    renderBaleNpkBlock(card, event, unitSys);
   }
 
 

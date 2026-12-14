@@ -6,6 +6,7 @@
  * Pure and store-free.
  */
 import { logger } from '../../utils/logger.js';
+import { passMemo, ref, metricsPassActive } from '../metrics-memo.js';
 import { compareWindowInstants, rowInstant } from '../../utils/date-utils.js';
 import {
   untimedClock, localInstantMs, localDayBounds, localDayStartMs, localDayEndMs, presence,
@@ -534,4 +535,111 @@ export function paddockWindowDayShareOf(pool, isMine, date, weightOf, opts = {})
   let share = 0;
   for (const [pw, s] of paddockWindowDayShares(pool, date, weightOf, opts)) if (isMine(pw)) share += s;
   return share;
+}
+
+// ---------------------------------------------------------------------------
+// Event start and per-day window selection (moved from location-metrics.js
+// and window-helpers.js by the NPK and feed primitives work; same names,
+// signatures and memo keys).
+// ---------------------------------------------------------------------------
+
+/** Derive event start from passed-in windows (store-free). Same passMemo key as before the move. */
+export function deriveEventStartDate(eventId, opts = {}) {
+  const { paddockWindows = [], groupWindows = [], event = null } = opts;
+  return passMemo('eventStartDate', metricsPassActive()
+    ? eventId + '|' + ref(paddockWindows) + '|' + ref(groupWindows) + '|' + ref(event) : null,
+  () => computeEventStartDate(eventId, { paddockWindows, groupWindows, event }));
+}
+
+function computeEventStartDate(eventId, { paddockWindows = [], groupWindows = [], event = null } = {}) {
+  let earliest = null;
+  for (const pw of paddockWindows) {
+    if (pw.eventId !== eventId || !pw.dateOpened) continue;
+    if (!earliest || pw.dateOpened < earliest) earliest = pw.dateOpened;
+  }
+  for (const gw of groupWindows) {
+    if (gw.eventId !== eventId || !gw.dateJoined) continue;
+    if (!earliest || gw.dateJoined < earliest) earliest = gw.dateJoined;
+  }
+  return earliest || event?.dateIn || null;
+}
+
+/** Earliest clock on openDate among windows that start that day; null → midnight. */
+export function deriveEventStartTime(eventId, openDate, { paddockWindows = [], groupWindows = [] } = {}) {
+  if (!eventId || !openDate) return null;
+  let earliest = null;
+  for (const pw of paddockWindows) {
+    if (pw.eventId !== eventId || pw.dateOpened !== openDate || !pw.timeOpened) continue;
+    if (!earliest || pw.timeOpened < earliest) earliest = pw.timeOpened;
+  }
+  for (const gw of groupWindows) {
+    if (gw.eventId !== eventId || gw.dateJoined !== openDate || !gw.timeJoined) continue;
+    if (!earliest || gw.timeJoined < earliest) earliest = gw.timeJoined;
+  }
+  return earliest;
+}
+
+/** An event is open on dt when dateIn ≤ dt and it has no dateOut or dt < dateOut (date-only, half-open). */
+export function eventOpenOn(event, dt) {
+  return !!event?.dateIn && event.dateIn <= dt && (!event.dateOut || dt < event.dateOut);
+}
+
+/**
+ * Group overlap prevention (b): a window's presence span on a day in its own
+ * event's close context (present by dates, or leaving on the event's close
+ * date; the close day uses the resolved close time). Null when its event is
+ * missing (deleted) or closed before the day. "today" is a parameter.
+ */
+export function groupWindowDaySpanFn({ events = [], paddockWindows = [], groupWindows = [], today } = {}) {
+  const eventsById = Array.isArray(events) ? new Map(events.map(e => [e.id, e])) : new Map(Object.entries(events || {}));
+  const through = today || null;
+  const closeTimes = new Map();
+  return (gw, date) => {
+    const event = eventsById.get(gw?.eventId);
+    if (!event || !date) return null;
+    if (event.dateOut && date > event.dateOut) return null;
+    const isCloseDate = !!(event.dateOut && date === event.dateOut);
+    if (!(groupPresentOnDate(gw, date) || gw.dateLeft === date)) return null;
+    if (!isCloseDate) {
+      return groupPresenceSpanOnDate(gw, date, { eventDateOut: event.dateOut ?? null, eventTimeOut: event.timeOut ?? null, throughDate: through });
+    }
+    if (!closeTimes.has(event.id)) {
+      closeTimes.set(event.id, resolveEventCloseTime(event.id, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows }));
+    }
+    return groupPresenceSpanOnDate(gw, date, {
+      eventDateOut: event.dateOut, eventTimeOut: event.timeOut ?? null, throughDate: through, closeTime: closeTimes.get(event.id),
+    });
+  };
+}
+
+/**
+ * Group overlap prevention (b): the shared cross-event keep rule
+ * (crossEventGroupDayKeep) over every group window of the farm, memoised per
+ * render pass and per today. Build it once per pass, never per slice.
+ */
+export function crossEventKeepFn({ events = [], paddockWindows = [], groupWindows = [], today } = {}) {
+  const key = metricsPassActive() ? ref(events) + '|' + ref(paddockWindows) + '|' + ref(groupWindows) + '|' + (today || '') : null;
+  return passMemo('crossEventKeepFn', key, () => crossEventGroupDayKeep({
+    groupWindows,
+    spanOf: groupWindowDaySpanFn({ events, paddockWindows, groupWindows, today }),
+  }));
+}
+
+/**
+ * The group windows of one event counted on date by the NPK / AUD loops:
+ * one window per group among those present, plus (S4) windows leaving that
+ * day, which count to their leave instant unless a kept window of the same
+ * group overlaps them. On the event close date the leaving windows count to
+ * the event close.
+ */
+export function groupWindowsForEventDay(groupWindows, eventId, date, isCloseDate, opts = {}) {
+  const mine = (groupWindows || []).filter(gw => gw.eventId === eventId);
+  const kept = dedupeGroupWindowsForEventDay(mine.filter(gw => groupPresentOnDate(gw, date)), date).windows;
+  const leaving = mine.filter(gw => gw.dateLeft === date && !groupPresentOnDate(gw, date));
+  if (!leaving.length) return kept;
+  if (isCloseDate) return dedupeGroupWindowsForEventDay([...kept, ...leaving], date).windows;
+  const spanOf = gw => groupPresenceSpanOnDate(gw, date, {
+    eventDateOut: opts.eventDateOut ?? null, eventTimeOut: opts.eventTimeOut ?? null, throughDate: opts.throughDate ?? null,
+  });
+  return leaveDayKeepFractions(kept, leaving, spanOf);
 }

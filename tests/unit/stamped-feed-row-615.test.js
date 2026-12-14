@@ -5,10 +5,10 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { feedSnapshot, isStampedFeedRow } from '../../src/calcs/feed-pools.js';
 import { storedFedByDate, sumFed } from '../../src/calcs/stored-forage-cost.js';
-import { residualFeedNpkForLocation } from '../../src/features/events/rotation-calendar/location-metrics.js';
 import { computeFeedEntryDm, feedEntryDmConversion } from '../../src/features/events/detail.js';
 import { reportFeedEntryTotals } from '../../src/features/reports/index.js';
 import { setLocale } from '../../src/i18n/i18n.js';
+import { residualCredit } from '../../src/calcs/primitives/hay-credit.js';
 import enLocale from '../../src/i18n/locales/en.json';
 
 beforeAll(() => setLocale('en', enLocale));
@@ -29,7 +29,7 @@ const residualBase = {
 };
 
 function residualOf(item) {
-  return residualFeedNpkForLocation('loc-615-p', {
+  return residualCredit('loc-615-p', {
     ...residualBase,
     feedCheckItems: [{
       id: 'item-615-1',
@@ -207,7 +207,7 @@ describe('rowSnapshot via storedFedByDate (#615 F1)', () => {
   });
 });
 
-describe('residualFeedNpkForLocation (#615 F1)', () => {
+describe('residualCredit (#615 F1)', () => {
   it('uses snapshots for a feed-type close item, not a later lot edit', () => {
     const r = residualOf({ feedTypeId: 'ft-615-hay', ...SNAP });
     // 2 × 500 × 0.80 = 800 kg DM → N 16, P 8, K 24

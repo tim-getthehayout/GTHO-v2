@@ -7,7 +7,6 @@ import { getUnitSystem } from '../../utils/preferences.js';
 import { homeStoredFeedPlanTile } from '../feed/stored-feed-plan-card.js';
 import { formatMeasure, formatPerArea, shortUnit } from '../../utils/units.js';
 import { daysBetweenInclusive, getLocalTodayStr } from '../../utils/date-utils.js';
-import { groupWindowPresenceDays } from '../../calcs/partial-day-demand.js';
 import { navigate } from '../../ui/router.js';
 import { openLocationSheet } from '../locations/index.js';
 import { getCalcByName } from '../../utils/calc-registry.js';
@@ -25,7 +24,8 @@ import { openFeedCheckSheet } from '../feed/check.js';
 import { openGroupAddSheet } from '../events/group-windows.js';
 import { openEventDetailSheet } from '../events/detail.js';
 import { renderDmiChart as renderDmiChartComponent } from '../../ui/dmi-chart.js';
-import { getLiveWindowHeadCount, getLiveWindowAvgWeight, sumMembershipHeads, animalHeadCount, groupDayDmi, groupDayExcretionRates, dmiBasisNote } from '../../calcs/window-helpers.js';
+import { getLiveWindowHeadCount, getLiveWindowAvgWeight, animalHeadCount, groupDayDmi, dmiBasisNote } from '../../calcs/window-helpers.js';
+import { sumMembershipHeads } from '../../calcs/primitives/animal-days.js';
 import { renderOverdueWeaningCard } from '../animals/lactation-ui.js';
 import { renderSetupCard } from '../onboarding/client/setup-card.js';
 import { getEventStartDate, getEventStart } from '../events/event-start.js';
@@ -41,19 +41,12 @@ import { renderEventFeedRemainingLine, renderInactiveForageSummary } from '../ev
 import { renderMeasuredRunoutLine } from '../events/measured-runout-line.js';
 import { FEED_REMAINING_ESTIMATE_CAPTION } from '../../calcs/event-feed-days.js';
 
-// OI-0279 Q1: Home NPK uses the group's member-mix class excretion rates, the
-// same as the calendar, Reports and the dev audit; a member without class rates
-// takes these defaults (was 0.34 / 0.092 / 0.24 for every group).
-import { DEFAULT_EXCRETION_RATES } from '../../calcs/excretion-defaults.js';
+// OI-0279 Q1: Home NPK uses the group's member-mix class excretion rates per day,
+// the same as the calendar, Reports and the dev audit (home-npk.js).
+import { homeNpkCtx, homeNpkTotals, homeGroupNpk, homeEventNpk, homeNpkValue, EVENT_CARD_WINDOW_FILTER } from './home-npk.js';
 import { fertilizerHover, ELEMENTAL_SUFFIX } from '../../calcs/fertilizer-equivalents.js';
+import { dmKg } from '../../calcs/primitives/feed-dm.js';
 
-const NPK_DEFAULT_EXC = DEFAULT_EXCRETION_RATES;
-
-/** NPK-1 excretion-rate args for a group on a day (OI-0279 member mix). */
-function npkRateArgs(gw, day, ctx = groupDmiCtx()) {
-  const r = groupDayExcretionRates(gw, day, ctx, NPK_DEFAULT_EXC);
-  return { excretionNRate: r.n, excretionPRate: r.p, excretionKRate: r.k };
-}
 
 /** Unsubscribe functions */
 let unsubs = [];
@@ -368,7 +361,7 @@ export function eventStoredFeedDm(eventId) {
     if (!batchHasKnownWeight(b)) remainingKnown = false;
     const wpu = b?.weightPerUnitKg ?? 0;
     const dm = b?.dmPct ?? 100;
-    checkDm += (ci.remainingQuantity ?? 0) * wpu * (dm / 100);
+    checkDm += dmKg(ci.remainingQuantity ?? 0, { weight: wpu, dmPct: dm }) ?? 0;
   }
   let afterDm = 0;
   for (const fe of feedEntries) {
@@ -433,13 +426,6 @@ export function computePasturePercent(period, events = getEventsInPeriod(period)
 
 function computeDesktopMetrics(events, unitSys, period) {
   const cst1 = getCalcByName('CST-1');
-  const npk1 = getCalcByName('NPK-1');
-  const npk2 = getCalcByName('NPK-2');
-
-  const memberships = getAll('animalGroupMemberships');
-  const animals = getAll('animals');
-  const animalClasses = getAll('animalClasses');
-  const animalWeightRecords = getAll('animalWeightRecords');
   const todayStr = getLocalTodayStr();
 
   // OI-0277 Hd3: Total DMI (herd need) + Pasture DMI (implied pasture), each
@@ -469,65 +455,18 @@ function computeDesktopMetrics(events, unitSys, period) {
   const pastureSub = pastureMetric.subLabel;
   const pastureColorDesktop = pastureMetric.color;
 
-  // NPK / Acre
-  let totalNPK = { n: 0, p: 0, k: 0 };
-  let totalHa = 0;
-  if (npk1) {
-    for (const event of events) {
-      const gws = getAll('eventGroupWindows').filter(gw => gw.eventId === event.id);
-      const pws = getAll('eventPaddockWindows').filter(pw => pw.eventId === event.id);
-      for (const gw of gws) {
-        const now = gw.dateLeft || event.dateOut || todayStr;
-        const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });
-        const liveAvg = getLiveWindowAvgWeight(gw, { memberships, animals, animalClasses, animalWeightRecords, now });
-        const days = groupWindowPresenceDays(gw, {
-          eventStartDate: getEventStartDate(event.id),
-          eventDateOut: event.dateOut,
-          eventTimeOut: event.timeOut,
-          throughDate: todayStr,
-        });
-        const result = npk1.fn({
-          headCount: liveHead,
-          avgWeightKg: liveAvg,
-          days,
-          ...npkRateArgs(gw, now, { memberships, animals, animalClasses, animalWeightRecords }),
-        });
-        totalNPK.n += (result.nKg ?? result.n ?? 0);
-        totalNPK.p += (result.pKg ?? result.p ?? 0);
-        totalNPK.k += (result.kKg ?? result.k ?? 0);
-      }
-      for (const pw of pws) {
-        const loc = getById('locations', pw.locationId);
-        // OI-0075: entity field is areaHectares; areaHa kept as legacy fallback.
-        const ha = loc?.areaHectares ?? loc?.areaHa;
-        if (ha) {
-          totalHa += Number(ha);
-        }
-      }
-    }
-  }
+  // NPK / Acre: NPK-5 per event (one deposition path), each paddock once at full area.
+  const homeNpk = homeNpkTotals(events, homeNpkCtx({ today: todayStr }));
+  const totalNPK = { n: homeNpk.n, p: homeNpk.p, k: homeNpk.k };
+  const totalHa = homeNpk.totalHa;
   // OI-0278 S2 rows 13–14: canonical kg / ha; the helper converts (lb/ac or kg/ha).
   const npkKgPerHa = totalHa > 0 ? (totalNPK.n + totalNPK.p + totalNPK.k) / totalHa : 0;
   const npkSub = (v) => formatMeasure(v, 'npk', { unitSystem: unitSys, compact: true, unitInHeader: true });
   const npkUnit = shortUnit('npk', unitSys);
   const areaText = formatMeasure(totalHa, 'area', { unitSystem: unitSys });
 
-  // NPK Value
-  let npkValue = 0;
-  if (npk2 && totalHa > 0) {
-    const prices = getAll('npkPriceHistory');
-    const latestPrice = prices.length ? prices.sort((a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate))[0] : null;
-    if (latestPrice) {
-      npkValue = npk2.fn({
-        nKg: totalNPK.n,
-        pKg: totalNPK.p,
-        kKg: totalNPK.k,
-        nPricePerKg: latestPrice.nPricePerKg ?? 0,
-        pPricePerKg: latestPrice.pPricePerKg ?? 0,
-        kPricePerKg: latestPrice.kPricePerKg ?? 0,
-      });
-    }
-  }
+  // NPK Value (newest price row)
+  const npkValue = homeNpk.value;
   const npkValuePerHa = totalHa > 0 ? npkValue / totalHa : 0;
 
   return [
@@ -576,12 +515,9 @@ function computeDesktopMetrics(events, unitSys, period) {
 
 function computeMobileMetrics(events, unitSys, period) {
   const cst1 = getCalcByName('CST-1');
-  const npk1 = getCalcByName('NPK-1');
 
   const memberships = getAll('animalGroupMemberships');
   const animals = getAll('animals');
-  const animalClasses = getAll('animalClasses');
-  const animalWeightRecords = getAll('animalWeightRecords');
   const todayStr = getLocalTodayStr();
 
   // Pasture % — OI-0075 Bug 7 / OI-0277: Pasture DMI ÷ Total DMI over the period.
@@ -589,45 +525,12 @@ function computeMobileMetrics(events, unitSys, period) {
   const pastureVal = pastureMetric.pasturePercent !== null ? `${pastureMetric.pasturePercent}%` : '\u2014';
   const pastureColor = pastureMetric.color;
 
-  // NPK / Acre
-  let totalNPK = 0;
-  let totalP = 0;
-  let totalK = 0;
-  let totalHa = 0;
-  if (npk1) {
-    for (const event of events) {
-      const gws = getAll('eventGroupWindows').filter(gw => gw.eventId === event.id);
-      const pws = getAll('eventPaddockWindows').filter(pw => pw.eventId === event.id);
-      for (const gw of gws) {
-        const now = gw.dateLeft || event.dateOut || todayStr;
-        const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });
-        const liveAvg = getLiveWindowAvgWeight(gw, { memberships, animals, animalClasses, animalWeightRecords, now });
-        const days = groupWindowPresenceDays(gw, {
-          eventStartDate: getEventStartDate(event.id),
-          eventDateOut: event.dateOut,
-          eventTimeOut: event.timeOut,
-          throughDate: todayStr,
-        });
-        const result = npk1.fn({
-          headCount: liveHead,
-          avgWeightKg: liveAvg,
-          days,
-          ...npkRateArgs(gw, now, { memberships, animals, animalClasses, animalWeightRecords }),
-        });
-        const nKg = (result.nKg ?? result.n ?? 0);
-        const pKg = (result.pKg ?? result.p ?? 0);
-        const kKg = (result.kKg ?? result.k ?? 0);
-        totalNPK += nKg + pKg + kKg;
-        totalP += pKg;
-        totalK += kKg;
-      }
-      for (const pw of pws) {
-        const loc = getById('locations', pw.locationId);
-        const ha = loc?.areaHectares ?? loc?.areaHa;
-        if (ha) totalHa += Number(ha);
-      }
-    }
-  }
+  // NPK / Acre: NPK-5 per event (one deposition path), each paddock once at full area.
+  const homeNpk = homeNpkTotals(events, homeNpkCtx({ today: todayStr }));
+  const totalNPK = homeNpk.n + homeNpk.p + homeNpk.k;
+  const totalP = homeNpk.p;
+  const totalK = homeNpk.k;
+  const totalHa = homeNpk.totalHa;
   // OI-0278 S2 row 15: canonical kg / ha; the helper shows lb/ac or kg/ha.
   const npkKgPerHa = totalHa > 0 ? totalNPK / totalHa : 0;
 
@@ -849,33 +752,21 @@ function renderGroupCard(group, unitSys, operationId, farmId) {
     }
   }
 
-  // NPK deposited
+  // NPK deposited: the active window's own deposit (one result for the three displays).
   let npkEl = null;
+  let groupNpk = null;
+  let groupNpkCtx = null;
   if (isOnPasture && activeGW && activeLiveAvg > 0) {
-    const npk1 = getCalcByName('NPK-1');
-    if (npk1) {
-      const days = groupWindowPresenceDays(activeGW, {
-        eventStartDate: getEventStartDate(activeEvent.id) || todayStr,
-        eventDateOut: activeEvent?.dateOut,
-        eventTimeOut: activeEvent?.timeOut,
-        throughDate: todayStr,
-      });
-      const result = npk1.fn({
-        headCount: activeLiveHead,
-        avgWeightKg: activeLiveAvg,
-        days,
-        ...npkRateArgs(activeGW, todayStr),
-      });
-      // OI-0073 Part C: NPK-1 returns {nKg,pKg,kKg}; legacy fallback to {n,p,k}. Prevents NaN.
-      // OI-0278 S2 row 17: farm unit via the helper, one unit after the triple.
-      const nv = (v) => formatMeasure(v ?? 0, 'npk', { unitSystem: unitSys, unitInHeader: true });
-      npkEl = el('div', {
-        style: { fontSize: '12px', color: 'var(--text2)', marginBottom: 'var(--space-3)' },
-        title: fertilizerHover(result.pKg ?? result.p, result.kKg ?? result.k, { unitSystem: unitSys }) || undefined,
-      }, [
-        `NPK deposited ${ELEMENTAL_SUFFIX}: N${nv(result.nKg ?? result.n)} P${nv(result.pKg ?? result.p)} K${nv(result.kKg ?? result.k)} ${shortUnit('npk', unitSys)}`,
-      ]);
-    }
+    groupNpkCtx = homeNpkCtx({ today: todayStr });
+    groupNpk = homeGroupNpk(activeEvent, activeGW, groupNpkCtx);
+    // OI-0278 S2 row 17: farm unit via the helper, one unit after the triple.
+    const nv = (v) => formatMeasure(v ?? 0, 'npk', { unitSystem: unitSys, unitInHeader: true });
+    npkEl = el('div', {
+      style: { fontSize: '12px', color: 'var(--text2)', marginBottom: 'var(--space-3)' },
+      title: fertilizerHover(groupNpk.pKg, groupNpk.kKg, { unitSystem: unitSys }) || undefined,
+    }, [
+      `NPK deposited ${ELEMENTAL_SUFFIX}: N${nv(groupNpk.nKg)} P${nv(groupNpk.pKg)} K${nv(groupNpk.kKg)} ${shortUnit('npk', unitSys)}`,
+    ]);
   }
 
   // Gender breakdown
@@ -888,25 +779,11 @@ function renderGroupCard(group, unitSys, operationId, farmId) {
   }
   const genderLine = [females > 0 ? `${females} female` : null, males > 0 ? `${males} male` : null].filter(Boolean).join(', ') || compositionLine;
 
-  // NPK fert value
+  // NPK fert value (newest price row)
   let npkValueStr = '';
   if (npkEl) {
-    const npk2 = getCalcByName('NPK-2');
-    if (npk2) {
-      const prices = getAll('npkPriceHistory').sort((a, b) => (b.effectiveDate || '').localeCompare(a.effectiveDate || ''))[0];
-      if (prices) {
-        const npk1 = getCalcByName('NPK-1');
-        const days2 = groupWindowPresenceDays(activeGW, {
-          eventStartDate: (activeEvent && getEventStartDate(activeEvent.id)) || todayStr,
-          eventDateOut: activeEvent?.dateOut,
-          eventTimeOut: activeEvent?.timeOut,
-          throughDate: todayStr,
-        });
-        const r = npk1.fn({ headCount: activeLiveHead, avgWeightKg: activeLiveAvg, days: days2, ...npkRateArgs(activeGW, todayStr) });
-        const val = npk2.fn({ nKg: r.nKg ?? r.n ?? 0, pKg: r.pKg ?? r.p ?? 0, kKg: r.kKg ?? r.k ?? 0, nPricePerKg: prices.nPricePerKg ?? 0, pPricePerKg: prices.pPricePerKg ?? 0, kPricePerKg: prices.kPricePerKg ?? 0 });
-        npkValueStr = ` \u00B7 $${val.toFixed(2)} fert value`;
-      }
-    }
+    const val = homeNpkValue(groupNpk, groupNpkCtx);
+    if (val != null) npkValueStr = ` \u00B7 $${val.toFixed(2)} fert value`;
   }
 
   // DMI target display
@@ -1000,23 +877,16 @@ function renderGroupCard(group, unitSys, operationId, farmId) {
     ]));
     // NPK line (purple)
     if (npkEl) {
-      const npk1b = getCalcByName('NPK-1');
-      const days4 = groupWindowPresenceDays(activeGW, {
-        eventStartDate: (activeEvent && getEventStartDate(activeEvent.id)) || todayStr,
-        eventDateOut: activeEvent?.dateOut,
-        eventTimeOut: activeEvent?.timeOut,
-        throughDate: todayStr,
-      });
-      const r2 = npk1b.fn({ headCount: activeLiveHead, avgWeightKg: activeLiveAvg, days: days4, ...npkRateArgs(activeGW, todayStr) });
+      const r2 = groupNpk;
       // OI-0278 S2 row 19: farm unit via the helper.
       const nv = (v) => formatMeasure(v ?? 0, 'npk', { unitSystem: unitSys, unitInHeader: true });
       // #462: elemental label + P₂O₅ / K₂O hover.
       dmiBlock.appendChild(el('div', {
         style: { fontSize: '11px', color: 'var(--purple-d)', marginTop: '3px' },
         'data-testid': `dashboard-group-npk-${group.id}`,
-        title: fertilizerHover(r2.pKg ?? r2.p, r2.kKg ?? r2.k, { unitSystem: unitSys }) || undefined,
+        title: fertilizerHover(r2.pKg, r2.kKg, { unitSystem: unitSys }) || undefined,
       }, [
-        `NPK deposited ${ELEMENTAL_SUFFIX}: N${nv(r2.nKg ?? r2.n)} / P${nv(r2.pKg ?? r2.p)} / K${nv(r2.kKg ?? r2.k)} ${shortUnit('npk', unitSys)}${npkValueStr}`,
+        `NPK deposited ${ELEMENTAL_SUFFIX}: N${nv(r2.nKg)} / P${nv(r2.pKg)} / K${nv(r2.kKg)} ${shortUnit('npk', unitSys)}${npkValueStr}`,
       ]));
     }
     body.appendChild(dmiBlock);
@@ -1206,8 +1076,6 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
   const cst1 = getCalcByName('CST-1');
   const dmi2 = getCalcByName('DMI-2');
   const dmi4 = getCalcByName('DMI-4');
-  const npk1 = getCalcByName('NPK-1');
-  const npk2 = getCalcByName('NPK-2');
   const for1 = getCalcByName('FOR-1');
   const for2 = getCalcByName('FOR-2');
   const for3 = getCalcByName('FOR-3');
@@ -1424,36 +1292,18 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
   // NPK
   let npkLine = null;
   let npkTitle = null;
-  if (npk1 && gws.length) {
-    let totalN = 0, totalP = 0, totalK = 0;
-    for (const gw of gws) {
-      const days = groupWindowPresenceDays(gw, {
-        eventStartDate: getEventStartDate(event.id),
-        eventDateOut: event.dateOut,
-        eventTimeOut: event.timeOut,
-        throughDate: todayStr,
-      });
-      const live = liveByGwId.get(gw.id) || { head: 0, avg: 0 };
-      const r = npk1.fn({
-        headCount: live.head, avgWeightKg: live.avg, days,
-        ...npkRateArgs(gw, todayStr),
-      });
-      totalN += r.nKg ?? r.n ?? 0;
-      totalP += r.pKg ?? r.p ?? 0;
-      totalK += r.kKg ?? r.k ?? 0;
-    }
+  if (gws.length) {
+    // NPK-5 for the event (Tim Q2 A: every group window of the event counts).
+    const npkCtx = homeNpkCtx({ today: todayStr });
+    const evNpk = homeEventNpk(event, npkCtx, { windowFilter: EVENT_CARD_WINDOW_FILTER });
+    const totalN = evNpk.nKg, totalP = evNpk.pKg, totalK = evNpk.kKg;
     // OI-0278 S2 row 22: farm unit via the helper.
     const nv = (v) => formatMeasure(v, 'npk', { unitSystem: unitSys, unitInHeader: true });
     // #462: elemental label + P₂O₅ / K₂O hover.
     let npkText = `NPK ${ELEMENTAL_SUFFIX}: N${nv(totalN)} / P${nv(totalP)} / K${nv(totalK)} ${shortUnit('npk', unitSys)}`;
     npkTitle = fertilizerHover(totalP, totalK, { unitSystem: unitSys });
-    if (npk2) {
-      const prices = getAll('npkPriceHistory').sort((a, b) => (b.effectiveDate || '').localeCompare(a.effectiveDate || ''))[0];
-      if (prices) {
-        const val = npk2.fn({ nKg: totalN, pKg: totalP, kKg: totalK, nPricePerKg: prices.nPricePerKg ?? 0, pPricePerKg: prices.pPricePerKg ?? 0, kPricePerKg: prices.kPricePerKg ?? 0 });
-        npkText += ` \u00B7 $${val.toFixed(2)} value`;
-      }
-    }
+    const val = homeNpkValue({ nKg: totalN, pKg: totalP, kKg: totalK }, npkCtx);
+    if (val != null) npkText += ` \u00B7 $${val.toFixed(2)} value`;
     npkLine = npkText;
   }
 

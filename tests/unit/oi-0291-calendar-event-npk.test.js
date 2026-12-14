@@ -234,23 +234,20 @@ describe('OI-0291 computeEventNpkToDate and sheet', () => {
     expect(detail.textContent).toBe(formatEventNpkValue(atClose, 'imperial', { areaHa: 4, perAcre: true }).line);
   });
 
-  it('includes an early leaver on a still-open event', () => {
+  it('includes an early leaver on a still-open event (the event card counts departed groups too)', () => {
     seed({ closed: false, earlyLeaver: true });
     const event = getById('events', EVT);
     const withLeaver = computeEventNpkToDate(event, { today: TODAY });
-    const stayingOnly = (() => {
-      // Card filter (!dateLeft) omits the leaver; helper must be higher.
-      const card = buildLocationCard(event, OP, FARM, 'imperial');
-      return card.querySelector(`[data-testid="dashboard-loc-npk-${EVT}"]`)?.textContent;
-    })();
+    const stayingOnly = computeEventNpkToDate(event, {
+      today: TODAY,
+      windowFilter: (gw) => !gw.dateLeft,
+    });
     expect(withLeaver.hasGroups).toBe(true);
-    expect(withLeaver.nKg).toBeGreaterThan(0);
-    const helperLine = formatEventNpkValue(withLeaver, 'imperial').line;
-    expect(stayingOnly).toBeTruthy();
-    expect(helperLine).not.toBe(stayingOnly);
-    // Parse N amounts — helper includes the leaver so N should be larger.
-    const nOf = (s) => Number(String(s).match(/N([\d.]+)/)[1]);
-    expect(nOf(helperLine)).toBeGreaterThan(nOf(stayingOnly));
+    expect(withLeaver.nKg).toBeGreaterThan(stayingOnly.nKg);
+    // Tim Q2 A: the Home event card uses the same all-groups figure as the helper.
+    const card = buildLocationCard(event, OP, FARM, 'imperial');
+    const cardLine = card.querySelector(`[data-testid="dashboard-loc-npk-${EVT}"]`)?.textContent;
+    expect(cardLine).toBe(formatEventNpkValue(withLeaver, 'imperial').line);
   });
 
   it('places NPK under event total on 2+ paddocks, and in the DMI section on one paddock', () => {

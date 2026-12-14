@@ -2,6 +2,7 @@
 
 import { registerCalc } from '../utils/calc-registry.js';
 import { addDays } from '../utils/date-utils.js';
+import { npkValue } from './primitives/prices.js';
 
 /** `YYYY-MM-DD` as-is; any other date/timestamp → its local calendar Y-M-D. */
 function localCalendarDate(value) {
@@ -15,6 +16,7 @@ function localCalendarDate(value) {
 // NPK-2: Fertilizer Value
 registerCalc({
   name: 'NPK-2',
+  primitives: ['prices.npk'],
   title: 'Fertilizer Value',
   category: 'npk',
   description: 'Dollar value of deposited NPK, using date-stamped price history',
@@ -39,7 +41,7 @@ registerCalc({
     output: 164.44,
   },
   fn({ nKg, pKg, kKg, nPricePerKg, pPricePerKg, kPricePerKg }) {
-    return nKg * nPricePerKg + pKg * pPricePerKg + kKg * kPricePerKg;
+    return npkValue({ nKg, pKg, kKg }, { nPricePerKg, pPricePerKg, kPricePerKg });
   },
 });
 

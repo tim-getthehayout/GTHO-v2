@@ -21,9 +21,10 @@ import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { inMetricsPass, memoByStoreVersion } from '../../calcs/metrics-memo.js';
 import { groupWindowsDailyDemand, dmiBasisNote } from '../../calcs/window-helpers.js';
 import {
-  buildLocationMetricRows, aggregatePeriodTotals, eachDateInclusive, deriveEventStartDate,
+  buildLocationMetricRows, aggregatePeriodTotals, deriveEventStartDate,
 } from '../events/rotation-calendar/location-metrics.js';
 import { winterHistoryTotals } from '../events/rotation-calendar/winter-history-metrics.js';
+import { eachDate } from '../../calcs/primitives/time.js';
 
 /** Calendar days per period pill, ending today (24h = today only). */
 export const HOME_PERIOD_DAYS = Object.freeze({ '24h': 1, '3d': 3, '7d': 7, '30d': 30 });
@@ -115,7 +116,7 @@ export function homeTotalDmiKg(start, end, ctx) {
   let totalDmiKg = 0;
   const rows = [];
   const events = eventsWithDates(ctx.events, ctx);
-  for (const dt of eachDateInclusive(start, end)) {
+  for (const dt of eachDate(start, end)) {
     for (const row of groupWindowsDailyDemand(dt, {
       groupWindows: ctx.groupWindows,
       memberships: ctx.memberships,

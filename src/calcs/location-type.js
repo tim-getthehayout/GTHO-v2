@@ -1,4 +1,5 @@
 /** @file Classify locations by `location.type` (OI-0209). */
+import { addDays } from './primitives/time.js';
 
 export function isConfinementLocation(loc) {
   return loc?.type === 'confinement';
@@ -15,12 +16,6 @@ export function openPaddockWindowsOnDate(paddockWindows = [], { eventId, date } 
   });
 }
 
-const addDaysIso = (iso, n) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
-
 /**
  * #533 MAP-2: the distinct farm-local days in [windowStart, min(windowEnd, today)] on which `locationId`
  * has at least one open 100% stored feed (`no_pasture`) window. Same open rule as
@@ -36,9 +31,9 @@ export function baleGrazedDays(paddockWindows = [], locationId, { windowStart, w
     if (pw.locationId !== locationId || !pw.noPasture || !pw.dateOpened) continue;
     const from = pw.dateOpened > windowStart ? pw.dateOpened : windowStart;
     // Close is exclusive: the last open day is the day before `dateClosed`.
-    const lastOpen = pw.dateClosed ? addDaysIso(pw.dateClosed, -1) : last;
+    const lastOpen = pw.dateClosed ? addDays(pw.dateClosed, -1) : last;
     const to = lastOpen < last ? lastOpen : last;
-    for (let d = from; d <= to; d = addDaysIso(d, 1)) days.add(d);
+    for (let d = from; d <= to; d = addDays(d, 1)) days.add(d);
   }
   return days;
 }

@@ -4,7 +4,7 @@
  * (`event_paddock_windows.no_pasture`). Wraps the existing helpers only: `baleGrazedDays` (the
  * `openPaddockWindowsOnDate` open rule), the #541 event-wide F1 allocation
  * (`eventAllocationForMetrics` / `eventDmiAllocation` with span-fallback) or
- * `f1MeasuredHayOnEventDay` for day kind, `acreShareAmong`, `isManagementLocation`. It does NOT reimplement hay
+ * `f1MeasuredHayOnEventDay` for day kind, `stripShareForLocation`, `isManagementLocation`. It does NOT reimplement hay
  * allocation, does not loop overlapping eventSpans, and does not change MAP-1's formula. Compute-on-read, pure
  * (the caller passes the store rows in `ctx`). No schema, migration or RLS.
  */
@@ -281,7 +281,7 @@ registerCalc({
             feedTypeId: 'hay',
           },
         ],
-        feedChecks: [{ id: 'fc1', eventId: 'ev1', date: '2026-10-11', time: '00:00', isCloseReading: true }],
+        feedChecks: [{ id: 'fc1', eventId: 'ev1', date: '2026-10-11', time: '00:00', isCloseReading: true }], // calc-gate: example-data
         feedCheckItems: [
           {
             id: 'fci1',

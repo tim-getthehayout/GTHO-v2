@@ -16,6 +16,7 @@
  *   in proportion to each day's counted need: `spreadWinterHistoryHay`.
  * Pure: no store access.
  */
+import { dmKg } from './primitives/feed-dm.js';
 // Same buckets as FED-6's pastureSpeciesGroup (feed-run-rate.js), kept local so
 // this pure module has no calc-registry side effects.
 function pastureSpeciesGroup(species) {
@@ -38,7 +39,7 @@ export function basisNeedKgPerDay(row) {
 
 /** Hay eaten (kg DM) of one history feeding, from its snapshots only. */
 export function historyFeedingDmKg(row) {
-  return pos(row?.quantity) * pos(row?.weightPerUnitKgSnapshot) * pos(row?.dmPctSnapshot) / 100;
+  return dmKg(pos(row?.quantity), { weight: pos(row?.weightPerUnitKgSnapshot), dmPct: pos(row?.dmPctSnapshot) }) ?? 0;
 }
 
 /** YYYY-MM-DD dates from start to end inclusive (UTC calendar days). */

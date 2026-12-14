@@ -1,10 +1,12 @@
 /** Implausible-intake check between consecutive pool readings. Pure: no DOM, writes or clock. */
 import { registerCalc } from '../utils/calc-registry.js';
 import { rowInstant } from '../utils/date-utils.js';
-import { addDays as timeAddDays, localInstantMs, presenceDaysBetween, elapsedHours, hoursOnDay, localDayBounds } from './primitives/time.js';
+import { addDays as timeAddDays, localInstantMs, presenceDaysBetween, elapsedHours, hoursOnDay, localDayBounds, localDateOf } from './primitives/time.js';
 import { isConfinementLocation, openPaddockWindowsOnDate } from './location-type.js';
-import { hasUnknownLiveWindowWeights, groupWindowsDailyDemand } from './window-helpers.js';
-import { poolKey, poolHistory, replayFeedPools, poolDailyObservation, feedSnapshot } from './feed-pools.js';
+import { groupWindowsDailyDemand } from './window-helpers.js';
+import { hasUnknownLiveWindowWeights } from './primitives/animal-days.js';
+import { poolKey, poolHistory, replayFeedPools, poolDailyObservation } from './feed-pools.js';
+import { feedSnapshot } from './primitives/feed-dm.js';
 
 const holdsFeed = pool => !!pool && (pool.m == null || pool.m !== 0 || (pool.q != null && pool.q !== 0));
 const LOW_PCT = 50;
@@ -18,11 +20,6 @@ function locFrom(locations, locationId) {
   return locations[locationId] || null;
 }
 
-function localDateFromMs(ms) {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 function nextLocalDate(date) {
   return timeAddDays(date, 1);
 }
@@ -30,8 +27,8 @@ function nextLocalDate(date) {
 /** Call `fn(date, hours)` for each local day that intersects [fromMs, toMs). Hours are real elapsed time (DST). */
 export function forEachIntervalDay(fromMs, toMs, fn) {
   if (!(toMs > fromMs)) return;
-  let date = localDateFromMs(fromMs);
-  const last = localDateFromMs(toMs - 1);
+  let date = localDateOf(fromMs);
+  const last = localDateOf(toMs - 1);
   while (date <= last) {
     const hours = hoursOnDay(date, fromMs, toMs);
     if (hours > 0) fn(date, hours);
@@ -214,6 +211,7 @@ export function feedCheckPlausibility({
 
 registerCalc({
   name: 'FED-7',
+  primitives: ['time.presence', 'animal.headWeight', 'feed.dmKg'],
   title: 'Feed-Check Plausibility',
   category: 'feed',
   description: 'Non-blocking check of implied stored-feed intake between consecutive pool readings against the event’s expected daily DMI',

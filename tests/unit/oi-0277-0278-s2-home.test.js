@@ -31,7 +31,7 @@ import { getLocalTodayStr } from '../../src/utils/date-utils.js';
 import { formatMeasure } from '../../src/utils/units.js';
 import { groupWindowsDailyDmiKg } from '../../src/calcs/window-helpers.js';
 import {
-  buildLocationMetricRows, aggregatePeriodTotals, eachDateInclusive,
+  buildLocationMetricRows, aggregatePeriodTotals,
 } from '../../src/features/events/rotation-calendar/location-metrics.js';
 import {
   HOME_PERIOD_DAYS, homePeriodRange, homeDmiCtxFromStore, homeTotalDmiKg,
@@ -41,6 +41,7 @@ import {
   renderDashboard, buildLocationCard, computePasturePercent,
 } from '../../src/features/dashboard/index.js';
 import { renderDmiChart } from '../../src/ui/dmi-chart.js';
+import { eachDate } from '../../src/calcs/primitives/time.js';
 
 const OP = '00000000-0000-0000-0000-0000000002aa';
 const FARM = '00000000-0000-0000-0000-0000000002bb';
@@ -182,7 +183,7 @@ describe('OI-0277 Total DMI — each group-day once, inside the period', () => {
     const ctx = homeDmiCtxFromStore();
     const { start, end } = homePeriodRange('30d', { today: TODAY });
     let expected = 0;
-    for (const dt of eachDateInclusive(start, end)) {
+    for (const dt of eachDate(start, end)) {
       expected += groupWindowsDailyDmiKg(dt, { ...ctx, events: eventsWithDates(ctx.events, ctx) });
     }
     expect(homeTotalDmiKg(start, end, ctx).totalDmiKg).toBeCloseTo(expected, 6);

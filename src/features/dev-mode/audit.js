@@ -29,6 +29,7 @@ import {
 } from './audit-units.js';
 import { navigate } from '../../ui/router.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
+import { dmKg } from '../../calcs/primitives/feed-dm.js';
 
 function parseEventId() {
   const raw = window.location.hash || '';
@@ -695,7 +696,7 @@ async function renderPaddockWindowBlocks(container, event, groupWindowResultsByG
       for (const fe of scopedEntries) {
         const batch = allBatches.find(b => b.id === fe.batchId);
         const kgDm = batch?.weightPerUnitKg && batch?.dmPct
-          ? (Number(fe.quantity) || 0) * batch.weightPerUnitKg * (batch.dmPct / 100)
+          ? dmKg(Number(fe.quantity) || 0, { weight: batch.weightPerUnitKg, dmPct: batch.dmPct })
           : null;
         feedTable.appendChild(el('div', {
           style: { display: 'grid', gridTemplateColumns: '90px 60px 1fr 70px 80px 60px 110px 1fr', gap: '4px', fontSize: '10px', fontFamily: 'monospace' },
@@ -732,7 +733,7 @@ async function renderPaddockWindowBlocks(container, event, groupWindowResultsByG
       for (const { ci, parent } of scopedItems) {
         const batch = allBatches.find(b => b.id === ci.batchId);
         const kgDm = batch?.weightPerUnitKg && batch?.dmPct
-          ? (Number(ci.remainingQuantity) || 0) * batch.weightPerUnitKg * (batch.dmPct / 100)
+          ? dmKg(Number(ci.remainingQuantity) || 0, { weight: batch.weightPerUnitKg, dmPct: batch.dmPct })
           : null;
         itemsTable.appendChild(el('div', {
           style: { display: 'grid', gridTemplateColumns: '90px 60px 1fr 90px 110px 80px', gap: '4px', fontSize: '10px', fontFamily: 'monospace' },

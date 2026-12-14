@@ -2,37 +2,17 @@
  * Pure replay: no writes, backfill, clock reads or mutable defaults for new rows. */
 import { rowInstant } from '../utils/date-utils.js';
 import { localInstantMs as timeInstantMs, localDayBounds } from './primitives/time.js';
-import { foldFeedUnit, POOL_COUNT_UNITS } from '../utils/feed-units.js';
+import { POOL_COUNT_UNITS } from '../utils/feed-units.js';
+import { feedSnapshot, foldFeedUnit } from './primitives/feed-dm.js';
+
+// The feed snapshot, the stamped-row rule and the unit fold live in primitives/feed-dm.js.
+export { feedSnapshot, isStampedFeedRow, foldFeedUnit } from './primitives/feed-dm.js';
 export const poolKey = row => `${row.eventId}|${row.locationId}|${row.feedTypeId}`;
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const validWeight = value => finite(value) && value > 0;
 const validDm = value => finite(value) && value >= 0 && value <= 100;
 const mapOf = rows => Array.isArray(rows) ? Object.fromEntries(rows.map(row => [row.id, row])) : rows || {};
-
-/** #615 F1: a row is stamped when it has `kind` or `feedTypeId`, or a batch
- * plus both weight and DM snapshots. Legacy check items can never carry
- * `feedTypeId` (batch XOR feed type), so the batch+snapshots path is how
- * they freeze. Snapshot presence is `!= null` (0 is present). */
-export function isStampedFeedRow(row) {
-  if (!row) return false;
-  if (row.kind || row.feedTypeId) return true;
-  return !!(row.batchId) && row.weightPerUnitKgSnapshot != null && row.dmPctSnapshot != null;
-}
-
-export function feedSnapshot(row, batches) {
-  const batch = mapOf(batches)[row.batchId];
-  // Identity still follows kind / feedTypeId (legacy batch rows read type from the lot).
-  // Conversion follows the stamped-row rule so batch+snapshot rows do not move with the lot.
-  const modernIdentity = !!(row.kind || row.feedTypeId);
-  const stamped = isStampedFeedRow(row);
-  return {
-    feedTypeId: modernIdentity ? row.feedTypeId : batch?.feedTypeId,
-    // Fold on read: legacy spellings (e.g. `Bale`) count as their canonical unit; history is not rewritten.
-    unit: foldFeedUnit(stamped ? row.unitSnapshot : batch?.unit),
-    weight: stamped ? row.weightPerUnitKgSnapshot : batch?.weightPerUnitKg,
-    dmPct: stamped ? row.dmPctSnapshot : batch?.dmPct,
-  };
-}
+// kept: pool arithmetic (mass and DM together, null per part); not the feed.dmKg rule.
 function mass(quantity, snap) {
   // A confirmed empty observation has known zero masses without a conversion.
   if (quantity === 0) return { m: 0, d: 0 };

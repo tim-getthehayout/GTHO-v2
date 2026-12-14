@@ -46,10 +46,11 @@ import {
 import {
   computePaddockWindowMetrics, pastWindowSpan,
 } from '../../../src/features/events/rotation-calendar/past-window.js';
-import { moveDayCarryKg, al1EventDayAllocation, deriveEventCloseTime } from '../../../src/calcs/f1-close-allocation.js';
+import { moveDayCarryKg, al1EventDayAllocation } from '../../../src/calcs/f1-close-allocation.js';
 import { inMetricsPass } from '../../../src/calcs/metrics-memo.js';
 import { computeEventNpkToDate } from '../../../src/calcs/event-npk.js';
 import { computeFeedRunRate } from '../../../src/calcs/feed-run-rate.js';
+import { resolveEventCloseTime } from '../../../src/calcs/primitives/windows.js';
 
 beforeAll(() => setLocale('en', enLocale));
 
@@ -721,7 +722,7 @@ describe('#579 / OI-0287 — #574 fixture and consumers (brief §5 tests 7, 15�
     expect(npkB.pKg).toBeCloseTo(pPer * daysB, 4);
     expect(npkB.kKg).toBeCloseTo(kPer * daysB, 4);
 
-    const closeTime = deriveEventCloseTime(DEST, evB.dateOut, evB.timeOut, {
+    const closeTime = resolveEventCloseTime(DEST, evB.dateOut, evB.timeOut, {
       paddockWindows: ctx.paddockWindows, groupWindows: ctx.groupWindows,
     });
     const demandByDate = new Map([['2026-12-02', 11.34]]);

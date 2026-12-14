@@ -1,5 +1,5 @@
 /** @file #569 — Locations counts hay on 100%-stored (flagged-only) paddocks.
- * Span-fallback + flagged-only-day share (MAP-2 acreShareAmong). Pasture 0.
+ * Span-fallback + flagged-only-day share (MAP-2 stripShareForLocation). Pasture 0.
  * Unknown-hay flagged day adds nothing and marks partial. Mixed days stay Mx-a.
  * One shared event-wide allocation (eventAllocationForMetrics → eventDmiAllocation).
  * Brief: session_briefs/LOCATIONS_FLAGGED_ONLY_453_2026-12-02.md. Synthetic ids only.
@@ -10,10 +10,7 @@ import '../../src/calcs/core.js';
 import '../../src/calcs/window-helpers.js';
 import { computeBaleGrazed } from '../../src/calcs/bale-grazed.js';
 import {
-  eventDmiAllocation,
-  acreShareAmong,
-  NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
-  NO_PASTURE_ONLY_DAY_HAY_ALWAYS,
+  eventDmiAllocation, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK, NO_PASTURE_ONLY_DAY_HAY_ALWAYS,
 } from '../../src/calcs/f1-close-allocation.js';
 import { inMetricsPass, _resetMetricsMemo } from '../../src/calcs/metrics-memo.js';
 import {
@@ -25,6 +22,7 @@ import {
 import {
   loc, event, pw, gw, bales, check, ctxOf, closedBaleEvent, DAY_KG,
 } from '../fixtures/bale-grazed-533.js';
+import { stripShareForLocation } from '../../src/calcs/primitives/area-share.js';
 
 const L1 = loc('L1');
 const L2 = loc('L2', { areaHectares: 12 });
@@ -73,8 +71,8 @@ describe('#569 Locations flagged-only known hay', () => {
     };
     const locationsById = new Map([['L1', L1], ['L2', L2]]);
     const open = spec.paddockWindows;
-    const share1 = acreShareAmong(open, 'L1', locationsById);
-    const share2 = acreShareAmong(open, 'L2', locationsById);
+    const share1 = stripShareForLocation(open, 'L1', locationsById);
+    const share2 = stripShareForLocation(open, 'L2', locationsById);
     expect(share1).toBeCloseTo(4 / 16, 9);
     expect(share2).toBeCloseTo(12 / 16, 9);
 

@@ -1,94 +1,73 @@
 [
   {
-    "file": "src/calcs/bale-grazed.js",
-    "rule": "T5",
-    "count": 1,
-    "reason": "clock literal in calc code (calc path; migrate to primitives/time.js)",
-    "removedBy": "OI-0310 A"
-  },
-  {
-    "file": "src/calcs/bale-npk.js",
-    "rule": "T5",
-    "count": 1,
-    "reason": "clock literal in calc code (calc path; migrate to primitives/time.js)",
-    "removedBy": "OI-0310 A"
+    "file": "src/calcs/advanced.js",
+    "rule": "T9",
+    "count": 3,
+    "reason": "device-zone getter in calc code (date-only; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/calcs/budget-period.js",
     "rule": "T1",
     "count": 1,
     "reason": "ms-per-day/hour constant outside primitives (calc path; migrate to primitives/time.js)",
-    "removedBy": "OI-0310 A"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/calcs/bull-exposure.js",
     "rule": "T1",
     "count": 1,
     "reason": "ms-per-day/hour constant outside primitives (calc path; migrate to primitives/time.js)",
-    "removedBy": "OI-0310 A"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/calcs/bull-exposure.js",
     "rule": "T2",
     "count": 1,
     "reason": "Date setter day math outside primitives (calc path; migrate to primitives/time.js)",
-    "removedBy": "OI-0310 A"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/calcs/core.js",
     "rule": "T2",
     "count": 1,
     "reason": "Date setter day math outside primitives (calc path; migrate to primitives/time.js)",
-    "removedBy": "OI-0310 A"
+    "removedBy": "OI-0310 B"
+  },
+  {
+    "file": "src/calcs/core.js",
+    "rule": "T9",
+    "count": 1,
+    "reason": "device-zone getter in calc code (date-only; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/calcs/feed-forage.js",
     "rule": "T1",
     "count": 1,
     "reason": "ms-per-day/hour constant outside primitives (calc path; migrate to primitives/time.js)",
-    "removedBy": "OI-0310 A"
+    "removedBy": "OI-0310 B"
   },
   {
-    "file": "src/calcs/feed-run-rate.js",
-    "rule": "T2",
-    "count": 1,
-    "reason": "Date setter day math outside primitives (calc path; migrate to primitives/time.js)",
-    "removedBy": "OI-0310 A"
-  },
-  {
-    "file": "src/calcs/feed-run-rate.js",
-    "rule": "T5",
-    "count": 4,
-    "reason": "clock literal in calc code (calc path; migrate to primitives/time.js)",
-    "removedBy": "OI-0310 A"
-  },
-  {
-    "file": "src/calcs/location-type.js",
-    "rule": "T2",
-    "count": 1,
-    "reason": "Date setter day math outside primitives (calc path; migrate to primitives/time.js)",
-    "removedBy": "OI-0310 A"
+    "file": "src/calcs/lactation.js",
+    "rule": "T9",
+    "count": 3,
+    "reason": "device-zone getter in calc code (date-only; migrate to primitives/time.js)",
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/calcs/stored-forage-forecast.js",
     "rule": "T1",
     "count": 1,
     "reason": "ms-per-day/hour constant outside primitives (calc path; migrate to primitives/time.js)",
-    "removedBy": "OI-0310 A"
-  },
-  {
-    "file": "src/calcs/window-helpers.js",
-    "rule": "T2",
-    "count": 1,
-    "reason": "Date setter day math outside primitives (calc path; migrate to primitives/time.js)",
-    "removedBy": "OI-0310 A"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/calcs/winter-history.js",
     "rule": "T2",
     "count": 2,
     "reason": "Date setter day math outside primitives (calc path; migrate to primitives/time.js)",
-    "removedBy": "OI-0310 A"
+    "removedBy": "OI-0310 B"
   },
   {
     "file": "src/features/connector/activity-list.js",

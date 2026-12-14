@@ -25,7 +25,7 @@ import * as NpkPriceEntity from '../../src/entities/npk-price-history.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
 import { logger } from '../../src/utils/logger.js';
-import { computeEventNpkToDate, formatEventNpkValue, npkDollarValue } from '../../src/calcs/event-npk.js';
+import { computeEventNpkToDate, formatEventNpkValue, eventNpkValue } from '../../src/calcs/event-npk.js';
 import {
   dedupeGroupWindowsForEventDay, groupWindowKeepFractions, farmDemandWindowsOn, resetWarnedDuplicateGroupDays,
 } from '../../src/calcs/window-helpers.js';
@@ -209,7 +209,7 @@ const rowLabel = (testid) => document.querySelector(`[data-testid="${testid}"] s
 
 function expectedPaddockText(pwId, today = TODAY) {
   const m = windowMetrics(pwId, today);
-  const totals = { nKg: m.nKg, pKg: m.pKg, kKg: m.kKg, value: npkDollarValue(m) };
+  const totals = { nKg: m.nKg, pKg: m.pKg, kKg: m.kKg, value: eventNpkValue(m) };
   return formatEventNpkValue(totals, 'imperial').text + partialSuffix({ npkPartial: m.npkPartial });
 }
 
@@ -276,7 +276,7 @@ describe('OI-0305 A — paddock NPK share on the sheet', () => {
     // The paddock rows sum to the Locations total, not necessarily the event-level figure.
     const m = buildPastEventDetailModel({ eventId: EVT, paddockWindowId: PW_A, today: TODAY });
     expect(m.paddockNpk.nKg).toBeCloseTo(a.nKg, 9);
-    expect(m.paddockNpk.value).toBeCloseTo(npkDollarValue(a), 9);
+    expect(m.paddockNpk.value).toBeCloseTo(eventNpkValue(a), 9);
   });
 
   it('parity holds for a strip (area_pct) window', () => {

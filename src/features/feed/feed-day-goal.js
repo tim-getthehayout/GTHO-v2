@@ -9,7 +9,7 @@ import { getUnitSystem } from '../../utils/preferences.js';
 import { display } from '../../utils/units.js';
 import { getCalcByName } from '../../utils/calc-registry.js';
 import '../../calcs/feed-forage.js';
-import { classDmiPctFor } from '../../calcs/window-helpers.js';
+import { classDmiPctFor } from '../../calcs/primitives/rates.js';
 import { lactationStatusOn, lactatingHeadsOnLot } from '../../calcs/lactation.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { renderRunRatePanel } from './run-rate-panel.js';

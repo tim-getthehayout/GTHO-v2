@@ -15,6 +15,7 @@ import { getLiveRemainingForMove } from '../../calcs/feed-state.js';
 import { openLocationNames } from '../events/open-cohort.js';
 import { explicitObservationTime, validateObservationTime } from '../../ui/explicit-observation-time.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
+import { dmKg } from '../../calcs/primitives/feed-dm.js';
 
 let feedCheckSheet = null;
 
@@ -162,8 +163,8 @@ export function openFeedCheckSheet(evt, operationId) {
       let consumedText = `${consumed.toFixed(2)} ${unitLabel(item.unit)}`;
       if (item.weightPerUnitKg && item.dmPct) {
         // OI-0278 S3 row 40: farm unit via the shared helper.
-        const dmiKg = consumed * item.weightPerUnitKg * (item.dmPct / 100);
-        consumedText += ` \u00B7 ~${formatMeasure(dmiKg, 'weight')} DMI`;
+        const dmiKg = dmKg(consumed, { weight: item.weightPerUnitKg, dmPct: item.dmPct });
+        if (dmiKg != null) consumedText += ` \u00B7 ~${formatMeasure(dmiKg, 'weight')} DMI`;
       }
       item.consumedEl.appendChild(el('span', { style: { fontSize: '11px', color: 'var(--amber-d)' } }, [t('feed.feedCheckConsumed')]));
       item.consumedEl.appendChild(el('span', { style: { fontSize: '13px', fontWeight: '500', color: 'var(--amber-d)' } }, [consumedText]));

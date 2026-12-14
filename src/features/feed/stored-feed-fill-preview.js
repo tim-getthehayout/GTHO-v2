@@ -10,10 +10,12 @@ import { getUnitSystem } from '../../utils/preferences.js';
 import { formatMeasure } from '../../utils/units.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { FEED_UNIT_LABEL_KEYS } from '../../utils/feed-units.js';
-import { needOnDate, eachDateInclusive } from '../../calcs/stored-feed-plan.js';
-import { groupWindowsDailyDemand, farmDemandWindowsOn, groupDayMembers, animalHeadCount } from '../../calcs/window-helpers.js';
+import { needOnDate } from '../../calcs/stored-feed-plan.js';
+import { groupWindowsDailyDemand, farmDemandWindowsOn, animalHeadCount } from '../../calcs/window-helpers.js';
+import { groupDayMembers } from '../../calcs/primitives/animal-days.js';
 import { deriveEventStartDate } from '../events/rotation-calendar/location-metrics.js';
 import { previewPlanLine, mainIncludedBatch, unitsForDm, herdNeedForSpan, lineAmountKgPerDay } from '../../calcs/stored-forage-fill.js';
+import { eachDate } from '../../calcs/primitives/time.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const startDecorated = new WeakSet();
@@ -134,7 +136,7 @@ export function createPlanLinePreviewer({ ctx, today = getLocalTodayStr() }) {
       if (!activeAnimals().length) return 'no-animals';
       const days = new Set();
       if (DATE_RE.test(startDate ?? '') && DATE_RE.test(endDate ?? '') && endDate >= startDate) {
-        for (const date of eachDateInclusive(startDate, endDate).slice(0, 400)) days.add(date > today ? today : date);
+        for (const date of eachDate(startDate, endDate).slice(0, 400)) days.add(date > today ? today : date);
       }
       for (const dt of days) {
         if (groupWindowsDailyDemand(dt, demandOpts).some(row => row.head > 0)) return 'no-weights';

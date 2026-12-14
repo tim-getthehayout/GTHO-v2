@@ -19,7 +19,7 @@ import { getAll, getById } from '../../../data/store.js';
 import { display, formatMeasure, formatPerArea } from '../../../utils/units.js';
 import { getLocalTodayStr } from '../../../utils/date-utils.js';
 import { getEventStartDate } from '../event-start.js';
-import { computeEventNpkToDate, formatEventNpkValue, npkDollarValue } from '../../../calcs/event-npk.js';
+import { computeEventNpkToDate, formatEventNpkValue, eventNpkValue } from '../../../calcs/event-npk.js';
 import { partialSuffix } from './bale-npk-display.js';
 import {
   pastWindowSpan, computePaddockWindowMetrics, headRangeInWindow, formatHeadRange, headCountAtWindowEnd,
@@ -102,7 +102,7 @@ export function buildPwDmiStats(pw, loc, event, { today = getLocalTodayStr() } =
     nKg: npkKnown ? raw.nKg : null,
     pKg: npkKnown ? raw.pKg : null,
     kKg: npkKnown ? raw.kKg : null,
-    value: npkKnown ? npkDollarValue({ nKg: raw.nKg, pKg: raw.pKg, kKg: raw.kKg }) : null,
+    value: npkKnown ? eventNpkValue({ nKg: raw.nKg, pKg: raw.pKg, kKg: raw.kKg }) : null,
   };
   return {
     npk,

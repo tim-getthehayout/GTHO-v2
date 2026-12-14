@@ -5,7 +5,7 @@ import { getAll, getById, update } from '../../data/store.js';
 import * as EventEntity from '../../entities/event.js';
 import * as PaddockWindowEntity from '../../entities/event-paddock-window.js';
 import * as GroupWindowEntity from '../../entities/event-group-window.js';
-import { sumMembershipHeads } from '../../calcs/window-helpers.js';
+import { sumMembershipHeads } from '../../calcs/primitives/animal-days.js';
 import { leftEqualsClose, isZeroLengthAt, findLaterGroupWindow, closedEqualsClose, isZeroLengthPaddockAt } from './window-integrity.js';
 
 /**

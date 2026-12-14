@@ -17,6 +17,7 @@ import * as GroupEntity from '../../../src/entities/group.js';
 import * as AnimalClassEntity from '../../../src/entities/animal-class.js';
 import * as AnimalEntity from '../../../src/entities/animal.js';
 import * as MembershipEntity from '../../../src/entities/animal-group-membership.js';
+import * as WeightEntity from '../../../src/entities/animal-weight-record.js';
 import * as PaddockWindowEntity from '../../../src/entities/event-paddock-window.js';
 import * as GroupWindowEntity from '../../../src/entities/event-group-window.js';
 import * as ForageTypeEntity from '../../../src/entities/forage-type.js';
@@ -236,6 +237,19 @@ describe('audit-resolvers (OI-0157-B2 — NPK / fertility / stocking)', () => {
     }), PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
   }
 
+  // NPK counts live members only (the figure's rule), so the NPK audit cases seed them.
+  function seedLiveMembers({ head = 2, classId = CLS, joined = '2026-04-29', weightKg = 545 } = {}) {
+    for (let i = 0; i < head; i++) {
+      const aid = '00000000-0000-0000-0000-0000000a00' + String(i).padStart(2, '0');
+      add('animals', AnimalEntity.create({ id: aid, operationId: OP, tagNum: 'A' + i, active: true, classId, dateBorn: '2024-01-01', sex: 'F' }),
+        AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
+      add('animalGroupMemberships', MembershipEntity.create({ operationId: OP, animalId: aid, groupId: GROUP, dateJoined: joined, dateLeft: null }),
+        MembershipEntity.validate, MembershipEntity.toSupabaseShape, 'animal_group_memberships');
+      add('animalWeightRecords', WeightEntity.create({ operationId: OP, animalId: aid, recordedAt: joined + 'T12:00:00.000Z', weightKg, source: 'manual' }),
+        WeightEntity.validate, WeightEntity.toSupabaseShape, 'animal_weight_records');
+    }
+  }
+
   function seedNpkPrices({ farmId = FARM, effectiveDate = '2026-01-01', n = 1.5, p = 2.2, k = 0.9 } = {}) {
     add('npkPriceHistory', NpkPriceEntity.create({
       operationId: OP, farmId, effectiveDate, nPricePerKg: n, pPricePerKg: p, kPricePerKg: k,
@@ -251,6 +265,8 @@ describe('audit-resolvers (OI-0157-B2 — NPK / fertility / stocking)', () => {
     it('computes per-window NPK output when an open group window exists', () => {
       seedClassWithExcretionRates();
       seedOpenGroupWindow();
+      seedOpenPaddockWindow(); // NPK counts paddock hours only (one day-set rule)
+      seedLiveMembers();
       const out = resolveCalcForCalcCard('NPK-1', { eventId: EVT });
       expect(out.applicable).toBe(true);
       expect(out.instances).toHaveLength(1);
@@ -264,6 +280,8 @@ describe('audit-resolvers (OI-0157-B2 — NPK / fertility / stocking)', () => {
     it('uses NRC defaults when the group has no live members (OI-0279: class comes from members, never the window)', () => {
       seedClassWithExcretionRates();
       seedOpenGroupWindow();
+      seedOpenPaddockWindow(); // NPK counts paddock hours only (one day-set rule)
+      seedLiveMembers({ classId: null });
       const out = resolveCalcForCalcCard('NPK-1', { eventId: EVT });
       const inst = out.instances[0];
       const nRate = inst.inputs.find(i => i.name === 'excretionNRate');
@@ -285,6 +303,8 @@ describe('audit-resolvers (OI-0157-B2 — NPK / fertility / stocking)', () => {
     it('computes total $ value when prices + group windows exist', () => {
       seedClassWithExcretionRates();
       seedOpenGroupWindow();
+      seedOpenPaddockWindow(); // NPK counts paddock hours only (one day-set rule)
+      seedLiveMembers();
       seedNpkPrices();
       const out = resolveCalcForCalcCard('NPK-2', { eventId: EVT });
       expect(out.applicable).toBe(true);

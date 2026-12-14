@@ -21,89 +21,83 @@
 
 import { getAll, getById } from '../../data/store.js';
 import { getCalcByName } from '../../utils/calc-registry.js';
-import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi, groupDayMembers, groupDayExcretionRates, dmiBasisNote } from '../../calcs/window-helpers.js';
+import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi, groupDayExcretionRates, dmiBasisNote } from '../../calcs/window-helpers.js';
+import { groupDayMembers } from '../../calcs/primitives/animal-days.js';
 import { buildDmi8ChartContext } from '../events/dmi-chart-context.js';
 import { getEventStartDate } from '../events/event-start.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { groupWindowPresenceDays, paddockWindowPresenceHours } from '../../calcs/partial-day-demand.js';
 
-import { DEFAULT_EXCRETION_RATES } from '../../calcs/excretion-defaults.js';
+import { crossEventKeepFn, resolveEventCloseTime } from '../../calcs/primitives/windows.js';
+import { eventDaySlices } from '../../calcs/primitives/animal-days.js';
+import { eventNpkDates, eventPaddockHoursShare } from '../../calcs/primitives/npk-deposition.js';
+import { npkPriceRow } from '../../calcs/primitives/prices.js';
+import { effectiveAreaHa } from '../../calcs/primitives/area-share.js';
 
-// #459: unknown-class fallback is the NRCS AWMFH T4-8(b) beef cow row
-// (kg / 1000 kg BW / day, elemental P and K).
-const NRC_DEFAULT_EXCRETION = DEFAULT_EXCRETION_RATES;
-
-// OI-0157-B2 helper: pick the NPK price row applicable to an event start.
-// Lookup rule (locked NPK-2 spec, advanced.js:12): latest
-// `npk_price_history.effective_date ≤ event_date` for the farm; falls back
-// to the earliest available row if no history exists before the event date.
-// Returns null when the table has no rows for the farm — caller should
-// gate (`applicable: false, reason: 'Set NPK prices in Settings → NPK
-// Prices to enable.'`).
-function pickNpkPrices(farmId, eventStartDate) {
-  const all = getAll('npkPriceHistory').filter(r => r.farmId === farmId);
-  if (all.length === 0) return null;
-  const prior = all.filter(r => r.effectiveDate && r.effectiveDate <= eventStartDate);
-  if (prior.length > 0) {
-    return prior.slice().sort((a, b) => (b.effectiveDate || '').localeCompare(a.effectiveDate || ''))[0];
-  }
-  return all.slice().sort((a, b) => (a.effectiveDate || '').localeCompare(b.effectiveDate || ''))[0];
+// The NPK price row for the audit: the newest row of the farm (prices.npk,
+// Tim Q1 A, the same row every NPK dollar figure uses). Null when the farm has
+// no price row; the caller then gates ('Set NPK prices in Settings → NPK Prices').
+function auditNpkPriceRow(farmId) {
+  return npkPriceRow(getAll('npkPriceHistory'), { farmId });
 }
 
-// OI-0157-B2 helper: compute per-group-window NPK from the registered
-// NPK-1 calc. Returns `{ instances: [{ gw, nKg, pKg, kKg, missing }] }`
-// where `missing` flags rows that fell back to NRC defaults. Used by both
-// resolveNPK1 (renders the cards) and resolveNPK2 / resolveCST3 / resolveNPK3
-// (consume the totals). Centralized here to avoid drifting four copies of
-// the same per-window walk.
+// OI-0157-B2 / OI-0310: NPK-1 instances of the event from the same event-day
+// slices as the event NPK figure (every group window, one per group per day,
+// cross-event keep, per-day class rates, the paddock-hours day gate). Slices
+// with identical (window, head, avg weight, N/P/K rate) are one instance whose
+// days = Σ fraction; each instance's output is the registered NPK-1 fn.
+// Returns { calc, groupWindows, rows: [{ gw, headCount, avgWeightKg, days,
+// nRate, pRate, kRate, output, gateStatus }] }. Used by resolveNPK1 and by
+// NPK-2 / CST-3 / NPK-3 (the totals).
 function computeNpk1PerWindow(ctx) {
   const calc = getCalcByName('NPK-1');
   if (!calc) return null;
-  const groupWindows = getAll('eventGroupWindows').filter(gw => gw.eventId === ctx.eventId && !gw.dateLeft);
-  if (groupWindows.length === 0) return { calc, groupWindows: [], rows: [] };
-
-  const memberships = getAll('animalGroupMemberships');
-  const animals = getAll('animals');
-  const animalClasses = getAll('animalClasses');
-  const animalWeightRecords = getAll('animalWeightRecords');
-  const calvingRecords = getAll('animalCalvingRecords');
-  const animalLactationPeriods = getAll('animalLactationPeriods');
-  const today = getLocalTodayStr();
-  const eventStart = getEventStartDate(ctx.eventId) || today;
   const event = getById('events', ctx.eventId);
+  const allGroupWindows = getAll('eventGroupWindows');
+  const groupWindows = allGroupWindows.filter(gw => gw.eventId === ctx.eventId);
+  if (!event || groupWindows.length === 0) return { calc, groupWindows: [], rows: [] };
 
+  const paddockWindows = getAll('eventPaddockWindows');
+  const today = getLocalTodayStr();
+  const sliceCtx = {
+    groupWindows: allGroupWindows,
+    paddockWindows,
+    memberships: getAll('animalGroupMemberships'),
+    animals: getAll('animals'),
+    animalClasses: getAll('animalClasses'),
+    animalWeightRecords: getAll('animalWeightRecords'),
+  };
+  const crossKeep = crossEventKeepFn({ events: getAll('events'), paddockWindows, groupWindows: allGroupWindows, today });
+  const shareFor = eventPaddockHoursShare(event, paddockWindows);
+  const byKey = new Map();
+  for (const date of eventNpkDates(event, sliceCtx, { today })) {
+    const isCloseDate = !!(event.dateOut && date === event.dateOut);
+    const closeTime = isCloseDate
+      ? resolveEventCloseTime(event.id, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows: allGroupWindows })
+      : undefined;
+    if (!(shareFor({ date, closeTime }) > 0)) continue;
+    for (const slice of eventDaySlices({ event, date, today, ctx: sliceCtx, crossKeep, closeTime })) {
+      if (!slice.known) continue;
+      const exc = groupDayExcretionRates(slice.gw, date, sliceCtx);
+      const key = [slice.gw.id, slice.headCount, slice.avgWeightKg, exc.n, exc.p, exc.k].join('|');
+      const row = byKey.get(key);
+      if (row) row.days += slice.frac;
+      else byKey.set(key, { gw: slice.gw, headCount: slice.headCount, avgWeightKg: slice.avgWeightKg, days: slice.frac, nRate: exc.n, pRate: exc.p, kRate: exc.k });
+    }
+  }
   const rows = [];
-  for (const gw of groupWindows) {
-    const rawHead = getLiveWindowHeadCount(gw, { memberships, animals, now: today });
-    const headCount = rawHead || (gw.headCount ?? 0);
-    const rawAvg = getLiveWindowAvgWeight(gw, { memberships, animals, animalClasses, animalWeightRecords, now: today });
-    const avgWeightKg = rawAvg || (gw.avgWeightKg ?? 0);
-    const days = Math.max(groupWindowPresenceDays(gw, {
-      eventStartDate: eventStart,
-      eventDateOut: event?.dateOut,
-      eventTimeOut: event?.timeOut,
-      throughDate: today,
-    }), 0);
-    // OI-0279: class rates from the group's member mix today (NRC defaults per unclassed member).
-    const exc = groupDayExcretionRates(gw, today, { memberships, animals, animalClasses, animalWeightRecords, calvingRecords, animalLactationPeriods }, NRC_DEFAULT_EXCRETION);
-    const nRate = exc.n;
-    const pRate = exc.p;
-    const kRate = exc.k;
+  for (const row of byKey.values()) {
     let output = { nKg: 0, pKg: 0, kKg: 0 };
     let gateStatus = 'ok';
     try {
       output = calc.fn({
-        headCount, avgWeightKg, days,
-        excretionNRate: nRate, excretionPRate: pRate, excretionKRate: kRate,
+        headCount: row.headCount, avgWeightKg: row.avgWeightKg, days: row.days,
+        excretionNRate: row.nRate, excretionPRate: row.pRate, excretionKRate: row.kRate,
       });
     } catch (err) {
-      gateStatus = `error: ${err.message}`;
+      gateStatus = 'error: ' + err.message;
     }
-    rows.push({
-      gw, headCount, avgWeightKg, days,
-      nRate, pRate, kRate,
-      output, gateStatus,
-    });
+    rows.push({ ...row, output, gateStatus });
   }
   return { calc, groupWindows, rows };
 }
@@ -459,7 +453,7 @@ function resolveNPK1(ctx) {
   const data = computeNpk1PerWindow(ctx);
   if (!data) return null;
   if (data.groupWindows.length === 0) {
-    return { name: 'NPK-1', applicable: false, reason: 'No open group windows on this event.' };
+    return { name: 'NPK-1', applicable: false, reason: 'No group windows on this event.' };
   }
   const instances = [];
   for (const row of data.rows) {
@@ -471,7 +465,7 @@ function resolveNPK1(ctx) {
     const inputs = [
       input('headCount', headCount, `eventGroupWindows.${gw.id}.headCount (live)`),
       input('avgWeightKg', avgWeightKg, `eventGroupWindows.${gw.id}.avgWeightKg (live)`, 'weight'),
-      input('days', days, `TIM-3 presence (${gw.dateJoined || 'eventStart'} → today)`),
+      input('days', days, `Σ per-day presence (${gw.dateJoined || 'eventStart'} → today) at this head, weight and rate`),
       input('excretionNRate', nRate, excSource),
       input('excretionPRate', pRate, excSource),
       input('excretionKRate', kRate, excSource),
@@ -495,10 +489,9 @@ function resolveNPK2(ctx) {
 
   const data = computeNpk1PerWindow(ctx);
   if (!data || data.groupWindows.length === 0) {
-    return { name: 'NPK-2', applicable: false, reason: 'No open group windows on this event.' };
+    return { name: 'NPK-2', applicable: false, reason: 'No group windows on this event.' };
   }
-  const eventStart = getEventStartDate(ctx.eventId) || getLocalTodayStr();
-  const prices = pickNpkPrices(event.farmId, eventStart);
+  const prices = auditNpkPriceRow(event.farmId);
   if (!prices) {
     return {
       name: 'NPK-2',
@@ -551,7 +544,7 @@ function resolveNPK3(ctx) {
   }
   const data = computeNpk1PerWindow(ctx);
   if (!data || data.groupWindows.length === 0) {
-    return { name: 'NPK-3', applicable: false, reason: 'No open group windows on this event.' };
+    return { name: 'NPK-3', applicable: false, reason: 'No group windows on this event.' };
   }
 
   const totalN = data.rows.reduce((s, r) => s + (r.output?.nKg || 0), 0);
@@ -688,10 +681,9 @@ function resolveCST3(ctx) {
   if (!event) return { name: 'CST-3', applicable: false, reason: 'Event not found.' };
   const data = computeNpk1PerWindow(ctx);
   if (!data || data.groupWindows.length === 0) {
-    return { name: 'CST-3', applicable: false, reason: 'No open group windows on this event.' };
+    return { name: 'CST-3', applicable: false, reason: 'No group windows on this event.' };
   }
-  const eventStart = getEventStartDate(ctx.eventId) || getLocalTodayStr();
-  const prices = pickNpkPrices(event.farmId, eventStart);
+  const prices = auditNpkPriceRow(event.farmId);
   if (!prices) {
     return {
       name: 'CST-3',
@@ -901,7 +893,7 @@ function resolveANIADA(ctx) {
   const instances = [];
   for (const pw of paddockWindows) {
     const loc = getById('locations', pw.locationId);
-    const areaHa = (loc?.areaHectares ?? 0) * (pw.areaPct ?? 100) / 100;
+    const areaHa = effectiveAreaHa(pw, loc ? { [loc.id]: loc } : {});
     const areaAcres = areaHa * 2.47105; // hectare → acre conversion before fn().
     const inputs = [
       input('auds', totalAuds, `composed: Σ ANI-AUD[${audResult.instances.length}].output across overlapping group windows`),

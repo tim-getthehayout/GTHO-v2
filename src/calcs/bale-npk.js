@@ -2,29 +2,21 @@
  * @file MAP-3 (#533 Part D) — bale-grazing NPK by paddock (V2_CALCULATION_SPEC.md §4.13).
  * N, P and K deposited on a paddock on its MAP-2 baleDays, plus leftover-hay NPK
  * from those events' close readings. Wraps the same primitives `computeLocationMetrics`
- * uses (NPK-1 per group-day, acre share of every open window, residual R1). Hay DM
+ * uses (event-day slices, npk.deposition, the strip share, npk.residualCredit). Hay DM
  * and hay % never enter. No new rates, allocation or price. Compute-on-read, pure.
  * No schema, migration or RLS.
  */
-import { registerCalc, getCalcByName } from '../utils/calc-registry.js';
+import { registerCalc } from '../utils/calc-registry.js';
 import { getLocalTodayStr } from '../utils/date-utils.js';
 import { openPaddockWindowsOnDate, baleGrazedDays } from './location-type.js';
 import {
-  getLiveWindowHeadCount,
-  getLiveWindowAvgWeight,
-  groupDayExcretionRates,
-  applyGroupDayKeep,
-} from './window-helpers.js';
-import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
-import {
   isManagementLocation,
-  acreShareInPool,
-  crossEventKeepFn,
-  groupWindowsForEventDay,
-  residualFeedNpkForLocation,
 } from '../features/events/rotation-calendar/location-metrics.js';
-import { deriveEventCloseTime } from './f1-close-allocation.js';
-import { groupPresenceFractionOnDate, paddockWindowsWithHoursOnDate, paddockWindowSpanOnDate } from './primitives/windows.js';
+import { paddockWindowsWithHoursOnDate, paddockWindowSpanOnDate, crossEventKeepFn, resolveEventCloseTime } from './primitives/windows.js';
+import { eventDaySlices } from './primitives/animal-days.js';
+import { depositOfSlice } from './primitives/npk-deposition.js';
+import { stripShareForLocation } from './primitives/area-share.js';
+import { residualCredit } from './primitives/hay-credit.js';
 
 const isFlagged = (pw) => !!pw?.noPasture;
 
@@ -45,12 +37,6 @@ function emptyResult(location, eligible) {
     residualNpkSkippedNoWeightDm: eligible ? 0 : null,
     areaHectares: area,
   };
-}
-
-function classMapOf(animalClasses) {
-  return Array.isArray(animalClasses)
-    ? Object.fromEntries((animalClasses || []).map(c => [c.id, c]))
-    : (animalClasses || {});
 }
 
 /**
@@ -106,8 +92,8 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
 
   const locationsById = new Map((locations || []).map(l => [l.id, l]));
   const eventsById = new Map((events || []).map(e => [e.id, e]));
-  const classMap = classMapOf(animalClasses);
-  const npk1 = getCalcByName('NPK-1');
+  const sliceCtx = { groupWindows, paddockWindows, memberships, animals, animalClasses, animalWeightRecords };
+  const rateCtx = { memberships, animals, animalClasses, animalWeightRecords };
   const through = windowEnd > today ? today : windowEnd;
 
   let nKg = 0;
@@ -151,7 +137,7 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
       if (!event) continue;
       const isCloseDate = !!(event.dateOut && date === event.dateOut);
       const closeTime = isCloseDate
-        ? deriveEventCloseTime(evId, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows })
+        ? resolveEventCloseTime(evId, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows })
         : undefined;
       // Part B (set 2 wiring): amount site, strips with hours on the day.
       const eventOpen = paddockWindowsWithHoursOnDate(paddockWindows, {
@@ -159,54 +145,26 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
       });
       if (!eventOpen.some(pw => isFlagged(pw) && pw.locationId === location.id)) continue;
       // Ruling 7: the hour-then-area strip share, as Locations.
-      const npkShare = acreShareInPool(eventOpen, location.id, locationsById, { date, dateOut: event.dateOut ?? null, closeTime: closeTime ?? null });
+      const npkShare = stripShareForLocation(eventOpen, location.id, locationsById, { date, dateOut: event.dateOut ?? null, closeTime: closeTime ?? null });
       if (!(npkShare > 0)) continue;
 
       // OI-0305 B: one window per group per event-day (same rule as Locations).
-      // Dedupe before the presence fraction, the same order as Locations and
-      // event NPK (Design #707 review at 9cb6e520, item a).
-      const dayGws = groupWindowsForEventDay(groupWindows, evId, date, isCloseDate, {
-        eventDateOut: event.dateOut ?? null, eventTimeOut: event.timeOut ?? null, throughDate: today,
-      });
-      for (const gw of dayGws) {
-        const frac = applyGroupDayKeep(groupPresenceFractionOnDate(gw, date, {
-          eventDateOut: event.dateOut,
-          eventTimeOut: event.timeOut,
-          throughDate: today,
-          ...(isCloseDate ? { closeTime } : {}),
-        }), crossKeep(gw, date));
-        if (!(frac > 0)) continue;
-        const now = gw.dateLeft || event.dateOut || today;
-        const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });
-        if (!(liveHead > 0)) continue;
-        const liveAvg = getLiveWindowAvgWeight(gw, {
-          memberships, animals, animalClasses, animalWeightRecords, now,
-        });
-        const exc = groupDayExcretionRates(
-          gw, date, { memberships, animals, animalClasses: classMap, animalWeightRecords }, DEFAULT_EXCRETION_RATES,
-        );
-        if (npk1 && liveAvg > 0) {
-          const r = npk1.fn({
-            headCount: liveHead,
-            avgWeightKg: liveAvg,
-            days: frac,
-            excretionNRate: exc.n,
-            excretionPRate: exc.p,
-            excretionKRate: exc.k,
-          });
-          nKg += (r.nKg ?? 0) * npkShare;
-          pKg += (r.pKg ?? 0) * npkShare;
-          kKg += (r.kKg ?? 0) * npkShare;
-          npkKnownSlices += 1;
-        } else if (liveHead > 0 && !(liveAvg > 0)) {
-          npkUnknownSlices += 1;
-        }
+      // The slices (dedupe, presence, cross-event keep, head and weight at the
+      // window end) and the deposit come from the primitives, as Locations.
+      const slices = eventDaySlices({ event, date, today, ctx: sliceCtx, crossKeep, closeTime });
+      for (const slice of slices) {
+        if (!slice.known) { npkUnknownSlices += 1; continue; }
+        const r = depositOfSlice(slice, { date, ctx: rateCtx });
+        nKg += r.nKg * npkShare;
+        pKg += r.pKg * npkShare;
+        kKg += r.kKg * npkShare;
+        npkKnownSlices += 1;
       }
     }
   }
 
   const residualEvents = flaggedEventsForLocation(events, paddockWindows, location.id, eventId);
-  const residual = residualFeedNpkForLocation(location.id, {
+  const residual = residualCredit(location.id, {
     windowStart,
     windowEnd: through,
     events: residualEvents,
@@ -254,10 +212,11 @@ export function computeBaleNpkAll(locations = [], ctx = {}) {
 
 registerCalc({
   name: 'MAP-3',
+  primitives: ['npk.deposition', 'npk.residualCredit', 'feed.npkPct', 'windows.span', 'animal.bwDays', 'area.share'],
   title: 'Bale-Grazing NPK by Paddock',
   category: 'map',
   description: 'N, P and K deposited on a paddock on its bale-grazed days, plus leftover-hay NPK from those events\' close readings',
-  formula: 'counted days = MAP-2 baleGrazedDays (optional eventId restricts to that event); Source 1 manure = Σ over those days, each flagged event, each present group: NPK-1(head, live avg weight, TIM-3 fraction, group-day class rates) × acre share of all open windows of that event (Mx1); unknown-weight slices are Zp partial, not 0; Source 2 = residualFeedNpkForLocation over events with a flagged window on the paddock (only when baleDays > 0); nKg = Source 1 + Source 2; hay DM × hay % is not a source; baleDays 0 → nKg=pKg=kKg=0 and per-area null; no known slice and at least one unknown → null; per-area = kg ÷ area_hectares (null without area)',
+  formula: 'counted days = MAP-2 baleGrazedDays (optional eventId restricts to that event); Source 1 manure = Σ over those days, each flagged event, each present group: NPK-1(head, live avg weight, TIM-3 fraction, group-day class rates) × acre share of all open windows of that event (Mx1); unknown-weight slices are Zp partial, not 0; Source 2 = residualCredit over events with a flagged window on the paddock (only when baleDays > 0); nKg = Source 1 + Source 2; hay DM × hay % is not a source; baleDays 0 → nKg=pKg=kKg=0 and per-area null; no known slice and at least one unknown → null; per-area = kg ÷ area_hectares (null without area)',
   source: 'GTHO rule',
   ruling: 'session_briefs/ANIMALS_FILTER_BALE_GRAZING_532_533_2026-12-01.md Part D (Tim t1871s7479, Np0); V2_CALCULATION_SPEC.md §4.13 MAP-3',
   specRef: 'V2_CALCULATION_SPEC.md §4.13',
@@ -360,7 +319,7 @@ registerCalc({
             feedTypeId: 'hay',
           },
         ],
-        feedChecks: [{ id: 'fc1', eventId: 'ev1', date: '2026-10-11', time: '00:00', isCloseReading: true }],
+        feedChecks: [{ id: 'fc1', eventId: 'ev1', date: '2026-10-11', time: '00:00', isCloseReading: true }], // calc-gate: example-data
         feedCheckItems: [
           {
             id: 'fci1',

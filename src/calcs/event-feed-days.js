@@ -7,7 +7,7 @@
  */
 
 import { isPureConfinementOnDate, hasInvalidFeedConversion } from './location-type.js';
-import { hasUnknownLiveWindowWeights } from './window-helpers.js';
+import { hasUnknownLiveWindowWeights } from './primitives/animal-days.js';
 
 const HIDDEN = Object.freeze({
   visible: false,

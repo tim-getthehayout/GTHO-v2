@@ -86,6 +86,7 @@ function calcCard(calc, { open }) {
     calc.screens?.length ? field(t('calculations.screens'), el('div', { className: 'ft-row-detail' }, [calc.screens.join(', ')]), null) : null,
     calc.notes ? field(t('calculations.notes'), el('div', { className: 'ft-row-detail' }, [calc.notes]), null) : null,
     field(t('calculations.specRef'), el('div', { className: 'ft-row-detail' }, [calc.specRef ?? '—']), null),
+    calc.primitives?.length ? field(t('calculations.builtOn'), el('div', { className: 'ft-row-detail' }, [calc.primitives.join(', ')]), `calc-primitives-${calc.name}`) : null,
   ].filter(Boolean));
 
   const summary = el('summary', {

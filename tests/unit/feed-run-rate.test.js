@@ -2,7 +2,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { computeFeedRunRate, poolDmPrices, shiftDate, FALLBACK_COST_PER_BALE } from '../../src/calcs/feed-run-rate.js';
 import { poolDailyObservation, poolDailyActual, poolKey } from '../../src/calcs/feed-pools.js';
-import { groupWindowsDailyDmiKg, farmDemandWindowsOn, eventOpenOn, resetWarnedDuplicateGroupDays } from '../../src/calcs/window-helpers.js';
+import { groupWindowsDailyDmiKg, farmDemandWindowsOn, resetWarnedDuplicateGroupDays } from '../../src/calcs/window-helpers.js';
+import { eventOpenOn } from '../../src/calcs/primitives/windows.js';
 
 const types = [{ id: 'hay', unit: 'bale' }, { id: 'sq', unit: 'sq bale' }];
 const feed = (id, eventId, feedTypeId, date, q, { w = 500, dm = 80, unit = 'bale', batchId = id, time = '09:00', loc = 'p' } = {}) =>

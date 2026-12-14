@@ -30,10 +30,12 @@ import { foldFeedUnit } from '../utils/feed-units.js';
 import { isStampedFeedRow } from './feed-pools.js';
 import { addDays } from '../utils/date-utils.js';
 import { FALLBACK_COST_PER_BALE } from './feed-run-rate.js';
-import { eachDateInclusive, plannedStoredDmKg } from './stored-feed-plan.js';
+import { plannedStoredDmKg } from './stored-feed-plan.js';
 import { liveBatches, batchDmFacts } from './stored-forage-forecast.js';
 import { isBatchBudgeted } from './budget-batch-flag.js';
 import { historyFeedingDmKg } from './winter-history.js';
+import { eachDate } from './primitives/time.js';
+import { dmKg } from './primitives/feed-dm.js';
 
 /** D5 fallback, this season (round bale with no recorded cost). */
 export const FALLBACK_COST_PER_BALE_THIS_SEASON = FALLBACK_COST_PER_BALE;
@@ -164,7 +166,7 @@ export function storedFedByDate({ entries = [], batches = [], from, to, today, f
     out.set(row.date, day);
     if (!positive(snap.weightKg) || !finite(snap.dmPct) || Number(snap.dmPct) < 0) { day.unknownRows += 1; continue; }
     const sign = kind === 'return' ? -1 : 1;
-    const dm = qty * Number(snap.weightKg) * Number(snap.dmPct) / 100;
+    const dm = dmKg(qty, { weight: snap.weightKg, dmPct: Number(snap.dmPct) }) ?? 0;
     day.dmKg += sign * dm;
     // Price: the batch the hay came from (or went back to); a batchless row uses its own unit for the bale fallback.
     const cost = unitCost(priceBatch || { unit: snap.unit }, fallbackPerBale);
@@ -281,7 +283,7 @@ export function computeStoredForagePace({ plan, rows = [], eatenByDate = new Map
   if (end < plan.periodStart) return { status: 'not_started', windowDays: 0, tone: 'none' };
   let start = addDays(end, -(Number(days) - 1));
   if (start < plan.periodStart) start = plan.periodStart;
-  const windowDates = eachDateInclusive(start, end);
+  const windowDates = eachDate(start, end);
   const windowDays = windowDates.length;
 
   let eatenKg = 0; let plannedKg = 0; let countedDays = 0;
@@ -399,6 +401,7 @@ registerCalc({
 
 registerCalc({
   name: 'FED-10',
+  primitives: ['feed.dmKg'],
   title: 'Stored Forage Fed',
   category: 'feed',
   description: 'Stored feed fed (Bu3): hay that left the stack by feeding date — inventory deliveries minus returns to a batch, carries ignored',
@@ -467,6 +470,7 @@ registerCalc({
 
 registerCalc({
   name: 'FED-11',
+  primitives: ['time.calendar'],
   title: 'Stored-Forage Pace',
   category: 'feed',
   description: 'Stored-forage pace badge (O): eaten per measured day vs planned per measured day over a 7/14/30/60-day window; fed per day beside it with no colour',

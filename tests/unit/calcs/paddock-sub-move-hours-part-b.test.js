@@ -4,8 +4,7 @@ import {
   paddockWindowSpanOnDate, paddockWindowDayFractions, paddockWindowDayShares, paddockWindowsWithHoursOnDate,
 } from '../../../src/calcs/primitives/windows.js';
 import { openPaddockWindowsOnDate, baleGrazedDays } from '../../../src/calcs/location-type.js';
-import { acreShareAmong } from '../../../src/calcs/f1-close-allocation.js';
-import { acreShareInPool } from '../../../src/features/events/rotation-calendar/location-metrics.js';
+import { stripShareForLocation } from '../../../src/calcs/primitives/area-share.js';
 
 // Part B pins: paddock sub-move days by hours (ruling 6; set 2 B2, B3, B5, A5). Dates avoid DST except the DST pins.
 const D = '2026-10-14';
@@ -137,9 +136,9 @@ describe('set 2, B5: one strip share for NPK, AUD and pasture DMI', () => {
   it('Locations (NPK / AUD), MAP hay and the F1 day share agree on a sub-move day', () => {
     const day = { date: D, dateOut: null, closeTime: null };
     const shares = paddockWindowDayShares([old14, new14], D, area);
-    expect(acreShareInPool([old14, new14], 'A', locs, day)).toBeCloseTo(shares.get(old14), 12);
-    expect(acreShareAmong([old14, new14], 'A', locs, day)).toBeCloseTo(shares.get(old14), 12);
-    expect(acreShareInPool([old14, new14], 'B', locs, day)).toBeCloseTo(10 / 24, 12);
+    expect(stripShareForLocation([old14, new14], 'A', locs, day)).toBeCloseTo(shares.get(old14), 12);
+    expect(stripShareForLocation([old14, new14], 'A', locs, day)).toBeCloseTo(shares.get(old14), 12);
+    expect(stripShareForLocation([old14, new14], 'B', locs, day)).toBeCloseTo(10 / 24, 12);
   });
 });
 

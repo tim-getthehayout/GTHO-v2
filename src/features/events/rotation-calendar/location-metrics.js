@@ -22,80 +22,32 @@
  * pasture day (carry from the closing event's hay over need).
  */
 
-import { eachDate } from '../../../calcs/primitives/time.js';
+import { eachDate, untimedClock } from '../../../calcs/primitives/time.js';
 import {
-  leaveDayKeepFractions, groupPresentOnDate, groupPresenceSpanOnDate, groupPresenceFractionOnDate,
-  paddockWindowDayShareOf, paddockWindowsWithHoursOnDate,
+  groupPresentOnDate, groupPresenceSpanOnDate, groupPresenceFractionOnDate, paddockWindowsWithHoursOnDate,
+  deriveEventStartDate, deriveEventStartTime, crossEventKeepFn, resolveEventCloseTime, eventOpenOn,
 } from '../../../calcs/primitives/windows.js';
+import { stripShare } from '../../../calcs/primitives/area-share.js';
+import { residualCredit } from '../../../calcs/primitives/hay-credit.js';
+import { eventDaySlices, animalUnits, animalUnitDays } from '../../../calcs/primitives/animal-days.js';
+import { depositOfSlice } from '../../../calcs/primitives/npk-deposition.js';
 
-// Moved to primitives/windows.js (ruling 11); re-exported for existing callers.
-export { groupPresentOnDate, groupPresenceSpanOnDate, groupPresenceFractionOnDate };
-import { getCalcByName } from '../../../utils/calc-registry.js';
+// Moved to primitives/windows.js (ruling 11, event start); re-exported for existing callers.
+export { groupPresentOnDate, groupPresenceSpanOnDate, groupPresenceFractionOnDate, deriveEventStartDate, deriveEventStartTime };
 import { passMemo, ref, metricsPassActive } from '../../../calcs/metrics-memo.js';
 import { daysBetweenInclusive, getLocalTodayStr } from '../../../utils/date-utils.js';
-import {
-  getLiveWindowHeadCount,
-  getLiveWindowAvgWeight,
-  groupWindowsDailyDemand,
-  groupDayExcretionRates,
-  dmiBasisNote,
-  eventOpenOn,
-  dedupeGroupWindowsForEventDay,
-  crossEventGroupDayKeep,
-  applyGroupDayKeep,
-} from '../../../calcs/window-helpers.js';
+import { groupWindowsDailyDemand, dmiBasisNote } from '../../../calcs/window-helpers.js';
 import { DEFAULT_UNTIMED_TIME } from '../../../calcs/partial-day-demand.js';
-import { localInstantMs, feedSnapshot } from '../../../calcs/feed-pools.js';
-import { untimedClock } from '../../../calcs/primitives/time.js';
+import { localInstantMs } from '../../../calcs/feed-pools.js';
 import { openPaddockWindowsOnDate, baleGrazedDays } from '../../../calcs/location-type.js';
 import {
   f1MeasuredHayOnEventDay,
   eventDmiAllocation,
-  deriveEventCloseTime,
   moveDayCarryKg,
   NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
 } from '../../../calcs/f1-close-allocation.js';
 import { periodContaining } from '../../../calcs/budget-period.js';
 import { resolveFarmSeason } from '../../../calcs/farm-season.js';
-import { DEFAULT_EXCRETION_RATES } from '../../../calcs/excretion-defaults.js';
-
-const DEFAULT_EXC = DEFAULT_EXCRETION_RATES;
-
-/** Derive event start from passed-in windows (store-free for unit tests). */
-export function deriveEventStartDate(eventId, opts = {}) {
-  const { paddockWindows = [], groupWindows = [], event = null } = opts;
-  return passMemo('eventStartDate', metricsPassActive()
-    ? `${eventId}|${ref(paddockWindows)}|${ref(groupWindows)}|${ref(event)}` : null,
-  () => computeEventStartDate(eventId, { paddockWindows, groupWindows, event }));
-}
-
-function computeEventStartDate(eventId, { paddockWindows = [], groupWindows = [], event = null } = {}) {
-  let earliest = null;
-  for (const pw of paddockWindows) {
-    if (pw.eventId !== eventId || !pw.dateOpened) continue;
-    if (!earliest || pw.dateOpened < earliest) earliest = pw.dateOpened;
-  }
-  for (const gw of groupWindows) {
-    if (gw.eventId !== eventId || !gw.dateJoined) continue;
-    if (!earliest || gw.dateJoined < earliest) earliest = gw.dateJoined;
-  }
-  return earliest || event?.dateIn || null;
-}
-
-/** Earliest clock on `openDate` among windows that start that day; null → midnight. */
-export function deriveEventStartTime(eventId, openDate, { paddockWindows = [], groupWindows = [] } = {}) {
-  if (!eventId || !openDate) return null;
-  let earliest = null;
-  for (const pw of paddockWindows) {
-    if (pw.eventId !== eventId || pw.dateOpened !== openDate || !pw.timeOpened) continue;
-    if (!earliest || pw.timeOpened < earliest) earliest = pw.timeOpened;
-  }
-  for (const gw of groupWindows) {
-    if (gw.eventId !== eventId || gw.dateJoined !== openDate || !gw.timeJoined) continue;
-    if (!earliest || gw.timeJoined < earliest) earliest = gw.timeJoined;
-  }
-  return earliest;
-}
 
 /** X1: pasture + mixed-use land only. OI-0271: canonical stored value is 'mixed_use' (entity + DB CHECK). */
 export function isManagementLocation(loc, { includeArchived = false } = {}) {
@@ -134,20 +86,6 @@ export function defaultMetricWindow(today = getLocalTodayStr(), farmSettings = n
   return periodContaining(today, resolveFarmSeason(farmSettings));
 }
 
-/** Inclusive YYYY-MM-DD day list from start to end. */
-export function eachDateInclusive(start, end) {
-  return eachDate(start, end);
-}
-
-function effectiveAreaHa(pw, locationsById) {
-  const loc = locationsById.get(pw.locationId);
-  const ha = Number(loc?.areaHectares);
-  const pct = Number(pw.areaPct);
-  const area = Number.isFinite(ha) && ha > 0 ? ha : 0;
-  const frac = Number.isFinite(pct) && pct > 0 ? pct / 100 : 1;
-  return area * frac;
-}
-
 /** OI-0278: canonical area in hectares; no / zero area → null. Per-area metrics are per ha. */
 function areaHaOf(location) {
   const ha = Number(location?.areaHectares);
@@ -155,78 +93,9 @@ function areaHaOf(location) {
   return ha;
 }
 
-function mapById(rows) {
-  if (!rows) return {};
-  if (!Array.isArray(rows)) return rows;
-  return Object.fromEntries(rows.map(r => [r.id, r]));
-}
-
-
 // Brief §3.6 E @ 9af54f04 (Tim card t2166s8658): a missing start or stop time
 // is DEFAULT_UNTIMED_TIME = '12:00' farm-local (defined in partial-day-demand.js).
 export { DEFAULT_UNTIMED_TIME };
-
-
-
-/**
- * Group overlap prevention (b): a window's presence span on a day in its own
- * event's close context (the same presence rule as the NPK loops: present by
- * dates, or leaving on the event's close date; the close day uses the derived
- * close time). Null when its event is missing (deleted) or closed before the day.
- */
-export function groupWindowDaySpanFn({ events = [], paddockWindows = [], groupWindows = [], today } = {}) {
-  const eventsById = Array.isArray(events) ? new Map(events.map(e => [e.id, e])) : new Map(Object.entries(events || {}));
-  const through = today || getLocalTodayStr();
-  const closeTimes = new Map();
-  return (gw, date) => {
-    const event = eventsById.get(gw?.eventId);
-    if (!event || !date) return null;
-    if (event.dateOut && date > event.dateOut) return null;
-    const isCloseDate = !!(event.dateOut && date === event.dateOut);
-    if (!(groupPresentOnDate(gw, date) || gw.dateLeft === date)) return null;
-    if (!isCloseDate) {
-      return groupPresenceSpanOnDate(gw, date, { eventDateOut: event.dateOut ?? null, eventTimeOut: event.timeOut ?? null, throughDate: through });
-    }
-    if (!closeTimes.has(event.id)) {
-      closeTimes.set(event.id, deriveEventCloseTime(event.id, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows }));
-    }
-    return groupPresenceSpanOnDate(gw, date, {
-      eventDateOut: event.dateOut, eventTimeOut: event.timeOut ?? null, throughDate: through, closeTime: closeTimes.get(event.id),
-    });
-  };
-}
-
-/**
- * Group overlap prevention (b): the shared cross-event keep rule
- * (`crossEventGroupDayKeep`) over every group window of the farm, memoised
- * per render pass.
- */
-export function crossEventKeepFn({ events = [], paddockWindows = [], groupWindows = [], today } = {}) {
-  const key = metricsPassActive() ? ref(events) + '|' + ref(paddockWindows) + '|' + ref(groupWindows) + '|' + (today || '') : null;
-  return passMemo('crossEventKeepFn', key, () => crossEventGroupDayKeep({
-    groupWindows,
-    spanOf: groupWindowDaySpanFn({ events, paddockWindows, groupWindows, today }),
-  }));
-}
-
-/**
- * The group windows of one event counted on `date` by the NPK / AUD loops
- * (Locations, event NPK, MAP-3): OI-0305 B one window per group among those
- * present, plus (S4) windows leaving that day, which count to their leave
- * instant unless a kept window of the same group overlaps them. On the event
- * close date the leaving windows count to the event close as before.
- */
-export function groupWindowsForEventDay(groupWindows, eventId, date, isCloseDate, opts = {}) {
-  const mine = (groupWindows || []).filter(gw => gw.eventId === eventId);
-  const kept = dedupeGroupWindowsForEventDay(mine.filter(gw => groupPresentOnDate(gw, date)), date).windows;
-  const leaving = mine.filter(gw => gw.dateLeft === date && !groupPresentOnDate(gw, date));
-  if (!leaving.length) return kept;
-  if (isCloseDate) return dedupeGroupWindowsForEventDay([...kept, ...leaving], date).windows;
-  const spanOf = gw => groupPresenceSpanOnDate(gw, date, {
-    eventDateOut: opts.eventDateOut ?? null, eventTimeOut: opts.eventTimeOut ?? null, throughDate: opts.throughDate ?? null,
-  });
-  return leaveDayKeepFractions(kept, leaving, spanOf);
-}
 
 /**
  * Overlap clip of a paddock window against [windowStart, windowEnd].
@@ -255,64 +124,6 @@ export function isNoPasturePw(pw) {
 /** OI-0256 Mx1: windows that participate in pasture DMI + AUD inference. */
 export function pastureInferenceWindows(eventOpen = []) {
   return (eventOpen || []).filter((pw) => !isNoPasturePw(pw));
-}
-
-/** Acre share within an explicit window pool (Mx1 pasture vs all-open NPK). */
-export function acreShareInPool(pool, locationId, locationsById, day = null) {
-  return acreShareForLocation(pool || [], locationId, locationsById, day);
-}
-
-/** Effective-area weight for one paddock window. */
-export function paddockWindowAreaWeight(pw, locationsById) {
-  return effectiveAreaHa(pw, locationsById);
-}
-
-// With day ({ date, dateOut, closeTime }): the hour-then-area strip share (ruling 6).
-function acreShareForLocation(eventOpen, locationId, locationsById, day = null) {
-  if (!eventOpen.length) return 0;
-  if (day?.date) {
-    return paddockWindowDayShareOf(eventOpen, pw => pw.locationId === locationId, day.date, pw => effectiveAreaHa(pw, locationsById), day);
-  }
-  const weights = eventOpen.map(pw => effectiveAreaHa(pw, locationsById));
-  const sumW = weights.reduce((s, a) => s + a, 0);
-  const mine = eventOpen.filter(pw => pw.locationId === locationId);
-  const myW = mine.reduce((s, pw) => s + effectiveAreaHa(pw, locationsById), 0);
-  if (sumW > 0) return myW / sumW;
-  return mine.length / Math.max(1, eventOpen.length);
-}
-
-/**
- * Resolve N/P/K percents for a residual batch: latest nutritional profile, else feed type.
- * Returns { n, p, k } with nulls when missing.
- */
-function finitePct(value) {
-  if (value == null || value === '') return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
-}
-
-export function resolveResidualNpkPercents({ batchId, feedTypeId, batchNutritionalProfiles = [], feedTypes = {} } = {}) {
-  const types = mapById(feedTypes);
-  let n = null;
-  let p = null;
-  let k = null;
-  if (batchId) {
-    const latest = (batchNutritionalProfiles || [])
-      .filter(pr => pr.batchId === batchId)
-      .slice()
-      .sort((a, b) => String(b.testedAt || '').localeCompare(String(a.testedAt || '')))[0];
-    if (latest) {
-      n = finitePct(latest.nPct);
-      p = finitePct(latest.pPct);
-      k = finitePct(latest.kPct);
-    }
-  }
-  const ftId = feedTypeId || null;
-  const ft = ftId ? types[ftId] : null;
-  if (n == null) n = finitePct(ft?.nPct);
-  if (p == null) p = finitePct(ft?.pPct);
-  if (k == null) k = finitePct(ft?.kPct);
-  return { n, p, k };
 }
 
 /**
@@ -384,7 +195,6 @@ export function periodStartsBeforeFirstGroupWindow(periodStart, earliestWindowDa
   return String(periodStart).slice(0, 10) < String(earliestWindowDate).slice(0, 10);
 }
 
-
 /** OI-0276: hover note for a metrics row / totals with skipped residual hay, else null. */
 export function residualNpkNote(metrics) {
   if (!metrics) return null;
@@ -392,69 +202,6 @@ export function residualNpkNote(metrics) {
   if (metrics.residualNpkSkippedNoPct) notes.push(RESIDUAL_NPK_NOTE_NO_PCT);
   if (metrics.residualNpkSkippedNoWeightDm) notes.push(RESIDUAL_NPK_NOTE_NO_WEIGHT_DM);
   return notes.length ? notes.join('; ') : null;
-}
-
-/**
- * Residual-feed NPK (R1) left on `locationId` from close readings in the window.
- * OI-0276 (amends R1): a positive residual with no N/P/K %, or no weight / DM,
- * contributes 0 and is reported as skipped — it never nulls the totals.
- * `known` stays true; `skippedNoPct` / `skippedNoWeightDm` count the skips.
- */
-export function residualFeedNpkForLocation(locationId, {
-  windowStart,
-  windowEnd,
-  events = [],
-  feedChecks = [],
-  feedCheckItems = [],
-  batches = {},
-  feedTypes = {},
-  batchNutritionalProfiles = [],
-} = {}) {
-  const batchMap = mapById(batches);
-  const typeMap = mapById(feedTypes);
-  let nKg = 0;
-  let pKg = 0;
-  let kKg = 0;
-  let skippedNoPct = 0;
-  let skippedNoWeightDm = 0;
-
-  for (const check of feedChecks || []) {
-    if (!check?.isCloseReading) continue;
-    if (!check.date || check.date < windowStart || check.date > windowEnd) continue;
-    const event = (events || []).find(e => e.id === check.eventId);
-    if (!event?.dateOut) continue;
-    // Residual only counts when the close reading is in-window for a closed event.
-    const items = (feedCheckItems || []).filter(i => i.feedCheckId === check.id && i.locationId === locationId);
-    for (const item of items) {
-      const qty = Number(item.remainingQuantity);
-      if (!(Number.isFinite(qty)) || qty <= 0) continue;
-      const batch = item.batchId ? batchMap[item.batchId] : null;
-      const snap = feedSnapshot(item, batchMap);
-      const weight = Number(snap.weight);
-      const dmPct = Number(snap.dmPct);
-      if (!(Number.isFinite(weight) && weight > 0) || !(Number.isFinite(dmPct) && dmPct > 0)) {
-        skippedNoWeightDm += 1; // OI-0276: adds 0
-        continue;
-      }
-      const dmMass = qty * weight * dmPct / 100;
-      const feedTypeId = snap.feedTypeId || item.feedTypeId || batch?.feedTypeId || null;
-      const pct = resolveResidualNpkPercents({
-        batchId: item.batchId,
-        feedTypeId,
-        batchNutritionalProfiles,
-        feedTypes: typeMap,
-      });
-      if (pct.n == null || pct.p == null || pct.k == null) {
-        skippedNoPct += 1; // OI-0276: adds 0
-        continue;
-      }
-      nKg += dmMass * pct.n / 100;
-      pKg += dmMass * pct.p / 100;
-      kKg += dmMass * pct.k / 100;
-    }
-  }
-
-  return { nKg, pKg, kKg, known: true, skippedNoPct, skippedNoWeightDm };
 }
 
 /**
@@ -491,7 +238,7 @@ function eventDayDemandRowsFn(eventId, ctx = {}) {
   // Part B (rulings 2-3): each group's day amount inside the event open
   // instant → S6 close (no close-day dateLeft shift, no second event fraction).
   const openTime = openDate ? deriveEventStartTime(eventId, openDate, { paddockWindows, groupWindows }) : null;
-  const closeTime = deriveEventCloseTime(eventId, dateOut, event.timeOut ?? null, { paddockWindows, groupWindows });
+  const closeTime = resolveEventCloseTime(eventId, dateOut, event.timeOut ?? null, { paddockWindows, groupWindows });
   const decorated = { id: eventId, dateIn: openDate, dateOut, timeOut: event.timeOut ?? null };
   const events = [decorated];
   const clip = openDate ? {
@@ -528,7 +275,6 @@ function eventDayDemandShare(event, date, groupId, ctx, { isClose = false } = {}
   }
   return total > 0 ? mine / total : 0;
 }
-
 
 /** Stable empty default so omitted ctx.calvingRecords does not bust pass-memo identity. */
 const EMPTY_CALVING_RECORDS = Object.freeze([]);
@@ -567,7 +313,7 @@ export function baseEventAllocationForMetrics(event, ctx = {}) {
     const openDate = deriveEventStartDate(eventId, { paddockWindows, groupWindows, event }) || event.dateIn || null;
     const openTime = deriveEventStartTime(eventId, openDate, { paddockWindows, groupWindows });
     const dateOut = event.dateOut ?? null;
-    const closeTime = deriveEventCloseTime(eventId, dateOut, event.timeOut ?? null, { paddockWindows, groupWindows });
+    const closeTime = resolveEventCloseTime(eventId, dateOut, event.timeOut ?? null, { paddockWindows, groupWindows });
     const demandByDate = new Map();
     const lastDate = dateOut || today;
     if (openDate && lastDate >= openDate) {
@@ -575,7 +321,7 @@ export function baseEventAllocationForMetrics(event, ctx = {}) {
       // Group overlap prevention (b): a group also in another overlapping event
       // counts here only for the hours that event does not count (latest-joined wins).
       const keepFor = crossEventKeepFn({ events: ctx.linkEvents ?? ctx.events ?? [], paddockWindows, groupWindows, today });
-      for (const date of eachDateInclusive(openDate, lastDate)) {
+      for (const date of eachDate(openDate, lastDate)) {
         const isClose = !!(dateOut && date === dateOut);
         let kg = 0;
         for (const row of rowsOnDate(date, { isClose })) {
@@ -841,22 +587,8 @@ export function computeLocationMetrics(location, ctx) {
   const isMine = (pw) => pw.locationId === location.id
     && (!onlyPaddockWindowId || pw.id === onlyPaddockWindowId);
   const locPws = (paddockWindows || []).filter(isMine);
-  // Acre share of "mine" in a pool; identical to the location share unless scoped to one window.
-  const scopedShare = (pool, day = null) => {
-    if (!pool.length) return 0;
-    if (day?.date) return paddockWindowDayShareOf(pool, isMine, day.date, pw => effectiveAreaHa(pw, locationsById), day);
-    const sumW = pool.reduce((sum, pw) => sum + effectiveAreaHa(pw, locationsById), 0);
-    const mine = pool.filter(isMine);
-    const myW = mine.reduce((sum, pw) => sum + effectiveAreaHa(pw, locationsById), 0);
-    if (sumW > 0) return myW / sumW;
-    return mine.length / Math.max(1, pool.length);
-  };
-  const shareInPool = (pool, day = null) => (onlyPaddockWindowId
-    ? scopedShare(pool, day)
-    : acreShareForLocation(pool, location.id, locationsById, day));
-  const aniAu = getCalcByName('ANI-AU');
-  const aniAud = getCalcByName('ANI-AUD');
-  const npk1 = getCalcByName('NPK-1');
+  // Strip share of "mine" in a pool (identical to the location share unless scoped to one window).
+  const shareInPool = (pool, day = null) => stripShare({ pool, isMine, locationsById, day });
 
   let auds = 0;
   let nKg = 0;
@@ -919,7 +651,9 @@ export function computeLocationMetrics(location, ctx) {
   const through = windowEnd > today ? today : windowEnd;
   // Group overlap prevention (b): one window per group per instant across events.
   const crossKeep = crossEventKeepFn({ events: linkEvents ?? events ?? [], paddockWindows, groupWindows, today });
-  for (const date of eachDateInclusive(windowStart, through)) {
+  // Rates read the member mix with the pass class map (same memo key as the demand rows).
+  const npkRateCtx = { memberships, animals, animalClasses: classMap, animalWeightRecords };
+  for (const date of eachDate(windowStart, through)) {
     const openHere = openPaddockWindowsOnDate(locPws, { date });
     if (openHere.length) anyDemandDay = true;
 
@@ -942,7 +676,7 @@ export function computeLocationMetrics(location, ctx) {
       if (!eventOpenOn(decorated, date) && !isCloseDate) continue;
 
       const closeTime = isCloseDate
-        ? deriveEventCloseTime(event.id, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows })
+        ? resolveEventCloseTime(event.id, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows })
         : undefined;
       // #579 R1.3: Ch1 pool on the close date (windows open that day plus those
       // closing at or after the close time). Other dates stay date-exclusive.
@@ -976,52 +710,23 @@ export function computeLocationMetrics(location, ctx) {
       // midnight → the event close instant (same as DMI).
       // OI-0305 B: one window per group per event-day (shared rule), so a
       // duplicated group-window row never double counts AUDs or NPK.
-      const gws = groupWindowsForEventDay(groupWindows, eventId, date, isCloseDate, {
-        eventDateOut: event.dateOut ?? null, eventTimeOut: event.timeOut ?? null, throughDate: today,
+      const slices = eventDaySlices({
+        event, date, today, crossKeep, closeTime,
+        ctx: { groupWindows, paddockWindows, memberships, animals, animalClasses, animalWeightRecords },
       });
-      for (const gw of gws) {
-        const now = gw.dateLeft || event.dateOut || today;
-        const liveHead = getLiveWindowHeadCount(gw, { memberships, animals, now });
-        if (!(liveHead > 0)) continue;
-        // Group overlap prevention (b): cross-event keep (latest-joined wins).
-        const frac = applyGroupDayKeep(groupPresenceFractionOnDate(gw, date, {
-          eventDateOut: event.dateOut,
-          eventTimeOut: event.timeOut,
-          throughDate: today,
-          ...(isCloseDate ? { closeTime } : {}),
-        }), crossKeep(gw, date));
-        if (!(frac > 0)) continue;
-
-        const liveAvg = getLiveWindowAvgWeight(gw, {
-          memberships, animals, animalClasses, animalWeightRecords, now,
-        });
-
-        const au = aniAu
-          ? aniAu.fn({ headCount: liveHead, avgWeightKg: liveAvg || 0 })
-          : (liveHead * (liveAvg || 0)) / 453.6;
-        const dayAuds = aniAud ? aniAud.fn({ au, days: frac }) : au * frac;
+      for (const slice of slices) {
+        const dayAuds = animalUnitDays(animalUnits(slice.headCount, slice.avgWeightKg), slice.frac);
         if (audShare > 0) auds += dayAuds * audShare;
-
-        // OI-0279: class rates from the group's member mix that day.
-        const exc = groupDayExcretionRates(gw, date, { memberships, animals, animalClasses: classMap, animalWeightRecords }, DEFAULT_EXC);
         // OI-0249 Gg: keep known-weight groups; count missing-weight as unknown slices (Zp).
         // OI-0256 Mx1: no_pasture window still participates in NPK deposits.
-        if (npkShare > 0 && npk1 && liveAvg > 0) {
-          const r = npk1.fn({
-            headCount: liveHead,
-            avgWeightKg: liveAvg,
-            days: frac,
-            excretionNRate: exc.n,
-            excretionPRate: exc.p,
-            excretionKRate: exc.k,
-          });
-          nKg += (r.nKg ?? 0) * npkShare;
-          pKg += (r.pKg ?? 0) * npkShare;
-          kKg += (r.kKg ?? 0) * npkShare;
-          npkKnownSlices += 1;
-        } else if (npkShare > 0 && liveHead > 0 && !(liveAvg > 0)) {
-          npkUnknownSlices += 1;
-        }
+        // OI-0279: class rates from the group's member mix that day.
+        if (!(npkShare > 0)) continue;
+        if (!slice.known) { npkUnknownSlices += 1; continue; }
+        const r = depositOfSlice(slice, { date, ctx: npkRateCtx });
+        nKg += r.nKg * npkShare;
+        pKg += r.pKg * npkShare;
+        kKg += r.kKg * npkShare;
+        npkKnownSlices += 1;
       }
     }
 
@@ -1080,7 +785,7 @@ export function computeLocationMetrics(location, ctx) {
       if (date < windowStart || date > through) continue;
       const day = alloc.byDate.get(date);
       // Grazing / mixed days: share among grazing windows (Mx-a). Flagged-only
-      // days: share among flagged windows (MAP-2 acreShareAmong / #569).
+      // days: share among flagged windows (MAP-2 stripShareForLocation / #569).
       const sharePool = day.noPastureOnly ? (day.flagged || []) : day.grazing;
       let share = 0;
       for (const pw of sharePool) if (isMine(pw)) share += day.shareByPw.get(pw.id) || 0;
@@ -1117,7 +822,7 @@ export function computeLocationMetrics(location, ctx) {
   }
 
   // R1: residual-feed NPK on this location (close readings), does not change DMI/AUDs
-  const residual = residualFeedNpkForLocation(location.id, {
+  const residual = residualCredit(location.id, {
     windowStart,
     windowEnd: through,
     events,
@@ -1328,4 +1033,3 @@ export function formatMetricValue(value, { digits = 0, suffix = '' } = {}) {
   const text = digits === 0 ? String(Math.round(n)) : n.toFixed(digits);
   return suffix ? `${text}${suffix}` : text;
 }
-

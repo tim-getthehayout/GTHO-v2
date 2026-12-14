@@ -7,19 +7,14 @@ import '../../src/calcs/feed-pools.js';
 import '../../src/calcs/feed-forage.js';
 import '../../src/calcs/window-helpers.js';
 import {
-  computeLocationMetrics,
-  aggregatePeriodTotals,
-  residualFeedNpkForLocation,
-  residualNpkNote,
-  RESIDUAL_NPK_NOTE_NO_PCT,
-  RESIDUAL_NPK_NOTE_NO_WEIGHT_DM,
-  formatMetricValue,
+  computeLocationMetrics, aggregatePeriodTotals, residualNpkNote, RESIDUAL_NPK_NOTE_NO_PCT, RESIDUAL_NPK_NOTE_NO_WEIGHT_DM, formatMetricValue,
 } from '../../src/features/events/rotation-calendar/location-metrics.js';
 import { _reset, add } from '../../src/data/store.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
 import { resetCalendarState } from '../../src/features/events/calendar-state.js';
 import { renderCalendarGrid } from '../../src/features/events/rotation-calendar/calendar-grid.js';
+import { residualCredit } from '../../src/calcs/primitives/hay-credit.js';
 
 beforeAll(() => setLocale('en', enLocale));
 
@@ -117,7 +112,7 @@ describe('OI-0276 residual hay without NPK % never blanks manure NPK', () => {
 
   it('residual missing weight or DM adds 0, never blanks, and carries the weight/DM note', () => {
     const base = computeLocationMetrics(loc, baseCtx);
-    const r = residualFeedNpkForLocation('E-3', {
+    const r = residualCredit('E-3', {
       windowStart: '2026-10-01', windowEnd: '2026-10-31', events: [event],
       feedChecks: [closeCheck],
       feedCheckItems: [item({ feedTypeId: null, batchId: 'b1', weightPerUnitKgSnapshot: null, dmPctSnapshot: null })],

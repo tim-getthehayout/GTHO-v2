@@ -60,6 +60,7 @@ export function calcMetadata(calc) {
     connector: calc.connector ?? null,
     example: calc.example ?? null,
     notes: calc.notes ?? null,
+    primitives: calc.primitives ?? [],
   };
   return JSON.parse(JSON.stringify(out));
 }

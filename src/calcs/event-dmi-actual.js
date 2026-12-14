@@ -18,13 +18,16 @@
  */
 import { addPresenceDays, presenceDaysBetween } from './primitives/time.js';
 import {
-  f1HaySpans, eventDmiAllocation, eventAllocationSlice, deriveEventCloseTime, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
+  f1HaySpans, eventDmiAllocation, eventAllocationSlice, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
 } from './f1-close-allocation.js';
-import { localInstantMs, feedSnapshot } from './feed-pools.js';
+import { localInstantMs } from './feed-pools.js';
 import { groupWindowsDailyDmiKg } from './window-helpers.js';
 import { isConfinementLocation, openPaddockWindowsOnDate } from './location-type.js';
 import { rowInstant, addDays } from '../utils/date-utils.js';
 import { deriveEventStartDate, deriveEventStartTime } from '../features/events/rotation-calendar/location-metrics.js';
+import { resolveEventCloseTime } from './primitives/windows.js';
+// kg DM of a feed row (feed.dmKg); null when the conversion is unknown (DMI-8 Actual keeps null).
+import { rowDmKg } from './primitives/feed-dm.js';
 
 /** Dp3: amber when |hay − target| / target is MORE than 10 % (10 % exactly is not). */
 export const DMI_ACTUAL_AMBER_RATIO = 0.10;
@@ -108,7 +111,7 @@ export function computeEventDmiActual(ctx, { today } = {}) {
   };
   // Part B (rulings 2-3): the day amount, each group cut to the event open
   // instant → S6 close; no close-day dateLeft shift.
-  const eadCloseTime = deriveEventCloseTime(eventId, event.dateOut ?? null, event.timeOut ?? null, { paddockWindows, groupWindows });
+  const eadCloseTime = resolveEventCloseTime(eventId, event.dateOut ?? null, event.timeOut ?? null, { paddockWindows, groupWindows });
   const demandClip = {
     startMs: localInstantMs(openDate, hayArgs.openTime),
     endMs: event.dateOut ? localInstantMs(event.dateOut, eadCloseTime) : Infinity,
@@ -193,16 +196,6 @@ export function computeEventDmiActual(ctx, { today } = {}) {
 }
 
 
-/** kg DM for `quantity` of a stamped / batch-backed feed row; null when the conversion is unknown. */
-function rowDmKg(row, batches, sign = 1) {
-  const qty = Number(row.quantity ?? row.remainingQuantity ?? 0);
-  if (qty === 0) return 0;
-  const snap = feedSnapshot(row, batches);
-  const weight = Number(snap.weight);
-  const dmPct = Number(snap.dmPct);
-  if (!Number.isFinite(qty) || !(weight > 0) || !Number.isFinite(dmPct) || dmPct < 0 || dmPct > 100) return null;
-  return sign * qty * weight * dmPct / 100;
-}
 
 /**
  * #655 (OI-0295 R7): when the hay runs out at the MEASURED rate, for a
@@ -252,7 +245,7 @@ export function projectMeasuredRunout(actual, ctx, { now = Date.now() } = {}) {
   const checkStamp = rowInstant(last.date, last.time);
   const later = (ctx.feedEntries || []).filter(sameEvent)
     .filter(e => e.date && rowInstant(e.date, e.time) > checkStamp)
-    .map(e => ({ ms: localInstantMs(e.date, e.time), dm: rowDmKg(e, ctx.batches || {}, e.entryType === 'removal' ? -1 : 1) }))
+    .map(e => ({ ms: localInstantMs(e.date, e.time), dm: rowDmKg(e, ctx.batches || {}, { sign: e.entryType === 'removal' ? -1 : 1 }) }))
     .filter(e => e.dm != null)
     .sort((a, b) => a.ms - b.ms);
 

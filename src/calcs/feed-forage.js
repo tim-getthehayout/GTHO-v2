@@ -1,4 +1,6 @@
-import { feedSnapshot, poolHistory, replayFeedPools, poolDailyActual, elapsedDayShares } from './feed-pools.js';
+import { poolHistory, replayFeedPools, poolDailyActual, elapsedDayShares } from './feed-pools.js';
+import { feedSnapshot, dmKg } from './primitives/feed-dm.js';
+import { effectiveAreaHa } from './primitives/area-share.js';
 /** @file Feed/forage calculation registrations — CP-46/CP-54. 21 formulas (DMI, FOR, CST, FED domains). */
 
 import { rowInstant } from '../utils/date-utils.js';
@@ -8,8 +10,9 @@ import { groupWindowsDailyDmiKg, groupWindowsDailyRateKg } from './window-helper
 import { isConfinementLocation } from './location-type.js';
 import { firstDayClockMs, lastDayCloseMs } from './partial-day-demand.js';
 import { localInstantMs as timeLocalInstantMs, untimedClock } from './primitives/time.js';
-import { al1EventDayAllocation, f1HaySpans, deriveEventCloseTime, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK, isGrazingPaddockWindow } from './f1-close-allocation.js';
+import { al1EventDayAllocation, f1HaySpans, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK, isGrazingPaddockWindow } from './f1-close-allocation.js';
 import { deriveEventStartDate, deriveEventStartTime } from '../features/events/rotation-calendar/location-metrics.js';
+import { resolveEventCloseTime } from './primitives/windows.js';
 
 /**
  * Pick pre-graze paddock_observation for a paddock window (DMI-8 / dashboard).
@@ -66,7 +69,7 @@ export function aggregateOpenPaddockForage(openPws, {
     const hasHeight = !!(obs && obs.forageHeightCm);
     const areaHa = loc?.areaHa ?? 0;
     const areaPct = pw.areaPct ?? 100;
-    const effectiveArea = areaHa * (areaPct / 100);
+    const effectiveArea = effectiveAreaHa({ locationId: 'loc', areaPct }, { loc: { areaHa } });
 
     if (!hasHeight) {
       missingPreGraze += 1;
@@ -335,6 +338,7 @@ registerCalc({
 // FOR-1: Standing Forage DM
 registerCalc({
   name: 'FOR-1',
+  primitives: ['area.effectiveHa', 'feed.dmKg'],
   title: 'Standing Forage DM',
   category: 'forage',
   description: 'Harvestable dry matter available for grazing',
@@ -360,7 +364,7 @@ registerCalc({
   },
   fn({ forageHeightCm, residualHeightCm, areaHectares, areaPct, coverPct, dmKgPerCmPerHa }) {
     const grazableHeight = forageHeightCm - residualHeightCm;
-    const effectiveArea = areaHectares * ((areaPct ?? 100) / 100);
+    const effectiveArea = effectiveAreaHa({ locationId: 'loc', areaPct }, { loc: { areaHectares } });
     return grazableHeight * effectiveArea * (coverPct / 100) * dmKgPerCmPerHa;
   },
 });
@@ -737,6 +741,7 @@ registerCalc({
 // Source-event bridge is date-routed by the caller (not inside DMI-8).
 registerCalc({
   name: 'DMI-8',
+  primitives: ['feed.dmKg', 'windows.groupPresence', 'time.presence'],
   title: 'Daily DMI Breakdown by Date (3-Day Chart)',
   category: 'dmi',
   description: 'Per-day DMI breakdown via cascade bucket walk (pasture → stored → deficit). Five statuses: actual | estimated | needs_check | no_animals | no_pasture_data.',
@@ -872,7 +877,7 @@ registerCalc({
       const coverNull = obs.forageCoverPct == null;
       const coverPct = coverNull ? 100 : obs.forageCoverPct;
       const utilization = ft.utilizationPct ?? 100;
-      const effectiveArea = loc.areaHa * ((pw.areaPct ?? 100) / 100);
+      const effectiveArea = effectiveAreaHa({ locationId: 'loc', areaPct: pw.areaPct }, { loc: { areaHa: loc.areaHa } });
       const dm = grazable * effectiveArea * (coverPct / 100) * (utilization / 100) * ft.dmKgPerCmPerHa;
       return { dm, hint: coverNull ? 'assumed_full_cover' : null };
     }
@@ -880,10 +885,10 @@ registerCalc({
     // Convert a feed-entry quantity (batch units) to kg DM. Removals subtract.
     function entryDmKg(entry) {
       const snap = feedSnapshot(entry, batches);
-      const b = { weightPerUnitKg: snap.weight, dmPct: snap.dmPct };
-      if (b.weightPerUnitKg == null || b.dmPct == null) return 0;
+      if (snap.weight == null || snap.dmPct == null) return 0;
       const sign = entry.entryType === 'removal' ? -1 : 1;
-      return sign * (entry.quantity ?? 0) * b.weightPerUnitKg * (b.dmPct / 100);
+      // DMI-8 estimated: an unknown conversion counts 0 (its own unknown rule).
+      return dmKg(sign * (entry.quantity ?? 0), snap) ?? 0;
     }
 
     function isAfterCheck(entry, check) {
@@ -893,9 +898,8 @@ registerCalc({
     // Convert a check item's remaining quantity to kg DM.
     function itemDmKg(item) {
       const snap = feedSnapshot(item, batches);
-      const b = { weightPerUnitKg: snap.weight, dmPct: snap.dmPct };
-      if (b.weightPerUnitKg == null || b.dmPct == null) return 0;
-      return (item.remainingQuantity ?? 0) * b.weightPerUnitKg * (b.dmPct / 100);
+      if (snap.weight == null || snap.dmPct == null) return 0;
+      return dmKg(item.remainingQuantity ?? 0, snap) ?? 0;
     }
 
     function sumCheckKg(check) {
@@ -1023,7 +1027,7 @@ registerCalc({
         cursorDate = dateAddDays(cursorDate, 1);
       }
     }
-    const al1CloseTime = deriveEventCloseTime(event.id, event.dateOut ?? null, event.timeOut ?? null, { paddockWindows, groupWindows });
+    const al1CloseTime = resolveEventCloseTime(event.id, event.dateOut ?? null, event.timeOut ?? null, { paddockWindows, groupWindows });
     if (event.dateOut && event.dateOut > al1End) al1End = event.dateOut;
     if (event.dateOut && al1Dates.length && al1Dates[al1Dates.length - 1] < event.dateOut) {
       for (let d = dateAddDays(al1Dates[al1Dates.length - 1], 1), n = 0; d <= event.dateOut && n < 400; d = dateAddDays(d, 1), n += 1) al1Dates.push(d);

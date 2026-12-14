@@ -66,7 +66,7 @@ export function firstDayClockMs(dateIn, { feedEntries = [], paddockWindows = [],
  */
 export function lastDayCloseMs(dateOut, { event = {}, paddockWindows = [], groupWindows = [] } = {}) {
   // S6: one close resolution (event → group → paddock → noon), shared with
-  // deriveEventCloseTime.
+  // resolveEventCloseTime.
   return resolveEventCloseMs(event?.id ?? null, dateOut, event?.timeOut ?? null, { paddockWindows, groupWindows });
 }
 

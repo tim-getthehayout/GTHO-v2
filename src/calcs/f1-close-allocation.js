@@ -12,8 +12,10 @@
 import { untimedClock } from './primitives/time.js';
 import { feedSnapshot, poolKey, poolHistory, replayFeedPools, elapsedDayShares, localInstantMs } from './feed-pools.js';
 import { rowInstant } from '../utils/date-utils.js';
-import { resolveEventCloseTime, feedAllocationStamp, feedReadingAllocationInstant, paddockWindowDayShares, paddockWindowDayShareOf, paddockWindowsWithHoursOnDate } from './primitives/windows.js';
+import { feedAllocationStamp, feedReadingAllocationInstant, paddockWindowDayShares, paddockWindowsWithHoursOnDate } from './primitives/windows.js';
 import { openPaddockWindowsOnDate } from './location-type.js';
+import { dmKg } from './primitives/feed-dm.js';
+import { effectiveAreaHa } from './primitives/area-share.js';
 import { localDayStartMs, localDayEndMs } from './partial-day-demand.js';
 import { passMemo, ref, metricsPassActive } from './metrics-memo.js';
 import { addDays } from '../utils/date-utils.js';
@@ -24,15 +26,6 @@ function mapById(rows) {
   if (!rows) return {};
   if (!Array.isArray(rows)) return rows;
   return Object.fromEntries(rows.map(row => [row.id, row]));
-}
-
-function snapDm(quantity, snap) {
-  if (quantity === 0) return 0;
-  if (!finite(quantity)) return null;
-  const weight = Number(snap.weight);
-  const dmPct = Number(snap.dmPct);
-  if (!(weight > 0) || !finite(dmPct) || dmPct < 0 || dmPct > 100) return null;
-  return quantity * weight * dmPct / 100;
 }
 
 /** True when the entry is Move-wizard / pool carry that re-records opening capture (Cv1). */
@@ -59,15 +52,6 @@ export function isGrazingPaddockWindow(pw) {
 
 export function grazingPaddockWindowsOnDate(paddockWindows, { eventId, date } = {}) {
   return openPaddockWindowsOnDate(paddockWindows, { eventId, date }).filter(isGrazingPaddockWindow);
-}
-
-function effectiveAreaHa(pw, locationsById) {
-  const loc = locationsById instanceof Map ? locationsById.get(pw.locationId) : locationsById?.[pw.locationId];
-  const ha = Number(loc?.areaHectares);
-  const pct = Number(pw.areaPct);
-  const area = Number.isFinite(ha) && ha > 0 ? ha : 0;
-  const frac = Number.isFinite(pct) && pct > 0 ? pct / 100 : 1;
-  return area * frac;
 }
 
 function compareStamp(a, b) {
@@ -139,7 +123,7 @@ function computeF1HaySpans({
     seenCarry.add(dedupe);
     const qty = Number(row.quantity);
     const sign = row.entryType === 'removal' ? -1 : 1;
-    const dm = snapDm(sign * (finite(qty) ? qty : NaN), snap);
+    const dm = dmKg(sign * (finite(qty) ? qty : NaN), snap);
     const cur = opening.get(key) || { dm: 0, unknown: false };
     if (dm == null) cur.unknown = true;
     else if (!cur.unknown) cur.dm += dm;
@@ -158,7 +142,7 @@ function computeF1HaySpans({
     if (!children.length) return null;
     let dm = 0;
     for (const child of children) {
-      const value = snapDm(Number(child.remainingQuantity), feedSnapshot(child, batchMap));
+      const value = dmKg(Number(child.remainingQuantity), feedSnapshot(child, batchMap));
       if (value == null) return { dm: null, unknown: true };
       dm += value;
     }
@@ -179,7 +163,7 @@ function computeF1HaySpans({
       if (!inSpan) continue;
       const qty = Number(row.quantity);
       const sign = row.entryType === 'removal' ? -1 : 1;
-      const dm = snapDm(sign * (finite(qty) ? qty : NaN), snap);
+      const dm = dmKg(sign * (finite(qty) ? qty : NaN), snap);
       if (dm == null) return { dm: null, unknown: true };
       delivered += dm;
     }
@@ -350,14 +334,8 @@ function holdsAny(spans, date) {
   return false;
 }
 
-/**
- * Prorate one known check-span's hay by demand across grazing paddock windows
- * (Sp-f, Mx-a). `demandByDate` is that event's known-weight demand (kg) per
- * local date. Window demand uses the fraction of the local day inside the span.
- */
 /** How event-level daily hay treats days whose only open windows are no_pasture.
- * Locations F1 does not set this; it keeps Mx-a (grazing windows only) via
- * `prorateSpanHayByDemand` without the option.
+ * Locations F1 does not set this; it keeps Mx-a (grazing windows only).
  * - 'span-fallback' (al1EventDayAllocation default): include those days only
  *   when the span has no grazing day (all-no_pasture / OI-0256 Mt1). Mixed
  *   spans keep hay on grazing days only (pending Tim).
@@ -365,103 +343,6 @@ function holdsAny(spans, date) {
  */
 export const NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK = 'span-fallback';
 export const NO_PASTURE_ONLY_DAY_HAY_ALWAYS = 'always';
-
-// Part B (rulings 2-set B4): prorateSpanHayByDemand takes FULL-DAY demand and
-// its frac is the part of the day inside the hay span. It has no production
-// caller (computeEventDmiAllocation is the event allocation) and is kept for its
-// tests only; it is not re-wired for sub-move hours. Design follow-up deletes it.
-export function prorateSpanHayByDemand({
-  hayDm,
-  spanStartMs,
-  spanEndMs,
-  dates = [],
-  eventId,
-  paddockWindows = [],
-  demandByDate = new Map(),
-  locationsById = new Map(),
-  noPastureOnlyDayHay,
-} = {}) {
-  const demandByPw = new Map();
-  const pwById = new Map();
-  const demandByDateInSpan = new Map();
-  const noPastureOnlyDates = new Set();
-  const noPastureOnlyCandidates = [];
-  for (const date of dates) {
-    const dayStart = localDayStartMs(date);
-    const dayEnd = localDayEndMs(date);
-    const from = Math.max(dayStart, spanStartMs);
-    const to = Math.min(dayEnd, spanEndMs);
-    if (!(to > from)) continue;
-    const dayHours = dayEnd - dayStart;
-    if (!(dayHours > 0)) continue;
-    const frac = (to - from) / dayHours;
-    const demand = Number(demandByDate.get(date) || 0);
-    const open = openPaddockWindowsOnDate(paddockWindows, { eventId, date });
-    const grazing = open.filter(isGrazingPaddockWindow);
-    const noPastureOnly = !grazing.length && open.some(pw => !isGrazingPaddockWindow(pw));
-    if (!(demand > 0) || !(frac > 0)) continue;
-    if (grazing.length) {
-      demandByDateInSpan.set(date, demand * frac);
-      const weights = grazing.map(pw => effectiveAreaHa(pw, locationsById));
-      const sumW = weights.reduce((sum, value) => sum + value, 0);
-      grazing.forEach((pw, i) => {
-        const share = sumW > 0 ? weights[i] / sumW : 1 / grazing.length;
-        demandByPw.set(pw.id, (demandByPw.get(pw.id) || 0) + demand * share * frac);
-        pwById.set(pw.id, pw);
-      });
-    } else if (noPastureOnly) {
-      noPastureOnlyCandidates.push({ date, dateDemand: demand * frac });
-    }
-  }
-  // Event-chart option (OI-0260). Unset = F1/Mx-a: grazing days only.
-  const includeNoPastureOnly = noPastureOnlyDayHay === NO_PASTURE_ONLY_DAY_HAY_ALWAYS
-    || (noPastureOnlyDayHay === NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK && demandByDateInSpan.size === 0);
-  if (includeNoPastureOnly) {
-    for (const { date, dateDemand } of noPastureOnlyCandidates) {
-      demandByDateInSpan.set(date, dateDemand);
-      noPastureOnlyDates.add(date);
-    }
-  }
-  const totalDemand = [...demandByPw.values()].reduce((sum, value) => sum + value, 0);
-  const dateDemandTotal = [...demandByDateInSpan.values()].reduce((sum, value) => sum + value, 0);
-  const hayByPw = new Map();
-  const pastureByPw = new Map();
-  const hayByDate = new Map();
-  const pastureByDate = new Map();
-  const knownHay = finite(hayDm) ? hayDm : 0;
-  for (const [pwId, demand] of demandByPw) {
-    const hayShare = totalDemand > 0 ? knownHay * (demand / totalDemand) : 0;
-    hayByPw.set(pwId, hayShare);
-    pastureByPw.set(pwId, Math.max(0, demand - hayShare));
-  }
-  // Event-level daily rollup. When no_pasture-only days are included, use
-  // dateDemandTotal so hayByDate still sums to the span; hayByPw stays Mx-a.
-  const dateTotal = dateDemandTotal > 0 ? dateDemandTotal : totalDemand;
-  for (const [date, dateDemand] of demandByDateInSpan) {
-    const hay = dateTotal > 0 ? knownHay * (dateDemand / dateTotal) : 0;
-    hayByDate.set(date, hay);
-    // Mt1: no_pasture-only days are 100% stored; leftover demand is not pasture.
-    pastureByDate.set(date, noPastureOnlyDates.has(date) ? 0 : Math.max(0, dateDemand - hay));
-  }
-  // OI-0280: `demandByDate` = each counted day's in-span need (same keys as
-  // hayByDate / pastureByDate) — read-only extra, no allocation change.
-  return {
-    demandByPw, hayByPw, pastureByPw, pwById, totalDemand, hayByDate, pastureByDate, dateDemandTotal,
-    demandByDate: demandByDateInSpan,
-  };
-}
-
-
-/**
- * #541 Ch1: the event's close time — event time out, else the latest time left
- * of a group window leaving on the close date, else the latest time closed of a
- * paddock window closing then. Null when untimed: readers of the Ch1 timeline
- * then use DEFAULT_UNTIMED_TIME (noon, card t2166s8658). The null is kept so the
- * #579 move-day carry can still key on a null stored close time.
- */
-export function deriveEventCloseTime(eventId, dateOut, timeOut, ctx = {}) {
-  return resolveEventCloseTime(eventId, dateOut, timeOut, ctx);
-}
 
 /**
  * #541 Ch1: paddock windows open on `date`, plus (on the event close date) the
@@ -522,7 +403,7 @@ const allocCache = new WeakMap();
  * hayOverNeed = max(0, hay − need), reported, never netted.
  * Per paddock window on a day: × its effective-area share among grazing
  * windows, or among flagged windows on a no_pasture-only day (#569 / MAP-2
- * `acreShareAmong`).
+ * `stripShareForLocation`).
  *
  * `demandByDate` = the day amount per date (part B: each group window's kg ×
  * its presence that day inside the event span; ruling 2). `noPastureOnlyDayHay` is the OI-0260 event-chart
@@ -595,7 +476,7 @@ function computeEventDmiAllocation({
     const flagged = open.filter(pw => !isGrazingPaddockWindow(pw));
     const noPastureOnly = !grazing.length && open.length > 0;
     // Grazing days (including mixed): share among grazing windows (Mx-a).
-    // Flagged-only days: share among flagged windows (MAP-2 acreShareAmong).
+    // Flagged-only days: share among flagged windows (MAP-2 stripShareForLocation).
     const sharePool = noPastureOnly ? flagged : grazing;
     // Ruling 6: hours per strip, then the area share inside overlapping strips.
     const shares = paddockWindowDayShares(sharePool, date, pw => effectiveAreaHa(pw, locationsById), { dateOut: dateOut ?? null, closeTime: closeTime ?? null });
@@ -758,21 +639,4 @@ export function al1EventDayAllocation({
   if (!day) return { kind: 'measured', storedDmiKg: 0, pastureDmiKg: 0 };
   // Mt1: no_pasture-only days hold no pasture.
   return { kind: 'measured', storedDmiKg: day.hay, pastureDmiKg: day.noPastureOnly ? 0 : day.pasture };
-}
-
-/**
- * Acre (effective-area) share of `windows` belonging to `locationId` (Mx-a grazing set).
- * With day ({ date, dateOut, closeTime }) it is the hour-then-area strip share (ruling 6).
- */
-export function acreShareAmong(windows, locationId, locationsById, day = null) {
-  if (!windows.length) return 0;
-  if (day?.date) {
-    return paddockWindowDayShareOf(windows, pw => pw.locationId === locationId, day.date, pw => effectiveAreaHa(pw, locationsById), day);
-  }
-  const weights = windows.map(pw => effectiveAreaHa(pw, locationsById));
-  const sumW = weights.reduce((sum, value) => sum + value, 0);
-  const mine = windows.filter(pw => pw.locationId === locationId);
-  const myW = mine.reduce((sum, pw) => sum + effectiveAreaHa(pw, locationsById), 0);
-  if (sumW > 0) return myW / sumW;
-  return mine.length / Math.max(1, windows.length);
 }

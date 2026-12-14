@@ -1,4 +1,5 @@
-import { feedSnapshot, isStampedFeedRow } from '../../calcs/feed-pools.js';
+import { feedSnapshot, isStampedFeedRow, dmKg } from '../../calcs/primitives/feed-dm.js';
+import { npkPriceRow, npkValue } from '../../calcs/primitives/prices.js';
 /** @file Reports screen — CP-48 through CP-51, CP-54. Report tabs (the calculation reference moved to Settings → Tools → Calculations, OI-0297). */
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
@@ -135,7 +136,7 @@ export function reportFeedEntryTotals(feedEntries, batches) {
     if (isStampedFeedRow(fe)) {
       const snap = feedSnapshot(fe, batches);
       if (snap.weight != null && snap.dmPct != null) {
-        totalDmKg += (fe.kind === 'pool_removal' ? -1 : 1) * fe.quantity * snap.weight * snap.dmPct / 100;
+        totalDmKg += dmKg((fe.kind === 'pool_removal' ? -1 : 1) * fe.quantity, snap) ?? 0;
       } else {
         unknownPoolDm = true;
       }
@@ -143,8 +144,8 @@ export function reportFeedEntryTotals(feedEntries, batches) {
         costEntries.push({ qtyUnits: fe.quantity, costPerUnit: batch?.costPerUnit ?? 0 });
       }
     } else if (batch) {
-      const dmPct = batch.dmPct ?? 0;
-      totalDmKg += fe.quantity * (batch.weightPerUnitKg ?? 1) * dmPct / 100;
+      // Legacy unstamped row: weight defaults to 1 and DM % to 0 here only (feed.dmKg).
+      totalDmKg += dmKg(fe.quantity, { weight: batch.weightPerUnitKg ?? 1, dmPct: batch.dmPct ?? 0 }) ?? 0;
       costEntries.push({ qtyUnits: fe.quantity, costPerUnit: batch.costPerUnit ?? 0 });
     }
   }
@@ -314,11 +315,8 @@ function renderNpkTab() {
   const todayStr = getLocalTodayStr();
   const farmSettings = getAll('farmSettings')[0] || null;
 
-  const npk2 = getCalcByName('NPK-2');
-
-  // Get current NPK prices (latest entry)
-  const sortedPrices = [...npkPrices].sort((a, b) => (b.effectiveDate ?? '').localeCompare(a.effectiveDate ?? ''));
-  const currentPrices = sortedPrices[0] ?? { nPricePerKg: 0, pPricePerKg: 0, kPricePerKg: 0 };
+  // Current NPK prices: the newest price row (prices.npk, Tim Q1 A).
+  const currentPrices = npkPriceRow(npkPrices);
 
   // OI-0301: same rows, same window as Locations (open + closed events, area-weighted
   // daily share, leftover hay per OI-0276). No closed-event / equal-share loop.
@@ -346,14 +344,7 @@ function renderNpkTab() {
     for (const row of metricRows) {
       const locId = row.locationId;
       // NPK-2 from the corrected (Locations) kg.
-      const totalValue = npk2 ? npk2.fn({
-        nKg: row.nKg,
-        pKg: row.pKg,
-        kKg: row.kKg,
-        nPricePerKg: currentPrices.nPricePerKg ?? 0,
-        pPricePerKg: currentPrices.pPricePerKg ?? 0,
-        kPricePerKg: currentPrices.kPricePerKg ?? 0,
-      }) : 0;
+      const totalValue = npkValue({ nKg: row.nKg, pKg: row.pKg, kKg: row.kKg }, currentPrices) ?? 0;
 
       const nutrient = (label, kg, perHa) => {
         const perArea = row.hasArea && perHa != null ? ` (${perAreaText(perHa)})` : '';

@@ -14,6 +14,7 @@ import {
   CALC_INDEX_START, CALC_INDEX_END, renderCalcIndex, connectorKind, calcMetadata,
 } from '../../src/utils/calc-catalog.js';
 import { CALC_IDS, NAMED_READ_NAMES } from '../../src/features/connector/server/named-reads.js';
+import { PRIMITIVE_IDS, primitiveIdsOfModule } from '../../src/calcs/primitives/index.js';
 import { runToolCall } from '../../src/features/connector/server/tools.js';
 
 const ROOT = process.cwd();
@@ -42,6 +43,17 @@ function* jsFiles(dir) {
     else if (name.endsWith('.js')) yield full;
   }
 }
+
+/**
+ * Check 7 time rule: date-only calcs whose hand-rolled date math OI-0310 B moves onto
+ * primitives/time.js (gate allowlist T1/T2/T9). They gain a time.* id when they move.
+ */
+const TIME_RULE_PENDING_B = {
+  'ANI-3': 'weaning date via Date setters (T2/T9 allowlist, OI-0310 B)',
+  'FED-2': 'cutoff date compare via new Date (date-only, OI-0310 B)',
+  'FOR-6': 'daysSinceClose via ms-per-day (T1 allowlist, OI-0310 B)',
+  'REC-1': 'localCalendarDate via device getters (T9 allowlist, OI-0310 B)',
+};
 
 describe('calc catalog sync (OI-0297 §5 checks 1–6)', () => {
   it('1. registry ids equal the spec §4.1–§4.13 headings (an alias resolves to its id)', () => {
@@ -161,6 +173,45 @@ describe('calc catalog sync (OI-0297 §5 checks 1–6)', () => {
       .map((m) => relative(ROOT, resolve(ROOT, 'src/calcs', m[1])).split(sep).join('/')));
     const notImported = callers.filter((rel) => !imported.has(rel.split(sep).join('/')));
     expect(notImported, 'add these to src/calcs/register-all.js').toEqual([]);
+  });
+
+  it('7. primitives: every id exists; each file lists an id of every primitive module it imports; date/HH:MM inputs list a time.* or windows.* id', () => {
+    const calcFile = new Map();
+    for (const file of jsFiles(resolve(ROOT, 'src'))) {
+      const rel = relative(ROOT, file).split(sep).join('/');
+      if (rel === 'src/utils/calc-registry.js') continue;
+      const text = readFileSync(file, 'utf8');
+      for (const m of text.matchAll(/registerCalc\(\{\s*name:\s*'([^']+)'/g)) calcFile.set(m[1], { rel, text, abs: file });
+    }
+    const bad = [];
+    const byFile = new Map();
+    for (const calc of getAllCalcs()) {
+      const ids = calc.primitives ?? [];
+      for (const id of ids) if (!PRIMITIVE_IDS.includes(id)) bad.push(calc.name + ' lists unknown ' + id);
+      const timed = (calc.inputs || []).some((i) => i.type === 'date' || (i.type === 'text' && i.unit === 'HH:MM'));
+      if (timed && !TIME_RULE_PENDING_B[calc.name] && !ids.some((id) => id.startsWith('time.') || id.startsWith('windows.'))) bad.push(calc.name + ' has a date/HH:MM input but no time.* / windows.* id');
+      const where = calcFile.get(calc.name);
+      expect(where, calc.name + ' registration not found').toBeTruthy();
+      if (!byFile.has(where.rel)) byFile.set(where.rel, { ...where, ids: new Set() });
+      for (const id of ids) byFile.get(where.rel).ids.add(id);
+    }
+    for (const { rel, text, abs, ids } of byFile.values()) {
+      const mods = new Set();
+      for (const m of text.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g)) {
+        const target = relative(ROOT, resolve(abs, '..', m[1])).split(sep).join('/');
+        if (target.startsWith('src/calcs/primitives/')) mods.add(target.slice('src/calcs/primitives/'.length));
+      }
+      for (const mod of mods) {
+        const modIds = primitiveIdsOfModule(mod);
+        if (modIds.length && !modIds.some((id) => ids.has(id))) bad.push(rel + ' imports ' + mod + ' but lists none of ' + modIds.join(', '));
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('7b. calcMetadata returns primitives (default []) and calc_catalog carries them', () => {
+    for (const calc of getAllCalcs()) expect(calcMetadata(calc).primitives).toEqual(calc.primitives ?? []);
+    expect(calcMetadata(getCalcByName('NPK-1')).primitives).toEqual(['npk.deposition', 'rates.excretion']);
   });
 
   it('R5, R7, R9, R10: the Design ruling fixes are in the registry', () => {

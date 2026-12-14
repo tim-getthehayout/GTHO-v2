@@ -17,44 +17,20 @@
  */
 
 import { passMemo, ref, metricsPassActive } from './metrics-memo.js';
-import { ANIMAL_CLASSES_BY_SPECIES } from '../features/onboarding/seed-data.js';
-import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
-import { lactationStatusOn, splitLotDayMembers } from './lactation.js';
+import {
+  isMembershipLive, animalHeadCount, latestWeightForAnimal, getLiveWindowHeadCount, getLiveWindowAvgWeight,
+  groupDayMembers, weightedMix, classMapOf, classValuesOf, classesKey,
+} from './primitives/animal-days.js';
+import { DEFAULT_DMI_PCT, classDmiPctFor } from './primitives/rates.js';
+
+// Animal facts and rates live in primitives/animal-days.js and primitives/rates.js;
+// re-exported here for the many callers that read them from this module.
+export {
+  animalHeadCount, latestWeightForAnimal, getLiveWindowHeadCount, getLiveWindowAvgWeight,
+} from './primitives/animal-days.js';
+export { groupDayExcretionRates } from './primitives/rates.js';
 import { localDayBounds } from './primitives/time.js';
 import { resolveEventCloseTime, groupPresenceSpanOnDate, groupDayKeepByHours } from './primitives/windows.js';
-
-function isMembershipLive(m, groupId, now) {
-  if (m.groupId !== groupId) return false;
-  if (m.dateJoined && m.dateJoined > now) return false;
-  if (m.dateLeft && m.dateLeft <= now) return false;
-  return true;
-}
-
-/**
- * Head represented by one animal row.
- * An individual is 1. A composite is bulkHeadCount, floored at 0.
- * A missing animal record stays 1 so older callers that lack the row do not drop a membership.
- */
-export function animalHeadCount(animal) {
-  if (!animal || animal.isBulk !== true) return 1;
-  const n = Number(animal.bulkHeadCount);
-  if (!Number.isFinite(n) || n <= 0) return 0;
-  return Math.floor(n);
-}
-
-/**
- * Head across memberships. Pass `animals` so composites contribute bulkHeadCount.
- * Without `animals`, each membership counts as 1 (pre-composite behavior).
- */
-export function sumMembershipHeads(memberships, animals, pred) {
-  const byId = new Map((animals || []).map(a => [a.id, a]));
-  let head = 0;
-  for (const m of memberships || []) {
-    if (pred && !pred(m)) continue;
-    head += animals ? animalHeadCount(byId.get(m.animalId)) : 1;
-  }
-  return head;
-}
 
 /**
  * Yes on the composite-reduce prompt.
@@ -72,61 +48,6 @@ export function reduceCompositeTotals({ headBefore, weightKg, headsToRemove }) {
   }
   if (before <= 0 || applied <= 0) return { headAfter, weightKgAfter: Math.max(0, weightKg) };
   return { headAfter, weightKgAfter: Math.max(0, weightKg - (weightKg * applied / before)) };
-}
-
-/** Calendar day of a weight row. Records store recordedAt; older rows may only have date. */
-export function weightRecordDay(record) {
-  const stamp = record?.recordedAt || record?.date || '';
-  return String(stamp).slice(0, 10);
-}
-
-/**
- * Latest finite weight for one animal on or before `now` (YYYY-MM-DD).
- * Ordering uses the full recordedAt timestamp, then date. A same-day
- * timestamp is included: only the calendar day is compared with `now`.
- */
-export function latestWeightForAnimal(records, animalId, now) {
-  let best = null;
-  let bestStamp = '';
-  // L1: inside a metrics render pass, scan only this animal's records (same
-  // order as `records`, so ties resolve exactly as the full scan does).
-  const scan = records && metricsPassActive() ? (weightIndexOf(records).get(animalId) || []) : records;
-  for (const w of scan || []) {
-    if (w.animalId !== animalId) continue;
-    if (typeof w.weightKg !== 'number' || !Number.isFinite(w.weightKg)) continue;
-    const day = weightRecordDay(w);
-    if (now && day && day > now) continue;
-    const stamp = w.recordedAt || w.date || '';
-    if (!best || stamp > bestStamp) {
-      best = w;
-      bestStamp = stamp;
-    }
-  }
-  return best;
-}
-
-/**
- * L1: weight records grouped by animal, in their original order. One index per
- * record list per render pass (the pass is dropped on every store notify).
- */
-function weightIndexOf(records) {
-  return passMemo('weightIndex', String(ref(records)), () => {
-    const byAnimal = new Map();
-    for (const w of records) {
-      const list = byAnimal.get(w.animalId);
-      if (list) list.push(w);
-      else byAnimal.set(w.animalId, [w]);
-    }
-    return byAnimal;
-  });
-}
-
-export function getLiveWindowHeadCount(gw, { memberships, now, animals } = {}) {
-  if (gw.dateLeft != null) return gw.headCount ?? 0;
-  if (!memberships || !now) return gw.headCount ?? 0;
-  const live = memberships.filter(m => isMembershipLive(m, gw.groupId, now));
-  if (!animals) return live.length;
-  return sumMembershipHeads(live, animals);
 }
 
 /**
@@ -148,111 +69,6 @@ export function getOpenPwForLocation(locationId, eventId, paddockWindows) {
   return paddockWindows.find(
     pw => pw.locationId === locationId && pw.eventId === eventId && !pw.dateClosed,
   ) || null;
-}
-
-/**
- * Live average weight for a window (see computeLiveWindowAvgWeight). L1: inside
- * a metrics render pass the same inputs return the cached value.
- */
-export function getLiveWindowAvgWeight(gw, opts) {
-  const { memberships, animals, animalClasses, animalWeightRecords, now } = opts;
-  return passMemo('liveAvgWeight', gw && metricsPassActive()
-    ? `${ref(gw)}|${now}|${ref(memberships)}|${ref(animals)}|${ref(animalClasses)}|${ref(animalWeightRecords)}`
-    : null, () => computeLiveWindowAvgWeight(gw, opts));
-}
-
-function computeLiveWindowAvgWeight(gw, { memberships, animals, animalClasses, animalWeightRecords, now }) {
-  if (gw.dateLeft != null) return gw.avgWeightKg ?? 0;
-  if (!memberships || !animals || !now) return gw.avgWeightKg ?? 0;
-
-  const liveAnimalIds = memberships
-    .filter(m => isMembershipLive(m, gw.groupId, now))
-    .map(m => m.animalId);
-  if (liveAnimalIds.length === 0) return gw.avgWeightKg ?? 0;
-
-  const weightsByAnimal = new Map();
-  if (animalWeightRecords) {
-    const seen = new Set();
-    for (const w of animalWeightRecords) {
-      if (!w.animalId || seen.has(w.animalId)) continue;
-      seen.add(w.animalId);
-      const latest = latestWeightForAnimal(animalWeightRecords, w.animalId, now);
-      if (latest) weightsByAnimal.set(w.animalId, latest);
-    }
-  }
-
-  // OI-0130: class-default fallback tier. V2_CALCULATION_SPEC.md fallback
-  // chain is live → snapshot → class default → 0; this map covers tier 3.
-  const classDefaultByAnimalId = new Map();
-  if (animalClasses && animals) {
-    const classById = new Map(animalClasses.map(c => [c.id, c]));
-    for (const id of liveAnimalIds) {
-      const a = animals.find(an => an.id === id);
-      const cls = a?.classId ? classById.get(a.classId) : null;
-      if (cls && typeof cls.defaultWeightKg === 'number' && cls.defaultWeightKg > 0) {
-        classDefaultByAnimalId.set(id, cls.defaultWeightKg);
-      }
-    }
-  }
-
-  const animalById = new Map(animals.map(a => [a.id, a]));
-  let sum = 0;
-  let count = 0;
-  for (const id of liveAnimalIds) {
-    const animal = animalById.get(id);
-    const rec = weightsByAnimal.get(id);
-    // A composite weight record is the lot total, and the class default is per head.
-    if (animal?.isBulk === true) {
-      const heads = animalHeadCount(animal);
-      if (heads <= 0) continue;
-      if (rec && typeof rec.weightKg === 'number') {
-        sum += rec.weightKg;
-        count += heads;
-      } else if (classDefaultByAnimalId.has(id)) {
-        sum += classDefaultByAnimalId.get(id) * heads;
-        count += heads;
-      }
-      continue;
-    }
-    if (rec && typeof rec.weightKg === 'number') {
-      sum += rec.weightKg;
-      count += 1;
-    } else if (classDefaultByAnimalId.has(id)) {
-      sum += classDefaultByAnimalId.get(id);
-      count += 1;
-    }
-    // else: no per-animal weight and no class default — drop from count
-    // rather than pollute the average with a false zero.
-  }
-  if (count === 0) return gw.avgWeightKg ?? 0;
-  return sum / count;
-}
-
-/** True when any live animal in an open window lacks a weight record and a class default. */
-export function hasUnknownLiveWindowWeights(gw, opts) {
-  if (gw.dateLeft != null) return false;
-  if (!opts?.memberships || !opts?.animals || !opts?.now) return false;
-  const liveAnimalIds = opts.memberships
-    .filter(m => isMembershipLive(m, gw.groupId, opts.now))
-    .map(m => m.animalId);
-  if (!liveAnimalIds.length) return false;
-  const animalById = new Map(opts.animals.map(a => [a.id, a]));
-  const classes = opts.animalClasses;
-  const classById = new Map(Array.isArray(classes) ? classes.map(c => [c.id, c]) : Object.entries(classes || {}).map(([id, c]) => [c.id || id, c]));
-  for (const id of liveAnimalIds) {
-    const rec = latestWeightForAnimal(opts.animalWeightRecords, id, opts.now);
-    if (rec && typeof rec.weightKg === 'number') continue;
-    const animal = animalById.get(id);
-    const cls = animal?.classId ? classById.get(animal.classId) : null;
-    if (cls && typeof cls.defaultWeightKg === 'number' && cls.defaultWeightKg > 0) continue;
-    return true;
-  }
-  return false;
-}
-
-/** An event is open on `dt` when dateIn ≤ dt and it has no dateOut or dt < dateOut. */
-export function eventOpenOn(event, dt) {
-  return !!event?.dateIn && event.dateIn <= dt && (!event.dateOut || dt < event.dateOut);
 }
 
 // The one-window-per-group rules live in primitives/windows.js (brief §4).
@@ -348,146 +164,6 @@ function computeLiveSpeciesMix(gw, dt, { memberships, animals, animalClasses, an
   return heads.size ? { heads, weights } : null;
 }
 
-/** DMI% used when no class rate applies (no class, null class rate with no seed, or W0). */
-export const DEFAULT_DMI_PCT = 2.5;
-
-/** Class rows as an id-keyed Map, from an array or an id-keyed object. */
-export function classMapOf(animalClasses) {
-  if (!animalClasses) return new Map();
-  if (animalClasses instanceof Map) return animalClasses;
-  // L1: one Map per class list per render pass, so callers key on the same object.
-  return passMemo('classMap', metricsPassActive() ? String(ref(animalClasses)) : null, () => {
-    if (Array.isArray(animalClasses)) return new Map(animalClasses.map(c => [c.id, c]));
-    return new Map(Object.entries(animalClasses).map(([id, c]) => [c?.id || id, c]));
-  });
-}
-
-/** L1: class rows as an array, one array per class Map per render pass. */
-function classValuesOf(animalClasses) {
-  const map = classMapOf(animalClasses);
-  return passMemo('classValues', metricsPassActive() ? String(ref(map)) : null, () => [...map.values()]);
-}
-
-/** L1: the classes key used by the pass memo (same Map → same key). */
-function classesKey(animalClasses) {
-  return animalClasses instanceof Map ? ref(animalClasses) : ref(classMapOf(animalClasses));
-}
-
-/**
- * OI-0279: DMI% for one class. Class rate when set; a null rate falls back to
- * the onboarding seed rate for the class species + role, else 2.5%. No class
- * is 2.5%. `source` is 'class' | 'seed' | 'no-class' | 'no-rate'.
- */
-export function classDmiPct(cls) {
-  if (!cls) return { pct: DEFAULT_DMI_PCT, source: 'no-class' };
-  const own = Number(cls.dmiPct);
-  if (cls.dmiPct != null && Number.isFinite(own) && own > 0) return { pct: own, source: 'class' };
-  const seed = (ANIMAL_CLASSES_BY_SPECIES[cls.species] || []).find(c => c.role === cls.role);
-  if (seed && typeof seed.dmiPct === 'number') return { pct: seed.dmiPct, source: 'seed' };
-  return { pct: DEFAULT_DMI_PCT, source: 'no-rate' };
-}
-
-/**
- * OI-0293 / #612: DMI % for one class given lactation status.
- * Lactating and class dmiPctLactating > 0 → that rate (`source` 'lactating').
- * Lactating with a blank or zero lactating % → the dry rate (classDmiPct);
- * `noLactRate` is true so the fallback can be counted. The seed lactating %
- * is never a fallback (blank means the same as dry).
- */
-export function classDmiPctFor(cls, lactating) {
-  if (lactating) {
-    const own = Number(cls?.dmiPctLactating);
-    if (cls?.dmiPctLactating != null && Number.isFinite(own) && own > 0) {
-      return { pct: own, source: 'lactating' };
-    }
-    return { ...classDmiPct(cls), noLactRate: true };
-  }
-  return classDmiPct(cls);
-}
-
-function prevDay(day) {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 1);
-  return d.toISOString().slice(0, 10);
-}
-
-/**
- * Day whose member mix applies to `dt`. A closed window read on or after its
- * leave day (window totals evaluated at dateLeft) uses its last present day.
- */
-function mixDay(gw, dt) {
-  if (gw.dateLeft && dt >= gw.dateLeft) {
-    const last = prevDay(gw.dateLeft);
-    return gw.dateJoined && last < gw.dateJoined ? gw.dateJoined : last;
-  }
-  return dt;
-}
-
-/**
- * OI-0279 / OI-0293: members of the window's group live on `dt` (open or
- * closed window; membership dates decide), each with heads, weight (latest
- * record on or before the day; a composite's record is the lot total; else
- * class default × heads; else null), class, and `lactating`. Individuals use
- * `lactationStatusOn` (`ctx.calvingRecords`). Female bulk lots are split into
- * lactating and dry members from `ctx.animalLactationPeriods` (Part 2); male
- * lots stay a single member and periods on them are ignored. Empty when no
- * member is live that day.
- */
-export function groupDayMembers(gw, dt, ctx = {}) {
-  const { memberships, animals, animalClasses, animalWeightRecords, calvingRecords } = ctx;
-  if (!memberships || !animals || !gw) return [];
-  return passMemo('groupDayMembers', metricsPassActive()
-    ? `${ref(gw)}|${dt}|${ref(memberships)}|${ref(animals)}|${classesKey(animalClasses)}|${ref(animalWeightRecords)}|${ref(calvingRecords)}|${ref(ctx.animalLactationPeriods)}`
-    : null, () => computeGroupDayMembers(gw, dt, ctx));
-}
-
-function computeGroupDayMembers(gw, dt, ctx = {}) {
-  const { memberships, animals, animalClasses, animalWeightRecords } = ctx;
-  if (!memberships || !animals || !gw) return [];
-  const day = mixDay(gw, dt);
-  const byId = new Map(animals.map(a => [a.id, a]));
-  const classes = classMapOf(animalClasses);
-  const out = [];
-  for (const m of memberships) {
-    if (!isMembershipLive(m, gw.groupId, day)) continue;
-    const animal = byId.get(m.animalId);
-    const heads = animalHeadCount(animal);
-    if (heads <= 0) continue;
-    const cls = animal?.classId ? (classes.get(animal.classId) || null) : null;
-    const rec = animalWeightRecords ? latestWeightForAnimal(animalWeightRecords, m.animalId, day) : null;
-    let weightKg = null;
-    if (rec && typeof rec.weightKg === 'number' && rec.weightKg > 0) weightKg = rec.weightKg;
-    else if (cls && typeof cls.defaultWeightKg === 'number' && cls.defaultWeightKg > 0) weightKg = cls.defaultWeightKg * heads;
-    if (animal?.isBulk === true && animal.sex === 'female') {
-      out.push(...splitLotDayMembers({
-        animal, heads, weightKg, cls, dateStr: day, periods: ctx.animalLactationPeriods,
-      }));
-      continue;
-    }
-    const lactating = animal
-      ? lactationStatusOn(animal, day, { calvingRecords: ctx.calvingRecords, animals, animalClasses }).lactating
-      : false;
-    out.push({ animalId: m.animalId, heads, weightKg, cls, lactating });
-  }
-  return out;
-}
-
-/**
- * Weight-weighted mix over live members. Members with no weight are left out;
- * when members are live but none has a weight or class default, heads weight
- * the mix instead (Design ruling, OI-0279 Q3; `byHeads`). Null when no member
- * is live.
- */
-function weightedMix(members, valueOf) {
-  if (!members.length) return null;
-  const weighed = members.filter(m => m.weightKg > 0);
-  const use = weighed.length ? weighed : members;
-  const w = m => (weighed.length ? m.weightKg : m.heads);
-  let sw = 0, sv = 0;
-  for (const m of use) { sw += w(m); sv += w(m) * valueOf(m); }
-  return sw > 0 ? { value: sv / sw, used: use, byHeads: !weighed.length } : null;
-}
-
 /**
  * OI-0279 — the one place DMI% is decided for a group on a day.
  * Effective DMI% = Σ(wᵢ × pctᵢ) ÷ Σwᵢ over members live on `dt` (wᵢ = live
@@ -537,33 +213,6 @@ function computeGroupDayDmi(gw, dt, ctx = {}) {
       ? 'members+default' : 'members';
   }
   return { kg: (head || 0) * (avgWeightKg || 0) * (dmiPct / 100), dmiPct, basis, fallbacks, head, avgWeightKg };
-}
-
-/**
- * OI-0279: N/P/K excretion rates for a group on a day from the same member
- * mix (weight-weighted class rates; a member without a class rate uses
- * `defaults`). No live member → `defaults`.
- */
-export function groupDayExcretionRates(gw, dt, ctx = {}, defaults = DEFAULT_EXCRETION_RATES) {
-  const rates = passMemo('groupDayExcretion', gw && metricsPassActive()
-    ? `${ref(gw)}|${dt}|${ref(ctx.memberships)}|${ref(ctx.animals)}|${classesKey(ctx.animalClasses)}|${ref(ctx.animalWeightRecords)}|${defaults.n}|${defaults.p}|${defaults.k}`
-    : null, () => computeGroupDayExcretionRates(gw, dt, ctx, defaults));
-  return { ...rates };
-}
-
-function computeGroupDayExcretionRates(gw, dt, ctx = {}, defaults = DEFAULT_EXCRETION_RATES) {
-  const members = groupDayMembers(gw, dt, ctx);
-  const rate = (m, key, d) => {
-    const v = m.cls?.[key];
-    return typeof v === 'number' && Number.isFinite(v) ? v : d;
-  };
-  const n = weightedMix(members, m => rate(m, 'excretionNRate', defaults.n));
-  if (!n) return { ...defaults };
-  return {
-    n: n.value,
-    p: weightedMix(members, m => rate(m, 'excretionPRate', defaults.p)).value,
-    k: weightedMix(members, m => rate(m, 'excretionKRate', defaults.k)).value,
-  };
 }
 
 /**

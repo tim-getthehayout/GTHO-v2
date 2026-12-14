@@ -3,10 +3,14 @@
 import { registerCalc } from '../utils/calc-registry.js';
 import { presence, calendarDaysTouched } from './primitives/time.js';
 import { DEFAULT_EXCRETION_RATES } from './excretion-defaults.js';
+import { excretion } from './primitives/npk-deposition.js';
+import { effectiveAreaHa } from './primitives/area-share.js';
+import { animalUnits, animalUnitDays } from './primitives/animal-days.js';
 
 // NPK-1: Excretion
 registerCalc({
   name: 'NPK-1',
+  primitives: ['npk.deposition', 'rates.excretion'],
   title: 'Excretion',
   category: 'npk',
   description: 'Total N, P, K deposited by animals on a location',
@@ -36,18 +40,14 @@ registerCalc({
     output: { nKg: 133.525, pKg: 30.52, kKg: 95.375 },
   },
   fn({ headCount, avgWeightKg, days, excretionNRate, excretionPRate, excretionKRate }) {
-    const bwFactor = headCount * (avgWeightKg / 1000) * days;
-    return {
-      nKg: bwFactor * excretionNRate,
-      pKg: bwFactor * excretionPRate,
-      kKg: bwFactor * excretionKRate,
-    };
+    return excretion({ headCount, avgWeightKg, days, rates: { n: excretionNRate, p: excretionPRate, k: excretionKRate } });
   },
 });
 
 // NPK-3: Paddock Attribution
 registerCalc({
   name: 'NPK-3',
+  primitives: ['area.effectiveHa'],
   title: 'Paddock Attribution',
   category: 'npk',
   description: 'Splits event NPK across paddocks proportional to time × effective area',
@@ -76,7 +76,7 @@ registerCalc({
   },
   fn({ windows, totalNKg, totalPKg, totalKKg }) {
     const weighted = windows.map(w => {
-      const effectiveArea = w.areaHectares * (w.areaPct || 100) / 100;
+      const effectiveArea = effectiveAreaHa({ locationId: 'w', areaPct: w.areaPct }, { w: { areaHectares: w.areaHectares } });
       return { ...w, weight: w.durationHours * effectiveArea };
     });
     const totalWeight = weighted.reduce((sum, w) => sum + w.weight, 0);
@@ -186,6 +186,7 @@ registerCalc({
 // ANI-AU: Animal Units
 registerCalc({
   name: 'ANI-AU',
+  primitives: ['animal.au'],
   title: 'Animal Units',
   category: 'animal',
   description: 'Convert head count + average live weight to Animal Units',
@@ -205,13 +206,14 @@ registerCalc({
     output: 60.07495590828924,
   },
   fn({ headCount, avgWeightKg }) {
-    return (headCount * avgWeightKg) / 453.6;
+    return animalUnits(headCount, avgWeightKg);
   },
 });
 
 // ANI-AUD: Animal Unit Days
 registerCalc({
   name: 'ANI-AUD',
+  primitives: ['animal.au'],
   title: 'Animal-Unit-Days',
   category: 'animal',
   description: 'Animal-Unit-Days for a window — AU multiplied by duration in days',
@@ -230,7 +232,7 @@ registerCalc({
     output: 840,
   },
   fn({ au, days }) {
-    return au * days;
+    return animalUnitDays(au, days);
   },
 });
 
@@ -261,6 +263,7 @@ registerCalc({
 // TIM-1: Calendar days touched (labels only; Tim ruling t2169s8669)
 registerCalc({
   name: 'TIM-1',
+  primitives: ['time.calendar'],
   title: 'Days Between (Inclusive)',
   category: 'time',
   description: 'Calendar days an event touches, both ends counted (labels such as "6 days" for Mar 4–9). Labels only: no calculation takes its input from this count',
@@ -285,6 +288,7 @@ registerCalc({
 // TIM-2: Presence days (elapsed time split per farm-local day)
 registerCalc({
   name: 'TIM-2',
+  primitives: ['time.presence'],
   title: 'Days Between (Exact)',
   category: 'time',
   description: 'Presence in days for pro-rata calculations: elapsed time split per farm-local day, each day divided by its own length (a DST day counts 1.0); a missing time is 12:00 noon',
@@ -314,6 +318,7 @@ registerCalc({
 // TIM-3: Paddock Window Duration (real elapsed hours)
 registerCalc({
   name: 'TIM-3',
+  primitives: ['time.presence'],
   title: 'Paddock Window Duration',
   category: 'time',
   description: 'Time spent in a location in real elapsed hours (farm time zone, no rounding); a missing time is 12:00 noon',

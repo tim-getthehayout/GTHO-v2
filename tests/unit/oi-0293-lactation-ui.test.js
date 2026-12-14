@@ -337,6 +337,8 @@ describe('OI-0293 test 24 — R7 grep: every listed caller passes calvingRecords
   ];
   const REASONS = new Map([
     ['src/calcs/window-helpers.js:groupDayMembers', 'definition / forwards ctx'],
+    ['src/calcs/primitives/rates.js:groupDayMembers', 'groupDayExcretionRates forwards ctx (moved from window-helpers)'],
+    ['src/calcs/primitives/animal-days.js:groupDayMembers', 'definition / forwards ctx'],
     ['src/calcs/window-helpers.js:groupDayDmi', 'definition / forwards ctx'],
     ['src/calcs/window-helpers.js:groupWindowsDailyDemand', 'definition / forwards opts'],
     ['src/calcs/window-helpers.js:groupWindowsDailyDmiKg', 'sums demand rows; opts already carry calvingRecords'],

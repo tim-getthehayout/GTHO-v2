@@ -39,8 +39,9 @@ import { renderVarianceBlock } from './stored-feed-variance-block.js';
 import { isPlanLockReleased } from '../../data/schema-release.js';
 import { storedFedByDate, onHandDmPrice, computeStoredForageCost } from '../../calcs/stored-forage-cost.js';
 import {
-  planForFarm, farmStoredDmiByDate, summarizeStoredFeedPlan, validatePlanLines, lineKind, eachDateInclusive,
+  planForFarm, farmStoredDmiByDate, summarizeStoredFeedPlan, validatePlanLines, lineKind,
 } from '../../calcs/stored-feed-plan.js';
+import { eachDate } from '../../calcs/primitives/time.js';
 
 const WEIGHT = { measureType: 'weight' };
 
@@ -77,7 +78,7 @@ export function farmCtx(farmId) {
 /** OI-0224 residual at close over the period to date: `{ dmKg, eventsClosed }`, or null on error. */
 function wasteFor(ctx, periodStart, periodEnd) {
   const today = ctx.today && ctx.today < periodEnd ? ctx.today : periodEnd;
-  const days = Math.max(eachDateInclusive(periodStart, today).length, 1);
+  const days = Math.max(eachDate(periodStart, today).length, 1);
   const events = ctx.events.map(event => ({
     id: event.id,
     dateIn: deriveEventStartDate(event.id, {

@@ -9,23 +9,16 @@
  * counted days only. Savings = planned − eaten (green under plan, amber over,
  * never red).
  */
-import { addDays } from '../utils/date-utils.js';
 import { validatePeriod, periodMonthRows, periodsOverlap } from './budget-period.js';
 import { groupWindowsDailyDmiKg } from './window-helpers.js';
-import { al1EventDayAllocation, deriveEventCloseTime } from './f1-close-allocation.js';
+import { al1EventDayAllocation } from './f1-close-allocation.js';
 import { dropExcludedPools } from './budget-pool-flag.js';
 import { deriveEventStartDate, deriveEventStartTime } from '../features/events/rotation-calendar/location-metrics.js';
+import { resolveEventCloseTime } from './primitives/windows.js';
+import { eachDate } from './primitives/time.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const finite = v => v != null && v !== '' && Number.isFinite(Number(v));
-
-/** Inclusive YYYY-MM-DD walk. */
-export function eachDateInclusive(start, end) {
-  const out = [];
-  if (!DATE_RE.test(start ?? '') || !DATE_RE.test(end ?? '') || start > end) return out;
-  for (let d = start, n = 0; d <= end && n < 800; d = addDays(d, 1), n += 1) out.push(d);
-  return out;
-}
 
 export function lineKind(row) {
   const hasPct = finite(row?.plannedPct);
@@ -106,7 +99,7 @@ export function farmStoredDmiByDate({
   feedEntries = [], feedChecks = [], feedCheckItems = [], batches = {}, feedTypes = {},
 } = {}) {
   const end = today && to > today ? today : to;
-  const dates = eachDateInclusive(from, end);
+  const dates = eachDate(from, end);
   const byDate = new Map();
   if (!dates.length) return byDate;
 
@@ -169,7 +162,7 @@ export function farmStoredDmiByDate({
         locationsById,
         // #541 Ch1: end the event-wide allocation at the close instant.
         dateOut: event.dateOut ?? null,
-        closeTime: deriveEventCloseTime(eventId, event.dateOut ?? null, event.timeOut ?? null, { paddockWindows: evWindows, groupWindows: evGroups }),
+        closeTime: resolveEventCloseTime(eventId, event.dateOut ?? null, event.timeOut ?? null, { paddockWindows: evWindows, groupWindows: evGroups }),
         through: evDates[evDates.length - 1],
       });
       if (alloc.storedDmiKg == null) continue;
@@ -219,7 +212,7 @@ export function summarizeStoredFeedPlan({ plan, rows = [], eatenByDate = new Map
   const season = emptyBucket();
   const thisMonth = emptyBucket();
   const to = today && today < plan.periodEnd ? today : plan.periodEnd;
-  for (const date of eachDateInclusive(plan.periodStart, to)) {
+  for (const date of eachDate(plan.periodStart, to)) {
     const day = eatenByDate.get(date);
     if (!day?.counted) continue;
     const needKg = day.needKg != null

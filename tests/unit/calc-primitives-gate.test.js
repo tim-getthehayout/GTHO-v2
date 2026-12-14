@@ -43,6 +43,7 @@ const RULES = {
   T3: { re: /new Date\(\s*\w+\s*,\s*\w+\s*-\s*1\s*,/g },
   T4: { re: /T00:00:00(?![.\d]*Z)/g },
   T5: { re: /'(23:59|00:00|12:00)'/g, calcOnly: true },
+  T9: { re: /\.get(FullYear|Month|Date|Day|Hours|Minutes|Seconds|TimezoneOffset)\(/g, calcOnly: true },
 };
 
 function walk(dir, out = []) {
@@ -54,9 +55,18 @@ function walk(dir, out = []) {
   return out;
 }
 
-/** Hits of one rule in a file; lines tagged 'calc-gate: ui-layout' are UI layout, not calc (exempt). */
-export function countHits(text, re) {
-  return text.split('\n').filter((line) => !line.includes(UI_LINE_TAG))
+/** Per-line T5 exemption: a clock literal inside a registry example fixture is data. */
+export const EXAMPLE_DATA_TAG = 'calc-gate: example-data';
+
+/**
+ * Hits of one rule in a file; lines tagged 'calc-gate: ui-layout' are UI layout,
+ * not calc (exempt). For rule T5 only, lines tagged 'calc-gate: example-data' are
+ * registry example data (exempt).
+ */
+export function countHits(text, re, rule) {
+  return text.split('\n')
+    .filter((line) => !line.includes(UI_LINE_TAG))
+    .filter((line) => rule !== 'T5' || !line.includes(EXAMPLE_DATA_TAG))
     .reduce((sum, line) => sum + (line.match(re) || []).length, 0);
 }
 
@@ -68,7 +78,7 @@ export function scan() {
     const text = readFileSync(abs, 'utf8');
     for (const [rule, { re, calcOnly }] of Object.entries(RULES)) {
       if (calcOnly && !file.startsWith('src/calcs/')) continue;
-      const n = countHits(text, re);
+      const n = countHits(text, re, rule);
       if (n) hits.set(file + '|' + rule, n);
     }
   }
@@ -93,8 +103,8 @@ describe('calc primitives gate (T1–T5 ratchet)', () => {
   it('part B left no "OI-0309 B" entry (the date-only rest moved to OI-0310 B)', () => {
     const count = (label) => allowlist.filter((e) => e.removedBy === label).length;
     expect(count('OI-0309 B')).toBe(0);
-    expect(count('OI-0310 B')).toBe(13);
-    expect(count('OI-0310 A')).toBe(13);
+    expect(count('OI-0310 B')).toBe(23);
+    expect(count('OI-0310 A')).toBe(0);
     expect(allowlist.filter((e) => e.removedBy.startsWith('kept')).length).toBe(6);
   });
 
@@ -117,6 +127,15 @@ describe('calc primitives gate (T1–T5 ratchet)', () => {
     expect(countHits(text.split(UI_LINE_TAG).join('x'), RULES.T1.re)).toBe(3);
   });
 
+  it('the example-data tag exempts only its own line and only for T5', () => {
+    const tagged = "        feedChecks: [{ date: '2026-10-11', time: '00:00' }], // " + EXAMPLE_DATA_TAG;
+    const text = [tagged, "  const close = '23:59';"].join('\n');
+    expect(countHits(text, RULES.T5.re, 'T5')).toBe(1);
+    expect(countHits(text.split(EXAMPLE_DATA_TAG).join('x'), RULES.T5.re, 'T5')).toBe(2);
+    const t1 = "  const ms = 86400000; // " + EXAMPLE_DATA_TAG;
+    expect(countHits(t1, RULES.T1.re, 'T1')).toBe(1);
+  });
+
   it('no stale entries (a hit gone or fewer: lower the count or drop the entry)', () => {
     const stale = [];
     for (const [key, e] of listed) {
@@ -124,5 +143,86 @@ describe('calc primitives gate (T1–T5 ratchet)', () => {
       if (n < e.count) stale.push(key + ' ' + n + ' < ' + e.count);
     }
     expect(stale).toEqual([]);
+  });
+});
+
+/** T6: names that moved into src/calcs/primitives/ (a declaration elsewhere fails). */
+export const MOVED_NAMES = [
+  'effectiveAreaHa', 'acreShareForLocation', 'acreShareInPool', 'acreShareAmong', 'paddockWindowAreaWeight',
+  'eachDateInclusive', 'deriveEventCloseTime', 'classMapOf', 'feedSnapshot', 'isStampedFeedRow',
+  'resolveResidualNpkPercents', 'residualFeedNpkForLocation', 'npkDollarValue', 'pickNpkPrices',
+  'groupDayExcretionRates', 'groupDayMembers', 'getLiveWindowHeadCount', 'getLiveWindowAvgWeight',
+  'deriveEventStartDate', 'deriveEventStartTime', 'crossEventKeepFn', 'groupWindowDaySpanFn',
+  'groupWindowsForEventDay', 'eventOpenOn', 'snapDm', 'prorateSpanHayByDemand',
+];
+
+/** Declarations of NAME (function or arrow const); re-exports and plain variables are not hits. */
+export function declarationHits(text, name) {
+  const fn = new RegExp('^[ \\t]*(?:export\\s+)?(?:async\\s+)?function\\s+' + name + '\\s*\\(', 'gm');
+  const arrow = new RegExp('^[ \\t]*(?:export\\s+)?const\\s+' + name + '\\s*=\\s*(?:async\\s*)?\\(?[^=;]*\\)?\\s*=>', 'gm');
+  return (text.match(fn) || []).length + (text.match(arrow) || []).length;
+}
+
+const NPK_COPY_RE = /getCalcByName\(\s*['"]NPK-[12]['"]\s*\)/g;
+
+/** T8: what a primitive may import (besides other primitives). */
+export const PRIMITIVE_IMPORT_ALLOW = [
+  'src/calcs/excretion-defaults.js', 'src/calcs/metrics-memo.js', 'src/calcs/lactation.js',
+  'src/utils/logger.js', 'src/utils/date-utils.js',
+];
+
+function importSpecs(text) {
+  const out = [];
+  const res = [/\bfrom\s+['"]([^'"]+)['"]/g, /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+    /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g, /^\s*import\s+['"]([^'"]+)['"]/gm];
+  for (const re of res) for (const m of text.matchAll(re)) out.push(m[1]);
+  return out;
+}
+
+const srcFiles = () => walk(SRC).map((abs) => ({ abs, file: relative(ROOT, abs).split('\\').join('/') }));
+
+describe('calc primitives gate (T6–T8, zero, no allowlist)', () => {
+  it('T6: no moved function is declared outside src/calcs/primitives/', () => {
+    const hits = [];
+    for (const { abs, file } of srcFiles()) {
+      if (file.startsWith('src/calcs/primitives/')) continue;
+      const text = readFileSync(abs, 'utf8');
+      for (const name of MOVED_NAMES) if (declarationHits(text, name)) hits.push(file + ' ' + name);
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it('T6 pattern: declarations count, re-exports and plain variables do not', () => {
+    expect(declarationHits('export function effectiveAreaHa(pw) {}', 'effectiveAreaHa')).toBe(1);
+    expect(declarationHits('const snapDm = (q, s) => q * s;', 'snapDm')).toBe(1);
+    expect(declarationHits("export { feedSnapshot } from './primitives/feed-dm.js';", 'feedSnapshot')).toBe(0);
+    expect(declarationHits('const effectiveArea = 3;', 'effectiveAreaHa')).toBe(0);
+  });
+
+  it('T7: no NPK-1 / NPK-2 registry lookups outside primitives and dev-mode', () => {
+    const hits = [];
+    for (const { abs, file } of srcFiles()) {
+      if (file.startsWith('src/calcs/primitives/') || file.startsWith('src/features/dev-mode/')) continue;
+      const n = (readFileSync(abs, 'utf8').match(NPK_COPY_RE) || []).length;
+      if (n) hits.push(file + ' ' + n);
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it('T8: primitives import only primitives and the layering allow-list, and read no clock', () => {
+    const bad = [];
+    for (const { abs, file } of srcFiles()) {
+      if (!file.startsWith('src/calcs/primitives/')) continue;
+      const text = readFileSync(abs, 'utf8');
+      for (const spec of importSpecs(text)) {
+        const target = relative(ROOT, join(abs, '..', spec)).split('\\').join('/');
+        if (!target.startsWith('src/calcs/primitives/') && !PRIMITIVE_IMPORT_ALLOW.includes(target)) bad.push(file + ' imports ' + target);
+      }
+      if (file === 'src/calcs/primitives/time.js') continue;
+      for (const re of [/Date\.now\(/g, /new Date\(\s*\)/g, /getLocalTodayStr/g, /getTimezoneOffset/g]) {
+        if (re.test(text)) bad.push(file + ' ' + re.source);
+      }
+    }
+    expect(bad).toEqual([]);
   });
 });

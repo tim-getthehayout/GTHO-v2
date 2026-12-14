@@ -4,15 +4,7 @@ import { readFileSync } from 'node:fs';
 import '../../src/calcs/core.js';
 import '../../src/calcs/advanced.js';
 import {
-  isManagementLocation,
-  filterManagementLocations,
-  defaultMetricWindow,
-  eachDateInclusive,
-  computeLocationMetrics,
-  aggregatePeriodTotals,
-  formatMetricValue,
-  clipWindowToRange,
-  resolveResidualNpkPercents,
+  isManagementLocation, filterManagementLocations, defaultMetricWindow, computeLocationMetrics, aggregatePeriodTotals, formatMetricValue, clipWindowToRange,
 } from '../../src/features/events/rotation-calendar/location-metrics.js';
 import '../../src/calcs/feed-pools.js';
 import '../../src/calcs/feed-forage.js';
@@ -31,6 +23,8 @@ import {
   TIMELINE_CLASS,
 } from '../../src/features/events/rotation-calendar/scroll-owner.js';
 import { el } from '../../src/ui/dom.js';
+import { eachDate } from '../../src/calcs/primitives/time.js';
+import { resolveFeedNpkPercents } from '../../src/calcs/primitives/nutrient-pct.js';
 
 describe('X1 location filter', () => {
   it('keeps pasture and mixed-use land only', () => {
@@ -61,8 +55,8 @@ describe('W1 default window', () => {
     expect(w.end).toBe('2027-09-30');
   });
 
-  it('eachDateInclusive lists days', () => {
-    expect(eachDateInclusive('2026-01-01', '2026-01-03')).toEqual([
+  it('eachDate lists days', () => {
+    expect(eachDate('2026-01-01', '2026-01-03')).toEqual([
       '2026-01-01', '2026-01-02', '2026-01-03',
     ]);
   });
@@ -443,8 +437,8 @@ describe('computeLocationMetrics', () => {
 });
 
 describe('residual NPK helpers', () => {
-  it('resolveResidualNpkPercents prefers latest batch profile then feed type', () => {
-    const pct = resolveResidualNpkPercents({
+  it('resolveFeedNpkPercents prefers latest batch profile then feed type', () => {
+    const pct = resolveFeedNpkPercents({
       batchId: 'b1',
       feedTypeId: 'hay',
       batchNutritionalProfiles: [

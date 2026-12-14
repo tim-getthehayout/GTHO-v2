@@ -5,10 +5,13 @@
  */
 import { registerCalc } from '../utils/calc-registry.js';
 import { feedSnapshot, poolHistory, poolDailyObservation, replayFeedPools } from './feed-pools.js';
-import { groupWindowsDailyDmiKg, groupWindowsDailyDemand, eventOpenOn } from './window-helpers.js';
+import { groupWindowsDailyDmiKg, groupWindowsDailyDemand } from './window-helpers.js';
+import { eventOpenOn } from './primitives/windows.js';
 import { isPureConfinementOnDate } from './location-type.js';
 import { foldFeedUnit } from '../utils/feed-units.js';
 import { rowInstant } from '../utils/date-utils.js';
+import { dmKg } from './primitives/feed-dm.js';
+import { addDays as timeAddDays } from './primitives/time.js';
 
 export const RUN_RATE_WINDOWS = Object.freeze([7, 14, 30, 60]);
 export const DEFAULT_RUN_RATE_DAYS = 30;
@@ -17,11 +20,12 @@ export const FALLBACK_COST_PER_BALE = 56;
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const mapOf = rows => Array.isArray(rows) ? Object.fromEntries(rows.map(row => [row.id, row])) : rows || {};
-// #486: kept (not addDays): a bad date throws here, which stops the `date <= today` loop below; addDays returns 'NaN-NaN-NaN' and could loop forever.
+// #486: kept (not addDays) as a throwing wrapper: a bad date throws here, which stops the `date <= today` loop below
+// (time.addDays returns 'NaN-NaN-NaN' and the loop could run forever).
 export function shiftDate(date, days) {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
+  const out = timeAddDays(date, days);
+  if (out === 'NaN-NaN-NaN') throw new RangeError('Invalid time value');
+  return out;
 }
 // Run-rate days follow group windows: the close day itself is not an open day.
 const openOn = eventOpenOn;
@@ -48,7 +52,7 @@ export function poolDmPrices({ eventId, entries = [], batches = {} }) {
     if (perUnit == null) continue;
     const key = `${eventId}|${row.locationId}|${snap.feedTypeId}`;
     const sum = totals.get(key) ?? { cost: 0, dm: 0 };
-    sum.cost += quantity * perUnit; sum.dm += quantity * snap.weight * snap.dmPct / 100;
+    sum.cost += quantity * perUnit; sum.dm += dmKg(quantity, snap) ?? 0;
     totals.set(key, sum);
   }
   return new Map([...totals].filter(([, sum]) => sum.dm > 0).map(([key, sum]) => [key, sum.cost / sum.dm]));
@@ -312,6 +316,7 @@ function finishResidual(total, anyUnknown) {
 
 registerCalc({
   name: 'DMI-9',
+  primitives: ['windows.activeOnDay', 'feed.dmKg', 'time.calendar'],
   title: 'Implied Pasture DMI over a Window or Period',
   category: 'dmi',
   description: 'Implied pasture DMI over a run-rate window: predicted herd DMI minus stored feed eaten (FED-6 consumed), herd lb DM/day, per-head per species, % of demand. A day with no demand and no hay is not counted (herd level), and a species is left out of its own counted days on a day it had no demand and ate no stored feed (Zd1, #518)',
@@ -364,8 +369,8 @@ registerCalc({
         },
       ],
       checks: [
-        { id: 'c1', eventId: 'e', date: '2026-11-05', time: '12:00', isCloseReading: false },
-        { id: 'c2', eventId: 'e', date: '2026-11-15', time: '12:00', isCloseReading: false },
+        { id: 'c1', eventId: 'e', date: '2026-11-05', time: '12:00', isCloseReading: false }, // calc-gate: example-data
+        { id: 'c2', eventId: 'e', date: '2026-11-15', time: '12:00', isCloseReading: false }, // calc-gate: example-data
       ],
       items: [
         {
@@ -422,6 +427,7 @@ registerCalc({
 
 registerCalc({
   name: 'FED-6',
+  primitives: ['windows.activeOnDay', 'feed.dmKg', 'time.calendar'],
   title: 'Feed Run Rate from Feed Checks',
   category: 'feed',
   description: 'Feed run rate over a trailing window from feed checks: consumed and residual (left at close) in units, DM and $, plus stored DMI actual vs forecast',
@@ -482,8 +488,8 @@ registerCalc({
         },
       ],
       checks: [
-        { id: 'c1', eventId: 'e', date: '2026-11-05', time: '12:00', isCloseReading: false },
-        { id: 'c2', eventId: 'e', date: '2026-11-15', time: '12:00', isCloseReading: false },
+        { id: 'c1', eventId: 'e', date: '2026-11-05', time: '12:00', isCloseReading: false }, // calc-gate: example-data
+        { id: 'c2', eventId: 'e', date: '2026-11-15', time: '12:00', isCloseReading: false }, // calc-gate: example-data
       ],
       items: [
         {

@@ -6,6 +6,27 @@
 import { el, clear } from '../../../ui/dom.js';
 import { t } from '../../../i18n/i18n.js';
 import { columnLabel, valueText } from './preview-card.js';
+import { convert, unitLabel } from '../../../utils/units-core.js';
+
+/** B2: a stored (metric) value in the farm's units, for showing and for the edit box. */
+export function shownValue(value, unitKind, unitSystem) {
+  if (typeof value !== 'number' || !unitKind || unitSystem !== 'imperial') return value;
+  return Math.round(convert(value, unitKind, 'toImperial') * 100) / 100;
+}
+
+/** An in-card confirm (no browser dialog): title, body lines, a yes button and Cancel. */
+export function inlineConfirm(host, { title, body = [], yes, testid }, onYes) {
+  const box = el('div', { className: 'guided-confirm', 'data-testid': testid, role: 'alertdialog' }, [
+    el('strong', {}, [title]), ...body.map((line) => el('p', {}, [line])),
+  ]);
+  const ok = el('button', { type: 'button', className: 'btn btn-green btn-sm', 'data-testid': testid + '-yes' }, [yes]);
+  const no = el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': testid + '-no' }, [t('onboarding.guided.draft.cancel')]);
+  ok.addEventListener('click', () => { box.remove(); onYes(); });
+  no.addEventListener('click', () => box.remove());
+  box.appendChild(el('div', { className: 'guided-card-actions' }, [ok, no]));
+  host.appendChild(box);
+  return box;
+}
 
 export const DRAFT_TABLES = Object.freeze(['locations', 'groups', 'feed_types', 'animals', 'batches']);
 const STATUS_KEYS = Object.freeze({ new: 'toAdd', 'needs-attention': 'attention', 'duplicate-of-existing': 'already', removed: 'leftOut', approved: 'saved' });
@@ -28,7 +49,7 @@ function perTable(draft) {
  * replaces its counts. One live card at a time: earlier ones are marked replaced by the caller.
  */
 export function renderDraftCard(draft, deps) {
-  const { operationId, api, say = () => {}, units = {} } = deps;
+  const { operationId, api, say = () => {} } = deps;
   let current = draft;
   const counts = el('div', { className: 'guided-draft-counts', 'data-testid': 'guided-draft-counts' });
   const blocked = el('div', { className: 'guided-draft-blocked', 'data-testid': 'guided-draft-blocked' });
@@ -79,15 +100,16 @@ export function renderDraftCard(draft, deps) {
     const lines = [t('onboarding.guided.draft.confirmBody', { tables: perTable(current) })];
     if (current.date_defaulted > 0) lines.push(t('onboarding.guided.draft.dateDefaulted', { n: String(current.date_defaulted), date: new Date().toISOString().slice(0, 10) }));
     if (current.placed > 0) lines.push(t('onboarding.guided.draft.placed', { n: String(current.placed) }));
-    const confirm = deps.confirm ?? ((title, body) => (typeof window !== 'undefined' && window.confirm ? window.confirm(title + '\n\n' + body) : true));
-    if (!confirm(t('onboarding.guided.draft.confirmTitle', { n: String(current.totals?.new ?? 0) }), lines.join('\n'))) return;
-    importBtn.disabled = true;
-    api.draftImport(operationId, { version: current.version, hash: current.hash })
-      .then(runImport)
-      .catch((err) => { say(draftErrorKey(err?.code)); importBtn.disabled = false; });
+    node.querySelector('[data-testid="guided-draft-confirm"]')?.remove();
+    inlineConfirm(node, { title: t('onboarding.guided.draft.confirmTitle', { n: String(current.totals?.new ?? 0) }), body: lines, yes: t('onboarding.guided.draft.import'), testid: 'guided-draft-confirm' }, () => {
+      importBtn.disabled = true;
+      api.draftImport(operationId, { version: current.version, hash: current.hash })
+        .then(runImport)
+        .catch((err) => { say(draftErrorKey(err?.code)); importBtn.disabled = false; });
+    });
   });
   review.addEventListener('click', () => {
-    const sheet = openDraftSheet({ operationId, api, say, units, onChange: update });
+    const sheet = openDraftSheet({ operationId, api, say, onChange: update });
     (deps.host ?? document.body).appendChild(sheet);
   });
 
@@ -98,7 +120,7 @@ export function renderDraftCard(draft, deps) {
 }
 
 /** The draft sheet: tabs, chips (default all except saved), 50 rows a page, sticky first columns. */
-export function openDraftSheet({ operationId, api, say = () => {}, units = {}, onChange = () => {} }) {
+export function openDraftSheet({ operationId, api, say = () => {}, onChange = () => {} }) {
   const state = { table: 'animals', status: null, page: 1, draft: null, selected: new Set() };
   const tabs = el('div', { className: 'guided-draft-tabs', role: 'tablist' });
   const chips = el('div', { className: 'guided-draft-chips' });
@@ -150,7 +172,10 @@ export function openDraftSheet({ operationId, api, say = () => {}, units = {}, o
     const cols = [...new Set(rows.flatMap((r) => [...Object.keys(r.values), ...Object.keys(r.refs)]))];
     const pseudo = state.table === 'animals' ? ['group', 'date_joined'] : state.table === 'batches' ? ['storage_location'] : [];
     clear(body);
-    const head = el('tr', {}, [el('th', { className: 'sticky' }, ['']), el('th', { className: 'sticky' }, ['#']), ...[...cols, ...pseudo].map((c) => el('th', {}, [columnLabel(c)])), el('th', {}, [''])]);
+    const kinds = new Map((d.fields?.[state.table] ?? []).map((f) => [f.column, f.unit_kind]));
+    state.kinds = kinds;
+    const label = (c) => (kinds.get(c) ? columnLabel(c) + ' (' + unitLabel(kinds.get(c), d.unit_system === 'imperial' ? 'imperial' : 'metric') + ')' : columnLabel(c));
+    const head = el('tr', {}, [el('th', { className: 'sticky' }, ['']), el('th', { className: 'sticky' }, ['#']), ...[...cols, ...pseudo].map((c) => el('th', {}, [label(c)])), el('th', {}, [''])]);
     const table = el('table', { className: 'guided-draft-table', 'data-testid': 'guided-draft-table' }, [el('thead', {}, [head])]);
     const tbody = el('tbody');
     for (const r of rows) tbody.appendChild(rowNode(r, cols, pseudo));
@@ -176,7 +201,9 @@ export function openDraftSheet({ operationId, api, say = () => {}, units = {}, o
     ]);
   }
 
-  function cellNode(r, column, value) {
+  function cellNode(r, column, stored) {
+    // B2: shown and edited in the farm's units; the server converts back (operations.unit_system).
+    const value = shownValue(stored, state.kinds?.get(column), state.draft?.unit_system);
     const td = el('td', { tabindex: '0', 'data-column': column }, [valueText(value)]);
     if (r.status === 'approved') return td;
     td.addEventListener('click', () => {
@@ -185,7 +212,7 @@ export function openDraftSheet({ operationId, api, say = () => {}, units = {}, o
       clear(td); td.appendChild(input); input.focus();
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') { clear(td); td.appendChild(document.createTextNode(valueText(value))); }
-        if (e.key === 'Enter') act(() => api.draftEdit(operationId, { version: state.draft.version, ref: r.ref, field: column, value: input.value, units }));
+        if (e.key === 'Enter') act(() => api.draftEdit(operationId, { version: state.draft.version, ref: r.ref, field: column, value: input.value }));
       });
     });
     return td;
@@ -194,8 +221,8 @@ export function openDraftSheet({ operationId, api, say = () => {}, units = {}, o
   close.addEventListener('click', () => sheet.remove());
   undo.addEventListener('click', () => act(() => api.draftUndo(operationId, { version: state.draft.version })));
   clearBtn.addEventListener('click', () => {
-    if (typeof window !== 'undefined' && window.confirm && !window.confirm(t('onboarding.guided.draft.clearConfirm'))) return;
-    act(() => api.draftClear(operationId, { version: state.draft.version }));
+    sheet.querySelector('[data-testid="guided-draft-clear-confirm"]')?.remove();
+    inlineConfirm(sheet, { title: t('onboarding.guided.draft.clearConfirm'), yes: t('onboarding.guided.draft.clearYes'), testid: 'guided-draft-clear-confirm' }, () => act(() => api.draftClear(operationId, { version: state.draft.version })));
   });
   leaveOut.addEventListener('click', () => act(() => api.draftLeaveOutAttention(operationId, { version: state.draft.version, table: state.table })));
   load().catch((err) => say(draftErrorKey(err?.code)));

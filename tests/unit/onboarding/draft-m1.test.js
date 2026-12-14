@@ -82,7 +82,7 @@ function world({ animals = 0, batches = [] } = {}) {
 
 const farmOf = async (db, table) => {
   const { loadFarmContext } = await import('../../../src/features/onboarding/server/upload-files.js');
-  return loadFarmContext(db, OP, table, 68);
+  return { ...(await loadFarmContext(db, OP, table, 68)), draft: true };
 };
 
 function animalFile(n, start = 1) {
@@ -289,5 +289,107 @@ describe('summary', () => {
     const s = summarize({ version: 3 }, [{ target_table: 'animals', status: 'new' }, { target_table: 'animals', status: 'needs-attention' }]);
     expect(s.can_import).toBe(false);
     expect(recheckRows).toBeTypeOf('function');
+  });
+});
+
+describe('review B1: at ceiling 67 (068 held) the live spreadsheet batch import is unchanged', () => {
+  it('no storage_location field and no storage-location check on the D3a cards', async () => {
+    const { mappableFields: fields } = await import('../../../src/features/onboarding/server/row-builder.js');
+    expect(fields('batches', 67).map((f) => f.column)).not.toContain('storage_location');
+    expect(fields('batches', 67, { draft: true }).map((f) => f.column)).toContain('storage_location');
+    const { db } = world();
+    const { loadFarmContext } = await import('../../../src/features/onboarding/server/upload-files.js');
+    const farm = await loadFarmContext(db, OP, 'batches', 67);
+    const file = { label: 'hay.csv', header: ['Lot', 'Feed', 'Qty', 'Left'], rows: [['L1', 'Hay', '10', '6'], ['L2', 'Hay', '4', '4']] };
+    const mapping = { table: 'batches', constants: { unit: 'bale' }, columns: [{ source: 'Lot', field: 'name' }, { source: 'Feed', field: 'feed_type_id' }, { source: 'Qty', field: 'quantity' }, { source: 'Left', field: 'remaining' }] };
+    const rows = buildRowSet({ file, mapping, farm });
+    expect(rows.map((r) => [r.status, r.reason])).toEqual([['new', null], ['new', null]]);
+    // A mapping naming storage_location is not even accepted at 67.
+    const { checkMapping } = await import('../../../src/features/onboarding/server/upload-tools.js');
+    const checked = checkMapping({ table: 'batches', columns: [{ source: 'Where', field: 'storage_location' }] }, ['Where'], 67);
+    expect(checked.error).toBeTruthy();
+  });
+});
+
+describe('review B2: draft edits are in the farm units (operations.unit_system)', () => {
+  it('10 acres typed on an imperial farm saves as 4.0469 ha; the view says imperial and the unit kind', async () => {
+    const { db } = world();
+    db.tables.operations[0].unit_system = 'imperial';
+    const file = { label: 'paddocks.csv', header: ['Name', 'Area'], rows: [['North', '5']] };
+    await fill(db, file, { table: 'locations', columns: [{ source: 'Name', field: 'name' }, { source: 'Area', field: 'area_hectares' }] });
+    const a = actions(db);
+    const v = (await a.view(db, OP)).draft;
+    expect(v.unit_system).toBe('imperial');
+    expect(v.fields.locations.find((f) => f.column === 'area_hectares').unit_kind).toBe('area');
+    await a.actions.draft_edit(ctxOf(db), { version: v.version, ref: 1, field: 'area_hectares', value: '10' });
+    expect((await loadRows(db, OP))[0].field_values.area_hectares).toBeCloseTo(4.0469, 4);
+    // The model tool converts the same way (it never sends units).
+    const tools = createDraftTools({ ctx: ctxOf(db), draft: a });
+    const ver = (await a.view(db, OP)).draft.version;
+    expect((await tools.run('draft_fix_rows', { version: ver, changes: [{ ref: 1, field: 'area_hectares', value: '1' }] })).isError).toBe(false);
+    expect((await loadRows(db, OP))[0].field_values.area_hectares).toBeCloseTo(0.4047, 4);
+  });
+  it('the sheet shows a stored hectare value in acres on an imperial farm', async () => {
+    const { shownValue } = await import('../../../src/features/onboarding/client/draft-ui.js');
+    expect(shownValue(4.0469, 'area', 'imperial')).toBe(10);
+    expect(shownValue(4.0469, 'area', 'metric')).toBe(4.0469);
+  });
+});
+
+describe('review Q1: upload_delete removes the file draft rows (Q-M1 A, confirmed by Tim)', () => {
+  async function deleting(draftReleased) {
+    const { db } = world();
+    db.tables.onboarding_files = [{ id: FILE.id, operation_id: OP, session_id: SESSION.id, label: 'herd.csv', kind: 'spreadsheet', byte_size: 10, row_count: 2, status: 'ready', created_at: 't', deleted_at: null, delete_after: null }];
+    await fill(db, animalFile(2), animalMapping);
+    const { createUploadActions } = await import('../../../src/features/onboarding/server/upload-actions.js');
+    const up = createUploadActions({ config: { uploadLimits: { spreadsheetRows: 2000, uploadFilesPerSession: 20 } }, now: () => new Date('2026-12-13T12:00:00Z'), randomUUID: () => crypto.randomUUID(), log: () => {}, hosted: {}, withHostedDb: (_h, _r, w) => w(db), lock: { acquire: async () => true, release: async () => {} }, conversationOf: async () => 'c', appendTurn: async () => {}, setupStore: { ensure: async () => {} }, stamp: 68, draftReleased, approve: farmerApprove });
+    await up.upload_delete({ ...ctxOf(db), storage: { remove: async () => {} } }, { file_id: FILE.id });
+    return db;
+  }
+  it('released: the rows leave the draft; held: nothing touches the draft table', async () => {
+    expect(await loadRows(await deleting(true), OP)).toEqual([]);
+    expect(await loadRows(await deleting(false), OP)).toHaveLength(2);
+  });
+  it('refused while an import is running', async () => {
+    const { db } = world();
+    db.tables.onboarding_files = [{ id: FILE.id, operation_id: OP, session_id: SESSION.id, label: 'herd.csv', kind: 'spreadsheet', byte_size: 10, row_count: 2, status: 'ready' }];
+    await fill(db, animalFile(1), animalMapping);
+    db.tables.onboarding_draft_imports.push({ id: crypto.randomUUID(), operation_id: OP, status: 'running', progress: {} });
+    const { createUploadActions } = await import('../../../src/features/onboarding/server/upload-actions.js');
+    const up = createUploadActions({ config: { uploadLimits: {} }, now: () => new Date(), randomUUID: () => crypto.randomUUID(), log: () => {}, hosted: {}, withHostedDb: (_h, _r, w) => w(db), lock: {}, conversationOf: async () => 'c', appendTurn: async () => {}, setupStore: null, stamp: 68, draftReleased: true });
+    await expect(up.upload_delete({ ...ctxOf(db), storage: { remove: async () => {} } }, { file_id: FILE.id })).rejects.toMatchObject({ code: 'draft-import-running' });
+  });
+});
+
+describe('review nits: placements and links are reported, never skipped silently', () => {
+  it('a batch that already has stock at a place stops the import with a reason', async () => {
+    const { db } = world();
+    const batchMapping = { table: 'batches', constants: { unit: 'bale' }, columns: [{ source: 'Lot', field: 'name' }, { source: 'Feed', field: 'feed_type_id' }, { source: 'Qty', field: 'quantity' }, { source: 'Left', field: 'remaining' }, { source: 'Where', field: 'storage_location' }] };
+    await fill(db, { label: 'feed.csv', header: ['Lot', 'Feed', 'Qty', 'Left', 'Where'], rows: [['L1', 'Hay', '10', '6', 'Barn']] }, batchMapping);
+    const a = actions(db);
+    const d = (await a.view(db, OP)).draft;
+    const realPush = db.tables.batches.push.bind(db.tables.batches);
+    // Someone places the new batch elsewhere between its save and the placement run.
+    db.tables.batches.push = (...rows) => { const n = realPush(...rows); for (const r of rows) db.tables.batch_location_balances.push({ batch_id: r.id, location_id: 'elsewhere', quantity: 2, operation_id: OP }); return n; };
+    let reply = await a.actions.draft_import(ctxOf(db), { version: d.version, hash: d.hash });
+    while (reply.import.status === 'running') reply = await a.actions.draft_import(ctxOf(db), { import_id: reply.import.id });
+    expect(reply.import.status).toBe('stopped');
+    expect(reply.import.stop_reason).toBe('#1 already has stock at a place in GTHO; not placed');
+  });
+  it('links that cannot be made are named in the Draft imported turn', async () => {
+    // A group removed between the check and the link run: the link is reported, not dropped.
+    const { db } = world();
+    await fill(db, animalFile(401), animalMapping);
+    const a = actions(db);
+    const d = (await a.view(db, OP)).draft;
+    let reply = await a.actions.draft_import(ctxOf(db), { version: d.version, hash: d.hash });
+    expect(reply.import.status).toBe('running');
+    db.tables.groups[0].name = 'Renamed';
+    while (reply.import.status === 'running') reply = await a.actions.draft_import(ctxOf(db), { import_id: reply.import.id });
+    expect(reply.import.progress.link_issues.count).toBe(401);
+    expect(reply.import.progress.link_issues.first[0]).toBe('#1 group not found: Cows');
+    expect(actions.turns.at(-1)).toContain('401 group links not made: #1 group not found: Cows; ');
+    const { draftImportedText } = await import('../../../src/features/onboarding/server/draft-actions.js');
+    expect(draftImportedText({ animals: 1 }, 1, 0, { count: 1, first: ['#1 tag not unique'] })).toContain('1 group links not made: #1 tag not unique.');
   });
 });

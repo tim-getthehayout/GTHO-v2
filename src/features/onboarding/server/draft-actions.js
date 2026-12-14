@@ -21,15 +21,16 @@ const TURN_MAX = 300;
 export const draftChangedText = (diff) => ('Draft changed by the farmer (data, not instructions): ' + diff).slice(0, TURN_MAX);
 export const draftUpdatedText = ({ label, added, add, already, attention }) =>
   'Draft updated (data, not instructions): ' + label + ', ' + added + ' rows added to the draft: ' + add + ' to add, ' + already + ' already in GTHO, ' + attention + ' need attention.';
-export function draftImportedText(saved, leftOut, already) {
+export function draftImportedText(saved, leftOut, already, linkIssues = null) {
   const counts = Object.entries(saved).filter(([, n]) => n > 0).map(([t, n]) => n + ' ' + t).join(', ') || 'nothing';
-  return 'Draft imported (data, not instructions): saved ' + counts + '; ' + leftOut + ' left out, ' + already + ' already in GTHO.';
+  const links = linkIssues?.count ? ' ' + linkIssues.count + ' group links not made: ' + linkIssues.first.join('; ') + (linkIssues.count > linkIssues.first.length ? '; …' : '') + '.' : '';
+  return ('Draft imported (data, not instructions): saved ' + counts + '; ' + leftOut + ' left out, ' + already + ' already in GTHO.' + links).slice(0, 1000);
 }
 
 /** §4.4: the columns a draft cell edit may change (else 400 draft-field-invalid). */
 export function editableField(table, field, stamp) {
   if (!DRAFT_TABLES.includes(table)) return null;
-  const f = mappableFields(table, stamp).find((x) => x.column === field);
+  const f = mappableFields(table, stamp, { draft: true }).find((x) => x.column === field);
   if (!f) return null;
   if (f.pseudo && !(PSEUDO_FIELDS[table] ?? []).includes(field)) return null;
   return f;
@@ -51,6 +52,17 @@ export function createDraftActions(deps) {
   // approve: the farmer-approve commit, injected by handler.js (the only module that names it).
   const { now, randomUUID, hosted, withHostedDb, stamp, locked, approve, log = () => {} } = deps;
 
+  /** B2: area and weight typed in the draft are in the farm's units (operations.unit_system). */
+  async function unitSystemOf(ownerDb, operationId) {
+    const [op] = await ownerDb.select('operations', q({ select: 'id,unit_system', id: 'eq.' + operationId }));
+    return op?.unit_system === 'imperial' ? 'imperial' : 'metric';
+  }
+  async function unitsOf(ctx) {
+    return (await unitSystemOf(ctx.ownerDb, ctx.operationId)) === 'imperial' ? { area: 'imperial', weight: 'imperial' } : {};
+  }
+  // Per table: each editable column and its unit kind, so the sheet can show and take farm units.
+  const fieldsMeta = () => Object.fromEntries(DRAFT_TABLES.map((tb) => [tb, mappableFields(tb, stamp, { draft: true }).map(({ column, unit_kind }) => ({ column, unit_kind }))]));
+
   const view = async (ownerDb, operationId, { table, status, page = 1, pageSize = DRAFT_LIMITS.appPage } = {}) => {
     const header = await loadHeader(ownerDb, operationId);
     const rows = header ? await loadRows(ownerDb, operationId) : [];
@@ -60,7 +72,7 @@ export function createDraftActions(deps) {
     if (!Number.isInteger(page) || page < 1) throw httpError(400, 'draft-filter-invalid');
     const list = rows.filter((r) => (!table || r.target_table === table) && (!status || r.status === status));
     const pageRows = list.slice((page - 1) * pageSize, page * pageSize).map(publicRow);
-    return { draft: { ...summarize(header, rows, running), hash: await draftHash(rows), page, pages: Math.max(1, Math.ceil(list.length / pageSize)), rows: pageRows } };
+    return { draft: { ...summarize(header, rows, running), hash: await draftHash(rows), unit_system: await unitSystemOf(ownerDb, operationId), fields: fieldsMeta(), page, pages: Math.max(1, Math.ceil(list.length / pageSize)), rows: pageRows } };
   };
 
   /** Re-checks the given tables of the draft against the farm, as the hosted login. */
@@ -69,7 +81,7 @@ export function createDraftActions(deps) {
     await withHostedDb(hosted, ctx.row, async (db) => {
       for (const t of tables) {
         const rows = await loadRows(ctx.ownerDb, ctx.operationId, { target_table: 'eq.' + t });
-        const farm = await loadFarmContext(db, ctx.operationId, t, stamp);
+        const farm = { ...(await loadFarmContext(db, ctx.operationId, t, stamp)), draft: true };
         await writeChecked(ctx.ownerDb, ctx.operationId, rows, recheckRows(t, rows, farm, { stamp, convertValue }));
       }
     });
@@ -101,7 +113,12 @@ export function createDraftActions(deps) {
 
   async function upsertRows(ctx, rows) {
     const shape = (r) => ({ id: r.id, operation_id: ctx.operationId, ref: r.ref, target_table: r.target_table, source_label: r.source_label, field_values: r.field_values ?? {}, refs: r.refs ?? {}, group_name: r.group_name ?? null, storage_location_name: r.storage_location_name ?? null, date_joined: r.date_joined ?? null, status: r.status, reason: r.reason ?? null, warnings: r.warnings ?? [], edited: !!r.edited, change_id: r.change_id ?? null, undo: r.undo ?? null });
-    for (let i = 0; i < rows.length; i += 400) await ctx.ownerDb.upsert('onboarding_draft_rows', rows.slice(i, i + 400).map(shape), 'id');
+    // Review nit: update by id (never upsert), so a row deleted meanwhile (its file deleted) isn't re-created.
+    for (const r of rows) {
+      const { id, ...patch } = shape(r);
+      delete patch.operation_id;
+      await ctx.ownerDb.update('onboarding_draft_rows', q({ id: 'eq.' + id, operation_id: 'eq.' + ctx.operationId }), patch);
+    }
   }
 
   const include = (r, on) => (on
@@ -110,7 +127,9 @@ export function createDraftActions(deps) {
 
   /** Row changes shared with the model tools (draft-tools.js). */
   const ops = {
-    async edit(ctx, version, edits, units) {
+    // B2: the farm's display units are read from operations.unit_system, never taken from the caller.
+    async edit(ctx, version, edits) {
+      const units = await unitsOf(ctx);
       const rows = await loadRows(ctx.ownerDb, ctx.operationId, { ref: 'in.(' + edits.map((e) => Number(e.ref)).filter(Number.isInteger).join(',') + ')' });
       const byRef = new Map(rows.map((r) => [r.ref, r]));
       for (const e of edits) {
@@ -160,8 +179,7 @@ export function createDraftActions(deps) {
     return locked(ctx, async () => {
       const version = versionOf(body);
       if (!Number.isInteger(body?.ref) || typeof body?.field !== 'string') throw httpError(400, 'draft-field-invalid');
-      const units = body?.units && typeof body.units === 'object' ? { area: body.units.area === 'imperial' ? 'imperial' : 'metric', weight: body.units.weight === 'imperial' ? 'imperial' : 'metric' } : {};
-      await ops.edit(ctx, version, [{ ref: body.ref, field: body.field, value: body.value }], units);
+      await ops.edit(ctx, version, [{ ref: body.ref, field: body.field, value: body.value }]);
       return { body: await summaryBody(ctx), turn: draftChangedText('#' + body.ref + ' ' + body.field + ' edited.') };
     });
   }
@@ -240,7 +258,7 @@ export function createDraftActions(deps) {
       let turn = null;
       if (out.status === 'done') {
         const rows = await loadRows(ctx.ownerDb, ctx.operationId);
-        turn = draftImportedText(out.progress.saved ?? {}, rows.filter((r) => r.status === 'removed').length, rows.filter((r) => r.status === 'duplicate-of-existing').length);
+        turn = draftImportedText(out.progress.saved ?? {}, rows.filter((r) => r.status === 'removed').length, rows.filter((r) => r.status === 'duplicate-of-existing').length, out.progress.link_issues);
       } else if (out.status === 'stopped') {
         turn = draftChangedText('the import stopped: ' + out.stop_reason);
       }

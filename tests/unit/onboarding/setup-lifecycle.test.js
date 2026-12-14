@@ -232,12 +232,13 @@ function createWorld(opts = {}) {
   return { fetch, get db() { return db; }, users, requests, billing };
 }
 
-function makeHandler(world, { config = configWith(), clock = { t: T0 }, logs = [], prompt = FIXTURE_PROMPT, respond, turnOptions, lifecycleReleased = true, uploadsReleased } = {}) {
+function makeHandler(world, { config = configWith(), clock = { t: T0 }, logs = [], prompt = FIXTURE_PROMPT, respond, turnOptions, lifecycleReleased = true, uploadsReleased, draftReleased } = {}) {
   let n = 0;
   const uuid = () => IDS[n] ?? `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   return createOnboardingHandler({
     config, fetch: world.fetch, randomUUID: () => { const id = uuid(); n += 1; return id; }, now: () => new Date(clock.t), log: (e) => logs.push(e), prompt,
     respond, turnOptions, lifecycleReleased, ...(uploadsReleased === undefined ? {} : { uploadsReleased }),
+    ...(draftReleased === undefined ? {} : { draftReleased }),
   });
 }
 const post = (token, body) => new Request('https://fn.test/functions/v1/gtho-onboarding', {
@@ -259,7 +260,7 @@ async function started(opts = {}) {
   const world = createWorld(opts);
   const clock = { t: T0 };
   const logs = [];
-  const handler = makeHandler(world, { clock, logs, config: opts.config, respond: opts.respond, turnOptions: opts.turnOptions, lifecycleReleased: opts.lifecycleReleased ?? true, uploadsReleased: opts.uploadsReleased });
+  const handler = makeHandler(world, { clock, logs, config: opts.config, respond: opts.respond, turnOptions: opts.turnOptions, lifecycleReleased: opts.lifecycleReleased ?? true, uploadsReleased: opts.uploadsReleased, draftReleased: opts.draftReleased });
   const res = await send(handler, 'owner-jwt', { action: 'start', operation_id: OP_A });
   expect(res.status).toBe(201);
   return { world, clock, logs, handler, res };
@@ -1352,5 +1353,39 @@ describe('OI-0323 Q-P1 (R7 a to d): the resume turn, server', () => {
     expect(rows(world).slice(before).map((t) => t.speaker)).toEqual(['tool']);
     expect((await turnOf(handler, 'hello again')).status).toBe(200);
     expect(world.db.assistant_session_locks).toEqual([]);
+  });
+});
+
+describe('D3-M1 §4.9 (review H1): the draft only once 068 is released', () => {
+  const uploadEnv = () => configWith({
+    GTHO_ONBOARDING_UPLOAD_OPERATIONS: OP_A,
+    GTHO_ONBOARDING_LIMITS: JSON.stringify({ rateRequests: 30, rateWindowSeconds: 600, sessionRequests: 1500, monthlyRequestStop: 4500, uploadFilesPerSession: 20, spreadsheetRows: 2000 }),
+  });
+  const toolNames = (body) => (body.tools ?? []).map((t) => t.name ?? t.function?.name);
+  const DRAFT_ACTIONS = ['draft_get', 'draft_edit', 'draft_include', 'draft_leave_out_attention', 'draft_undo', 'draft_clear', 'draft_import'];
+
+  it('held (the default): uploads on, no draft tools offered to the model, draft actions 403 draft-off, can_draft false', async () => {
+    const bodies = [];
+    const respond = async (body, opts) => { bodies.push(globalThis.structuredClone(body)); return answer('Hi.')(body, opts); };
+    const { handler } = await started({ uploadsReleased: true, config: uploadEnv(), respond });
+    expect((await turnOf(handler, 'Hello')).status).toBe(200);
+    const names = toolNames(bodies.at(-1));
+    expect(names).toContain('list_uploads');
+    expect(names.filter((n) => /^draft_/.test(n))).toEqual([]);
+    for (const action of DRAFT_ACTIONS) {
+      const res = await send(handler, 'owner-jwt', { action, operation_id: OP_A, version: 0 });
+      expect([action, res.status, res.body.error]).toEqual([action, 403, 'draft-off']);
+    }
+    const s = await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A });
+    expect([s.body.can_upload, s.body.can_draft]).toEqual([true, false]);
+  });
+
+  it('released: the five draft tools are offered and can_draft is true', async () => {
+    const bodies = [];
+    const respond = async (body, opts) => { bodies.push(globalThis.structuredClone(body)); return answer('Hi.')(body, opts); };
+    const { handler } = await started({ uploadsReleased: true, draftReleased: true, config: uploadEnv(), respond });
+    expect((await turnOf(handler, 'Hello')).status).toBe(200);
+    expect(toolNames(bodies.at(-1)).filter((n) => /^draft_/.test(n))).toEqual(['draft_view', 'draft_fix_rows', 'draft_remove_rows', 'draft_restore_rows', 'draft_undo_last']);
+    expect((await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A })).body.can_draft).toBe(true);
   });
 });

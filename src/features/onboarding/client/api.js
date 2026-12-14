@@ -92,7 +92,7 @@ export function createOnboardingApi({ supabaseUrl, anonKey, getAccessToken, fetc
     uploadDelete(operationId, fileId) { return post({ action: 'upload_delete', operation_id: operationId, file_id: fileId }); },
     // D3-M1 §4.4: the draft actions (exist once 068 is released).
     draftGet(operationId, { table = null, status = null, page = 1 } = {}) { return post({ action: 'draft_get', operation_id: operationId, ...(table ? { table } : {}), ...(status ? { status } : {}), page }); },
-    draftEdit(operationId, { version, ref, field, value, units }) { return post({ action: 'draft_edit', operation_id: operationId, version, ref, field, value, ...(units ? { units } : {}) }); },
+    draftEdit(operationId, { version, ref, field, value }) { return post({ action: 'draft_edit', operation_id: operationId, version, ref, field, value }); },
     draftInclude(operationId, { version, refs, include }) { return post({ action: 'draft_include', operation_id: operationId, version, refs, include }); },
     draftLeaveOutAttention(operationId, { version, table = null }) { return post({ action: 'draft_leave_out_attention', operation_id: operationId, version, ...(table ? { table } : {}) }); },
     draftUndo(operationId, { version }) { return post({ action: 'draft_undo', operation_id: operationId, version }); },

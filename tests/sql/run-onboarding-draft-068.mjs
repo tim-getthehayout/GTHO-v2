@@ -726,14 +726,21 @@ await check('DM1 guards: ids, farm, ref, file and table fixed; cross-farm sessio
   assert.ok(edit.ok && edit.affected === 1, 'the owner edits a row');
   // Farm B's session, file and mapping on a farm A row are refused (seeded privileged on farm B).
   await priv(db, 'INSERT INTO public.onboarding_drafts (operation_id) VALUES ($1)', [OPB]);
+  // Review S2: a real farm B onboarding session and file, so the guard (not a missing seed) refuses.
+  const SESS_B = uuid('5', 9), CONN_ONB_B = uuid('6', 9), BOT_ONB_B = uuid('7', 9);
+  await provisionBot(db, { conn: CONN_ONB_B, op: OPB, botUser: BOT_ONB_B, memberId: null, client: CLIENT.onb, label: 'Onboarding B', kind: 'onboarding', createdBy: U.ownerB });
+  await priv(db, "INSERT INTO public.onboarding_sessions (id, operation_id, connection_id, bot_user_id, client, started_by, expires_at) VALUES ($1, $2, $3, $4, 'grok_bot', $5, now() + interval '7 days')", [SESS_B, OPB, CONN_ONB_B, BOT_ONB_B, U.ownerB]);
   const sessB = await priv(db, 'SELECT id FROM public.onboarding_sessions WHERE operation_id = $1 LIMIT 1', [OPB]);
   const crossSession = await attempt(db, "INSERT INTO public.onboarding_draft_rows (operation_id, ref, session_id, target_table, source_label) VALUES ($1, 5, $2, 'groups', 'x')", [OPA, sessB[0]?.id ?? SESSION.onbA]);
-  if (sessB[0]) assert.match(crossSession.message ?? '', /onboarding-draft-operation/);
+  // Review S2: unconditional, so the guard (not a missing seed or FK) is what refuses.
+  assert.equal(sessB.length, 1, 'farm B has a session');
+  assert.match(crossSession.message ?? '', /onboarding-draft-operation/);
   await priv(db, "INSERT INTO public.onboarding_files (id, operation_id, session_id, label, kind, byte_size, row_count, status, created_by) SELECT $1, $2, s.id, 'B.csv', 'spreadsheet', 10, 1, 'ready', $3 FROM public.onboarding_sessions s WHERE s.operation_id = $2 LIMIT 1", [FILE_B, OPB, U.ownerB]);
   const fileB = await priv(db, 'SELECT id FROM public.onboarding_files WHERE id = $1', [FILE_B]);
   const crossFile = await attempt(db, "INSERT INTO public.onboarding_draft_rows (operation_id, ref, file_id, target_table, source_label) VALUES ($1, 6, $2, 'groups', 'x')", [OPA, FILE_B]);
   assert.equal(crossFile.ok, false, 'a file of another farm is refused');
-  if (fileB.length) assert.match(crossFile.message, /onboarding-draft-operation/);
+  assert.equal(fileB.length, 1, "farm B's file is seeded");
+  assert.match(crossFile.message ?? '', /onboarding-draft-operation/);
   const crossMap = await attempt(db, "INSERT INTO public.onboarding_draft_rows (operation_id, ref, mapping_id, target_table, source_label) VALUES ($1, 7, $2, 'groups', 'x')", [OPA, MAP_B]);
   assert.equal(crossMap.ok, false, 'an unknown mapping is refused');
   const before = (await priv(db, 'SELECT updated_at FROM public.onboarding_drafts WHERE operation_id = $1', [OPA]))[0].updated_at;

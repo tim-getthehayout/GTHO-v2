@@ -24,7 +24,11 @@ export const DATE_FORMATS = Object.freeze(['YYYY-MM-DD', 'M/D/Y', 'D/M/Y']);
 export const CELL_MAX_CHARS = 500;
 
 /** The fields a mapping may target for a table: [{column, type, unit_kind, ref}] (describe's writable columns). */
-export function mappableFields(table, stamp) {
+/**
+ * opts.draft: the D3-M1 draft is released (068). Only then do batches get the storage_location
+ * field; at ceiling 67 the live spreadsheet import is unchanged (Design review B1).
+ */
+export function mappableFields(table, stamp, { draft = false } = {}) {
   if (!UPLOAD_TABLES.includes(table)) return [];
   const cols = describeTable(table, stamp).columns.filter((c) => (!c.read_only || c.column === 'farm_id') && !DEFERRED.has(c.column))
     .filter((c) => c.type !== 'uuid' || Object.hasOwn(REF_COLUMNS, c.column))
@@ -35,7 +39,7 @@ export function mappableFields(table, stamp) {
   }));
   // D3-M1 §15.2: batches gain storage_location (by name, a location), like the animals group field.
   const pseudoRef = { group: 'groups', storage_location: 'locations' };
-  for (const p of PSEUDO_FIELDS[table] ?? []) out.push({ column: p, type: p === 'date_joined' ? 'date' : 'text', ref: pseudoRef[p] ?? null, unit_kind: null, pseudo: true });
+  for (const p of (PSEUDO_FIELDS[table] ?? []).filter((x) => draft || x !== 'storage_location')) out.push({ column: p, type: p === 'date_joined' ? 'date' : 'text', ref: pseudoRef[p] ?? null, unit_kind: null, pseudo: true });
   return out;
 }
 
@@ -184,7 +188,8 @@ export function checkEntries({ table, items, farm, removed = new Set(), modules 
       else resolved[col] = id;
     }
     if (entry.group !== null && entry.group !== undefined && !groupIndex.has(norm(entry.group))) problems.push('group not found: ' + entry.group);
-    const loc = locationProblem(entry, farm.refs?.locations);
+    // B1: the storage-location check runs only for the draft (068 released), never on the D3a cards.
+    const loc = farm.draft === true ? locationProblem(entry, farm.refs?.locations) : null;
     if (loc) problems.push(loc);
     if (!problems.length) {
       const mod = modules[table];
@@ -223,7 +228,7 @@ export function checkEntries({ table, items, farm, removed = new Set(), modules 
  */
 export function buildRowSet({ file, mapping, farm, leftOut = [], modules = ENTITY_MODULES }) {
   const table = mapping.table;
-  const fields = new Map(mappableFields(table, farm.stamp).map((f) => [f.column, f]));
+  const fields = new Map(mappableFields(table, farm.stamp, { draft: farm.draft === true }).map((f) => [f.column, f]));
   const items = file.rows.map((cells, i) => convertRow({ cells, row: i + 1, header: file.header, mapping, fields, label: file.label }));
   return checkEntries({ table, items, farm, removed: new Set(leftOut), modules });
 }

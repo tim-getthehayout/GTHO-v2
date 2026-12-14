@@ -1074,7 +1074,10 @@
           "turn-in-progress": "The assistant is still answering. Try again in a moment.",
           "upload-missing": "The file didn't finish uploading. Add it again.",
           "card-invalid": "That card isn't available any more."
-        }
+        },
+        "deleteFile": "Delete file",
+        "deleteConfirm": "Delete this file? Records you already approved stay saved.",
+        "deleted": "{file} was deleted."
       },
       "draft": {
         "title": "Draft",
@@ -1110,7 +1113,9 @@
           "running": "An import is already running.",
           "nothingToUndo": "There's nothing to undo.",
           "fieldInvalid": "That column can't be edited here."
-        }
+        },
+        "cancel": "Cancel",
+        "clearYes": "Clear draft"
       }
     }
   },

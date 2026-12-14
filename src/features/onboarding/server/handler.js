@@ -183,9 +183,10 @@ export function createOnboardingHandler({
   const draftOn = uploadsOn && draftReleased;
   const uploadToolsFor = uploadsOn ? ({ ownerDb, session, operationId, ownerToken }) => {
     if (!ownerToken || !uploadAllowed(config, operationId, { role: 'owner' })) return null;
-    const files = createUploadTools({ ownerDb, storage: storageOf(ownerToken), session, limits: config.uploadLimits, randomUUID, now: () => now().getTime(), stamp: uploadStamp });
+    const files = createUploadTools({ ownerDb, storage: storageOf(ownerToken), session, limits: config.uploadLimits, randomUUID, now: () => now().getTime(), stamp: uploadStamp, draft: draftOn });
     if (!draftOn) return files;
-    const drafts = createDraftTools({ ctx: { ownerDb, operationId, row: session, caller: null }, draft: uploadActions.draft });
+    // Review nit: model edits stamp updated_by with the session's owner (the farmer whose chat it is).
+    const drafts = createDraftTools({ ctx: { ownerDb, operationId, row: session, caller: session?.started_by ? { user: { id: session.started_by } } : null }, draft: uploadActions.draft });
     return {
       defs: [...files.defs, ...drafts.defs],
       names: new Set([...files.names, ...drafts.names]),
@@ -343,6 +344,8 @@ export function createOnboardingHandler({
       can_start: caller.role === 'owner' && config.enabled && guidedReady && farmAllowed(config, operationId, caller) && !active,
       // D3a ruling 11: the client hides Add file unless this is exactly true.
       can_upload: config.enabled && mayUpload(operationId, caller),
+      // D3-M1: the draft (068) is released for this farm; the delete confirm says draft rows leave too.
+      can_draft: draftOn && config.enabled && mayUpload(operationId, caller),
     };
     if (out.can_upload) out.upload_notice_accepted = await uploadActions.noticeAccepted(ownerDbOf(request), operationId).catch(() => false);
     // §16.6: the label of the Settings button ("Start guided setup", "Continue setup", "Set up again").
@@ -709,6 +712,8 @@ export function createOnboardingHandler({
       offer_finish: owner && open && items.every((i) => i.state !== 'todo'),
       progress, items,
       can_upload: config.enabled && mayUpload(operationId, caller),
+      // D3-M1: the draft (068) is released for this farm; the delete confirm says draft rows leave too.
+      can_draft: draftOn && config.enabled && mayUpload(operationId, caller),
     };
     if (body.can_upload) body.upload_notice_accepted = await uploadActions.noticeAccepted(db, operationId).catch(() => false);
     return { body, life, items, active };

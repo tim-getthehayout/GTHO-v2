@@ -66,7 +66,7 @@ export function entryOf(r) {
  * or date column holding a string is re-read with the row builder's convertValue.
  */
 export function typedProblems(table, r, stamp, convertValue) {
-  const fields = new Map(mappableFields(table, stamp).map((f) => [f.column, f]));
+  const fields = new Map(mappableFields(table, stamp, { draft: true }).map((f) => [f.column, f]));
   const out = [];
   for (const [col, v] of Object.entries(r.field_values ?? {})) {
     const f = fields.get(col);

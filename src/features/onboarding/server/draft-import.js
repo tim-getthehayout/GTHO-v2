@@ -45,19 +45,22 @@ export async function runImportCall({ ownerDb, db, operationId, importRow, stamp
   try {
     for (const step of IMPORT_STEPS) {
       while (runsLeft > 0) {
-        const run = await nextRun({ step, ownerDb, db, operationId, importRow, stamp, convertValue, nowMs });
+        const run = await nextRun({ step, ownerDb, db, operationId, importRow, stamp, convertValue, nowMs, progress });
         if (!run) break;
         progress.current = { table: step, total: run.total, done: progress.saved[step] ?? 0 };
         const idx = progress.runs[step] ?? 0;
         const ids = await commitRun({ db, table: step, rows: run.send, source: run.source, key: 'draft:' + importRow.id + ':' + step + ':' + idx, nowMs, approve });
         progress.runs[step] = idx + 1;
         progress.saved[step] = (progress.saved[step] ?? 0) + ids.length;
+        // Progress is stored right after the commit, before the rows are marked, so a run index is
+        // never reused for other rows (RUNBOOK §9, the crash case).
+        await ownerDb.update('onboarding_draft_imports', q({ id: 'eq.' + importRow.id, operation_id: 'eq.' + operationId }), { progress });
         if (run.draftRows) await markApproved(ownerDb, operationId, importRow.id, run.draftRows, ids);
         runsLeft -= 1;
       }
       if (runsLeft === 0) {
         // Is anything left? A cheap re-plan without writing.
-        const more = await remainingFrom(step, { ownerDb, db, operationId, importRow, stamp, convertValue, nowMs });
+        const more = await remainingFrom(step, { ownerDb, db, operationId, importRow, stamp, convertValue, nowMs, progress });
         if (more) return { status: 'running', progress };
       }
     }
@@ -94,14 +97,14 @@ async function markApproved(ownerDb, operationId, importId, draftRows, ids) {
 }
 
 /** The next run of a step, or null when the step is done. Throws Stop when a re-check changed it. */
-async function nextRun({ step, ownerDb, db, operationId, importRow, stamp, convertValue, nowMs, dry = false }) {
+async function nextRun({ step, ownerDb, db, operationId, importRow, stamp, convertValue, nowMs, dry = false, progress = null }) {
   if (['locations', 'groups', 'feed_types', 'animals', 'batches'].includes(step)) {
     const all = await loadRows(ownerDb, operationId, { target_table: 'eq.' + step });
     const pending = all.filter((r) => r.status === 'new');
     if (!pending.length) return null;
     if (dry) return true;
     const runRows = pending.slice(0, RUN_ROWS);
-    const farm = await loadFarmContext(db, operationId, step, stamp);
+    const farm = { ...(await loadFarmContext(db, operationId, step, stamp)), draft: true };
     const checked = recheckRows(step, all, farm, { stamp, convertValue });
     const changed = checked.filter((r) => runRows.some((x) => x.id === r.id) && r.status !== 'new');
     if (changed.length) {
@@ -110,12 +113,12 @@ async function nextRun({ step, ownerDb, db, operationId, importRow, stamp, conve
     }
     return { total: pending.length, draftRows: runRows, send: runRows.map((r) => resolveRefs(entryOf(r), farm)), source: runSource(runRows) };
   }
-  if (step === 'animal_group_memberships') return linkRun({ ownerDb, db, operationId, importRow, nowMs, dry });
+  if (step === 'animal_group_memberships') return linkRun({ ownerDb, db, operationId, importRow, nowMs, dry, progress });
   return placementRun({ step, ownerDb, db, operationId, importRow, nowMs, dry });
 }
 
 /** D3a membership logic on draft rows: animals of this import (or already in GTHO) with a group. */
-async function linkRun({ ownerDb, db, operationId, importRow, nowMs, dry }) {
+async function linkRun({ ownerDb, db, operationId, importRow, nowMs, dry, progress }) {
   const rows = (await loadRows(ownerDb, operationId, { target_table: 'eq.animals', group_name: 'not.is.null' }))
     .filter((r) => (r.status === 'approved' && r.import_id === importRow.id) || r.status === 'duplicate-of-existing');
   if (!rows.length) return null;
@@ -133,13 +136,19 @@ async function linkRun({ ownerDb, db, operationId, importRow, nowMs, dry }) {
   const linked = new Set(memberships.map((m) => m.animal_id + '/' + m.group_id));
   const today = farmToday(nowMs(), ops[0]?.timezone);
   const send = [];
+  // Review nit: links that can't be made are reported (progress.link_issues, the done turn), not dropped.
+  const issues = [];
   for (const r of rows) {
-    const animalId = r.saved_id && byId.has(r.saved_id) ? r.saved_id : (() => { const k = norm(r.field_values?.tag_num); return k && !dupTags.has(k) ? byTag.get(k) : null; })();
+    const tagKey = norm(r.field_values?.tag_num);
+    const animalId = r.saved_id && byId.has(r.saved_id) ? r.saved_id : (tagKey && !dupTags.has(tagKey) ? byTag.get(tagKey) : null);
     const groupId = groupOf.get(norm(r.group_name));
+    if (!animalId) issues.push('#' + r.ref + ' ' + (!tagKey ? 'no tag number' : dupTags.has(tagKey) ? 'tag not unique' : 'animal not found'));
+    else if (!groupId) issues.push('#' + r.ref + ' group not found: ' + r.group_name);
     if (!animalId || !groupId || linked.has(animalId + '/' + groupId)) continue;
     linked.add(animalId + '/' + groupId);
     send.push({ animal_id: animalId, group_id: groupId, date_joined: r.date_joined ?? today, _ref: r.ref });
   }
+  if (progress) progress.link_issues = { count: issues.length, first: issues.slice(0, 10) };
   if (!send.length) return null;
   if (dry) return true;
   const run = send.slice(0, RUN_ROWS);
@@ -149,7 +158,9 @@ async function linkRun({ ownerDb, db, operationId, importRow, nowMs, dry }) {
 /**
  * §15.5 placements: each batch of this import with something left goes, whole, to its one storage
  * location: a balance, then a first move from nowhere dated purchase_date (else the farm's today).
- * Duplicate-of-existing batches are not placed. Resume skips rows already in GTHO.
+ * Duplicate-of-existing batches are not placed. Resume skips a placement this import already made
+ * (same place and amount); any other stock or move already on the batch stops the import with a
+ * reason (review nit: never skipped silently).
  */
 async function placementRun({ step, ownerDb, db, operationId, importRow, nowMs, dry }) {
   const rows = (await loadRows(ownerDb, operationId, { target_table: 'eq.batches', status: 'eq.approved', import_id: 'eq.' + importRow.id }))
@@ -157,11 +168,22 @@ async function placementRun({ step, ownerDb, db, operationId, importRow, nowMs, 
   if (!rows.length) return null;
   const [locations, existing, ops] = await Promise.all([
     db.select('locations', q({ select: 'id,name,archived', operation_id: 'eq.' + operationId, limit: '5000' })),
-    db.select(step, q({ select: step === 'batch_moves' ? 'batch_id,to_location_id' : 'batch_id,location_id', operation_id: 'eq.' + operationId, batch_id: 'in.(' + rows.map((r) => r.saved_id).join(',') + ')' })),
+    db.select(step, q({ select: step === 'batch_moves' ? 'batch_id,from_location_id,to_location_id,quantity' : 'batch_id,location_id,quantity', operation_id: 'eq.' + operationId, batch_id: 'in.(' + rows.map((r) => r.saved_id).join(',') + ')' })),
     db.select('operations', q({ select: 'id,timezone', id: 'eq.' + operationId })),
   ]);
-  const done = new Set(existing.map((e) => e.batch_id));
-  const todo = rows.filter((r) => !done.has(r.saved_id));
+  const placeOf = (r) => locations.find((l) => l.archived !== true && norm(l.name) === norm(r.storage_location_name));
+  const qtyOf = (r) => Number(r.field_values?.remaining ?? r.field_values?.quantity);
+  const ours = (r, e) => (step === 'batch_moves'
+    ? e.from_location_id == null && e.to_location_id === placeOf(r)?.id
+    : e.location_id === placeOf(r)?.id) && Math.abs(Number(e.quantity) - qtyOf(r)) <= 1e-9;
+  const todo = [];
+  for (const r of rows) {
+    const there = existing.filter((e) => e.batch_id === r.saved_id);
+    if (!there.length) { todo.push(r); continue; }
+    if (there.length === 1 && ours(r, there[0])) continue;
+    if (!dry) throw new Stop('#' + r.ref + ' already has ' + (step === 'batch_moves' ? 'a move' : 'stock at a place') + ' in GTHO; not placed');
+    return true;
+  }
   if (!todo.length) return null;
   if (dry) return true;
   const run = todo.slice(0, RUN_ROWS);

@@ -27,7 +27,7 @@ const okKind = (k) => k === 'spreadsheet';
  *   appendTurn: Function, setupStore: object|null, stamp: number}} deps
  */
 import { createDraftActions, draftUpdatedText } from './draft-actions.js';
-import { fillDraft, deleteFileDraftRows } from './draft-store.js';
+import { fillDraft, deleteFileDraftRows, runningImport } from './draft-store.js';
 import { convertValue } from './row-builder.js';
 
 export function createUploadActions(deps) {
@@ -112,6 +112,8 @@ export function createUploadActions(deps) {
   /** §4.7: the farmer deletes a file. Objects go; the row is marked deleted; approved records stay. */
   async function uploadDelete(ctx, body) {
     const file = await fileOf(ctx.ownerDb, ctx.row, body?.file_id);
+    // Review nit: not while a draft import runs, so a run's rows can't be deleted under it.
+    if (draftReleased && await runningImport(ctx.ownerDb, ctx.operationId)) throw httpError(409, 'draft-import-running');
     await ctx.storage.remove([rowsPath(file), fileFolder(file)]);
     await ctx.ownerDb.update('onboarding_files', new URLSearchParams({ id: 'eq.' + file.id, operation_id: 'eq.' + file.operation_id }), { status: 'deleted', deleted_at: now().toISOString() });
     // D3-M1 §4.8, Q-M1 default A (pending with Tim): the file's rows not imported leave the draft.
@@ -124,7 +126,8 @@ export function createUploadActions(deps) {
   async function cardContext(ctx, mapping, db) {
     const file = await fileOf(ctx.ownerDb, ctx.row, mapping.file_id);
     const rows = await readRows(ctx.storage, file, { maxRows: limits().spreadsheetRows });
-    const farm = await loadFarmContext(db, ctx.operationId, mapping.table_name, stamp);
+    // B1: the draft's fields and checks (storage location) only when the draft is released.
+    const farm = { ...(await loadFarmContext(db, ctx.operationId, mapping.table_name, stamp)), draft: draftReleased };
     return { file, farm, rowSet: rowSetOf({ rows, file, mapping, farm }) };
   }
 

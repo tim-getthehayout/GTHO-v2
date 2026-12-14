@@ -58,7 +58,7 @@ export function createDraftTools({ ctx, draft }) {
       return ok({ ...v.draft, rows: v.draft.rows.map(capRow) }, { kind: 'draft', draft: { ...v.draft, rows: [] } });
     },
     async draft_fix_rows(args) {
-      await draft.ops.edit(ctx, args.version, args.changes, {});
+      await draft.ops.edit(ctx, args.version, args.changes);
       return after(args.changes.length + ' cells');
     },
     async draft_remove_rows(args) { await draft.ops.include(ctx, args.version, args.refs, false); return after(args.refs.length + ' rows left out'); },

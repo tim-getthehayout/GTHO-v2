@@ -280,7 +280,7 @@ export function createTurnRunner(deps) {
                 onTool: ({ name, status }) => send('tool', { name, status }),
                 onPreview: (preview) => send('preview', preview),
                 uploadTools,
-                onMapping: (mapping) => send('mapping', mapping),
+                onMapping: (event) => (event?.kind === 'draft' ? send('draft', event.draft) : send('mapping', event)),
               });
             });
             if (result.status === 'auth_failed') failure = 'hosted-login-failed';

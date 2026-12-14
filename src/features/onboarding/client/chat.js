@@ -154,7 +154,7 @@ export function openGuidedChat({
       main.appendChild(el('div', { className: 'auth-error', 'data-testid': 'guided-error' }, [t(errorKey(err?.code))]));
       return;
     }
-    uploadInfo = { can: reply?.can_upload === true, notice: reply?.upload_notice_accepted === true };
+    uploadInfo = { can: reply?.can_upload === true, notice: reply?.upload_notice_accepted === true, draft: reply?.can_draft === true };
     session = (reply.sessions ?? []).find((s) => s.status === 'active') ?? null;
     if (!session) { renderStart(reply); return; }
     let history;
@@ -282,6 +282,9 @@ export function openGuidedChat({
         } else if (event === 'mapping') {
           uploads?.appendMapping(data);
           answer = null;
+        } else if (event === 'draft') {
+          uploads?.appendDraft?.(data);
+          answer = null;
         } else if (event === 'sections') {
           if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }
         } else if (event === 'done') {
@@ -334,6 +337,9 @@ export function openGuidedChat({
           answer = null;
         } else if (event === 'mapping') {
           uploads?.appendMapping(data);
+          answer = null;
+        } else if (event === 'draft') {
+          uploads?.appendDraft?.(data);
           answer = null;
         } else if (event === 'sections') {
           if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }
@@ -393,6 +399,9 @@ export function openGuidedChat({
           answer = null;
         } else if (event === 'mapping') {
           uploads?.appendMapping(data);
+          answer = null;
+        } else if (event === 'draft') {
+          uploads?.appendDraft?.(data);
           answer = null;
         } else if (event === 'sections') {
           if (Array.isArray(data?.sections)) { sections = data.sections; renderChecklist(); }
@@ -489,7 +498,7 @@ export function openGuidedChat({
     main.appendChild(messages);
     main.appendChild(toolLine);
     uploads = uploadInfo.can
-      ? createUploadFlow({ operationId, api, messages, noticeAccepted: uploadInfo.notice, afterUpload: afterUploadTurn, afterCard: (label, outcome) => queueAfterApprove(label, outcome) })
+      ? createUploadFlow({ operationId, api, messages, noticeAccepted: uploadInfo.notice, draftOn: uploadInfo.draft === true, afterUpload: afterUploadTurn, afterCard: (label, outcome) => queueAfterApprove(label, outcome) })
       : null;
     dock.appendChild(el('div', { className: 'guided-compose' }, [input, ...(uploads ? [uploads.chip()] : []), sendButton]));
     // Guided chat UI ruling (Dec 10): Finish setup is a secondary action below the composer,

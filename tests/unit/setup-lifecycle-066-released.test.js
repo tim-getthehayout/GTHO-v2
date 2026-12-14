@@ -41,7 +41,7 @@ describe('066 released markers', () => {
   it('the compiled ceiling is 66 and the held set is empty; the staged proof is empty; the lifecycle is released', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(67);
     expect(CURRENT_SCHEMA_VERSION).toBe(67);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([68]);
     expect(SETUP_LIFECYCLE_SCHEMA_VERSION).toBe(66);
     expect(STAGED_COLUMNS[66]).toEqual({});
     expect(isSetupLifecycleReleased()).toBe(true);
@@ -58,7 +58,7 @@ describe('066 released markers', () => {
 
   it('066 is the last applied migration (067 is held, file only), the appendix SQL verbatim, with the rollback and pre-check beside it; 065 is unchanged', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
-    expect(files.at(-1)).toBe('067_onboarding_documents.sql');
+    expect(files.at(-1)).toBe('068_onboarding_draft_rows.sql');
     expect(files.filter((f) => f.startsWith('066_'))).toEqual(['066_setup_lifecycle.sql']);
     expect(repo('supabase/migrations/066_setup_lifecycle.sql')).toBe(appendixBlock('## Forward SQL'));
     expect(repo('tests/sql/066-setup-lifecycle-rollback.sql')).toBe(appendixBlock('## Rollback SQL'));

@@ -19,7 +19,7 @@ describe('confirmed_bred_date released at schema 49', () => {
   it('runs at the real ceiling 66 with an empty held set and staged 46 proof kept', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(67);
     expect(CURRENT_SCHEMA_VERSION).toBe(67);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([68]);
     expect(STAGED_COLUMNS[46]).toEqual({ animals: ['confirmed_bred_date'] });
   });
 

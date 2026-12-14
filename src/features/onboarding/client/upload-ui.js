@@ -11,6 +11,7 @@ import { el, clear } from '../../../ui/dom.js';
 import { t } from '../../../i18n/i18n.js';
 import { approveErrorKey } from './messages.js';
 import { columnLabel, valueText } from './preview-card.js';
+import { renderDraftCard } from './draft-ui.js';
 import { SPREADSHEET_ACCEPT, UploadParseError, readSpreadsheetFile, buildRowsJson } from './upload-parse.js';
 
 export const UPLOAD_ERROR_CODES = Object.freeze([
@@ -290,7 +291,8 @@ export function renderRowCard(card, { operationId, api, newKey = () => globalThi
  * deps.afterUpload(): starts the turn (the farmer's typed text, else after_upload:true).
  * deps.afterCard(label, outcome): tells the assistant a card was approved or skipped.
  */
-export function createUploadFlow({ operationId, api, messages, noticeAccepted = false, afterUpload, afterCard, readFile = readSpreadsheetFile, chooseFile }) {
+// draftOn: the server said can_draft (068 released); the delete confirm then says draft rows leave too.
+export function createUploadFlow({ operationId, api, messages, noticeAccepted = false, afterUpload, afterCard, readFile = readSpreadsheetFile, chooseFile, draftOn = false, confirmFn = (msg) => (typeof window !== 'undefined' && window.confirm ? window.confirm(msg) : false) }) {
   let accepted = noticeAccepted === true;
   const plans = new Map();
   const say = (key, vars) => messages.appendChild(el('div', { className: 'guided-note form-hint', 'data-testid': 'guided-note', role: 'status' }, [t(key, vars)]));
@@ -325,8 +327,9 @@ export function createUploadFlow({ operationId, api, messages, noticeAccepted = 
     try { body = buildRowsJson(parsed); } catch (err) { say(uploadErrorKey(err?.code)); return false; }
     if (!(await ensureNotice())) { say('onboarding.guided.upload.notNow'); return false; }
     say('onboarding.guided.upload.sending', { file: parsed.label });
+    let start;
     try {
-      const start = await api.uploadStart(operationId, { label: parsed.label, kind: 'spreadsheet', byte_size: body.bytes, row_count: body.rowCount });
+      start = await api.uploadStart(operationId, { label: parsed.label, kind: 'spreadsheet', byte_size: body.bytes, row_count: body.rowCount });
       await api.putRows(start.upload_url, body.text);
       await api.uploadDone(operationId, start.file_id);
     } catch (err) {
@@ -334,8 +337,30 @@ export function createUploadFlow({ operationId, api, messages, noticeAccepted = 
       return false;
     }
     say('onboarding.guided.upload.added', { file: parsed.label, rows: String(body.rowCount), cols: String(body.colCount) });
+    messages.appendChild(deleteButton(start.file_id, parsed.label));
     await afterUpload?.();
     return true;
+  }
+
+  /**
+   * Delete file (§4.7 and D3-M1 §4.8, Q-M1 A confirmed by Tim). The confirm says that rows not
+   * imported leave the draft too once the draft is on.
+   */
+  function deleteButton(fileId, label) {
+    const button = el('button', { type: 'button', className: 'btn btn-outline btn-sm', 'data-testid': 'guided-upload-delete' }, [t('onboarding.guided.upload.deleteFile')]);
+    button.addEventListener('click', async () => {
+      if (!confirmFn(t(draftOn ? 'onboarding.guided.draft.fileDeleteConfirm' : 'onboarding.guided.upload.deleteConfirm'))) return;
+      button.disabled = true;
+      try {
+        await api.uploadDelete(operationId, fileId);
+        button.remove();
+        say('onboarding.guided.upload.deleted', { file: label });
+      } catch (err) {
+        button.disabled = false;
+        say(uploadErrorKey(err?.code));
+      }
+    });
+    return button;
   }
 
   function chip() {
@@ -389,6 +414,7 @@ export function createUploadFlow({ operationId, api, messages, noticeAccepted = 
         const reply = await api.uploadMappingConfirm(operationId, m.mapping_id, m.hash);
         const plan = { label: m.label, approved: [], skipped: [], nextToApprove: 1 };
         plans.set(m.mapping_id, plan);
+        if (reply.draft) { appendDraft(reply.draft); return; }
         for (const c of reply.cards ?? []) showCard(c, plan);
       },
       onChange: () => say('onboarding.guided.upload.changeHint'),
@@ -397,5 +423,13 @@ export function createUploadFlow({ operationId, api, messages, noticeAccepted = 
     return card;
   }
 
-  return { chip, appendMapping, sendFile, showCard, get noticeAccepted() { return accepted; } };
+  /** D3-M1 §5: one live draft card; a newer one replaces the earlier. */
+  function appendDraft(draft) {
+    for (const earlier of messages.querySelectorAll('[data-testid="guided-draft-card"][data-state="open"]')) earlier.markReplaced?.();
+    const card = renderDraftCard(draft, { operationId, api, say, onImported: () => afterCard?.(t('onboarding.guided.draft.title'), 'approved') });
+    messages.appendChild(card);
+    return card;
+  }
+
+  return { chip, appendMapping, appendDraft, sendFile, showCard, get noticeAccepted() { return accepted; } };
 }

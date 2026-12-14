@@ -494,4 +494,12 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 67;
     return b;
   },
+  // 067 → 068 (#437 PR D Phase 2 D3-M1, HELD until the verified apply): no-op for backups.
+  // onboarding_drafts, onboarding_draft_imports and onboarding_draft_rows are server state, not in
+  // BACKUP_TABLES, and are excluded from export, restore and the demo clone (onboarding_files too).
+  67: (b) => {
+    b.schema_version = 68;
+    for (const op of b.tables?.operations || []) op.schema_version = 68;
+    return b;
+  },
 };

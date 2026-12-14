@@ -17,8 +17,8 @@ import { planSweep } from '../../../scripts/sweep-onboarding-files.mjs';
 beforeAll(() => setLocale('en', en));
 
 describe('D3a tool list', () => {
-  it('has 22 onboarding tools, the three upload tools outside the runToolCall surface', () => {
-    expect(ONBOARDING_TOOL_NAMES).toHaveLength(22);
+  it('has 27 onboarding tools (22 + the five D3-M1 draft tools), the three upload tools outside the runToolCall surface', () => {
+    expect(ONBOARDING_TOOL_NAMES).toHaveLength(27);
     expect([...ONBOARDING_UPLOAD_TOOL_NAMES].sort()).toEqual(['describe_upload', 'list_uploads', 'propose_upload_mapping']);
     for (const n of ONBOARDING_UPLOAD_TOOL_NAMES) {
       expect(ONBOARDING_TOOL_NAMES).toContain(n);

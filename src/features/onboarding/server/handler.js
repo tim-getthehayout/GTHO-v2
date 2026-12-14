@@ -99,7 +99,8 @@ import {
 } from '../../connector/server/farm-settings.js';
 import { ToolError } from '../../connector/server/tools-errors.js';
 import { appendTurn, approvedTurnText, loadSectionStates, sectionStateText, settingsSectionsList } from './settings-states.js';
-import { isSetupLifecycleReleased, isOnboardingUploadsReleased, RELEASED_SCHEMA_VERSION } from '../../../data/schema-release.js';
+import { isSetupLifecycleReleased, isOnboardingUploadsReleased, isOnboardingDraftReleased, RELEASED_SCHEMA_VERSION } from '../../../data/schema-release.js';
+import { createDraftTools } from './draft-tools.js';
 import {
   SETUP_ITEM_IDS, SETUP_ITEM_STATES, DATA_ITEM_IDS, createSetupStore, loadDataAreas, buildChecklist, checklistContextItem,
   isOpenStatus,
@@ -146,7 +147,7 @@ export function publicSession(row) {
 export function createOnboardingHandler({
   config, fetch: fetchFn, randomUUID = () => crypto.randomUUID(), now = () => new Date(), log = () => {}, random,
   prompt = ONBOARDING_PROMPT, respond, turnOptions = {}, lifecycleReleased = isSetupLifecycleReleased(), driver: driverOption,
-  uploadsReleased = isOnboardingUploadsReleased(), uploadStamp = RELEASED_SCHEMA_VERSION,
+  uploadsReleased = isOnboardingUploadsReleased(), uploadStamp = RELEASED_SCHEMA_VERSION, draftReleased = isOnboardingDraftReleased(),
 }) {
   const admin = createAdminClient({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, serviceKey: config.serviceKey });
   const audit = (row) => admin.insert('connector_audit_events', { detail: {}, ...row });
@@ -177,11 +178,21 @@ export function createOnboardingHandler({
   const uploadsOn = uploadsReleased && !!setupStore;
   const mayUpload = (operationId, caller) => uploadsOn && uploadAllowed(config, operationId, caller);
   const storageOf = (token) => createOwnerStorage({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, token });
-  const uploadToolsFor = uploadsOn ? ({ ownerDb, session, operationId, ownerToken }) => (
-    ownerToken && uploadAllowed(config, operationId, { role: 'owner' })
-      ? createUploadTools({ ownerDb, storage: storageOf(ownerToken), session, limits: config.uploadLimits, randomUUID, now: () => now().getTime(), stamp: uploadStamp })
-      : null
-  ) : null;
+  // D3-M1 §4.9: the draft (068) only once it is released; while held, mappings keep the D3a cards
+  // and the model is not offered the draft tools.
+  const draftOn = uploadsOn && draftReleased;
+  const uploadToolsFor = uploadsOn ? ({ ownerDb, session, operationId, ownerToken }) => {
+    if (!ownerToken || !uploadAllowed(config, operationId, { role: 'owner' })) return null;
+    const files = createUploadTools({ ownerDb, storage: storageOf(ownerToken), session, limits: config.uploadLimits, randomUUID, now: () => now().getTime(), stamp: uploadStamp, draft: draftOn });
+    if (!draftOn) return files;
+    // Review nit: model edits stamp updated_by with the session's owner (the farmer whose chat it is).
+    const drafts = createDraftTools({ ctx: { ownerDb, operationId, row: session, caller: session?.started_by ? { user: { id: session.started_by } } : null }, draft: uploadActions.draft });
+    return {
+      defs: [...files.defs, ...drafts.defs],
+      names: new Set([...files.names, ...drafts.names]),
+      run: (name, args, ctx) => (drafts.names.has(name) ? drafts.run(name, args, ctx) : files.run(name, args, ctx)),
+    };
+  } : null;
   const runTurn = guidedReady ? createTurnRunner({
     uploadToolsFor,
     admin, hosted, withHostedDb, driver, model: assistant.textModel, limits: assistant.limits, randomUUID, now, log,
@@ -333,6 +344,8 @@ export function createOnboardingHandler({
       can_start: caller.role === 'owner' && config.enabled && guidedReady && farmAllowed(config, operationId, caller) && !active,
       // D3a ruling 11: the client hides Add file unless this is exactly true.
       can_upload: config.enabled && mayUpload(operationId, caller),
+      // D3-M1: the draft (068) is released for this farm; the delete confirm says draft rows leave too.
+      can_draft: draftOn && config.enabled && mayUpload(operationId, caller),
     };
     if (out.can_upload) out.upload_notice_accepted = await uploadActions.noticeAccepted(ownerDbOf(request), operationId).catch(() => false);
     // §16.6: the label of the Settings button ("Start guided setup", "Continue setup", "Set up again").
@@ -699,6 +712,8 @@ export function createOnboardingHandler({
       offer_finish: owner && open && items.every((i) => i.state !== 'todo'),
       progress, items,
       can_upload: config.enabled && mayUpload(operationId, caller),
+      // D3-M1: the draft (068) is released for this farm; the delete confirm says draft rows leave too.
+      can_draft: draftOn && config.enabled && mayUpload(operationId, caller),
     };
     if (body.can_upload) body.upload_notice_accepted = await uploadActions.noticeAccepted(db, operationId).catch(() => false);
     return { body, life, items, active };
@@ -815,7 +830,9 @@ export function createOnboardingHandler({
   }
 
   const uploadActions = createUploadActions({
-    config, now, randomUUID, log, hosted, withHostedDb, setupStore, stamp: uploadStamp,
+    config, now, randomUUID, log, hosted, withHostedDb, setupStore, stamp: uploadStamp, draftReleased: draftOn,
+    // D3-M1 §4.6: the draft import commits each run as the farmer's own approve (Import this draft).
+    approve: runOnboardingApprove,
     lock: createConversationLock({ admin, now, turnTimeoutMs: (turnOptions.budgets ?? ONBOARDING_TURN_BUDGETS).turnTimeoutMs, log }),
     conversationOf: sectionConversation, appendTurn,
   });
@@ -854,6 +871,12 @@ export function createOnboardingHandler({
       case 'upload_mapping_confirm': case 'upload_update_card':
         // Before 067 is released (ceiling < 67) these behave as unknown actions.
         if (uploadsOn) return upload(request, operationId, body);
+        break;
+      case 'draft_get': case 'draft_edit': case 'draft_include': case 'draft_leave_out_attention':
+      case 'draft_undo': case 'draft_clear': case 'draft_import':
+        // D3-M1 §4.9: 403 draft-off while 068 is held; unknown before uploads exist.
+        if (draftOn) return upload(request, operationId, body);
+        if (uploadsOn) throw httpError(403, 'draft-off');
         break;
       default: break;
     }

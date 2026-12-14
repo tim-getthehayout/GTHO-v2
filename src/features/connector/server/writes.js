@@ -45,6 +45,9 @@ export const TOOL_LIMITS = Object.freeze({
 export const BULK_INSERT_TABLES = Object.freeze([
   'locations', 'groups', 'animal_classes', 'animals', 'animal_group_memberships',
   'feed_types', 'forage_types', 'batches',
+  // Guided-setup draft placements (D3-M1 spec §15.5, Q-L4 default B): where each imported batch is
+  // stored. Reused by the feed-locations import later. Rows are checked by appendPlacementValidation.
+  'batch_location_balances', 'batch_moves',
 ]);
 /** Rows per page in a trimmed bulk_insert preview (counts, one page, per-row errors). */
 export const BULK_PREVIEW_PAGE_ROWS = 25;
@@ -489,7 +492,80 @@ async function resolveInsertRows(table, input, begin, db) {
     await appendWindowWriteValidation(table, begin, db, preview.after, preview.validation, null, batchAfters);
     await appendLactationWriteValidation(table, begin, db, preview.after, preview.validation);
   }
+  if (table === 'batch_location_balances' || table === 'batch_moves') await appendPlacementValidation(table, begin, db, previews);
   return previews;
+}
+
+const PLACEMENT_EPSILON = 1e-9;
+const inList = (ids) => 'in.(' + [...new Set(ids)].filter((v) => typeof v === 'string' && v).join(',') + ')';
+
+/**
+ * Batch placement rows (balances, then moves) are checked against the farm (feed-locations brief
+ * §7.2 point 2): the batch exists and isn't archived; the location exists and isn't archived;
+ * balance quantity >= 0, no balance already at that (batch, location), and the balances of a
+ * batch add up to its remaining amount; a move comes from nowhere (null), goes to a valid place,
+ * moves more than 0 and matches a balance of that batch at that place.
+ */
+async function appendPlacementValidation(table, begin, db, previews) {
+  const op = 'eq.' + begin.farm.operation_id;
+  const afters = previews.map((p) => p.after);
+  const batchIds = afters.map((a) => a.batch_id);
+  const locIds = afters.flatMap((a) => [a.location_id, a.to_location_id, a.from_location_id]);
+  const pick = async (t, select, col, ids) => {
+    const list = inList(ids);
+    if (list === 'in.()') return [];
+    return db.select(t, new URLSearchParams({ select, operation_id: op, [col]: list }));
+  };
+  const [batches, locations, balances] = await Promise.all([
+    pick('batches', 'id,remaining,archived', 'id', batchIds),
+    pick('locations', 'id,archived', 'id', locIds),
+    pick('batch_location_balances', 'batch_id,location_id,quantity', 'batch_id', batchIds),
+  ]);
+  const batchOf = new Map(batches.map((b) => [b.id, b]));
+  const locOf = new Map(locations.map((l) => [l.id, l]));
+  const add = (p, column, message) => p.validation.push({ column, message });
+  const checkBatch = (p, id) => {
+    const b = batchOf.get(id);
+    if (!b) { add(p, 'batch_id', 'No such batch on this farm.'); return null; }
+    if (b.archived === true) { add(p, 'batch_id', 'That batch is archived.'); return null; }
+    return b;
+  };
+  const checkLoc = (p, column, id) => {
+    const l = locOf.get(id);
+    if (!l) add(p, column, 'No such location on this farm.');
+    else if (l.archived === true) add(p, column, 'That location is archived.');
+  };
+  if (table === 'batch_location_balances') {
+    const sums = new Map();
+    for (const p of previews) {
+      const a = p.after;
+      const b = checkBatch(p, a.batch_id);
+      checkLoc(p, 'location_id', a.location_id);
+      const q = Number(a.quantity);
+      if (!Number.isFinite(q) || q < 0) add(p, 'quantity', 'Quantity must be 0 or more.');
+      if (balances.some((x) => x.batch_id === a.batch_id && x.location_id === a.location_id)) add(p, 'location_id', 'That batch already has a quantity at that place.');
+      if (b) sums.set(a.batch_id, (sums.get(a.batch_id) ?? 0) + (Number.isFinite(q) ? q : 0));
+    }
+    for (const [batchId, newSum] of sums) {
+      const before = balances.filter((x) => x.batch_id === batchId).reduce((t, x) => t + Number(x.quantity || 0), 0);
+      const sum = before + newSum;
+      const remaining = Number(batchOf.get(batchId).remaining ?? 0);
+      if (Math.abs(sum - remaining) > PLACEMENT_EPSILON) {
+        for (const p of previews) if (p.after.batch_id === batchId) add(p, 'quantity', "Quantities at each place must add up to what's left: " + sum + ' of ' + remaining + '.');
+      }
+    }
+    return;
+  }
+  for (const p of previews) {
+    const a = p.after;
+    checkBatch(p, a.batch_id);
+    if (a.from_location_id != null) add(p, 'from_location_id', 'A first placement comes from nowhere (from_location_id is null).');
+    checkLoc(p, 'to_location_id', a.to_location_id);
+    const q = Number(a.quantity);
+    if (!Number.isFinite(q) || q <= 0) add(p, 'quantity', 'Quantity must be more than 0.');
+    const bal = balances.find((x) => x.batch_id === a.batch_id && x.location_id === a.to_location_id);
+    if (!bal || Math.abs(Number(bal.quantity) - q) > PLACEMENT_EPSILON) add(p, 'quantity', 'A placement move must match the quantity at that place.');
+  }
 }
 
 /** One row of a trimmed bulk preview: its 1-based number in the call and what will be saved. */

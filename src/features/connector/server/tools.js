@@ -58,7 +58,10 @@ export const ONBOARDING_LOOP_TOOL_NAMES = Object.freeze([
   ...TOOL_NAMES.filter((n) => n !== 'commit' && !CONNECTOR_ONLY_TOOL_NAMES.includes(n)),
   ...ONBOARDING_ONLY_TOOL_NAMES,
 ]);
-export const ONBOARDING_TOOL_NAMES = Object.freeze([...ONBOARDING_LOOP_TOOL_NAMES, ...ONBOARDING_UPLOAD_TOOL_NAMES]);
+// #437 PR D Phase 2 D3-M1 §4.5: the draft tools (refs only; no clear, import or commit tool). Offered
+// only once 068 is released (isOnboardingDraftReleased); the prompt names them in every version.
+export const ONBOARDING_DRAFT_TOOL_NAMES = Object.freeze(['draft_view', 'draft_fix_rows', 'draft_remove_rows', 'draft_restore_rows', 'draft_undo_last']);
+export const ONBOARDING_TOOL_NAMES = Object.freeze([...ONBOARDING_LOOP_TOOL_NAMES, ...ONBOARDING_UPLOAD_TOOL_NAMES, ...ONBOARDING_DRAFT_TOOL_NAMES]);
 const WRITE_TOOLS = Object.freeze(['insert', 'update', 'archive', 'bulk_insert', 'set_farm_settings', 'commit', 'file_feedback']);
 export const FILTER_OPS = Object.freeze(['eq', 'in', 'gte', 'lte', 'is_null']);
 export const DEFAULT_PAGE_ROWS = 100;

@@ -86,8 +86,11 @@ export const ONBOARDING_RUNTIME = 'gtho-onboarding';
  * 0.9.0 builds that card itself (driver 0.4.3 brief §10.1): on a resume turn the function previews
  * the section, whole section unchanged, through the same set_farm_settings path, streams the card
  * before the model speaks and tells the model, as data, whether it is on screen (minor).
+ * 0.10.0 (#437 PR D Phase 2 D3-M1): the editable draft table (068, held). Once 068 is released, Use this
+ * mapping fills the draft, the draft_* app actions and the five draft tools exist, and the import
+ * runner saves in runs of 400 (placements of batches included). While held, nothing changes.
  */
-export const ONBOARDING_FUNCTION_VERSION = '0.9.0';
+export const ONBOARDING_FUNCTION_VERSION = '0.10.0';
 /** The session conversation's build_stamp. */
 export const ONBOARDING_BUILD_STAMP = `${ONBOARDING_RUNTIME}-fn@${ONBOARDING_FUNCTION_VERSION}`;
 

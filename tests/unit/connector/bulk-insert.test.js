@@ -81,7 +81,7 @@ describe('surfaces', () => {
   it('caps are keyed by tool (S0 ruling 4)', () => {
     expect(TOOL_LIMITS.bulk_insert).toEqual({ rows: 400, payloadBytes: 1048576 });
     for (const t of ['insert', 'update', 'archive']) expect(TOOL_LIMITS[t]).toEqual({ rows: 200, payloadBytes: 262144 });
-    expect(BULK_INSERT_TABLES).toEqual(['locations', 'groups', 'animal_classes', 'animals', 'animal_group_memberships', 'feed_types', 'forage_types', 'batches']);
+    expect(BULK_INSERT_TABLES).toEqual(['locations', 'groups', 'animal_classes', 'animals', 'animal_group_memberships', 'feed_types', 'forage_types', 'batches', 'batch_location_balances', 'batch_moves']);
   });
 });
 
@@ -266,5 +266,43 @@ describe('source_document on onboarding insert / update / archive (§3.6)', () =
     fake = createFakeSupabase({ begin: () => writeBegin({ schema_version: 65 }) });
     out = await runToolCall({ name: 'context', args: { intent: 'x' }, db: dbFor(fake), now: () => 1 });
     expect(resultOf(out).limits).not.toHaveProperty('bulk_insert_rows');
+  });
+});
+
+describe('placements (D3-M1 §15.5, feed-locations §7.2): the per-place stock sum is what is left (review W1)', () => {
+  const B1 = '00000000-0000-4000-8000-0000000000b1';
+  const L1 = '00000000-0000-4000-8000-0000000000c1';
+  const L2 = '00000000-0000-4000-8000-0000000000c2';
+  const tables = () => ({
+    batches: [{ id: B1, operation_id: OP_A, remaining: 6, archived: false }],
+    locations: [{ id: L1, operation_id: OP_A, archived: false }, { id: L2, operation_id: OP_A, archived: true }],
+    batch_location_balances: [],
+  });
+  const run = (rows, table = 'batch_location_balances', t = tables()) => onb(createFakeSupabase({ begin: () => onboardingBegin(), tables: t }), 'bulk_insert', { table, source_document: 'feed.csv rows 1–1', rows });
+  const messages = (out) => JSON.stringify(out.envelope);
+
+  it('a balance below or above what is left is refused with the sum; the exact amount passes', async () => {
+    const low = await run([{ batch_id: B1, location_id: L1, quantity: 5 }]);
+    expect(low.isError).toBe(true);
+    expect(messages(low)).toContain("Quantities at each place must add up to what's left: 5 of 6.");
+    const high = await run([{ batch_id: B1, location_id: L1, quantity: 7 }]);
+    expect(messages(high)).toContain("must add up to what's left: 7 of 6.");
+    const ok = await run([{ batch_id: B1, location_id: L1, quantity: 6 }]);
+    expect(messages(ok)).not.toContain("must add up to what's left");
+  });
+
+  it('an archived place and an existing balance at that place are refused', async () => {
+    expect(messages(await run([{ batch_id: B1, location_id: L2, quantity: 6 }]))).toContain('That location is archived.');
+    const t = tables();
+    t.batch_location_balances.push({ batch_id: B1, location_id: L1, quantity: 6, operation_id: OP_A });
+    expect(messages(await run([{ batch_id: B1, location_id: L1, quantity: 0 }], 'batch_location_balances', t))).toContain('That batch already has a quantity at that place.');
+  });
+
+  it('a first move must come from nowhere and match the balance', async () => {
+    const t = tables();
+    t.batch_location_balances.push({ batch_id: B1, location_id: L1, quantity: 6, operation_id: OP_A });
+    const bad = await run([{ batch_id: B1, from_location_id: L2, to_location_id: L1, quantity: 5, moved_at: '2026-12-13' }], 'batch_moves', t);
+    expect(messages(bad)).toContain('comes from nowhere');
+    expect(messages(bad)).toContain('must match the quantity at that place');
   });
 });

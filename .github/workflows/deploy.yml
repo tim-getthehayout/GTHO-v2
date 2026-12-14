@@ -11,14 +11,15 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # #441: a newer push queues behind a running deploy instead of cancelling it half-way.
+  cancel-in-progress: false
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url || steps.deployment_retry2.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -44,6 +45,7 @@ jobs:
           PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-connector-writes-064.mjs
           PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-onboarding-pr-d-065.mjs
           PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-setup-lifecycle-066.mjs
+          PGLITE_MODULE="$RUNNER_TEMP/unit-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/sql/run-onboarding-draft-068.mjs
       - run: npm run build
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
@@ -59,16 +61,25 @@ jobs:
       # deploy-pages lists this run's artifacts by API ~0.3 s after the upload
       # finalizes; sometimes the list is not caught up yet and it fails with
       # 'No artifacts named "github-pages" were found' (runs 45032178574,
-      # 45044088293, 45048777574, 45228377048). Retry once after a short wait
-      # instead of needing a manual re-run of the whole build.
+      # 45044088293, 45048777574, 45228377048). #441: retry after 60 s, then
+      # again after 120 s, instead of needing a manual re-run of the whole build.
       - id: deployment
         continue-on-error: true
         uses: actions/deploy-pages@v4
 
-      - name: Wait for the Pages artifact before retrying the deploy
+      - name: Wait 60 s for the Pages artifact before the first retry
         if: steps.deployment.outcome == 'failure'
-        run: sleep 30
+        run: sleep 60
 
       - id: deployment_retry
         if: steps.deployment.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - name: Wait 120 s for the Pages artifact before the last retry
+        if: steps.deployment.outcome == 'failure' && steps.deployment_retry.outcome == 'failure'
+        run: sleep 120
+
+      - id: deployment_retry2
+        if: steps.deployment.outcome == 'failure' && steps.deployment_retry.outcome == 'failure'
         uses: actions/deploy-pages@v4

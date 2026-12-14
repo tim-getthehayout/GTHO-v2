@@ -82,9 +82,9 @@ export function columnStats(header, rows) {
 }
 
 /** Checks a proposed mapping against the file header and the table's writable fields. */
-export function checkMapping(args, header, stamp = RELEASED_SCHEMA_VERSION) {
+export function checkMapping(args, header, stamp = RELEASED_SCHEMA_VERSION, { draft = false } = {}) {
   if (!UPLOAD_TABLES.includes(args.table)) return { error: 'table_not_allowed', message: 'Files can fill only: ' + UPLOAD_TABLES.join(', ') + '.' };
-  const fields = new Map(mappableFields(args.table, stamp).map((f) => [f.column, f]));
+  const fields = new Map(mappableFields(args.table, stamp, { draft }).map((f) => [f.column, f]));
   const sources = new Set(header);
   const used = new Set();
   const columns = [];
@@ -124,7 +124,8 @@ export function checkMapping(args, header, stamp = RELEASED_SCHEMA_VERSION) {
  * @param {{ownerDb: object, storage: object, session: object, limits: {spreadsheetRows: number},
  *          randomUUID: () => string, now: () => number, stamp?: number}} deps
  */
-export function createUploadTools({ ownerDb, storage, session, limits, randomUUID, stamp = RELEASED_SCHEMA_VERSION }) {
+// draft: the D3-M1 draft is released (068); only then is the batches storage_location field offered.
+export function createUploadTools({ ownerDb, storage, session, limits, randomUUID, stamp = RELEASED_SCHEMA_VERSION, draft = false }) {
   const names = new Set(ONBOARDING_UPLOAD_TOOL_NAMES);
   const maxRows = limits.spreadsheetRows;
 
@@ -142,7 +143,7 @@ export function createUploadTools({ ownerDb, storage, session, limits, randomUUI
     const file = await fileOf(ownerDb, session, args.file_id);
     if (!['ready', 'read'].includes(file.status)) return err('not_ready', 'That file is not ready yet.');
     const rows = await readRows(storage, file, { maxRows });
-    const tables = Object.fromEntries(UPLOAD_TABLES.map((t) => [t, mappableFields(t, stamp).map(({ column, type, unit_kind, ref }) => ({ field: column, type, ...(unit_kind ? { unit_kind } : {}), ...(ref ? { matched_by_name_in: ref } : {}) }))]));
+    const tables = Object.fromEntries(UPLOAD_TABLES.map((t) => [t, mappableFields(t, stamp, { draft }).map(({ column, type, unit_kind, ref }) => ({ field: column, type, ...(unit_kind ? { unit_kind } : {}), ...(ref ? { matched_by_name_in: ref } : {}) }))]));
     if (file.status === 'ready') await ownerDb.update('onboarding_files', new URLSearchParams({ id: 'eq.' + file.id, operation_id: 'eq.' + file.operation_id }), { status: 'read' }).catch(() => {});
     return ok({
       file_id: file.id, label: file.label, sheet: rows.sheet, row_count: rows.rows.length, col_count: rows.header.length,
@@ -156,7 +157,7 @@ export function createUploadTools({ ownerDb, storage, session, limits, randomUUI
     const file = await fileOf(ownerDb, session, args.file_id);
     if (!['ready', 'read'].includes(file.status)) return err('not_ready', 'That file is not ready yet.');
     const rows = await readRows(storage, file, { maxRows });
-    const checked = checkMapping(args, rows.header, stamp);
+    const checked = checkMapping(args, rows.header, stamp, { draft });
     if (checked.error) return err(checked.error, checked.message);
     const id = randomUUID();
     const hash = await mappingHash(file.id, args.table, checked.mapping);
@@ -166,7 +167,7 @@ export function createUploadTools({ ownerDb, storage, session, limits, randomUUI
     }), { status: 'replaced' });
     await ownerDb.insert('onboarding_file_mappings', { id, operation_id: session.operation_id, file_id: file.id, table_name: args.table, mapping: checked.mapping, hash, status: 'proposed', left_out_rows: [] });
     // Three example rows as they will be saved (§4.3 point 3), built by the same row builder.
-    const farm = await loadFarmContext(db, session.operation_id, args.table, stamp);
+    const farm = { ...(await loadFarmContext(db, session.operation_id, args.table, stamp)), draft };
     const all = rowSetOf({ rows: { header: rows.header, rows: rows.rows }, file, mapping: { table_name: args.table, mapping: checked.mapping, left_out_rows: [] }, farm });
     const sample = all.slice(0, 3);
     const fileCounts = rowSetCounts(all);

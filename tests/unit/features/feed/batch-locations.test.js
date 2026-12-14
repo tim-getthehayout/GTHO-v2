@@ -164,11 +164,9 @@ describe('feed batch locations', () => {
     openDeliverFeedSheet({ id: EVT }, OP);
     const source = document.querySelector(`[data-testid="feed-delivery-source-${batch.id}"]`);
     expect(source).toBeNull();
-    document.querySelector('.batch-sel').click();
-    const picker = document.querySelector(`[data-testid="feed-delivery-source-${batch.id}"]`);
-    expect(picker).not.toBeNull();
-    picker.value = BARN;
-    picker.dispatchEvent(new Event('change'));
+    // Sections by storage location replace the From select (brief OI0311 §5.1).
+    expect(document.querySelector(`[data-testid="feed-delivery-row-${PAD}-${batch.id}"]`)).not.toBeNull();
+    document.querySelector(`[data-testid="feed-delivery-row-${BARN}-${batch.id}"]`).click();
     const plus = [...document.querySelectorAll('.qty-btn')].find(btn => btn.textContent === '+');
     plus.click();
     plus.click();

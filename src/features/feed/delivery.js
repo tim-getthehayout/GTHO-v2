@@ -16,10 +16,11 @@ import { daysBetweenInclusive, getLocalTodayStr } from '../../utils/date-utils.j
 import { getEventStartDate } from '../events/event-start.js';
 import * as FeedEntryEntity from '../../entities/event-feed-entry.js';
 import {
-  positiveBalances, deductDelivery, locationName,
+  positiveBalances, deductDelivery,
   availableDeliveryStock, exceedsAvailableStock,
 } from './batch-balances.js';
 import { allocateFeedingLines, reconcileAllocatedLines } from '../assistant/feeding-clarification.js';
+import { groupFeedByLocation } from './feed-by-location.js';
 import * as FeedCheckEntity from '../../entities/event-feed-check.js';
 import * as FeedCheckItemEntity from '../../entities/event-feed-check-item.js';
 
@@ -94,55 +95,38 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
   // State: selected lines
   let selectedLines = []; // { batchId, qty, sourceLocationId }
 
-  // Group batches by feed type
+  // Sections by storage location (brief OI0311 §5.1, Q-L1 default A): one
+  // read of balances, locations and feed types per open (§10). A batch held in
+  // two places appears under each with that place's quantity; unplaced stock
+  // stays feedable under "No location" (Q-L3 default A).
   const feedTypes = getAll('feedTypes');
-  const batchesByType = {};
-  for (const batch of batches) {
-    const ft = batch.feedTypeId ? feedTypes.find(f => f.id === batch.feedTypeId) : null;
-    const typeName = ft?.name || 'Other';
-    if (!batchesByType[typeName]) batchesByType[typeName] = [];
-    batchesByType[typeName].push(batch);
+  const locationSections = groupFeedByLocation({
+    batches, balances: getAll('batchLocationBalances'), locations: getAll('locations'), feedTypes,
+  });
+  const holdingsByBatch = new Map();
+  for (const section of locationSections) {
+    if (!section.locationId) continue;
+    for (const row of section.rows) {
+      if (!holdingsByBatch.has(row.batch.id)) holdingsByBatch.set(row.batch.id, []);
+      holdingsByBatch.get(row.batch.id).push(section.locationId);
+    }
   }
+  // The place a line draws from: its source, else the batch's only holding.
+  const lineSource = (line) => line.sourceLocationId
+    || (holdingsByBatch.get(line.batchId)?.length === 1 ? holdingsByBatch.get(line.batchId)[0] : null);
 
   // DOM refs
   const batchListEl = el('div');
   const summaryEl = el('div');
 
-  function toggleBatch(batchId) {
+  // One line per batch: picking the batch under another place moves the line there.
+  function toggleRow(batchId, locationId) {
     const idx = selectedLines.findIndex(l => l.batchId === batchId);
-    if (idx >= 0) selectedLines.splice(idx, 1);
-    else {
-      const holdings = positiveBalances(batchId);
-      selectedLines.push({
-        batchId,
-        qty: 0,
-        sourceLocationId: holdings.length === 1 ? holdings[0].locationId : null,
-      });
-    }
+    if (idx >= 0 && lineSource(selectedLines[idx]) === locationId) selectedLines.splice(idx, 1);
+    else if (idx >= 0) selectedLines[idx].sourceLocationId = locationId;
+    else selectedLines.push({ batchId, qty: 0, sourceLocationId: locationId });
     renderBatches();
     renderSummary();
-  }
-
-  function sourcePicker(batch, line) {
-    const holdings = positiveBalances(batch.id);
-    if (holdings.length <= 1) return null;
-    const select = el('select', {
-      'data-testid': `feed-delivery-source-${batch.id}`,
-      style: { marginTop: '8px', width: '100%', padding: '6px 8px' },
-    }, [
-      el('option', { value: '' }, [t('feed.fromLocation')]),
-      ...holdings.map(row => el('option', { value: row.locationId }, [
-        `${locationName(row.locationId) || '?'} (${row.quantity})`,
-      ])),
-    ]);
-    select.value = line.sourceLocationId || '';
-    select.addEventListener('change', () => {
-      line.sourceLocationId = select.value || null;
-    });
-    return el('div', { onClick: (e) => e.stopPropagation() }, [
-      el('div', { style: { fontSize: '12px', marginBottom: '4px' } }, [t('feed.fromLocation')]),
-      select,
-    ]);
   }
 
   function adjQty(lineIdx, delta) {
@@ -154,16 +138,19 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
 
   function renderBatches() {
     clear(batchListEl);
-    for (const [typeName, typeBatches] of Object.entries(batchesByType)) {
-      // Category header
-      batchListEl.appendChild(el('div', { style: { fontSize: '11px', fontWeight: '600', color: 'var(--text2)', margin: '8px 0 4px', textTransform: 'uppercase', letterSpacing: '.4px' } }, [typeName]));
+    for (const section of locationSections) {
+      const locKey = section.locationId || 'none';
+      batchListEl.appendChild(el('div', {
+        'data-testid': `feed-delivery-loc-${locKey}`,
+        style: { fontSize: '11px', fontWeight: '600', color: 'var(--text2)', margin: '8px 0 4px', textTransform: 'uppercase', letterSpacing: '.4px' },
+      }, [section.locationId ? section.name : t('feed.noLocation')]));
 
-      for (const batch of typeBatches) {
-        const lineIdx = selectedLines.findIndex(l => l.batchId === batch.id);
+      for (const { batch, quantity, feedTypeName } of section.rows) {
+        const lineIdx = selectedLines.findIndex(l => l.batchId === batch.id && lineSource(l) === section.locationId);
         const isSelected = lineIdx >= 0;
         const line = isSelected ? selectedLines[lineIdx] : null;
         const units = unitLabel(batch.unit);
-        const detailParts = [`${batch.remaining} ${units}`];
+        const detailParts = [feedTypeName || 'Other', `${quantity} ${units}`];
         if (batch.dmPct) detailParts.push(`${batch.dmPct}% DM`);
         if (batch.costPerUnit) detailParts.push(`$${batch.costPerUnit.toFixed(2)}/${batch.unit || 'unit'}`);
 
@@ -172,8 +159,9 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
         // Batch selector row
         cardChildren.push(el('div', {
           className: `batch-sel${isSelected ? ' on' : ''}`,
+          'data-testid': `feed-delivery-row-${locKey}-${batch.id}`,
           style: { border: 'none', borderRadius: '0', background: 'transparent', margin: '0' },
-          onClick: () => toggleBatch(batch.id),
+          onClick: () => toggleRow(batch.id, section.locationId),
         }, [
           el('div', {}, [
             el('div', { style: { fontSize: '13px', fontWeight: '600', color: 'var(--text)' } }, [batch.name]),
@@ -217,7 +205,6 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
               ]),
             ]),
             detailLine ? el('div', { style: { fontSize: '11px', color: 'var(--green-d)', marginTop: '3px', opacity: '.8' } }, [detailLine]) : null,
-            sourcePicker(batch, line),
           ].filter(Boolean)));
         }
 

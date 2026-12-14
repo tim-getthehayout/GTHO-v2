@@ -332,3 +332,63 @@ This supports §2 and §3 (f) and (g): typed "approve" saved nothing, and the Nu
 ### 14.8 Docs block line (updated)
 
 Docs: session_briefs/DRIVER_043_CARD_FIRST_2026-12-13.md (driver 0.4.3 card-first and same-turn card, server-built resume card per lifecycle R7, setup chat auto-scroll and pinned composer, cards-gone note copy; Tim live check 7:02-7:08 PM ET Dec 13).
+
+## 15. Addendum: Finish setup, Don't show this again, and what's left (Tim t2337u, 7:11 PM ET)
+
+Tim's words (t2337u): "yes. i am not ffar enough along that it should show anything". Orchestrator's reading, relayed: (1) yes to a "you still have X of 13 left: …" list on the Finish setup and Don't show this again confirms; (2) at 1 of 13 on the Test Farm, nothing finish-like should be offered that early.
+
+§14.4 is locked separately: Tim chose B, keep all earlier messages, scrolled to the newest (card t2336s9296, 7:10 PM ET).
+
+### 15.1 Why a Finish option shows at 1 of 13 (code at 2e311f70)
+
+- **Server:** can_finish = owner AND setup open (handler.js:698). It does **not** depend on progress. offer_finish = owner AND open AND every item answered or skipped (handler.js:699). So at 1 of 13, can_finish is true and offer_finish is false.
+- **Client:** the Finish control is drawn whenever can_finish is true (setup-checklist.js:71-76). The "Everything on your checklist is done or skipped. Finish setup?" hint is drawn only when offer_finish is true (:74). The same control is used in the chat's Finish slot under the composer (chat.js:153, :470-472) and in Settings → Guided setup (guided-settings.js:78).
+- **So the Finish setup button is shown on purpose from the start.** The lifecycle brief locked this as Q-L1 B: "once every checklist item is done or skipped, the app offers 'Finish setup'; **the farmer can also finish early**." The code comment says the same: "offered when every item is done or skipped, and always available to the owner while setup is open" (setup-checklist.js:66-67). Finishing early stores every item still to do as skipped, and the confirm lists them (lifecycle brief, Finish bullet; handler.js:732 returns 409 setup-open-items unless confirm_skip_open is true).
+- **The model** does not offer Finish early. The prompt mentions Finish setup only when everything is done or skipped (skills/01-guided-setup-arc.md:63). Skill 08 says the owner presses End in Settings, and the assistant can't end the session.
+- **Don't show this again** is shown whenever can_dismiss is true (owner and open), in the panel footer (setup-chat-host.js:190) and on the dashboard card (setup-card.js:50). Its confirm (en.json:958) does not list what's left.
+
+**Conclusion:** what Tim saw is the client Finish setup button, shown because can_finish is true for any open setup. It is not the server offering finish, and not the model.
+
+### 15.2 Earlier locks that bear on this
+
+- **Q-L1 B (locked):** the farmer can finish early. Hiding Finish setup until everything is answered or skipped **contradicts this lock**.
+- **Lifecycle Q-L2 A (locked):** "Don't show this again" (with a confirm) is the way out, and setup can be reopened from Settings with progress kept.
+- **OI-0325 R5:** Finish and Don't show this again live in the panel too; the panel footer has the quiet Don't show this again link.
+- **OI-0325 R1 with Q-M1 A (Tim):** the menu item stays until the owner presses Finish setup or Don't show this again, even after everything is answered. **Q-M2 A:** after "Set up again" the item comes back until he finishes or hides it again.
+- So the way out at 1 of 13 already exists: **Don't show this again**. The open point is only whether Finish setup should also be shown that early.
+
+### 15.3 (1) "You still have X of N left" on the confirms — spec (Tim said yes)
+
+- **Source of the list:** the setup reply's items with state todo, in checklist order, labelled with the same names the checklist uses (itemLabel, setup-checklist.js:18: onboarding.guided.item.<id> or onboarding.guided.section.<id>, for example "Paddocks", "Feed on hand"). X is the number of todo items. N is the number of items on that farm's checklist (13 on the Test Farm; breeding and dairy depend on the farm, so use the real count, not a fixed 13).
+- **Overflow: show every name.** The checklist has at most 13 items, and the names are short, so no limit and no "and N more".
+- **Zero left:** no list. The Finish confirm keeps today's text (en.json:964). The Don't show this again confirm keeps today's text (en.json:958).
+- **Copy (Design-owned):**
+  - Finish setup, items left: **"Finish setup? You still have {x} of {n} left: {items}. These will be marked skipped. You can open setup again later from Settings → Guided setup."** (replaces finishConfirmOpen, en.json:963). If the ruling in §15.4 hides Finish early, this confirm is only reached if items become open between drawing and pressing; keep it.
+  - Don't show this again, items left: **"Stop showing setup on your dashboard and menu? You still have {x} of {n} left: {items}. Your progress is kept, and you can open guided setup again any time from Settings."**
+  - Use "1 of {n}" with the same wording; no singular special case is needed.
+- **Placement:** inside the existing inline confirm, as the confirm message, above its Yes / No buttons. Both Don't show this again places use it: the panel footer and the dashboard card.
+- **Where:** client only (setup-checklist.js, setup-chat-host.js, setup-card.js, en.json). No server change: the reply already carries items and their states.
+
+### 15.4 (2) Should Finish setup be hidden until everything is answered or skipped?
+
+The proposed ruling (Finish setup offered, in the UI and by the model, only once every item is answered or skipped; Don't show this again stays available at any time as the way out, with its confirm listing what's left) **contradicts the locked Q-L1 B** ("the farmer can also finish early"). So Design does not rule it; it is one question for Tim.
+
+Notes for the question:
+- If Finish is hidden early, a farmer who wants to stop seeing setup uses Don't show this again. That hides it and keeps progress, and "Set up again" in Settings brings it back (Q-M2 A). The difference from finishing early: dismiss does not mark the remaining items skipped.
+- Hiding Finish is client side: draw the Finish button only when offer_finish is true (the server already computes it). The server can keep accepting an early finish, so no server change is needed. The prompt already offers Finish only when everything is done or skipped, so no prompt change is needed. Build confirms both and lists it.
+
+**Question for Tim (plain language, recommended default first):**
+
+> **Right now the "Finish setup" button is there from the start, even at 1 of 13. Earlier you chose that you could finish early. Should that change?**
+> - ★ **A (default): Show "Finish setup" only once everything is answered or skipped.** Before that, "Don't show this again" is still there any time if you want setup out of the way, and its confirm tells you what's left. You can bring setup back from Settings.
+> - **B: Keep "Finish setup" available from the start,** as now, and just add the "you still have X of 13 left" list to its confirm.
+
+### 15.5 Batching, tests, docs block
+
+- **Batch in the 0.4.3 PR.** (1) is client only. (2) is client only if Tim picks A, and nothing if B.
+- **Tests:**
+  - Finish confirm with items left shows "You still have {x} of {n} left:" and every remaining name in checklist order; with none left, today's text.
+  - Don't show this again confirm, in the panel footer and on the dashboard card, lists the remaining names; with none left, today's text.
+  - The names match the checklist labels.
+  - If Tim picks A: at 1 of 13 the Finish setup button is not drawn in the chat or in Settings, and Don't show this again is drawn; when every item is answered or skipped, Finish setup is drawn with its offer hint. If B: Finish setup stays drawn at 1 of 13.
+- **Docs block line (updated):** Docs: session_briefs/DRIVER_043_CARD_FIRST_2026-12-13.md (driver 0.4.3 card-first and same-turn card, server-built resume card per lifecycle R7, setup chat auto-scroll and pinned composer, cards-gone note copy, "still left" list on the Finish and Don't show this again confirms; Tim live check 7:02-7:11 PM ET Dec 13).

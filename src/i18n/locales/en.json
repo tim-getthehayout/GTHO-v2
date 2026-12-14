@@ -716,7 +716,11 @@
       "npkHover": "NPK deposited on those days (elemental): N {n} / P {p} / K {k} {unit}"
     },
     "baleSummary": "Bale-grazed in this window: {count} {paddocks} · {days} bale days · NPK (elemental) N {n} / P {p} / K {k} {unit}",
-    "baleSummaryNoNpk": "Bale-grazed in this window: {count} {paddocks} · {days} bale days · NPK —"
+    "baleSummaryNoNpk": "Bale-grazed in this window: {count} {paddocks} · {days} bale days · NPK —",
+    "farmYearSummary": "This farm's year: {range}",
+    "farmYearDefault": "Farm year default",
+    "farmYearMetrics": "Farm year metrics:",
+    "farmYearStart": "Farm year start"
   },
   "map": {
     "title": "Farm map",
@@ -887,7 +891,7 @@
         "grazing": "Grazing",
         "feeding": "Feeding and forage",
         "nutrient_prices": "Nutrient prices",
-        "season": "Grazing season",
+        "season": "Farm year",
         "reporting": "Reports",
         "breeding": "Breeding",
         "dairy": "Dairy"
@@ -898,10 +902,10 @@
         "goat": "Goats"
       },
       "column": {
-        "seasonStartMonth": "Season start month",
-        "seasonStartDay": "Season start day",
-        "seasonEndMonth": "Season end month",
-        "seasonEndDay": "Season end day",
+        "seasonStartMonth": "Farm year start month",
+        "seasonStartDay": "Farm year start day",
+        "seasonEndMonth": "Farm year end month",
+        "seasonEndDay": "Farm year end day",
         "includeArchived": "Include archived locations in reports",
         "dairyMode": "Dairy mode",
         "milkDensity": "Milk weight per volume",
@@ -2208,8 +2212,9 @@
     "pregCheckMinDaysPostPartum": "Min days post-partum",
     "returnToCycleDays": "Return-to-cycle days",
     "returnToCycleSection": "Return to cycle (due band)",
-    "seasonStart": "Season start (farm default)",
-    "seasonEnd": "Season end (farm default)"
+    "seasonStart": "Farm year start",
+    "seasonEnd": "Farm year end",
+    "farmYearSummary": "This farm's year: {range}"
   },
   "fieldMode": {
     "title": "Field Mode",

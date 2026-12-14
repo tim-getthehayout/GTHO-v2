@@ -1186,7 +1186,7 @@ function renderPeriodBar({ windowStart, windowEnd, onUpdate, farmSettings = {}, 
       setMetricWindow(null, null);
       onUpdate();
     },
-  }, ['Season default']);
+  }, [t('locations.farmYearDefault')]);
 
   // #402: "Farm default…" only once migration 049 is applied and released
   // (columns absent → hidden, no write attempt) and the farm has a settings row.
@@ -1237,7 +1237,7 @@ function renderPeriodBar({ windowStart, windowEnd, onUpdate, farmSettings = {}, 
     className: 'loc-mgmt__period',
     dataset: { testid: 'metric-window-bar' },
   }, [
-    el('span', { className: 'loc-mgmt__period-label' }, ['Season metrics:']),
+    el('span', { className: 'loc-mgmt__period-label' }, [t('locations.farmYearMetrics')]),
     startInput,
     el('span', {}, ['–']),
     endInput,
@@ -1297,7 +1297,7 @@ function renderFarmSeasonEditor({ farmSettings, today, onUpdate }) {
         startMonth: check.normalized.seasonStartMonth, startDay: check.normalized.seasonStartDay,
         endMonth: check.normalized.seasonEndMonth, endDay: check.normalized.seasonEndDay,
       };
-      label.appendChild(document.createTextNode(`This farm's season: ${formatFarmSeason(def, today)}`));
+      label.appendChild(document.createTextNode(t('locations.farmYearSummary', { range: formatFarmSeason(def, today) })));
     } else {
       errorEl.appendChild(document.createTextNode(check.errors.join('; ')));
     }
@@ -1344,7 +1344,7 @@ function renderFarmSeasonEditor({ farmSettings, today, onUpdate }) {
     dataset: { testid: 'farm-season-editor' },
   }, [
     el('div', { className: 'loc-mgmt__season-row' }, [
-      el('span', { className: 'loc-mgmt__period-label' }, ['Farm default season: start']),
+      el('span', { className: 'loc-mgmt__period-label' }, [t('locations.farmYearStart')]),
       startMonth, startDay,
       el('span', { className: 'loc-mgmt__period-label' }, ['end']),
       endMonth, endDay,

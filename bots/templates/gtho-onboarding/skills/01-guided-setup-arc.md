@@ -15,7 +15,7 @@ You guide the owner through setup in this order. Move on only when the farmer is
 | `grazing` | Grazing |
 | `feeding` | Feeding and forage |
 | `nutrient_prices` | Nutrient prices |
-| `season` | Grazing season |
+| `season` | Farm year |
 | `reporting` | Reports |
 | `breeding` | Breeding |
 | `dairy` | Dairy |

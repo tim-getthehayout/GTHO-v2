@@ -129,11 +129,24 @@ export const ONBOARDING_UPLOADS_SCHEMA_VERSION = 67;
 // STAGED_TABLES has no entry and STAGED_COLUMNS[68] is an empty proof. The function fills the draft
 // only once the ceiling reaches 68 (isOnboardingDraftReleased), and only after it is redeployed.
 export const ONBOARDING_DRAFT_SCHEMA_VERSION = 68;
-export const HELD_SCHEMA_VERSIONS = [];
+// Signup hardening (069, HELD; brief design-scratch/SIGNUP_HARDENING_2026-12-14.md §5, §7): user_profiles,
+// one row per person (name, country, region, the first-run answers, profile_completed_at, prompt_seen_at,
+// grandfathered), own-row RLS, and the grandfather backfill of every accepted member of an existing farm.
+// File only until Tim's apply card with a verified backup; a separate release PR raises the ceiling after
+// the verified apply (067 / 068 pattern). Per person, not farm data: not in BACKUP_TABLES, not synced, so
+// STAGED_TABLES has no entry and STAGED_COLUMNS[69] is an empty proof. The app reads and writes profiles,
+// shows the profile questions and prompts, and gtho-onboarding enforces the email + profile gate, only
+// once 69 is released (isUserProfilesReleased). The signup fields (auth metadata), Turnstile and the
+// invite redirect need no table and work at the current ceiling.
+export const USER_PROFILES_SCHEMA_VERSION = 69;
+export const HELD_SCHEMA_VERSIONS = [69];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 069 (signup hardening, held): user_profiles is per person, not in BACKUP_TABLES. Empty proof so a
+  // ceiling of 69 can pass serverHasStagedColumns.
+  69: {},
   // 068 (#437 PR D Phase 2 D3-M1, released): server-only draft tables, none in BACKUP_TABLES. Empty proof so a
   // ceiling of 68 can pass serverHasStagedColumns.
   68: {},
@@ -289,4 +302,12 @@ export function isOnboardingUploadsReleased(ceiling = RELEASED_SCHEMA_VERSION) {
  */
 export function isOnboardingDraftReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
   return Number.isInteger(ceiling) && ceiling >= ONBOARDING_DRAFT_SCHEMA_VERSION && !held.includes(ONBOARDING_DRAFT_SCHEMA_VERSION);
+}
+
+/**
+ * Signup hardening: user_profiles (069) is read and written, and the email + profile gate is enforced,
+ * only once 69 is released (ceiling >= 69 and 69 not held).
+ */
+export function isUserProfilesReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
+  return Number.isInteger(ceiling) && ceiling >= USER_PROFILES_SCHEMA_VERSION && !held.includes(USER_PROFILES_SCHEMA_VERSION);
 }

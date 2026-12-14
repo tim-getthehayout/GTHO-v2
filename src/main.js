@@ -36,9 +36,11 @@ import { bootstrapAcked } from './features/onboarding/client/handoff-ready.js';
 const GUIDED_ELIGIBILITY_TIMEOUT_MS = 5000;
 import { bindOnboardingHeldRelease } from './features/onboarding/held-sync.js';
 import {
-  extractInviteToken, clearInviteHash, claimInviteByToken,
+  extractInviteToken, clearInviteHash, claimInviteOnArrival,
   claimPendingInviteByEmail, lookupOperationMembership,
 } from './features/auth/invite-claim.js';
+import { isUserProfilesReleased } from './data/schema-release.js';
+import { startProfileFollowUps } from './features/profile/profile-prompt.js';
 import { decideBootGate } from './features/auth/boot-gate.js';
 import { decideFirstLoad, currentFirstLoadInput, startFirstLoadGate, setFirstLoadGateActive, disposeFirstLoadGate } from './features/auth/first-load.js';
 import { t } from './i18n/i18n.js';
@@ -197,6 +199,11 @@ function showChangePassword(app) {
   initPwa();
 }
 
+/** The invite token kept for a same-tab return (signed-out invite landing), or null. */
+function readStoredInviteToken() {
+  try { return sessionStorage.getItem('gtho_invite_token'); } catch { return null; }
+}
+
 function showAuth(app, inviteToken, bannerText) {
   clearPasswordRecovery();
   clear(app);
@@ -216,6 +223,9 @@ function showAuth(app, inviteToken, bannerText) {
     if (user) lastRenderedUserId = user.id;
     clear(app);
     showApp(app);
+  }, {
+    // Signup hardening §9: a signup from an invite link sends emailRedirectTo with ?invite=<token>.
+    inviteToken: inviteToken || readStoredInviteToken(),
   });
   if (bannerText) {
     const errorEl = app.querySelector('[data-testid="auth-error"]');
@@ -228,13 +238,16 @@ async function handleInviteClaim(app, token, user) {
   clearInviteHash();
   const membership = await lookupOperationMembership(user.id);
   if (await refuseIfBotMembership(app, membership)) return;
-  const alreadyMember = membership.status === 'member';
-  const result = await claimInviteByToken(token, user.id);
+  // Signup hardening §9: by token, else (invalid or used token) the email-match claim, else the message.
+  const { outcome, membership: joined } = await claimInviteOnArrival(token, user, { before: membership });
 
-  if (result.success) {
+  if (outcome === 'joined') {
     showApp(app);
     setTimeout(() => showExportToast(t('members.welcomeToast'), 'invite-success-toast'), 500);
-  } else if (alreadyMember) {
+  } else if (outcome === 'email-match') {
+    showApp(app, memberOperationId(joined));
+    setTimeout(() => showExportToast(t('members.welcomeToast'), 'invite-success-toast'), 500);
+  } else if (outcome === 'already') {
     showApp(app);
     setTimeout(() => showExportToast(t('members.alreadyMember'), 'invite-already-member-toast'), 500);
   } else {
@@ -539,6 +552,9 @@ function paintApp(app, syncAdapter, gen) {
   if (firstLoad === 'gate') setFirstLoadGateActive(true);
   renderHeader(app);
   startSetupChatAtPaint();
+  // Signup hardening §4, §5, §7 (once 069 is released): copy signup metadata into the profile, retry a
+  // profile answer saved offline, and show the one-time profile questions. Never blocks the farm app.
+  if (isUserProfilesReleased()) void startProfileFollowUps({ user: getUser() });
   const content = el('main', { className: 'app-content' });
   app.appendChild(content);
 

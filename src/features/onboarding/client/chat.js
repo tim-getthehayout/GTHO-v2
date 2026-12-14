@@ -18,6 +18,7 @@ import { pausedKey, errorKey } from './messages.js';
 import { renderPreviewCard } from './preview-card.js';
 import { isSetupLifecycleReleased, renderFinishControl } from './setup-checklist.js';
 import { createUploadFlow } from './upload-ui.js';
+import { renderProfileGateCard } from '../../profile/gate-card.js';
 
 /** §15 ruling 4: the function refuses longer farmer messages (413). */
 export const MAX_MESSAGE_CHARS = 4000;
@@ -119,7 +120,10 @@ export function openGuidedChat({
     // sits above the Start control on the chat start screen, whichever way the farmer came in
     // (Dashboard card, Settings → Guided setup, bootstrap hand-off). Same key as Settings.
     box.appendChild(el('div', { className: 'form-hint guided-ai-notice', 'data-testid': 'guided-ai-notice-short' }, [t('onboarding.guided.aiNoticeShort')]));
-    if (reply?.can_start) {
+    if (reply?.profile_gate) {
+      // Signup hardening §6.2: confirm the email or answer the profile questions first (server's gate).
+      box.appendChild(renderProfileGateCard(reply.profile_gate, { onChanged: () => load() }));
+    } else if (reply?.can_start) {
       const button = el('button', { type: 'button', className: 'btn btn-green', 'data-testid': 'guided-start' }, [t('onboarding.guided.start')]);
       button.addEventListener('click', async () => {
         if (button.disabled) return;
@@ -154,7 +158,7 @@ export function openGuidedChat({
       main.appendChild(el('div', { className: 'auth-error', 'data-testid': 'guided-error' }, [t(errorKey(err?.code))]));
       return;
     }
-    uploadInfo = { can: reply?.can_upload === true, notice: reply?.upload_notice_accepted === true, draft: reply?.can_draft === true };
+    uploadInfo = { can: reply?.can_upload === true, notice: reply?.upload_notice_accepted === true, draft: reply?.can_draft === true, gate: reply?.profile_gate ?? null };
     session = (reply.sessions ?? []).find((s) => s.status === 'active') ?? null;
     if (!session) { renderStart(reply); return; }
     let history;
@@ -500,6 +504,8 @@ export function openGuidedChat({
     uploads = uploadInfo.can
       ? createUploadFlow({ operationId, api, messages, noticeAccepted: uploadInfo.notice, draftOn: uploadInfo.draft === true, afterUpload: afterUploadTurn, afterCard: (label, outcome) => queueAfterApprove(label, outcome) })
       : null;
+    // Signup hardening §6.2: where Add file would be, the gate card when the server's gate says no.
+    if (!uploads && uploadInfo.gate) dock.appendChild(renderProfileGateCard(uploadInfo.gate, { onChanged: () => load() }));
     dock.appendChild(el('div', { className: 'guided-compose' }, [input, ...(uploads ? [uploads.chip()] : []), sendButton]));
     // Guided chat UI ruling (Dec 10): Finish setup is a secondary action below the composer,
     // not the green primary at the top. Same control and same can_finish rule as before.

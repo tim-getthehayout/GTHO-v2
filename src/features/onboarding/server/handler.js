@@ -66,6 +66,11 @@
  *
  * I1 order on every farm action: verified JWT → accepted membership (bots refused) → owner role →
  * the session row → the farm allowlist → the kill switch, before any login is minted.
+ * Signup hardening (069, once released; brief SIGNUP_HARDENING_2026-12-14 §6): Start, every turn and every
+ * upload / draft action then also need the caller's email confirmed (the verified Auth user) and their
+ * profile complete or grandfathered (their user_profiles row, service role): 403 email-unconfirmed or
+ * profile-incomplete, 503 profile-check-failed. sessions and setup add profile_gate (only when set) and
+ * report can_start / can_reopen / can_upload / can_draft false. The allowlists are unchanged.
  * §15 (Design, 2026-12-07 11:30 AM ET): a user on GUIDED_USERS may guide any farm where they are
  * an accepted owner, as well as farms on OPERATIONS. Team members, and owners not on
  * GUIDED_USERS, still need the farm on OPERATIONS. The owner role is read from the accepted
@@ -99,7 +104,8 @@ import {
 } from '../../connector/server/farm-settings.js';
 import { ToolError } from '../../connector/server/tools-errors.js';
 import { appendTurn, approvedTurnText, loadSectionStates, sectionStateText, settingsSectionsList } from './settings-states.js';
-import { isSetupLifecycleReleased, isOnboardingUploadsReleased, isOnboardingDraftReleased, RELEASED_SCHEMA_VERSION } from '../../../data/schema-release.js';
+import { isSetupLifecycleReleased, isOnboardingUploadsReleased, isOnboardingDraftReleased, isUserProfilesReleased, RELEASED_SCHEMA_VERSION } from '../../../data/schema-release.js';
+import { createProfileGate } from './profile-gate.js';
 import { createDraftTools } from './draft-tools.js';
 import {
   SETUP_ITEM_IDS, SETUP_ITEM_STATES, DATA_ITEM_IDS, createSetupStore, loadDataAreas, buildChecklist, checklistContextItem,
@@ -148,9 +154,15 @@ export function createOnboardingHandler({
   config, fetch: fetchFn, randomUUID = () => crypto.randomUUID(), now = () => new Date(), log = () => {}, random,
   prompt = ONBOARDING_PROMPT, respond, turnOptions = {}, lifecycleReleased = isSetupLifecycleReleased(), driver: driverOption,
   uploadsReleased = isOnboardingUploadsReleased(), uploadStamp = RELEASED_SCHEMA_VERSION, draftReleased = isOnboardingDraftReleased(),
+  profilesReleased = isUserProfilesReleased(),
 }) {
   const admin = createAdminClient({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, serviceKey: config.serviceKey });
   const audit = (row) => admin.insert('connector_audit_events', { detail: {}, ...row });
+  // Signup hardening §6: email confirmed + profile complete (or grandfathered), beside the allowlists.
+  // Off (reads nothing) until 069 is released.
+  const profileGate = createProfileGate({ admin, released: profilesReleased });
+  /** The gate for this caller's guided-setup controls, or null (only an owner can start or upload). */
+  const gateFor = (caller) => (caller.role === 'owner' ? profileGate.cause(caller) : Promise.resolve(null));
   const hosted = { admin, config, fetch: fetchFn, random };
   // §15 ruling 2d and 6: the model loop runs only with its key, model, limits and the prompt.
   const assistant = config.assistant ?? null;
@@ -337,15 +349,18 @@ export function createOnboardingHandler({
     const caller = await requirePerson(request, operationId);
     const rows = await settle(operationId, caller.user.id);
     const active = rows.some((r) => r.status === 'active');
+    // Signup hardening §6.2: the client shows the confirm-email or tell-us card in place of Start / Add file.
+    const gate = await gateFor(caller);
     const out = {
       sessions: rows.map(publicSession),
       enabled: config.enabled,
       assistant_ready: guidedReady,
-      can_start: caller.role === 'owner' && config.enabled && guidedReady && farmAllowed(config, operationId, caller) && !active,
+      can_start: caller.role === 'owner' && config.enabled && guidedReady && farmAllowed(config, operationId, caller) && !active && !gate,
       // D3a ruling 11: the client hides Add file unless this is exactly true.
-      can_upload: config.enabled && mayUpload(operationId, caller),
+      can_upload: config.enabled && mayUpload(operationId, caller) && !gate,
       // D3-M1: the draft (068) is released for this farm; the delete confirm says draft rows leave too.
-      can_draft: draftOn && config.enabled && mayUpload(operationId, caller),
+      can_draft: draftOn && config.enabled && mayUpload(operationId, caller) && !gate,
+      ...(gate ? { profile_gate: gate } : {}),
     };
     if (out.can_upload) out.upload_notice_accepted = await uploadActions.noticeAccepted(ownerDbOf(request), operationId).catch(() => false);
     // §16.6: the label of the Settings button ("Start guided setup", "Continue setup", "Set up again").
@@ -414,6 +429,7 @@ export function createOnboardingHandler({
     const existing = await activeSession(operationId, caller.user.id);
     await requireAllowlisted(operationId, caller);
     requireEnabled();
+    await profileGate.require(caller);
     requireGuidedReady();
     if (existing) throw httpError(409, 'session-active');
     await requireUnderMonthlyStop();
@@ -704,16 +720,18 @@ export function createOnboardingHandler({
     // the Settings start/continue path still works for a reopened farm.
     const everClosed = !!(life.row?.completed_at || life.row?.dismissed_at);
     const showPrompt = may && open && !everClosed;
+    const gate = await gateFor(caller);
     const body = {
       status: life.status, status_reason: life.status_reason ?? null, role: caller.role,
       enabled: config.enabled, assistant_ready: guidedReady, session_active: !!active,
-      show_prompt: showPrompt, can_start: may && open && !active,
-      can_finish: owner && open, can_dismiss: owner && open, can_reopen: may && !open && !active,
+      show_prompt: showPrompt, can_start: may && open && !active && !gate,
+      can_finish: owner && open, can_dismiss: owner && open, can_reopen: may && !open && !active && !gate,
       offer_finish: owner && open && items.every((i) => i.state !== 'todo'),
       progress, items,
-      can_upload: config.enabled && mayUpload(operationId, caller),
+      can_upload: config.enabled && mayUpload(operationId, caller) && !gate,
       // D3-M1: the draft (068) is released for this farm; the delete confirm says draft rows leave too.
-      can_draft: draftOn && config.enabled && mayUpload(operationId, caller),
+      can_draft: draftOn && config.enabled && mayUpload(operationId, caller) && !gate,
+      ...(gate ? { profile_gate: gate } : {}),
     };
     if (body.can_upload) body.upload_notice_accepted = await uploadActions.noticeAccepted(db, operationId).catch(() => false);
     return { body, life, items, active };
@@ -802,6 +820,8 @@ export function createOnboardingHandler({
     requireEnabled();
     requireGuidedReady();
     if (!row) throw httpError(409, 'onboarding-session-ended');
+    // Signup hardening §6.2: every turn, not only Start (a session may outlive a profile change).
+    await profileGate.require(caller);
     // §18.4 server 1: kickoff:true with no text opens the chat with the assistant speaking first.
     const kickoff = body?.kickoff === true;
     // Guided setup chat polish item 5 (#711 comment 4356): after_approve:true with the approved
@@ -844,6 +864,9 @@ export function createOnboardingHandler({
     await requireAllowlisted(operationId, caller);
     requireEnabled();
     if (!mayUpload(operationId, caller)) throw httpError(403, 'upload-off');
+    // Signup hardening §6.2 / §6.3: every upload and draft action (guided-setup files only; v1 import
+    // in Settings never comes here).
+    await profileGate.require(caller);
     if (!row) throw httpError(409, 'onboarding-session-ended');
     const token = bearer(request);
     const ctx = { caller, row, operationId, ownerDb: ownerDbOf(request), storage: storageOf(token) };

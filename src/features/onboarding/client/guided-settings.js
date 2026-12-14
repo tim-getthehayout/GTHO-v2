@@ -12,6 +12,7 @@ import { getOnboardingApi } from './api.js';
 import { errorKey } from './messages.js';
 import { applySetupReply, openSetupChat, readSetup, resetSetupChat, subscribeSetupChat } from './setup-chat-host.js';
 import { isSetupLifecycleReleased, renderSetupChecklist, renderFinishControl } from './setup-checklist.js';
+import { renderProfileGateCard } from '../../profile/gate-card.js';
 
 /** §16.6 / §17: the Settings start button's label by the farm's setup status. */
 const START_KEYS = { in_progress: 'onboarding.guided.continueSetup', completed: 'onboarding.guided.reopen', dismissed: 'onboarding.guided.reopen' };
@@ -146,6 +147,11 @@ export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
     ]));
     if (!owner) return;
     const buttons = el('div', { className: 'btn-row' });
+    // Signup hardening §6.2: the gate card in place of Start when the server's gate says no.
+    if (reply.profile_gate && !active) {
+      body.appendChild(renderProfileGateCard(reply.profile_gate, { onChanged: () => load() }));
+      return;
+    }
     if (active) {
       buttons.appendChild(el('button', { type: 'button', className: 'btn btn-green btn-sm', 'data-testid': 'guided-open', onClick: () => chat() }, [t('onboarding.guided.open')]));
       const atMax = active.max_expires_at && Date.parse(active.expires_at) >= Date.parse(active.max_expires_at);

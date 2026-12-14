@@ -5,6 +5,10 @@ import { t } from '../../i18n/i18n.js';
 import { buildStampLabel } from '../../ui/build-stamp.js';
 import { login, signup, logout, requestPasswordReset, updatePassword, BOT_LOGIN_REFUSED } from './session.js';
 import { clearPasswordRecovery } from './recovery.js';
+import { createTurnstile } from './turnstile.js';
+import { signupRedirectTo } from './invite-claim.js';
+import { validateSignupFields, NAME_MAX } from '../profile/profile-rules.js';
+import { countryOptions, US_STATES } from '../profile/regions.js';
 
 /**
  * Shared card chrome. The build stamp matches the authenticated header.
@@ -30,11 +34,21 @@ function authCard(subtitle, body) {
 
 /**
  * Render the auth overlay into the given container.
+ * Signup hardening (brief §3): signup asks Full name, Country and (US only) State before the email and
+ * password, sends them as auth metadata, and shows the Turnstile check above the submit button once the
+ * site key is configured (on login and reset too, because Supabase captcha protection covers all three).
+ * A signup from an invite link sends emailRedirectTo with the invite (§9).
  * @param {HTMLElement} container
  * @param {Function} onSuccess - Called with user after successful auth
+ * @param {{inviteToken?: string|null, createCaptcha?: () => ({element: HTMLElement, getToken: Function, reset: Function} | null)}} [opts]
  */
-export function renderAuthOverlay(container, onSuccess) {
+export function renderAuthOverlay(container, onSuccess, opts = {}) {
   let mode = 'login'; // 'login' | 'signup' | 'forgot'
+  const createCaptcha = opts.createCaptcha ?? createTurnstile;
+  /** The current form's Turnstile widget, or null (inert, no site key). */
+  let captcha = null;
+  // Signup answers survive a re-render (mode toggles rebuild the form).
+  const signupForm = { fullName: '', country: '', region: '' };
 
   function render() {
     clear(container);
@@ -47,7 +61,38 @@ export function renderAuthOverlay(container, onSuccess) {
     container.appendChild(authCard(subtitle, body));
   }
 
+  function buildSignupFields() {
+    const nameInput = el('input', {
+      type: 'text', className: 'auth-input', placeholder: t('auth.fullName'), value: signupForm.fullName,
+      'data-testid': 'auth-full-name', autocomplete: 'name', maxlength: String(NAME_MAX),
+      onInput: (e) => { signupForm.fullName = e.target.value; },
+    });
+    const stateSelect = el('select', {
+      className: 'auth-input', 'data-testid': 'auth-state', 'aria-label': t('auth.state'),
+      onChange: (e) => { signupForm.region = e.target.value; },
+    }, [
+      el('option', { value: '' }, [t('auth.selectState')]),
+      ...US_STATES.map((s) => el('option', { value: s.code }, [s.name])),
+    ]);
+    stateSelect.value = signupForm.region;
+    const stateRow = el('div', { 'data-testid': 'auth-state-row', style: { display: signupForm.country === 'US' ? '' : 'none' } }, [stateSelect]);
+    const countrySelect = el('select', {
+      className: 'auth-input', 'data-testid': 'auth-country', 'aria-label': t('auth.country'),
+      onChange: (e) => {
+        signupForm.country = e.target.value;
+        if (signupForm.country !== 'US') { signupForm.region = ''; stateSelect.value = ''; }
+        stateRow.style.display = signupForm.country === 'US' ? '' : 'none';
+      },
+    }, [
+      el('option', { value: '' }, [t('auth.selectCountry')]),
+      ...countryOptions().map((c) => el('option', { value: c.code }, [c.name])),
+    ]);
+    countrySelect.value = signupForm.country;
+    return [nameInput, countrySelect, stateRow];
+  }
+
   function buildForm() {
+    captcha = createCaptcha();
     const emailInput = el('input', {
       type: 'email',
       className: 'auth-input',
@@ -108,11 +153,15 @@ export function renderAuthOverlay(container, onSuccess) {
       },
     }, [mode === 'login' ? t('auth.switchToSignup') : t('auth.switchToLogin')]);
 
-    const children = [emailInput, passwordInput];
+    const children = mode === 'signup' ? buildSignupFields() : [];
+    children.push(emailInput, passwordInput);
     if (confirmInput) children.push(confirmInput);
+    if (captcha) children.push(captcha.element);
     children.push(errorEl, submitBtn);
     if (forgotBtn) children.push(forgotBtn);
     children.push(toggleBtn);
+    // §3.6: the privacy line under the signup form. No privacy page exists yet, so plain text, no link.
+    if (mode === 'signup') children.push(el('p', { className: 'form-hint auth-privacy-note', 'data-testid': 'auth-privacy-note' }, [t('auth.privacyNote')]));
 
     return el('form', {
       className: 'auth-form',
@@ -125,6 +174,7 @@ export function renderAuthOverlay(container, onSuccess) {
   }
 
   function buildForgotForm() {
+    captcha = createCaptcha();
     const emailInput = el('input', {
       type: 'email',
       className: 'auth-input',
@@ -162,7 +212,7 @@ export function renderAuthOverlay(container, onSuccess) {
         e.preventDefault();
         handleForgot(emailInput, errorEl, submitBtn);
       },
-    }, [emailInput, errorEl, submitBtn, backBtn]);
+    }, [emailInput, ...(captcha ? [captcha.element] : []), errorEl, submitBtn, backBtn]);
   }
 
   async function handleForgot(emailInput, errorEl, submitBtn) {
@@ -175,10 +225,17 @@ export function renderAuthOverlay(container, onSuccess) {
       return;
     }
 
+    const captchaToken = captcha ? captcha.getToken() : undefined;
+    if (captcha && !captchaToken) {
+      errorEl.appendChild(el('span', {}, [t('auth.captchaRequired')]));
+      return;
+    }
+
     submitBtn.disabled = true;
     submitBtn.textContent = t('auth.sendingReset');
 
-    const { error } = await requestPasswordReset(email);
+    const { error } = await requestPasswordReset(email, captchaToken ? { captchaToken } : undefined);
+    captcha?.reset(); // single-use token
     clear(errorEl);
     if (error) {
       errorEl.appendChild(el('span', {}, [t('auth.resetFailed')]));
@@ -204,7 +261,14 @@ export function renderAuthOverlay(container, onSuccess) {
       return;
     }
 
+    let metadata = null;
     if (mode === 'signup') {
+      const fields = validateSignupFields(signupForm);
+      if (fields.error) {
+        errorEl.appendChild(el('span', {}, [t(fields.error)]));
+        return;
+      }
+      metadata = fields.data;
       const confirm = confirmInput?.value;
       if (password !== confirm) {
         errorEl.appendChild(el('span', {}, [t('auth.passwordMismatch')]));
@@ -212,12 +276,19 @@ export function renderAuthOverlay(container, onSuccess) {
       }
     }
 
+    const captchaToken = captcha ? captcha.getToken() : undefined;
+    if (captcha && !captchaToken) {
+      errorEl.appendChild(el('span', {}, [t('auth.captchaRequired')]));
+      return;
+    }
+
     submitBtn.disabled = true;
     submitBtn.textContent = mode === 'login' ? t('auth.loggingIn') : t('auth.signingUp');
 
     if (mode === 'login') {
-      const { user, error } = await login(email, password);
+      const { user, error } = await login(email, password, captchaToken ? { captchaToken } : undefined);
       if (error) {
+        captcha?.reset(); // §3.2: single-use; a failed submit needs a fresh check
         clear(errorEl);
         errorEl.appendChild(el('span', {}, [error === BOT_LOGIN_REFUSED ? t('auth.botLoginRefused') : t('auth.loginFailed')]));
         submitBtn.disabled = false;
@@ -226,13 +297,19 @@ export function renderAuthOverlay(container, onSuccess) {
         onSuccess(user);
       }
     } else {
-      const { user, error, needsConfirmation } = await signup(email, password);
+      const { user, error, needsConfirmation } = await signup(email, password, {
+        data: metadata,
+        captchaToken,
+        emailRedirectTo: signupRedirectTo(opts.inviteToken),
+      });
       if (error) {
+        captcha?.reset(); // §3.2: single-use; a failed submit needs a fresh check
         clear(errorEl);
         errorEl.appendChild(el('span', {}, [t('auth.signupFailed', { error })]));
         submitBtn.disabled = false;
         submitBtn.textContent = t('auth.signup');
       } else if (needsConfirmation) {
+        captcha?.reset();
         clear(errorEl);
         errorEl.className = 'auth-info';
         errorEl.appendChild(el('span', {}, [t('auth.checkEmail')]));

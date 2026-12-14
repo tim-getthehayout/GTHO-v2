@@ -503,4 +503,11 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 68;
     return b;
   },
+  // 068 → 069 (signup hardening, HELD until the verified apply): no-op for backups. user_profiles is per
+  // person, not farm data: not in BACKUP_TABLES, excluded from export, restore and the demo clone.
+  68: (b) => {
+    b.schema_version = 69;
+    for (const op of b.tables?.operations || []) op.schema_version = 69;
+    return b;
+  },
 };

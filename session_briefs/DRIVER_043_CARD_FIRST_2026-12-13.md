@@ -291,6 +291,9 @@ Build asked whether to build (a) a 0.4.3 prompt rule or (b) the resume turn buil
 
 ### 14.4 History on resume: keep, collapse, or start fresh
 
+**LOCKED (Tim, card t2336s9296, 7:10 PM ET Dec 13): "B: keep showing all earlier messages, scrolled to the newest".** The resumed thread keeps drawing the full saved history, unchanged. No fold or fresh start. It opens scrolled to the newest message, with the composer pinned (§14.2–14.3). Options A and C below are rejected; they stay only as a record of the question.
+
+
 **What the rulings say:**
 - OI-0325 R4: "Reload or a new tab: the instance is rebuilt from the saved text history; cards are not stored, so Q-P1 re-shows the current section's card. (Today's 'cards are gone' note stays for the cases Q-P1 does not cover.)" So the saved history is shown today, and no ruling says to hide it.
 - OI-0325 R12: no change to what the chat asks or saves. Nothing rules on collapsing.

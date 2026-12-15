@@ -84,11 +84,11 @@ describe('OI-0276 residual hay without NPK % never blanks manure NPK', () => {
     expect(residualNpkNote(m)).toBe('Leftover hay uses default NPK % (grass hay, legume / alfalfa hay, peanut hay) — no forage test');
     expect(residualNpkNote(m)).not.toMatch(/partial/i);
     expect(RESIDUAL_NPK_NOTE_NO_PCT).toBe('Leftover hay not counted — feed type has no NPK %');
-    // OI-0343: the close reading alone leaves those days' hay unmeasured, so their
-    // AU-days are left out (90 → 85, partial); the residual itself adds none.
-    expect(m.auds).toBeCloseTo(85, 6);
-    expect(m.audsPartial).toBe(true);
-    expect(m.auds + m.audsExcludedAuDays).toBeCloseTo(base.auds, 6);
+    // §13.11: the closing count is the final reading, so no day is left out (was 90 → 85, partial);
+    // the residual itself adds no AU-days.
+    expect(m.auds).toBeCloseTo(base.auds, 6);
+    expect(m.audsPartial).toBe(false);
+    expect(m.audsExcludedAuDays).toBe(0);
     const grain = computeLocationMetrics(loc, withResidual(
       [item({ feedTypeId: 'ftCorn', remainingQuantity: 2 })],
       [{ id: 'ftCorn', name: 'Corn', category: 'grain', unit: 'bale', dmPct: 85, nPct: null, pPct: null, kPct: null }],

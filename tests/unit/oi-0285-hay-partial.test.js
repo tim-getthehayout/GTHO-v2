@@ -68,6 +68,9 @@ const openBale = {
   id: 'fe-open', eventId: 'ev2', locationId: 'loc1', date: '2026-11-20', time: '15:46',
   quantity: 1, weightPerUnitKgSnapshot: 500, dmPctSnapshot: 85, kind: 'inventory_feeding', feedTypeId: 'hay',
 };
+// §13.11: a closed event's delivery with no check counts as eaten, so the "never measured" cases below use
+// a delivery with no bale weight (a hard unknown) instead.
+const unweighed = { ...openBale, weightPerUnitKgSnapshot: null };
 const hayType = { id: 'hay', unit: 'bale', nPct: 1.5, pPct: 0.2, kPct: 1.0, dmPct: 85 };
 
 function ctx({ events = [evClosed], paddockWindows = [pwClosed], groupWindows = [gwClosed], feedEntries = [], feedChecks = [], feedCheckItems = [], withBad = false } = {}) {
@@ -171,7 +174,7 @@ describe('OI-0285 — hay unknowns use the Zp partial rule', () => {
 
   it('3. weight-unknown + closed unmeasured hay with known days: partial known sum', () => {
     const gwBad = { id: 'gw3', eventId: 'ev1', groupId: 'g2', animalClassId: 'acBad', dateJoined: '2026-10-01', dateLeft: '2026-10-10', headCount: 3, avgWeightKg: null };
-    const unmeasured = [{ ...openBale, id: 'fe1', eventId: 'ev1', date: '2026-10-05', time: null }];
+    const unmeasured = [{ ...unweighed, id: 'fe1', eventId: 'ev1', date: '2026-10-05', time: null }];
     const weightOnly = computeLocationMetrics(loc, ctx({ groupWindows: [gwClosed, gwBad], withBad: true }));
     const m = computeLocationMetrics(loc, ctx({ groupWindows: [gwClosed, gwBad], withBad: true, feedEntries: unmeasured }));
     expect(m.dmiKg).toBeLessThan(weightOnly.dmiKg);
@@ -184,7 +187,7 @@ describe('OI-0285 — hay unknowns use the Zp partial rule', () => {
 
   it('3b. closed event, hay from day one never measured, nothing known left: —', () => {
     const m = computeLocationMetrics(loc, ctx({
-      feedEntries: [{ ...openBale, id: 'fe1', eventId: 'ev1', date: '2026-10-01', time: '00:00' }],
+      feedEntries: [{ ...unweighed, id: 'fe1', eventId: 'ev1', date: '2026-10-01', time: '00:00' }],
     }));
     expect(m.dmiKg).toBeNull();
     expect(m.dmiPerHa).toBeNull();
@@ -197,7 +200,7 @@ describe('OI-0285 — hay unknowns use the Zp partial rule', () => {
   it('4. closed event with an unmeasured hay span: known days count, partial (not season-blank)', () => {
     // Delivery Oct 5, no feed check / close reading → Oct 5..10 hay unknown, Oct 1..4 known.
     const m = computeLocationMetrics(loc, ctx({
-      feedEntries: [{ ...openBale, id: 'fe1', eventId: 'ev1', date: '2026-10-05', time: null }],
+      feedEntries: [{ ...unweighed, id: 'fe1', eventId: 'ev1', date: '2026-10-05', time: null }],
     }));
     // Brief §3.6 E, card t2166s8658: untimed open → noon → half open day (4 → 3.5).
     expect(m.dmiKg).toBeCloseTo(3.5 * DAY_KG, 6);
@@ -211,7 +214,7 @@ describe('OI-0285 — hay unknowns use the Zp partial rule', () => {
     const m = computeLocationMetrics(loc, ctx({
       feedEntries: [
         { ...openBale, id: 'fe1', eventId: 'ev1', date: '2026-10-01', time: '08:00', quantity: 4 },
-        { ...openBale, id: 'fe2', eventId: 'ev1', date: '2026-10-06', time: '08:00', quantity: 2 },
+        { ...unweighed, id: 'fe2', eventId: 'ev1', date: '2026-10-06', time: '08:00', quantity: 2 },
       ],
       feedChecks: [
         { id: 'fc1', eventId: 'ev1', date: '2026-10-01', time: '08:00', isCloseReading: false },
@@ -243,7 +246,7 @@ describe('OI-0285 — hay unknowns use the Zp partial rule', () => {
 
   it('sort: a partial row and a feed-check estimate sort by their numbers (not as —)', () => {
     const a = { ...computeLocationMetrics(loc, ctx({
-      feedEntries: [{ ...openBale, id: 'fe1', eventId: 'ev1', date: '2026-10-05', time: null }],
+      feedEntries: [{ ...unweighed, id: 'fe1', eventId: 'ev1', date: '2026-10-05', time: null }],
     })), locationName: 'A' };
     expect(a.dmiPartial).toBe(true);
     const est = { ...computeLocationMetrics(loc, withOpenHay()), locationName: 'E' };
@@ -300,7 +303,7 @@ describe('OI-0285 — 6. per-window metrics + OI-0283 sheet', () => {
     expect(wm.raw.dmiHayUnknown).toBe(false);
     const closedSpan = { start: '2026-10-01', end: '2026-10-10', days: 10 };
     const wm2 = computePaddockWindowMetrics(pwClosed, loc, evClosed, closedSpan, ctx({
-      feedEntries: [{ ...openBale, id: 'fe1', eventId: 'ev1', date: '2026-10-05', time: null }],
+      feedEntries: [{ ...unweighed, id: 'fe1', eventId: 'ev1', date: '2026-10-05', time: null }],
     }));
     // Brief §3.6 E, card t2166s8658: untimed open → noon → half open day.
     expect(wm2.dmi).toBeCloseTo(3.5 * DAY_KG, 6);

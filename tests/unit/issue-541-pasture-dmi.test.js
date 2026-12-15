@@ -264,8 +264,9 @@ describe('#541 synthetic — brief §7 items 5–9 and the Ch1 untimed close', (
     });
     const m = computeLocationMetrics(sLoc, ctx);
     // Brief §3.6 E @ 9af54f04, card t2166s8658: untimed open → noon (half open day);
-    // the untimed close day is hay-unknown here and adds nothing.
-    expect(m.dmiKg).toBeCloseTo(290, 6);
+    // §13.11 (OI-0344a): the close day has a closing count, so it is measured and its
+    // half-day pasture (50) counts: 290 → 340.
+    expect(m.dmiKg).toBeCloseTo(340, 6);
     expect(m.storedFeedDmiKg).toBeCloseTo(60, 6);
     const alloc = eventAllocationForMetrics(ev, ctx);
     expect(alloc.dates).toEqual(D);
@@ -296,7 +297,8 @@ describe('#541 synthetic — brief §7 items 5–9 and the Ch1 untimed close', (
     expect(alloc.hayOverNeedKg).toBeCloseTo(60, 6);
     const m = computeLocationMetrics(sLoc, ctx);
     // Brief §3.6 E, card t2166s8658: untimed open → noon (open-day pasture 40).
-    expect(m.dmiKg).toBeCloseTo(40 + 90 + 0 + 90, 6);
+    // §13.11: the closing-count close day is measured too (+50 pasture).
+    expect(m.dmiKg).toBeCloseTo(40 + 90 + 0 + 90 + 50, 6);
     expect(m.eventHayOverNeedKg).toBeCloseTo(60, 6);
   });
 
@@ -318,24 +320,24 @@ describe('#541 synthetic — brief §7 items 5–9 and the Ch1 untimed close', (
     const cut = localInstantMs(D[2], '13:00');
     const s1 = eventAllocationSlice(alloc, -Infinity, cut);
     const s2 = eventAllocationSlice(alloc, cut, Infinity);
-    // Brief §3.6 E, card t2166s8658: the untimed close day now has need (noon,
-    // half day) but is hay-unknown, so the slice (skipKinds unknown) leaves it out.
+    // §13.11: the untimed close day has need (noon, half day) and a closing count, so it is
+    // measured and no day is left out of the slices.
     const unknownNeed = alloc.dates
       .map(d => alloc.byDate.get(d))
       .filter(day => day.kind === 'unknown')
       .reduce((sum, day) => sum + day.need, 0);
-    expect(unknownNeed).toBeCloseTo(50, 6);
+    expect(unknownNeed).toBe(0);
     expect(s1.need + s2.need).toBeCloseTo(alloc.needKg - unknownNeed, 9);
     expect(s1.hay + s2.hay).toBeCloseTo(alloc.storedFeedDmiKg, 9);
   });
 
   it('8. single-pool regression: one pool, no edges → need − hay, stored feed = measured hay', () => {
     const m = computeLocationMetrics(sLoc, sctx(POOL_A).ctx);
-    // Brief §3.6 E, card t2166s8658: untimed open → noon; untimed close day hay-unknown.
-    expect(m.dmiKg).toBeCloseTo(40 + 3 * 90, 6);
+    // Brief §3.6 E, card t2166s8658: untimed open → noon; §13.11: the close day is measured.
+    expect(m.dmiKg).toBeCloseTo(40 + 3 * 90 + 50, 6);
     expect(m.storedFeedDmiKg).toBeCloseTo(40, 6);
-    // Brief §3.6 E, card t2166s8658: the untimed close day (noon, half) is hay-unknown → partial.
-    expect(m.dmiPartial).toBe(true);
+    // §13.11: the untimed close day (noon, half) has a closing count → measured, not partial.
+    expect(m.dmiPartial).toBe(false);
   });
 
   it('9. R5 open day (no-hay path): opened at 15:10 counts (24 − 15h10m)/24 of the open day; untimed close → noon half (brief §3.6 E, card t2166s8658)', () => {
@@ -542,10 +544,13 @@ describe('part B set 2: DMI-8 Actual on the #541 fixture (A2 and A3)', () => {
     // Moving the delivery clock does not move the Actual first day.
     expect(dayAmount(dmi8.fn(dctx(dateIn, earlyFeed())))).toBeCloseTo(dayAmount(actual), 9);
     // Known difference (ruling 12): the estimate starts at the delivery clock.
-    const est = dmi8.fn({ ...dctx(dateIn), feedChecks: [], feedCheckItems: [] });
+    // §13.11: a closed event with no checks counts its delivery as eaten (measured), so the
+    // estimate path is read on the still-open event.
+    const openCtx = { ...dctx(dateIn), event: { ...EV, dateIn, dateOut: null, timeOut: null } };
+    const est = dmi8.fn({ ...openCtx, feedChecks: [], feedCheckItems: [] });
     expect(est.status).toBe('estimated');
     expect(est.totalDmiKg).toBeCloseTo(149.394472, 5);          // 15:40 → midnight
-    const estEarly = dmi8.fn({ ...dctx(dateIn, earlyFeed()), feedChecks: [], feedCheckItems: [] });
+    const estEarly = dmi8.fn({ ...openCtx, feedEntries: earlyFeed(), feedChecks: [], feedCheckItems: [] });
     expect(estEarly.totalDmiKg).not.toBeCloseTo(est.totalDmiKg, 3); // the estimate follows the delivery clock
   });
 

@@ -231,9 +231,9 @@ describe('MAP-2 wiring', () => {
     delete m1.storedFeedDmiKg;
     delete m1.eventStoredFeedDmiKg;
     expect(m1).toEqual({
-      // Brief §3.6 E, card t2166s8658: untimed close day now half a day; its hay is unknown → partial.
-      locationId: 'L1', locationName: 'L1', areaHectares: 4, hasArea: true, dmiKg: 0, dmiKnown: true, dmiPartial: true,
-      dmiHayUnknown: true, dmiWeightUnknown: false, dmiFeedCheckNeeded: false,
+      // Brief §3.6 E, card t2166s8658: untimed close day now half a day; §13.11: the closing count measures it.
+      locationId: 'L1', locationName: 'L1', areaHectares: 4, hasArea: true, dmiKg: 0, dmiKnown: true, dmiPartial: false,
+      dmiHayUnknown: false, dmiWeightUnknown: false, dmiFeedCheckNeeded: false,
       // OI-0343 D1: all-flagged (stored feed only) → s = 1, 0 forage AUDs, known even with the close day's hay unknown (was 100).
       auds: 0, audsKnown: true, audsPartial: false, audsExcludedAuDays: 0, audsHayNotCounted: false, audsFeedCheckNeeded: false,
       nKg: 12.952200000000001, pKg: 2.7097600000000006, kKg: 10.418959999999998, npkKnown: true, npkPartial: false,

@@ -100,7 +100,10 @@ describe('MAP-4 states (brief §4.2, T4, T6, T7, pending)', () => {
   });
 
   it('T6 unknown hay on a grazing day: the day adds nothing; only unknown days → unknown (No data)', () => {
-    const r = computeImportedFertility(L1, ctxFor(grazeWithHay({ unknownHay: true })));
+    const g = grazeWithHay({ unknownHay: true });
+    // §13.11: a closing count at the start of the close day leaves that day measured, so read it at noon.
+    g.checks[0].feedChecks[0].time = '12:00';
+    const r = computeImportedFertility(L1, ctxFor(g));
     expect(r.unknown).toBe(true);
     expect(r.importedNpkKg).toBeNull();
     expect(r.importedNpkPerHa).toBeNull();

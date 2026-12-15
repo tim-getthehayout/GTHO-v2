@@ -213,10 +213,10 @@ describe('Reports → Season AUDs on the Locations basis', () => {
   });
 
   it('OI-0343: forage AUDs — the definition line, and a known sum marked " (partial)" when hay was never measured', () => {
-    // Hay fed on Mar 7 with no reading before the close → Mar 7–9 are hay-unknown, left out.
+    // Hay fed on Mar 7 with no bale weight → Mar 7–9 are hay-unknown (§13.11: a missing weight, not a missing check), left out.
     put('eventFeedEntries', {
       id: 'fe1', operationId: 'op', eventId: 'ev1', locationId: 'Big', date: '2026-03-07', time: '08:00', quantity: 1,
-      weightPerUnitKgSnapshot: 500, dmPctSnapshot: 80, kind: 'inventory_feeding', feedTypeId: 'hay', batchId: 'b1',
+      weightPerUnitKgSnapshot: null, dmPctSnapshot: 80, kind: 'inventory_feeding', feedTypeId: 'hay', batchId: 'b1',
     });
     const root = renderSeason();
     expect(root.querySelector('[data-testid="reports-season-auds-definition"]').textContent)

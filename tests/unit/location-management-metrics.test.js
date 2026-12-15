@@ -150,11 +150,11 @@ describe('computeLocationMetrics', () => {
     expect(clip.days).toBe(3);
   });
 
-  it('does not subtract raw deliveries from DMI (F1 requires measured eaten)', () => {
+  it('closed event: a delivery with no check counts as eaten by the close (§13.11 C3), never as left over', () => {
     const none = computeLocationMetrics(loc, baseCtx);
     expect(none.dmiKg).toBeGreaterThan(0);
-    // Deliveries alone (no bracketing checks) → hay present but unmeasured → those days
-    // unknown. OI-0285: they add nothing (Zp); Oct 1–4 stay known → partial known sum.
+    // Deliveries alone (no checks) on a closed event: all of it is eaten by the close (§13.11 C3),
+    // so Oct 5–10 are measured, not unknown.
     const deliveriesOnly = computeLocationMetrics(loc, {
       ...baseCtx,
       feedEntries: [{
@@ -164,11 +164,13 @@ describe('computeLocationMetrics', () => {
       }],
       feedTypes: [{ id: 'hay', unit: 'bale', nPct: 1.5, pPct: 0.2, kPct: 1.0, dmPct: 80 }],
     });
-    // Brief §3.6 E, card t2166s8658: untimed open Oct 1 → noon → half day (4 → 3.5).
-    expect(deliveriesOnly.dmiKg).toBeCloseTo(3.5 * 10 * 453.6 * 0.025, 6);
+    // Untimed open Oct 1 → noon → half day (3.5 days of pasture before the delivery), then the 800 kg DM
+    // spread over Oct 5 noon → Oct 10 noon (567 kg of need): Oct 5 keeps 113.4 − 80 = 33.4 kg of pasture.
+    const dayKg = 10 * 453.6 * 0.025;
+    expect(deliveriesOnly.dmiKg).toBeCloseTo(3.5 * dayKg + (dayKg - 800 * 0.5 / 5), 6);
     expect(deliveriesOnly.dmiKg).toBeLessThan(none.dmiKg);
-    expect(deliveriesOnly.dmiPartial).toBe(true);
-    expect(deliveriesOnly.storedFeedDmiKg).toBe(0); // raw deliveries never counted as eaten
+    expect(deliveriesOnly.dmiPartial).toBe(false);
+    expect(deliveriesOnly.storedFeedDmiKg).toBeCloseTo(800, 6);
   });
 
   it('subtracts measured hay eaten from pasture DMI (F1) and floors at 0 (L1)', () => {
@@ -250,13 +252,12 @@ describe('computeLocationMetrics', () => {
     expect(withResidual.nKg - base.nKg).toBeCloseTo(16, 5);
     expect(withResidual.pKg - base.pKg).toBeCloseTo(8, 5);
     expect(withResidual.kKg - base.kKg).toBeCloseTo(24, 5);
-    // R1 adds no AU-days. OI-0343: the close reading alone leaves those days' hay
-    // unmeasured (DMI's dmiHayUnknown), so their AU-days are left out (90 → 85, partial).
-    expect(withResidual.dmiHayUnknown).toBe(true);
-    expect(withResidual.auds).toBeCloseTo(85, 5);
-    expect(withResidual.audsPartial).toBe(true);
-    expect(withResidual.audsExcludedAuDays).toBeCloseTo(5, 5);
-    expect(withResidual.auds + withResidual.audsExcludedAuDays).toBeCloseTo(base.auds, 5);
+    // R1 adds no AU-days. §13.11: the closing count is the final reading, so no day is
+    // left out (was 90 → 85, partial).
+    expect(withResidual.dmiHayUnknown).toBe(false);
+    expect(withResidual.auds).toBeCloseTo(base.auds, 5);
+    expect(withResidual.audsPartial).toBe(false);
+    expect(withResidual.audsExcludedAuDays).toBe(0);
   });
 
   it('Al1: delivery + close (no mid-check) makes hay days known and reduces pasture DMI', () => {
@@ -789,7 +790,7 @@ describe('OI-0250 period totals (Sb+En+Nk+Sz+Pp)', () => {
       ...baseCtx,
       feedEntries: [{
         id: 'fe1', eventId: 'ev1', locationId: 'loc1', date: '2026-10-05',
-        quantity: 2, weightPerUnitKgSnapshot: 500, dmPctSnapshot: 80,
+        quantity: 2, weightPerUnitKgSnapshot: null, dmPctSnapshot: 80, // §13.11: missing weight = hard unknown
         kind: 'inventory_feeding', feedTypeId: 'hay',
       }],
       feedTypes: [{ id: 'hay', unit: 'bale', nPct: 1.5, pPct: 0.2, kPct: 1.0, dmPct: 80 }],
@@ -884,7 +885,7 @@ describe('OI-0250 period totals (Sb+En+Nk+Sz+Pp)', () => {
       ...baseCtx,
       feedEntries: [{
         id: 'fe1', eventId: 'ev1', locationId: 'loc1', date: '2026-10-05',
-        quantity: 2, weightPerUnitKgSnapshot: 500, dmPctSnapshot: 80,
+        quantity: 2, weightPerUnitKgSnapshot: null, dmPctSnapshot: 80, // §13.11: missing weight = hard unknown
         kind: 'inventory_feeding', feedTypeId: 'hay',
       }],
       feedTypes: [{ id: 'hay', unit: 'bale', nPct: 1.5, pPct: 0.2, kPct: 1.0, dmPct: 80 }],

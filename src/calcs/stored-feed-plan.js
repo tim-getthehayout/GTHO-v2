@@ -156,7 +156,8 @@ export function farmStoredDmiByDate({
       eventId,
       openDate,
       openTime: deriveEventStartTime(eventId, openDate, { paddockWindows: evWindows, groupWindows: evGroups }),
-      feedEntries: evEntries,
+      // §13.11 C6: a legacy carry to the next stay (sourceEventId = this event) is read from that stay's row.
+      feedEntries: [...evEntries, ...feedEntries.filter(row => row.sourceEventId === eventId && row.eventId !== eventId)],
       feedChecks: evChecks,
       feedCheckItems: evItems,
       batches: batchesMap,

@@ -61,11 +61,11 @@ function ctx(over = {}) {
   };
 }
 /** Hay fed at the start of the day; with a close reading of 0 left, all of it is eaten that day. */
-function hay(kgDm, { close = true, date = '2026-10-01', time = '00:00' } = {}) {
+function hay(kgDm, { close = true, date = '2026-10-01', time = '00:00', weight = kgDm } = {}) {
   return {
     feedEntries: [{
       id: 'fe1', eventId: 'ev', locationId: 'A', date, time, quantity: 1,
-      weightPerUnitKgSnapshot: kgDm, dmPctSnapshot: 100, kind: 'inventory_feeding', feedTypeId: 'hay',
+      weightPerUnitKgSnapshot: weight, dmPctSnapshot: 100, kind: 'inventory_feeding', feedTypeId: 'hay',
     }],
     feedChecks: close ? [{ id: 'fcC', eventId: 'ev', date: '2026-10-02', time: '00:00', isCloseReading: true }] : [],
     feedCheckItems: close ? [{
@@ -166,7 +166,9 @@ describe('OI-0343 forage AUDs on the Locations row (S1)', () => {
   });
 
   it('T3/A3: unknown hay → AU-days left out; every day unknown → audsKnown false and —', () => {
-    const m = row(A, ctx({ ...hay(NEED * 0.5, { close: false }), events: [{ id: 'ev', dateIn: '2026-10-01', dateOut: '2026-10-02', timeOut: '00:00' }] }));
+    // §13.11: a closed event's delivery with no check counts as eaten, so the unknown hay here is a
+    // missing bale weight (a hard unknown), not a pending check.
+    const m = row(A, ctx({ ...hay(NEED * 0.5, { close: false, weight: null }), events: [{ id: 'ev', dateIn: '2026-10-01', dateOut: '2026-10-02', timeOut: '00:00' }] }));
     expect(m.auds).toBeNull();
     expect(m.audsKnown).toBe(false);
     expect(m.audsPartial).toBe(false);
@@ -177,7 +179,7 @@ describe('OI-0343 forage AUDs on the Locations row (S1)', () => {
   it('T3 (Zp): an unknown-hay day is left out while a known day still adds → partial', () => {
     // Two whole days; hay fed on day 2 with no reading → day 2 unknown, day 1 no hay.
     const c = ctx({
-      ...hay(NEED * 0.5, { close: false, date: '2026-10-02' }),
+      ...hay(NEED * 0.5, { close: false, date: '2026-10-02', weight: null }), // §13.11: a hard unknown (no bale weight)
       events: [{ id: 'ev', dateIn: '2026-10-01', dateOut: '2026-10-03', timeOut: '00:00' }],
       paddockWindows: [pwOf('pwA', 'A', { dateClosed: '2026-10-03' })],
       groupWindows: [{

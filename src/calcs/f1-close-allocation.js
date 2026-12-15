@@ -70,7 +70,7 @@ function compareStamp(a, b) {
  */
 /** L1: pass-memo key for one event's hay inputs (identity of the row lists). */
 function hayArgsKey(a = {}) {
-  return `${a.eventId}|${a.openDate}|${a.openTime ?? null}|${ref(a.feedEntries)}|${ref(a.feedChecks)}|${ref(a.feedCheckItems)}|${ref(a.batches)}|${ref(a.feedTypes)}`;
+  return `${a.eventId}|${a.openDate}|${a.openTime ?? null}|${a.dateOut ?? null}|${a.closeTime ?? null}|${ref(a.feedEntries)}|${ref(a.feedChecks)}|${ref(a.feedCheckItems)}|${ref(a.batches)}|${ref(a.feedTypes)}`;
 }
 
 export function f1HaySpans(args = {}) {
@@ -86,6 +86,8 @@ function computeF1HaySpans({
   feedCheckItems = [],
   batches = {},
   feedTypes = {},
+  dateOut = null,
+  closeTime = null,
 } = {}) {
   const batchMap = mapById(batches);
   const typeMap = mapById(feedTypes);
@@ -198,6 +200,8 @@ function computeF1HaySpans({
 
   const poolSpans = [];
   const readingsByKey = new Map();
+  const spansByKey = new Map();
+  const finalDmByKey = new Map();
   for (const [key] of identities) {
     const openRem = opening.get(key) || { dm: 0, unknown: false };
     // #541 R3: a pool with a known-0 opening (no carryover) held nothing until its
@@ -210,18 +214,59 @@ function computeF1HaySpans({
       date: openDate, time: openTime, stamp: openStamp, ms: openMs,
       dm: openRem.dm, unknown: openRem.unknown, virtual: true,
     }];
+    // §13.11 (closed events only): the closing count is the pool's final reading
+    // (C1) and a pool with none counts as fully eaten at the close (C3).
+    let rows = [];
     for (const check of checks) {
       const rem = remainingAtCheck(check, key);
-      if (!rem) continue;
+      if (rem) rows.push({ check, rem });
+    }
+    let closing = null;
+    if (dateOut) {
+      // C1/C3: readings dated after the close date are left out.
+      rows = rows.filter(row => row.check.date <= dateOut);
+      for (const row of rows) {
+        if (row.check.isCloseReading === true && row.check.date === dateOut) closing = row;
+      }
+      if (closing && !closing.check.time) {
+        // C1: an untimed closing count comes after every other reading of the close date.
+        rows = rows.filter(row => row !== closing).concat(closing);
+      } else if (closing) {
+        // C1: readings that sort after a timed closing count are left out.
+        rows = rows.slice(0, rows.indexOf(closing) + 1);
+      }
+    }
+    for (const row of rows) {
+      const { check, rem } = row;
+      const prev = anchors[anchors.length - 1];
+      let at = { date: check.date, time: check.time, ...feedReadingAllocationInstant(check, openDate, openTime) };
+      // A closing count placed last must not read before the readings it follows.
+      if (row === closing && at.stamp < prev.stamp) at = { date: prev.date, time: prev.time, stamp: prev.stamp, ms: prev.ms };
       anchors.push({
-        date: check.date, time: check.time, ...feedReadingAllocationInstant(check, openDate, openTime),
+        date: at.date, time: at.time, stamp: at.stamp, ms: at.ms,
         dm: rem.dm, unknown: rem.unknown, virtual: false, check,
       });
     }
+    if (dateOut && !closing) {
+      // C3: no closing count, so everything delivered counts as eaten by the close.
+      const prev = anchors[anchors.length - 1];
+      const closeStamp = rowInstant(dateOut, closeTime);
+      const closeMs = localInstantMs(dateOut, closeTime);
+      const late = prev.stamp > closeStamp;
+      anchors.push({
+        date: late ? prev.date : dateOut, time: late ? prev.time : closeTime,
+        stamp: late ? prev.stamp : closeStamp, ms: late ? prev.ms : closeMs,
+        dm: 0, unknown: false, virtual: false, synthetic: true,
+      });
+    }
     readingsByKey.set(key, anchors);
+    const keySpans = [];
+    spansByKey.set(key, keySpans);
+    const last = anchors[anchors.length - 1];
+    finalDmByKey.set(key, last.unknown ? null : last.dm);
     for (let i = 0; i + 1 < anchors.length; i += 1) {
       const part = intervalIntake(key, anchors[i], anchors[i + 1], anchors[i].virtual);
-      poolSpans.push({
+      keySpans.push({
         key,
         startDate: anchors[i].date,
         startTime: anchors[i].time,
@@ -237,12 +282,64 @@ function computeF1HaySpans({
     }
   }
 
+  // §13.11 C6 (closed events only): hay recorded as carried to the next stay counts as moved, not eaten.
+  let unattributedCarries = [];
+  if (dateOut) {
+    const carried = carriedOutByPool({ eventId, feedEntries, batchMap, identities, finalDmByKey });
+    unattributedCarries = carried.unattributed;
+    for (const [key, dm] of carried.byKey) subtractCarriedOut(spansByKey.get(key) || [], dm);
+  }
+  for (const spans of spansByKey.values()) poolSpans.push(...spans);
+
   const eventSpans = mergePoolSpans(poolSpans);
   return {
     identities, entries, checks, items, batches: batchMap, feedTypes: typeMap,
-    opening, poolSpans, eventSpans, readingsByKey,
+    opening, poolSpans, eventSpans, readingsByKey, closed: !!dateOut, unattributedCarries,
     input: { eventId, entries, checks, items, batches: batchMap, feedTypes: typeMap },
   };
+}
+
+/**
+ * §13.11 C6.1: the carried-out DM of each pool of a closed event. A legacy Move-wizard carry is a delivery
+ * on the next stay with sourceEventId = this event, no transferId and no pool_* kind; the old stay has no
+ * removal row for it. Pool-transfer pairs (pool_removal / pool_carry) are already netted in the deliveries
+ * and are never read here. Attribution order: the carry's own location, the only pool of that feed type, the
+ * one pool whose final reading equals the amount, the one pool whose final reading is 0.
+ * TODO(open with Tim): a carry that fits no pool uniquely stays counted as eaten (listed in unattributed),
+ * no split is guessed. Returns { byKey: Map<poolKey, dm>, unattributed: row[] }.
+ */
+function carriedOutByPool({ eventId, feedEntries, batchMap, identities, finalDmByKey }) {
+  const byKey = new Map();
+  const unattributed = [];
+  const rows = (feedEntries || []).filter(row => row.sourceEventId === eventId && row.eventId !== eventId
+    && !row.transferId && row.kind !== 'pool_carry' && row.kind !== 'pool_removal' && row.entryType !== 'removal');
+  for (const row of rows) {
+    const snap = feedSnapshot(row, batchMap);
+    const qty = Number(row.quantity);
+    const dm = snap.feedTypeId ? dmKg(finite(qty) ? qty : NaN, snap) : null;
+    if (dm == null || !(dm > 0)) { unattributed.push(row); continue; }
+    const ofType = [...identities.entries()].filter(([, id]) => id.feedTypeId === snap.feedTypeId);
+    const only = list => (list.length === 1 ? list[0][0] : null);
+    const key = only(ofType.filter(([, id]) => id.locationId === row.locationId))
+      ?? only(ofType)
+      ?? only(ofType.filter(([k]) => { const v = finalDmByKey.get(k); return v != null && Math.abs(v - dm) < 1e-6; }))
+      ?? only(ofType.filter(([k]) => finalDmByKey.get(k) === 0));
+    if (key == null) { unattributed.push(row); continue; }
+    byKey.set(key, (byKey.get(key) || 0) + dm);
+  }
+  return { byKey, unattributed };
+}
+
+/** §13.11 C6.2: take carried-out DM off a pool's spans from the last (nearest the close) backward, never below 0 per span. */
+function subtractCarriedOut(spans, carriedDm) {
+  let left = carriedDm;
+  for (let i = spans.length - 1; i >= 0 && left > 0; i -= 1) {
+    const span = spans[i];
+    if (span.unknown || span.dm == null) continue;
+    const take = Math.min(span.dm, left);
+    span.dm -= take;
+    left -= take;
+  }
 }
 
 function mergePoolSpans(poolSpans) {
@@ -294,6 +391,9 @@ function computeF1MeasuredHayOnEventDay(args) {
   let hardUnknown = false; // OI-0285 B: a missing unit / DM, not just "no check yet"
   for (const key of spans.identities.keys()) {
     const readings = (spans.readingsByKey.get(key) || []).map(row => ({ date: row.date, time: row.time }));
+    // §13.11: on a closed event every pool ends on a final reading (the closing count, or 0 left at
+    // the close), so no later reading is needed to measure its last days; nothing is held after it.
+    if (spans.closed && readings.length) readings.push({ date: '2999-12-31', time: null });
     const shares = elapsedDayShares(readings, date);
     const holds = poolHoldsOnDate(history, spans.input, key, date);
     if (!shares) {
@@ -309,6 +409,7 @@ function computeF1MeasuredHayOnEventDay(args) {
       // match poolSpans in the same order (virtual open + checks that include
       // this pool).
       const span = poolSpans[index];
+      if (!span && spans.closed && index === poolSpans.length) continue; // after the final reading
       if (!span || span.unknown || span.dm == null) { partUnknown = true; break; }
       value += span.dm * share;
     }
@@ -496,7 +597,9 @@ function computeEventDmiAllocation({
     out.byDate.set(date, day);
   }
 
-  const spans = f1HaySpans(hayArgs);
+  // §13.11: the hay readings of a closed event are cut at its close.
+  const closedHayArgs = dateOut ? { ...hayArgs, dateOut, closeTime } : hayArgs;
+  const spans = f1HaySpans(closedHayArgs);
   const includeAlways = noPastureOnlyDayHay === NO_PASTURE_ONLY_DAY_HAY_ALWAYS;
   const includeFallback = noPastureOnlyDayHay === NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK;
   for (const span of spans.poolSpans || []) {
@@ -524,30 +627,12 @@ function computeEventDmiAllocation({
   }
 
   const kindOf = spans.identities.size
-    ? date => f1MeasuredHayOnEventDay({ ...hayArgs, date })
+    ? date => f1MeasuredHayOnEventDay({ ...closedHayArgs, date })
     : () => ({ kind: 'none' });
-  // Ch1: on a closed event's close day, a pool still holding feed past its last
-  // reading is not "waiting for a check" when that reading is at or after the
-  // close — the hours after the close are outside the event.
-  const closeDayMeasured = () => {
-    if (!dateOut || !closeTime || !spans.identities.size) return false;
-    const history = poolHistory(spans.input);
-    for (const key of spans.identities.keys()) {
-      const readings = spans.readingsByKey.get(key) || [];
-      const lastMs = readings.length ? readings[readings.length - 1].ms : null;
-      if (lastMs != null && lastMs >= endMs) continue;
-      if (poolHoldsOnDate(history, spans.input, key, dateOut)) return false;
-    }
-    return true;
-  };
   for (const day of days) {
     const info = kindOf(day.date);
     day.kind = info.kind;
     day.pendingCheck = !!info.pendingCheck;
-    if (day.date === dateOut && day.kind === 'unknown' && day.pendingCheck && closeDayMeasured()) {
-      day.kind = 'measured';
-      day.pendingCheck = false;
-    }
     // Float tidy (1e-9 kg): spreading by need × overlap / day length leaves
     // ulp noise (180 → 179.99999999999997) that would leak into exact readings.
     day.hay = tidyKg(day.hay);

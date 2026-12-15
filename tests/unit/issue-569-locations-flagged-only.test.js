@@ -42,10 +42,10 @@ describe('#569 Locations flagged-only known hay', () => {
     expect(m.dmiKg).toBe(0);
     expect(m.stripPastureDmiKg).toBe(0);
     expect(m.dmiKnown).toBe(true);
-    // Brief §3.6 E, card t2166s8658: the untimed close day now has a half-day
-    // need, and its hay is unknown (close reading at 00:00), so it is partial.
-    expect(m.dmiPartial).toBe(true);
-    expect(m.dmiHayUnknown).toBe(true);
+    // §13.11 (OI-0344a): the close day has a closing count (00:00), so its hay is measured:
+    // not partial and no unknown hay.
+    expect(m.dmiPartial).toBe(false);
+    expect(m.dmiHayUnknown).toBe(false);
     // Need stays the herd's computed need: hay shortfall is not turned into pasture.
     expect(DAY_KG * 10).toBeGreaterThan(HAY_DM);
   });

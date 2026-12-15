@@ -44,6 +44,7 @@ const FARM = '00000000-0000-4000-8000-000000075a02';
 const GROUP = '00000000-0000-4000-8000-000000075a03';
 const FT = '00000000-0000-4000-8000-000000075a04';
 const BATCH = '00000000-0000-4000-8000-000000075a05';
+const BATCH_NO_WEIGHT = '00000000-0000-4000-8000-000000075a06';
 const iso = (offset) => {
   const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + offset);
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -74,6 +75,10 @@ function seed() {
   add('batches', BatchEntity.create({
     id: BATCH, operationId: OP, feedTypeId: FT, name: 'Hay batch', quantity: 20, remaining: 20, unit: 'bale', weightPerUnitKg: 500, dmPct: 90,
   }), BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
+  // §13.11: hay with no check on a closed stay counts as eaten, so the unknown-hay stays use a batch with no weight / DM.
+  add('batches', BatchEntity.create({
+    id: BATCH_NO_WEIGHT, operationId: OP, feedTypeId: FT, name: 'Unweighed hay', quantity: 20, remaining: 20, unit: 'bale',
+  }), BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
   const mk = (i, over = {}) => add('locations', LocationEntity.create({
     id: id('c', i), operationId: OP, farmId: FARM, name: NAMES[i], type: 'land', landUse: 'pasture', areaHectares: 4, geojson: square(i), ...over,
   }), LocationEntity.validate, LocationEntity.toSupabaseShape, 'locations');
@@ -87,10 +92,10 @@ function seed() {
     add('eventGroupWindows', GwEntity.create({
       id: id('g', i), operationId: OP, eventId: id('e', i), groupId: GROUP, dateJoined: iso(open), dateLeft: iso(close), headCount: head, avgWeightKg: 450,
     }), GwEntity.validate, GwEntity.toSupabaseShape, 'event_group_windows');
-    // Hay fed with no later feed check: that day's stored share cannot be known, so its AU-days are left out.
+    // Hay with no bale weight or DM: that day's stored share cannot be known, so its AU-days are left out.
     if (hayOn != null) {
       add('eventFeedEntries', FeedEntryEntity.create({
-        operationId: OP, eventId: id('e', i), batchId: BATCH, locationId: id('c', i), date: iso(hayOn), time: '00:00', quantity: 2,
+        operationId: OP, eventId: id('e', i), batchId: BATCH_NO_WEIGHT, locationId: id('c', i), date: iso(hayOn), time: '00:00', quantity: 2,
       }), FeedEntryEntity.validate, FeedEntryEntity.toSupabaseShape, 'event_feed_entries');
     }
   };

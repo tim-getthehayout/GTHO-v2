@@ -430,8 +430,8 @@ export function openAmendmentSheet(existing, operationId) {
       return;
     }
     // OI-0278 S4 row 44: NPK preview in the farm unit.
-    const npkLine = (totalKg, nPct, pPct, kPct) => {
-      const npk = pct => (pct != null ? formatMeasure((pct / 100) * totalKg, 'npk', { decimals: 2 }) : '—');
+    const npkLine = (qty, nPct, pPct, kPct) => {
+      const npk = pct => (pct != null ? formatMeasure((pct / 100) * qty, 'npk', { decimals: 2 }) : '—');
       npkPreviewEl.appendChild(el('span', {}, [`N: ${npk(nPct)}  P: ${npk(pPct)}  K: ${npk(kPct)}`]));
     };
     if (sourceState.value === 'product') {
@@ -587,6 +587,7 @@ export function openAmendmentSheet(existing, operationId) {
             return { locationId, qty: qty / locationArr.length, nKg: null, pKg: null, kKg: null, areaHa: loc?.areaHectares ?? loc?.areaHa ?? null };
           });
           for (const row of rows) {
+            const { areaHa: rowAreaHa } = row;
             const alData = AmendmentLocationEntity.create({
               operationId,
               amendmentId: amendmentData.id,
@@ -595,7 +596,7 @@ export function openAmendmentSheet(existing, operationId) {
               nKg: row.nKg,
               pKg: row.pKg,
               kKg: row.kKg,
-              areaHa: row.areaHa,
+              areaHa: rowAreaHa,
             });
             const valid = AmendmentLocationEntity.validate(alData); if (!valid.valid) throw new Error(valid.errors.join('; '));
             if ([alData.nKg, alData.pKg, alData.kKg, alData.qty].some(value => value !== null && !Number.isFinite(value))) throw new Error(t('manualEntry.invalidNumber'));

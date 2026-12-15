@@ -173,10 +173,10 @@ function seedHerd({ cows = 10, cowWeight = 500, cowPct = 2.5, young = 0, youngWe
 function seedMeasuredDay(date, bales, tag) {
   const ev = `ev-${tag}`;
   const next = dates.addDays(date, 1);
-  mergeRemote('events', [...getAll('events'), { id: ev, operationId: OP, farmId: FARM, dateIn: date, dateOut: next }]);
+  mergeRemote('events', [...getAll('events'), { id: ev, operationId: OP, farmId: FARM, dateIn: date, dateOut: next, timeOut: '00:00' }]); // §13.11: close at midnight, so the close day has no hours
   mergeRemote('eventPaddockWindows', [...getAll('eventPaddockWindows'), {
     id: `pw-${tag}`, operationId: OP, eventId: ev, locationId: LOC,
-    dateOpened: date, dateClosed: next, areaPct: 100,
+    dateOpened: date, dateClosed: next, timeClosed: '00:00', areaPct: 100,
   }]);
   mergeRemote('eventFeedEntries', [...getAll('eventFeedEntries'), {
     id: `fe-${tag}`, operationId: OP, eventId: ev, locationId: LOC, date,
@@ -269,9 +269,10 @@ describe('#436 planned vs eaten', () => {
   });
 
   it('Oct 1–Mar 31 at 100% + Apr 1–30 at 50% month summary; uncovered hay is over plan', () => {
-    seedMeasuredDay('2026-10-15', 2, 'oct');
-    seedMeasuredDay('2027-04-15', 2, 'apr');
-    seedMeasuredDay('2027-05-15', 2, 'may');
+    // 4 bales a day: §13.11 adds each event's close day to the plan (a counted day with 0 eaten).
+    seedMeasuredDay('2026-10-15', 4, 'oct');
+    seedMeasuredDay('2027-04-15', 4, 'apr');
+    seedMeasuredDay('2027-05-15', 4, 'may');
     const rows = standardLines();
     const needOct = needOnDate('2026-10-15', { today: TODAY, demandOpts: demandOpts() });
     const needApr = needOnDate('2027-04-15', { today: TODAY, demandOpts: demandOpts() });
@@ -282,19 +283,20 @@ describe('#436 planned vs eaten', () => {
     expect(plannedStoredDmKg('2027-05-15', rows, needMay)).toBe(0);
 
     const s = summarize(rows);
-    const eaten = dmBales(2);
-    expect(s.seasonToDate.countedDays).toBe(3);
+    const eaten = dmBales(4);
+    expect(s.seasonToDate.countedDays).toBe(6); // §13.11: each event's close day (midnight, no hours) is now measured too
     expect(s.seasonToDate.eatenKg).toBeCloseTo(eaten * 3, 8);
-    expect(s.seasonToDate.plannedKg).toBeCloseTo(needOct + needApr * 0.5 + 0, 8);
+    // §13.11: each event's close day (measured, 0 eaten) also carries that day's need into the plan.
+    expect(s.seasonToDate.plannedKg).toBeCloseTo(2 * needOct + 2 * needApr * 0.5 + 0, 8);
     expect(s.seasonToDate.tone).toBe('amber'); // May uncovered + Apr 50% both over
     const oct = s.months.find(m => m.month === '2026-10');
     const apr = s.months.find(m => m.month === '2027-04');
     const may = s.months.find(m => m.month === '2027-05');
-    expect(oct.countedDays).toBe(1);
-    expect(oct.plannedKg).toBeCloseTo(needOct, 8);
+    expect(oct.countedDays).toBe(2);
+    expect(oct.plannedKg).toBeCloseTo(2 * needOct, 8);
     expect(oct.eatenKg).toBeCloseTo(eaten, 8);
-    expect(oct.tone).toBe('green'); // 800 eaten < 1250 planned
-    expect(apr.plannedKg).toBeCloseTo(needApr * 0.5, 8);
+    expect(oct.tone).toBe('green'); // 1600 eaten < 2500 planned
+    expect(apr.plannedKg).toBeCloseTo(2 * needApr * 0.5, 8);
     expect(apr.eatenKg).toBeCloseTo(eaten, 8);
     expect(apr.tone).toBe('amber');
     expect(may.plannedKg).toBe(0);
@@ -332,7 +334,8 @@ describe('#436 planned vs eaten', () => {
   });
 
   it('100% plan with eaten under is green; 50% plan with eaten over is amber; never red', () => {
-    seedMeasuredDay('2026-10-15', 2, 'oct');
+    // 4 bales: §13.11 makes the close day a counted day too, so the 50% plan is 2 × 625 kg.
+    seedMeasuredDay('2026-10-15', 4, 'oct');
     const green = summarize([pctLine('r1', '2026-10-01', '2027-03-31', 100)]);
     expect(green.seasonToDate.tone).toBe('green');
     expect(green.seasonToDate.savingsKg).toBeGreaterThan(0);

@@ -17,9 +17,10 @@
  * P6f, guided-setup lifecycle), schema 67 (#437 PR D Phase 2 D3a,
  * guided-setup spreadsheet uploads), schema 68 (#437 PR D Phase 2
  * D3-M1, guided-setup editable draft table) and schema 69 (signup
- * hardening, user_profiles) are released after verified apply.
+ * hardening, user_profiles) and schema 70 (signup alert,
+ * signup_alerts) are released after verified apply.
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 69;
+export const RELEASED_SCHEMA_VERSION = 70;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -142,17 +143,17 @@ export const ONBOARDING_DRAFT_SCHEMA_VERSION = 68;
 // (isUserProfilesReleased), and only after it is redeployed. The signup fields (auth metadata), Turnstile and the
 // invite redirect need no table and work at the current ceiling.
 export const USER_PROFILES_SCHEMA_VERSION = 69;
-// Signup alert (brief SIGNUP_ALERT_2026-12-14): 070 adds server-only signup_alerts, its trigger on
-// user_profiles and pg_net. HELD: file only until Tim's apply card with a verified backup; a separate release
-// PR raises the ceiling to 70 (067 / 068 / 069 pattern). Not farm data: not in BACKUP_TABLES, not synced, so
+// Signup alert (070; brief SIGNUP_ALERT_2026-12-14): 070 adds server-only signup_alerts, its trigger on
+// user_profiles and pg_net. RELEASED by this release PR, which raises the ceiling to 70 and clears the held set
+// (067 / 068 / 069 pattern); merge it only after the verified apply of 070 on v2 prod (Tim's go-live card). Not farm data: not in BACKUP_TABLES, not synced, so
 // STAGED_COLUMNS[70] is an empty proof. No app code reads it; the gtho-signup-alert function compiles in no ceiling.
 export const SIGNUP_ALERTS_SCHEMA_VERSION = 70;
-export const HELD_SCHEMA_VERSIONS = [70];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 070 (signup alert, held): signup_alerts is server only, not in BACKUP_TABLES. Empty proof so a ceiling of
+  // 070 (signup alert, released): signup_alerts is server only, not in BACKUP_TABLES. Empty proof so a ceiling of
   // 70 can pass serverHasStagedColumns once released.
   70: {},
   // 069 (signup hardening, released): user_profiles is per person, not in BACKUP_TABLES. Empty proof so a

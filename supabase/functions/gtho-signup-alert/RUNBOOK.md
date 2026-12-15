@@ -19,7 +19,7 @@ It fires once per person, ever (the row's `user_id` is unique). Grandfathered pe
 | Function secret | `BREVO_API_KEY` (a new Brevo key named `gtho-signup-alert`) | Tim |
 | Function secret | `ORCH_SIGNUP_WEBHOOK_URL`, `ORCH_SIGNUP_WEBHOOK_SECRET` | Orchestrator |
 | Platform | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Supabase (already present) |
-| Vault | `signup_alert_function_url`, `signup_alert_trigger_secret` | Tim (card step 9) |
+| Vault | `signup_alert_function_url`, `signup_alert_trigger_secret` | Executor, during Tim's go-live card (step 9) |
 
 A missing function secret makes that channel `not_configured` (the other still goes). Missing Vault entries mean the trigger records `not_configured` on both channels and makes no call.
 
@@ -69,6 +69,41 @@ select public.signup_alert_requeue('<alert id>');
 ```
 
 Channels that are `failed`, `not_configured` or `suppressed` go back to `pending` and the alert is queued again; `sent` and `skipped` channels are never touched, so nothing already delivered goes twice. It returns NULL when there is nothing to send. There is no automatic retry beyond the function's one inline retry.
+
+## A channel stuck in `pending`
+
+A channel stays `pending` when the queued call never reached the function or the function never recorded an outcome (for example the function was down, not yet deployed, or the call timed out). `signup_alert_requeue` does not touch a `pending` channel, so first mark it `failed`, then requeue. As the service role or postgres:
+
+1. Find the stuck rows (still `pending` well after `queued_at`):
+   ```sql
+   select id, queued_at, attempts, last_attempt_at, email_status, orch_status
+   from public.signup_alerts
+   where (email_status = 'pending' or orch_status = 'pending') and queued_at < now() - interval '15 minutes'
+   order by queued_at;
+   ```
+2. Check what pg_net got back for the calls to this function around that time (the request id is not stored on the alert row). `status_code` is the function's answer; `timed_out` or `error_msg` shows a call that never got an answer; no row at all means no call was made:
+   ```sql
+   select r.id, r.created, r.status_code, r.timed_out, r.error_msg, left(r.content, 200) as content
+   from net._http_response r
+   where r.created >= (select queued_at - interval '1 minute' from public.signup_alerts where id = '<alert id>')
+   order by r.created;
+   ```
+   Also check the function's logs for the alert id. Fix the cause (for example deploy the function or correct a setting) before requeueing.
+3. Mark the stuck `pending` channel(s) `failed`. `sent` and `skipped` channels are left as they are:
+   ```sql
+   update public.signup_alerts
+   set email_status = case when email_status = 'pending' then 'failed' else email_status end,
+       email_error  = case when email_status = 'pending' then 'stuck in pending' else email_error end,
+       orch_status  = case when orch_status = 'pending' then 'failed' else orch_status end,
+       orch_error   = case when orch_status = 'pending' then 'stuck in pending' else orch_error end
+   where id = '<alert id>'
+     and (email_status = 'pending' or orch_status = 'pending');
+   ```
+4. Requeue with the existing function (above):
+   ```sql
+   select public.signup_alert_requeue('<alert id>');
+   ```
+   It returns the new pg_net request id. Read the row again (Reading `signup_alerts`) and, if wanted, `select status_code, left(content, 200) from net._http_response where id = <that id>;`.
 
 ## Limits
 

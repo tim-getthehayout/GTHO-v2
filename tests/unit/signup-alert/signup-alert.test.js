@@ -450,3 +450,42 @@ describe('the service-role adapter', () => {
     await expect(bad.getProfile(USER)).rejects.toThrow(/^HTTP 500$/);
   });
 });
+
+describe('release review: a read that throws fails closed (channels failed, nothing sent)', () => {
+  it('(a) the cap count query throws: both pending channels are marked failed, no send, no profile read', async () => {
+    const db = makeDb();
+    db.countSentSince = vi.fn(async () => { throw new Error('HTTP 500'); });
+    const { handle, fetch } = setup({ db });
+    const res = await handle(req({ alert_id: ALERT, user_id: USER }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ email: 'failed', orchestrator: 'failed' });
+    expect(lastPatch(db)).toMatchObject({ email_status: 'failed', email_error: 'rate check failed', orch_status: 'failed', orch_error: 'rate check failed' });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(db.getProfile).not.toHaveBeenCalled();
+    expect(db.getUser).not.toHaveBeenCalled();
+  });
+
+  it('(a) the cap count query throws with only the webhook pending: only that channel is marked failed', async () => {
+    const db = makeDb({ row: { id: ALERT, user_id: USER, attempts: 1, email_status: 'sent', orch_status: 'pending' } });
+    db.countSentSince = vi.fn(async () => { throw new Error('HTTP 500'); });
+    const { handle, fetch } = setup({ db });
+    expect(await (await handle(req({ alert_id: ALERT, user_id: USER }))).json()).toEqual({ email: 'sent', orchestrator: 'failed' });
+    expect(lastPatch(db)).toMatchObject({ orch_status: 'failed', orch_error: 'rate check failed' });
+    expect(lastPatch(db)).not.toHaveProperty('email_status');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(['profile', 'user'])('(b) the %s read throws: both pending channels are marked failed, no send', async (which) => {
+    const db = makeDb();
+    if (which === 'profile') db.getProfile = vi.fn(async () => { throw new Error('HTTP 503'); });
+    else db.getUser = vi.fn(async () => { throw new Error('HTTP 503'); });
+    const { handle, fetch } = setup({ db });
+    const res = await handle(req({ alert_id: ALERT, user_id: USER }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ email: 'failed', orchestrator: 'failed' });
+    expect(lastPatch(db)).toMatchObject({ email_status: 'failed', email_error: 'profile read failed', orch_status: 'failed', orch_error: 'profile read failed' });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(fetch.calls.brevo).toHaveLength(0);
+    expect(fetch.calls.hook).toHaveLength(0);
+  });
+});

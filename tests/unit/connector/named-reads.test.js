@@ -8,7 +8,7 @@ import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { runToolCall } from '../../../src/features/connector/server/tools.js';
-import { NAMED_READ_NAMES, buildEventOutlookContext } from '../../../src/features/connector/server/named-reads.js';
+import { NAMED_READ_NAMES, NAMED_READ_DEFS, buildEventOutlookContext } from '../../../src/features/connector/server/named-reads.js';
 import { MAX_READ_ROWS, READ_TABLES } from '../../../src/features/connector/server/read-rows.js';
 import { TABLE_COLUMNS } from '../../../src/features/connector/table-catalog.js';
 import * as Operation from '../../../src/entities/operation.js';
@@ -608,6 +608,7 @@ describe('feed_inventory places', () => {
 
 // OI-0306 (brief session_briefs/OI-0306_IMPORTED_FERTILITY_MAP_2026-12-10.md §8, T10): MAP-4 on the connector.
 describe('paddock_imported_fertility (MAP-4)', () => {
+  it('describes itself with the map view name Nutrient Flow', () => expect(NAMED_READ_DEFS.find((d) => d.name === 'paddock_imported_fertility').description).toContain('Nutrient Flow'));
   // A 10-day bale graze on South (no pasture), 10 head at 500 kg, inside the default range.
   const extra = (w, f) => {
     const records = {};

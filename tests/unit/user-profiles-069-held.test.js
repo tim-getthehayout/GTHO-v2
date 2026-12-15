@@ -18,7 +18,7 @@ const SQL = readFileSync(path.join(ROOT, 'supabase/migrations/069_user_profiles.
 describe('069 user_profiles released bookkeeping', () => {
   it('ceiling 69, nothing held, empty staged proof, gate on', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(69);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([70]);
     expect(USER_PROFILES_SCHEMA_VERSION).toBe(69);
     expect(STAGED_COLUMNS[69]).toEqual({});
     expect(isUserProfilesReleased()).toBe(true);
@@ -35,9 +35,9 @@ describe('069 user_profiles released bookkeeping', () => {
     expect(Object.keys(BACKUP_TABLES)).not.toContain('user_profiles');
   });
 
-  it('069 is the newest migration; own-row RLS with (select auth.uid()), no delete, bots refused, stamp 69', () => {
+  it('069 sits just before 070; own-row RLS with (select auth.uid()), no delete, bots refused, stamp 69', () => {
     const files = readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
-    expect(files.at(-1)).toBe('069_user_profiles.sql');
+    expect(files.at(-1)).toBe('070_signup_alerts.sql');
     expect(SQL).toMatch(/ENABLE ROW LEVEL SECURITY/);
     for (const p of ['user_profiles_own_select', 'user_profiles_own_insert', 'user_profiles_own_update']) expect(SQL).toContain('CREATE POLICY ' + p);
     expect(SQL.match(/\(SELECT auth\.uid\(\)\)/gi)?.length).toBeGreaterThanOrEqual(3);

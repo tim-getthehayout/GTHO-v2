@@ -1145,8 +1145,9 @@ function renderListTools({ onUpdate, operationId, farmId, farms = [] }) {
     el('button', {
       type: 'button',
       className: 'btn btn-outline btn-sm',
+      dataset: { testid: 'loc-mgmt-record-amendment' },
       onClick: () => openAmendmentSheet(null, operationId),
-    }, ['Apply input']),
+    }, [t('amendment.addAmendment')]),
   ]);
 
   return el('div', {

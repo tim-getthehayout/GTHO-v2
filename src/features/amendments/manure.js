@@ -149,7 +149,7 @@ function renderManureList(rootContainer, operationId) {
 
 let manureBatchSheet = null;
 
-function openManureBatchSheet(existing, operationId) {
+export function openManureBatchSheet(existing, operationId) {
   if (!manureBatchSheet) manureBatchSheet = new Sheet('manure-batch-sheet-wrap');
   const panel = document.getElementById('manure-batch-sheet-panel');
   if (!panel) return;

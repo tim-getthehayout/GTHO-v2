@@ -100,8 +100,9 @@ describe('OI-0271 canonical mixed_use', () => {
     const panel = document.getElementById('harvest-sheet-panel');
     expect(panel.textContent).toContain('Creek');
     expect(panel.textContent).toContain('Corn');
-    expect(panel.textContent).not.toContain('No crop or mixed-use fields');
-    const pill = [...panel.querySelectorAll('button')].find(b => b.textContent === 'Mixed-Use');
+    expect(panel.textContent).not.toContain('No land locations set up.');
+    // OI-0344a H1: chips are All / Pasture / Mixed-use / Crop (land-use labels).
+    const pill = [...panel.querySelectorAll('button')].find(b => b.textContent === 'Mixed-use');
     pill.click();
     const panel2 = document.getElementById('harvest-sheet-panel');
     expect(panel2.textContent).toContain('Creek');

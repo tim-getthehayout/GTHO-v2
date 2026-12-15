@@ -4,7 +4,7 @@
  */
 import { t } from '../../i18n/i18n.js';
 import { getAll } from '../../data/store.js';
-import { formatPerArea, shortUnit } from '../../utils/units.js';
+import { convert, formatPerArea, shortUnit } from '../../utils/units.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { inMetricsPass, memoByStoreVersion } from '../../calcs/metrics-memo.js';
@@ -62,10 +62,43 @@ export function heatValueText(row, unitSystem = getUnitSystem()) {
   return row.reason === 'noAcreage' ? t('map.heat.popupNoAcreage') : t('map.heat.popupNoData');
 }
 
-/** The lines a heat popup adds under name, acres and last grazed. */
-export function heatPopupLines(layer, row, unitSystem = getUnitSystem()) {
+/**
+ * OI-0344a §13.10 P3: round a paddock total already in the farm unit. 1,000 or more → nearest 100,
+ * below 1,000 → nearest 10 (step chosen from the unrounded value); halves round away from zero.
+ * @param {number} value farm-unit value
+ * @returns {number}
+ */
+export function roundPaddockTotal(value) {
+  const abs = Math.abs(value);
+  const step = abs >= 1000 ? 100 : 10;
+  const rounded = Math.floor(abs / step + 0.5) * step;
+  return value < 0 ? -rounded : rounded;
+}
+
+/**
+ * OI-0344a §13.10 P2 / P4: "Total: 17,600 lb" from the paddock's pastureDmKg; "Total: —" when unknown.
+ * pastureDmKg is read, never recomputed.
+ */
+export function heatTotalText(row, unitSystem = getUnitSystem()) {
+  const kg = row?.pastureDmKg;
+  // P4: unknown, including a "Pasture DM: No data" row (no counted days, so a 0 kg total is not a known total).
+  if (kg == null || !Number.isFinite(Number(kg)) || row.reason === 'noData') return t('map.heat.popupTotal', { value: '—' });
+  // kg → farm unit (1 farm unit = convert(1, 'weight', 'toMetric') kg on an imperial farm).
+  const farmValue = unitSystem === 'imperial' ? Number(kg) / convert(1, 'weight', 'toMetric') : Number(kg);
+  const rounded = roundPaddockTotal(farmValue);
+  const text = (rounded === 0 ? 0 : rounded).toLocaleString('en-US', { maximumFractionDigits: 0 });
+  return t('map.heat.popupTotal', { value: `${text} ${shortUnit('weight', unitSystem)}` });
+}
+
+/**
+ * The lines a heat popup adds under name, acres and last grazed.
+ * @param {{ emptyRange?: boolean }} [heat] OI-0344a §13.10 P7: no paddock total on an empty range
+ */
+export function heatPopupLines(layer, row, unitSystem = getUnitSystem(), heat = {}) {
   if (layer === 'normal' || !row) return [];
   const lines = [heatValueText(row, unitSystem)];
+  // OI-0344a §13.10 P1: the paddock total, Pasture DM layer only, right under the per-acre line.
+  if (layer === 'heat' && row.eligible && !heat.emptyRange) lines.push(heatTotalText(row, unitSystem));
   if (row.eligible) lines.push(t('map.heat.popupDays', { n: row.countedDays ?? 0 }));
   if (layer === 'bale' && row.eligible) {
     lines.push(row.rank ? t('map.heat.popupRank', { rank: row.rank }) : t('map.heat.popupNoRank'));

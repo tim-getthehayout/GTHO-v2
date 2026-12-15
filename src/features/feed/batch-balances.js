@@ -312,10 +312,11 @@ export function planInitialPlacement({ operationId, batchId, locationId, quantit
 
 /**
  * Place the first holding of a never-placed batch. Throws an Error with `.code`
- * on a failed validation so a durable wrapper rolls everything back.
+ * on a failed validation so a durable wrapper rolls everything back. Exported for a caller that is
+ * already inside its own durable write (OI-0344a: the harvest-batch save in batch-sheets.js).
  * @returns {string} id of the batch_moves row
  */
-function writeInitialPlacementCommit(args) {
+export function writeInitialPlacementCommit(args) {
   const plan = planInitialPlacement(args);
   if (plan.error) throw batchMoveError(plan.error);
   const { operationId, batchId, locationId, quantity, movedAt, notes } = args;

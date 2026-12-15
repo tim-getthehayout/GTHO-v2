@@ -129,7 +129,7 @@ export async function renderFarmMapScreen(container) {
           audsByLoc ? importedAudsLine(audsByLoc.get(loc.id), unitSystem) : null,
         );
       } else if (heat && !(baleFed && !row?.eligible)) {
-        popup = paddockHeatPopup(loc, baleFed ? baleFedPopupLines(row, unitSystem) : heatPopupLines(activeLayer, row, unitSystem));
+        popup = paddockHeatPopup(loc, baleFed ? baleFedPopupLines(row, unitSystem) : heatPopupLines(activeLayer, row, unitSystem, heat));
       }
       // MAP-3 is computed when the popup opens, not for every paddock on every paint.
       if (baleFed && row?.eligible && !(heat?.emptyRange) && row.baleDays > 0) {
@@ -142,7 +142,7 @@ export async function renderFarmMapScreen(container) {
       layer.addTo(locLayers);
       if (heat && activeLayer === 'bale' && !heat.emptyRange && row?.rank) {
         const badge = addRankBadge(L, map, loc, row.rank, row.rankColor,
-          t('map.heat.rankBadge', { n: row.rank, name: loc.name }), paddockHeatPopup(loc, heatPopupLines(activeLayer, row, unitSystem)));
+          t('map.heat.rankBadge', { n: row.rank, name: loc.name }), paddockHeatPopup(loc, heatPopupLines(activeLayer, row, unitSystem, heat)));
         if (badge) nameMarkers.push(badge);
       } else {
         const label = addPaddockLabel(L, map, loc);

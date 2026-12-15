@@ -4,7 +4,7 @@ import { el, clear } from '../../ui/dom.js';
 import { mapPickButton } from '../map/picker.js';
 import { t } from '../../i18n/i18n.js';
 import { Sheet } from '../../ui/sheet.js';
-import { getAll, getById, add, subscribe } from '../../data/store.js';
+import { getAll, getById, add, subscribe, runDurableWrite } from '../../data/store.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { convert } from '../../utils/units.js';
 import { openFeedTypesSheet } from '../locations/index.js';
@@ -14,6 +14,7 @@ import * as HarvestEventFieldEntity from '../../entities/harvest-event-field.js'
 import * as BatchEntity from '../../entities/batch.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { canonicalOrOriginal } from '../../utils/feed-units.js';
+import { isHarvestLand, isPastureUse } from './harvest-land.js';
 
 let unsubs = [];
 let harvestSheet = null;
@@ -175,10 +176,11 @@ function renderFieldPicker(panel, operationId, onSelect) {
 
     // Type filter pills
     const typeRow = el('div', { style: { display: 'flex', gap: '6px', marginBottom: '10px', flexWrap: 'wrap' } });
-    for (const [val, label] of [['all', 'All crop & mixed-use'], ['crop', 'Crop'], ['mixed_use', 'Mixed-Use']]) {
+    for (const [val, label] of [['all', t('harvest.fieldChipAll')], ['pasture', landUseLabel('pasture')], ['mixed_use', landUseLabel('mixed_use')], ['crop', landUseLabel('crop')]]) {
       const isActive = typeFilter === val;
       typeRow.appendChild(el('button', {
         type: 'button',
+        'data-testid': `harvest-field-chip-${val}`,
         style: { padding: '4px 12px', borderRadius: '20px', fontSize: '11px', fontWeight: '600', cursor: 'pointer', border: `1.5px solid ${isActive ? 'var(--green)' : 'var(--border2)'}`, background: isActive ? 'var(--green)' : 'transparent', color: isActive ? 'white' : 'var(--text2)' },
         onClick: () => { typeFilter = val; render(); },
       }, [label]));
@@ -191,14 +193,15 @@ function renderFieldPicker(panel, operationId, onSelect) {
     contentEl.appendChild(searchInput);
 
     // Field cards
-    let locs = getAll('locations').filter(l => !l.archived && l.type === 'land' && (l.landUse === 'crop' || l.landUse === 'mixed_use'));
+    let locs = getAll('locations').filter(isHarvestLand);
     if (farmFilter !== 'all') locs = locs.filter(l => l.farmId === farmFilter);
-    if (typeFilter !== 'all') locs = locs.filter(l => l.landUse === typeFilter);
+    if (typeFilter === 'pasture') locs = locs.filter(l => isPastureUse(l.landUse));
+    else if (typeFilter !== 'all') locs = locs.filter(l => l.landUse === typeFilter);
     if (search) { const q = search.toLowerCase(); locs = locs.filter(l => (l.name || '').toLowerCase().includes(q) || (l.fieldCode || '').toLowerCase().includes(q)); }
 
     if (!locs.length) {
       contentEl.appendChild(el('div', { style: { padding: '16px', textAlign: 'center', background: 'var(--bg2)', borderRadius: 'var(--radius)' } }, [
-        el('div', { style: { fontSize: '13px', color: 'var(--text2)' } }, ['No crop or mixed-use fields set up. Edit a pasture and set its land use to Crop or Mixed-Use.']),
+        el('div', { style: { fontSize: '13px', color: 'var(--text2)' }, 'data-testid': 'harvest-field-empty' }, [t('harvest.noLandLocations')]),
       ]));
       return;
     }
@@ -210,6 +213,7 @@ function renderFieldPicker(panel, operationId, onSelect) {
       const farm = loc.farmId ? getById('farms', loc.farmId) : null;
       contentEl.appendChild(el('div', {
         style: { padding: '12px', background: 'var(--bg2)', border: '0.5px solid var(--border)', borderRadius: 'var(--radius)', cursor: 'pointer', marginBottom: '6px' },
+        'data-testid': `harvest-field-card-${loc.id}`,
         onClick: () => onSelect(loc.id),
       }, [
         el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, [
@@ -234,7 +238,10 @@ function renderTileGrid(panel, operationId, preSelectedLocationId) {
   const todayStr = getLocalTodayStr();
   const activeFeedTypes = () => getAll('feedTypes').filter(ft => ft.harvestActive !== false && !ft.archived);
   let feedTypes = activeFeedTypes();
-  const allLocations = getAll('locations').filter(l => !l.archived && l.type === 'land' && (l.landUse === 'crop' || l.landUse === 'mixed_use'));
+  const allLocations = getAll('locations').filter(isHarvestLand);
+  // OI-0344a H3: one durable write per sheet open; a failure leaves no half-saved harvest.
+  const executionKey = JSON.stringify([operationId, 'harvest-sheet', crypto.randomUUID(), 1]);
+  const saveState = { done: false };
 
   // State
   const tiles = []; // { feedTypeId, fieldRows: [{ landId, quantity, weightPerUnitKg, batchId, batchIdDirty, notes }] }
@@ -288,6 +295,7 @@ function renderTileGrid(panel, operationId, preSelectedLocationId) {
       const subLabel = (ft.cuttingNumber != null ? `C${ft.cuttingNumber} \u00B7 ` : '') + (ft.unit || '');
       grid.appendChild(el('button', {
         type: 'button',
+        'data-testid': `harvest-tile-${ft.id}`,
         style: { padding: '10px 8px', borderRadius: 'var(--radius)', border: `2px solid ${isSelected ? 'var(--green)' : 'var(--border2)'}`, background: isSelected ? 'var(--green)' : 'var(--bg2)', color: isSelected ? 'white' : 'var(--text)', cursor: 'pointer', textAlign: 'left', lineHeight: '1.3' },
         onClick: () => {
           const idx = tiles.findIndex(t2 => t2.feedTypeId === ft.id);
@@ -308,7 +316,7 @@ function renderTileGrid(panel, operationId, preSelectedLocationId) {
   }
 
   function makeFieldRow(feedTypeId, locId, date) {
-    const row = { landId: locId || null, quantity: null, weightPerUnitKg: null, batchId: null, batchIdDirty: false, notes: null };
+    const row = { landId: locId || null, quantity: null, quantityTyped: false, weightPerUnitKg: null, batchId: null, batchIdDirty: false, notes: null, error: null };
     if (locId && date) row.batchId = generateBatchId(locId, feedTypeId, date);
     return row;
   }
@@ -326,7 +334,7 @@ function renderTileGrid(panel, operationId, preSelectedLocationId) {
 
       for (let i = 0; i < tile.fieldRows.length; i++) {
         const row = tile.fieldRows[i];
-        const rowEl = el('div', { style: { background: 'var(--bg2)', borderRadius: 'var(--radius)', padding: '10px', marginBottom: '8px', position: 'relative' } });
+        const rowEl = el('div', { 'data-testid': `harvest-row-${tile.feedTypeId}-${i}`, style: { background: 'var(--bg2)', borderRadius: 'var(--radius)', padding: '10px', marginBottom: '8px', position: 'relative' } });
 
         // Header: Field N + remove button
         rowEl.appendChild(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' } }, [
@@ -335,7 +343,7 @@ function renderTileGrid(panel, operationId, preSelectedLocationId) {
         ]));
 
         // Weight per bale (prominent)
-        const weightInput = el('input', { type: 'number', min: '0', step: '1', placeholder: String(defaultWeightDisplay), value: row.weightPerUnitKg ? Math.round(convert(row.weightPerUnitKg, 'weight', 'toImperial')) : '', style: { fontSize: '18px', fontWeight: '600', height: '44px' } });
+        const weightInput = el('input', { type: 'number', min: '0', step: '1', 'data-testid': 'harvest-row-weight', placeholder: String(defaultWeightDisplay), value: row.weightPerUnitKg ? Math.round(convert(row.weightPerUnitKg, 'weight', 'toImperial')) : '', style: { fontSize: '18px', fontWeight: '600', height: '44px' } });
         weightInput.addEventListener('change', () => {
           const val = parseFloat(weightInput.value);
           row.weightPerUnitKg = !isNaN(val) ? (unitSys === 'imperial' ? convert(val, 'weight', 'toMetric') : val) : null;
@@ -343,7 +351,7 @@ function renderTileGrid(panel, operationId, preSelectedLocationId) {
         rowEl.appendChild(el('div', { className: 'field', style: { marginBottom: '8px' } }, [el('label', { style: { fontSize: '12px', fontWeight: '600' } }, [`Weight / bale (${wUnit})`]), weightInput]));
 
         // Field + bale count
-        const fieldSelect = el('select', { className: 'auth-select' }, [
+        const fieldSelect = el('select', { className: 'auth-select', 'data-testid': 'harvest-row-field' }, [
           el('option', { value: '' }, ['\u2014 pick field \u2014']),
           ...allLocations.map(l => el('option', { value: l.id, selected: row.landId === l.id }, [`${l.name}${l.fieldCode ? ` [${l.fieldCode}]` : ''}`])),
         ]);
@@ -351,15 +359,15 @@ function renderTileGrid(panel, operationId, preSelectedLocationId) {
           row.landId = fieldSelect.value || null;
           if (!row.batchIdDirty) { row.batchId = generateBatchId(row.landId, tile.feedTypeId, dateInput.value); batchInput.value = row.batchId || ''; }
         });
-        const qtyInput = el('input', { type: 'number', min: '0', step: '1', placeholder: '0', value: row.quantity ?? '' });
-        qtyInput.addEventListener('change', () => { row.quantity = parseInt(qtyInput.value, 10) || null; });
+        const qtyInput = el('input', { type: 'number', min: '0', step: '1', placeholder: '0', value: row.quantity ?? '', 'data-testid': 'harvest-row-qty' });
+        qtyInput.addEventListener('change', () => { row.quantity = parseInt(qtyInput.value, 10) || null; row.quantityTyped = qtyInput.value.trim() !== ''; });
         rowEl.appendChild(el('div', { className: 'two' }, [
           el('div', { className: 'field' }, [el('label', {}, ['Field']), fieldSelect, mapPickButton(fieldSelect, { title: 'Pick a field' })]),
           el('div', { className: 'field' }, [el('label', {}, [t('harvest.baleCount')]), qtyInput]),
         ]));
 
         // Batch ID
-        const batchInput = el('input', { type: 'text', value: row.batchId || '', placeholder: 'Set field + date first' });
+        const batchInput = el('input', { type: 'text', value: row.batchId || '', placeholder: 'Set field + date first', 'data-testid': 'harvest-row-batch-id' });
         batchInput.addEventListener('input', () => { row.batchId = batchInput.value; row.batchIdDirty = true; });
         rowEl.appendChild(el('div', { className: 'field' }, [
           el('label', {}, [t('harvest.batchId'), ' ', el('span', { style: { fontWeight: '400', fontSize: '10px', color: 'var(--text3)' } }, [t('harvest.batchIdHint')])]),
@@ -367,15 +375,18 @@ function renderTileGrid(panel, operationId, preSelectedLocationId) {
         ]));
 
         // Notes
-        const notesRowInput = el('input', { type: 'text', placeholder: '', value: row.notes || '' });
+        const notesRowInput = el('input', { type: 'text', placeholder: '', value: row.notes || '', 'data-testid': 'harvest-row-notes' });
         notesRowInput.addEventListener('change', () => { row.notes = notesRowInput.value.trim() || null; });
         rowEl.appendChild(el('div', { className: 'field' }, [el('label', {}, ['Notes (optional)']), notesRowInput]));
+
+        // OI-0344a H2: a partly filled row is named, never dropped.
+        if (row.error) rowEl.appendChild(el('div', { className: 'auth-error', 'data-testid': 'harvest-row-error' }, [row.error]));
 
         tileContainer.appendChild(rowEl);
       }
 
       // Add field button
-      tileContainer.appendChild(el('button', { className: 'btn btn-outline btn-sm', style: { width: '100%', marginTop: '2px' }, onClick: () => { tile.fieldRows.push(makeFieldRow(tile.feedTypeId, null, dateInput.value)); renderDetails(); } }, [t('harvest.addFieldRow')]));
+      tileContainer.appendChild(el('button', { className: 'btn btn-outline btn-sm', 'data-testid': 'harvest-add-field-row', style: { width: '100%', marginTop: '2px' }, onClick: () => { tile.fieldRows.push(makeFieldRow(tile.feedTypeId, null, dateInput.value)); renderDetails(); } }, [t('harvest.addFieldRow')]));
 
       tileDetailsEl.appendChild(tileContainer);
     }
@@ -408,41 +419,61 @@ function renderTileGrid(panel, operationId, preSelectedLocationId) {
 
   // Save button
   panel.appendChild(el('div', { className: 'btn-row', style: { marginTop: '14px' } }, [
-    el('button', { className: 'btn btn-green', onClick: () => {
+    el('button', { className: 'btn btn-green', 'data-testid': 'harvest-save', onClick: () => {
       clear(statusEl);
+      // OI-0344a H3: a successful Save closes the sheet; a second click must not save again.
+      if (saveState.done) return;
       if (!dateInput.value) { statusEl.appendChild(el('span', {}, ['Date is required'])); return; }
       if (!tiles.length) { statusEl.appendChild(el('span', {}, ['Select at least one harvest type'])); return; }
+      // OI-0344a H2: every row is saved, ignored (nothing typed in it) or named as bad. Any bad row blocks
+      // the whole Save and nothing is written.
       const validRows = [];
+      let badRows = 0;
       for (const tile of tiles) {
-        for (const row of tile.fieldRows) {
-          if (!row.landId || !row.quantity || row.quantity <= 0) continue;
+        const ft = getById('feedTypes', tile.feedTypeId);
+        tile.fieldRows.forEach((row, i) => {
+          row.error = null;
+          const unused = !row.landId && !row.quantityTyped && !row.quantity && row.weightPerUnitKg == null && !row.notes && !row.batchIdDirty;
+          if (unused) return;
+          if (!row.landId || !row.quantity || row.quantity <= 0) {
+            row.error = t('harvest.rowIncomplete', { feedType: ft ? ft.name : '', n: i + 1 });
+            badRows += 1;
+            return;
+          }
           validRows.push({ ...row, feedTypeId: tile.feedTypeId });
-        }
+        });
       }
+      renderDetails();
+      if (badRows) return;
       if (!validRows.length) { statusEl.appendChild(el('span', {}, ['Each tile needs at least one field row with field + bale count'])); return; }
 
       try {
-        const harvestEvent = HarvestEventEntity.create({ operationId, date: dateInput.value, notes: notesInput.value.trim() || null });
-        add('harvestEvents', harvestEvent, HarvestEventEntity.validate, HarvestEventEntity.toSupabaseShape, 'harvest_events');
+        runDurableWrite(executionKey, () => {
+          const harvestEvent = HarvestEventEntity.create({ operationId, date: dateInput.value, notes: notesInput.value.trim() || null });
+          add('harvestEvents', harvestEvent, HarvestEventEntity.validate, HarvestEventEntity.toSupabaseShape, 'harvest_events');
 
-        for (const row of validRows) {
-          const ft = getById('feedTypes', row.feedTypeId);
-          const batchName = [ft ? ft.name : 'Harvest', dateInput.value].join(' ');
-          const batch = BatchEntity.create({
-            operationId, feedTypeId: row.feedTypeId, name: batchName, source: 'harvest',
-            quantity: row.quantity, remaining: row.quantity, unit: ft ? canonicalOrOriginal(ft.unit) : 'unit',
-            weightPerUnitKg: row.weightPerUnitKg, dmPct: null, purchaseDate: dateInput.value,
-          });
-          add('batches', batch, BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
+          for (const row of validRows) {
+            const ft = getById('feedTypes', row.feedTypeId);
+            const batchName = [ft ? ft.name : 'Harvest', dateInput.value].join(' ');
+            const batch = BatchEntity.create({
+              operationId, feedTypeId: row.feedTypeId, name: batchName, source: 'harvest',
+              // OI-0344a H8: the Batch ID shown on the row is saved as the batch number.
+              batchNumber: (row.batchId || '').trim() || null,
+              quantity: row.quantity, remaining: row.quantity, unit: ft ? canonicalOrOriginal(ft.unit) : 'unit',
+              weightPerUnitKg: row.weightPerUnitKg, dmPct: null, purchaseDate: dateInput.value,
+            });
+            add('batches', batch, BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
 
-          const hef = HarvestEventFieldEntity.create({
-            operationId, harvestEventId: harvestEvent.id, locationId: row.landId,
-            feedTypeId: row.feedTypeId, quantity: row.quantity, weightPerUnitKg: row.weightPerUnitKg,
-            dmPct: null, cuttingNumber: ft?.cuttingNumber ?? null, batchId: batch.id,
-          });
-          add('harvestEventFields', hef, HarvestEventFieldEntity.validate, HarvestEventFieldEntity.toSupabaseShape, 'harvest_event_fields');
-        }
-
+            const hef = HarvestEventFieldEntity.create({
+              operationId, harvestEventId: harvestEvent.id, locationId: row.landId,
+              feedTypeId: row.feedTypeId, quantity: row.quantity, weightPerUnitKg: row.weightPerUnitKg,
+              dmPct: null, cuttingNumber: ft?.cuttingNumber ?? null, batchId: batch.id,
+            });
+            add('harvestEventFields', hef, HarvestEventFieldEntity.validate, HarvestEventFieldEntity.toSupabaseShape, 'harvest_event_fields');
+          }
+          return harvestEvent.id;
+        });
+        saveState.done = true;
         harvestSheet.close();
       } catch (err) { statusEl.appendChild(el('span', {}, [err.message])); }
     } }, [t('action.save')]),

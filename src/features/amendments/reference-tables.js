@@ -108,7 +108,7 @@ export function renderProductsSection(operationId) {
   ]);
 }
 
-function openProductSheet(existing, operationId, categories) {
+export function openProductSheet(existing, operationId, categories) {
   if (!productSheet) productSheet = new Sheet('product-sheet-wrap');
   const panel = document.getElementById('product-sheet-panel');
   if (!panel) return;

@@ -14,6 +14,9 @@ import * as BatchEntity from '../../entities/batch.js';
 import { isBatchBudgetFlagReleased, RELEASED_SCHEMA_VERSION } from '../../data/schema-release.js';
 import * as BatchAdjustmentEntity from '../../entities/batch-adjustment.js';
 import * as LocationEntity from '../../entities/location.js';
+import * as HarvestEventEntity from '../../entities/harvest-event.js';
+import * as HarvestEventFieldEntity from '../../entities/harvest-event-field.js';
+import { isHarvestLand } from '../harvest/harvest-land.js';
 import { openLocationMapPicker } from '../map/picker.js';
 import {
   balancesFor,
@@ -26,6 +29,7 @@ import {
   planInitialPlacement,
   applyRemainingDelta,
   batchAdjustExecutionKey,
+  writeInitialPlacementCommit,
 } from './batch-balances.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { normalizeFeedUnit, FEED_UNIT_LABEL_KEYS } from '../../utils/feed-units.js';
@@ -452,6 +456,22 @@ export function openBatchSheet(existingBatch, operationId) {
   if (existingBatch?.source) inputs.source.value = existingBatch.source;
   panel.appendChild(inputs.source);
 
+  // OI-0344a H4 / H5: a Harvest batch names the field it came from. The link lives in
+  // harvest_event_fields (batch_id → location_id); once set it can be moved to another field, never cleared.
+  const linkedFieldRows = existingBatch ? getAll('harvestEventFields').filter(f => f.batchId === existingBatch.id) : [];
+  const linkedLocationId = linkedFieldRows[0]?.locationId ?? null;
+  const harvestLand = getAll('locations').filter(l => isHarvestLand(l) || l.id === linkedLocationId);
+  inputs.sourceField = el('select', { className: 'auth-select', 'data-testid': 'batch-sheet-source-field' }, [
+    ...(linkedLocationId ? [] : [el('option', { value: '' }, [t('feed.batchSourceFieldPick')])]),
+    ...harvestLand.map(l => el('option', { value: l.id }, [`${l.name}${l.fieldCode ? ` [${l.fieldCode}]` : ''}`])),
+  ]);
+  if (linkedLocationId) inputs.sourceField.value = linkedLocationId;
+  const sourceFieldWrap = el('div', { 'data-testid': 'batch-sheet-source-field-wrap' }, [
+    el('label', { className: 'form-label' }, [t('feed.batchSourceField')]),
+    inputs.sourceField,
+  ]);
+  panel.appendChild(sourceFieldWrap);
+
   // Quantity
   panel.appendChild(el('label', { className: 'form-label' }, [t('feed.batchQuantity')]));
   inputs.quantity = el('input', {
@@ -514,13 +534,21 @@ export function openBatchSheet(existingBatch, operationId) {
   });
   panel.appendChild(inputs.costPerUnit);
 
-  // Purchase date
-  panel.appendChild(el('label', { className: 'form-label' }, [t('feed.batchPurchaseDate')]));
+  // Purchase date (reads "Harvest date" and is required when Source is Harvest, OI-0344a H4)
+  const purchaseDateLabel = el('label', { className: 'form-label', 'data-testid': 'batch-sheet-purchase-date-label' }, [t('feed.batchPurchaseDate')]);
+  panel.appendChild(purchaseDateLabel);
   inputs.purchaseDate = el('input', {
     type: 'date', className: 'auth-input', value: existingBatch?.purchaseDate || '',
     'data-testid': 'batch-sheet-purchase-date',
   });
   panel.appendChild(inputs.purchaseDate);
+  const syncHarvestSource = () => {
+    const harvest = inputs.source.value === 'harvest';
+    sourceFieldWrap.style.display = harvest ? '' : 'none';
+    purchaseDateLabel.textContent = harvest ? t('feed.batchHarvestDate') : t('feed.batchPurchaseDate');
+  };
+  inputs.source.addEventListener('change', syncHarvestSource);
+  syncHarvestSource();
 
   // #377 Bf1: leave this batch out of the stored-feed budget and forecast. Shown once 055 is released.
   if (isBatchBudgetFlagReleased(RELEASED_SCHEMA_VERSION)) {
@@ -545,6 +573,7 @@ export function openBatchSheet(existingBatch, operationId) {
   // #604: one key per sheet open so a repeat first-placement save replays.
   const placeKey = batchPlaceExecutionKey(operationId);
   const saveState = { done: false };
+  const harvestCtx = { linkedFieldRows, executionKey: JSON.stringify([operationId, 'batch-harvest', crypto.randomUUID(), 1]) };
   const needsLocation = !existingBatch || balancesFor(existingBatch.id).length === 0;
   if (needsLocation) {
     panel.appendChild(el('label', { className: 'form-label' }, [t('feed.location')]));
@@ -560,7 +589,7 @@ export function openBatchSheet(existingBatch, operationId) {
     el('button', {
       className: 'btn btn-green',
       'data-testid': 'batch-sheet-save',
-      onClick: () => saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locationSelection, placeKey, saveState),
+      onClick: () => saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locationSelection, placeKey, saveState, harvestCtx),
     }, [t('action.save')]),
     el('button', {
       className: 'btn btn-outline',
@@ -572,7 +601,7 @@ export function openBatchSheet(existingBatch, operationId) {
   batchSheet.open();
 }
 
-function saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locationSelection, placeKey, saveState) {
+function saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locationSelection, placeKey, saveState, harvestCtx = null) {
   clear(statusEl);
   statusEl.className = 'auth-error';
   // A successful Save closes the sheet; a second click must not create another batch.
@@ -597,6 +626,37 @@ function saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locati
   if (!existingBatch && !locationSelection?.locationId) {
     statusEl.appendChild(el('span', {}, [t('feed.locationRequired')]));
     return;
+  }
+
+  // OI-0344a H4 / H5 / H6: a Harvest batch must name its source field and harvest date; a linked batch
+  // keeps Source Harvest. Enforced here (not by a column constraint).
+  const linkedRows = harvestCtx?.linkedFieldRows ?? [];
+  const isHarvest = inputs.source.value === 'harvest';
+  if (linkedRows.length && !isHarvest) {
+    statusEl.appendChild(el('span', {}, [t('feed.harvestSourceLocked')]));
+    return;
+  }
+  let harvestPlan = null;
+  if (isHarvest && harvestCtx) {
+    const fieldId = inputs.sourceField?.value || '';
+    const fieldLoc = fieldId ? getById('locations', fieldId) : null;
+    if (!fieldLoc || fieldLoc.type !== 'land' || fieldLoc.operationId !== operationId) {
+      statusEl.appendChild(el('span', {}, [t('feed.harvestFieldRequired')]));
+      return;
+    }
+    if (!inputs.purchaseDate.value) {
+      statusEl.appendChild(el('span', {}, [t('feed.harvestDateRequired')]));
+      return;
+    }
+    if (linkedRows.length) {
+      harvestPlan = { mode: 'move', locationId: fieldId };
+    } else {
+      if (!(quantity > 0)) {
+        statusEl.appendChild(el('span', {}, [t('feed.harvestQuantityRequired')]));
+        return;
+      }
+      harvestPlan = { mode: 'create', locationId: fieldId, date: inputs.purchaseDate.value };
+    }
   }
 
   const data = {
@@ -652,6 +712,18 @@ function saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locati
     return;
   }
 
+  if (harvestPlan) {
+    try {
+      saveHarvestBatch({ existingBatch, data, operationId, harvestPlan, harvestCtx, shouldPlace, placeQuantity, locationSelection });
+      if (saveState) saveState.done = true;
+      batchSheet.close();
+    } catch (err) {
+      logger.warn('feed', 'Batch not saved', { error: err?.message, code: err?.code });
+      statusEl.appendChild(el('span', {}, [messageForBatchWriteError(err)]));
+    }
+    return;
+  }
+
   try {
     let batchId = existingBatch?.id;
     if (existingBatch) {
@@ -676,6 +748,52 @@ function saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locati
     logger.warn('feed', 'Batch not saved', { error: err?.message, code: err?.code });
     statusEl.appendChild(el('span', {}, [messageForBatchWriteError(err)]));
   }
+}
+
+/**
+ * OI-0344a H4 / H5: one durable write for a Harvest batch: the batch (with its first storage / pasture
+ * placement, as the plain save does) plus either a new harvest_events + harvest_event_fields link
+ * (mode 'create') or the linked rows moved to another field (mode 'move'; nothing else on the harvest
+ * row changes, so a later quantity edit never rewrites what was harvested).
+ */
+function saveHarvestBatch({ existingBatch, data, operationId, harvestPlan, harvestCtx, shouldPlace, placeQuantity, locationSelection }) {
+  runDurableWrite(harvestCtx.executionKey, () => {
+    let batchId = existingBatch?.id;
+    if (existingBatch) {
+      update('batches', existingBatch.id, data, BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
+    } else {
+      const record = BatchEntity.create(data);
+      add('batches', record, BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
+      batchId = record.id;
+    }
+    if (shouldPlace) {
+      writeInitialPlacementCommit({
+        operationId,
+        batchId,
+        locationId: locationSelection.locationId,
+        quantity: placeQuantity,
+        movedAt: data.purchaseDate || getLocalTodayStr(),
+      });
+    }
+    if (harvestPlan.mode === 'create') {
+      const harvestEvent = HarvestEventEntity.create({ operationId, date: harvestPlan.date, notes: null });
+      add('harvestEvents', harvestEvent, HarvestEventEntity.validate, HarvestEventEntity.toSupabaseShape, 'harvest_events');
+      const ft = data.feedTypeId ? getById('feedTypes', data.feedTypeId) : null;
+      const fieldRow = HarvestEventFieldEntity.create({
+        operationId, harvestEventId: harvestEvent.id, locationId: harvestPlan.locationId,
+        feedTypeId: data.feedTypeId, quantity: data.quantity, weightPerUnitKg: data.weightPerUnitKg,
+        dmPct: null, cuttingNumber: ft?.cuttingNumber ?? null, batchId,
+      });
+      add('harvestEventFields', fieldRow, HarvestEventFieldEntity.validate, HarvestEventFieldEntity.toSupabaseShape, 'harvest_event_fields');
+    } else {
+      for (const row of getAll('harvestEventFields').filter(f => f.batchId === batchId)) {
+        if (row.locationId !== harvestPlan.locationId) {
+          update('harvestEventFields', row.id, { locationId: harvestPlan.locationId }, HarvestEventFieldEntity.validate, HarvestEventFieldEntity.toSupabaseShape, 'harvest_event_fields');
+        }
+      }
+    }
+    return batchId;
+  });
 }
 
 // ---------------------------------------------------------------------------

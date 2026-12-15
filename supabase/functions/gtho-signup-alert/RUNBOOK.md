@@ -81,14 +81,16 @@ A channel stays `pending` when the queued call never reached the function or the
    where (email_status = 'pending' or orch_status = 'pending') and queued_at < now() - interval '15 minutes'
    order by queued_at;
    ```
-2. Check what pg_net got back for the calls to this function around that time (the request id is not stored on the alert row). `status_code` is the function's answer; `timed_out` or `error_msg` shows a call that never got an answer; no row at all means no call was made:
+2. Check what pg_net got back for the calls around that time. pg_net stores neither the URL nor the alert id, and the request id is not stored on the alert row, so look in a short window around `queued_at`:
    ```sql
    select r.id, r.created, r.status_code, r.timed_out, r.error_msg, left(r.content, 200) as content
-   from net._http_response r
-   where r.created >= (select queued_at - interval '1 minute' from public.signup_alerts where id = '<alert id>')
-   order by r.created;
+   from net._http_response r, public.signup_alerts a
+   where a.id = '<alert id>'
+     and r.created between a.queued_at - interval '1 minute' and a.queued_at + interval '2 minutes'
+   order by abs(extract(epoch from (r.created - a.queued_at)))
+   limit 20;
    ```
-   Also check the function's logs for the alert id. Fix the cause (for example deploy the function or correct a setting) before requeueing.
+   Pick the row whose `created` is closest to `queued_at` and whose content is this function's own JSON (`{"email":…,"orchestrator":…}`) or a 401, 404 or 5xx answer. `timed_out` or `error_msg` shows a call that never got an answer. If several rows tie, match them by time to the function's log line for that alert id. If there is no row, no call was made: go on to step 3 (mark failed, then requeue). pg_net keeps responses only about 6 hours by default, so for an older stuck row a missing response means no evidence either way, not that no call was made; use the function's logs instead. Fix the cause (for example deploy the function or correct a setting) before requeueing.
 3. Mark the stuck `pending` channel(s) `failed`. `sent` and `skipped` channels are left as they are:
    ```sql
    update public.signup_alerts

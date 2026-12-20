@@ -284,14 +284,75 @@ describe('OI-0344a §13.11 closed events', () => {
     expect(r.alloc.storedFeedDmiKg).toBeCloseTo(50, 6); // 1 bale − 0.3 moved − 0.2 left
   });
 
-  it('T44 attribution (C6.1): the carry goes to the pool at its own location only; an ambiguous carry stays eaten (hook)', () => {
-    const entries = [fe('f1', 'hayA', D[0], '00:00', 2), { ...fe('f2', 'hayA', D[0], '00:00', 1), locationId: 'L9' }];
-    const at = run({ timeOut: '12:00', feedEntries: [...entries, carry('k1', 1, { locationId: 'L9' })] });
-    expect(at.alloc.storedFeedDmiKg).toBeCloseTo(200, 6); // L9's bale moved; L1's two bales eaten
-    const args = { eventId: 'S', openDate: D[0], openTime: '00:00', dateOut: D[4], closeTime: '12:00', feedChecks: [], feedCheckItems: [], batches: [], feedTypes: [hayA, hayB] };
-    const amb = f1HaySpans({ ...args, feedEntries: [...entries, carry('k2', 1, { locationId: 'LX' })] });
-    expect(amb.unattributedCarries).toHaveLength(1);
-    expect(amb.poolSpans.reduce((sum, span) => sum + span.dm, 0)).toBeCloseTo(300, 6); // nothing guessed: all still eaten
+  // -- Rev 7 C6.6: an unmatched legacy carry is split across the old stay's pools of that feed type --
+  const at = (row, loc) => ({ ...row, locationId: loc });
+  const spanArgs = { eventId: 'S', openDate: D[0], openTime: '00:00', dateOut: D[4], closeTime: '12:00', batches: [], feedTypes: [hayA, hayB] };
+  const poolEaten = (spans, loc) => spans.poolSpans.filter(sp => sp.key.includes(loc)).reduce((sum, sp) => sum + sp.dm, 0);
+
+  it('T44 attribution (C6.1 step 1): the carry goes to the pool at its own location only', () => {
+    const entries = [fe('f1', 'hayA', D[0], '00:00', 2), at(fe('f2', 'hayA', D[0], '00:00', 1), 'L9')];
+    const r = run({ timeOut: '12:00', feedEntries: [...entries, carry('k1', 1, { locationId: 'L9' })] });
+    expect(r.alloc.storedFeedDmiKg).toBeCloseTo(200, 6); // L9's bale moved; L1's two bales eaten
+  });
+
+  it('T44a unmatched carry split by final reading (C1): A 0.6 and B 0.2 left, 0.4 carried -> A 0.3, B 0.1', () => {
+    const spans = f1HaySpans({
+      ...spanArgs,
+      feedEntries: [fe('f1', 'hayA', D[0], '00:00', 2), at(fe('f2', 'hayA', D[0], '00:00', 1), 'L9'), carry('k1', 0.4, { locationId: 'LX' })],
+      feedChecks: [chk('c1', D[4], '10:00', true)],
+      feedCheckItems: [ci('c1', 'hayA', 0.6), at(ci('c1', 'hayA', 0.2), 'L9')],
+    });
+    expect(spans.unattributedCarries).toHaveLength(0);
+    expect(poolEaten(spans, 'L1')).toBeCloseTo(200 - 60 - 30, 6);
+    expect(poolEaten(spans, 'L9')).toBeCloseTo(100 - 20 - 10, 6);
+    // The next stay keeps the carried 0.4 bale as opening carryover, counted once.
+    const next = f1HaySpans({ eventId: 'N', openDate: D[4], openTime: '14:00', feedEntries: [carry('k1', 0.4, { locationId: 'LX' })], feedChecks: [], feedCheckItems: [], batches: [], feedTypes: [hayA, hayB] });
+    expect([...next.opening.values()].reduce((sum, o) => sum + o.dm, 0)).toBeCloseTo(40, 6);
+  });
+
+  it('T44a-order: the split does not depend on the order of the pools or of two unmatched carries', () => {
+    const base = [fe('f1', 'hayA', D[0], '00:00', 2), at(fe('f2', 'hayA', D[0], '00:00', 1), 'L9')];
+    const checks = { feedChecks: [chk('c1', D[4], '10:00', true)], feedCheckItems: [ci('c1', 'hayA', 0.6), at(ci('c1', 'hayA', 0.2), 'L9')] };
+    const carries = [carry('k1', 0.3, { locationId: 'LX' }), carry('k2', 0.1, { locationId: 'LY' })];
+    const one = f1HaySpans({ ...spanArgs, ...checks, feedEntries: [...base, ...carries] });
+    const two = f1HaySpans({ ...spanArgs, ...checks, feedEntries: [...base.slice().reverse(), ...carries.slice().reverse()] });
+    for (const spans of [one, two]) {
+      expect(poolEaten(spans, 'L1')).toBeCloseTo(110, 6);
+      expect(poolEaten(spans, 'L9')).toBeCloseTo(70, 6);
+    }
+  });
+
+  it('T44a-clamp: a share bigger than a pool ate is clamped at 0 and not passed on to the other pool', () => {
+    // A: 0.6 in, 0.6 left (ate 0). B: 1 in, 0.2 left (ate 0.8). Carry 0.4 -> A 0.3 (clamped: A ate 0), B 0.1.
+    const spans = f1HaySpans({
+      ...spanArgs,
+      feedEntries: [fe('f1', 'hayA', D[0], '00:00', 0.6), at(fe('f2', 'hayA', D[0], '00:00', 1), 'L9'), carry('k1', 0.4, { locationId: 'LX' })],
+      feedChecks: [chk('c1', D[4], '10:00', true)],
+      feedCheckItems: [ci('c1', 'hayA', 0.6), at(ci('c1', 'hayA', 0.2), 'L9')],
+    });
+    expect(poolEaten(spans, 'L1')).toBe(0);
+    expect(poolEaten(spans, 'L9')).toBeCloseTo(70, 6);
+  });
+
+  it('T44b zero fallback under C3: both final readings 0, split by eaten-before-carry 0.9 : 0.3', () => {
+    const spans = f1HaySpans({
+      ...spanArgs, closeTime: '14:00',
+      feedEntries: [fe('f1', 'hayA', D[0], '00:00', 0.9), at(fe('f2', 'hayA', D[0], '00:00', 0.3), 'L9'), carry('k1', 0.6, { locationId: 'LX' })],
+      feedChecks: [], feedCheckItems: [],
+    });
+    expect(poolEaten(spans, 'L1')).toBeCloseTo(45, 6);
+    expect(poolEaten(spans, 'L9')).toBeCloseTo(15, 6);
+  });
+
+  it('T44c nothing to split by: both pools delivered 0 and carried nothing in -> nothing subtracted, eaten 0', () => {
+    const spans = f1HaySpans({
+      ...spanArgs, closeTime: '14:00',
+      feedEntries: [fe('f1', 'hayA', D[0], '00:00', 0), at(fe('f2', 'hayA', D[0], '00:00', 0), 'L9'), carry('k1', 0.6, { locationId: 'LX' })],
+      feedChecks: [], feedCheckItems: [],
+    });
+    expect(spans.poolSpans.every(sp => sp.dm >= 0)).toBe(true);
+    expect(spans.poolSpans.reduce((sum, sp) => sum + sp.dm, 0)).toBe(0);
+    expect(spans.unattributedCarries).toHaveLength(1);
   });
 
   it('T45 open events ignore a carry (C6 is closed events only)', () => {

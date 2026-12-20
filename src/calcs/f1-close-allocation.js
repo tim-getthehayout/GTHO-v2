@@ -285,7 +285,7 @@ function computeF1HaySpans({
   // §13.11 C6 (closed events only): hay recorded as carried to the next stay counts as moved, not eaten.
   let unattributedCarries = [];
   if (dateOut) {
-    const carried = carriedOutByPool({ eventId, feedEntries, batchMap, identities, finalDmByKey });
+    const carried = carriedOutByPool({ eventId, feedEntries, batchMap, identities, finalDmByKey, spansByKey });
     unattributedCarries = carried.unattributed;
     for (const [key, dm] of carried.byKey) subtractCarriedOut(spansByKey.get(key) || [], dm);
   }
@@ -305,10 +305,11 @@ function computeF1HaySpans({
  * removal row for it. Pool-transfer pairs (pool_removal / pool_carry) are already netted in the deliveries
  * and are never read here. Attribution order: the carry's own location, the only pool of that feed type, the
  * one pool whose final reading equals the amount, the one pool whose final reading is 0.
- * TODO(open with Tim): a carry that fits no pool uniquely stays counted as eaten (listed in unattributed),
- * no split is guessed. Returns { byKey: Map<poolKey, dm>, unattributed: row[] }.
+ * 5. Else (rev 7, C6.6) the carry is split across this event's pools of that feed type in proportion to
+ *    their final readings, or, when all of those are 0, in proportion to their eaten-before-carry amounts.
+ * Returns { byKey: Map<poolKey, dm>, unattributed: row[] } (unattributed = nothing to subtract from).
  */
-function carriedOutByPool({ eventId, feedEntries, batchMap, identities, finalDmByKey }) {
+function carriedOutByPool({ eventId, feedEntries, batchMap, identities, finalDmByKey, spansByKey }) {
   const byKey = new Map();
   const unattributed = [];
   const rows = (feedEntries || []).filter(row => row.sourceEventId === eventId && row.eventId !== eventId
@@ -324,10 +325,48 @@ function carriedOutByPool({ eventId, feedEntries, batchMap, identities, finalDmB
       ?? only(ofType)
       ?? only(ofType.filter(([k]) => { const v = finalDmByKey.get(k); return v != null && Math.abs(v - dm) < 1e-6; }))
       ?? only(ofType.filter(([k]) => finalDmByKey.get(k) === 0));
-    if (key == null) { unattributed.push(row); continue; }
-    byKey.set(key, (byKey.get(key) || 0) + dm);
+    if (key != null) {
+      byKey.set(key, (byKey.get(key) || 0) + dm);
+      continue;
+    }
+    // C6.6: split the unmatched carry; shares sum to dm, and nothing is subtracted when no weight is positive.
+    const shares = splitUnmatchedCarry(ofType.map(([k]) => k), dm, finalDmByKey, spansByKey);
+    if (!shares.size) { unattributed.push(row); continue; }
+    for (const [k, share] of shares) byKey.set(k, (byKey.get(k) || 0) + share);
   }
   return { byKey, unattributed };
+}
+
+/** Eaten-before-carry of a pool: the DM of its spans (delivered - final reading), never below 0. */
+function poolEatenDm(spans) {
+  let sum = 0;
+  for (const span of spans || []) {
+    if (span.unknown || span.dm == null) continue;
+    sum += Math.max(0, span.dm);
+  }
+  return sum;
+}
+
+/**
+ * C6.6 (rev 7): shares of an unmatched legacy carry over the candidate pools of its feed type.
+ * (a) by final reading when any is above 0; (b) else by eaten-before-carry; (c) else nothing.
+ * Returns Map<poolKey, shareDm>.
+ */
+function splitUnmatchedCarry(keys, dm, finalDmByKey, spansByKey) {
+  const shares = new Map();
+  if (!keys.length) return shares;
+  let weights = keys.map((k) => {
+    const v = finalDmByKey.get(k);
+    return v != null && Number.isFinite(v) ? Math.max(0, v) : 0;
+  });
+  let total = weights.reduce((sum, w) => sum + w, 0);
+  if (!(total > 0)) {
+    weights = keys.map(k => poolEatenDm(spansByKey.get(k)));
+    total = weights.reduce((sum, w) => sum + w, 0);
+  }
+  if (!(total > 0)) return shares;
+  keys.forEach((k, i) => { if (weights[i] > 0) shares.set(k, dm * weights[i] / total); });
+  return shares;
 }
 
 /** §13.11 C6.2: take carried-out DM off a pool's spans from the last (nearest the close) backward, never below 0 per span. */

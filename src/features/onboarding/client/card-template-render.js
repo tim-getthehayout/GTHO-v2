@@ -5,8 +5,9 @@
 import { CARD_FORMAT, CARD_MAPS, CARD_TEMPLATES } from './card-templates.js';
 import { t, getLocale } from '../../../i18n/i18n.js';
 import { getAll } from '../../../data/store.js';
-import { display } from '../../../utils/units.js';
-import { getUnitSystem } from '../../../utils/preferences.js';
+import * as store from '../../../data/store.js';
+import { display } from '../../../utils/units-core.js';
+import { addDays } from '../../../calcs/primitives/time.js';
 
 const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN = /\{([a-z][a-z0-9_]*)(?:\|([a-z_]+)(?::([a-z0-9_]+))?)?\}/g;
@@ -104,7 +105,8 @@ function roundText(value, decimals) {
 
 function unitSystem() {
   try {
-    const system = getUnitSystem();
+    // Same value as getUnitSystem(), read from the store so the boot graph does not pull preferences.js.
+    const system = typeof store.getOperation === 'function' ? (store.getOperation()?.unitSystem ?? 'imperial') : 'imperial';
     return system === 'metric' ? 'metric' : 'imperial';
   } catch {
     return 'imperial';
@@ -135,9 +137,10 @@ function validMonthDay(month, day) {
 }
 
 function dayBefore(month, day) {
-  const date = new Date(Date.UTC(2024, month - 1, day));
-  date.setUTCDate(date.getUTCDate() - 1);
-  return { month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+  // addDays (the shared calendar primitive) steps back one day; 2024 is a leap year, so Feb 29 is kept.
+  const pad = (v) => String(v).padStart(2, '0');
+  const prev = addDays('2024-' + pad(month) + '-' + pad(day), -1);
+  return { month: Number(prev.slice(5, 7)), day: Number(prev.slice(8, 10)) };
 }
 
 function formatDate(value, format) {

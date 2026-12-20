@@ -10,6 +10,7 @@ import {
   describePreview, describeUploadCard, describeUploadRow, fillTemplate, resetCardTemplateWarnings,
 } from '../../../src/features/onboarding/client/card-template-render.js';
 import { renderPreviewCard } from '../../../src/features/onboarding/client/preview-card.js';
+import { mergeRemote, _reset } from '../../../src/data/store.js';
 import { renderRowCard } from '../../../src/features/onboarding/client/upload-ui.js';
 
 beforeAll(() => setLocale('en', en));
@@ -171,6 +172,31 @@ describe('record, feedback and upload cards', () => {
     expect(describeUploadRow(upload, { row: 1, after: { tag_num: '101' } })).toBe('Tag 101');
     const membership = { ...upload, kind: 'memberships', table: 'groups', include_rows: [1], links: [{ row: 1, tag: '101', group: 'Home herd' }] };
     expect(describeUploadRow(membership, { row: 1, after: { animal_id: 'a', group_id: 'g', date_joined: '2026-12-13' } })).toBe('Tag 101 → Home herd · Joined December 13, 2026');
+  });
+});
+
+describe('farm-year derived end and record units', () => {
+  it('a missing farm-year end is the day before the start, across a leap day', () => {
+    const march = describePreview(settings('season', [
+      col('season_start_month', 3, 3, false), col('season_start_day', 1, 1, false),
+    ], { no_changes: true }));
+    expect(march.farmYear).toBe('March 1 to February 29');
+    const jan = describePreview(settings('season', [
+      col('season_start_month', 1, 1, false), col('season_start_day', 1, 1, false),
+    ], { no_changes: true }));
+    expect(jan.farmYear).toBe('January 1 to December 31');
+  });
+
+  it('record areas follow the farm unit system read from the store', () => {
+    const rows = [{ after: { name: 'North 40', area_hectares: 4.2, land_use: 'mixed_use', type: 'land' } }];
+    try {
+      mergeRemote('operations', [{ id: 'op-metric', unitSystem: 'metric' }]);
+      expect(describePreview(add('locations', rows)).rows).toEqual(['North 40 · 4.2 ha · Mixed-use · Land']);
+      mergeRemote('operations', [{ id: 'op-metric', unitSystem: 'imperial' }]);
+      expect(describePreview(add('locations', rows)).rows).toEqual(['North 40 · 10.38 acres · Mixed-use · Land']);
+    } finally {
+      _reset();
+    }
   });
 });
 

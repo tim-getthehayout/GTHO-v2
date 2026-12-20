@@ -182,12 +182,60 @@ describe('fallback, safety and the card chrome', () => {
     const first = describePreview(preview, { templates });
     const second = describePreview(preview, { templates });
     expect(first.title).toBe('1 paddock: please review');
-    expect(first.rows).toEqual([]);
-    expect(JSON.stringify(first)).not.toContain('SECRET-CODE');
+    // Brief 6.5: the fallback is never blank; it shows the plain row (the name), not the template output.
+    expect(first.rows).toEqual(['SECRET-CODE']);
+    expect(first.fallback).toBe(true);
+    expect(JSON.stringify(first)).not.toContain('not_a_formatter');
     expect(second.title).toBe(first.title);
     expect(warn.mock.calls.filter((c) => c[0] === '[guided-card-template]')).toHaveLength(1);
     warn.mockRestore();
     expect(fillTemplate('{name|round:9}', { name: 'SECRET-CODE' }).error).toBeTruthy();
+  });
+
+  it('a fallback card is never blank: settings lines, farm-year month names, and plain record rows', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const grazing = { ...CARD_TEMPLATES };
+    delete grazing['settings.grazing'];
+    const g = describePreview(settings('grazing', [
+      col('default_utilization_pct', 65, 65, false, '%'),
+      col('recovery_required', true, false, true),
+      col('default_residual_height_cm', null, null, false),
+    ]), { templates: grazing });
+    expect(g.fallback).toBe(true);
+    expect(g.title).toBe('Grazing: please review');
+    expect(linesOf(g)).toEqual([
+      'Default utilization pct: 65',
+      'Recovery required: Yes → No',
+      'Default residual height cm: —',
+    ]);
+
+    const season = { ...CARD_TEMPLATES };
+    delete season['settings.season'];
+    const y = describePreview(settings('season', [
+      col('season_start_month', 1, 1, false), col('season_start_day', 1, 1, false),
+      col('season_end_month', 12, 12, false), col('season_end_day', 31, 31, false),
+    ], { no_changes: true }), { templates: season });
+    expect(y.farmYear).toBe('January 1 to December 31');
+
+    const locations = { ...CARD_TEMPLATES };
+    delete locations['records.locations.add'];
+    const rec = describePreview(add('locations', [
+      { after: { name: 'North 40', land_use: 'pasture', owner_id: '6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f' } },
+      { after: {} },
+    ]), { templates: locations });
+    // The thing names live in the missing add block, so the title is the plain unknown fallback.
+    expect(rec.title).toBe('Please review');
+    expect(rec.rows).toEqual(['North 40 · Land use: pasture · Owner id: —', '—']);
+    expect(rec.rows.join(' ')).not.toMatch(UUID);
+
+    const animals = { ...CARD_TEMPLATES };
+    delete animals['records.animals.change'];
+    const change = describePreview({
+      tool: 'update', table: 'animals', row_count: 1,
+      rows: [{ before: { name: 'Bessie', birth_date: '2022-03-01' }, after: { name: 'Bessie', birth_date: '2022-04-02' }, changed: ['birth_date'] }],
+    }, { templates: animals });
+    expect(change.rows).toEqual(['Bessie · Birth date: March 1, 2022 → April 2, 2022']);
+    warn.mockRestore();
   });
 
   it('never throws, and a card that is not a settings section falls back', () => {

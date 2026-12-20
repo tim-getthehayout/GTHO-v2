@@ -201,18 +201,104 @@ function fallbackTitle(preview, templates) {
   return t('onboarding.guided.preview.fallbackUnknown');
 }
 
-function emptyResult(preview, templates, id, reason) {
+/** A plain fallback value: "—" when missing, Yes/No for booleans, a date as a date, a link as its name, a uuid as "—". */
+function fallbackValue(column, value, row, format) {
+  if (!present(value) && value !== 0 && value !== false) return format.empty;
+  if (typeof value === 'boolean') return value ? format.yes : format.no;
+  if (column.endsWith('_id')) return linkText(column, value, row, format) ?? format.empty;
+  if (typeof value === 'string' && UUID_TEXT.test(value.trim())) return format.empty;
+  if (DATE_COLUMNS.has(column) || column.endsWith('_date') || column.endsWith('_at')) return formatDate(value, format) ?? String(value);
+  return String(value);
+}
+
+/**
+ * Brief §6.5: the plain fallback body, so a card whose template fails is never blank.
+ * Settings: one line per column, humanized label, "—" for empty, Yes/No; the farm year as month names.
+ * Records and feedback: name first (when there is one), then "Label: value" pieces joined by " · ";
+ * a change row shows only its changed columns, before → after.
+ */
+function fallbackBody(preview, format) {
+  const section = settingsSection(preview);
+  if (section === 'season') {
+    const columns = preview.settings?.columns ?? [];
+    const current = seasonEndpoint(columns, 'after', format);
+    const now = current.start + format.range_joiner + current.end;
+    if (settingsUnchanged(preview.settings)) return { settingsLines: [], farmYear: now, rows: [] };
+    const prior = seasonEndpoint(columns, 'before', format);
+    return { settingsLines: [], farmYear: prior.start + format.range_joiner + prior.end + format.changed_joiner + now, rows: [] };
+  }
+  if (section) {
+    const lines = [];
+    const plainValue = (v) => {
+      if (!present(v) && v !== 0 && v !== false) return format.empty;
+      if (typeof v === 'boolean') return v ? format.yes : format.no;
+      return String(v);
+    };
+    for (const column of preview.settings?.columns ?? []) {
+      const value = present(column.after) || column.after === 0 || column.after === false ? column.after : column.before;
+      lines.push({
+        column: column.column,
+        changed: column.changed === true,
+        label: humanize(column.column),
+        before: plainValue(column.before),
+        after: plainValue(column.after),
+        value: plainValue(value),
+        joiner: column.changed === true ? format.changed_joiner : null,
+      });
+    }
+    if (!lines.length) lines.push({ column: 'empty', changed: false, label: '', value: format.empty, before: format.empty, after: format.empty, joiner: '' });
+    return { settingsLines: lines, farmYear: null, rows: [] };
+  }
+  const table = preview?.kind === 'memberships' ? 'animal_group_memberships' : preview?.table;
+  const isChange = preview?.tool === 'update';
+  const rows = [];
+  const sourceRows = preview?.rows?.length ? preview.rows : (preview?.tool === 'file_feedback' || preview?.feedback ? [preview] : []);
+  for (const row of sourceRows) {
+    const after = row.after ?? row.values ?? row ?? {};
+    const before = row.before && typeof row.before === 'object' ? row.before : {};
+    const parts = [];
+    const name = table && ROW_FIELDS[table] ? recordName(table, row) : plain(after.name);
+    if (name) parts.push(name);
+    if (isChange) {
+      const listed = Array.isArray(row.changed) ? row.changed : [...Object.keys(after), ...Object.keys(before)];
+      const seen = new Set();
+      for (const column of listed) {
+        if (seen.has(column) || SKIP_CHANGE.has(column) || column === 'name') continue;
+        seen.add(column);
+        if (sameValue(before[column], after[column])) continue;
+        parts.push(`${humanize(column)}: ${fallbackValue(column, before[column], row, format)}${format.changed_joiner}${fallbackValue(column, after[column], row, format)}`);
+      }
+    } else {
+      for (const [column, value] of Object.entries(after)) {
+        if (SKIP_CHANGE.has(column) || column === 'name' || column === 'names') continue;
+        if (!present(value) && value !== 0 && value !== false) continue;
+        parts.push(`${humanize(column)}: ${fallbackValue(column, value, row, format)}`);
+      }
+    }
+    rows.push(parts.length ? parts.join(' · ') : format.empty);
+  }
+  if (!rows.length) rows.push(format.empty);
+  return { settingsLines: [], farmYear: null, rows };
+}
+
+function emptyResult(preview, templates, id, reason, format = CARD_FORMAT) {
   warnOnce(id, reason);
+  let body;
+  try {
+    body = fallbackBody(preview ?? {}, format);
+  } catch {
+    body = { settingsLines: [], farmYear: null, rows: [format.empty] };
+  }
   return {
     title: fallbackTitle(preview, templates),
     source: null,
     kind: 'fallback',
-    settingsLines: [],
-    farmYear: null,
+    settingsLines: body.settingsLines,
+    farmYear: body.farmYear,
     farmYearParts: null,
-    rows: [],
+    rows: body.rows,
     fallback: true,
-    empty: (templates && preview?.formatEmpty) || null,
+    empty: format.empty,
     cardId: id,
   };
 }
@@ -574,9 +660,9 @@ function renderSettings(preview, card, format, maps, templates, id) {
   const settings = preview.settings ?? { columns: [] };
   const unchanged = settingsUnchanged(settings);
   const titleTemplate = unchanged ? (card.title_unchanged || card.title) : card.title;
-  if (!titleTemplate) return emptyResult(preview, templates, id, 'empty title');
+  if (!titleTemplate) return emptyResult(preview, templates, id, 'empty title', format);
   const title = fillTemplate(titleTemplate, { lines: '', label: '', value: '', before: '', after: '' }, { format, maps, card });
-  if (title.error || !title.text) return emptyResult(preview, templates, id, title.error || 'empty title');
+  if (title.error || !title.text) return emptyResult(preview, templates, id, title.error || 'empty title', format);
   const section = settingsSection(preview);
   let farmYear = null;
   let farmYearParts = null;
@@ -593,11 +679,11 @@ function renderSettings(preview, card, format, maps, templates, id) {
       farmYear = before + arrow + after;
       farmYearParts = { before, joiner: arrow, after };
     }
-    if (!farmYear) return emptyResult(preview, templates, id, 'empty farm year');
+    if (!farmYear) return emptyResult(preview, templates, id, 'empty farm year', format);
   }
   const lines = section === 'season' ? [] : settingsLines(card, settings, format, maps);
   if (!farmYear && !lines.length) {
-    const blank = emptyResult(preview, templates, id, 'empty settings body');
+    const blank = emptyResult(preview, templates, id, 'empty settings body', format);
     blank.settingsLines = [{ column: 'empty', changed: false, label: '', value: format.empty, before: format.empty, after: format.empty, joiner: '' }];
     blank.empty = format.empty;
     return blank;
@@ -612,21 +698,21 @@ function renderRecords(preview, card, format, maps, templates, id) {
   const add = templates[`records.${table}.add`];
   const count = recordCount(preview);
   const thing = thingWord(add, count ?? 0);
-  if (!thing) return emptyResult(preview, templates, id, 'missing thing name');
+  if (!thing) return emptyResult(preview, templates, id, 'missing thing name', format);
   const titleCtx = { count: count ?? '', thing };
   for (const field of ROW_FIELDS[table] || []) {
     titleCtx[field] = null;
     titleCtx[`${field}_before`] = null;
   }
   const title = fillTemplate(card.title || '', titleCtx, { format, maps, card });
-  if (title.error || !title.text) return emptyResult(preview, templates, id, title.error || 'empty title');
+  if (title.error || !title.text) return emptyResult(preview, templates, id, title.error || 'empty title', format);
   const rows = [];
   for (const row of preview.rows ?? []) {
     const ctx = rowContext(table, row, format, maps, templates);
     ctx.count = count;
     ctx.thing = thing;
     const filled = fillTemplate(card.row || '{name}', ctx, { format, maps, card });
-    if (filled.error) return emptyResult(preview, templates, id, filled.error);
+    if (filled.error) return emptyResult(preview, templates, id, filled.error, format);
     if (filled.text) rows.push(filled.text);
   }
   return { title: title.text, source: null, kind: 'records', settingsLines: [], farmYear: null, farmYearParts: null, rows, fallback: false, empty: format.empty, cardId: id };
@@ -634,13 +720,13 @@ function renderRecords(preview, card, format, maps, templates, id) {
 
 function renderFeedback(preview, card, format, maps, templates, id) {
   const title = fillTemplate(card.title || '', { area: '', note: '' }, { format, maps, card });
-  if (title.error || !title.text) return emptyResult(preview, templates, id, title.error || 'empty title');
+  if (title.error || !title.text) return emptyResult(preview, templates, id, title.error || 'empty title', format);
   const sourceRows = preview.rows?.length ? preview.rows : [preview];
   const rows = [];
   for (const row of sourceRows) {
     const values = row.after ?? row.values ?? row;
     const filled = fillTemplate(card.row || '{area}: {note}', { area: values.area ?? null, note: values.note ?? null }, { format, maps, card });
-    if (filled.error) return emptyResult(preview, templates, id, filled.error);
+    if (filled.error) return emptyResult(preview, templates, id, filled.error, format);
     if (filled.text) rows.push(filled.text);
   }
   return { title: title.text, source: null, kind: 'feedback', settingsLines: [], farmYear: null, farmYearParts: null, rows, fallback: false, empty: format.empty, cardId: id };
@@ -649,7 +735,7 @@ function renderFeedback(preview, card, format, maps, templates, id) {
 function renderDescribed(preview, options) {
   const { format, templates, maps } = bundleOf(options);
   const id = cardIdOf(preview);
-  if (!id || !templates[id]) return emptyResult(preview, templates, id || 'unknown', 'missing template');
+  if (!id || !templates[id]) return emptyResult(preview, templates, id || 'unknown', 'missing template', format);
   const card = templates[id];
   if (id.startsWith('settings.')) return renderSettings(preview, card, format, maps, templates, id);
   if (id === 'feedback') return renderFeedback(preview, card, format, maps, templates, id);
@@ -661,8 +747,8 @@ export function describePreview(preview, options = {}) {
   try {
     return renderDescribed(preview ?? {}, options);
   } catch (err) {
-    const { templates } = bundleOf(options);
-    return emptyResult(preview ?? {}, templates, cardIdOf(preview) || 'unknown', err?.message || 'render failed');
+    const { templates, format } = bundleOf(options);
+    return emptyResult(preview ?? {}, templates, cardIdOf(preview) || 'unknown', err?.message || 'render failed', format);
   }
 }
 

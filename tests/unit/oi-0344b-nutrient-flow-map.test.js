@@ -39,7 +39,7 @@ import { netScaleS } from '../../src/calcs/nutrient-flow.js';
 
 beforeAll(() => setLocale('en', enLocale));
 
-const CAPTION = 'Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green lines rising to the right (/) = net gain; red lines falling to the right = net loss; closer lines = larger net.';
+const CAPTION = 'Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green = net gain, red = net loss; darker = larger net.';
 
 function row(over = {}) {
   return {
@@ -151,8 +151,8 @@ describe('B14 shading', () => {
     const gain = importedStyle(known(10, 1), heat);
     const loss = importedStyle(known(-10, 1), heat);
     const zero = importedStyle(known(0, 0), heat);
-    expect(gain).toMatchObject({ fillColor: 'url(#nnf-gain-3)', color: '#2E7D32', fillOpacity: 1, weight: 2, className: 'nnf-hatch' });
-    expect(loss).toMatchObject({ fillColor: 'url(#nnf-loss-3)', color: '#C62828', fillOpacity: 1, className: 'nnf-hatch' });
+    expect(gain).toEqual({ color: '#1B5E20', weight: 2, fillColor: '#2E7D32', fillOpacity: 0.75 });
+    expect(loss).toEqual({ color: '#B71C1C', weight: 2, fillColor: '#C62828', fillOpacity: 0.75 });
     expect(zero).toMatchObject({ fillColor: 'transparent', fillOpacity: 0.05, color: '#9C9A94', weight: 2 });
     expect(IMPORTED_BIN_COLORS).not.toContain(gain.fillColor);
     expect(IMPORTED_BIN_COLORS).not.toContain(loss.fillColor);
@@ -160,8 +160,7 @@ describe('B14 shading', () => {
 
   it('keeps a small net in the low tier and keeps no-data and ineligible styles', () => {
     const faint = importedStyle(known(0.01, 0.0001), heatOf([0.01, 40, 100]));
-    expect(faint.fillColor).toBe('url(#nnf-gain-1)');
-    expect(faint.fillOpacity).toBe(1);
+    expect(faint).toEqual({ color: '#1B5E20', weight: 2, fillColor: '#C8E6C9', fillOpacity: 0.75 });
     expect(importedStyle(row({ status: 'unknown' }))).toMatchObject({ fillColor: NO_DATA_FILL, fillOpacity: 0.75 });
     expect(importedStyle(row({ status: 'noAcreage' }))).toMatchObject({ fillColor: NO_DATA_FILL, fillOpacity: 0.75 });
     expect(importedStyle(row({ eligible: false, status: 'ineligible' }))).toMatchObject({ fill: false });
@@ -178,7 +177,10 @@ describe('B14 shading', () => {
       byLocation: new Map([['a', { status: 'known', shadeV: 0 }], ['b', { status: 'known', shadeV: 0 }]]),
     });
     expect(zeros.scaleS).toBe(0);
-    expect(zeros.items.map((item) => item.label)).toEqual(['0']);
+    expect(zeros.loss).toBe('0');
+    expect(zeros.gain).toBe('0');
+    expect(zeros.zero).toBe('0');
+    expect(zeros.items).toEqual([]);
   });
 });
 
@@ -191,9 +193,12 @@ describe('B15 legend and B19 i18n', () => {
     ]);
     const model = importedLegendModel({ knownCount: 3, scaleS: 999, byLocation }, 'imperial');
     expect(model.unit).toBe('Net Nutrient Flow (N + P + K, elemental) per acre (lb/ac)');
-    expect(model.diverging).toBeUndefined();
-    expect(model.tiers).toBe(true);
-    expect(model.items).toHaveLength(7);
+    expect(model.diverging).toBe(true);
+    expect(model.tiers).toBeUndefined();
+    expect(model.items).toEqual([]);
+    expect(model.zero).toBe('0');
+    expect(model.loss.startsWith('\u2212')).toBe(true);
+    expect(model.gain.startsWith('+')).toBe(true);
     expect(model.scaleS).toBe(10);
     expect(model.caption).toBe(CAPTION);
     expect(importedLegendModel({ knownCount: 0, scaleS: 0 }).caption).not.toBe(CAPTION);
@@ -317,9 +322,15 @@ describe('screen: Nutrient Flow layer', () => {
   it('shades a harvest red, a grazed paddock green, and a zero paddock nearly transparent', async () => {
     setMapLayer('imported');
     await mount();
-    expect(byName('Hay field').style.fillColor).toMatch(/^url\(#nnf-loss-[123]\)$/);
-    expect(byName('Green pad').style.fillColor).toMatch(/^url\(#nnf-gain-[123]\)$/);
-    expect(byName('Green pad').style.fillOpacity).toBe(1);
+    expect(byName('Hay field').style.color).toBe('#B71C1C');
+    expect(byName('Hay field').style.fillOpacity).toBe(0.75);
+    expect(byName('Hay field').style.fillColor).toMatch(/^#[0-9A-F]{6}$/);
+    expect(byName('Hay field').style.className).toBeUndefined();
+    expect(parseInt(byName('Hay field').style.fillColor.slice(1, 3), 16)).toBeGreaterThan(parseInt(byName('Hay field').style.fillColor.slice(3, 5), 16));
+    expect(byName('Green pad').style.color).toBe('#1B5E20');
+    expect(byName('Green pad').style.fillOpacity).toBe(0.75);
+    expect(byName('Green pad').style.fillColor).toMatch(/^#[0-9A-F]{6}$/);
+    expect(parseInt(byName('Green pad').style.fillColor.slice(3, 5), 16)).toBeGreaterThan(parseInt(byName('Green pad').style.fillColor.slice(1, 3), 16));
     expect(byName('Idle pad').style).toMatchObject({ fillColor: 'transparent', fillOpacity: 0.05, color: '#9C9A94' });
     expect(byName('No acre pad').style.fillColor).toBe(NO_DATA_FILL);
     expect(byName('Bare crop').style).toMatchObject({ fill: false });
@@ -339,8 +350,10 @@ describe('screen: Nutrient Flow layer', () => {
     expect(legend.querySelector('[data-testid="map-legend-high"]')).toBeNull();
     expect(legend.querySelector('[data-testid="map-legend-low"]')).toBeNull();
     expect(legend.querySelector('[data-testid="map-legend-item"]')).toBeNull();
-    expect(legend.querySelector('[data-testid="map-legend-diverging"]')).toBeNull();
-    expect(legend.querySelector('[data-testid="map-legend-tiers"]')).not.toBeNull();
+    expect(legend.querySelector('[data-testid="map-legend-diverging"]')).not.toBeNull();
+    expect(legend.querySelector('[data-testid="map-legend-bar"]')).not.toBeNull();
+    expect(legend.querySelector('[data-testid="map-legend-zero-chip"]')).not.toBeNull();
+    expect(legend.querySelector('[data-testid="map-legend-tiers"]')).toBeNull();
     expect(legend.querySelector('[data-testid="map-legend-caption"]').textContent).toBe(CAPTION);
     expect(legend.querySelector('[data-testid="map-legend-nodata"]')).not.toBeNull();
     expect(legend.querySelector('.farm-map-heat-unit').textContent).toBe('Net Nutrient Flow (N + P + K, elemental) per acre (lb/ac)');

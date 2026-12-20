@@ -22,20 +22,14 @@ import { importedBreakdownLines, stillInStorageSentence } from './imported-forma
 const FILL_OPACITY = 0.75;
 const NET_GAIN = '#2E7D32';
 const NET_LOSS = '#C62828';
-const NNF_GAIN_LINE = '#1B5E20';
-const NNF_LOSS_LINE = '#B71C1C';
+/** Light end of each sign ramp (u → 0). Full end is NET_GAIN / NET_LOSS. */
+const GAIN_LIGHT = '#C8E6C9';
+const LOSS_LIGHT = '#FFCDD2';
+const GAIN_BORDER = '#1B5E20';
+const LOSS_BORDER = '#B71C1C';
 /** Kept so older constant checks still import it. This layer no longer strokes with it. */
 export const IMPORTED_STROKE = '#8C7444';
 const OUTLINE_STYLE = { color: NO_DATA_STROKE, weight: 2, fill: false, fillOpacity: 0 };
-/** A value within this of 1/3 or 2/3 stays in the lower tier. */
-const TIER_EPS = 1e-9;
-const NNF_TIER_DRAW = {
-  1: { spacing: 12, line: 1.5, casing: 3.5, tintOpacity: 0.22 },
-  2: { spacing: 8, line: 2, casing: 4, tintOpacity: 0.32 },
-  3: { spacing: 5, line: 2.5, casing: 4.5, tintOpacity: 0.42 },
-};
-const NNF_FLAT_OPACITY = { 1: 0.35, 2: 0.55, 3: 0.75 };
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** |shadeV| of known paddocks, ascending. Map-only; scaleS / shadeT stay on the calc result. */
 function knownShadeAbs(heat) {
@@ -67,106 +61,13 @@ export function robustScaleS(heat) {
   return second;
 }
 
-/**
- * Discrete tier for one known paddock. { sign: 'zero', tier: 0 } when v is 0, not finite, or S is 0.
- * Otherwise sign is 'gain' or 'loss' and tier is 1, 2 or 3. |v| > S stays in tier 3.
- * @param {object} row
- * @param {object} heat
- * @returns {{ sign: 'gain'|'loss'|'zero', tier: number }}
- */
-export function netTier(row, heat) {
-  const v = Number(row && row.shadeV);
-  const S = robustScaleS(heat);
-  if (!Number.isFinite(v) || v === 0 || !(S > 0)) return { sign: 'zero', tier: 0 };
-  const u = Math.abs(v) / S;
-  let tier = 3;
-  if (u <= (1 / 3) + TIER_EPS) tier = 1;
-  else if (u <= (2 / 3) + TIER_EPS) tier = 2;
-  return { sign: v > 0 ? 'gain' : 'loss', tier };
-}
-
-function nnfPatternSpecs() {
-  const signs = {
-    gain: { tint: NET_GAIN, line: NNF_GAIN_LINE, rotate: 45 },
-    loss: { tint: NET_LOSS, line: NNF_LOSS_LINE, rotate: -45 },
-  };
-  const specs = [];
-  for (const sign of ['gain', 'loss']) {
-    for (const tier of [1, 2, 3]) {
-      const draw = NNF_TIER_DRAW[tier];
-      specs.push({
-        id: `nnf-${sign}-${tier}`,
-        sign,
-        tier,
-        spacing: draw.spacing,
-        lineWidth: draw.line,
-        casingWidth: draw.casing,
-        tintOpacity: draw.tintOpacity,
-        tint: signs[sign].tint,
-        line: signs[sign].line,
-        rotate: signs[sign].rotate,
-      });
-    }
-  }
-  return specs;
-}
-
-function svgNode(name, attrs) {
-  const node = document.createElementNS(SVG_NS, name);
-  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
-  return node;
-}
-
-/** Six pattern elements (nnf-gain-1 … nnf-loss-3). Leaflet-free; index.js inserts the defs. */
-export function createNnfPatternDefs() {
-  const defs = svgNode('defs', { id: 'nnf-defs', class: 'nnf-defs' });
-  for (const spec of nnfPatternSpecs()) {
-    const pattern = svgNode('pattern', {
-      id: spec.id,
-      patternUnits: 'userSpaceOnUse',
-      width: spec.spacing,
-      height: spec.spacing,
-      patternTransform: `rotate(${spec.rotate})`,
-    });
-    pattern.appendChild(svgNode('rect', {
-      width: spec.spacing,
-      height: spec.spacing,
-      fill: spec.tint,
-      'fill-opacity': spec.tintOpacity,
-    }));
-    for (const x of [0, spec.spacing]) {
-      pattern.appendChild(svgNode('line', {
-        x1: x, y1: 0, x2: x, y2: spec.spacing,
-        stroke: '#FFFFFF',
-        'stroke-width': spec.casingWidth,
-        'stroke-opacity': '0.85',
-      }));
-      pattern.appendChild(svgNode('line', {
-        x1: x, y1: 0, x2: x, y2: spec.spacing,
-        stroke: spec.line,
-        'stroke-width': spec.lineWidth,
-        'stroke-opacity': '1',
-      }));
-    }
-    defs.appendChild(pattern);
-  }
-  return defs;
-}
-
-function hatchedPath(sign, tier) {
-  const color = sign === 'gain' ? NET_GAIN : NET_LOSS;
-  return {
-    color,
-    weight: 2,
-    fillColor: `url(#nnf-${sign}-${tier})`,
-    fillOpacity: 1,
-    className: 'nnf-hatch',
-  };
-}
-
-function flatTierPath(sign, tier) {
-  const color = sign === 'gain' ? NET_GAIN : NET_LOSS;
-  return { color, weight: 2, fillColor: color, fillOpacity: NNF_FLAT_OPACITY[tier] };
+/** Linear sRGB mix. Each channel is Math.round(light + (full − light) × u), upper-case hex. */
+function mixHex(light, full, u) {
+  const parse = (hex) => hex.slice(1).match(/../g).map((h) => parseInt(h, 16));
+  const a = parse(light);
+  const b = parse(full);
+  const body = a.map((v, i) => Math.round(v + (b[i] - v) * u).toString(16).padStart(2, '0')).join('');
+  return '#' + body.toUpperCase();
 }
 
 /**
@@ -231,24 +132,32 @@ export function importedAudsLine(row, unitSystem = getUnitSystem()) {
 }
 
 /**
- * Leaflet path options for one paddock. Known non-zero → cased hatch for its tier
- * (or a flat fill when patterns cannot be created). Zero, No data, ineligible and an
- * empty range stay as they were.
+ * Leaflet path options for one paddock. Known non-zero is a flat fill at opacity
+ * 0.75. The colour runs from the light tint to the full sign colour by
+ * u = min(1, |shadeV| / S), S from robustScaleS. The border is the dark end of
+ * that sign. Zero, No data, ineligible and an empty range stay as they were.
+ * The percentile scale on the calc result is not read.
  * @param {object} row
  * @param {object} [heat]
- * @param {{ patterns?: boolean }} [opts] patterns false → flat tier fill
  */
-export function importedStyle(row, heat = {}, opts = {}) {
+export function importedStyle(row, heat = {}) {
   if (heat.emptyRange || !row?.eligible) return { ...OUTLINE_STYLE };
   if (row.status !== 'known') {
     return { color: NO_DATA_STROKE, weight: 2, fillColor: NO_DATA_FILL, fillOpacity: FILL_OPACITY };
   }
-  const tier = netTier(row, heat);
-  if (tier.sign === 'zero') {
+  const v = Number(row.shadeV);
+  const S = robustScaleS(heat);
+  if (!Number.isFinite(v) || v === 0 || !(S > 0)) {
     return { color: NO_DATA_STROKE, weight: 2, fillColor: 'transparent', fillOpacity: 0.05 };
   }
-  if (opts.patterns === false) return flatTierPath(tier.sign, tier.tier);
-  return hatchedPath(tier.sign, tier.tier);
+  const u = Math.min(1, Math.abs(v) / S);
+  const gain = v > 0;
+  return {
+    color: gain ? GAIN_BORDER : LOSS_BORDER,
+    weight: 2,
+    fillColor: mixHex(gain ? GAIN_LIGHT : LOSS_LIGHT, gain ? NET_GAIN : NET_LOSS, u),
+    fillOpacity: FILL_OPACITY,
+  };
 }
 
 /** Oxide-only hover for one N/P/K triple. Null when P or K is unknown. */
@@ -287,9 +196,10 @@ export function importedPopupLines(row, unitSystem = getUnitSystem()) {
 }
 
 /**
- * Legend model: the unit line, a 7-swatch tier strip on the robust scale (only the zero
- * swatch when S is 0), the caption and the No data chip drawn by the controls.
- * @returns {{ unit?: string, tiers?: boolean, scaleS?: number, items: Array<{ tier: string, label: string, outline?: boolean }>, caption: string }}
+ * Legend model: the unit line, a diverging bar on the robust scale (−S / 0 / +S),
+ * a clamping note when a known paddock is beyond ±S, and the caption. The No data
+ * chip is drawn by the controls. items, high and low stay empty.
+ * @returns {{ unit?: string, diverging?: boolean, loss?: string, gain?: string, zero?: string, items: Array, high?: string, low?: string, scaleS?: number, clamped?: boolean, clampNote?: string, caption: string }}
  */
 export function importedLegendModel(heat, unitSystem = getUnitSystem()) {
   if (!heat || heat.emptyRange) return { items: [], caption: '' };
@@ -297,22 +207,21 @@ export function importedLegendModel(heat, unitSystem = getUnitSystem()) {
   const num = (v) => formatPerArea(v, 'npk', { unitSystem, unitInHeader: true });
   const caption = heat.knownCount ? t('map.imported.caption') : t('map.imported.noneKnown');
   const S = robustScaleS(heat);
-  const zeroItem = { tier: 'zero', label: t('map.imported.legendTierZero'), outline: true };
-  const base = { unit: t('map.imported.legendUnit', { unit }), tiers: true, scaleS: S, caption };
-  if (!(S > 0)) return { ...base, items: [zeroItem] };
-  const third = S / 3;
-  const twoThirds = (2 * S) / 3;
-  const fmt = (v) => num(Math.abs(v));
+  const abs = knownShadeAbs(heat);
+  const clamped = S > 0 && abs.length > 0 && abs[abs.length - 1] > S;
+  const vLabel = S > 0 ? num(S) : '';
   return {
-    ...base,
-    items: [
-      { tier: 'loss-3', label: t('map.imported.legendTierLossHigh', { v: fmt(S) }) },
-      { tier: 'loss-2', label: t('map.imported.legendTierLossMid', { a: fmt(twoThirds), b: fmt(third) }) },
-      { tier: 'loss-1', label: t('map.imported.legendTierLossLow', { a: fmt(third) }) },
-      zeroItem,
-      { tier: 'gain-1', label: t('map.imported.legendTierGainLow', { b: fmt(third) }) },
-      { tier: 'gain-2', label: t('map.imported.legendTierGainMid', { a: fmt(third), b: fmt(twoThirds) }) },
-      { tier: 'gain-3', label: t('map.imported.legendTierGainHigh', { v: fmt(S) }) },
-    ],
+    unit: t('map.imported.legendUnit', { unit }),
+    diverging: true,
+    loss: S > 0 ? t('map.imported.legendNetLoss', { v: vLabel }) : '0',
+    gain: S > 0 ? t('map.imported.legendNetGain', { v: vLabel }) : '0',
+    zero: t('map.imported.legendZero'),
+    items: [],
+    high: '',
+    low: '',
+    scaleS: S,
+    clamped,
+    clampNote: clamped ? t('map.imported.legendClamped', { v: vLabel }) : '',
+    caption,
   };
 }

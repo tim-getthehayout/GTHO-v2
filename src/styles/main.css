@@ -4572,26 +4572,15 @@ body:has(.auth-overlay) .pwa-update-banner {
 .farm-map-heat-swatch { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; }
 .farm-map-heat-chip { display: inline-block; width: 18px; height: 12px; border-radius: 2px; border: 1px solid rgba(0, 0, 0, 0.25); }
 .farm-map-heat-chip-nodata { background: #EEEDE9; border-color: #9C9A94; }
-.farm-map-heat-diverging { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "loss bar gain" ". zero ."; align-items: center; column-gap: 6px; flex: 1 1 160px; min-width: 160px; }
-.farm-map-heat-diverging-bar { grid-area: bar; height: 10px; border-radius: 2px; background: linear-gradient(to right, #C62828, transparent, #2E7D32); }
+.farm-map-heat-diverging { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "loss bar gain" "zero zero zero"; align-items: center; column-gap: 6px; flex: 1 1 160px; min-width: 160px; }
+.farm-map-heat-diverging-bar { grid-area: bar; height: 10px; border-radius: 2px; background: linear-gradient(to right, #C62828, #FFCDD2, #F5F5F5, #C8E6C9, #2E7D32); border: 1px solid rgba(0, 0, 0, 0.25); }
 [data-testid="map-legend-loss"] { grid-area: loss; }
 [data-testid="map-legend-gain"] { grid-area: gain; text-align: right; }
-.farm-map-heat-diverging-zero { grid-area: zero; text-align: center; }
+.farm-map-heat-diverging-zero { grid-area: zero; text-align: center; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
 /* #533 Part C: "None in this window" = outline only, no fill. */
 .farm-map-heat-chip-outline { background: transparent; border: 2px solid #9C9A94; }
 .farm-map-heat-caption { flex: 1 1 260px; min-width: 0; white-space: normal; overflow-wrap: break-word; color: var(--text2, inherit); }
-.farm-map-heat-tiers { display: inline-flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 6px; flex: 0 1 auto; min-width: 0; }
-.farm-map-heat-tier { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; }
-.farm-map-heat-tier-label { font-size: 10px; line-height: 1.2; text-align: center; }
-.farm-map-heat-tier-chip { display: inline-block; width: 22px; height: 14px; border-radius: 2px; border: 1px solid rgba(0, 0, 0, 0.25); box-sizing: border-box; }
-.farm-map-heat-tier-chip.farm-map-heat-chip-outline { background: transparent; border: 2px solid #9C9A94; }
-.nnf-legend-gain-1 { background-image: repeating-linear-gradient(-45deg, #1B5E20 0 0.75px, transparent 0.75px 11.25px, #1B5E20 11.25px 12px), repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.85) 0 1.75px, transparent 1.75px 10.25px, rgba(255, 255, 255, 0.85) 10.25px 12px), linear-gradient(rgba(46, 125, 50, 0.22), rgba(46, 125, 50, 0.22)), linear-gradient(#fff, #fff); }
-.nnf-legend-gain-2 { background-image: repeating-linear-gradient(-45deg, #1B5E20 0 1px, transparent 1px 7px, #1B5E20 7px 8px), repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.85) 0 2px, transparent 2px 6px, rgba(255, 255, 255, 0.85) 6px 8px), linear-gradient(rgba(46, 125, 50, 0.32), rgba(46, 125, 50, 0.32)), linear-gradient(#fff, #fff); }
-.nnf-legend-gain-3 { background-image: repeating-linear-gradient(-45deg, #1B5E20 0 1.25px, transparent 1.25px 3.75px, #1B5E20 3.75px 5px), repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.85) 0 2.25px, transparent 2.25px 2.75px, rgba(255, 255, 255, 0.85) 2.75px 5px), linear-gradient(rgba(46, 125, 50, 0.42), rgba(46, 125, 50, 0.42)), linear-gradient(#fff, #fff); }
-.nnf-legend-loss-1 { background-image: repeating-linear-gradient(45deg, #B71C1C 0 0.75px, transparent 0.75px 11.25px, #B71C1C 11.25px 12px), repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.85) 0 1.75px, transparent 1.75px 10.25px, rgba(255, 255, 255, 0.85) 10.25px 12px), linear-gradient(rgba(198, 40, 40, 0.22), rgba(198, 40, 40, 0.22)), linear-gradient(#fff, #fff); }
-.nnf-legend-loss-2 { background-image: repeating-linear-gradient(45deg, #B71C1C 0 1px, transparent 1px 7px, #B71C1C 7px 8px), repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.85) 0 2px, transparent 2px 6px, rgba(255, 255, 255, 0.85) 6px 8px), linear-gradient(rgba(198, 40, 40, 0.32), rgba(198, 40, 40, 0.32)), linear-gradient(#fff, #fff); }
-.nnf-legend-loss-3 { background-image: repeating-linear-gradient(45deg, #B71C1C 0 1.25px, transparent 1.25px 3.75px, #B71C1C 3.75px 5px), repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.85) 0 2.25px, transparent 2.25px 2.75px, rgba(255, 255, 255, 0.85) 2.75px 5px), linear-gradient(rgba(198, 40, 40, 0.42), rgba(198, 40, 40, 0.42)), linear-gradient(#fff, #fff); }
-.nnf-hatch { pointer-events: all; }
+.farm-map-heat-clamp-note { flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: break-word; color: var(--text2, inherit); }
 .leaflet-marker-icon.paddock-rank { background: transparent; border: none; }
 .paddock-rank-badge { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55); color: #1f1a10; font-weight: 700; font-size: 13px; line-height: 1; cursor: pointer; }
 /* The canvas height is a fixed calc; the heat chrome takes a little more room on desktop. */

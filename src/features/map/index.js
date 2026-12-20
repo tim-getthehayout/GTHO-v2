@@ -20,48 +20,13 @@ import { getMapLayer, setMapLayer, currentMapRange, setCustomMapRange, resetMapR
 import { computeHeatForMap, layerStyle, heatPopupLines } from './heat-layer.js';
 import { createHeatControls } from './heat-controls.js';
 import { computeBaleFedForMap, baleFedStyle, baleFedPopupLines, computeBaleNpkForMapPopup } from './bale-fed-layer.js';
-import { computeImportedForMap, computeImportedAudsForMap, importedAudsLine, importedStyle, importedPopupLines, createNnfPatternDefs } from './imported-layer.js';
+import { computeImportedForMap, computeImportedAudsForMap, importedAudsLine, importedStyle, importedPopupLines } from './imported-layer.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { leaveMapView } from './map-view.js';
 import * as TodoEntity from '../../entities/todo.js';
 
 let mapInstance = null;
 let mapResizeObserver = null;
-
-/**
- * Put the six hatch patterns in the overlay SVG, or in a hidden svg on the map
- * container when that overlay does not exist yet. False → the caller uses flat fills.
- */
-function mountNnfPatterns(container) {
-  try {
-    if (!container || typeof document === 'undefined' || typeof document.createElementNS !== 'function') return false;
-    const ns = 'http://www.w3.org/2000/svg';
-    const overlay = container.querySelector('.leaflet-overlay-pane svg');
-    const hidden = container.querySelector('svg.nnf-pattern-host');
-    let svg = overlay || hidden;
-    if (!svg) {
-      svg = document.createElementNS(ns, 'svg');
-      svg.setAttribute('class', 'nnf-pattern-host');
-      svg.setAttribute('width', '0');
-      svg.setAttribute('height', '0');
-      svg.setAttribute('aria-hidden', 'true');
-      svg.style.position = 'absolute';
-      svg.style.width = '0';
-      svg.style.height = '0';
-      svg.style.overflow = 'hidden';
-      container.appendChild(svg);
-    } else if (overlay && hidden) {
-      hidden.remove();
-    }
-    const prev = svg.querySelector('#nnf-defs');
-    if (prev) prev.remove();
-    const defs = createNnfPatternDefs();
-    svg.insertBefore(defs, svg.firstChild);
-    return svg.querySelectorAll('pattern').length === 6;
-  } catch {
-    return false;
-  }
-}
 
 /** OI-0263 Lf-B: remove the Leaflet instance when the Map view is left. */
 export function unmountFarmMap() {
@@ -148,12 +113,11 @@ export async function renderFarmMapScreen(container) {
     const unitSystem = getUnitSystem();
     // Nutrient Flow popup: the period's AUDs on the acreage line (none for an empty range).
     const audsByLoc = imported && !heat.emptyRange ? computeImportedAudsForMap(drawn, range) : null;
-    const patternsOk = imported ? mountNnfPatterns(canvas) : false;
     for (const loc of drawn) {
       const row = heat ? heat.byLocation.get(loc.id) || null : null;
       let style;
       if (baleFed) style = baleFedStyle(row, heat);
-      else if (imported) style = importedStyle(row, heat || {}, { patterns: patternsOk });
+      else if (imported) style = importedStyle(row, heat || {});
       else style = layerStyle(activeLayer, row, heat || {});
       const layer = L.geoJSON(loc.geojson, { style });
       // An ineligible location on the Bale-grazed layer keeps the Normal popup (UX §23.8).

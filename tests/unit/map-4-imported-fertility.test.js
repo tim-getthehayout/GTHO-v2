@@ -213,7 +213,10 @@ describe('MAP-4 T9 bins and colours (brief §5)', () => {
       expect(row.shadeV).toBe(row.netNpkPerHa);
     }
     for (let i = 1; i < rows.length; i++) expect(rows[i].shadeT).toBeGreaterThan(rows[i - 1].shadeT);
-    expect(importedStyle(rows[9], map).fillColor).toMatch(/^url\(#nnf-gain-[123]\)$/);
+    const top = importedStyle(rows[9], map);
+    expect(top).toMatchObject({ color: '#1B5E20', weight: 2, fillOpacity: 0.75 });
+    expect(top.fillColor).toMatch(/^#[0-9A-F]{6}$/);
+    expect(top.className).toBeUndefined();
   });
 
   it('fewer than five known: still one signed scale, no quintile cuts', () => {
@@ -241,12 +244,13 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
   it('style: known positive Net → green; unknown / no acreage → grey No data; ineligible → outline', () => {
     const top = map.byLocation.get('P9');
     const topStyle = importedStyle(top, map);
-    expect(topStyle).toMatchObject({ color: '#2E7D32', weight: 2, fillOpacity: 1, className: 'nnf-hatch' });
-    expect(topStyle.fillColor).toMatch(/^url\(#nnf-gain-[123]\)$/);
+    expect(topStyle).toMatchObject({ color: '#1B5E20', weight: 2, fillOpacity: 0.75 });
+    expect(topStyle.fillColor).toMatch(/^#[0-9A-F]{6}$/);
+    expect(topStyle.className).toBeUndefined();
     const lowStyle = importedStyle(map.byLocation.get('P0'), map);
-    expect(lowStyle.fillColor).toMatch(/^url\(#nnf-gain-[123]\)$/);
-    expect(lowStyle.fillOpacity).toBe(1);
-    expect(Number(topStyle.fillColor.slice(-2, -1))).toBeGreaterThanOrEqual(Number(lowStyle.fillColor.slice(-2, -1)));
+    expect(lowStyle.fillColor).toMatch(/^#[0-9A-F]{6}$/);
+    expect(lowStyle.fillOpacity).toBe(0.75);
+    expect(parseInt(topStyle.fillColor.slice(1, 3), 16)).toBeLessThan(parseInt(lowStyle.fillColor.slice(1, 3), 16));
     expect(importedStyle({ eligible: true, status: 'unknown' }, map).fillColor).toBe(NO_DATA_FILL);
     expect(importedStyle({ eligible: true, status: 'noAcreage' }, map).fillColor).toBe(NO_DATA_FILL);
     expect(importedStyle({ eligible: false }, map)).toMatchObject({ fill: false, fillOpacity: 0 });
@@ -255,10 +259,13 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
   it('legend: unit line, diverging signed ends, 0, no Most or Least, new caption', () => {
     const m = importedLegendModel(map, 'imperial');
     expect(m.unit).toBe('Net Nutrient Flow (N + P + K, elemental) per acre (lb/ac)');
-    expect(m.tiers).toBe(true);
-    expect(m.diverging).toBeUndefined();
-    expect(m.items.length === 1 || m.items.length === 7).toBe(true);
-    expect(m.caption).toBe('Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green lines rising to the right (/) = net gain; red lines falling to the right = net loss; closer lines = larger net.');
+    expect(m.diverging).toBe(true);
+    expect(m.tiers).toBeUndefined();
+    expect(m.items).toEqual([]);
+    expect(m.zero).toBe('0');
+    expect(m.loss.startsWith('\u2212')).toBe(true);
+    expect(m.gain.startsWith('+')).toBe(true);
+    expect(m.caption).toBe('Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green = net gain, red = net loss; darker = larger net.');
     expect(importedLegendModel({ emptyRange: false, knownCount: 0, bins: [], cuts: null }, 'imperial').caption)
       .toBe('No paddock has Net Nutrient Flow data in this range.');
     expect(importedLegendModel({ emptyRange: true })).toEqual({ items: [], caption: '' });
@@ -277,8 +284,13 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
     expect(zm.scaleS).toBe(0);
     const zl = importedLegendModel(zm, 'imperial');
     expect(zl.scaleS).toBe(0);
-    expect(zl.items.map((item) => item.tier)).toEqual(['zero']);
-    expect(zl.items[0].label).toBe('0');
+    expect(zl.diverging).toBe(true);
+    expect(zl.items).toEqual([]);
+    expect(zl.loss).toBe('0');
+    expect(zl.gain).toBe('0');
+    expect(zl.zero).toBe('0');
+    expect(zl.clamped).toBe(false);
+    expect(zl.clampNote).toBe('');
     expect(importedStyle(zm.byLocation.get('Z0'), zm)).toMatchObject({ fillColor: 'transparent', fillOpacity: 0.05, color: '#9C9A94' });
   });
 
@@ -377,8 +389,9 @@ describe('MAP-4 T2 restated (Design ruling R2)', () => {
     const highest = Math.max(...rows.map(r => r.netNpkPerHa));
     expect(most.netNpkPerHa).toBe(highest);
     expect(most.shadeT).toBeGreaterThan(0);
-    expect(importedStyle(most, map).fillColor).toMatch(/^url\(#nnf-gain-[123]\)$/);
-    expect(importedStyle(most, map).color).toBe('#2E7D32');
+    expect(importedStyle(most, map).fillColor).toMatch(/^#[0-9A-F]{6}$/);
+    expect(importedStyle(most, map).color).toBe('#1B5E20');
+    expect(importedStyle(most, map).fillOpacity).toBe(0.75);
   });
 });
 
@@ -391,8 +404,8 @@ describe('MAP-4 review 4583 pins (tests only)', () => {
     const m = importedLegendModel(map, 'imperial');
     const S = robustScaleS(map);
     expect(m.scaleS).toBe(S);
-    expect(m.items.find((item) => item.tier === 'gain-3').label).toBe('\u2265 +' + num(S));
-    expect(m.items.find((item) => item.tier === 'loss-3').label).toBe('\u2264 \u2212' + num(S));
+    expect(m.gain).toBe('+' + num(S));
+    expect(m.loss).toBe('\u2212' + num(S));
   });
 
   it('M5 (R4): leftover hay counts every event on the paddock, as Locations; MAP-3 counts flagged events only', () => {

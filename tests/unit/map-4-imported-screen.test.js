@@ -142,11 +142,12 @@ describe('OI-0306 paint', () => {
     setMapLayer('imported');
     await mount();
     const fill = (name) => byName(name).style.fillColor;
-    expect(fill('Pad 5')).toMatch(/^url\(#nnf-gain-[123]\)$/);
-    expect(byName('Pad 5').style.fillOpacity).toBe(1);
-    expect(byName('Pad 5').style.className).toBe('nnf-hatch');
-    const tierOf = (name) => Number(fill(name).match(/(\d)\)$/)[1]);
-    expect(tierOf('Pad 5')).toBeGreaterThanOrEqual(tierOf('Pad 1'));
+    expect(fill('Pad 5')).toMatch(/^#[0-9A-F]{6}$/);
+    expect(byName('Pad 5').style.fillOpacity).toBe(0.75);
+    expect(byName('Pad 5').style.color).toBe('#1B5E20');
+    expect(byName('Pad 5').style.weight).toBe(2);
+    expect(byName('Pad 5').style.className).toBeUndefined();
+    expect(parseInt(fill('Pad 5').slice(1, 3), 16)).toBeLessThan(parseInt(fill('Pad 1').slice(1, 3), 16));
     expect(byName('Idle pad').style.fillOpacity).toBe(0.05);
     expect(byName('Idle pad').style.fillColor).toBe('transparent');
     expect(fill('No acre pad')).toBe(NO_DATA_FILL);
@@ -169,11 +170,13 @@ describe('OI-0306 legend and popup', () => {
     expect(legend.querySelector('.farm-map-heat-unit').textContent).toBe('Net Nutrient Flow (N + P + K, elemental) per acre (lb/ac)');
     expect(legend.querySelector('[data-testid="map-legend-high"]')).toBeNull();
     expect(legend.querySelector('[data-testid="map-legend-low"]')).toBeNull();
-    expect(legend.querySelector('[data-testid="map-legend-diverging"]')).toBeNull();
-    expect(legend.querySelector('[data-testid="map-legend-tiers"]')).not.toBeNull();
+    expect(legend.querySelector('[data-testid="map-legend-diverging"]')).not.toBeNull();
+    expect(legend.querySelector('[data-testid="map-legend-bar"]')).not.toBeNull();
+    expect(legend.querySelector('[data-testid="map-legend-zero-chip"]')).not.toBeNull();
+    expect(legend.querySelector('[data-testid="map-legend-tiers"]')).toBeNull();
     expect(legend.querySelector('[data-testid="map-legend-nodata"]')).not.toBeNull();
     expect(legend.querySelector('[data-testid="map-legend-caption"]').textContent)
-      .toBe('Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green lines rising to the right (/) = net gain; red lines falling to the right = net loss; closer lines = larger net.');
+      .toBe('Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green = net gain, red = net loss; darker = larger net.');
   });
 
   it('popup: name, acres, imported value with its hover, stored %, bale days, leftover; crop says not eligible', async () => {

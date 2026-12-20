@@ -334,6 +334,6 @@ describe('C19 Map hover storage text and legend caption', () => {
     expect(outLine0.title).not.toContain('Of which still in storage');
 
     const legend = importedLegendModel({ emptyRange: false, knownCount: 2, scaleS: 100 }, 'metric');
-    expect(legend.caption).toBe('Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green lines rising to the right (/) = net gain; red lines falling to the right = net loss; closer lines = larger net.');
+    expect(legend.caption).toBe('Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green = net gain, red = net loss; darker = larger net.');
   });
 });

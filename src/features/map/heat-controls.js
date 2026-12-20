@@ -15,24 +15,6 @@ const LAYER_LABEL = {
 /** Layers with a narrow-width label (CSS shows it under 420 px). */
 const SHORT_LABEL = { bale: 'map.heat.baleShort', bale_fed: 'map.heat.baleFedShort', imported: 'map.heat.importedShort' };
 
-function tierStrip(items) {
-  const strip = el('span', { className: 'farm-map-heat-tiers', 'data-testid': 'map-legend-tiers' });
-  for (const item of items) {
-    const chipClass = item.outline
-      ? 'farm-map-heat-tier-chip farm-map-heat-chip-outline'
-      : 'farm-map-heat-tier-chip nnf-legend-' + item.tier;
-    strip.appendChild(el('span', {
-      className: 'farm-map-heat-tier',
-      'data-testid': 'map-legend-tier',
-      'data-tier': item.tier,
-    }, [
-      el('i', { className: chipClass }),
-      el('span', { className: 'farm-map-heat-tier-label' }, [item.label]),
-    ]));
-  }
-  return strip;
-}
-
 /**
  * @param {{ layer: string, onLayer: (layer: string) => void, onRange: (start: string, end: string) => void,
  *   onReset: () => void }} opts
@@ -106,11 +88,19 @@ export function createHeatControls({ layer, onLayer, onRange, onReset }) {
         el('span', { 'data-testid': 'map-legend-loss' }, [model.loss]),
         el('span', { className: 'farm-map-heat-diverging-bar', 'data-testid': 'map-legend-bar' }),
         el('span', { 'data-testid': 'map-legend-gain' }, [model.gain]),
-        el('span', { className: 'farm-map-heat-diverging-zero', 'data-testid': 'map-legend-zero' }, [model.zero]),
+        el('span', { className: 'farm-map-heat-diverging-zero', 'data-testid': 'map-legend-zero' }, [
+          model.zero,
+          el('span', { className: 'farm-map-heat-swatch', 'data-testid': 'map-legend-zero-chip' }, [
+            el('i', { className: 'farm-map-heat-chip farm-map-heat-chip-outline' }),
+          ]),
+        ]),
       ]));
-    }
-    if (model.tiers) {
-      legend.appendChild(tierStrip(model.items));
+      if (model.clampNote) {
+        legend.appendChild(el('span', {
+          className: 'farm-map-heat-clamp-note',
+          'data-testid': 'map-legend-clamp-note',
+        }, [model.clampNote]));
+      }
     } else {
       if (model.high) legend.appendChild(el('span', { className: 'farm-map-heat-end', 'data-testid': 'map-legend-high' }, [model.high]));
       for (const item of model.items) {

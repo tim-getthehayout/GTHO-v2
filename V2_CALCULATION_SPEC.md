@@ -271,9 +271,9 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 
 **DMI-5: Daily Stored DMI by Date** (registry in `src/calcs/feed-forage.js`; shared split `elapsedDayShares` / `localInstantMs` in `src/calcs/feed-pools.js`; OI-0227 D, PR #79)
 - Computes: stored feed consumed on a local calendar date, with each interval between consecutive feed checks (pool readings) spread over local days by real elapsed hours
-- Inputs: the pool's feed checks in instant order with remaining quantities; stored DM delivered in each interval (strictly after the earlier check, up to and including the later one)
+- Inputs: the pool's feed checks in instant order with remaining quantities; stored DM delivered in each interval (from the earlier check's stamp, up to but not including the later check)
 - Output: daily_stored_consumption_kg
-- Formula: `intake_i = max(0, DM at check i + DM delivered (i, i+1] − DM at check i+1)`; `stored(d) = Σ_i intake_i × hours(d ∩ interval_i) ÷ hours(interval_i)`
+- Formula: `intake_i = max(0, DM at check i + DM delivered [i, i+1) − DM at check i+1)`; a delivery at check i's stamp is added after that check and counted in interval i. `stored(d) = Σ_i intake_i × hours(d ∩ interval_i) ÷ hours(interval_i)`
 - Rules:
   - **Local days, real hours.** Days are the device's local calendar dates. Instants are built in the local zone from `date` + `time` (`localInstantMs`). Hours are real elapsed hours, so a fall-back day counts 25 h and a spring-forward day 23 h; there is no per-day normalisation to 24 h.
   - **Untimed checks.** A check with no time sits at local midnight (`rowInstant`). Two time-less checks therefore split by whole days and give the old calendar-day values, except across a DST change: untimed Oct 31 → Nov 2 2026 spans 49 h, so Oct 31 takes 24/49 and Nov 1 25/49 of the intake.
@@ -534,6 +534,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 - Computes: Current remaining feed from latest check
 - Inputs: event_feed_check_items (remaining_quantity), total delivered
 - Output: remaining_pct per batch per paddock
+- Same-instant rule: at an identical timestamp the check comes first and a delivery at that timestamp is added after it. Sites S1–S8 are listed under `getLiveRemainingForMove` below.
 
 **FED-2: Feed DM Delivered to Date**
 - Computes: Total DM delivered to a paddock by a cutoff date
@@ -727,27 +728,39 @@ The sheet uses one farm: the caller's farm, else the plan's farm, else `resolveP
 **Formula:**
 
 ```
-For each (batchId, locationId) on the event:
-  latestCheck = the most recent event_feed_check on (batchId, locationId)
+For each pool (event, location, feed type), and on the legacy pre-43 path
+for each (batchId, locationId):
+  latestCheck = the most recent feed check on that line
                 ordered by (date, time) descending
 
   if latestCheck exists:
     remaining = latestCheck.remainingQuantity
-              + Σ deliveries on (batchId, locationId) with
-                  (delivery.date, delivery.time) STRICTLY > (latestCheck.date, latestCheck.time)
+              + Σ deliveries on that line with
+                  (delivery.date, delivery.time) at or after the check
   else:
-    remaining = Σ all deliveries on (batchId, locationId)
+    remaining = Σ all deliveries on that line
 ```
 
-The strict-`>` rule on `(date, time)` is **load-bearing**. If the comparison were `>=`, a same-instant delivery would be double-counted: the check captures the state of the line *including* a delivery logged at the exact same instant (the check is the snapshot of "what's on the paddock right now," and "right now" includes whatever the user just unloaded). Counting that delivery again on top of the check inflates the remaining number by the delivery amount. Strict-`>` says "the check is the floor; only deliveries that landed *after* the check add to it."
+**Same-instant rule (Tim t2511u #4).** At an identical timestamp the check comes first and the delivery is added after it. "Identical" means equal `rowInstant(date, time)`: date, hour, minute, second and milliseconds. An untimed row keeps the existing untimed default (noon). Rows in the same minute with different seconds keep time order. A check is the count *before* a delivery logged at the same minute, so that delivery stays in the pool and in the interval that starts at the check. This replaces the older strict-`>` / "delivery first" reading of the same minute.
 
-**The same-instant edge case** — feed check and feed delivery both timestamped to the same minute, sometimes the same second — is exactly the case the strict-`>` rule was added for. The user's mental model is "I checked the bale ring, then I unloaded a fresh bale, both at 8:00 AM" → the check value already represents what was there *including* the new bale. Strict-`>` honors that.
+**Sites S1–S8**
+
+| Site | Where |
+|------|--------|
+| S1 | `src/calcs/feed-pools.js` `poolHistory` sorts with `compareFeedRecords` (checks, then residual rows, then other entries) |
+| S2 | `poolDailyObservation`: an entry counts when `stamp >=` the opening check and `stamp <` the next check |
+| S3 | `src/calcs/f1-close-allocation.js` `intervalIntake`: start inclusive; end exclusive when the next anchor is a check; end inclusive on a synthetic close that has no closing count |
+| S4 | `src/calcs/feed-forage.js` pool-mode stored walk: entries at or after the day's last check (`stamp >= anchor`) |
+| S5 | `src/features/dashboard/index.js` `eventStoredFeedDm`: skip `stamp < checkStamp`, add `stamp >= checkStamp` (existing `feedInstant`; a missing time is `00:00`) |
+| S6 | `src/calcs/event-dmi-actual.js` `projectMeasuredRunout`: `rowInstant(...) >= checkStamp` |
+| S7 | `src/calcs/feed-state.js` legacy `getLiveRemainingForMove`: `rowInstant(...) >= fcStamp` |
+| S8 | `src/features/feed/delivery.js` remaining-feed preview inherits S1; it does not sort on its own |
 
 **Fallback when no prior check exists.** A line that's never been checked falls back to summing all deliveries — there's no consumption signal yet, so net delivered is the best estimate of what's on the paddock. The first feed check the farmer logs will replace this fallback with a measured value.
 
 **Three current consumers — all must import the helper, never re-derive the formula:**
 
-1. **Feed-check sheet (`src/features/feed/check.js`).** Pre-fills the "what's currently there?" input for each line based on the helper's output. The strict-`>` rule means a delivery the farmer just logged (and hasn't yet captured in a feed check) is correctly added to the prior check's remaining when the sheet pre-fills.
+1. **Feed-check sheet (`src/features/feed/check.js`).** Pre-fills the "what's currently there?" input for each line based on the helper's output. A delivery at or after the latest check, including one logged at the check's own timestamp, is added to that check's remaining when the sheet pre-fills.
 2. **Move-wizard Step 3 (`src/features/events/move-wizard.js`).** When the farmer transfers feed between events as part of a Move/Close, Step 3 shows the source event's per-line live remaining via the helper. This is what the user is actually transferring — not what was delivered, but what's left.
 3. **Sub-move close hint (`src/features/events/submove.js`).** When a sub-move closes a paddock window, the close prompt surfaces the live remaining per line on that paddock via the helper. The hint helps the farmer decide whether to record a forced feed check at the close (per the SP-12 / OI-0119 rule documented in V2_UX_FLOWS.md §17.15.1).
 
@@ -759,8 +772,8 @@ The strict-`>` rule on `(date, time)` is **load-bearing**. If the comparison wer
 grep -nE "lastCheckUnits != null \?" src/features/feed/check.js
 # must return 0 matches — the pre-OI-0139 per-line formula is gone
 
-grep -nE "\.localeCompare\(fcStamp\)|> fcStamp|>= fcStamp" src/calcs/feed-state.js
-# must include at least one strict-> match and zero >= matches
+grep -nE ">= fcStamp" src/calcs/feed-state.js
+# the legacy helper adds a delivery at the check stamp (>=), matching S1
 
 grep -rn "getLiveRemainingForMove" src/
 # every consumer surface that needs live-remaining must show up here
@@ -768,7 +781,35 @@ grep -rn "getLiveRemainingForMove" src/
 
 These three contracts also live in CLAUDE.md "Architecture Audit — Before Every Commit" (point 6, OI-0139 block); they are the implementation invariant for the design statement above.
 
-**Origin:** OI-0139 (filed 2026-04-30, shipped same day). The bug it caught: Pasture D had a 0-remaining check, then a fresh bale was delivered, and the next feed check's prefill showed `0` instead of the new bale's amount because the feed-check sheet's local formula and the move-wizard's local formula had drifted from each other across an earlier refactor. Canonicalizing the helper eliminates that class of drift.
+**Origin:** OI-0139 (filed 2026-04-30, shipped same day). The bug it caught: Pasture D had a 0-remaining check, then a fresh bale was delivered, and the next feed check's prefill showed `0` instead of the new bale's amount because the feed-check sheet's local formula and the move-wizard's local formula had drifted from each other across an earlier refactor. Canonicalizing the helper eliminates that class of drift. The same-instant half of that rule was reversed on 2026-12-20 (Tim t2511u #4): a delivery at the check's timestamp is added after the check.
+
+#### Feed-check residual
+
+A feed check can mark a pool's entered remaining as hay left on that paddock. The check item for that pool is stored with remaining 0. One `event_feed_entries` row keeps the counted quantity:
+
+- `kind` `pool_removal`, `entry_type` `removal`
+- event, location and feed type of the pool; `batch_id` null
+- quantity and the unit, weight and DM snapshots from the pool as the check read it, before the 0 replacement
+- `date` and `time` exactly the check's
+- `destination_type` `event`, `destination_event_id` the same event
+- `transfer_id` the feed check id
+- return batch, return storage, source event and source location null
+
+`isResidualRow` (`src/calcs/feed-residual.js`) is true when `kind` is `pool_removal`, destination type is `event` and the destination event is the same event, `transfer_id` equals a feed check of that event, and no `pool_carry` shares that transfer id. A real move always writes the carry with the removal, so this shape is not a move.
+
+Order at one timestamp: checks, then residual rows, then deliveries, carries and other removals (`feedRecordRank`). The residual row subtracts after the 0 reading, so the pool stays 0, and a same-timestamp delivery stays in the pool. The next check prefills 0 plus later deliveries. Mark as residual is not offered on a close reading.
+
+DMI and F1 count the residual row as a removal in the interval that starts at its check, so that quantity is not eaten.
+
+`residualCredit` (`src/calcs/primitives/hay-credit.js`) also takes `feedEntries`. A residual row is credited from its own date with no `dateOut` requirement, including while the event is open, when its location matches and its event is in the caller's event list. An empty event list credits nothing. DM, N/P/K and the skip counts match close-reading items (`batchId` null, `checkId` the owning check, plus `residualEntryId`). Close-reading items are unchanged and still require a closed event.
+
+`splitResidual` uses `ledger.compositionBeforeResidual(eventId, residualEntryId)` for a residual-row reading: the mix just before that row. Close-reading pool items still use the composition after the check.
+
+FED-8 adds residual-row DM, and count units when the row's unit is a count unit, to `residual` and the event residual for events closed in the window.
+
+Reports total DM delivered skips residual rows (the hay was delivered to the paddock). The pool-movement list labels them "Left as residual".
+
+A later close or move-out does not credit that hay again. The close and move-out residual inputs show a non-blocking hint when an earlier residual row exists for that pool.
 
 ### 4.7 Time Domain (3 formulas)
 

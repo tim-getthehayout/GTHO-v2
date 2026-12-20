@@ -10,13 +10,13 @@ const signedQuantity = entry => (entry.entryType === 'removal' ? -1 : 1) * (Numb
  * Resolve the live-remaining stored-feed quantity per (batch, location) for an
  * event. Per pair:
  *   - If at least one prior feed check exists, live = `latestCheck.remainingQuantity
- *     + Σ deliveries with (date, time) strictly after the latest check's (date, time)`.
+ *     + Σ deliveries with (date, time) at or after the latest check's (date, time)`.
  *   - If no prior check exists, fall back to `Σ all deliveries` for the pair.
  *
- * The strict `>` timestamp comparison is load-bearing — a delivery saved at the
- * exact same `(date, time)` as the latest check is treated as captured BY the
- * check, not in addition to it. Prevents double-count when a farmer takes a
- * check and logs a delivery in the same minute.
+ * At an identical stamp the check is applied first and the delivery is added
+ * after it (Tim t2511u #4). A delivery saved at the same `(date, time)` as the
+ * latest check is still on the paddock. The released app replays pools
+ * (schema >= 43); this legacy path uses the same `>=` rule so the two cannot disagree.
  *
  * Used by move-wizard Step 3 render + Step 1 close-reading write, sub-move
  * close's display hint, and the feed-check sheet's prefill (OI-0139). Single
@@ -45,7 +45,7 @@ export function getLiveRemainingForMove(eventId) {
   }
 
   // 2. For every pair that has at least one check, override the seed with
-  //    `latestCheck.remainingQuantity + Σ deliveries strictly after the check`.
+  //    `latestCheck.remainingQuantity + Σ deliveries at or after the check`.
   const seen = new Set();
   for (const fc of allChecks) {
     const fcStamp = rowInstant(fc.date, fc.time);
@@ -56,7 +56,7 @@ export function getLiveRemainingForMove(eventId) {
       seen.add(key);
       const postCheckDeliveries = feedEntries
         .filter(e => e.batchId === ci.batchId && e.locationId === ci.locationId)
-        .filter(e => rowInstant(e.date, e.time) > fcStamp)
+        .filter(e => rowInstant(e.date, e.time) >= fcStamp)
         .reduce((sum, e) => sum + signedQuantity(e), 0);
       result[key] = (Number(ci.remainingQuantity) || 0) + postCheckDeliveries;
     }

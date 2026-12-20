@@ -97,10 +97,10 @@ describe('openFeedCheckSheet prefill (OI-0139)', () => {
     expect(openAndReadPrefill()).toBe(1);
   });
 
-  it('case 5 — same-instant delivery is captured by the check (strict-> rule)', () => {
+  it('case 5 — same-instant delivery is added on top of the check', () => {
     addCheck({ date: '2026-04-28', time: '13:51', remainingQuantity: 0.5 });
     addDelivery({ date: '2026-04-28', time: '13:51', quantity: 1 });
-    expect(openAndReadPrefill()).toBe(0.5);
+    expect(openAndReadPrefill()).toBe(1.5);
   });
 
   it('case 6 — time:null delivery dated strictly after the check is included', () => {

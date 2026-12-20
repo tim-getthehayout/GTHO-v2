@@ -24,6 +24,7 @@ import * as FeedCheckEntity from '../../entities/event-feed-check.js';
 import * as FeedEntryEntity from '../../entities/event-feed-entry.js';
 import { compareWindowInstants, rowInstant } from '../../utils/date-utils.js';
 import { feedSnapshot } from '../../calcs/feed-pools.js';
+import { isResidualRow } from '../../calcs/feed-residual.js';
 import { afterObservation, poolExecutionKey } from '../feed/pool-ledger.js';
 import { getEventStart, getEarliestOpenings } from './event-start.js';
 import { eventDisplayName, formatWindowInstant } from './window-integrity.js';
@@ -391,8 +392,10 @@ export function planEditMoveTime({ sourceEventId, destEventId, newDate, newTime 
   // Move-owned feed transfer rows (source pool_removal at the close, dest pool_carry).
   const removalLo = rowInstant(M.date, M.time);
   const removalHi = (() => { const a = afterObservation(M.date, M.time); return rowInstant(a.date, a.time); })();
+  const residualRow = (entry) => isResidualRow(entry, { checks: allChecks, entries: allEntries });
   const removals = allEntries.filter((e) => e.eventId === source.id && e.kind === 'pool_removal'
-    && e.destinationEventId === dest.id && rowAt(e) >= removalLo && rowAt(e) <= removalHi);
+    && e.destinationEventId === dest.id && rowAt(e) >= removalLo && rowAt(e) <= removalHi
+    && !residualRow(e));
   const transferIds = new Set(removals.map((e) => e.transferId).filter(Boolean));
   const carries = allEntries.filter((e) => e.eventId === dest.id && e.kind === 'pool_carry'
     && e.sourceEventId === source.id && transferIds.has(e.transferId));
@@ -437,7 +440,7 @@ export function planEditMoveTime({ sourceEventId, destEventId, newDate, newTime 
       choices.push({ key: `check:${c.id}`, kind: 'check', row: c, redatable: true, keepable, description: describeCheck(c), warning, choice: feedChoices[`check:${c.id}`] || null });
     }
     for (const e of allEntries) {
-      if (e.eventId !== source.id || transferIdSet.has(e.id) || rowAt(e) <= tKey) continue;
+      if (e.eventId !== source.id || transferIdSet.has(e.id) || rowAt(e) <= tKey || residualRow(e)) continue;
       choices.push({ key: `entry:${e.id}`, kind: 'entry', row: e, redatable: !isTransferKind(e), keepable, description: describeEntry(e), warning: null, choice: feedChoices[`entry:${e.id}`] || null });
     }
   }
@@ -475,6 +478,11 @@ export function planEditMoveTime({ sourceEventId, destEventId, newDate, newTime 
   // Removal and carry both sit one tick after T, as the Move wizard writes them
   // for a tied move, so the pair keeps its order.
   for (const e of transferRows) entryChanges.set(e.id, { date: arrival.date, time: arrival.time });
+  for (const [id, changes] of checkChanges) {
+    for (const e of allEntries) {
+      if (residualRow(e) && e.transferId === id) entryChanges.set(e.id, { date: changes.date, time: changes.time });
+    }
+  }
   for (const [id, changes] of checkChanges) {
     if (!FeedCheckEntity.validate({ ...getById('eventFeedChecks', id), ...changes }).valid) return blk('invalid', { name: id });
   }

@@ -78,8 +78,9 @@ it('remote header/item and delivery changes redraw both charts; teardown and rep
   expect(latest(true)[0].result.storedDmiKg).toBe(180);
   await refreshed(() => mergeRemote('eventFeedCheckItems', [{ ...item, remainingQuantity: 6, updatedAt: new Date().toISOString() }]));
   expect(latest(true)[0].result.storedDmiKg).toBe(204);
+  // OI-0350: 08:59 clamps to 09:00 open (= opening check stamp), so delivery now ranks after the check.
   await refreshed(() => update('eventFeedEntries', 'delivery', { time: '08:59' }, Entry.validate, Entry.toSupabaseShape, 'event_feed_entries'));
-  expect(latest(true)[0].result.storedDmiKg).toBe(0);
+  expect(latest(true)[0].result.storedDmiKg).toBe(204);
   renderDashboard(dashboard); openEventDetailSheet(event, OP, FARM); const count = rendered.mock.calls.length;
   update('eventFeedCheckItems', item.id, { remainingQuantity: 5 }, Item.validate, Item.toSupabaseShape, 'event_feed_check_items');
   await flush(); expect(rendered.mock.calls).toHaveLength(count + 2);
@@ -98,7 +99,8 @@ it('the mounted inline delivery clock editor refreshes DMI without touching inve
   await refreshed(() => update('eventFeedCheckItems', item.id, { remainingQuantity: 6 }, Item.validate, Item.toSupabaseShape, 'event_feed_check_items'));
   expect(document.activeElement).toBe(clock); expect(clock.value).toBe('08:59'); expect(clock.isConnected).toBe(true);
   const inventory = JSON.stringify({ batch: getById('batches', 'hay'), balances: getAll('batchLocationBalances') });
-  await refreshed(() => button(form, 'Save changes').click()); expect(latest(true)[0].result.storedDmiKg).toBe(0);
+  // OI-0350: 08:59 clamps to 09:00 open (= opening check stamp), so delivery now ranks after the check.
+  await refreshed(() => button(form, 'Save changes').click()); expect(latest(true)[0].result.storedDmiKg).toBe(204);
   expect(getById('eventFeedEntries', 'delivery').time).toBe('08:59'); expect(queued('event_feed_entries').at(-1).time).toBe('08:59');
   expect(JSON.stringify({ batch: getById('batches', 'hay'), balances: getAll('batchLocationBalances') })).toBe(inventory);
   dashboard.remove(); document.querySelector('[data-testid="event-detail-view"]').remove(); const count = rendered.mock.calls.length;

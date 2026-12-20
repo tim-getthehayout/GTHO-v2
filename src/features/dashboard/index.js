@@ -316,7 +316,7 @@ function batchHasKnownWeight(batch) {
 /**
  * Stored-feed mass for one event, from raw entries and checks.
  * Latest check is any check (not only a close reading), ordered by date, time, then createdAt.
- * Remaining stored DM is that check's residual plus deliveries and minus removals strictly after it.
+ * Remaining stored DM is that check's residual plus deliveries and minus removals at or after the same stamp.
  * No check means remaining is 0 (do not invent a residual). Stored consumed is net delivered minus that remaining.
  * `remainingKnown` is true only when a latest check exists and every batch on that
  * check and on later deliveries/removals has a known weight per unit, so the residual
@@ -368,12 +368,12 @@ export function eventStoredFeedDm(eventId) {
   let afterDm = 0;
   for (const fe of feedEntries) {
     const stamp = feedInstant(fe.date, fe.time);
-    if (stamp <= checkStamp) continue;
+    if (stamp < checkStamp) continue;
     const b = batchMap.get(fe.batchId);
     if (!batchHasKnownWeight(b)) remainingKnown = false;
   }
   for (const entry of entries) {
-    if (entry.stamp > checkStamp) afterDm += entry.qtyKg * (entry.dmPct / 100);
+    if (entry.stamp >= checkStamp) afterDm += entry.qtyKg * (entry.dmPct / 100);
   }
   const remainingStoredDmKg = Math.max(0, checkDm + afterDm);
   const storedConsumedKg = dmi1
@@ -1157,7 +1157,7 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
   const dmiNote = dmiBasisNote(dmiResults);
 
   // Stored feed: every check counts, not only a close reading. Deliveries and
-  // removals strictly after that check adjust the residual. No check → residual 0.
+  // removals at or after that check's stamp adjust the residual. No check → residual 0.
   const feedMass = eventStoredFeedDm(event.id);
   const storedConsumedKg = feedMass.storedConsumedKg;
   const remainingStoredDmKg = feedMass.remainingStoredDmKg;

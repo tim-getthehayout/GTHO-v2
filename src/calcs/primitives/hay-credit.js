@@ -8,6 +8,7 @@
 import { feedSnapshot, dmKg } from './feed-dm.js';
 import { resolveFeedNpkPercents } from './nutrient-pct.js';
 import { orderHayKinds } from './hay-npk-defaults.js';
+import { isResidualRow } from './feed-residual.js';
 
 const mapById = rows => (Array.isArray(rows) ? Object.fromEntries(rows.map(r => [r.id, r])) : rows || {});
 
@@ -32,6 +33,7 @@ export function residualCredit(locationId, {
   events = [],
   feedChecks = [],
   feedCheckItems = [],
+  feedEntries = [],
   batches = {},
   feedTypes = {},
   forageTypes = {},
@@ -102,6 +104,59 @@ export function residualCredit(locationId, {
       if (pct.hayKind && [pct.sources?.n, pct.sources?.p, pct.sources?.k].includes('default')) {
         kindIds.push(pct.hayKind);
       }
+    }
+  }
+
+  // Mid-stay residual rows count from the check date, even while the event is open.
+  const eventIds = new Set((events || []).filter(row => row?.id).map(row => row.id));
+  for (const entry of feedEntries || []) {
+    if (!isResidualRow(entry, { checks: feedChecks, entries: feedEntries })) continue;
+    if (!eventIds.has(entry.eventId)) continue;
+    if (entry.locationId !== locationId) continue;
+    if (!entry.date || entry.date < windowStart || entry.date > windowEnd) continue;
+    const qty = Number(entry.quantity);
+    if (!(Number.isFinite(qty)) || qty <= 0) continue;
+    const snap = feedSnapshot(entry, batchMap);
+    const dmMass = Number(snap.dmPct) > 0 ? dmKg(qty, { weight: snap.weight, dmPct: Number(snap.dmPct) }) : null;
+    if (dmMass == null) {
+      skippedNoWeightDm += 1;
+      continue;
+    }
+    const feedTypeId = snap.feedTypeId || entry.feedTypeId || null;
+    const pct = resolveFeedNpkPercents({
+      batchId: null,
+      feedTypeId,
+      batchNutritionalProfiles,
+      feedTypes: typeMap,
+      forageTypes,
+    });
+    if (pct.n == null || pct.p == null || pct.k == null) {
+      skippedNoPct += 1;
+      continue;
+    }
+    const nPart = dmMass * pct.n / 100;
+    const pPart = dmMass * pct.p / 100;
+    const kPart = dmMass * pct.k / 100;
+    nKg += nPart;
+    pKg += pPart;
+    kKg += kPart;
+    counted += 1;
+    readings.push({
+      nKg: nPart,
+      pKg: pPart,
+      kKg: kPart,
+      batchId: null,
+      feedTypeId: feedTypeId || null,
+      locationId: entry.locationId,
+      eventId: entry.eventId,
+      checkId: entry.transferId,
+      date: entry.date,
+      time: entry.time ?? null,
+      residualEntryId: entry.id,
+    });
+    readingSources.push(readingSource(pct.sources));
+    if (pct.hayKind && [pct.sources?.n, pct.sources?.p, pct.sources?.k].includes('default')) {
+      kindIds.push(pct.hayKind);
     }
   }
 

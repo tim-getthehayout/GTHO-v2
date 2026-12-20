@@ -598,10 +598,12 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
           }
           return plannedEntries[0].record.id;
           };
+          const savedIds = plannedEntries.map(row => row.record.id);
           const finish=()=>{
           if(poolWritesEnabled() && !options.review)runDurableWrite(executionKey,write);else write();
           committed=true;
           if (!options.review) deliverFeedSheet.close();
+          if (typeof options.onSaved === 'function') options.onSaved(savedIds);
           };
           if(options.review) reviewSave(options.review, finish)();
           else finish();

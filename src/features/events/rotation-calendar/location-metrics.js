@@ -913,6 +913,7 @@ export function computeLocationMetrics(location, ctx) {
     events,
     feedChecks,
     feedCheckItems,
+    feedEntries,
     batches,
     feedTypes,
     forageTypes,

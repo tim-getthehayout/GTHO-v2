@@ -5,6 +5,7 @@
  */
 import { registerCalc } from '../utils/calc-registry.js';
 import { feedSnapshot, poolHistory, poolDailyObservation, replayFeedPools } from './feed-pools.js';
+import { isResidualRow } from './feed-residual.js';
 import { groupWindowsDailyDmiKg, groupWindowsDailyDemand } from './window-helpers.js';
 import { eventOpenOn } from './primitives/windows.js';
 import { isPureConfinementOnDate } from './location-type.js';
@@ -133,6 +134,16 @@ export function computeFeedRunRate({ today, days = DEFAULT_RUN_RATE_DAYS, period
         if (!closeKeys.has(key) || pool.d == null) { if (holdsFeed(pool) || closeKeys.has(key)) row.closeWithoutReading = true; continue; }
         const units = pool.massBased || !pool.unit ? null : pool.q;
         for (const target of [residual, eventResidual]) { addAmount(target, pool.d, units, pool.unit, prices.get(key)); target.knownPools += 1; }
+      }
+      for (const entry of input.entries) {
+        if (!isResidualRow(entry, { checks: input.checks, entries: input.entries })) continue;
+        const snap = feedSnapshot(entry, batchMap);
+        const qty = Number(entry.quantity);
+        const dm = dmKg(qty, snap);
+        if (dm == null) continue;
+        const units = countUnit(snap.unit) ? qty : null;
+        const price = prices.get(`${event.id}|${entry.locationId}|${snap.feedTypeId}`);
+        for (const target of [residual, eventResidual]) { addAmount(target, dm, units, snap.unit, price); target.knownPools += 1; }
       }
       if (row.closeWithoutReading) residual.closesWithoutReading += 1;
       row.residual = finishResidual(eventResidual, row.closeWithoutReading);

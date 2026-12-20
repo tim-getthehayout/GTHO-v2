@@ -4,6 +4,7 @@ import { rowInstant } from '../utils/date-utils.js';
 import { localInstantMs as timeInstantMs, localDayBounds } from './primitives/time.js';
 import { POOL_COUNT_UNITS } from '../utils/feed-units.js';
 import { feedSnapshot, foldFeedUnit } from './primitives/feed-dm.js';
+import { isResidualRow } from './feed-residual.js';
 
 // The feed snapshot, the stamped-row rule and the unit fold live in primitives/feed-dm.js.
 export { feedSnapshot, foldFeedUnit } from './primitives/feed-dm.js';
@@ -52,8 +53,24 @@ export function poolReading(pool, quantity, unit = pool?.unit) {
     dmPctSnapshot: conversion?.dmPctSnapshot ?? null, remainingQuantity: quantity };
 }
 
-/** Build contributions and independent per-pool anchors. Equal-time feedings
- * sort BEFORE checks: the observation captures them, never adds them twice. */
+/** At an identical stamp, checks sort BEFORE entries (OI-0350, Tim t2511u #4); residual rows follow their check. */
+export function feedRecordRank(record) {
+  if (record.order === 1) return 0;
+  return record.residual ? 1 : 2;
+}
+export function compareFeedRecords(a, b) {
+  return a.stamp.localeCompare(b.stamp)
+    || feedRecordRank(a) - feedRecordRank(b)
+    || (a.createdAt || '').localeCompare(b.createdAt || '')
+    || String(a.id).localeCompare(String(b.id));
+}
+/** A delivery at the check's stamp is after the check, so it still counts. */
+export function entryIsAfterCheck(entryStamp, checkStamp) {
+  return entryStamp >= checkStamp;
+}
+
+/** Build contributions and independent per-pool anchors. At an identical stamp,
+ * checks sort BEFORE entries (OI-0350, Tim t2511u #4); residual rows follow their check. */
 export function poolHistory({ eventId, entries = [], checks = [], items = [], batches = {}, feedTypes = {} }) {
   batches = mapOf(batches); feedTypes = mapOf(feedTypes);
   const records = [], identities = new Map();
@@ -61,28 +78,33 @@ export function poolHistory({ eventId, entries = [], checks = [], items = [], ba
   for (const row of entries.filter(row => row.eventId === eventId)) {
     const snap = feedSnapshot(row, batches); if (!snap.feedTypeId) continue;
     const id = identity(row, snap), key = poolKey(id); identities.set(key, id);
-    records.push({ key, identity: id, stamp: rowInstant(row.date, row.time), order: 0, id: row.id || '', createdAt: row.createdAt || '', row, snap, quantity: Number(row.quantity), sign: row.entryType === 'removal' ? -1 : 1 });
+    const residual = isResidualRow(row, { checks, entries });
+    records.push({ key, identity: id, stamp: rowInstant(row.date, row.time), order: 0, residual, id: row.id || '', createdAt: row.createdAt || '', row, snap, quantity: Number(row.quantity), sign: row.entryType === 'removal' ? -1 : 1 });
   }
   for (const check of checks.filter(row => row.eventId === eventId)) {
     const groups = new Map();
     for (const row of items.filter(row => row.feedCheckId === check.id)) {
       const snap = feedSnapshot(row, batches); if (!snap.feedTypeId) continue;
       const id = identity(row, snap), key = poolKey(id); identities.set(key, id);
-      if (!groups.has(key)) groups.set(key, { key, identity: id, stamp: rowInstant(check.date, check.time), order: 1, id: check.id, createdAt: check.createdAt || '', check, children: [] });
+      if (!groups.has(key)) groups.set(key, { key, identity: id, stamp: rowInstant(check.date, check.time), order: 1, residual: false, id: check.id, createdAt: check.createdAt || '', check, children: [] });
       groups.get(key).children.push({ row, snap, quantity: Number(row.remainingQuantity) });
     }
     records.push(...groups.values());
   }
-  records.sort((a,b)=>a.stamp.localeCompare(b.stamp) || a.order-b.order || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  records.sort(compareFeedRecords);
   return { records, identities, feedTypes };
 }
-export function replayFeedPools(input, { through = '9999-12-31T23:59:59', excludeCheckId = null } = {}) {
+export function replayFeedPools(input, { through = '9999-12-31T23:59:59', excludeCheckId = null, beforeRecord = null } = {}) {
   const history = poolHistory(input), pools = new Map([...history.identities].map(([key,id])=>[key,empty(id)]));
   for (const record of history.records) {
+    if (beforeRecord && compareFeedRecords(record, beforeRecord) >= 0) break;
     if (record.stamp > through || (record.order === 1 && record.id === excludeCheckId)) continue;
     const pool = pools.get(record.key);
-    if (record.order === 0) add(pool, record.quantity, record.snap, history.feedTypes, record.sign);
-    else {
+    if (record.order === 0) {
+      // A residual row is ranked after its check. The marked check already read 0,
+      // so the row subtracts from an empty pool and the pool stays empty.
+      if (!(record.residual && pool.q === 0 && pool.m === 0)) add(pool, record.quantity, record.snap, history.feedTypes, record.sign);
+    } else {
       // A partial header replaces ONLY represented pools. Legacy batch children
       // are grouped for reading, never rewritten or deleted by replay.
       const anchor = empty(record.identity);
@@ -128,7 +150,7 @@ export function elapsedDayShares(readings, date) {
   return [...shares].map(([index, share]) => ({ index, share }));
 }
 
-/** Independent observations, keeping strict-after/inclusive endpoints. */
+/** Independent observations. An interval includes its opening stamp and excludes its closing check. */
 export function poolDailyActual(input, date) {
   return new Map([...poolDailyObservation(input, date)].map(([key, row]) => [key, row.dm]));
 }
@@ -146,7 +168,7 @@ export function poolDailyObservation(input, date) {
   };
   const dm = anchor => anchor.children.reduce((sum,child)=>{ const value=mass(child.quantity,child.snap).d; return sum == null || value == null ? null : sum+value; },0);
   const interval = (key, prev, next) => {
-    const between = history.records.filter(row=>row.key===key && row.order===0 && row.stamp>prev.stamp && row.stamp<=next.stamp);
+    const between = history.records.filter(row=>row.key===key && row.order===0 && row.stamp>=prev.stamp && row.stamp<next.stamp);
     let delivered=0;
     for (const row of between) { const d=mass(row.quantity,row.snap).d; delivered=delivered==null||d==null?null:delivered+row.sign*d; }
     const a=dm(prev),b=dm(next);

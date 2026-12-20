@@ -288,7 +288,7 @@ export function computeImportedFertility(location, ctx = {}) {
   }
 
   const leftover = residualCredit(location.id, {
-    windowStart, windowEnd: through, events, feedChecks, feedCheckItems, batches, feedTypes, forageTypes, batchNutritionalProfiles,
+    windowStart, windowEnd: through, events, feedChecks, feedCheckItems, feedEntries, batches, feedTypes, forageTypes, batchNutritionalProfiles,
   });
 
   const hasKnown = knownSlices > 0;

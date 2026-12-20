@@ -1,4 +1,5 @@
 import { feedSnapshot, isStampedFeedRow, dmKg } from '../../calcs/primitives/feed-dm.js';
+import { isResidualRow } from '../../calcs/feed-residual.js';
 /** @file Event Detail Sheet — SP-2. Sheet overlay for one event's full data + actions. */
 
 import { el, clear } from '../../ui/dom.js';
@@ -17,6 +18,7 @@ import { openMoveWizard } from './move-wizard.js';
 import { openCloseEventSheet } from './close.js';
 import { openGroupAddSheet, openGroupRemoveSheet } from './group-windows.js';
 import { openFeedCheckSheet } from '../feed/check.js';
+import { openDeliverFeedSheet } from '../feed/delivery.js';
 import { openSubmoveOpenSheet, openSubmoveCloseSheet } from './submove.js';
 import { renderDmiChart as renderDmiChartComponent } from '../../ui/dmi-chart.js';
 import { openEditGroupWindowDialog } from './edit-group-window.js';
@@ -43,7 +45,6 @@ import { openLocationSheet } from '../locations/index.js';
 import {
   commitDelete as deleteFeedEntry,
   renderInlineFeedForm,
-  openAddMode as openFeedFormAdd,
   openEditMode as openFeedFormEdit,
   isFormOpen as isFeedFormOpen,
 } from './feed-entry-inline-form.js';
@@ -792,6 +793,8 @@ function renderFeedEntries(ctx) {
     .sort((a, b) => `${a.date}T${a.time || '00:00'}`.localeCompare(`${b.date}T${b.time || '00:00'}`));
   const batches = getAll('batches');
   const batchMap = new Map(batches.map(b => [b.id, b]));
+  const allEntries = getAll('eventFeedEntries');
+  const allChecks = getAll('eventFeedChecks');
 
   const card = el('div', { className: 'card', style: { marginBottom: 'var(--space-5)' } });
 
@@ -804,8 +807,7 @@ function renderFeedEntries(ctx) {
       className: 'btn btn-green btn-xs',
       'data-testid': 'detail-add-feed',
       onClick: () => {
-        openFeedFormAdd(event);
-        renderFeedEntries(ctx);
+        openDeliverFeedSheet(event, ctx.operationId, { onSaved: () => renderFeedEntries(ctx) });
       },
     }, ['+ Add feed']));
   }
@@ -823,13 +825,16 @@ function renderFeedEntries(ctx) {
       const batch = batchMap.get(fe.batchId);
       const snap = feedSnapshot(fe, batches);
       const movement = fe.kind === 'pool_carry' || fe.kind === 'pool_removal';
+      const residual = isResidualRow(fe, { checks: allChecks, entries: allEntries });
       const feedName = batch?.name || getById('feedTypes', fe.feedTypeId)?.name || '?';
       const unit = fe.unitSnapshot || batch?.unit || '';
       // OI-0140: surface which paddock window each entry was attributed to.
       // Mirrors the existing arrow format used on the Feed Checks rows below.
       const feLoc = fe.locationId ? getById('locations', fe.locationId) : null;
       const feLocName = feLoc?.name || '?';
-      const desc = `${fe.quantity ?? 0} ${unit} ${feedName} → ${feLocName}${movement ? ` · ${fe.kind} · ${fe.transferId}` : ''}`.trim();
+      const desc = residual
+        ? `${fe.quantity ?? 0} ${unit} ${feedName} → ${feLocName} · ${t('pool.leftAsResidual')}`.trim()
+        : `${fe.quantity ?? 0} ${unit} ${feedName} → ${feLocName}${movement ? ` · ${fe.kind} · ${fe.transferId}` : ''}`.trim();
       const cost = (fe.quantity || 0) * (batch?.costPerUnit ?? 0);
 
       // OI-0108: formula produces dry matter DELIVERED (DM), not DMI (per-head intake).
@@ -941,19 +946,23 @@ function renderFeedChecks(ctx) {
     return (b.check.time || '').localeCompare(a.check.time || '');
   });
 
+  const entryRows = getAll('eventFeedEntries');
   for (const { check, item } of pairs) {
     const batch = getById('batches', item.batchId);
     const loc = getById('locations', item.locationId);
     const dateStr = `${formatShortDate(check.date || check.checkDate || check.createdAt)}${check.time ? ` ${check.time}` : ''}`;
-    const remStr = `${item.remainingQuantity} ${item.unitSnapshot || batch?.unit || ''}`.trim();
+    const itemType = item.feedTypeId || feedSnapshot(item, getAll('batches')).feedTypeId;
+    const residual = entryRows.find(row => isResidualRow(row, { checks, entries: entryRows }) && row.transferId === check.id && row.locationId === item.locationId && row.feedTypeId === itemType);
+    const remStr = `${residual ? residual.quantity : item.remainingQuantity} ${residual?.unitSnapshot || item.unitSnapshot || batch?.unit || ''}`.trim();
     const batchName = batch?.name || getById('feedTypes', item.feedTypeId)?.name || '?';
     const locName = loc?.name || '?';
     const noteStr = check.notes ? ` \u00B7 ${check.notes}` : '';
+    const residualTag = residual ? ` \u00B7 ${t('pool.leftAsResidual')}` : '';
 
     card.appendChild(el('div', {
       style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', padding: '4px 0', borderBottom: '1px solid var(--border)' },
     }, [
-      el('span', { style: { flex: '1', minWidth: '0' } }, [`${dateStr} \u00B7 ${batchName} \u2192 ${locName} \u00B7 ${remStr}${noteStr}`]),
+      el('span', { style: { flex: '1', minWidth: '0' } }, [`${dateStr} \u00B7 ${batchName} \u2192 ${locName} \u00B7 ${remStr}${residualTag}${noteStr}`]),
       el('button', {
         className: 'btn btn-ghost btn-xs',
         onClick: () => openEditFeedCheckDialog(check, item, event, ctx.operationId),

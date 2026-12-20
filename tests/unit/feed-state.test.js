@@ -170,11 +170,9 @@ describe('getLiveRemainingForMove (OI-0139 — post-check deliveries)', () => {
     expect(result[`${BATCH_A}|${LOC_A}`]).toBe(1);
   });
 
-  // Case 5: strict-`>` rule. A delivery saved at the exact same (date, time)
-  // as the latest check is treated as captured BY the check, not in addition
-  // to it. Prevents double-count when farmer takes a check + drops a bale in
-  // the same minute.
-  it('case 5 — same-instant delivery is NOT added on top of the check (strict-> rule)', () => {
+  // Case 5: a delivery at the check's exact (date, time) is added after the
+  // check. 0.5 remaining + 1 delivered at 13:51 = 1.5.
+  it('case 5 — same-instant delivery is added on top of the check', () => {
     addCheck({
       date: '2026-04-28', time: '13:51',
       items: [{ batchId: BATCH_A, locationId: LOC_A, remainingQuantity: 0.5 }],
@@ -184,7 +182,7 @@ describe('getLiveRemainingForMove (OI-0139 — post-check deliveries)', () => {
       date: '2026-04-28', time: '13:51', quantity: 1,
     }), FeedEntryEntity.validate, FeedEntryEntity.toSupabaseShape, 'event_feed_entries');
     const result = getLiveRemainingForMove(EVT);
-    expect(result[`${BATCH_A}|${LOC_A}`]).toBe(0.5);
+    expect(result[`${BATCH_A}|${LOC_A}`]).toBe(1.5);
   });
 
   // Case 6: time:null on a delivery coerces to 00:00 for the timestamp

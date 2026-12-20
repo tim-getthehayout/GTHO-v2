@@ -6,6 +6,7 @@ import { getAll, getById, runDurableWrite } from '../../data/store.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { explicitObservationTime, validateObservationTime } from '../../ui/explicit-observation-time.js';
 import { feedSnapshot, replayFeedPools } from '../../calcs/feed-pools.js';
+import { isResidualRow } from '../../calcs/feed-residual.js';
 import { poolInput, liveFeedPools, commitPoolCheck, deletePoolObservation, poolExecutionKey, writePoolTransfer, previewPoolCheck } from './pool-ledger.js';
 import { poolKey } from '../../calcs/feed-pools.js';
 import { renderPlausibilityWarnings, clearPlausibilityWarnings } from './plausibility-warning.js';
@@ -24,8 +25,19 @@ export function renderPoolCheckForm(panel,event,operationId,{check=null,item=nul
  let pools=liveFeedPools(event.id,clock.date.value,clock.time.value);
  if(check){const old=replayFeedPools({...input,entries:[],checks:[check]});pools=old;if(item){const type=feedSnapshot(item,input.batches).feedTypeId;pools=new Map([...pools].filter(([,pool])=>pool.feedTypeId===type && pool.locationId===item.locationId));}}
  const cards=[];
- for(const [key,pool] of pools){const selected=el('input',{type:'checkbox',checked:true,'data-testid':`pool-select-${pool.feedTypeId}-${pool.locationId}`}),amount=el('input',{type:'number',min:'0',step:'any',value:pool.q??'','data-testid':`pool-remaining-${pool.feedTypeId}-${pool.locationId}`}),unit=el('span',{},[pool.unit||'kg']),hint=el('p',{className:'form-hint'},[describe(pool)]);
-  const card=el('div',{className:'card','data-testid':'pool-card'},[el('label',{},[selected,poolLabel(pool)]),hint,field(t('pool.remaining'),amount),unit]);panel.appendChild(card);cards.push({key,pool,selected,amount,unit,hint});
+ const offerResidual=!check?.isCloseReading;
+ const storedEntries=getAll('eventFeedEntries'),storedChecks=getAll('eventFeedChecks');
+ const marked=check?storedEntries.filter(row=>isResidualRow(row,{checks:storedChecks,entries:storedEntries})&&row.transferId===check.id):[];
+ for(const [key,pool] of pools){
+  const residual=marked.find(row=>row.locationId===pool.locationId&&row.feedTypeId===pool.feedTypeId);
+  const selected=el('input',{type:'checkbox',checked:true,'data-testid':`pool-select-${pool.feedTypeId}-${pool.locationId}`});
+  const amount=el('input',{type:'number',min:'0',step:'any',value:residual?residual.quantity:(pool.q??''),'data-testid':`pool-remaining-${pool.feedTypeId}-${pool.locationId}`});
+  const unit=el('span',{},[residual?.unitSnapshot||pool.unit||'kg']);
+  const hint=el('p',{className:'form-hint'},[describe(residual?{...pool,q:residual.quantity,unit:residual.unitSnapshot||pool.unit}:pool)]);
+  const box=offerResidual?el('input',{type:'checkbox',checked:!!residual,'data-testid':`pool-residual-${pool.feedTypeId}-${pool.locationId}`}):null;
+  const parts=[el('label',{},[selected,poolLabel(pool)]),hint,field(t('pool.remaining'),amount),unit];
+  if(box)parts.push(el('label',{},[box,t('pool.markResidual')]),el('p',{className:'form-hint'},[t('pool.markResidualHint')]));
+  const card=el('div',{className:'card','data-testid':'pool-card'},parts);panel.appendChild(card);cards.push({key,pool,selected,amount,unit,hint,residual:box});
  }
  panel.appendChild(field(t('pool.notes'),notes));
  const warning=el('div',{'data-testid':'pool-plausibility'});panel.appendChild(warning);
@@ -37,7 +49,7 @@ export function renderPoolCheckForm(panel,event,operationId,{check=null,item=nul
  clock.date.addEventListener('change',()=>{refresh();dismissWarning();});clock.time.addEventListener('input',()=>{refresh();dismissWarning();});
  notes.addEventListener('input',dismissWarning);
  for(const card of cards){card.amount.addEventListener('input',dismissWarning);card.selected.addEventListener('change',dismissWarning);}
- const payload=()=>({operationId,eventId:event.id,date:clock.date.value,time:clock.time.value,notes:notes.value.trim()||null,readings:cards.filter(card=>card.selected.checked).map(card=>({feedTypeId:card.pool.feedTypeId,locationId:card.pool.locationId,remainingQuantity:card.amount.value.trim()===''?NaN:Number(card.amount.value),unit:card.unit.textContent})),checkId:check?.id});
+ const payload=()=>({operationId,eventId:event.id,date:clock.date.value,time:clock.time.value,notes:notes.value.trim()||null,readings:cards.filter(card=>card.selected.checked).map(card=>({feedTypeId:card.pool.feedTypeId,locationId:card.pool.locationId,remainingQuantity:card.amount.value.trim()===''?NaN:Number(card.amount.value),unit:card.unit.textContent,residual:!!(card.residual&&card.residual.checked)})),checkId:check?.id,isCloseReading:!!check?.isCloseReading});
  const trySave=(force=false)=>{clear(status);try{if(committed)return;clock.validate();const args=payload();if(!force){const warnings=previewPoolCheck(args);if(warnings.length){renderPlausibilityWarnings(warning,warnings,{onFix:()=>{const first=warnings[0];const card=cards.find(row=>row.key===first.poolKey)||cards.find(row=>poolKey({eventId:event.id,locationId:row.pool.locationId,feedTypeId:row.pool.feedTypeId})===first.poolKey);card?.amount.focus();},onSaveAnyway:()=>trySave(true)});saveBtn.hidden=true;return;}}commitPoolCheck(args,key);committed=true;close?.();}catch(error){status.textContent=error.message;}};
  panel.appendChild(el('div',{className:'btn-row'},[saveBtn,el('button',{className:'btn btn-outline',onClick:close},[t('action.cancel')])]));
  if(check && cards.length===1)panel.appendChild(el('button',{className:'btn btn-outline',onClick:()=>{if(!window.confirm(t('pool.deleteConfirm')))return;try{deletePoolObservation({operationId,checkId:check.id,feedTypeId:cards[0].pool.feedTypeId,locationId:cards[0].pool.locationId},deleteKey);close?.();}catch(error){status.textContent=error.message;}}},[t('action.delete')]));

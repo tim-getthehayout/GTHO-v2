@@ -244,7 +244,7 @@ export function projectMeasuredRunout(actual, ctx, { now = Date.now() } = {}) {
 
   const checkStamp = rowInstant(last.date, last.time);
   const later = (ctx.feedEntries || []).filter(sameEvent)
-    .filter(e => e.date && rowInstant(e.date, e.time) > checkStamp)
+    .filter(e => e.date && rowInstant(e.date, e.time) >= checkStamp)
     .map(e => ({ ms: localInstantMs(e.date, e.time), dm: rowDmKg(e, ctx.batches || {}, { sign: e.entryType === 'removal' ? -1 : 1 }) }))
     .filter(e => e.dm != null)
     .sort((a, b) => a.ms - b.ms);

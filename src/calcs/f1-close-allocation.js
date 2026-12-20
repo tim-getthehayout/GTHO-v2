@@ -151,7 +151,7 @@ function computeF1HaySpans({
     return { dm, unknown: false };
   };
 
-  const intervalIntake = (key, prev, next, inclusiveStart) => {
+  const intervalIntake = (key, prev, next) => {
     let delivered = 0;
     for (const row of entries) {
       if (isSyntheticCarryoverEntry(row)) continue;
@@ -159,9 +159,10 @@ function computeF1HaySpans({
       if (!snap.feedTypeId) continue;
       if (poolKey({ eventId, locationId: row.locationId, feedTypeId: snap.feedTypeId }) !== key) continue;
       const stamp = feedAllocationStamp(row, openDate, openTime);
-      const inSpan = inclusiveStart
-        ? stamp >= prev.stamp && stamp <= next.stamp
-        : stamp > prev.stamp && stamp <= next.stamp;
+      // A check ends the span before a same-stamp delivery. A synthetic close
+      // (no closing count) still counts a delivery at the close instant.
+      const endInclusive = next.synthetic === true || !next.check;
+      const inSpan = stamp >= prev.stamp && (endInclusive ? stamp <= next.stamp : stamp < next.stamp);
       if (!inSpan) continue;
       const qty = Number(row.quantity);
       const sign = row.entryType === 'removal' ? -1 : 1;
@@ -265,7 +266,7 @@ function computeF1HaySpans({
     const last = anchors[anchors.length - 1];
     finalDmByKey.set(key, last.unknown ? null : last.dm);
     for (let i = 0; i + 1 < anchors.length; i += 1) {
-      const part = intervalIntake(key, anchors[i], anchors[i + 1], anchors[i].virtual);
+      const part = intervalIntake(key, anchors[i], anchors[i + 1]);
       keySpans.push({
         key,
         startDate: anchors[i].date,

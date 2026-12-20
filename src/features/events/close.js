@@ -1,6 +1,7 @@
 import { poolWritesEnabled, liveFeedPools, writePoolCheck, poolExecutionKey, previewPoolCheck } from '../feed/pool-ledger.js';
 import { renderPlausibilityWarnings, clearPlausibilityWarnings } from '../feed/plausibility-warning.js';
 import { poolKey } from '../../calcs/feed-pools.js';
+import { residualAlreadyLines } from '../feed/residual-hint.js';
 /** @file Close event sheet — CP-20/CP-30. Full version with feed check + confinement NPK. */
 
 import { el, clear } from '../../ui/dom.js';
@@ -108,6 +109,7 @@ export function openCloseEventSheet(evt, operationId) {
         ]),
         el('label', { className: 'form-label' }, [t('feed.feedCheckRemaining')]),
         remainingInput,
+        ...residualAlreadyLines(evt.id, group.locationId, group.feedTypeId),
       ]));
     }
   }

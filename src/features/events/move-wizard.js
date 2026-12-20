@@ -1,6 +1,7 @@
 import { poolWritesEnabled, liveFeedPools, writePoolCheck, writePoolTransfer, poolExecutionKey, afterObservation, previewPoolCheck } from '../feed/pool-ledger.js';
 import { renderPlausibilityWarnings, clearPlausibilityWarnings } from '../feed/plausibility-warning.js';
 import { poolConversion } from '../../calcs/feed-pools.js';
+import { residualAlreadyLines } from '../feed/residual-hint.js';
 import { rowInstant } from '../../utils/date-utils.js';
 import { reviewSave, inputField, stateField, observationField } from '../assistant/entry-review.js';
 import { bindEntryFields } from '../assistant/entry-fields.js';
@@ -587,6 +588,7 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
           `${t('event.feedTransferResidualAmountLabel', { loc: locName })}${unit ? ` (${unit})` : ''}`,
         ]),
         residualInput,
+        ...residualAlreadyLines(sourceEvent.id, group.locationId, group.feedTypeId),
       ]);
       moveRadio.addEventListener('change', () => {
         if (moveRadio.checked) toggle.choice = 'move';

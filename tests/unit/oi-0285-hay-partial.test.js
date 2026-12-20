@@ -289,7 +289,8 @@ const GOLDEN = {
   // #541 R2 per-day floor: Oct 1's 00:00–08:00 need (37.8 kg, before the first
   // hay span) is covered by that day's later hay, so pasture is 0 (was a
   // per-span 37.8). Stored feed eaten is unchanged.
-  measured: { dmiKg: 0, storedFeedDmiKg: 1700 }, // 4 bales × 500 kg × 85 % DM
+  // OI-0350: at equal stamp (08:00), check (4) ranks before delivery (+4) → 8 bales × 500 kg × 85% DM.
+  measured: { dmiKg: 0, storedFeedDmiKg: 3400 },
 };
 
 describe('OI-0285 — 6. per-window metrics + OI-0283 sheet', () => {

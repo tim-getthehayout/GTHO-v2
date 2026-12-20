@@ -1210,7 +1210,9 @@ registerCalc({
       }
 
       // (2)/(3) A check on this day is ground truth at its clock time.
-      // Re-anchor first, then keep deliveries and removals strictly after it.
+      // Re-anchor first. Pool mode then keeps deliveries at or after that
+      // check (a same-stamp delivery is not already inside the reading).
+      // The legacy path keeps deliveries strictly after the check.
       // Adding every same-day delivery before the re-anchor used to wipe
       // bales placed later that day. Days with no check still add that
       // day's entries once (the walk-start seed is not added again).
@@ -1221,7 +1223,7 @@ registerCalc({
             const today = poolRecords.filter(row => row.key === key && row.stamp.slice(0, 10) === cursor);
             const anchor = today.filter(row => row.order === 1).at(-1);
             let value = anchor ? anchor.children.reduce((sum, child) => sum + itemDmKg(child.row), 0) : storedByPool.get(key) ?? 0;
-            for (const row of today.filter(row => row.order === 0 && (!anchor || row.stamp > anchor.stamp))) value += entryDmKg(row.row);
+            for (const row of today.filter(row => row.order === 0 && (!anchor || row.stamp >= anchor.stamp))) value += entryDmKg(row.row);
             storedByPool.set(key, Math.max(0, value));
           }
         }

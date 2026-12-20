@@ -281,7 +281,8 @@ describe('OI-0344a §13.11 closed events', () => {
       feedChecks: [chk('c1', D[4], '14:00', true)],
       feedCheckItems: [ci('c1', 'hayA', 0.2)],
     });
-    expect(r.alloc.storedFeedDmiKg).toBeCloseTo(50, 6); // 1 bale − 0.3 moved − 0.2 left
+    // OI-0350 S3: at equal stamp (14:00), closing check c1 (0.2) precedes rm (0.3), so span eats 1 − 0.2 = 0.8 bale (80 kg) and carry is not subtracted.
+    expect(r.alloc.storedFeedDmiKg).toBeCloseTo(80, 6);
   });
 
   // -- Rev 7 C6.6: an unmatched legacy carry is split across the old stay's pools of that feed type --

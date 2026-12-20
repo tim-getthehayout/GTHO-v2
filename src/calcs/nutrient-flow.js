@@ -274,6 +274,7 @@ export function buildNutrientLedger(ctx = {}) {
   const beforeCheck = new Map();
   const afterCheck = new Map();
   const beforeTransfer = new Map();
+  const beforeResidual = new Map();
   const timeline = new Map();
   const done = new Set();
   const blocked = new Set();
@@ -303,7 +304,22 @@ export function buildNutrientLedger(ctx = {}) {
       const comp = poolOf(pools, rec.key);
       if (rec.order === 1) {
         beforeCheck.set(checkKey(eventId, rec.id, rec.key), cloneComp(comp));
-        const next = applyCheck(comp, readingMass(rec.children));
+        // A marked pool stores remaining 0 so the hay leaves the pool. The mix
+        // the check left on the paddock is that residual quantity, not the empty
+        // replacement. Scale to it so the residual row still has a composition.
+        let reading = readingMass(rec.children);
+        const residuals = history.records.filter(row => row.residual && row.key === rec.key && (row.row || {}).transferId === rec.id);
+        if (residuals.length && reading.known && reading.dm === 0) {
+          let dm = 0;
+          let known = true;
+          for (const row of residuals) {
+            const part = entryMass(row);
+            if (!part.known) known = false;
+            else dm += part.dm;
+          }
+          if (known) reading = { dm, known: true };
+        }
+        const next = applyCheck(comp, reading);
         pools.set(rec.key, next);
         afterCheck.set(checkKey(eventId, rec.id, rec.key), cloneComp(next));
         note(eventId, rec.key, rec.stamp, 1, next);
@@ -312,6 +328,7 @@ export function buildNutrientLedger(ctx = {}) {
       const row = rec.row || {};
       const mass = entryMass(rec);
       if (row.kind === 'pool_removal' || (rec.sign < 0 && !row.batchId)) {
+        if (rec.residual && rec.id) beforeResidual.set(`${eventId}\0${rec.id}`, cloneComp(comp));
         if (row.transferId) beforeTransfer.set(`${eventId}\0${row.transferId}`, cloneComp(comp));
         if (!mass.known) pools.set(rec.key, unknownComp());
         else applyRemoval(comp, mass.dm);
@@ -386,6 +403,11 @@ export function buildNutrientLedger(ctx = {}) {
   function compositionBeforeTransfer(eventId, transferId) {
     ensureReplay(eventId, 0, new Set());
     return beforeTransfer.get(`${eventId}\0${transferId}`) || null;
+  }
+
+  function compositionBeforeResidual(eventId, residualEntryId) {
+    ensureReplay(eventId, 0, new Set());
+    return beforeResidual.get(`${eventId}\0${residualEntryId}`) || null;
   }
 
   function compositionAtOrBefore(eventId, key, stamp) {
@@ -470,7 +492,12 @@ export function buildNutrientLedger(ctx = {}) {
     for (const reading of readings || []) {
       let share = 0;
       let partial = false;
-      if (reading.batchId) {
+      if (reading.residualEntryId && reading.eventId) {
+        const comp = compositionBeforeResidual(reading.eventId, reading.residualEntryId);
+        const split = shareOf(comp);
+        share = split.share;
+        partial = split.partial;
+      } else if (reading.batchId) {
         share = ownBatchIds.has(reading.batchId) ? 1 : 0;
       } else if (reading.eventId && reading.checkId && reading.feedTypeId) {
         const key = poolKey({ eventId: reading.eventId, locationId: reading.locationId, feedTypeId: reading.feedTypeId });
@@ -507,5 +534,6 @@ export function buildNutrientLedger(ctx = {}) {
     compositionAfterCheck,
     compositionAtOrBefore,
     compositionBeforeTransfer,
+    compositionBeforeResidual,
   };
 }

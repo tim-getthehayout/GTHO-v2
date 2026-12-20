@@ -1,4 +1,5 @@
 import { feedSnapshot, isStampedFeedRow, dmKg } from '../../calcs/primitives/feed-dm.js';
+import { isResidualRow } from '../../calcs/feed-residual.js';
 import { npkPriceRow, npkValue } from '../../calcs/primitives/prices.js';
 /** @file Reports screen — CP-48 through CP-51, CP-54. Report tabs (the calculation reference moved to Settings → Tools → Calculations, OI-0297). */
 import { el, clear } from '../../ui/dom.js';
@@ -128,12 +129,13 @@ function emptyState(msgKey) {
 // ---------------------------------------------------------------------------
 
 /** #615 F1: report DM totals use the shared stamped-row rule instead of `fe.kind` alone. */
-export function reportFeedEntryTotals(feedEntries, batches) {
+export function reportFeedEntryTotals(feedEntries, batches, checks = []) {
   let totalDmKg = 0;
   let unknownPoolDm = false;
   const costEntries = [];
   const batchMap = new Map((batches || []).map(b => [b.id, b]));
   for (const fe of feedEntries || []) {
+    if (isResidualRow(fe, { checks, entries: feedEntries })) continue;
     const batch = batchMap.get(fe.batchId);
     if (isStampedFeedRow(fe)) {
       const snap = feedSnapshot(fe, batches);
@@ -180,7 +182,8 @@ function renderFeedDmiTab() {
 
   // Totals
   let totalCost = 0;
-  const { totalDmKg, unknownPoolDm, costEntries } = reportFeedEntryTotals(feedEntries, batches);
+  const feedChecks = getAll('eventFeedChecks');
+  const { totalDmKg, unknownPoolDm, costEntries } = reportFeedEntryTotals(feedEntries, batches, feedChecks);
 
   if (cst1) {
     totalCost = cst1.fn({ entries: costEntries });
@@ -204,7 +207,11 @@ function renderFeedDmiTab() {
   ));
 
   for (const row of feedEntries.filter(row => row.kind === 'pool_carry' || row.kind === 'pool_removal')) {
-    wrap.appendChild(el('div', { 'data-testid': `report-pool-movement-${row.id}`, className: 'form-hint' }, [`${row.date} ${row.time || ''} · ${getById('feedTypes', row.feedTypeId)?.name || '?'} · ${row.quantity} ${row.unitSnapshot || ''} · ${row.kind} · ${row.transferId}`]));
+    const name = getById('feedTypes', row.feedTypeId)?.name || '?';
+    const tail = isResidualRow(row, { checks: feedChecks, entries: feedEntries })
+      ? t('pool.leftAsResidual')
+      : `${row.kind} · ${row.transferId}`;
+    wrap.appendChild(el('div', { 'data-testid': `report-pool-movement-${row.id}`, className: 'form-hint' }, [`${row.date} ${row.time || ''} · ${name} · ${row.quantity} ${row.unitSnapshot || ''} · ${tail}`]));
   }
 
   // Group-by-group DMI breakdown

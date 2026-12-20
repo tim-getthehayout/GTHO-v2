@@ -58,10 +58,10 @@ describe('(1a) open-day pre-open feed check clamp on the F1 path', () => {
     expect(feedAllocationStamp({ date: '2026-10-01', time: '08:00' }, '2026-10-01', null)).toBe(r.stamp);
   });
 
-  it('4 bales are allocated once: 1,700 kg, not 3,400 (OI-0285 golden)', () => {
+  it('OI-0350: equal-stamp open-clamped check (4) precedes delivery (+4) → 3,400 kg', () => {
     const m = computeLocationMetrics(L1, ctx());
-    expect(m.storedFeedDmiKg).toBeCloseTo(4 * BALE_DM_KG, 6);
-    expect(4 * BALE_DM_KG).toBeCloseTo(1700, 9);
+    expect(m.storedFeedDmiKg).toBeCloseTo(8 * BALE_DM_KG, 6);
+    expect(8 * BALE_DM_KG).toBeCloseTo(3400, 9);
   });
 
   it('presence is unchanged by the clamp: the untimed open day still counts half', () => {

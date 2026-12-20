@@ -4,6 +4,7 @@ import { getAll, getById, add, update, remove, runDurableWrite } from '../../dat
 import { RELEASED_SCHEMA_VERSION } from '../../data/schema-release.js';
 import { releasedColumns } from '../../data/schema-columns.js';
 import { poolKey, feedSnapshot, replayFeedPools, poolReading, poolConversion, poolHistory } from '../../calcs/feed-pools.js';
+import { isResidualRow } from '../../calcs/feed-residual.js';
 import { feedCheckPlausibility } from '../../calcs/feed-check-plausibility.js';
 import { rowInstant, compareWindowInstants } from '../../utils/date-utils.js';
 import { foldFeedUnit, canonicalOrOriginal } from '../../utils/feed-units.js';
@@ -41,23 +42,71 @@ export const poolExecutionKey=(operationId,target)=>JSON.stringify([operationId,
 
 /** No-op observation edits preserve legacy child IDs and payloads exactly.
  * Explicit edits replace ONLY the selected pool's grouped children, never later observations. */
+function residualsOf(checkId, entries, checks) {
+  return (entries || []).filter(row => isResidualRow(row, { checks, entries }) && row.transferId === checkId);
+}
+function residualOnPool(rows, reading, batches) {
+  return rows.find(row => row.locationId === reading.locationId && feedSnapshot(row, batches).feedTypeId === reading.feedTypeId) || null;
+}
 function proposePoolCheck({operationId,eventId,date,time,notes=null,readings,checkId=null,isCloseReading=false,extraEntries=[]}) {
   if(!Array.isArray(readings)||!readings.length)throw new Error('Select at least one feed pool.');
   const base=poolInput(eventId),input=extraEntries.length?{...base,entries:[...base.entries,...extraEntries]}:base;
   const existing=checkId?requireScope('eventFeedChecks',checkId,operationId):null;
   if(existing && existing.eventId!==eventId)throw new Error('Observation belongs to another event.');
+  const closeReading=!!(existing?.isCloseReading??isCloseReading);
+  const normalized=readings.map(row=>({...row,residual:closeReading?false:!!row.residual}));
   const keys=new Set();
   const keepsTime=!!(existing && existing.date===date && (existing.time||'')===(time||''));
-  for(const reading of readings){requirePoolScope(eventId,reading.locationId,reading.feedTypeId,operationId,date,time,{allowAfterClose:keepsTime});const key=poolKey({eventId,...reading});if(keys.has(key))throw new Error('Duplicate pool reading.');keys.add(key);}
+  for(const reading of normalized){requirePoolScope(eventId,reading.locationId,reading.feedTypeId,operationId,date,time,{allowAfterClose:keepsTime});const key=poolKey({eventId,...reading});if(keys.has(key))throw new Error('Duplicate pool reading.');keys.add(key);}
   const oldChildren=existing?input.items.filter(row=>row.feedCheckId===checkId):[];
   const oldPools=existing?replayFeedPools({...input,entries:[],checks:[existing],items:oldChildren}):new Map();
-  const unchanged=!!(existing && existing.date===date && (existing.time||'')===(time||'') && (existing.notes||'')===(notes||'') && readings.every(row=>{const old=oldPools.get(poolKey({eventId,...row}));return old && row.remainingQuantity===old.q && (!row.unit || foldFeedUnit(row.unit)===foldFeedUnit(old.unit));}));
-  const before=replayFeedPools(input,{through:rowInstant(date,time),excludeCheckId:checkId});
-  const check=validate(Check,Check.create({...existing,operationId,eventId,date,time,notes,isCloseReading:existing?.isCloseReading??isCloseReading}));
-  const children=readings.map(row=>{const pool=before.get(poolKey({eventId,...row}));if(!pool)throw new Error('No feed is available in this pool.');return validate(Item,Item.create({operationId,feedCheckId:check.id,...poolReading(pool,row.remainingQuantity,row.unit??pool.unit)}));});
+  const oldResiduals=existing?residualsOf(checkId,input.entries,input.checks):[];
+  const sameReading=(row)=>{
+    const residual=residualOnPool(oldResiduals,row,input.batches);
+    if(row.residual)return !!residual && Number(row.remainingQuantity)===Number(residual.quantity) && (!row.unit || foldFeedUnit(row.unit)===foldFeedUnit(residual.unitSnapshot));
+    if(residual)return false;
+    const old=oldPools.get(poolKey({eventId,...row}));
+    return old && row.remainingQuantity===old.q && (!row.unit || foldFeedUnit(row.unit)===foldFeedUnit(old.unit));
+  };
+  const unchanged=!!(existing && existing.date===date && (existing.time||'')===(time||'') && (existing.notes||'')===(notes||'') && normalized.every(sameReading));
+  const check=validate(Check,Check.create({...existing,operationId,eventId,date,time,notes,isCloseReading:closeReading}));
+  // An edit's own check and residual rows are not feed that is still available.
+  const availableEntries=existing?input.entries.filter(row=>!(isResidualRow(row,{checks:input.checks,entries:input.entries})&&row.transferId===existing.id)):input.entries;
+  const before=replayFeedPools({...input,entries:availableEntries},{beforeRecord:{stamp:rowInstant(date,time),order:1,residual:false,createdAt:check.createdAt||'',id:check.id},excludeCheckId:check.id});
+  const children=normalized.map(row=>{
+    const pool=before.get(poolKey({eventId,...row}));
+    if(!pool)throw new Error('No feed is available in this pool.');
+    if(row.residual){
+      if(!(Number.isFinite(row.remainingQuantity)&&row.remainingQuantity>0))throw new Error('Remaining must be more than 0 to mark it residual.');
+      poolReading(pool,row.remainingQuantity,row.unit??pool.unit);
+      return validate(Item,Item.create({operationId,feedCheckId:check.id,...poolReading(pool,0)}));
+    }
+    return validate(Item,Item.create({operationId,feedCheckId:check.id,...poolReading(pool,row.remainingQuantity,row.unit??pool.unit)}));
+  });
   const removed=oldChildren.filter(row=>{const snap=feedSnapshot(row,input.batches);return keys.has(poolKey({eventId,locationId:row.locationId,feedTypeId:snap.feedTypeId}));});
-  const proposed={...input,checks:[...input.checks.filter(row=>row.id!==check.id),check],items:[...input.items.filter(row=>!removed.some(old=>old.id===row.id)),...children]};
-  return {existing,input,check,children,removed,keys,proposed,unchanged,date,time};
+  const nextResiduals=[];
+  const removedResiduals=[];
+  for(const row of normalized){
+    const prior=residualOnPool(oldResiduals,row,input.batches);
+    if(row.residual){
+      const pool=before.get(poolKey({eventId,...row}));
+      const conversion=poolConversion(pool);
+      nextResiduals.push(validate(Entry,Entry.create({
+        ...(prior||{}),operationId,eventId,locationId:row.locationId,batchId:null,...conversion,
+        date,time,quantity:row.remainingQuantity,kind:'pool_removal',entryType:'removal',transferId:check.id,
+        destinationType:'event',destinationEventId:eventId,returnBatchId:null,returnStorageLocationId:null,sourceEventId:null,sourceLocationId:null,
+      })));
+    }else if(prior)removedResiduals.push(prior);
+  }
+  for(const residual of oldResiduals){
+    if(keys.has(poolKey({eventId,locationId:residual.locationId,feedTypeId:feedSnapshot(residual,input.batches).feedTypeId})))continue;
+    if(residual.date===date && (residual.time||'')===(time||''))continue;
+    nextResiduals.push(validate(Entry,Entry.create({...residual,date,time})));
+  }
+  const replaced=new Set([...removedResiduals.map(row=>row.id),...nextResiduals.filter(row=>oldResiduals.some(old=>old.id===row.id)).map(row=>row.id)]);
+  const proposedEntries=[...input.entries.filter(row=>!replaced.has(row.id)),...nextResiduals];
+  const proposed={...input,entries:proposedEntries,checks:[...input.checks.filter(row=>row.id!==check.id),check],items:[...input.items.filter(row=>!removed.some(old=>old.id===row.id)),...children]};
+  return {existing,input,check,children,removed,keys,proposed,unchanged,date,time,nextResiduals,removedResiduals,oldResiduals};
 }
 
 /** Demand inputs from the live store, matching DMI-8's event-scoped group windows. */
@@ -85,7 +134,7 @@ export function previewPoolCheck(args) {
 }
 
 export function writePoolCheck({operationId,eventId,date,time,notes=null,readings,checkId=null,isCloseReading=false}) {
-  const {existing,check,children,removed,keys,proposed,unchanged}=proposePoolCheck({operationId,eventId,date,time,notes,readings,checkId,isCloseReading});
+  const {existing,check,children,removed,keys,proposed,unchanged,nextResiduals,removedResiduals,oldResiduals}=proposePoolCheck({operationId,eventId,date,time,notes,readings,checkId,isCloseReading});
   if(unchanged)return existing.id;
   // Refuse a conflicting later observation; never offer to erase it.
   for(const anchor of poolHistory(proposed).records.filter(row=>row.order===1 && row.stamp>rowInstant(date,time) && keys.has(row.key))) {
@@ -97,21 +146,38 @@ export function writePoolCheck({operationId,eventId,date,time,notes=null,reading
   else persist('eventFeedChecks',Check,check,'event_feed_checks');
   for(const row of removed)remove('eventFeedCheckItems',row.id,'event_feed_check_items');
   for(const row of children)persist('eventFeedCheckItems',Item,row,'event_feed_check_items');
+  const priorIds=new Set((oldResiduals||[]).map(row=>row.id));
+  for(const row of removedResiduals)remove('eventFeedEntries',row.id,'event_feed_entries');
+  for(const row of nextResiduals){
+    if(priorIds.has(row.id))update('eventFeedEntries',row.id,{date:row.date,time:row.time,quantity:row.quantity,feedTypeId:row.feedTypeId,locationId:row.locationId,batchId:null,unitSnapshot:row.unitSnapshot,weightPerUnitKgSnapshot:row.weightPerUnitKgSnapshot,dmPctSnapshot:row.dmPctSnapshot,kind:row.kind,entryType:row.entryType,transferId:row.transferId,destinationType:row.destinationType,destinationEventId:row.destinationEventId,returnBatchId:null,returnStorageLocationId:null,sourceEventId:null,sourceLocationId:null},Entry.validate,Entry.toSupabaseShape,'event_feed_entries');
+    else persist('eventFeedEntries',Entry,row,'event_feed_entries');
+  }
   return check.id;
 }
 export function unchangedPoolCheck(args) {
   if(!args.checkId || !args.readings?.length)return false;
-  const existing=requireScope('eventFeedChecks',args.checkId,args.operationId);if(existing.eventId!==args.eventId)return false;
-  const old=replayFeedPools({...poolInput(args.eventId),entries:[],checks:[existing]});
-  return existing.date===args.date && (existing.time||'')===(args.time||'') && (existing.notes||'')===(args.notes||'') && args.readings.every(row=>{const pool=old.get(poolKey({eventId:args.eventId,...row}));return pool && row.remainingQuantity===pool.q && (!row.unit || foldFeedUnit(row.unit)===foldFeedUnit(pool.unit||'kg'));});
+  return proposePoolCheck(args).unchanged===true;
 }
 export const commitPoolCheck = (args,key) => unchangedPoolCheck(args)?args.checkId:runDurableWrite(key,()=>writePoolCheck(args));
+function dropResidualEntries(check, feedTypeId, locationId, {headerGone=false}={}) {
+  const entries=getAll('eventFeedEntries');
+  for(const row of entries){
+    const snap=feedSnapshot(row,getAll('batches'));
+    const mine=row.transferId===check.id && row.eventId===check.eventId && row.kind==='pool_removal' && row.destinationType==='event' && row.destinationEventId===row.eventId;
+    if(!mine)continue;
+    if(entries.some(other=>other.kind==='pool_carry' && other.transferId===check.id))continue;
+    const thisPool=!feedTypeId || (row.locationId===locationId && snap.feedTypeId===feedTypeId);
+    if(headerGone || thisPool)remove('eventFeedEntries',row.id,'event_feed_entries');
+  }
+}
 export function deletePoolObservation({operationId,checkId,feedTypeId,locationId},key){return runDurableWrite(key,()=>{
   const check=requireScope('eventFeedChecks',checkId,operationId),input=poolInput(check.eventId);
   const children=input.items.filter(row=>row.feedCheckId===checkId && row.locationId===locationId && feedSnapshot(row,input.batches).feedTypeId===feedTypeId);
   if(!children.length)throw new Error('Observation is unavailable.');
   for(const row of children)remove('eventFeedCheckItems',row.id,'event_feed_check_items');
-  if(!getAll('eventFeedCheckItems').some(row=>row.feedCheckId===checkId))remove('eventFeedChecks',checkId,'event_feed_checks');
+  const headerGone=!getAll('eventFeedCheckItems').some(row=>row.feedCheckId===checkId);
+  if(!headerGone)dropResidualEntries(check,feedTypeId,locationId);
+  else{remove('eventFeedChecks',checkId,'event_feed_checks');dropResidualEntries(check,null,null,{headerGone:true});}
   return checkId;
 });}
 export function afterObservation(date,time){const d=new Date(localFormTimestamp(date,time||untimedClock()));d.setMilliseconds(d.getMilliseconds()+1);return {date:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,time:`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}.${String(d.getMilliseconds()).padStart(3,'0')}`};}

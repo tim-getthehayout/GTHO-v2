@@ -778,8 +778,8 @@
       "rankBadge": "Bale-grazing rank {n}: {name}",
       "baleFed": "Bale-grazed",
       "baleFedShort": "Bale days",
-      "imported": "Nutrient Flow",
-      "importedShort": "Nutrient Flow"
+      "imported": "Net Nutrient Flow",
+      "importedShort": "Net Nutrient Flow"
     },
     "baleFed": {
       "popupDays": "Bale-grazed: {n} days",
@@ -793,18 +793,18 @@
       "popupNpk": "NPK deposited (elemental): N {n} / P {p} / K {k} {unit}"
     },
     "imported": {
-      "legendUnit": "Nutrient Flow (N + P + K, elemental) per acre ({unit})",
+      "legendUnit": "Net Nutrient Flow (N + P + K, elemental) per acre ({unit})",
       "legendOver": "over {v}",
       "legendUpTo": "up to {v}",
-      "caption": "Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green = net gain, red = net loss.",
+      "caption": "Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green lines rising to the right (/) = net gain; red lines falling to the right = net loss; closer lines = larger net.",
       "stillInStorage": "Of which still in storage: N {n} · P {p} · K {k} {unit}",
-      "noneKnown": "No paddock has Nutrient Flow data in this range.",
-      "popupNoData": "Nutrient Flow: No data",
+      "noneKnown": "No paddock has Net Nutrient Flow data in this range.",
+      "popupNoData": "Net Nutrient Flow: No data",
       "popupStored": "Stored feed: {pct}% of intake",
       "popupAuds": "{n} AUDs",
       "popupAudsUnknown": "— AUDs",
       "popupAreaAuds": "{area} · {auds}",
-      "heading": "Nutrient Flow:",
+      "heading": "Net Nutrient Flow:",
       "npkGroup": "N {n} · P {p} · K {k} {unit}",
       "lineLivestock": "Livestock- N {n} · P {p} · K {k} {unit}",
       "lineResidual": "Residual Feed (Est.)- N {n} · P {p} · K {k} {unit}",
@@ -816,6 +816,13 @@
       "legendNetLoss": "−{v}",
       "legendNetGain": "+{v}",
       "legendZero": "0",
+      "legendTierLossHigh": "≤ −{v}",
+      "legendTierLossMid": "−{a} – −{b}",
+      "legendTierLossLow": "−{a} – 0",
+      "legendTierZero": "0",
+      "legendTierGainLow": "0 – +{b}",
+      "legendTierGainMid": "+{a} – +{b}",
+      "legendTierGainHigh": "≥ +{v}",
       "lineResidualDash": "Residual Feed (Est.)- —",
       "residualNotCounted": " (residual not counted)",
       "noAcreage": " · No acreage"

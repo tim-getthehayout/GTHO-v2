@@ -332,7 +332,7 @@ describe('Nutrient Flow label width (Design ruling 2): the picker wraps instead 
     setMapLayer('imported');
     const c = await mount();
     const b = c.querySelector('[data-testid="map-layer-imported"]');
-    expect(b.querySelector('.farm-map-heat-btn-short').textContent).toBe('Nutrient Flow');
-    expect(b.querySelector('.farm-map-heat-btn-long').textContent).toBe('Nutrient Flow');
+    expect(b.querySelector('.farm-map-heat-btn-short').textContent).toBe('Net Nutrient Flow');
+    expect(b.querySelector('.farm-map-heat-btn-long').textContent).toBe('Net Nutrient Flow');
   });
 });

@@ -122,14 +122,14 @@ afterEach(() => {
 });
 
 describe('OI-0306 picker', () => {
-  it('Nutrient Flow (was Imported fertility) is the fifth view, after Bale-grazed; long and short labels; remembered per device', async () => {
+  it('Net Nutrient Flow (was Imported fertility) is the fifth view, after Bale-grazed; long and short labels; remembered per device', async () => {
     const c = await mount();
     const buttons = [...c.querySelectorAll('button[data-testid^="map-layer-"]')].map(b => b.dataset.testid);
     expect(buttons).toEqual(['map-layer-normal', 'map-layer-heat', 'map-layer-bale', 'map-layer-bale_fed', 'map-layer-imported']);
     const b = c.querySelector('[data-testid="map-layer-imported"]');
-    expect(b.querySelector('.farm-map-heat-btn-long').textContent).toBe('Nutrient Flow');
-    expect(b.querySelector('.farm-map-heat-btn-short').textContent).toBe('Nutrient Flow');
-    expect(b.getAttribute('aria-label')).toBe('Nutrient Flow');
+    expect(b.querySelector('.farm-map-heat-btn-long').textContent).toBe('Net Nutrient Flow');
+    expect(b.querySelector('.farm-map-heat-btn-short').textContent).toBe('Net Nutrient Flow');
+    expect(b.getAttribute('aria-label')).toBe('Net Nutrient Flow');
     click(c, 'map-layer-imported');
     expect(localStorage.getItem(LAYER_KEY)).toBe('imported');
     expect(getMapLayer()).toBe('imported');
@@ -142,8 +142,11 @@ describe('OI-0306 paint', () => {
     setMapLayer('imported');
     await mount();
     const fill = (name) => byName(name).style.fillColor;
-    expect(fill('Pad 5')).toBe('#2E7D32');
-    expect(byName('Pad 5').style.fillOpacity).toBeGreaterThan(byName('Pad 1').style.fillOpacity);
+    expect(fill('Pad 5')).toMatch(/^url\(#nnf-gain-[123]\)$/);
+    expect(byName('Pad 5').style.fillOpacity).toBe(1);
+    expect(byName('Pad 5').style.className).toBe('nnf-hatch');
+    const tierOf = (name) => Number(fill(name).match(/(\d)\)$/)[1]);
+    expect(tierOf('Pad 5')).toBeGreaterThanOrEqual(tierOf('Pad 1'));
     expect(byName('Idle pad').style.fillOpacity).toBe(0.05);
     expect(byName('Idle pad').style.fillColor).toBe('transparent');
     expect(fill('No acre pad')).toBe(NO_DATA_FILL);
@@ -163,17 +166,14 @@ describe('OI-0306 legend and popup', () => {
     click(c, 'map-layer-imported');
     const legend = c.querySelector('[data-testid="map-heat-legend"]');
     expect(legend.hidden).toBe(false);
-    expect(legend.querySelector('.farm-map-heat-unit').textContent).toBe('Nutrient Flow (N + P + K, elemental) per acre (lb/ac)');
+    expect(legend.querySelector('.farm-map-heat-unit').textContent).toBe('Net Nutrient Flow (N + P + K, elemental) per acre (lb/ac)');
     expect(legend.querySelector('[data-testid="map-legend-high"]')).toBeNull();
     expect(legend.querySelector('[data-testid="map-legend-low"]')).toBeNull();
-    expect(legend.querySelector('[data-testid="map-legend-diverging"]')).not.toBeNull();
-    expect(legend.querySelector('[data-testid="map-legend-bar"]')).not.toBeNull();
-    expect(legend.querySelector('[data-testid="map-legend-loss"]').textContent.startsWith('\u2212')).toBe(true);
-    expect(legend.querySelector('[data-testid="map-legend-gain"]').textContent.startsWith('+')).toBe(true);
-    expect(legend.querySelector('[data-testid="map-legend-zero"]').textContent).toBe('0');
+    expect(legend.querySelector('[data-testid="map-legend-diverging"]')).toBeNull();
+    expect(legend.querySelector('[data-testid="map-legend-tiers"]')).not.toBeNull();
     expect(legend.querySelector('[data-testid="map-legend-nodata"]')).not.toBeNull();
     expect(legend.querySelector('[data-testid="map-legend-caption"]').textContent)
-      .toBe('Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green = net gain, red = net loss.');
+      .toBe('Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green lines rising to the right (/) = net gain; red lines falling to the right = net loss; closer lines = larger net.');
   });
 
   it('popup: name, acres, imported value with its hover, stored %, bale days, leftover; crop says not eligible', async () => {
@@ -182,7 +182,7 @@ describe('OI-0306 legend and popup', () => {
     const node = resolve(byName('Pad 5').popup);
     const t = node.textContent;
     expect(t).toContain('Pad 5');
-    expect(t).toContain('Nutrient Flow:');
+    expect(t).toContain('Net Nutrient Flow:');
     expect(t).toMatch(/Livestock- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac/);
     expect(t).toContain('Stored feed: 100% of intake');
     expect(t).toContain('Bale-grazed: 6 days');

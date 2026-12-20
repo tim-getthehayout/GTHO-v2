@@ -45,7 +45,7 @@ describe('P1–P4 E-2 popup', () => {
 
   it('P1 order and labels, one decimal, unit once, no leftover line', () => {
     const text = lines().map(l => l.text);
-    expect(text[0]).toBe('Nutrient Flow:');
+    expect(text[0]).toBe('Net Nutrient Flow:');
     expect(text[1]).toMatch(/^Livestock- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac/);
     expect(text[2]).toMatch(/^Residual Feed \(Est\.\)- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac/);
     expect(text[3]).toMatch(/^Net- N \+[\d.,]+ · P \+[\d.,]+ · K \+[\d.,]+ lb\/ac/);
@@ -108,9 +108,9 @@ describe('P8–P10 hover, states and metric units', () => {
   });
 
   it('P9 unknown, no acreage, ineligible and feed check', () => {
-    expect(importedPopupLines({ ...E2, unknown: true }, 'imperial')[0].text).toBe('Nutrient Flow: No data');
+    expect(importedPopupLines({ ...E2, unknown: true }, 'imperial')[0].text).toBe('Net Nutrient Flow: No data');
     const noAc = importedPopupLines({ ...E2, hasArea: false, partial: true, residualDash: true, residualNKg: null, residualPKg: null, residualKKg: null }, 'imperial');
-    expect(noAc[0].text).toBe('Nutrient Flow:');
+    expect(noAc[0].text).toBe('Net Nutrient Flow:');
     expect(noAc[1].text).toMatch(/ lb \(partial\)$/);
     expect(noAc[1].text).not.toMatch(/No acreage/);
     expect(noAc.find(l => l.text.startsWith('Net-')).text).toMatch(/ \(partial\) \(residual not counted\) · No acreage$/);
@@ -132,7 +132,7 @@ describe('P8–P10 hover, states and metric units', () => {
     const bare = importedBreakdownLines(E2, 'imperial').map(l => l.text);
     setLocale('en', enLocale);
     expect(bare).toEqual(loaded);
-    expect(enLocale.map.imported.heading).toBe('Nutrient Flow:');
+    expect(enLocale.map.imported.heading).toBe('Net Nutrient Flow:');
     expect(enLocale.map.imported.lineResidualDash).toBe('Residual Feed (Est.)- —');
     expect(enLocale.calculations.hayDefaults.heading).toContain('Default hay NPK %');
     expect(enLocale.map.imported.popupLeftover).toBeUndefined();
@@ -282,7 +282,7 @@ describe('P5–P7 and P13 shading on Total', () => {
     expect(importedStyle(row).fillColor).toBe(NO_DATA_FILL);
 
     const lines = importedPopupLines(row, 'imperial');
-    expect(lines[0].text).toBe('Nutrient Flow: No data');
+    expect(lines[0].text).toBe('Net Nutrient Flow: No data');
     const text = lines.map(l => l.text).join('\n');
     expect(text).not.toMatch(/Livestock-|Residual Feed|Total-/);
     expect(lines.every(l => l.title == null)).toBe(true);

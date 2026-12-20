@@ -39,7 +39,7 @@ import { netScaleS } from '../../src/calcs/nutrient-flow.js';
 
 beforeAll(() => setLocale('en', enLocale));
 
-const CAPTION = 'Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green = net gain, red = net loss.';
+const CAPTION = 'Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green lines rising to the right (/) = net gain; red lines falling to the right = net loss; closer lines = larger net.';
 
 function row(over = {}) {
   return {
@@ -67,7 +67,7 @@ describe('B12 popup text', () => {
       netNKg: -3, netPKg: 0.4, netKKg: -1,
     }), 'imperial');
     const texts = lines.map(l => l.text);
-    expect(texts[0]).toBe('Nutrient Flow:');
+    expect(texts[0]).toBe('Net Nutrient Flow:');
     expect(texts[1]).toMatch(/^Livestock- N /);
     expect(texts[2]).toMatch(/^Residual Feed \(Est\.\)- N /);
     expect(texts[3]).toMatch(/^Fertilizer- N /);
@@ -103,7 +103,7 @@ describe('B12 popup text', () => {
 
   it('keeps No data, ineligible and an empty range free of nutrient lines', () => {
     const none = importedBreakdownLines(row({ unknown: true }), 'imperial').map(l => l.text);
-    expect(none).toContain('Nutrient Flow: No data');
+    expect(none).toContain('Net Nutrient Flow: No data');
     expect(none.join('\n')).not.toMatch(/Livestock-|Residual Feed|Net-|Total-/);
     expect(importedBreakdownLines(row({ eligible: false }), 'imperial').map(l => l.text))
       .toEqual(['Not a pasture or mixed-use paddock']);
@@ -140,49 +140,61 @@ describe('B13 oxide hovers', () => {
 
 describe('B14 shading', () => {
   const known = (shadeV, shadeT) => row({ status: 'known', shadeV, shadeT });
+  const heatOf = (values) => {
+    const byLocation = new Map();
+    values.forEach((shadeV, i) => byLocation.set(String(i), { status: 'known', eligible: true, shadeV }));
+    return { byLocation, knownCount: values.length, emptyRange: false };
+  };
 
   it('paints gain green, loss red, and zero nearly transparent', () => {
-    const gain = importedStyle(known(10, 1));
-    const loss = importedStyle(known(-10, 1));
-    const zero = importedStyle(known(0, 0));
-    expect(gain).toMatchObject({ fillColor: '#2E7D32', color: '#2E7D32', fillOpacity: 0.85, weight: 2 });
-    expect(loss).toMatchObject({ fillColor: '#C62828', color: '#C62828', fillOpacity: 0.85 });
+    const heat = heatOf([10, -10]);
+    const gain = importedStyle(known(10, 1), heat);
+    const loss = importedStyle(known(-10, 1), heat);
+    const zero = importedStyle(known(0, 0), heat);
+    expect(gain).toMatchObject({ fillColor: 'url(#nnf-gain-3)', color: '#2E7D32', fillOpacity: 1, weight: 2, className: 'nnf-hatch' });
+    expect(loss).toMatchObject({ fillColor: 'url(#nnf-loss-3)', color: '#C62828', fillOpacity: 1, className: 'nnf-hatch' });
     expect(zero).toMatchObject({ fillColor: 'transparent', fillOpacity: 0.05, color: '#9C9A94', weight: 2 });
     expect(IMPORTED_BIN_COLORS).not.toContain(gain.fillColor);
     expect(IMPORTED_BIN_COLORS).not.toContain(loss.fillColor);
   });
 
-  it('uses 0.15 just above zero and keeps no-data and ineligible styles', () => {
-    const faint = importedStyle(known(0.01, 0.0001));
-    expect(faint.fillOpacity).toBeCloseTo(0.15 + 0.70 * 0.0001, 6);
-    expect(faint.fillColor).toBe('#2E7D32');
+  it('keeps a small net in the low tier and keeps no-data and ineligible styles', () => {
+    const faint = importedStyle(known(0.01, 0.0001), heatOf([0.01, 40, 100]));
+    expect(faint.fillColor).toBe('url(#nnf-gain-1)');
+    expect(faint.fillOpacity).toBe(1);
     expect(importedStyle(row({ status: 'unknown' }))).toMatchObject({ fillColor: NO_DATA_FILL, fillOpacity: 0.75 });
     expect(importedStyle(row({ status: 'noAcreage' }))).toMatchObject({ fillColor: NO_DATA_FILL, fillOpacity: 0.75 });
     expect(importedStyle(row({ eligible: false, status: 'ineligible' }))).toMatchObject({ fill: false });
   });
 
-  it('does not let the largest paddock set the scale', () => {
+  it('does not let the largest paddock set the 95th-percentile scale, and a zero farm shows only 0', () => {
     const values = [1, 1, 1, 1, 1, 1, 1, 1, 1, 100];
     const S = netScaleS(values);
     expect(S).toBeLessThan(100);
     expect(S).toBeGreaterThan(1);
-    expect(importedLegendModel({ knownCount: 2, scaleS: 0 }).loss).toBe('0');
-    expect(importedLegendModel({ knownCount: 2, scaleS: 0 }).gain).toBe('0');
-    expect(importedLegendModel({ knownCount: 2, scaleS: 0 }).zero).toBe('0');
+    const zeros = importedLegendModel({
+      knownCount: 2,
+      scaleS: 0,
+      byLocation: new Map([['a', { status: 'known', shadeV: 0 }], ['b', { status: 'known', shadeV: 0 }]]),
+    });
+    expect(zeros.scaleS).toBe(0);
+    expect(zeros.items.map((item) => item.label)).toEqual(['0']);
   });
 });
 
 describe('B15 legend and B19 i18n', () => {
-  it('legend model is a signed diverging bar with the new caption and no Most or Least', () => {
-    const model = importedLegendModel({ knownCount: 3, scaleS: 10 }, 'imperial');
-    expect(model.unit).toBe('Nutrient Flow (N + P + K, elemental) per acre (lb/ac)');
-    expect(model.diverging).toBe(true);
-    expect(model.items).toEqual([]);
-    expect(model.high).toBe('');
-    expect(model.low).toBe('');
-    expect(model.loss.startsWith('\u2212')).toBe(true);
-    expect(model.gain.startsWith('+')).toBe(true);
-    expect(model.zero).toBe('0');
+  it('legend model is a tier strip with the new caption and no Most or Least', () => {
+    const byLocation = new Map([
+      ['a', { status: 'known', shadeV: 5 }],
+      ['b', { status: 'known', shadeV: 10 }],
+      ['c', { status: 'known', shadeV: 30 }],
+    ]);
+    const model = importedLegendModel({ knownCount: 3, scaleS: 999, byLocation }, 'imperial');
+    expect(model.unit).toBe('Net Nutrient Flow (N + P + K, elemental) per acre (lb/ac)');
+    expect(model.diverging).toBeUndefined();
+    expect(model.tiers).toBe(true);
+    expect(model.items).toHaveLength(7);
+    expect(model.scaleS).toBe(10);
     expect(model.caption).toBe(CAPTION);
     expect(importedLegendModel({ knownCount: 0, scaleS: 0 }).caption).not.toBe(CAPTION);
   });
@@ -200,7 +212,7 @@ describe('B15 legend and B19 i18n', () => {
     };
     const block = enLocale.map.imported;
     for (const [key, text] of Object.entries(spec)) expect(block[key]).toBe(text);
-    expect(block.legendUnit).toBe('Nutrient Flow (N + P + K, elemental) per acre ({unit})');
+    expect(block.legendUnit).toBe('Net Nutrient Flow (N + P + K, elemental) per acre ({unit})');
     const src = readFileSync(pathResolve('src/features/map/imported-format.js'), 'utf8');
     for (const text of Object.values(spec)) expect(src).toContain(text);
     expect(t('map.imported.lineNet', { n: '+0.0', p: '+0.0', k: '+0.0', unit: 'lb/ac' }))
@@ -305,9 +317,9 @@ describe('screen: Nutrient Flow layer', () => {
   it('shades a harvest red, a grazed paddock green, and a zero paddock nearly transparent', async () => {
     setMapLayer('imported');
     await mount();
-    expect(byName('Hay field').style.fillColor).toBe('#C62828');
-    expect(byName('Green pad').style.fillColor).toBe('#2E7D32');
-    expect(byName('Green pad').style.fillOpacity).toBeGreaterThan(0.15);
+    expect(byName('Hay field').style.fillColor).toMatch(/^url\(#nnf-loss-[123]\)$/);
+    expect(byName('Green pad').style.fillColor).toMatch(/^url\(#nnf-gain-[123]\)$/);
+    expect(byName('Green pad').style.fillOpacity).toBe(1);
     expect(byName('Idle pad').style).toMatchObject({ fillColor: 'transparent', fillOpacity: 0.05, color: '#9C9A94' });
     expect(byName('No acre pad').style.fillColor).toBe(NO_DATA_FILL);
     expect(byName('Bare crop').style).toMatchObject({ fill: false });
@@ -327,13 +339,11 @@ describe('screen: Nutrient Flow layer', () => {
     expect(legend.querySelector('[data-testid="map-legend-high"]')).toBeNull();
     expect(legend.querySelector('[data-testid="map-legend-low"]')).toBeNull();
     expect(legend.querySelector('[data-testid="map-legend-item"]')).toBeNull();
-    expect(legend.querySelector('[data-testid="map-legend-bar"]').className).toContain('farm-map-heat-diverging-bar');
-    expect(legend.querySelector('[data-testid="map-legend-loss"]').textContent.startsWith('\u2212')).toBe(true);
-    expect(legend.querySelector('[data-testid="map-legend-gain"]').textContent.startsWith('+')).toBe(true);
-    expect(legend.querySelector('[data-testid="map-legend-zero"]').textContent).toBe('0');
+    expect(legend.querySelector('[data-testid="map-legend-diverging"]')).toBeNull();
+    expect(legend.querySelector('[data-testid="map-legend-tiers"]')).not.toBeNull();
     expect(legend.querySelector('[data-testid="map-legend-caption"]').textContent).toBe(CAPTION);
     expect(legend.querySelector('[data-testid="map-legend-nodata"]')).not.toBeNull();
-    expect(legend.querySelector('.farm-map-heat-unit').textContent).toBe('Nutrient Flow (N + P + K, elemental) per acre (lb/ac)');
+    expect(legend.querySelector('.farm-map-heat-unit').textContent).toBe('Net Nutrient Flow (N + P + K, elemental) per acre (lb/ac)');
     click(c, 'map-layer-heat');
     expect(textOf(byName('Hay field').popup)).toContain('Not a pasture or mixed-use paddock');
     expect(textOf(byName('Bare crop').popup)).toContain('Not a pasture or mixed-use paddock');

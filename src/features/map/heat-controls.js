@@ -15,6 +15,24 @@ const LAYER_LABEL = {
 /** Layers with a narrow-width label (CSS shows it under 420 px). */
 const SHORT_LABEL = { bale: 'map.heat.baleShort', bale_fed: 'map.heat.baleFedShort', imported: 'map.heat.importedShort' };
 
+function tierStrip(items) {
+  const strip = el('span', { className: 'farm-map-heat-tiers', 'data-testid': 'map-legend-tiers' });
+  for (const item of items) {
+    const chipClass = item.outline
+      ? 'farm-map-heat-tier-chip farm-map-heat-chip-outline'
+      : 'farm-map-heat-tier-chip nnf-legend-' + item.tier;
+    strip.appendChild(el('span', {
+      className: 'farm-map-heat-tier',
+      'data-testid': 'map-legend-tier',
+      'data-tier': item.tier,
+    }, [
+      el('i', { className: chipClass }),
+      el('span', { className: 'farm-map-heat-tier-label' }, [item.label]),
+    ]));
+  }
+  return strip;
+}
+
 /**
  * @param {{ layer: string, onLayer: (layer: string) => void, onRange: (start: string, end: string) => void,
  *   onReset: () => void }} opts
@@ -91,16 +109,20 @@ export function createHeatControls({ layer, onLayer, onRange, onReset }) {
         el('span', { className: 'farm-map-heat-diverging-zero', 'data-testid': 'map-legend-zero' }, [model.zero]),
       ]));
     }
-    if (model.high) legend.appendChild(el('span', { className: 'farm-map-heat-end', 'data-testid': 'map-legend-high' }, [model.high]));
-    for (const item of model.items) {
-      legend.appendChild(el('span', { className: 'farm-map-heat-swatch', 'data-testid': 'map-legend-item' }, [
-        item.outline
-          ? el('i', { className: 'farm-map-heat-chip farm-map-heat-chip-outline' })
-          : el('i', { className: 'farm-map-heat-chip', style: { background: item.color } }),
-        item.label ? el('span', { className: 'farm-map-heat-swatch-label' }, [item.label]) : '',
-      ].filter(Boolean)));
+    if (model.tiers) {
+      legend.appendChild(tierStrip(model.items));
+    } else {
+      if (model.high) legend.appendChild(el('span', { className: 'farm-map-heat-end', 'data-testid': 'map-legend-high' }, [model.high]));
+      for (const item of model.items) {
+        legend.appendChild(el('span', { className: 'farm-map-heat-swatch', 'data-testid': 'map-legend-item' }, [
+          item.outline
+            ? el('i', { className: 'farm-map-heat-chip farm-map-heat-chip-outline' })
+            : el('i', { className: 'farm-map-heat-chip', style: { background: item.color } }),
+          item.label ? el('span', { className: 'farm-map-heat-swatch-label' }, [item.label]) : '',
+        ].filter(Boolean)));
+      }
+      if (model.low) legend.appendChild(el('span', { className: 'farm-map-heat-end', 'data-testid': 'map-legend-low' }, [model.low]));
     }
-    if (model.low) legend.appendChild(el('span', { className: 'farm-map-heat-end', 'data-testid': 'map-legend-low' }, [model.low]));
     if (model.caption) legend.appendChild(el('span', { className: 'farm-map-heat-caption', 'data-testid': 'map-legend-caption' }, [model.caption]));
     if (current === 'heat' || current === 'bale' || imported) {
       legend.appendChild(el('span', { className: 'farm-map-heat-swatch', 'data-testid': 'map-legend-nodata' }, [

@@ -16,7 +16,7 @@ import { residualCredit } from '../../src/calcs/primitives/hay-credit.js';
 import { computeLocationMetrics } from '../../src/features/events/rotation-calendar/location-metrics.js';
 import { getCalcByName } from '../../src/utils/calc-registry.js';
 import {
-  importedStyle, importedPopupLines, importedLegendModel, importedValueHover,
+  importedStyle, importedPopupLines, importedLegendModel, importedValueHover, robustScaleS,
 } from '../../src/features/map/imported-layer.js';
 import { loc, event, pw, gw, bales, check, ctxOf, closedBaleEvent } from '../fixtures/bale-grazed-533.js';
 import { formatPerArea } from '../../src/utils/units.js';
@@ -41,7 +41,7 @@ function grazeWithHay({ hay = 2, left = 1, unknownHay = false, locationId = 'L1'
 describe('MAP-4 registration (brief §8)', () => {
   it('is registered as a map calc answered by paddock_imported_fertility', () => {
     const c = getCalcByName('MAP-4');
-    expect(c.title).toBe('Nutrient Flow by Paddock');
+    expect(c.title).toBe('Net Nutrient Flow by Paddock');
     expect(c.category).toBe('map');
     expect(c.connector.tools).toEqual(['paddock_imported_fertility']);
     expect(c.primitives).toContain('npk.storedShare');
@@ -213,7 +213,7 @@ describe('MAP-4 T9 bins and colours (brief §5)', () => {
       expect(row.shadeV).toBe(row.netNpkPerHa);
     }
     for (let i = 1; i < rows.length; i++) expect(rows[i].shadeT).toBeGreaterThan(rows[i - 1].shadeT);
-    expect(importedStyle(rows[9], map).fillColor).toBe('#2E7D32');
+    expect(importedStyle(rows[9], map).fillColor).toMatch(/^url\(#nnf-gain-[123]\)$/);
   });
 
   it('fewer than five known: still one signed scale, no quintile cuts', () => {
@@ -240,11 +240,13 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
 
   it('style: known positive Net → green; unknown / no acreage → grey No data; ineligible → outline', () => {
     const top = map.byLocation.get('P9');
-    expect(importedStyle(top, map)).toMatchObject({ color: '#2E7D32', weight: 2, fillColor: '#2E7D32' });
-    expect(importedStyle(top, map).fillOpacity).toBeCloseTo(0.85, 5);
-    expect(importedStyle(map.byLocation.get('P0'), map).fillColor).toBe('#2E7D32');
-    expect(importedStyle(map.byLocation.get('P0'), map).fillOpacity).toBeGreaterThan(0.15);
-    expect(importedStyle(map.byLocation.get('P0'), map).fillOpacity).toBeLessThan(importedStyle(top, map).fillOpacity);
+    const topStyle = importedStyle(top, map);
+    expect(topStyle).toMatchObject({ color: '#2E7D32', weight: 2, fillOpacity: 1, className: 'nnf-hatch' });
+    expect(topStyle.fillColor).toMatch(/^url\(#nnf-gain-[123]\)$/);
+    const lowStyle = importedStyle(map.byLocation.get('P0'), map);
+    expect(lowStyle.fillColor).toMatch(/^url\(#nnf-gain-[123]\)$/);
+    expect(lowStyle.fillOpacity).toBe(1);
+    expect(Number(topStyle.fillColor.slice(-2, -1))).toBeGreaterThanOrEqual(Number(lowStyle.fillColor.slice(-2, -1)));
     expect(importedStyle({ eligible: true, status: 'unknown' }, map).fillColor).toBe(NO_DATA_FILL);
     expect(importedStyle({ eligible: true, status: 'noAcreage' }, map).fillColor).toBe(NO_DATA_FILL);
     expect(importedStyle({ eligible: false }, map)).toMatchObject({ fill: false, fillOpacity: 0 });
@@ -252,17 +254,13 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
 
   it('legend: unit line, diverging signed ends, 0, no Most or Least, new caption', () => {
     const m = importedLegendModel(map, 'imperial');
-    expect(m.unit).toBe('Nutrient Flow (N + P + K, elemental) per acre (lb/ac)');
-    expect(m.items).toEqual([]);
-    expect(m.high).toBe('');
-    expect(m.low).toBe('');
-    expect(m.diverging).toBe(true);
-    expect(m.loss.startsWith('\u2212')).toBe(true);
-    expect(m.gain.startsWith('+')).toBe(true);
-    expect(m.zero).toBe('0');
-    expect(m.caption).toBe('Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green = net gain, red = net loss.');
+    expect(m.unit).toBe('Net Nutrient Flow (N + P + K, elemental) per acre (lb/ac)');
+    expect(m.tiers).toBe(true);
+    expect(m.diverging).toBeUndefined();
+    expect(m.items.length === 1 || m.items.length === 7).toBe(true);
+    expect(m.caption).toBe('Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green lines rising to the right (/) = net gain; red lines falling to the right = net loss; closer lines = larger net.');
     expect(importedLegendModel({ emptyRange: false, knownCount: 0, bins: [], cuts: null }, 'imperial').caption)
-      .toBe('No paddock has Nutrient Flow data in this range.');
+      .toBe('No paddock has Net Nutrient Flow data in this range.');
     expect(importedLegendModel({ emptyRange: true })).toEqual({ items: [], caption: '' });
   });
 
@@ -278,9 +276,9 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
     expect(zm.byLocation.get('Z0').netNpkKg).toBe(0);
     expect(zm.scaleS).toBe(0);
     const zl = importedLegendModel(zm, 'imperial');
-    expect(zl.loss).toBe('0');
-    expect(zl.gain).toBe('0');
-    expect(zl.zero).toBe('0');
+    expect(zl.scaleS).toBe(0);
+    expect(zl.items.map((item) => item.tier)).toEqual(['zero']);
+    expect(zl.items[0].label).toBe('0');
     expect(importedStyle(zm.byLocation.get('Z0'), zm)).toMatchObject({ fillColor: 'transparent', fillOpacity: 0.05, color: '#9C9A94' });
   });
 
@@ -288,7 +286,7 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
     const row = map.byLocation.get('P4');
     const lines = importedPopupLines(row, 'imperial');
     expect(lines.map(l => l.text)).toEqual([
-      'Nutrient Flow:',
+      'Net Nutrient Flow:',
       expect.stringMatching(/^Livestock- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac$/),
       expect.stringMatching(/^Net- N \+[\d.,]+ · P \+[\d.,]+ · K \+[\d.,]+ lb\/ac$/),
       'Stored feed: 100% of intake',
@@ -309,9 +307,9 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
     const partial = importedPopupLines({ ...row, partial: true, livestockLinePartial: true, netPartial: true }, 'imperial');
     expect(partial[1].text).toMatch(/ \(partial\)$/);
     expect(partial.find(l => l.text.startsWith('Net-')).text).toMatch(/ \(partial\)$/);
-    expect(importedPopupLines({ ...row, unknown: true }, 'imperial')[0].text).toBe('Nutrient Flow: No data');
+    expect(importedPopupLines({ ...row, unknown: true }, 'imperial')[0].text).toBe('Net Nutrient Flow: No data');
     const noAc = importedPopupLines({ ...row, hasArea: false }, 'imperial');
-    expect(noAc[0].text).toBe('Nutrient Flow:');
+    expect(noAc[0].text).toBe('Net Nutrient Flow:');
     expect(noAc.find(l => l.text.startsWith('Net-')).text).toMatch(/ · No acreage$/);
     expect(noAc[1].text).not.toMatch(/No acreage/);
     expect(importedPopupLines({ eligible: false }, 'imperial')).toEqual([{ text: 'Not a pasture or mixed-use paddock' }]);
@@ -379,7 +377,8 @@ describe('MAP-4 T2 restated (Design ruling R2)', () => {
     const highest = Math.max(...rows.map(r => r.netNpkPerHa));
     expect(most.netNpkPerHa).toBe(highest);
     expect(most.shadeT).toBeGreaterThan(0);
-    expect(importedStyle(most, map).fillColor).toBe('#2E7D32');
+    expect(importedStyle(most, map).fillColor).toMatch(/^url\(#nnf-gain-[123]\)$/);
+    expect(importedStyle(most, map).color).toBe('#2E7D32');
   });
 });
 
@@ -390,8 +389,10 @@ describe('MAP-4 review 4583 pins (tests only)', () => {
     const { locations, ctx } = ladder(10);
     const map = computeImportedFertilityMap(locations, ctx, { windowStart: ctx.windowStart, windowEnd: ctx.windowEnd, today: ctx.today });
     const m = importedLegendModel(map, 'imperial');
-    expect(m.gain).toBe('+' + num(map.scaleS));
-    expect(m.loss).toBe('\u2212' + num(map.scaleS));
+    const S = robustScaleS(map);
+    expect(m.scaleS).toBe(S);
+    expect(m.items.find((item) => item.tier === 'gain-3').label).toBe('\u2265 +' + num(S));
+    expect(m.items.find((item) => item.tier === 'loss-3').label).toBe('\u2264 \u2212' + num(S));
   });
 
   it('M5 (R4): leftover hay counts every event on the paddock, as Locations; MAP-3 counts flagged events only', () => {

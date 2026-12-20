@@ -80,7 +80,7 @@ describe('D3a row card buttons (review 4463 N9)', () => {
   });
   it('a memberships card names the tag and group, not ids', () => {
     const node = renderRowCard({ ...base, kind: 'memberships', links: [{ row: 1, tag: '101', group: 'Home herd' }], preview: { preview_id: 'p', rows: [{ row: 1, after: { animal_id: 'a', group_id: 'g', date_joined: '2026-12-13' } }], total_pages: 1, expires_at: '2099-01-01T00:00:00Z' } }, { operationId: 'op', api: {}, newKey: () => 'k' });
-    expect(node.textContent).toContain('tag 101 → Home herd');
+    expect(node.textContent).toContain('Tag 101 → Home herd');
     expect(node.textContent).not.toMatch(/animal_id|group_id/);
   });
 });

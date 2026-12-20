@@ -11,6 +11,7 @@ import { el, clear } from '../../../ui/dom.js';
 import { t } from '../../../i18n/i18n.js';
 import { approveErrorKey } from './messages.js';
 import { columnLabel, valueText } from './preview-card.js';
+import { describeUploadCard, describeUploadRow } from './card-template-render.js';
 import { renderDraftCard } from './draft-ui.js';
 import { SPREADSHEET_ACCEPT, UploadParseError, readSpreadsheetFile, buildRowsJson } from './upload-parse.js';
 
@@ -117,17 +118,10 @@ export function renderMappingCard(mapping, { onUse, onChange }) {
   return card;
 }
 
-const SKIP_COLUMNS = ['id', 'operation_id', 'created_at', 'updated_at'];
 /** Shows or hides a button (the hidden attribute alone loses to .btn's display). */
 function shown(node, on) {
   node.hidden = !on;
   node.style.display = on ? '' : 'none';
-}
-
-function rowParts(r) {
-  const values = r.after ?? r.values ?? {};
-  return Object.entries(values).filter(([k, v]) => !SKIP_COLUMNS.includes(k) && v !== null && v !== undefined && !/_id$/.test(k))
-    .map(([k, v]) => columnLabel(k) + ': ' + valueText(v)).join(', ');
 }
 
 /**
@@ -142,8 +136,7 @@ export function renderRowCard(card, { operationId, api, newKey = () => globalThi
   const status = el('div', { className: 'guided-preview-status', 'data-testid': 'guided-rowcard-status', role: 'status' });
   const unticked = new Set();
   const fileRow = (r) => card.include_rows?.[(r.row ?? 0) - 1] ?? null;
-  // Memberships rows carry the tag and group names (their ids mean nothing to the farmer).
-  const links = new Map((card.links ?? []).map((l) => [l.row, l]));
+  const heading = describeUploadCard(card);
   // Design ruling (review 4463 re-review, point 1): each card shows its OWN counts, for its own
   // rows: to add, already in GTHO, and left out (including rows the farmer unticked).
   const own = card.counts ?? {
@@ -159,9 +152,8 @@ export function renderRowCard(card, { operationId, api, newKey = () => globalThi
       const box = el('input', { type: 'checkbox', 'data-testid': 'guided-row-include', dataset: { row: String(n) } });
       box.checked = !unticked.has(n);
       box.addEventListener('change', () => { if (box.checked) unticked.delete(n); else unticked.add(n); syncButtons(); });
-      const link = links.get(n);
-      const text = link ? t('onboarding.guided.upload.memberLink', { tag: String(link.tag), group: String(link.group) }) + (r.after?.date_joined ? ', ' + rowParts({ after: { date_joined: r.after.date_joined } }) : '') : rowParts(r);
-      list.appendChild(el('li', { className: 'guided-rowcard-row' }, [el('label', {}, [box, ' ', t('onboarding.guided.preview.row', { row: String(n) }), ' ', text])]));
+      const text = describeUploadRow(card, r);
+      list.appendChild(el('li', { className: 'guided-rowcard-row' }, [el('label', {}, [box, text ? ' ' : '', text])]));
     }
   }
   let page = 1;
@@ -211,10 +203,9 @@ export function renderRowCard(card, { operationId, api, newKey = () => globalThi
     shown(update, open && (dirty || expired() || !preview));
     shown(skip, open);
   }
-  const kindTitle = card.kind === 'memberships' ? t('onboarding.guided.upload.membershipsTitle') : t('onboarding.guided.upload.table.' + card.table);
   const node = el('div', { className: 'card guided-preview guided-rowcard', 'data-testid': 'guided-rowcard', dataset: { state: 'open', card: String(card.card), total: String(card.total_cards), mappingId: String(card.mapping_id) } }, [
-    el('div', { className: 'guided-preview-title', style: { fontWeight: '600' } }, [t('onboarding.guided.upload.cardOf', { card: String(card.card), total: String(card.total_cards) }), ' · ', kindTitle]),
-    card.source_document ? hint(t('onboarding.guided.preview.source', { source: String(card.source_document) })) : null,
+    el('div', { className: 'guided-preview-title', style: { fontWeight: '600' } }, [heading.title]),
+    heading.source ? hint(heading.source) : null,
     counts,
     card.empty ? hint(t('onboarding.guided.upload.nothingToAdd'), 'guided-rowcard-empty') : null,
     card.error ? hint(t('onboarding.guided.upload.error.previewFailed'), 'guided-rowcard-error') : null,

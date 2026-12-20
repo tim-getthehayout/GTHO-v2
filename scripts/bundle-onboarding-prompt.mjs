@@ -14,15 +14,36 @@ import { join, resolve } from 'node:path';
 export const TEMPLATE_DIR = 'bots/templates/gtho-onboarding';
 export const BUNDLE_FILE = 'src/features/onboarding/server/prompt-bundle.js';
 
+/**
+ * Drops the card-bundler format fence and the comment that introduces it.
+ * The prose that mentions the format block stays; cards/ is never part of this text.
+ */
+export function stripFormatBlock(text) {
+  return String(text)
+    .replace(/\n*<!--[^\n]*card bundler[^\n]*-->\s*/g, '\n')
+    .replace(/```format\n[\s\S]*?```\s*/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** Joins template parts the way the model sees them: a blank line between parts, one trailing newline. */
+export function assembleInstructions(parts) {
+  return `${parts.join('\n\n')}\n`;
+}
+
 /** Reads a template folder into {version, instructions}; null when the folder is absent. */
 export function readTemplate(dir) {
   if (!existsSync(join(dir, 'INSTRUCTIONS.md')) || !existsSync(join(dir, 'VERSION'))) return null;
   const version = readFileSync(join(dir, 'VERSION'), 'utf8').trim();
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`${dir}/VERSION must be one semver line`);
   const parts = [readFileSync(join(dir, 'INSTRUCTIONS.md'), 'utf8').trim()];
+  const rulesFile = join(dir, 'GENERAL_RULES.md');
+  if (existsSync(rulesFile)) {
+    parts.push(`<!-- general rules -->\n${stripFormatBlock(readFileSync(rulesFile, 'utf8'))}`);
+  }
   const skills = existsSync(join(dir, 'skills')) ? readdirSync(join(dir, 'skills')).filter((f) => f.endsWith('.md')).sort() : [];
   for (const file of skills) parts.push(`<!-- skill: ${file} -->\n${readFileSync(join(dir, 'skills', file), 'utf8').trim()}`);
-  return { version, instructions: `${parts.join('\n\n')}\n` };
+  return { version, instructions: assembleInstructions(parts) };
 }
 
 export function renderBundle(template) {

@@ -964,6 +964,11 @@
         "skipSection": "Skip section",
         "source": "From: {source}",
         "row": "Row {row}:",
+        "fallbackSection": "{name}: please review",
+        "fallbackRecords": "{count} {thing}: please review",
+        "fallbackUnknown": "Please review",
+        "tagNamed": "Tag {tag}",
+        "recoveryDays": "{range} days",
         "placement": {
           "batch": "Batch",
           "storedAt": "Stored at",
@@ -978,6 +983,7 @@
         "previous": "Previous",
         "next": "Next",
         "count": {
+          "row": "{count} row",
           "rows": "{count} rows",
           "duplicates": "{count} duplicates",
           "skipped": "{count} skipped",

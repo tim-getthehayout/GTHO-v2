@@ -2,6 +2,8 @@
 
 Source: V2_INFRASTRUCTURE §1 (metric stored, display converts); ONBOARDING_PR_D §3.4 and T15.
 
+How units and rounding are written to the farmer: GENERAL_RULES.
+
 There are **two different rules**. Keep them apart.
 
 ## Settings (`set_farm_settings`): use the farm's units, as shown

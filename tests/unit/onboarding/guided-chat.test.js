@@ -239,8 +239,8 @@ describe('the full-screen chat (§15 ruling 7)', () => {
 
   it('a bulk preview shows counts, rows, errors and pages through preview_page', async () => {
     const api = fakeApi({ previewPage: vi.fn(async () => ({ page: 2, rows: [{ row: 26, after: { name: 'Paddock 26' } }] })) });
-    const card = renderPreviewCard({ tool: 'bulk_insert', preview_id: 'gtp_LivePreviewId0123456789abcdef', label: 'Add 60 locations', counts: { rows: 60, duplicates: 2 }, page: 1, total_pages: 3, rows: [{ row: 1, after: { name: 'Paddock 1', area_hectares: 4 } }], errors: [{ row: 7, message: 'name is required' }] }, { operationId: OP, api, newKey: () => 'k-abcdefgh' });
-    expect(card.textContent).toContain('Add 60 locations');
+    const card = renderPreviewCard({ tool: 'bulk_insert', table: 'locations', preview_id: 'gtp_LivePreviewId0123456789abcdef', label: 'Add 60 locations', counts: { rows: 60, duplicates: 2 }, page: 1, total_pages: 3, rows: [{ row: 1, after: { name: 'Paddock 1', area_hectares: 4 } }], errors: [{ row: 7, message: 'name is required' }] }, { operationId: OP, api, newKey: () => 'k-abcdefgh' });
+    expect(card.textContent).toContain('60 paddocks to add: please review');
     expect(q(card, 'guided-preview-counts').textContent).toBe('60 rows · 2 duplicates');
     expect(q(card, 'guided-preview-errors').textContent).toContain('Row 7: name is required');
     q(card, 'guided-preview-next').click();
@@ -727,9 +727,10 @@ describe('guided setup chat polish item 6 (Tim t2198u, t2199u): one summary card
     expect(q(card, 'guided-preview-no-changes')).toBeNull();
   });
 
-  it('a no-diff settings card says "No changes" and carries Approve and Skip section', () => {
+  it('a no-diff settings card says "(no changes)" on the title and carries Approve and Skip section', () => {
     const card = renderPreviewCard(NO_DIFF, { operationId: OP, api: fakeApi() });
-    expect(q(card, 'guided-preview-no-changes').textContent).toBe('No changes');
+    expect(card.textContent).toContain('(no changes)');
+    expect(q(card, 'guided-preview-no-changes')).toBeNull();
     expect(q(card, 'guided-approve')).not.toBeNull();
     expect(q(card, 'guided-skip-section').textContent).toBe('Skip section');
   });

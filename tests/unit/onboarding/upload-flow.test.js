@@ -261,7 +261,7 @@ describe('Design rulings on the re-review: own counts, reasons, membership tag',
     expect(c2.links[0]).toEqual({ row: 1, tag: 'T1', group: 'Herd' });
     expect(c2.counts).toEqual({ to_add: 8, already: 0, left_out: 1, warnings: 0 });
     const node = renderRowCard(c2, { operationId: OP, api: {}, newKey: () => 'k' });
-    expect(node.textContent).toContain('tag T1 → Herd');
+    expect(node.textContent).toContain('Tag T1 → Herd');
     expect(node.querySelector('[data-testid="guided-rowcard-counts"]').textContent).toContain('8 to add · 0 already in GTHO · 1 left out');
 
     const s = await world(herdFile(4));

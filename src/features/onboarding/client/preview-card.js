@@ -7,7 +7,7 @@
 import { el, clear } from '../../../ui/dom.js';
 import { t } from '../../../i18n/i18n.js';
 import { errorKey, approveErrorKey } from './messages.js';
-import { getAll } from '../../../data/store.js';
+import { describePreview } from './card-template-render.js';
 
 /** Settings column → label key (Settings screen labels where they exist). */
 export const COLUMN_LABEL_KEYS = Object.freeze({
@@ -54,71 +54,36 @@ export function valueText(value, unit) {
 
 export const sectionOfLabel = (label) => (/^farm_settings:([a-z_]+)$/.exec(label ?? '') ?? [])[1] ?? null;
 
-function settingsRows(settings) {
-  // Guided setup chat polish item 6 (Tim t2198u, t2199u): one summary card type for every settings
-  // section. A changed field shows "prior → requested", where prior is the current saved DB value
-  // (the server builds `before` from the stored row on every preview, revisions included). An
-  // unchanged field shows only its value. A card with zero diffs says "No changes".
-  const rows = el('div', { className: 'guided-preview-columns', 'data-testid': 'guided-preview-settings' }, (settings.columns ?? []).map((c) => el('div', {
-    className: `guided-preview-column${c.changed ? ' changed' : ''}`, 'data-testid': 'guided-preview-column', dataset: { column: c.column, changed: c.changed ? 'true' : 'false' },
-  }, c.changed ? [
-    el('span', { className: 'guided-preview-column-label' }, [columnLabel(c.column)]),
-    el('span', { className: 'guided-preview-before', 'data-testid': 'guided-preview-before' }, [valueText(c.before, c.unit)]),
-    el('span', { className: 'guided-preview-arrow' }, [' → ']),
-    el('span', { className: 'guided-preview-after', 'data-testid': 'guided-preview-after' }, [valueText(c.after, c.unit)]),
-  ] : [
-    el('span', { className: 'guided-preview-column-label' }, [columnLabel(c.column)]),
-    el('span', { className: 'guided-preview-value', 'data-testid': 'guided-preview-value' }, [valueText(c.after ?? c.before, c.unit)]),
-  ])));
-  if (settings.no_changes === true) {
-    return el('div', {}, [el('div', { className: 'guided-preview-no-changes form-hint', 'data-testid': 'guided-preview-no-changes' }, [t('onboarding.guided.preview.noChanges')]), rows]);
-  }
-  return rows;
-}
-
 const COUNT_KEYS = ['rows', 'duplicates', 'skipped', 'warnings', 'errors'];
-/**
- * Feed-locations brief 7.2 point 4: plain labels for the two placement tables. A row shows the batch,
- * where it is stored and how much, in that order. Names come from the server, else this device,
- * else a plain word; a raw id never shows.
- */
-const PLACEMENT_COLUMNS = Object.freeze({
-  batch_location_balances: [['batch_id', 'batch'], ['location_id', 'storedAt'], ['quantity', 'quantityThere']],
-  batch_moves: [['batch_id', 'batch'], ['to_location_id', 'placedAt'], ['quantity', 'quantity'], ['moved_at', 'date']],
-});
-const NAME_ENTITY = Object.freeze({ batch_id: 'batches', location_id: 'locations', to_location_id: 'locations' });
 
-const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const plain = (v) => (typeof v === 'string' && v.trim() !== '' && !UUID_TEXT.test(v.trim()) ? v : null);
-
-/** Name for the card: the server's name on the row, else the device's, else a plain word. Never an id. */
-function nameOf(r, column, value) {
-  const unknown = t('onboarding.guided.preview.placement.' + (column === 'batch_id' ? 'unknownBatch' : 'unknownPlace'));
-  if (value === null || value === undefined || value === '') return t('onboarding.guided.blank');
-  const fromServer = plain(r.names?.[column === 'batch_id' ? 'batch' : 'location']);
-  if (fromServer) return fromServer;
-  try {
-    const fromDevice = plain(getAll(NAME_ENTITY[column]).find((x) => x.id === value)?.name);
-    if (fromDevice) return fromDevice;
-  } catch { /* the device store is not loaded: use the plain word */ }
-  return unknown;
+function countPhrase(key, n) {
+  const name = key === 'rows' && Number(n) === 1 ? 'row' : key;
+  return t(`onboarding.guided.preview.count.${name}`, { count: String(n) });
 }
 
-function placementText(r, table) {
-  const values = r.after ?? r.values ?? {};
-  const parts = PLACEMENT_COLUMNS[table].map(([column, key]) => {
-    const shown = NAME_ENTITY[column] ? nameOf(r, column, values[column]) : valueText(values[column]);
-    return t('onboarding.guided.preview.placement.' + key) + ': ' + shown;
-  });
-  return t('onboarding.guided.preview.row', { row: String(r.row ?? '') }) + ' ' + parts.join(', ');
-}
-
-function rowText(r, table) {
-  if (PLACEMENT_COLUMNS[table]) return placementText(r, table);
-  const values = r.after ?? r.values ?? {};
-  const parts = Object.entries(values).filter(([k]) => !['id', 'operation_id', 'farm_id', 'created_at', 'updated_at'].includes(k))
-    .map(([k, v]) => `${k}: ${v === null || v === undefined ? t('onboarding.guided.blank') : String(v)}`);
-  return `${t('onboarding.guided.preview.row', { row: String(r.row ?? '') })} ${parts.join(', ')}`;
+/** Settings body from the card template. The label is a plain span so the line can stay on one row. */
+function settingsDom(view) {
+  if (view.farmYear) {
+    return el('div', { className: 'guided-preview-columns', 'data-testid': 'guided-preview-settings' }, [
+      el('div', { 'data-testid': 'guided-preview-farm-year' }, [view.farmYear]),
+    ]);
+  }
+  return el('div', { className: 'guided-preview-columns', 'data-testid': 'guided-preview-settings' }, (view.settingsLines ?? []).map((line) => {
+    const lead = line.label ? `${line.label}: ` : '';
+    const attrs = {
+      className: `guided-preview-column${line.changed ? ' changed' : ''}`,
+      'data-testid': 'guided-preview-column',
+      dataset: { column: line.column, changed: line.changed ? 'true' : 'false' },
+    };
+    const values = line.changed ? [
+      el('span', { className: 'guided-preview-before', 'data-testid': 'guided-preview-before' }, [line.before]),
+      el('span', { className: 'guided-preview-arrow' }, [line.joiner ?? '']),
+      el('span', { className: 'guided-preview-after', 'data-testid': 'guided-preview-after' }, [line.after]),
+    ] : [
+      el('span', { className: 'guided-preview-value', 'data-testid': 'guided-preview-value' }, [line.value]),
+    ];
+    return el('div', attrs, [el('span', {}, [lead]), ...values]);
+  }));
 }
 
 /**
@@ -128,6 +93,7 @@ function rowText(r, table) {
 export function renderPreviewCard(preview, { operationId, api, newKey = () => globalThis.crypto.randomUUID(), onSaved, onSkipped }) {
   const key = newKey();
   const section = sectionOfLabel(preview.label);
+  const described = describePreview(preview);
   const status = el('div', { className: 'guided-preview-status', 'data-testid': 'guided-preview-status', role: 'status' });
   const body = el('div', { className: 'guided-preview-body' });
   let page = preview.page ?? 1;
@@ -135,12 +101,13 @@ export function renderPreviewCard(preview, { operationId, api, newKey = () => gl
 
   function renderRows(rows, errors) {
     clear(body);
-    if (preview.settings) { body.appendChild(settingsRows(preview.settings)); return; }
+    const view = describePreview({ ...preview, rows: rows ?? [] });
+    if (view.kind === 'settings' || view.farmYear || view.settingsLines?.length) { body.appendChild(settingsDom(view)); return; }
     const counts = preview.counts ?? {};
-    const countText = COUNT_KEYS.filter((k) => Number.isFinite(counts[k])).map((k) => t(`onboarding.guided.preview.count.${k}`, { count: String(counts[k]) }));
-    if (!countText.length && Number.isFinite(preview.row_count)) countText.push(t('onboarding.guided.preview.count.rows', { count: String(preview.row_count) }));
+    const countText = COUNT_KEYS.filter((k) => Number.isFinite(counts[k])).map((k) => countPhrase(k, counts[k]));
+    if (!countText.length && Number.isFinite(preview.row_count)) countText.push(countPhrase('rows', preview.row_count));
     if (countText.length) body.appendChild(el('div', { className: 'form-hint', 'data-testid': 'guided-preview-counts' }, [countText.join(' · ')]));
-    body.appendChild(el('ul', { className: 'guided-preview-rows', 'data-testid': 'guided-preview-rows' }, (rows ?? []).map((r) => el('li', {}, [rowText(r, preview.table)]))));
+    body.appendChild(el('ul', { className: 'guided-preview-rows', 'data-testid': 'guided-preview-rows' }, (view.rows ?? []).map((text) => el('li', {}, [text]))));
     if (errors?.length) {
       body.appendChild(el('ul', { className: 'guided-preview-errors auth-error', 'data-testid': 'guided-preview-errors' }, errors.map((e) => el('li', {}, [
         `${t('onboarding.guided.preview.row', { row: String(e.row ?? '') })} ${String(e.message ?? '')}`,
@@ -227,12 +194,8 @@ export function renderPreviewCard(preview, { operationId, api, newKey = () => gl
     approveRow.appendChild(skipButton);
   }
 
-  const title = section
-    ? t('onboarding.guided.preview.settingsTitle', { section: t(`onboarding.guided.section.${section}`) })
-    : String(preview.label ?? t('onboarding.guided.preview.title'));
   const card = el('div', { className: 'card guided-preview', 'data-testid': 'guided-preview', dataset: { state: 'open', ...(section ? { section } : {}) } }, [
-    el('div', { className: 'guided-preview-title', style: { fontWeight: '600' } }, [title]),
-    preview.source_document ? el('div', { className: 'form-hint' }, [t('onboarding.guided.preview.source', { source: String(preview.source_document) })]) : null,
+    el('div', { className: 'guided-preview-title', style: { fontWeight: '600' } }, [described.title]),
     body,
     approveRow,
     status,

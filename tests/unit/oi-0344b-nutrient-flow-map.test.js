@@ -39,7 +39,7 @@ import { netScaleS } from '../../src/calcs/nutrient-flow.js';
 
 beforeAll(() => setLocale('en', enLocale));
 
-const CAPTION = 'Net nutrient balance: bought stored feed, fertilizer and own hay moved in, minus hay harvested from the field. Green = net gain, red = net loss.';
+const CAPTION = 'Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green = net gain, red = net loss.';
 
 function row(over = {}) {
   return {

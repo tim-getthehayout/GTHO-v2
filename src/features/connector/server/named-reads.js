@@ -24,7 +24,9 @@ import { getCalcByName } from '../../../utils/calc-registry.js';
 import { calcMetadata, filterCalcs, sortedCalcs } from '../../../utils/calc-catalog.js';
 import { formatMeasure, formatPerArea } from '../../../utils/units-core.js';
 import { computeImportedFertilityMap } from '../../../calcs/imported-fertility.js';
+import { computeFarmNutrientBalance, stampStillInStorage } from '../../../calcs/farm-nutrient-balance.js';
 import { importedConnectorLines, importedPerAreaDisplays } from '../../map/imported-format.js';
+import { farmBalanceDisplay, confinementLine, sourceUnknownIntro } from '../../reports/farm-nutrient-format.js';
 import { defaultMapWindow } from '../../../calcs/map-heat.js';
 // Imported for their registerCalc side effects: every registered calc (calc_catalog lists them all;
 // REC-1, DMI-8, FOR-4 are computed here). None of these modules touches the store.
@@ -119,9 +121,9 @@ export const NAMED_READ_DEFS = Object.freeze([
   },
   {
     name: 'paddock_imported_fertility', title: 'Paddock imported fertility',
-    description: 'Nutrient Flow net balance, per paddock, over a date range (MAP-4, the map\'s Nutrient Flow view). Livestock is manure N, P and K (elemental) times the stored-feed share of intake each day, added up. Residual Feed is leftover-hay NPK, using a hay-kind default percent when the batch and feed type have no test. Total is Livestock plus Residual (a skipped residual counts as 0). Bought stored feed stays on Livestock and Residual; own hay is Transferred in; hay harvested from the field is Transferred out; product fertilizer is Fertilizer. Net is Livestock (bought) plus Residual (bought) plus Fertilizer plus Transferred in minus Transferred out, and Net is the shaded value (green net gain, red net loss). Per area when the paddock has acreage. Also the stored-feed percent of intake, bale-grazed days, residual_source and residual_hay_kinds. partial is true when some livestock days could not be known; net_partial is true when Net is partial; a paddock with no knowable livestock day is unknown. One location_id, or every pasture and mixed-use paddock plus a crop field with a harvest or product fertilizer row in the window, by default; start and end default to the map\'s last 12 months through the farm\'s local today.' + COMMON,
+    description: 'Nutrient Flow net balance, per paddock, over a date range (MAP-4, the map\'s Nutrient Flow view). Livestock is manure N, P and K (elemental) times the stored-feed share of intake each day, added up. Residual Feed is leftover-hay NPK, using a hay-kind default percent when the batch and feed type have no test. Total is Livestock plus Residual (a skipped residual counts as 0). Bought stored feed stays on Livestock and Residual; own hay is Transferred in; hay harvested from the field is Transferred out; product fertilizer is Fertilizer. Manure spread from a confinement is part of Transferred in. Hauled-in manure is part of Fertilizer. Net is Livestock (bought) plus Residual (bought) plus Fertilizer plus Transferred in minus Transferred out, and Net is the shaded value (green net gain, red net loss). Per area when the paddock has acreage. Also the stored-feed percent of intake, bale-grazed days, residual_source and residual_hay_kinds. partial is true when some livestock days could not be known; net_partial is true when Net is partial; a paddock with no knowable livestock day is unknown. One location_id, or every pasture and mixed-use paddock plus a crop field with a harvest, fertilizer or manure row in the window, by default; start and end default to the map\'s last 12 months through the farm\'s local today. With no location_id the result also includes farm_balance.' + COMMON,
     inputSchema: schema({
-      location_id: { type: 'string', description: 'Optional location id (a UUID). Default: every pasture and mixed-use paddock.' },
+      location_id: { type: 'string', description: 'Optional location id (a UUID). Default: every pasture and mixed-use paddock, plus crop fields with a harvest, fertilizer or manure row in the range.' },
       start: { type: 'string', description: 'Optional first day, YYYY-MM-DD. Default: one year before end.' },
       end: { type: 'string', description: 'Optional last day, YYYY-MM-DD. Default: the farm\'s local today.' },
     }, []), annotations: readOnly,
@@ -569,6 +571,7 @@ const IMPORTED_ENTITIES = [
   'batches', 'feedTypes', 'forageTypes', 'batchNutritionalProfiles', 'locations', 'animals', 'animalClasses', 'animalWeightRecords',
   'animalCalvingRecords', 'animalGroupMemberships', 'groups',
   'harvestEvents', 'harvestEventFields', 'amendments', 'amendmentLocations',
+  'manureBatches', 'batchAdjustments',
 ];
 
 /** MAP-4 per paddock from the same pure calc the map uses (brief §8); no new math here. */
@@ -593,7 +596,7 @@ async function paddockImportedFertility(args, ctx) {
   // One metrics pass for the whole-farm call, as the browser map path does
   // (imported-layer.js), so the pass memo serves repeated group-day and hay
   // helpers. The memo changes no number.
-  const map = withZone(facts.tz, () => inMetricsPass(() => computeImportedFertilityMap(list, {
+  const importedCtx = {
     events: r.events, paddockWindows: r.eventPaddockWindows, groupWindows: r.eventGroupWindows,
     memberships: r.animalGroupMemberships, animals: r.animals, animalClasses: r.animalClasses,
     animalWeightRecords: r.animalWeightRecords, calvingRecords: r.animalCalvingRecords,
@@ -602,7 +605,18 @@ async function paddockImportedFertility(args, ctx) {
     batches: r.batches, feedTypes: r.feedTypes, forageTypes: r.forageTypes, batchNutritionalProfiles: r.batchNutritionalProfiles,
     harvestEvents: r.harvestEvents, harvestEventFields: r.harvestEventFields,
     amendments: r.amendments, amendmentLocations: r.amendmentLocations,
-  }, { windowStart: start, windowEnd: end, today: facts.asOf })));
+    manureBatches: r.manureBatches, batchAdjustments: r.batchAdjustments,
+  };
+  let farm = null;
+  const map = withZone(facts.tz, () => inMetricsPass(() => {
+    const result = computeImportedFertilityMap(list, importedCtx, { windowStart: start, windowEnd: end, today: facts.asOf });
+    // Whole-farm calls reuse this map; a single-location map covers one paddock only.
+    farm = computeFarmNutrientBalance({
+      ...importedCtx, windowStart: start, windowEnd: end, today: facts.asOf,
+    }, requested ? null : result);
+    stampStillInStorage(result.byLocation, farm, r.harvestEventFields);
+    return result;
+  }));
   const unknown = [];
   if (lactation.unknown) unknown.push('lactation-periods-not-included');
   const u = { unitSystem: facts.unitSystem };
@@ -677,6 +691,16 @@ async function paddockImportedFertility(args, ctx) {
       harvest_skipped: known ? row.harvestSkipped : null,
       fertilizer_skipped: known ? row.fertilizerSkipped : null,
       net_partial: known ? !!row.netPartial : null,
+      manure_spread_in_n_kg: known ? row.manureSpreadInNKg : null,
+      manure_spread_in_p_kg: known ? row.manureSpreadInPKg : null,
+      manure_spread_in_k_kg: known ? row.manureSpreadInKKg : null,
+      manure_hauled_in_n_kg: known ? row.manureHauledInNKg : null,
+      manure_hauled_in_p_kg: known ? row.manureHauledInPKg : null,
+      manure_hauled_in_k_kg: known ? row.manureHauledInKKg : null,
+      manure_skipped: known ? (row.manureSkipped ?? 0) : null,
+      still_in_storage_n_kg: row?.stillInStorageNKg ?? 0,
+      still_in_storage_p_kg: row?.stillInStoragePKg ?? 0,
+      still_in_storage_k_kg: row?.stillInStorageKKg ?? 0,
       residual_source: eligible ? (row.residualSource || 'none') : null,
       residual_hay_kinds: eligible ? (row.residualDefaultKinds || []) : null,
       residual_skipped: eligible ? (row.residualSkipped ?? 0) : null,
@@ -706,9 +730,43 @@ async function paddockImportedFertility(args, ctx) {
       } : null,
     });
   }
+  const kgBag = (bag) => ({ n_kg: bag?.n ?? 0, p_kg: bag?.p ?? 0, k_kg: bag?.k ?? 0 });
+  const nutrientBag = (row, key) => (row.estimated && row[key] ? kgBag(row[key]) : null);
+  const farmBalance = !wanted && farm ? {
+    harvested: kgBag(farm.harvested),
+    storage_start: kgBag(farm.storageStart),
+    fed: kgBag(farm.fed),
+    adjusted: kgBag(farm.adjusted),
+    storage_end: kgBag(farm.storageEnd),
+    received_from_own_hay: kgBag(farm.receivedFromOwnHay),
+    not_returned: kgBag(farm.notReturned),
+    partial: !!farm.partial,
+    skipped: farm.skipped ?? 0,
+    source_unknown_batches: {
+      count: farm.sourceUnknown.length,
+      batches: farm.sourceUnknown.map((batch) => ({ batch_id: batch.batchId, name: batch.name })),
+    },
+    confinements: farm.confinements.map((row) => ({
+      location_id: row.locationId,
+      name: row.name,
+      capture_percent: row.estimated ? row.capturePercent : null,
+      captured: nutrientBag(row, 'captured'),
+      spread: nutrientBag(row, 'spread'),
+      stockpile: nutrientBag(row, 'stockpile'),
+      not_captured: nutrientBag(row, 'notCaptured'),
+      exceeds_capture: !!row.exceedsCapture,
+      partial: !!row.partial,
+    })),
+    display: {
+      ...farmBalanceDisplay(farm, facts.unitSystem),
+      confinements: farm.confinements.map((row) => confinementLine(row, facts.unitSystem)),
+      source_unknown: farm.sourceUnknown.length ? sourceUnknownIntro(farm.sourceUnknown.length) : '',
+    },
+  } : null;
   return finish(facts, {
     calcIds: CALC_IDS.paddock_imported_fertility, unknown, rows: paddocks.length, table: 'locations',
     start, end, paddocks,
+    ...(farmBalance ? { farm_balance: farmBalance } : {}),
   });
 }
 

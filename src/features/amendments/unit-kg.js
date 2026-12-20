@@ -64,3 +64,30 @@ export function splitProductAmendment({ quantity, totalKg, product, locations })
   });
   return { rows, evenSplit, totalAreaHa };
 }
+
+/**
+ * Split a manure spread over the chosen fields by the same area rule as a product.
+ * nutrients are total kg (null stays null on every field). stampQty false (estimate A)
+ * stores a null quantity on each field.
+ */
+export function splitManureAmendment({ quantity = null, nutrients = {}, locations, stampQty = false }) {
+  const areas = locations.map(splitAreaHa);
+  const missing = locations.filter((_, i) => areas[i] == null);
+  if (missing.length && missing.length < locations.length) return { missingArea: missing.map(l => l.name) };
+  const evenSplit = missing.length === locations.length;
+  const totalAreaHa = evenSplit ? null : areas.reduce((sum, a) => sum + a, 0);
+  const shareOf = (nutrient, share) => (nutrient != null && Number.isFinite(Number(nutrient)) ? Number(nutrient) * share : null);
+  const rows = locations.map((loc, i) => {
+    const share = evenSplit ? 1 / locations.length : areas[i] / totalAreaHa;
+    return {
+      locationId: loc.id,
+      share,
+      qty: stampQty && quantity != null ? quantity * share : null,
+      nKg: shareOf(nutrients.nKg, share),
+      pKg: shareOf(nutrients.pKg, share),
+      kKg: shareOf(nutrients.kKg, share),
+      areaHa: loc.areaHectares ?? loc.areaHa ?? null,
+    };
+  });
+  return { rows, evenSplit, totalAreaHa };
+}

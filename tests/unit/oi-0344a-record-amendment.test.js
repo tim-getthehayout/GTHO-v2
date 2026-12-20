@@ -243,22 +243,23 @@ describe('OI-0344a Record amendment sheet', () => {
     expect(grid).toContain("['Inputs & amendments']");
   });
 
-  it('T21 manure branch: even split, null N / P / K, no kg-per-unit field or rate line', () => {
+  it('T21 manure branch: typed values stay hidden until the override, and a bag without kg per unit does not save', () => {
     seedBase('metric', { manure: true });
     open();
     tq('amendment-source-manure').click();
+    expect(tq('amendment-manure-batch')).toBeNull();
+    expect(tq('amendment-confinement')).toBeTruthy();
+    tq('amendment-use-typed').click();
     fill(panel, '[data-testid="amendment-manure-batch"]', 'mb-1', 'change');
     fill(panel, '[data-testid="amendment-unit"]', BAG, 'change');
     fill(panel, '[data-testid="amendment-date"]', '2026-11-20');
     fill(panel, '[data-testid="amendment-qty"]', '20');
     tq('amendment-loc-' + P1).click();
     tq('amendment-loc-' + P2).click();
-    expect(tq('amendment-kg-per-unit-wrap').style.display).toBe('none');
-    expect(tq('amendment-rate').textContent).toBe('');
+    expect(tq('amendment-kg-per-unit-wrap').style.display).not.toBe('none');
     save();
-    expect(status()).toBe('');
-    expect(byLoc(P1)).toMatchObject({ qty: 10, nKg: null, pKg: null, kKg: null });
-    expect(byLoc(P2)).toMatchObject({ qty: 10, nKg: null });
+    expect(getAll('amendments')).toHaveLength(0);
+    expect(status()).toContain('how many kg');
   });
 });
 
@@ -289,6 +290,7 @@ describe('OI-0344a add one (T17)', () => {
     seedBase('metric', { products: false });
     open();
     tq('amendment-source-manure').click();
+    tq('amendment-use-typed').click();
     expect(tq('amendment-add-manure-batch-row').textContent).toContain('No manure batches yet.');
     tq('amendment-add-manure-batch').click();
     const wrap = document.getElementById('manure-batch-sheet-wrap');
@@ -317,11 +319,13 @@ describe('OI-0344a amendments list rows (T18)', () => {
     addAmendment('a-none', 'product', [{ nKg: null, pKg: null, kKg: null }], { inputProductId: LIME });
     addAmendment('a-part', 'product', [{ nKg: 2, pKg: null, kKg: 1 }, { nKg: null, pKg: null, kKg: null }], { inputProductId: NPK10 });
     addAmendment('a-man', 'manure', [{ nKg: 5, pKg: 1, kKg: 1 }], { manureBatchId: null });
+    addAmendment('a-legacy', 'manure', [{ nKg: null, pKg: null, kKg: null }], { manureBatchId: null });
     const c = mountList();
     expect(rowText('a-full')).toBe('N 10.0 · P 4.4 · K 8.3 kg');
     expect(rowText('a-none')).toBe('N — · P — · K —');
     expect(rowText('a-part')).toBe('N 2.0 · P — · K 1.0 kg (partial)');
-    expect(rowText('a-man')).toBe('N — · P — · K —');
+    expect(rowText('a-man')).toBe('N 5.0 · P 1.0 · K 1.0 kg');
+    expect(rowText('a-legacy')).toBe('N — · P — · K —');
     expect(c.querySelector('[data-testid="amendment-a-full"]').textContent).toContain('Nov 20, 26');
     expect(c.querySelector('[data-testid="amendment-a-full"]').textContent).not.toContain('2026-11-20');
     document.body.replaceChildren();

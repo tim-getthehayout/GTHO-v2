@@ -151,8 +151,8 @@ const call = (args) => runToolCall({
 });
 
 describe('B18 paddock_imported_fertility', () => {
-  it('loads harvest and amendment tables at tool version 7', () => {
-    expect(TOOL_VERSION).toBe('7');
+  it('loads harvest and amendment tables at tool version 8', () => {
+    expect(TOOL_VERSION).toBe('8');
     expect(READ_TABLES.harvestEvents).toBe('harvest_events');
     expect(READ_TABLES.harvestEventFields).toBe('harvest_event_fields');
     expect(READ_TABLES.amendments).toBe('amendments');
@@ -209,12 +209,16 @@ describe('B18 paddock_imported_fertility', () => {
     expect(field.imported_npk_kg).toBe(0);
 
     const fert = r.paddocks.find((p) => p.name === 'Fert pad');
-    expect(fert.fertilizer_n_kg).toBe(10);
-    expect(fert.fertilizer_p_kg).toBe(2);
-    expect(fert.fertilizer_k_kg).toBe(0);
+    // Product 10 / 2 / null K, plus the no-batch manure row 99 / 99 / 99 as hauled-in fertilizer.
+    expect(fert.fertilizer_n_kg).toBe(109);
+    expect(fert.fertilizer_p_kg).toBe(101);
+    expect(fert.fertilizer_k_kg).toBe(99);
+    expect(fert.manure_hauled_in_n_kg).toBe(99);
+    expect(fert.manure_spread_in_n_kg).toBe(0);
+    expect(fert.transferred_in_n_kg).toBe(0);
     expect(fert.fertilizer_skipped).toBe(1);
     expect(fert.net_partial).toBe(true);
-    expect(fert.net_n_kg).toBeCloseTo(10, 6);
+    expect(fert.net_n_kg).toBeCloseTo(109, 6);
     expect(fert.display.net_npk_per_area.startsWith('N +') || fert.display.net_npk_per_area.includes('+')).toBe(true);
   });
 

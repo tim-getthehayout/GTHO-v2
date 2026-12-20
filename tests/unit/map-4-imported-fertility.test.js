@@ -260,7 +260,7 @@ describe('MAP-4 map layer helpers (brief §6)', () => {
     expect(m.loss.startsWith('\u2212')).toBe(true);
     expect(m.gain.startsWith('+')).toBe(true);
     expect(m.zero).toBe('0');
-    expect(m.caption).toBe('Net nutrient balance: bought stored feed, fertilizer and own hay moved in, minus hay harvested from the field. Green = net gain, red = net loss.');
+    expect(m.caption).toBe('Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green = net gain, red = net loss.');
     expect(importedLegendModel({ emptyRange: false, knownCount: 0, bins: [], cuts: null }, 'imperial').caption)
       .toBe('No paddock has Nutrient Flow data in this range.');
     expect(importedLegendModel({ emptyRange: true })).toEqual({ items: [], caption: '' });

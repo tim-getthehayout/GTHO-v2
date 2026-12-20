@@ -598,8 +598,8 @@ describe('feed_inventory places', () => {
     expect(r.on_hand_dm_kg).toBe(direct.dmKg);
   });
 
-  it('tool version 6 (OI-0343 calc_catalog ANI-AUD storedShare) and READ_TABLES carries the balances and profiles tables', () => {
-    expect(TOOL_VERSION).toBe('7');
+  it('tool version 8 and READ_TABLES carries the balances and profiles tables', () => {
+    expect(TOOL_VERSION).toBe('8');
     expect(READ_TABLES.batchLocationBalances).toBe('batch_location_balances');
     expect(READ_TABLES.batchNutritionalProfiles).toBe('batch_nutritional_profiles');
   });

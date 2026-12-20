@@ -180,6 +180,8 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `MAP-2` | map | days; kg DM; kg DM/ha (canonical) | planned (OI-0297 P2) |
 | `MAP-3` | map | days; kg elemental; kg/ha (canonical) | planned (OI-0297 P2) |
 | `MAP-4` | map | kg elemental; kg/ha (canonical); %; kg DM; days | `paddock_imported_fertility` |
+| `MAP-5` | map | kg elemental; animal-days | folded |
+| `MAP-6` | map | kg elemental | folded |
 | `NPK-1` | npk | kg | planned (OI-0297 P2) |
 | `NPK-2` | npk | $ | planned (OI-0297 P4) |
 | `NPK-3` | npk | kg | planned (OI-0297 P2) |
@@ -862,7 +864,7 @@ EST-1 is parked in §4.P (OI-0297 R12; OI-0070 stays open).
 
 ---
 
-### 4.13 Map Domain (4 formulas)
+### 4.13 Map Domain (6 formulas)
 
 **MAP-1: Pasture DM per Acre by Paddock** (#526; Tim t1803u request, locked t1806s7168, 2026-12-01 6:28 AM ET; brief `session_briefs/MAP_HEAT_526_2026-12-01.md`)
 - Computes: implied pasture dry matter eaten on one paddock over a date window, per acre. This is the map-layer number for the Pasture heat and Bale-grazing top 10 views on `#/map`. It is the same implied-pasture-per-area math as the Locations list **DMI/ac** column (`computeLocationMetrics` / `dmiPerHa` in `location-metrics.js`) for the same window; the map's default window is the last 12 months, while the list defaults to the farm season (or the calendar year). Canonical unit is kg DM/ha; the screen shows lb DM/acre in imperial and kg DM/ha in metric (OI-0278).
@@ -919,6 +921,17 @@ EST-1 is parked in §4.P (OI-0297 R12; OI-0070 stays open).
 - Output: `{ eligible, importedNKg, importedPKg, importedKKg, importedNpkKg, importedNpkPerHa, storedPctOfDmi, storedFeedDmKg, pastureDmKg, baleDays, leftoverNpkKg, leftoverSkipped, partial, unknown, hasArea, areaHectares }`. Ineligible: `eligible: false`, values null. Map shading is the signed Net per area on a diverging red/green scale (see OI-0344b below). Connector read `paddock_imported_fertility`. Compute-on-read; no schema change.
 
 **OI-0344b (Nutrient Flow net balance).** MAP-4 now returns, per eligible paddock and window: Livestock and Residual Feed (Est.) split into the bought/untracked share and the own-hay share; Fertilizer (stamped product `amendment_locations` N/P/K, `applied_at` in window); Transferred in (own-hay share of Livestock and Residual); Transferred out (harvest rows of the field, DM through `feed.dmKg`, percents through the OI-0304 chain, on the harvest date); Net = Livestock + Residual + Fertilizer + Transferred in − Transferred out. Own share comes from a per-pool composition replay (deliveries by batch; `pool_carry` inherits the source pool; checks scale or add bought feed). Shading = Net N+P+K per area on a diverging red/green scale, 95th-percentile symmetric, opacity 0.05 at zero and 0.15–0.85 otherwise. Crop land is eligible when it has a harvest or fertilizer row in the window. Connector `paddock_imported_fertility` adds bought, fertilizer, transferred and net fields; `TOOL_VERSION` '7'. Manure transfers and the farm report: OI-0344c.
+
+**OI-0344c (manure transfers and farm nutrient balance).** Transferred in also adds manure spread from a confinement (stamped `amendment_locations` N/P/K of manure amendments whose batch is the confinement's capture batch or a typed batch sourced from a confinement). Hauled-in manure (typed batch with no confinement source, or legacy manure amendment) is Fertilizer. Confinement capture = manure deposited on the confinement (NPK-1 slices × confinement share) × Capture % ÷ 100; stockpile = captured − spreads to date, not clamped. Record amendment → Manure estimates the spread from the stockpile (all or a percent) or uses a typed/lab batch × quantity ÷ estimated volume. Reports → Farm nutrient balance shows own hay harvested, in storage at start, fed, adjusted, in storage at end, received by paddocks and not returned, paddock rows, confinement stockpiles and unlinked harvest batches. Connector adds manure and storage fields and a `farm_balance` block; `TOOL_VERSION` '8'.
+
+**MAP-5: Confinement Capture and Stockpile**
+- Computes: manure deposited on one confinement through a date (NPK-1 slices × that confinement's share of the event-day) × Capture % ÷ 100, and the unspread stockpile after stamped spreads. Capture % blank, 0 or negative is not estimated. Stockpile is not clamped.
+- Share: only confinements open → equal split; every confinement window has area beside land → strip share; an area-less confinement beside land → each confinement window gets 1 ÷ the pool. A capture batch label starts with "Captured manure: ".
+- Output: `{ estimated, partial, capturePercent, animalDays, deposited, captured, notCaptured, spread, stockpile, exceedsCapture }`. Caller passes today. No schema change.
+
+**MAP-6: Farm Nutrient Balance**
+- Computes: own hay harvested in the window (H), in storage the day before the window (S0), fed (F), adjusted (A), in storage at the clipped end (S1), received by paddocks from own hay (R) and not returned (F − R, signed). Check is H + S0 against F + A + S1. Unlinked harvest batches are listed and are not in H. Returned feed keeps the own parts frozen at the return.
+- Output: `{ empty, partial, skipped, harvested, storageStart, fed, adjusted, storageEnd, checkLeft, checkRight, receivedFromOwnHay, notReturned, storageByField, sourceUnknown, confinements }`. No schema change.
 
 ---
 

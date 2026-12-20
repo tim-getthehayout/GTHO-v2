@@ -173,7 +173,7 @@ describe('OI-0306 legend and popup', () => {
     expect(legend.querySelector('[data-testid="map-legend-zero"]').textContent).toBe('0');
     expect(legend.querySelector('[data-testid="map-legend-nodata"]')).not.toBeNull();
     expect(legend.querySelector('[data-testid="map-legend-caption"]').textContent)
-      .toBe('Net nutrient balance: bought stored feed, fertilizer and own hay moved in, minus hay harvested from the field. Green = net gain, red = net loss.');
+      .toBe('Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green = net gain, red = net loss.');
   });
 
   it('popup: name, acres, imported value with its hover, stored %, bale days, leftover; crop says not eligible', async () => {

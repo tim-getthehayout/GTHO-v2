@@ -10,21 +10,38 @@ import { poolHistory, poolKey } from './feed-pools.js';
 import { f1HaySpans, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK, NO_PASTURE_ONLY_DAY_HAY_ALWAYS } from './f1-close-allocation.js';
 import { deriveEventStartDate, deriveEventStartTime, resolveEventCloseTime } from './primitives/windows.js';
 import { isManagementLocation } from '../features/events/rotation-calendar/location-metrics.js';
+import { classifyManureSpread } from './manure-capture.js';
 
 const HOP_CAP = 20;
 
 const mapById = (rows) => (Array.isArray(rows) ? Object.fromEntries((rows || []).map(r => [r.id, r])) : (rows || {}));
 
 function emptyComp() {
-  return { own: 0, bought: 0, unknown: false };
+  return { own: 0, bought: 0, unknown: false, byField: {} };
 }
 
 function unknownComp() {
-  return { own: 0, bought: 0, unknown: true };
+  return { own: 0, bought: 0, unknown: true, byField: {} };
 }
 
 function cloneComp(c) {
-  return { own: c.own, bought: c.bought, unknown: !!c.unknown };
+  return { own: c.own, bought: c.bought, unknown: !!c.unknown, byField: { ...(c.byField || {}) } };
+}
+
+function scaleByField(comp, keep) {
+  const next = {};
+  for (const [id, value] of Object.entries(comp.byField || {})) {
+    const scaled = value * keep;
+    if (scaled > 0) next[id] = scaled;
+  }
+  comp.byField = next;
+}
+
+function mergeByField(comp, byField) {
+  for (const [id, value] of Object.entries(byField || {})) {
+    if (!(value > 0)) continue;
+    comp.byField[id] = (comp.byField[id] || 0) + value;
+  }
 }
 
 function positive(value) {
@@ -65,11 +82,13 @@ function readingMass(children) {
   return { dm, known };
 }
 
-function addDm(comp, dm, own) {
+function addDm(comp, dm, own, fieldId) {
   if (comp.unknown) return comp;
   if (!(dm > 0)) return comp;
-  if (own) comp.own += dm;
-  else comp.bought += dm;
+  if (own) {
+    comp.own += dm;
+    if (fieldId) comp.byField[fieldId] = (comp.byField[fieldId] || 0) + dm;
+  } else comp.bought += dm;
   return comp;
 }
 
@@ -81,6 +100,7 @@ function applyRemoval(comp, dm) {
   const keep = Math.max(0, total - dm) / total;
   comp.own *= keep;
   comp.bought *= keep;
+  scaleByField(comp, keep);
   return comp;
 }
 
@@ -90,11 +110,13 @@ function applyCheck(comp, reading) {
   if (comp.unknown) return comp;
   const total = comp.own + comp.bought;
   if (reading.dm <= total + 1e-9) {
-    if (!(total > 0)) return { own: 0, bought: reading.dm, unknown: false };
+    if (!(total > 0)) return { own: 0, bought: reading.dm, unknown: false, byField: {} };
     const ratio = reading.dm / total;
-    return { own: comp.own * ratio, bought: comp.bought * ratio, unknown: false };
+    const byField = {};
+    for (const [id, value] of Object.entries(comp.byField || {})) byField[id] = value * ratio;
+    return { own: comp.own * ratio, bought: comp.bought * ratio, unknown: false, byField };
   }
-  return { own: comp.own, bought: comp.bought + (reading.dm - total), unknown: false };
+  return { own: comp.own, bought: comp.bought + (reading.dm - total), unknown: false, byField: { ...(comp.byField || {}) } };
 }
 
 function blankBag() {
@@ -117,7 +139,7 @@ export function netScaleS(values) {
   return nums[lo] * (1 - f) + nums[hi] * f;
 }
 
-/** Pasture and mixed-use, plus a crop field that has a harvest or product-fertilizer row in the window. */
+/** Pasture and mixed-use, plus a crop field that has a harvest, product-fertilizer or manure row in the window. */
 export function isNutrientFlowEligible(location, ledger) {
   if (isManagementLocation(location, { includeArchived: false })) return true;
   if (!location || location.archived || location.type !== 'land') return false;
@@ -126,7 +148,51 @@ export function isNutrientFlowEligible(location, ledger) {
 }
 
 /**
- * One ledger for a map call. Harvest and fertilizer are booked here.
+ * One harvest row valued the way the ledger books it (row weight else batch;
+ * row DM else batch else feed type). A bad quantity or DM returns null nutrients
+ * and dm null. A missing percent leaves that nutrient null.
+ */
+export function valueHarvestRow(row, { batch = null, feedType = null, batchNutritionalProfiles = [], feedTypes = {}, forageTypes = [] } = {}) {
+  const qty = Number(row?.quantity);
+  if (!Number.isFinite(qty) || !(qty > 0)) return { dm: null, n: null, p: null, k: null, qtyKnown: false, dmKnown: false };
+  const weight = positive(row.weightPerUnitKg) ?? positive(batch?.weightPerUnitKg);
+  const dmPct = positive(row.dmPct) ?? positive(batch?.dmPct) ?? positive(feedType?.dmPct);
+  const dm = dmKg(qty, { weight, dmPct });
+  if (dm == null) return { dm: null, n: null, p: null, k: null, qtyKnown: true, dmKnown: false };
+  const pct = resolveFeedNpkPercents({
+    batchId: row.batchId || null,
+    feedTypeId: row.feedTypeId || batch?.feedTypeId || null,
+    batchNutritionalProfiles,
+    feedTypes,
+    forageTypes,
+  });
+  const nutrient = (percent) => (percent == null ? null : dm * percent / 100);
+  return { dm, n: nutrient(pct.n), p: nutrient(pct.p), k: nutrient(pct.k), qtyKnown: true, dmKnown: true };
+}
+
+/**
+ * Source field of an own batch: the harvest_event_fields row's location.
+ * When rows disagree, the earliest harvest date wins, then the row id.
+ */
+export function sourceFieldByBatch(harvestEventFields = [], harvestEvents = []) {
+  const events = mapById(harvestEvents);
+  const best = new Map();
+  for (const row of harvestEventFields || []) {
+    if (!row?.batchId || !row.locationId) continue;
+    const date = events[row.harvestEventId]?.date || '9999-12-31';
+    const id = row.id || '';
+    const prev = best.get(row.batchId);
+    if (!prev || date < prev.date || (date === prev.date && String(id) < String(prev.id))) {
+      best.set(row.batchId, { locationId: row.locationId, date, id });
+    }
+  }
+  const out = new Map();
+  for (const [batchId, row] of best) out.set(batchId, row.locationId);
+  return out;
+}
+
+/**
+ * One ledger for a map call. Harvest, product fertilizer and manure are booked here.
  * Pool composition and per-event own shares are filled as paddocks ask.
  */
 export function buildNutrientLedger(ctx = {}) {
@@ -134,6 +200,7 @@ export function buildNutrientLedger(ctx = {}) {
     windowStart, windowEnd, today,
     harvestEvents = [], harvestEventFields = [],
     amendments = [], amendmentLocations = [],
+    manureBatches = [], locations = [],
     batches = [], feedTypes = [], forageTypes = [], batchNutritionalProfiles = [],
     feedEntries = [], feedChecks = [], feedCheckItems = [],
     events = [], paddockWindows = [], groupWindows = [],
@@ -156,7 +223,10 @@ export function buildNutrientLedger(ctx = {}) {
 
   const harvestByLocation = new Map();
   const fertilizerByLocation = new Map();
+  const manureSpreadByLocation = new Map();
+  const manureHauledByLocation = new Map();
   const cropIds = new Set();
+  const sourceFields = sourceFieldByBatch(harvestEventFields, harvestEvents);
 
   const bag = (map, id) => {
     let row = map.get(id);
@@ -170,38 +240,30 @@ export function buildNutrientLedger(ctx = {}) {
     if (!inWindow(date)) continue;
     cropIds.add(row.locationId);
     const slot = bag(harvestByLocation, row.locationId);
-    const qty = Number(row.quantity);
-    if (!Number.isFinite(qty) || !(qty > 0)) { slot.skipped += 1; continue; }
     const batch = row.batchId ? batchMap[row.batchId] : null;
-    const feedType = row.feedTypeId ? typeMap[row.feedTypeId] : null;
-    const weight = positive(row.weightPerUnitKg) ?? positive(batch?.weightPerUnitKg);
-    const dmPct = positive(row.dmPct) ?? positive(batch?.dmPct) ?? positive(feedType?.dmPct);
-    const dm = dmKg(qty, { weight, dmPct });
-    if (dm == null) { slot.skipped += 1; continue; }
-    const pct = resolveFeedNpkPercents({
-      batchId: row.batchId || null,
-      feedTypeId: row.feedTypeId || batch?.feedTypeId || null,
-      batchNutritionalProfiles,
-      feedTypes: typeMap,
-      forageTypes,
-    });
-    const book = (key, percent) => {
-      if (percent == null) { slot.skipped += 1; return; }
-      slot[key] += dm * percent / 100;
-    };
-    book('n', pct.n);
-    book('p', pct.p);
-    book('k', pct.k);
+    const feedType = row.feedTypeId ? typeMap[row.feedTypeId] : (batch?.feedTypeId ? typeMap[batch.feedTypeId] : null);
+    const valued = valueHarvestRow(row, { batch, feedType, batchNutritionalProfiles, feedTypes: typeMap, forageTypes });
+    if (!valued.qtyKnown || !valued.dmKnown) { slot.skipped += 1; continue; }
+    for (const key of ['n', 'p', 'k']) {
+      if (valued[key] == null) slot.skipped += 1;
+      else slot[key] += valued[key];
+    }
   }
 
   for (const row of amendmentLocations || []) {
     if (!row?.locationId) continue;
     const amendment = amendmentsById[row.amendmentId];
-    if (!amendment || amendment.sourceType !== 'product') continue;
+    if (!amendment) continue;
     const date = typeof amendment.appliedAt === 'string' ? amendment.appliedAt.slice(0, 10) : '';
     if (!inWindow(date)) continue;
+    let slot;
+    if (amendment.sourceType === 'product') {
+      slot = bag(fertilizerByLocation, row.locationId);
+    } else if (amendment.sourceType === 'manure') {
+      const kind = classifyManureSpread(amendment, { manureBatches, locations });
+      slot = bag(kind === 'hauled-in' ? manureHauledByLocation : manureSpreadByLocation, row.locationId);
+    } else continue;
     cropIds.add(row.locationId);
-    const slot = bag(fertilizerByLocation, row.locationId);
     for (const [key, value] of [['n', row.nKg], ['p', row.pKg], ['k', row.kKg]]) {
       const kg = finiteKg(value);
       if (kg == null) slot.skipped += 1;
@@ -262,6 +324,7 @@ export function buildNutrientLedger(ctx = {}) {
         else if (inherited.unknown || comp.unknown) pools.set(rec.key, unknownComp());
         else {
           addDm(comp, inherited.own, true);
+          mergeByField(comp, inherited.byField);
           addDm(comp, inherited.bought, false);
         }
         note(eventId, rec.key, rec.stamp, 0, pools.get(rec.key));
@@ -273,11 +336,15 @@ export function buildNutrientLedger(ctx = {}) {
         const own = ownBatchIds.has(row.batchId);
         const from = own ? comp.own : comp.bought;
         const take = Math.min(from, mass.dm);
-        if (own) comp.own -= take;
-        else comp.bought -= take;
+        if (own) {
+          const before = comp.own;
+          comp.own -= take;
+          if (before > 0) scaleByField(comp, comp.own / before);
+        } else comp.bought -= take;
         applyRemoval(comp, mass.dm - take);
       } else {
-        addDm(comp, mass.dm, !!(row.batchId && ownBatchIds.has(row.batchId)));
+        const own = !!(row.batchId && ownBatchIds.has(row.batchId));
+        addDm(comp, mass.dm, own, own ? sourceFields.get(row.batchId) : null);
       }
       note(eventId, rec.key, rec.stamp, 0, pools.get(rec.key));
     }
@@ -297,9 +364,13 @@ export function buildNutrientLedger(ctx = {}) {
     const src = beforeTransfer.get(`${sourceId}\0${row.transferId}`);
     if (src.unknown) return null;
     const total = src.own + src.bought;
-    if (!(total > 0)) return { own: 0, bought: mass.dm, unknown: false };
+    if (!(total > 0)) return { own: 0, bought: mass.dm, unknown: false, byField: {} };
     const share = src.own / total;
-    return { own: mass.dm * share, bought: mass.dm * (1 - share), unknown: false };
+    const byField = {};
+    for (const [id, value] of Object.entries(src.byField || {})) {
+      if (value > 0) byField[id] = mass.dm * (value / total);
+    }
+    return { own: mass.dm * share, bought: mass.dm * (1 - share), unknown: false, byField };
   }
 
   function compositionBeforeCheck(eventId, key, checkId) {
@@ -310,6 +381,11 @@ export function buildNutrientLedger(ctx = {}) {
   function compositionAfterCheck(eventId, key, checkId) {
     ensureReplay(eventId, 0, new Set());
     return afterCheck.get(checkKey(eventId, checkId, key)) || null;
+  }
+
+  function compositionBeforeTransfer(eventId, transferId) {
+    ensureReplay(eventId, 0, new Set());
+    return beforeTransfer.get(`${eventId}\0${transferId}`) || null;
   }
 
   function compositionAtOrBefore(eventId, key, stamp) {
@@ -421,11 +497,15 @@ export function buildNutrientLedger(ctx = {}) {
     cropIds,
     harvestByLocation,
     fertilizerByLocation,
+    manureSpreadByLocation,
+    manureHauledByLocation,
+    sourceFields,
     eventsById,
     sharesFor,
     splitResidual,
     compositionBeforeCheck,
     compositionAfterCheck,
     compositionAtOrBefore,
+    compositionBeforeTransfer,
   };
 }

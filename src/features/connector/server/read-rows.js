@@ -40,6 +40,8 @@ export const READ_TABLES = Object.freeze({
   harvestEventFields: 'harvest_event_fields',
   amendments: 'amendments',
   amendmentLocations: 'amendment_locations',
+  manureBatches: 'manure_batches',
+  batchAdjustments: 'batch_adjustments',
   paddockObservations: 'paddock_observations',
   farmSettings: 'farm_settings',
   operations: 'operations',

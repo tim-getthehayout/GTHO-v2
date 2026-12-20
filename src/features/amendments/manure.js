@@ -11,6 +11,7 @@ import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { formatMeasure, shortUnit } from '../../utils/units.js';
 import { toDisplayValue, toStoredValue } from '../settings/unit-descriptor.js';
+import { isCaptureBatch } from '../../calcs/manure-capture.js';
 
 // OI-0278 S4 (Appendix B): manure masses render in the farm unit and save
 // canonical kg via the shared unit descriptor. Unchanged text keeps the stored
@@ -136,6 +137,11 @@ function renderManureList(rootContainer, operationId) {
             className: 'btn btn-outline btn-xs',
             'data-testid': `manure-batch-delete-${batch.id}`,
             onClick: () => {
+              const linked = getAll('amendments').filter(row => row.manureBatchId === batch.id);
+              if (isCaptureBatch(batch, locations) && linked.length) {
+                window.alert(t('amendment.captureBatchInUse', { name: sourceLoc?.name || batch.label }));
+                return;
+              }
               if (window.confirm(t('amendment.confirmDelete'))) {
                 remove('manureBatches', batch.id, 'manure_batches');
               }

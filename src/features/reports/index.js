@@ -13,6 +13,7 @@ import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi } from '../
 import { getReportsTab, setReportsTab } from './report-tab-state.js';
 import { deriveBullExposureIntervals, damsDueWithin } from '../../calcs/bull-exposure.js';
 import { renderStoredFeedReportTab } from './stored-feed-report.js';
+import { renderFarmNutrientBalanceTab } from './farm-nutrient-balance.js';
 import { formatShortDate } from '../../utils/date-format.js';
 import {
   buildLocationMetricRows, defaultMetricWindow, residualNpkNote,
@@ -24,6 +25,7 @@ const TABS = [
   { key: 'feed',      labelKey: 'reports.tabFeed' },
   { key: 'storedFeed', labelKey: 'reports.tabStoredFeed' },
   { key: 'npk',       labelKey: 'reports.tabNpk' },
+  { key: 'farmBalance', labelKey: 'reports.tabFarmNutrientBalance' },
   { key: 'animals',   labelKey: 'reports.tabAnimals' },
   { key: 'season',    labelKey: 'reports.tabSeason' },
   { key: 'surveys',   labelKey: 'reports.tabSurveys' },
@@ -59,6 +61,7 @@ export function renderReportsScreen(container) {
       case 'feed':      contentEl.appendChild(renderFeedDmiTab()); break;
       case 'storedFeed': contentEl.appendChild(renderStoredFeedReportTab()); break;
       case 'npk':       contentEl.appendChild(renderNpkTab()); break;
+      case 'farmBalance': contentEl.appendChild(renderFarmNutrientBalanceTab()); break;
       case 'animals':   contentEl.appendChild(renderAnimalsTab()); break;
       case 'season':    contentEl.appendChild(renderSeasonTab()); break;
       case 'surveys':   contentEl.appendChild(renderPlaceholderTab('Pasture Surveys')); break;

@@ -101,6 +101,8 @@ export function homeDmiCtxFromStore() {
     harvestEventFields: getAll('harvestEventFields'),
     amendments: getAll('amendments'),
     amendmentLocations: getAll('amendmentLocations'),
+    manureBatches: getAll('manureBatches'),
+    batchAdjustments: getAll('batchAdjustments'),
     farmSettings: getAll('farmSettings')[0] || null,
     historicalFeedings: getAll('historicalFeedings'),
     historicalAnimalBasis: getAll('historicalAnimalBasis'),

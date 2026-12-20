@@ -13,9 +13,12 @@ import { getUnitSystem } from '../../utils/preferences.js';
 import { convert, formatMeasure, formatPerArea, shortUnit } from '../../utils/units.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { formatShortDate } from '../../utils/date-format.js';
-import { quantityToKg, unitKgFactor, splitAreaHa, splitProductAmendment } from './unit-kg.js';
+import { quantityToKg, unitKgFactor, splitProductAmendment, splitManureAmendment } from './unit-kg.js';
 import { openProductSheet, renderAmendmentRefSheetMarkups } from './reference-tables.js';
 import { openManureBatchSheet } from './manure.js';
+import * as ManureBatchEntity from '../../entities/manure-batch.js';
+import * as ManureBatchTransactionEntity from '../../entities/manure-batch-transaction.js';
+import { manureCaptureAt, findCaptureBatch, CAPTURE_BATCH_PREFIX, spreadFromStockpile, isCaptureBatch } from '../../calcs/manure-capture.js';
 
 let unsubs = [];
 
@@ -50,7 +53,7 @@ export function renderAmendmentsScreen(container) {
 
 /**
  * OI-0344a A7: "N {n} · P {p} · K {k} {lb|kg}" summed over the amendment's field rows. A nutrient null on
- * every field shows "—"; null on some fields adds " (partial)". Manure rows always show "—" (A9).
+ * every field shows "—"; null on some fields adds " (partial)".
  */
 function amendmentNpkText(amendment, amendLocs) {
   const imperial = getUnitSystem() === 'imperial';
@@ -58,7 +61,7 @@ function amendmentNpkText(amendment, amendLocs) {
   let partial = false;
   let anyValue = false;
   for (const key of ['nKg', 'pKg', 'kKg']) {
-    const values = amendment.sourceType === 'manure' ? [] : amendLocs.map(al => al[key]).filter(v => v != null && Number.isFinite(Number(v)));
+    const values = amendLocs.map(al => al[key]).filter(v => v != null && Number.isFinite(Number(v)));
     if (!values.length) { parts[key] = '—'; continue; }
     if (values.length < amendLocs.length) partial = true;
     anyValue = true;
@@ -136,6 +139,8 @@ function renderAmendmentList(rootContainer, operationId) {
           'data-testid': `amendment-delete-${amendment.id}`,
           onClick: () => {
             if (window.confirm(t('amendment.confirmDelete'))) {
+              const txns = getAll('manureBatchTransactions').filter(tx => tx.amendmentId === amendment.id);
+              for (const tx of txns) remove('manureBatchTransactions', tx.id, 'manure_batch_transactions');
               const locs = getAll('amendmentLocations').filter(al => al.amendmentId === amendment.id);
               for (const loc of locs) remove('amendmentLocations', loc.id, 'amendment_locations');
               remove('amendments', amendment.id, 'amendments');
@@ -214,6 +219,9 @@ export function openAmendmentSheet(existing, operationId) {
   let manureBatchSelect = null;
   let pickedProductId = existing?.inputProductId || null;
   let pickedManureBatchId = existing?.manureBatchId || null;
+  let confinementId = null;
+  let amountMode = 'all';
+  let useTyped = false;
   // OI-0344a A6: shown under the product picker when the chosen product has no N, P or K.
   const npkWarningEl = el('div', { className: 'form-hint', 'data-testid': 'amendment-npk-warning' });
 
@@ -288,20 +296,43 @@ export function openAmendmentSheet(existing, operationId) {
       if (!inputProducts.length) sourcePickerEl.appendChild(addOneRow('amendment.noProducts', 'amendment-add-product', openAddProduct));
       sourcePickerEl.appendChild(npkWarningEl);
     } else {
-      sourcePickerEl.appendChild(el('label', { className: 'form-label' }, [t('amendment.manureBatch')]));
-      manureBatchSelect = el('select', {
-        className: 'auth-select', 'data-testid': 'amendment-manure-batch',
+      const confinements = getAll('locations').filter(l => !l.archived && l.type === 'confinement' && l.operationId === operationId);
+      sourcePickerEl.appendChild(el('label', { className: 'form-label' }, [t('amendment.fromConfinement')]));
+      const confinementSelect = el('select', {
+        className: 'auth-select', 'data-testid': 'amendment-confinement',
       }, [
         el('option', { value: '' }, ['—']),
-        ...manureBatches.map(b => el('option', { value: b.id }, [b.label])),
+        ...confinements.map(l => el('option', { value: l.id }, [l.name])),
       ]);
-      if (pickedManureBatchId) manureBatchSelect.value = pickedManureBatchId;
-      manureBatchSelect.addEventListener('change', () => {
-        pickedManureBatchId = manureBatchSelect.value || null;
-        updateNpkPreview();
+      if (confinementId) confinementSelect.value = confinementId;
+      confinementSelect.addEventListener('change', () => {
+        confinementId = confinementSelect.value || null;
+        renderSourcePicker();
       });
-      sourcePickerEl.appendChild(manureBatchSelect);
-      if (!manureBatches.length) sourcePickerEl.appendChild(addOneRow('amendment.noManureBatches', 'amendment-add-manure-batch', openAddManureBatch));
+      sourcePickerEl.appendChild(confinementSelect);
+      const summary = el('div', { className: 'form-hint', 'data-testid': 'amendment-stockpile' });
+      const picked = confinements.find(l => l.id === confinementId) || null;
+      summary.appendChild(el('span', {}, [manureSummaryText(picked, dateInput.value)]));
+      sourcePickerEl.appendChild(summary);
+      if (useTyped) {
+        const typed = manureBatches.filter(b => !isCaptureBatch(b, getAll('locations')));
+        sourcePickerEl.appendChild(el('label', { className: 'form-label' }, [t('amendment.manureBatch')]));
+        manureBatchSelect = el('select', {
+          className: 'auth-select', 'data-testid': 'amendment-manure-batch',
+        }, [
+          el('option', { value: '' }, ['—']),
+          ...typed.map(b => el('option', { value: b.id }, [b.label])),
+        ]);
+        if (pickedManureBatchId) manureBatchSelect.value = pickedManureBatchId;
+        manureBatchSelect.addEventListener('change', () => {
+          pickedManureBatchId = manureBatchSelect.value || null;
+          updateNpkPreview();
+        });
+        sourcePickerEl.appendChild(manureBatchSelect);
+        if (!typed.length) sourcePickerEl.appendChild(addOneRow('amendment.noManureBatches', 'amendment-add-manure-batch', openAddManureBatch));
+      } else {
+        manureBatchSelect = null;
+      }
     }
     updateUnitExtras();
     updateNpkPreview();
@@ -316,8 +347,37 @@ export function openAmendmentSheet(existing, operationId) {
   }
   // Initialize the picker only once its preview and quantity controls exist.
 
+  const amountWrap = el('div', { 'data-testid': 'amendment-amount', style: { display: 'none' } });
+  amountWrap.appendChild(el('label', { className: 'form-label' }, [t('amendment.amount')]));
+  const amountAll = el('input', { type: 'radio', name: 'amendment-amount', value: 'all', 'data-testid': 'amendment-amount-all' });
+  const amountPart = el('input', { type: 'radio', name: 'amendment-amount', value: 'part', 'data-testid': 'amendment-amount-part' });
+  amountAll.checked = true;
+  const partPercentInput = el('input', {
+    type: 'number', min: '0', step: 'any', className: 'auth-input settings-input',
+    'data-testid': 'amendment-part-percent', style: { maxWidth: '120px' },
+  });
+  amountAll.addEventListener('change', () => { amountMode = 'all'; updateNpkPreview(); });
+  amountPart.addEventListener('change', () => { amountMode = 'part'; updateNpkPreview(); });
+  partPercentInput.addEventListener('input', () => { amountMode = 'part'; amountPart.checked = true; updateNpkPreview(); });
+  amountWrap.appendChild(el('label', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, [amountAll, t('amendment.amountAll')]));
+  amountWrap.appendChild(el('label', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, [
+    amountPart, t('amendment.amountPart'), partPercentInput,
+  ]));
+  panel.appendChild(amountWrap);
+
+  const typedToggle = el('input', { type: 'checkbox', 'data-testid': 'amendment-use-typed' });
+  typedToggle.addEventListener('change', () => {
+    useTyped = typedToggle.checked;
+    renderSourcePicker();
+  });
+  const typedWrap = el('label', {
+    'data-testid': 'amendment-use-typed-wrap', style: { display: 'none', gap: '8px', alignItems: 'center' },
+  }, [typedToggle, t('amendment.useTyped')]);
+  panel.appendChild(typedWrap);
+
   // Quantity + unit
-  panel.appendChild(el('label', { className: 'form-label' }, [t('amendment.quantity')]));
+  const qtyLabel = el('label', { className: 'form-label' }, [t('amendment.quantity')]);
+  panel.appendChild(qtyLabel);
   const qtyRow = el('div', { style: { display: 'flex', gap: 'var(--space-3)' } });
   const qtyInput = el('input', {
     type: 'number', className: 'auth-input settings-input',
@@ -352,11 +412,65 @@ export function openAmendmentSheet(existing, operationId) {
   const selectedUnitName = () => getById('inputProductUnits', unitSelect.value)?.name ?? '';
   function updateUnitExtras() {
     const name = selectedUnitName();
-    const product = sourceState.value === 'product';
-    unitHintEl.textContent = product && name.trim().toLowerCase() === 'ton' ? t('amendment.tonHint') : '';
-    const needsKg = product && Boolean(unitSelect.value) && unitKgFactor(name) == null;
+    const manure = sourceState.value === 'manure';
+    const showQty = !manure || useTyped;
+    qtyLabel.style.display = showQty ? '' : 'none';
+    qtyRow.style.display = showQty ? '' : 'none';
+    amountWrap.style.display = manure && confinementId && !useTyped ? '' : 'none';
+    typedWrap.style.display = manure ? 'flex' : 'none';
+    unitHintEl.textContent = showQty && name.trim().toLowerCase() === 'ton' ? t('amendment.tonHint') : '';
+    const needsKg = showQty && Boolean(unitSelect.value) && unitKgFactor(name) == null;
     kgPerUnitWrap.style.display = needsKg ? '' : 'none';
     kgPerUnitLabel.textContent = needsKg ? t('amendment.kgPerUnit', { unit: name }) : '';
+  }
+
+  function manureRows() {
+    return {
+      date: dateInput.value,
+      today: getLocalTodayStr(),
+      events: getAll('events'),
+      paddockWindows: getAll('eventPaddockWindows'),
+      groupWindows: getAll('eventGroupWindows'),
+      memberships: getAll('animalGroupMemberships'),
+      animals: getAll('animals'),
+      animalClasses: getAll('animalClasses'),
+      animalWeightRecords: getAll('animalWeightRecords'),
+      locations: getAll('locations'),
+      amendments: getAll('amendments'),
+      amendmentLocations: getAll('amendmentLocations'),
+      manureBatches: getAll('manureBatches'),
+    };
+  }
+
+  function manureSummaryText(loc, date) {
+    if (!getAll('locations').some(l => !l.archived && l.type === 'confinement' && l.operationId === operationId)) {
+      return t('amendment.noConfinement');
+    }
+    if (!loc) return t('amendment.chooseConfinement');
+    const cap = manureCaptureAt(loc, manureRows());
+    if (!cap.estimated) return t('amendment.setCapturePercent', { name: loc.name });
+    const imperial = getUnitSystem() === 'imperial';
+    const fmt = (kg) => formatMeasure(kg, 'npk', { decimals: 1, unitInHeader: true });
+    let text = t('amendment.stockpileLine', {
+      date: formatShortDate(date), n: fmt(cap.stockpile.n), p: fmt(cap.stockpile.p), k: fmt(cap.stockpile.k), unit: imperial ? 'lb' : 'kg',
+    });
+    text += ' ' + t('amendment.animalDaysLine', { days: String(Math.round(cap.animalDays)), capture: String(cap.capturePercent) });
+    if (cap.exceedsCapture) text += t('amendment.exceedsCapture');
+    if (cap.partial) text += t('amendment.listNpkPartial');
+    return text;
+  }
+
+  function manureFraction() {
+    if (amountMode !== 'part') return 1;
+    const pct = parseFloat(partPercentInput.value);
+    return Number.isFinite(pct) ? pct / 100 : null;
+  }
+
+  function estimateSpread(loc) {
+    const cap = manureCaptureAt(loc, manureRows());
+    const fraction = manureFraction();
+    if (!cap.estimated || fraction == null) return { cap, fraction, spread: null };
+    return { cap, fraction, spread: spreadFromStockpile(cap.stockpile, fraction) };
   }
 
   // Spreader
@@ -393,29 +507,54 @@ export function openAmendmentSheet(existing, operationId) {
   panel.appendChild(rateEl);
   panel.appendChild(splitNoteEl);
   renderSourcePicker();
+  dateInput.addEventListener('change', () => renderSourcePicker());
   unitSelect.addEventListener('change', () => { updateUnitExtras(); updateNpkPreview(); });
+
+  function chosenFieldLocations() {
+    return [...selectedLocations].map(id => getById('locations', id)).filter(Boolean);
+  }
+
+  function showSplitNotes(fieldLocations, { rateQty = null, rateUnit = '' } = {}) {
+    if (!fieldLocations.length) return;
+    const probe = splitManureAmendment({ quantity: 1, nutrients: {}, locations: fieldLocations, stampQty: false });
+    if (probe.missingArea) {
+      rateEl.appendChild(el('span', {}, [t('amendment.areaMissing', { names: probe.missingArea.join(', ') })]));
+      return;
+    }
+    if (probe.evenSplit) splitNoteEl.appendChild(el('span', {}, [t('amendment.splitEvenly')]));
+    if (rateQty != null && probe.totalAreaHa) {
+      const rate = formatPerArea(rateQty / probe.totalAreaHa, 'count', { decimals: 1, unitInHeader: true });
+      rateEl.appendChild(el('span', {}, [t('amendment.rateLine', { rate, unit: rateUnit, area: shortUnit('area') })]));
+    } else if (rateQty != null && probe.evenSplit) {
+      rateEl.appendChild(el('span', {}, [t('amendment.rateNoArea')]));
+    }
+  }
 
   function updateRate() {
     clear(rateEl);
     clear(splitNoteEl);
-    if (sourceState.value !== 'product') return;
+    const chosen = chosenFieldLocations();
+    if (sourceState.value === 'product') {
+      const qty = parseFloat(qtyInput.value);
+      if (!Number.isFinite(qty) || qty <= 0 || !unitSelect.value || !chosen.length) return;
+      showSplitNotes(chosen, { rateQty: qty, rateUnit: selectedUnitName() });
+      return;
+    }
+    if (!useTyped) {
+      if (chosen.length) showSplitNotes(chosen);
+      return;
+    }
     const qty = parseFloat(qtyInput.value);
-    const chosen = [...selectedLocations].map(id => getById('locations', id)).filter(Boolean);
     if (!Number.isFinite(qty) || qty <= 0 || !unitSelect.value || !chosen.length) return;
-    const withArea = chosen.filter(l => splitAreaHa(l) != null);
-    if (!withArea.length) {
-      rateEl.appendChild(el('span', {}, [t('amendment.rateNoArea')]));
-      splitNoteEl.appendChild(el('span', {}, [t('amendment.splitEvenly')]));
-      return;
-    }
-    if (withArea.length < chosen.length) {
-      rateEl.appendChild(el('span', {}, [t('amendment.areaMissing', { names: chosen.filter(l => splitAreaHa(l) == null).map(l => l.name).join(', ') })]));
-      return;
-    }
-    // Quantity in the unit entered, per acre or hectare in the farm unit, 1 decimal.
-    const totalHa = withArea.reduce((sum, l) => sum + splitAreaHa(l), 0);
-    const rate = formatPerArea(qty / totalHa, 'count', { decimals: 1, unitInHeader: true });
-    rateEl.appendChild(el('span', {}, [t('amendment.rateLine', { rate, unit: selectedUnitName(), area: shortUnit('area') })]));
+    showSplitNotes(chosen, { rateQty: qty, rateUnit: selectedUnitName() });
+  }
+
+  function manureGroupLine(nKg, pKg, kKg) {
+    const imperial = getUnitSystem() === 'imperial';
+    const fmt = (kg) => (kg == null ? '—' : formatMeasure(kg, 'npk', { decimals: 1, unitInHeader: true }));
+    npkPreviewEl.appendChild(el('span', {}, [t('amendment.listNpk', {
+      n: fmt(nKg), p: fmt(pKg), k: fmt(kKg), unit: imperial ? 'lb' : 'kg',
+    })]));
   }
 
   function updateNpkPreview() {
@@ -424,18 +563,31 @@ export function openAmendmentSheet(existing, operationId) {
     updateRate();
     const prod = sourceState.value === 'product' && productSelect?.value ? inputProducts.find(p => p.id === productSelect.value) : null;
     if (prod && prod.nPct == null && prod.pPct == null && prod.kPct == null) npkWarningEl.appendChild(el('span', {}, [t('amendment.noNpkWarning')]));
+    if (sourceState.value === 'manure' && !useTyped) {
+      const loc = getAll('locations').find(l => l.id === confinementId);
+      if (!loc) {
+        npkPreviewEl.appendChild(el('span', {}, [t('amendment.npkPreviewEmpty')]));
+        return;
+      }
+      const { cap, spread } = estimateSpread(loc);
+      if (!cap.estimated || !spread) {
+        npkPreviewEl.appendChild(el('span', {}, [t('amendment.setCapturePercent', { name: loc.name })]));
+        return;
+      }
+      manureGroupLine(spread.n, spread.p, spread.k);
+      return;
+    }
     const qty = parseFloat(qtyInput.value);
     if (!Number.isFinite(qty) || qty <= 0) {
       npkPreviewEl.appendChild(el('span', {}, [t('amendment.npkPreviewEmpty')]));
       return;
     }
-    // OI-0278 S4 row 44: NPK preview in the farm unit.
+    // Product preview stays at 2 decimals. Manure uses 1 decimal, same as the list.
     const npkLine = (qty, nPct, pPct, kPct) => {
       const npk = pct => (pct != null ? formatMeasure((pct / 100) * qty, 'npk', { decimals: 2 }) : '—');
       npkPreviewEl.appendChild(el('span', {}, [`N: ${npk(nPct)}  P: ${npk(pPct)}  K: ${npk(kPct)}`]));
     };
     if (sourceState.value === 'product') {
-      // OI-0344a A10: the same kg helper as Save, so lb, ton and kg-per-unit entries preview too.
       const conv = unitSelect.value ? quantityToKg(qty, selectedUnitName(), parseFloat(kgPerUnitInput.value)) : { needsKgPerUnit: true };
       if (!prod || conv.needsKgPerUnit || (prod.nPct == null && prod.pPct == null && prod.kPct == null)) {
         npkPreviewEl.appendChild(el('span', {}, [t('amendment.npkPreviewNoData')]));
@@ -444,25 +596,18 @@ export function openAmendmentSheet(existing, operationId) {
       npkLine(conv.kg, prod.nPct, prod.pPct, prod.kPct);
       return;
     }
-    // Manure (unchanged, OI-0344a A9): a label-only unit has no conversion metadata, so never assume bags/litres are kg.
-    if (getById('inputProductUnits', unitSelect.value)?.name !== 'kg') { npkPreviewEl.appendChild(el('span', {}, [t('amendment.npkPreviewNoData')])); return; }
-    let nPct = null, pPct = null, kPct = null;
-    if (manureBatchSelect && manureBatchSelect.value) {
-      const batch = manureBatches.find(b => b.id === manureBatchSelect.value);
-      if (batch) {
-        // For manure, nKg/pKg/kKg are per-batch totals; we show ratios if volume is set
-        if (batch.estimatedVolumeKg && batch.estimatedVolumeKg > 0) {
-          nPct = batch.nKg != null ? (batch.nKg / batch.estimatedVolumeKg) * 100 : null;
-          pPct = batch.pKg != null ? (batch.pKg / batch.estimatedVolumeKg) * 100 : null;
-          kPct = batch.kKg != null ? (batch.kKg / batch.estimatedVolumeKg) * 100 : null;
-        }
-      }
-    }
-    if (nPct == null && pPct == null && kPct == null) {
+    const batch = manureBatches.find(b => b.id === manureBatchSelect?.value);
+    const conv = unitSelect.value ? quantityToKg(qty, selectedUnitName(), parseFloat(kgPerUnitInput.value)) : { needsKgPerUnit: true };
+    if (!batch || !(Number(batch.estimatedVolumeKg) > 0) || conv.needsKgPerUnit) {
       npkPreviewEl.appendChild(el('span', {}, [t('amendment.npkPreviewNoData')]));
       return;
     }
-    npkLine(qty, nPct, pPct, kPct);
+    const ratio = conv.kg / Number(batch.estimatedVolumeKg);
+    manureGroupLine(
+      batch.nKg == null ? null : Number(batch.nKg) * ratio,
+      batch.pKg == null ? null : Number(batch.pKg) * ratio,
+      batch.kKg == null ? null : Number(batch.kKg) * ratio,
+    );
   }
 
   // Paddock multi-select
@@ -541,38 +686,99 @@ export function openAmendmentSheet(existing, operationId) {
         try {
           if (committed) return;
           if (!isCalendarDate(dateInput.value)) throw new Error(t('manualEntry.invalidDate'));
-          const qty = optionalFormNumber(qtyInput.value), cost = optionalFormNumber(costInput.value);
-          if (qty === null || qty <= 0 || (cost !== null && cost < 0)) throw new Error(t('manualEntry.invalidNumber'));
-          const product = getById('inputProducts', productSelect?.value), manure = getById('manureBatches', manureBatchSelect?.value);
-          const unit = getById('inputProductUnits', unitSelect.value);
-          if (!unit || unit.archived || (sourceState.value === 'product' ? !product || product.archived : !manure || manure.operationId !== operationId)) throw new Error(t('manualEntry.invalidReference'));
+          const cost = optionalFormNumber(costInput.value);
+          if (cost !== null && cost < 0) throw new Error(t('manualEntry.invalidNumber'));
+          const manureMode = sourceState.value === 'manure';
+          const typed = manureMode && useTyped;
+          let qty = null;
+          let unit = null;
+          let product = null;
+          let manure = null;
+          let createdBatch = null;
+          let nutrients = null;
+          let volumeKg = null;
+          let typedFactor = null;
+          if (!manureMode || typed) {
+            qty = optionalFormNumber(qtyInput.value);
+            if (qty === null || qty <= 0) throw new Error(t('manualEntry.invalidNumber'));
+            unit = getById('inputProductUnits', unitSelect.value);
+            if (!unit || unit.archived) throw new Error(t('manualEntry.invalidReference'));
+          }
+          if (!manureMode) {
+            product = getById('inputProducts', productSelect?.value);
+            if (!product || product.archived) throw new Error(t('manualEntry.invalidReference'));
+          } else if (typed) {
+            manure = getById('manureBatches', manureBatchSelect?.value);
+            if (!manure || manure.operationId !== operationId || isCaptureBatch(manure, getAll('locations'))) throw new Error(t('manualEntry.invalidReference'));
+            if (!(Number(manure.estimatedVolumeKg) > 0)) throw new Error(t('amendment.estimatedVolumeRequired'));
+            const conv = quantityToKg(qty, unit.name, parseFloat(kgPerUnitInput.value));
+            if (conv.needsKgPerUnit) throw new Error(t('amendment.kgPerUnitRequired', { unit: unit.name }));
+            volumeKg = conv.kg;
+            if (conv.typed) typedFactor = conv.factor;
+            const ratio = volumeKg / Number(manure.estimatedVolumeKg);
+            nutrients = {
+              nKg: manure.nKg == null ? null : Number(manure.nKg) * ratio,
+              pKg: manure.pKg == null ? null : Number(manure.pKg) * ratio,
+              kKg: manure.kKg == null ? null : Number(manure.kKg) * ratio,
+            };
+          } else {
+            const confinements = getAll('locations').filter(l => !l.archived && l.type === 'confinement' && l.operationId === operationId);
+            if (!confinements.length) throw new Error(t('amendment.noConfinement'));
+            const loc = confinements.find(l => l.id === confinementId);
+            if (!loc) throw new Error(t('amendment.chooseConfinement'));
+            const fraction = manureFraction();
+            if (fraction == null || !(fraction > 0)) throw new Error(t('amendment.partPercentInvalid'));
+            const estimated = estimateSpread(loc);
+            if (!estimated.cap.estimated) throw new Error(t('amendment.setCapturePercent', { name: loc.name }));
+            const spread = estimated.spread;
+            if (!(spread.n > 0) && !(spread.p > 0) && !(spread.k > 0)) throw new Error(t('amendment.nothingLeft', { name: loc.name }));
+            nutrients = { nKg: spread.n, pKg: spread.p, kKg: spread.k };
+            manure = findCaptureBatch(loc.id, getAll('manureBatches'), getAll('locations'));
+            if (!manure) {
+              createdBatch = ManureBatchEntity.create({
+                operationId,
+                label: `${CAPTURE_BATCH_PREFIX}${loc.name}`,
+                sourceLocationId: loc.id,
+                estimatedVolumeKg: null,
+                nKg: null,
+                pKg: null,
+                kKg: null,
+                captureDate: null,
+              });
+              const batchValid = ManureBatchEntity.validate(createdBatch);
+              if (!batchValid.valid) throw new Error(batchValid.errors.join('; '));
+              manure = createdBatch;
+            }
+          }
           if (spreaderSelect.value && !getById('spreaders', spreaderSelect.value)) throw new Error(t('manualEntry.invalidReference'));
           if (!selectedLocations.size || [...selectedLocations].some(id => { const loc = getById('locations', id); return !loc || loc.archived || loc.type !== 'land' || loc.operationId !== operationId; })) throw new Error(t('manualEntry.invalidReference'));
 
-          // OI-0344a A3 / A4: Product amounts convert to kg by unit and split over the fields by area,
-          // through the same helper the preview uses. Manure keeps today's even split (A9).
           let notes = notesInput.value.trim() || null;
-          let productRows = null;
-          if (sourceState.value === 'product') {
+          const fieldLocations = [...selectedLocations].map(id => getById('locations', id));
+          let splitRows = null;
+          if (!manureMode) {
             const conv = quantityToKg(qty, unit.name, parseFloat(kgPerUnitInput.value));
             if (conv.needsKgPerUnit) throw new Error(t('amendment.kgPerUnitRequired', { unit: unit.name }));
-            const split = splitProductAmendment({
-              quantity: qty, totalKg: conv.kg, product, locations: [...selectedLocations].map(id => getById('locations', id)),
-            });
+            const split = splitProductAmendment({ quantity: qty, totalKg: conv.kg, product, locations: fieldLocations });
             if (split.missingArea) throw new Error(t('amendment.areaMissing', { names: split.missingArea.join(', ') }));
-            productRows = split.rows;
+            splitRows = split.rows;
             if (conv.typed) notes = [notes, t('amendment.kgPerUnitNote', { unit: unit.name, kg: String(conv.factor) })].filter(Boolean).join(' · ');
+          } else {
+            const split = splitManureAmendment({ quantity: typed ? qty : null, nutrients, locations: fieldLocations, stampQty: typed });
+            if (split.missingArea) throw new Error(t('amendment.areaMissing', { names: split.missingArea.join(', ') }));
+            splitRows = split.rows;
+            if (typedFactor != null) notes = [notes, t('amendment.kgPerUnitNote', { unit: unit.name, kg: String(typedFactor) })].filter(Boolean).join(' · ');
           }
 
           const amendmentData = AmendmentEntity.create({
             operationId,
             appliedAt: new Date(dateInput.value + 'T12:00:00Z').toISOString(),
             sourceType: sourceState.value,
-            inputProductId: sourceState.value === 'product' && productSelect?.value ? productSelect.value : null,
-            manureBatchId: sourceState.value === 'manure' && manureBatchSelect?.value ? manureBatchSelect.value : null,
+            inputProductId: !manureMode && productSelect?.value ? productSelect.value : null,
+            manureBatchId: manureMode ? manure.id : null,
             spreaderId: spreaderSelect.value || null,
-            totalQty: qty,
-            qtyUnitId: unitSelect.value || null,
+            totalQty: manureMode && !typed ? null : qty,
+            qtyUnitId: manureMode && !typed ? null : (unitSelect.value || null),
             costOverride: cost,
             notes,
           });
@@ -580,12 +786,21 @@ export function openAmendmentSheet(existing, operationId) {
           const allocations = [];
           const valid = AmendmentEntity.validate(amendmentData); if (!valid.valid) throw new Error(valid.errors.join('; '));
 
-          // Create amendment_location records: Product by area share (above), manure split evenly with no N/P/K.
-          const locationArr = [...selectedLocations];
-          const rows = productRows ?? locationArr.map(locationId => {
-            const loc = getById('locations', locationId);
-            return { locationId, qty: qty / locationArr.length, nKg: null, pKg: null, kKg: null, areaHa: loc?.areaHectares ?? loc?.areaHa ?? null };
-          });
+          const rows = splitRows;
+          let useTxn = null;
+          if (typed) {
+            useTxn = ManureBatchTransactionEntity.create({
+              operationId,
+              batchId: manure.id,
+              type: 'use',
+              transactionDate: dateInput.value,
+              volumeKg,
+              amendmentId: amendmentData.id,
+              sourceEventId: null,
+            });
+            const txnValid = ManureBatchTransactionEntity.validate(useTxn);
+            if (!txnValid.valid) throw new Error(txnValid.errors.join('; '));
+          }
           for (const row of rows) {
             const { areaHa: rowAreaHa } = row;
             const alData = AmendmentLocationEntity.create({
@@ -604,8 +819,10 @@ export function openAmendmentSheet(existing, operationId) {
           }
 
           runDurableWrite(executionKey, () => {
+            if (createdBatch) add('manureBatches', createdBatch, ManureBatchEntity.validate, ManureBatchEntity.toSupabaseShape, 'manure_batches');
             add('amendments', amendmentData, AmendmentEntity.validate, AmendmentEntity.toSupabaseShape, 'amendments');
             for (const allocation of allocations) add('amendmentLocations', allocation, AmendmentLocationEntity.validate, AmendmentLocationEntity.toSupabaseShape, 'amendment_locations');
+            if (useTxn) add('manureBatchTransactions', useTxn, ManureBatchTransactionEntity.validate, ManureBatchTransactionEntity.toSupabaseShape, 'manure_batch_transactions');
             return amendmentData.id;
           });
           committed = true;

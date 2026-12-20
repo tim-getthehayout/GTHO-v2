@@ -310,7 +310,7 @@ describe('B7 B8 residual composition', () => {
 });
 
 describe('B9 fertilizer', () => {
-  it('sums stamped product kilograms, skips a null nutrient, and ignores manure', () => {
+  it('sums stamped product kilograms, skips a null nutrient, and counts hauled-in manure as fertilizer', () => {
     const row = run(loc('L1'), {
       amendments: [
         { id: 'a1', sourceType: 'product', appliedAt: '2026-10-20T15:00:00' },
@@ -323,13 +323,17 @@ describe('B9 fertilizer', () => {
         { id: 'al3', amendmentId: 'a3', locationId: 'L1', nKg: 50, pKg: 50, kKg: 50 },
       ],
     });
-    expect(row.fertilizerNKg).toBe(10);
-    expect(row.fertilizerPKg).toBe(2);
-    expect(row.fertilizerKKg).toBe(0);
+    // The manure row has no batch, so it is hauled-in fertilizer, not Transferred in.
+    expect(row.fertilizerNKg).toBe(109);
+    expect(row.fertilizerPKg).toBe(101);
+    expect(row.fertilizerKKg).toBe(99);
+    expect(row.manureHauledInNKg).toBe(99);
+    expect(row.manureSpreadInNKg).toBe(0);
+    expect(row.transferredInNKg).toBe(0);
     expect(row.fertilizerSkipped).toBe(1);
     expect(row.fertilizerPartial).toBe(true);
     expect(row.netPartial).toBe(true);
-    expect(row.netNKg).toBeCloseTo(10, 6);
+    expect(row.netNKg).toBeCloseTo(109, 6);
   });
 });
 

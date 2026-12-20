@@ -24,7 +24,8 @@ const EN = {
   'map.imported.legendNetLoss': '−{v}',
   'map.imported.legendNetGain': '+{v}',
   'map.imported.legendZero': '0',
-  'map.imported.caption': 'Net nutrient balance: bought stored feed, fertilizer and own hay moved in, minus hay harvested from the field. Green = net gain, red = net loss.',
+  'map.imported.caption': 'Net nutrient balance: bought stored feed, fertilizer, own hay and spread manure moved in, minus hay harvested from the field. Green = net gain, red = net loss.',
+  'map.imported.stillInStorage': 'Of which still in storage: N {n} · P {p} · K {k} {unit}',
   'locations.partial': ' (partial)',
   'map.imported.residualNotCounted': ' (residual not counted)',
   'map.imported.noAcreage': ' · No acreage',
@@ -143,6 +144,22 @@ function transferredInLine(row, unitSystem) {
   return { key: 'transferredIn', ...nutrientLine('map.imported.lineTransferredIn', n, p, k, row, unitSystem, suffix), pKg: p, kKg: k, hide: isZeroLine(n, p, k) && !row.transferredInPartial };
 }
 
+/**
+ * Storage sentence for a hay field. The map hover hides a zero share. The
+ * report passes hideZero false and a row with hasArea false so the totals show.
+ */
+export function stillInStorageSentence(row, unitSystem = 'imperial', { hideZero = true } = {}) {
+  const n = Number(row?.stillInStorageNKg);
+  const p = Number(row?.stillInStoragePKg);
+  const k = Number(row?.stillInStorageKKg);
+  if (![n, p, k].every((value) => Number.isFinite(value))) return null;
+  if (hideZero && n === 0 && p === 0 && k === 0) return null;
+  const perArea = hasAcres(row);
+  return importedPhrase('map.imported.stillInStorage', groupParts(n, p, k, {
+    unitSystem, perArea, areaHectares: row.areaHectares,
+  }));
+}
+
 function transferredOutLine(row, unitSystem) {
   const n = row.transferredOutNKg ?? 0;
   const p = row.transferredOutPKg ?? 0;
@@ -237,6 +254,13 @@ function signedGroupText(nKg, pKg, kKg, { unitSystem, hasArea, areaHectares } = 
     k: signedNumber(kKg, (kg) => numOf(kg, opts)),
     unit: shortUnit('npk', unitSystem, { perArea }),
   });
+}
+
+/** Popup component lines as totals (not per area), for the farm report paddock rows. */
+export function importedTotalComponentLines(row, unitSystem = 'imperial') {
+  if (!row?.eligible) return [{ text: importedPhrase('map.heat.popupNotEligible') }];
+  if (row.unknown) return [{ text: importedPhrase('map.imported.popupNoData') }];
+  return importedBreakdownLines({ ...row, hasArea: false }, unitSystem).filter((line) => line.key);
 }
 
 export function importedPerAreaDisplays(row, unitSystem) {

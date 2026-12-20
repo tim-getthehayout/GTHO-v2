@@ -32,9 +32,9 @@ describe('Calculations screen (OI-0297 P1)', () => {
     mount();
     const all = getAllCalcs().map((c) => c.name).sort();
     expect([...document.querySelectorAll('[data-calc-id]')].map((c) => c.dataset.calcId).sort()).toEqual(all);
-    expect(all).toHaveLength(67);
+    expect(all).toHaveLength(69);
     expect(document.querySelector('[data-testid="calculations-counts"]').textContent)
-      .toBe('67 calculations · 6 readable by the assistant · 5 applied in every read · 56 planned');
+      .toBe('69 calculations · 6 readable by the assistant · 7 applied in every read · 56 planned');
     const headers = [...document.querySelectorAll('[data-testid^="calculations-category-"]')].map((h) => h.textContent);
     expect(headers).toEqual([...headers].sort());
     expect(headers).toContain('FEED');
@@ -53,7 +53,7 @@ describe('Calculations screen (OI-0297 P1)', () => {
     expect(block.querySelector('[data-testid="calculations-hay-defaults-silage"]').textContent).toContain('2.16');
     const list = document.querySelector('[data-testid="calculations-list"]');
     expect(block.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(all).toHaveLength(67);
+    expect(all).toHaveLength(69);
   });
 
   it('shows equation, inputs, output, source, ruling, example, screens and spec ref for a calc', () => {
@@ -92,7 +92,7 @@ describe('Calculations screen (OI-0297 P1)', () => {
     type('weaning');
     expect(visibleIds()).toContain('ANI-3');
     expect(visibleIds().length).toBeLessThan(10);
-    expect(document.querySelector('[data-testid="calculations-shown"]').textContent).toMatch(/^\d+ of 67 shown$/);
+    expect(document.querySelector('[data-testid="calculations-shown"]').textContent).toMatch(/^\d+ of 69 shown$/);
     type('fed-8');
     expect(visibleIds()).toContain('FED-8');
     expect(visibleIds()).not.toContain('FED-7');
@@ -102,7 +102,7 @@ describe('Calculations screen (OI-0297 P1)', () => {
     expect(visibleIds()).toEqual([]);
     expect(document.querySelector('[data-testid="calculations-empty"]').textContent).toBe('No calculations match “zzzz-nothing”.');
     type('');
-    expect(visibleIds()).toHaveLength(67);
+    expect(visibleIds()).toHaveLength(69);
     expect(document.querySelector('[data-testid="calculations-empty"]').hidden).toBe(true);
   });
 

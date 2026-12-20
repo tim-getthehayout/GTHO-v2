@@ -12,10 +12,11 @@ import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { inMetricsPass, memoByStoreVersion } from '../../calcs/metrics-memo.js';
 import { homeDmiCtxFromStore } from '../dashboard/home-dmi.js';
 import { computeImportedFertilityMap } from '../../calcs/imported-fertility.js';
+import { computeFarmNutrientBalance, stampStillInStorage } from '../../calcs/farm-nutrient-balance.js';
 import { computeLocationMetrics } from '../events/rotation-calendar/location-metrics.js';
 import { NO_DATA_FILL, NO_DATA_STROKE } from '../../calcs/map-heat.js';
 import { fertilizerHover } from '../../calcs/fertilizer-equivalents.js';
-import { importedBreakdownLines } from './imported-format.js';
+import { importedBreakdownLines, stillInStorageSentence } from './imported-format.js';
 
 /** Grey "No data" fill, unchanged for unknown and no-acreage paddocks. */
 const FILL_OPACITY = 0.75;
@@ -33,9 +34,15 @@ const OUTLINE_STYLE = { color: NO_DATA_STROKE, weight: 2, fill: false, fillOpaci
 export function computeImportedForMap(locations, range, today = getLocalTodayStr()) {
   return memoByStoreVersion('map-imported|' + range.start + '|' + range.end + '|' + today, () => inMetricsPass(() => {
     const ctx = homeDmiCtxFromStore();
-    return computeImportedFertilityMap(locations, { ...ctx, locations: getAll('locations') }, {
+    const full = { ...ctx, locations: getAll('locations') };
+    const map = computeImportedFertilityMap(locations, full, {
       windowStart: range.start, windowEnd: range.end, today,
     });
+    const balance = computeFarmNutrientBalance({
+      ...full, windowStart: range.start, windowEnd: range.end, today,
+    }, locations.length === (full.locations || []).filter((l) => !l.archived).length && locations.every((l) => !l.archived) ? map : null);
+    stampStillInStorage(map.byLocation, balance, full.harvestEventFields);
+    return map;
   }));
 }
 
@@ -125,7 +132,11 @@ export function importedPopupLines(row, unitSystem = getUnitSystem()) {
   if (!row?.eligible || row.unknown) return lines;
   return lines.map((line) => {
     if (line.pKg == null || line.kKg == null || line.dash) return line;
-    const title = oxideHover(line.abs ? Math.abs(line.pKg) : line.pKg, line.abs ? Math.abs(line.kKg) : line.kKg, row, unitSystem);
+    let title = oxideHover(line.abs ? Math.abs(line.pKg) : line.pKg, line.abs ? Math.abs(line.kKg) : line.kKg, row, unitSystem);
+    if (line.key === 'transferredOut') {
+      const storage = stillInStorageSentence(row, unitSystem);
+      if (storage) title = title ? `${title} ${storage}` : storage;
+    }
     return title ? { ...line, title } : line;
   });
 }

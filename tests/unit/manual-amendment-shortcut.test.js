@@ -23,8 +23,8 @@ it('Apply-input sheet Save persists canonical source, date, explicit quantity/un
   expect(getAll('amendmentLocations')[0]).toMatchObject({amendmentId:parent.id,locationId:'field',qty:20,nKg:2});expect(queued('amendments')[0]).toMatchObject({input_product_id:'product',total_qty:20,qty_unit_id:KG});save.click();expect(getAll('amendments')).toHaveLength(1);
 });
 it('manure uses the selected real reference and does not silently turn an unconverted unit into nutrient kg',()=>{
-  prepare();panel.querySelector('[data-testid="amendment-source-manure"]').click();fill(panel,'[data-testid="amendment-manure-batch"]','manure','change');fill(panel,'[data-testid="amendment-unit"]',BAG,'change');panel.querySelector('[data-testid="amendment-save"]').click();
-  expect(getAll('amendments')[0]).toMatchObject({sourceType:'manure',manureBatchId:'manure',inputProductId:null,totalQty:20,qtyUnitId:BAG});expect(getAll('amendmentLocations')[0]).toMatchObject({qty:20,nKg:null});
+  prepare();panel.querySelector('[data-testid="amendment-source-manure"]').click();panel.querySelector('[data-testid="amendment-use-typed"]').click();fill(panel,'[data-testid="amendment-manure-batch"]','manure','change');fill(panel,'[data-testid="amendment-unit"]',BAG,'change');fill(panel,'[data-testid="amendment-qty"]','20');panel.querySelector('[data-testid="amendment-save"]').click();
+  expect(getAll('amendments')).toHaveLength(0);expect(panel.querySelector('.auth-error').textContent).not.toBe('');
 });
 it.each(['blank quantity','blank unit','removed source','removed location','invalid date'])('%s produces neither parent nor orphan allocation',kind=>{
   prepare();if(kind==='blank quantity')fill(panel,'[data-testid="amendment-qty"]','');if(kind==='blank unit')fill(panel,'[data-testid="amendment-unit"]','','change');if(kind==='removed source')remove('inputProducts','product','input_products');if(kind==='removed location')remove('locations','field','locations');if(kind==='invalid date')fill(panel,'[data-testid="amendment-date"]','');

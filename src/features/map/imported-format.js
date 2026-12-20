@@ -15,8 +15,16 @@ const EN = {
   'map.imported.npkGroup': 'N {n} · P {p} · K {k} {unit}',
   'map.imported.lineLivestock': 'Livestock- N {n} · P {p} · K {k} {unit}',
   'map.imported.lineResidual': 'Residual Feed (Est.)- N {n} · P {p} · K {k} {unit}',
+  'map.imported.lineFertilizer': 'Fertilizer- N {n} · P {p} · K {k} {unit}',
+  'map.imported.lineTransferredIn': 'Transferred in- N {n} · P {p} · K {k} {unit}',
+  'map.imported.lineTransferredOut': 'Transferred out- N {n} · P {p} · K {k} {unit}',
+  'map.imported.lineNet': 'Net- N {n} · P {p} · K {k} {unit}',
   'map.imported.lineTotal': 'Total- N {n} · P {p} · K {k} {unit}',
   'map.imported.lineResidualDash': 'Residual Feed (Est.)- —',
+  'map.imported.legendNetLoss': '−{v}',
+  'map.imported.legendNetGain': '+{v}',
+  'map.imported.legendZero': '0',
+  'map.imported.caption': 'Net nutrient balance: bought stored feed, fertilizer and own hay moved in, minus hay harvested from the field. Green = net gain, red = net loss.',
   'locations.partial': ' (partial)',
   'map.imported.residualNotCounted': ' (residual not counted)',
   'map.imported.noAcreage': ' · No acreage',
@@ -69,20 +77,89 @@ export function importedNpkGroupText(nKg, pKg, kKg, { unitSystem, hasArea, areaH
   return importedPhrase('map.imported.npkGroup', groupParts(nKg, pKg, kKg, { unitSystem, perArea, areaHectares }));
 }
 
-function nutrientLine(key, nKg, pKg, kKg, row, unitSystem, suffix) {
+function numOf(kg, { unitSystem, perArea, areaHectares }) {
+  const ha = Number(areaHectares);
+  return perArea
+    ? formatPerArea(Number(kg) / ha, 'npk', { unitSystem, unitInHeader: true })
+    : formatMeasure(kg, 'npk', { unitSystem, unitInHeader: true });
+}
+
+/** A displayed zero always takes "+", even when the raw kg is a tiny negative. */
+function signedNumber(kg, fmt) {
+  const text = fmt(Math.abs(Number(kg)));
+  const numeric = text.replace(/,/g, '');
+  if (/^-?0(?:\.0+)?$/.test(numeric)) return '+' + text.replace(/^-/, '');
+  return (Number(kg) < 0 ? '\u2212' : '+') + text;
+}
+
+function nutrientLine(key, nKg, pKg, kKg, row, unitSystem, suffix, { signed = false } = {}) {
   const perArea = hasAcres(row);
-  const parts = groupParts(nKg, pKg, kKg, { unitSystem, perArea, areaHectares: row.areaHectares });
+  const opts = { unitSystem, perArea, areaHectares: row.areaHectares };
+  const parts = signed
+    ? {
+      n: signedNumber(nKg, (kg) => numOf(kg, opts)),
+      p: signedNumber(pKg, (kg) => numOf(kg, opts)),
+      k: signedNumber(kKg, (kg) => numOf(kg, opts)),
+      unit: shortUnit('npk', unitSystem, { perArea }),
+    }
+    : groupParts(nKg, pKg, kKg, opts);
   return { text: importedPhrase(key, parts) + (suffix || '') };
 }
 
+function isZeroLine(nKg, pKg, kKg) {
+  return Number(nKg) === 0 && Number(pKg) === 0 && Number(kKg) === 0;
+}
+
 function livestockLine(row, unitSystem) {
-  const suffix = row.partial ? importedPhrase('locations.partial') : '';
-  return nutrientLine('map.imported.lineLivestock', row.importedNKg, row.importedPKg, row.importedKKg, row, unitSystem, suffix);
+  const n = row.livestockBoughtNKg ?? row.importedNKg;
+  const p = row.livestockBoughtPKg ?? row.importedPKg;
+  const k = row.livestockBoughtKKg ?? row.importedKKg;
+  const partial = row.livestockLinePartial ?? row.partial;
+  const suffix = partial ? importedPhrase('locations.partial') : '';
+  return { key: 'livestock', ...nutrientLine('map.imported.lineLivestock', n, p, k, row, unitSystem, suffix), pKg: p, kKg: k, hide: isZeroLine(n, p, k) && !partial };
 }
 
 function residualLine(row, unitSystem) {
-  if (row.residualDash) return { text: importedPhrase('map.imported.lineResidualDash') };
-  return nutrientLine('map.imported.lineResidual', row.residualNKg, row.residualPKg, row.residualKKg, row, unitSystem, '');
+  if (row.residualDash) return { key: 'residual', text: importedPhrase('map.imported.lineResidualDash'), dash: true, hide: false };
+  const n = row.residualBoughtNKg ?? row.residualNKg;
+  const p = row.residualBoughtPKg ?? row.residualPKg;
+  const k = row.residualBoughtKKg ?? row.residualKKg;
+  return { key: 'residual', ...nutrientLine('map.imported.lineResidual', n, p, k, row, unitSystem, ''), pKg: p, kKg: k, hide: isZeroLine(n, p, k) };
+}
+
+function fertilizerLine(row, unitSystem) {
+  const n = row.fertilizerNKg ?? 0;
+  const p = row.fertilizerPKg ?? 0;
+  const k = row.fertilizerKKg ?? 0;
+  const suffix = row.fertilizerPartial ? importedPhrase('locations.partial') : '';
+  return { key: 'fertilizer', ...nutrientLine('map.imported.lineFertilizer', n, p, k, row, unitSystem, suffix), pKg: p, kKg: k, hide: isZeroLine(n, p, k) && !row.fertilizerPartial };
+}
+
+function transferredInLine(row, unitSystem) {
+  const n = row.transferredInNKg ?? 0;
+  const p = row.transferredInPKg ?? 0;
+  const k = row.transferredInKKg ?? 0;
+  const suffix = row.transferredInPartial ? importedPhrase('locations.partial') : '';
+  return { key: 'transferredIn', ...nutrientLine('map.imported.lineTransferredIn', n, p, k, row, unitSystem, suffix), pKg: p, kKg: k, hide: isZeroLine(n, p, k) && !row.transferredInPartial };
+}
+
+function transferredOutLine(row, unitSystem) {
+  const n = row.transferredOutNKg ?? 0;
+  const p = row.transferredOutPKg ?? 0;
+  const k = row.transferredOutKKg ?? 0;
+  const suffix = row.transferredOutPartial ? importedPhrase('locations.partial') : '';
+  return { key: 'transferredOut', ...nutrientLine('map.imported.lineTransferredOut', n, p, k, row, unitSystem, suffix), pKg: p, kKg: k, hide: isZeroLine(n, p, k) && !row.transferredOutPartial };
+}
+
+function netLine(row, unitSystem) {
+  const n = row.netNKg ?? row.totalNKg;
+  const p = row.netPKg ?? row.totalPKg;
+  const k = row.netKKg ?? row.totalKKg;
+  let suffix = '';
+  if (row.netPartial ?? row.partial) suffix += importedPhrase('locations.partial');
+  if (row.residualDash) suffix += importedPhrase('map.imported.residualNotCounted');
+  if (!row.hasArea) suffix += importedPhrase('map.imported.noAcreage');
+  return { key: 'net', ...nutrientLine('map.imported.lineNet', n, p, k, row, unitSystem, suffix, { signed: true }), pKg: p, kKg: k, abs: true, hide: false };
 }
 
 function totalLine(row, unitSystem) {
@@ -90,14 +167,42 @@ function totalLine(row, unitSystem) {
   if (row.partial) suffix += importedPhrase('locations.partial');
   if (row.residualDash) suffix += importedPhrase('map.imported.residualNotCounted');
   if (!row.hasArea) suffix += importedPhrase('map.imported.noAcreage');
-  return nutrientLine('map.imported.lineTotal', row.totalNKg, row.totalPKg, row.totalKKg, row, unitSystem, suffix);
+  return { key: 'total', ...nutrientLine('map.imported.lineTotal', row.totalNKg, row.totalPKg, row.totalKKg, row, unitSystem, suffix), pKg: row.totalPKg, kKg: row.totalKKg, hide: false };
+}
+
+function componentLines(row, unitSystem) {
+  return {
+    livestock: livestockLine(row, unitSystem),
+    residual: residualLine(row, unitSystem),
+    fertilizer: fertilizerLine(row, unitSystem),
+    transferredIn: transferredInLine(row, unitSystem),
+    transferredOut: transferredOutLine(row, unitSystem),
+    net: netLine(row, unitSystem),
+    total: totalLine(row, unitSystem),
+  };
+}
+
+/** Every component string, including lines the popup hides. The connector uses this. */
+export function importedConnectorLines(row, unitSystem = 'imperial') {
+  const lines = componentLines(row, unitSystem);
+  return {
+    livestock: lines.livestock.text,
+    residual: lines.residual.text,
+    fertilizer: lines.fertilizer.text,
+    transferredIn: lines.transferredIn.text,
+    transferredOut: lines.transferredOut.text,
+    net: lines.net.text,
+    total: lines.total.text,
+  };
 }
 
 /**
- * Popup lines under the paddock name: heading and the three breakdown lines,
- * then stored feed, bale days, and feed check when pending. Unknown stays
- * "Imported fertility: No data". Ineligible is one line.
- * @returns {Array<{ text: string }>}
+ * Popup lines under the paddock name: heading, then the bought Livestock and
+ * Residual lines, Fertilizer, Transferred in, Transferred out and signed Net.
+ * A component line whose three nutrients are 0, and that is not partial and
+ * not a dash, is hidden. Net is always shown. Unknown stays
+ * "Nutrient Flow: No data". Ineligible is one line.
+ * @returns {Array<{ text: string, key?: string, pKg?: number, kKg?: number, abs?: boolean }>}
  */
 export function importedBreakdownLines(row, unitSystem = 'imperial') {
   if (!row?.eligible) return [{ text: importedPhrase('map.heat.popupNotEligible') }];
@@ -106,9 +211,10 @@ export function importedBreakdownLines(row, unitSystem = 'imperial') {
     lines.push({ text: importedPhrase('map.imported.popupNoData') });
   } else {
     lines.push({ text: importedPhrase('map.imported.heading') });
-    lines.push(livestockLine(row, unitSystem));
-    lines.push(residualLine(row, unitSystem));
-    lines.push(totalLine(row, unitSystem));
+    for (const line of Object.values(componentLines(row, unitSystem))) {
+      if (line.key === 'total' || line.hide) continue;
+      lines.push(line);
+    }
   }
   const pct = row.storedPctOfDmi == null || !Number.isFinite(Number(row.storedPctOfDmi))
     ? '\u2014'
@@ -121,12 +227,28 @@ export function importedBreakdownLines(row, unitSystem = 'imperial') {
 }
 
 /** Per-area group strings for the connector. Null without acreage or when the kg is null. */
+function signedGroupText(nKg, pKg, kKg, { unitSystem, hasArea, areaHectares } = {}) {
+  if (nKg == null || pKg == null || kKg == null) return null;
+  const perArea = !!(hasArea && Number(areaHectares) > 0);
+  const opts = { unitSystem, perArea, areaHectares };
+  return importedPhrase('map.imported.npkGroup', {
+    n: signedNumber(nKg, (kg) => numOf(kg, opts)),
+    p: signedNumber(pKg, (kg) => numOf(kg, opts)),
+    k: signedNumber(kKg, (kg) => numOf(kg, opts)),
+    unit: shortUnit('npk', unitSystem, { perArea }),
+  });
+}
+
 export function importedPerAreaDisplays(row, unitSystem) {
-  if (!hasAcres(row)) return { livestock: null, residual: null, total: null };
+  if (!hasAcres(row)) return { livestock: null, residual: null, total: null, fertilizer: null, transferredIn: null, transferredOut: null, net: null };
   const opts = { unitSystem, hasArea: true, areaHectares: row.areaHectares };
   return {
     livestock: importedNpkGroupText(row.importedNKg, row.importedPKg, row.importedKKg, opts),
     residual: row.residualDash ? null : importedNpkGroupText(row.residualNKg, row.residualPKg, row.residualKKg, opts),
     total: importedNpkGroupText(row.totalNKg, row.totalPKg, row.totalKKg, opts),
+    fertilizer: importedNpkGroupText(row.fertilizerNKg ?? 0, row.fertilizerPKg ?? 0, row.fertilizerKKg ?? 0, opts),
+    transferredIn: importedNpkGroupText(row.transferredInNKg ?? 0, row.transferredInPKg ?? 0, row.transferredInKKg ?? 0, opts),
+    transferredOut: importedNpkGroupText(row.transferredOutNKg ?? 0, row.transferredOutPKg ?? 0, row.transferredOutKKg ?? 0, opts),
+    net: signedGroupText(row.netNKg ?? row.totalNKg, row.netPKg ?? row.totalPKg, row.netKKg ?? row.totalKKg, opts),
   };
 }

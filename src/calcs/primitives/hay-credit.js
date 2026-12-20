@@ -47,6 +47,7 @@ export function residualCredit(locationId, {
   let counted = 0;
   const readingSources = [];
   const kindIds = [];
+  const readings = [];
 
   for (const check of feedChecks || []) {
     if (!check?.isCloseReading) continue;
@@ -78,10 +79,25 @@ export function residualCredit(locationId, {
         skippedNoPct += 1; // OI-0276: adds 0
         continue;
       }
-      nKg += dmMass * pct.n / 100;
-      pKg += dmMass * pct.p / 100;
-      kKg += dmMass * pct.k / 100;
+      const nPart = dmMass * pct.n / 100;
+      const pPart = dmMass * pct.p / 100;
+      const kPart = dmMass * pct.k / 100;
+      nKg += nPart;
+      pKg += pPart;
+      kKg += kPart;
       counted += 1;
+      readings.push({
+        nKg: nPart,
+        pKg: pPart,
+        kKg: kPart,
+        batchId: item.batchId || null,
+        feedTypeId: feedTypeId || null,
+        locationId: item.locationId,
+        eventId: check.eventId,
+        checkId: check.id,
+        date: check.date,
+        time: check.time ?? null,
+      });
       readingSources.push(readingSource(pct.sources));
       if (pct.hayKind && [pct.sources?.n, pct.sources?.p, pct.sources?.k].includes('default')) {
         kindIds.push(pct.hayKind);
@@ -104,5 +120,6 @@ export function residualCredit(locationId, {
     source,
     defaultKinds: orderHayKinds(kindIds),
     skipped: skippedNoPct + skippedNoWeightDm,
+    readings,
   };
 }

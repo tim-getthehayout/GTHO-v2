@@ -28,7 +28,6 @@ import { setMapIntent } from '../../src/features/map/intent.js';
 import { renderFarmMapScreen, unmountFarmMap } from '../../src/features/map/index.js';
 import { getMapLayer, setMapLayer, clearMapHeatPrefs, LAYER_KEY } from '../../src/features/map/heat-state.js';
 import { BALE_FED_FILL } from '../../src/features/map/bale-fed-layer.js';
-import { IMPORTED_BIN_COLORS } from '../../src/calcs/imported-fertility.js';
 import { NO_DATA_FILL } from '../../src/calcs/map-heat.js';
 
 beforeAll(() => setLocale('en', enLocale));
@@ -139,14 +138,14 @@ describe('OI-0306 picker', () => {
 });
 
 describe('OI-0306 paint', () => {
-  it('tan quintile fill for known paddocks (more = darker), lightest tan for a known 0, grey for no acreage, outline for crop', async () => {
+  it('green Net fill for known paddocks, nearly transparent for a known 0, grey for no acreage, outline for crop', async () => {
     setMapLayer('imported');
     await mount();
     const fill = (name) => byName(name).style.fillColor;
-    expect(fill('Pad 5')).toBe(IMPORTED_BIN_COLORS[4]);
-    expect(fill('Idle pad')).toBe(IMPORTED_BIN_COLORS[0]);
-    expect(IMPORTED_BIN_COLORS.indexOf(fill('Pad 3'))).toBeGreaterThanOrEqual(IMPORTED_BIN_COLORS.indexOf(fill('Pad 1')));
-    expect(byName('Pad 5').style.fillOpacity).toBe(0.75);
+    expect(fill('Pad 5')).toBe('#2E7D32');
+    expect(byName('Pad 5').style.fillOpacity).toBeGreaterThan(byName('Pad 1').style.fillOpacity);
+    expect(byName('Idle pad').style.fillOpacity).toBe(0.05);
+    expect(byName('Idle pad').style.fillColor).toBe('transparent');
     expect(fill('No acre pad')).toBe(NO_DATA_FILL);
     expect(byName('Crop field').style).toMatchObject({ fill: false });
   });
@@ -159,18 +158,22 @@ describe('OI-0306 paint', () => {
 });
 
 describe('OI-0306 legend and popup', () => {
-  it('unit line, Most, five tan swatches, Least, No data and the caption', async () => {
+  it('unit line, diverging bar, signed ends, 0, No data and the caption', async () => {
     const c = await mount();
     click(c, 'map-layer-imported');
     const legend = c.querySelector('[data-testid="map-heat-legend"]');
     expect(legend.hidden).toBe(false);
     expect(legend.querySelector('.farm-map-heat-unit').textContent).toBe('Nutrient Flow (N + P + K, elemental) per acre (lb/ac)');
-    expect(legend.querySelector('[data-testid="map-legend-high"]').textContent).toBe('Most');
-    expect(legend.querySelector('[data-testid="map-legend-low"]').textContent).toBe('Least');
-    expect(legend.querySelectorAll('[data-testid="map-legend-item"]')).toHaveLength(5);
+    expect(legend.querySelector('[data-testid="map-legend-high"]')).toBeNull();
+    expect(legend.querySelector('[data-testid="map-legend-low"]')).toBeNull();
+    expect(legend.querySelector('[data-testid="map-legend-diverging"]')).not.toBeNull();
+    expect(legend.querySelector('[data-testid="map-legend-bar"]')).not.toBeNull();
+    expect(legend.querySelector('[data-testid="map-legend-loss"]').textContent.startsWith('\u2212')).toBe(true);
+    expect(legend.querySelector('[data-testid="map-legend-gain"]').textContent.startsWith('+')).toBe(true);
+    expect(legend.querySelector('[data-testid="map-legend-zero"]').textContent).toBe('0');
     expect(legend.querySelector('[data-testid="map-legend-nodata"]')).not.toBeNull();
     expect(legend.querySelector('[data-testid="map-legend-caption"]').textContent)
-      .toBe('Fertility brought in with stored feed: manure NPK × stored-feed share of intake, plus leftover-hay NPK, added up over the range.');
+      .toBe('Net nutrient balance: bought stored feed, fertilizer and own hay moved in, minus hay harvested from the field. Green = net gain, red = net loss.');
   });
 
   it('popup: name, acres, imported value with its hover, stored %, bale days, leftover; crop says not eligible', async () => {
@@ -188,6 +191,6 @@ describe('OI-0306 legend and popup', () => {
     expect(livestock.title).toMatch(/P₂O₅/);
     expect(livestock.title).not.toMatch(/N [\d.,]+ \/ P/);
     expect(text(byName('Crop field').popup)).toContain('Not a pasture or mixed-use paddock');
-    expect(text(byName('No acre pad').popup)).toMatch(/Total- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb · No acreage/);
+    expect(text(byName('No acre pad').popup)).toMatch(/Net- N \+[\d.,]+ · P \+[\d.,]+ · K \+[\d.,]+ lb · No acreage/);
   });
 });

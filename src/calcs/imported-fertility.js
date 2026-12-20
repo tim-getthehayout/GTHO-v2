@@ -5,16 +5,19 @@
  * strip share as the Locations NPK loop) × the stored-feed share of that day's intake
  * (npk.storedShare on the event-wide F1 allocation day record), ÷ the paddock's area.
  * Leftover hay at close readings is Residual. Total is Livestock plus Residual
- * (a skipped residual counts as 0 and never blanks). Total per area is the
- * shaded value. Five relative quintile bins in the stored-feed tan. Compute-on-read,
- * pure (the caller passes the store rows in ctx). No schema, migration or RLS.
+ * (a skipped residual counts as 0 and never blanks). Net is the bought share of
+ * Livestock and Residual, plus product fertilizer and own hay moved in, minus
+ * hay harvested from the field. Net per area is the shaded value, on a diverging
+ * red/green scale. Compute-on-read, pure (the caller passes the store rows in
+ * ctx). No schema, migration or RLS.
  * Brief: session_briefs/OI-0306_IMPORTED_FERTILITY_MAP_2026-12-10.md.
  */
 import { registerCalc } from '../utils/calc-registry.js';
 import { getLocalTodayStr } from '../utils/date-utils.js';
 import { passMemo, ref, metricsPassActive } from './metrics-memo.js';
 import { baleGrazedDays } from './location-type.js';
-import { quintileBins, quintileCuts, TOP10_COLORS } from './map-heat.js';
+import { TOP10_COLORS } from './map-heat.js';
+import { buildNutrientLedger, isNutrientFlowEligible, netScaleS } from './nutrient-flow.js';
 import {
   isManagementLocation, eventAllocationForMetrics,
 } from '../features/events/rotation-calendar/location-metrics.js';
@@ -73,6 +76,45 @@ function emptyResult(location, eligible) {
     totalNpkKg: zero,
     totalNpkPerHa: eligible && ha != null ? 0 : null,
     manureNpkKg: zero,
+    livestockBoughtNKg: zero,
+    livestockBoughtPKg: zero,
+    livestockBoughtKKg: zero,
+    livestockBoughtNpkKg: zero,
+    livestockBoughtNpkPerHa: eligible && ha != null ? 0 : null,
+    residualBoughtNKg: zero,
+    residualBoughtPKg: zero,
+    residualBoughtKKg: zero,
+    residualBoughtNpkKg: zero,
+    residualBoughtNpkPerHa: eligible && ha != null ? 0 : null,
+    fertilizerNKg: zero,
+    fertilizerPKg: zero,
+    fertilizerKKg: zero,
+    fertilizerNpkKg: zero,
+    fertilizerNpkPerHa: eligible && ha != null ? 0 : null,
+    transferredInNKg: zero,
+    transferredInPKg: zero,
+    transferredInKKg: zero,
+    transferredInNpkKg: zero,
+    transferredInNpkPerHa: eligible && ha != null ? 0 : null,
+    transferredOutNKg: zero,
+    transferredOutPKg: zero,
+    transferredOutKKg: zero,
+    transferredOutNpkKg: zero,
+    transferredOutNpkPerHa: eligible && ha != null ? 0 : null,
+    netNKg: zero,
+    netPKg: zero,
+    netKKg: zero,
+    netNpkKg: zero,
+    netNpkPerHa: eligible && ha != null ? 0 : null,
+    harvestSkipped: eligible ? 0 : null,
+    fertilizerSkipped: eligible ? 0 : null,
+    netPartial: eligible ? false : null,
+    livestockLinePartial: false,
+    fertilizerPartial: false,
+    transferredOutPartial: false,
+    transferredInPartial: false,
+    shadeV: null,
+    shadeT: null,
     partial: false,
     unknown: false,
     feedCheckNeeded: false,
@@ -90,9 +132,11 @@ function emptyResult(location, eligible) {
  * @returns {object} brief §4.4 output (plus manureNpkKg and feedCheckNeeded)
  */
 export function computeImportedFertility(location, ctx = {}) {
-  if (!isManagementLocation(location, { includeArchived: false })) return emptyResult(location, false);
+  const todayGiven = ctx.today || getLocalTodayStr();
+  const ledger = ctx.ledger || buildNutrientLedger({ ...ctx, today: todayGiven });
+  if (!isNutrientFlowEligible(location, ledger)) return emptyResult(location, false);
   const {
-    windowStart, windowEnd, today = getLocalTodayStr(),
+    windowStart, windowEnd, today = todayGiven,
     events = [], paddockWindows = [], groupWindows = [], memberships = [], animals = [],
     animalClasses = [], animalWeightRecords = [], calvingRecords = [], animalLactationPeriods = [],
     locations = [], feedEntries = [], feedChecks = [], feedCheckItems = [], batches = [], feedTypes = [],
@@ -133,8 +177,11 @@ export function computeImportedFertility(location, ctx = {}) {
   const touchedEventIds = [...new Set(locPws.map(pw => pw.eventId))];
 
   let nKg = 0, pKg = 0, kKg = 0, manure = 0;
+  let boughtN = 0, boughtP = 0, boughtK = 0;
+  let ownN = 0, ownP = 0, ownK = 0;
   let knownSlices = 0, unknownSlices = 0;
   let pendingDays = 0;
+  let compositionPartial = false;
 
   // Manure × s, day by day (brief §4.1). The manure slice is the Locations NPK loop's:
   // strips with hours on the day, the hour-then-area strip share, one window per
@@ -186,9 +233,18 @@ export function computeImportedFertility(location, ctx = {}) {
       knownSlices += known;
       unknownSlices += unknown;
       manure += dn + dp + dk;
+      const dayShare = ledger.sharesFor(event, allocFor(event)).get(date) || { share: 0, partial: false };
+      const own = dayShare.share;
+      if (dayShare.partial && s > 0) compositionPartial = true;
       nKg += dn * s;
       pKg += dp * s;
       kKg += dk * s;
+      boughtN += dn * s * (1 - own);
+      boughtP += dp * s * (1 - own);
+      boughtK += dk * s * (1 - own);
+      ownN += dn * s * own;
+      ownP += dp * s * own;
+      ownK += dk * s * own;
     }
   }
 
@@ -251,6 +307,12 @@ export function computeImportedFertility(location, ctx = {}) {
   result.residualSkipped = leftover.skipped;
   result.residualSource = leftover.source;
   result.residualDefaultKinds = leftover.defaultKinds;
+  const resSplit = ledger.splitResidual(dash ? [] : (leftover.readings || []));
+  const fert = ledger.fertilizerByLocation.get(location.id) || { n: 0, p: 0, k: 0, skipped: 0 };
+  const harv = ledger.harvestByLocation.get(location.id) || { n: 0, p: 0, k: 0, skipped: 0 };
+  const fertPartial = fert.skipped > 0;
+  const harvPartial = harv.skipped > 0;
+  const resPartial = !!resSplit.partial;
   if (isKnown) {
     const tN = nKg + resN;
     const tP = pKg + resP;
@@ -261,12 +323,56 @@ export function computeImportedFertility(location, ctx = {}) {
     result.totalKKg = tK;
     result.totalNpkKg = tSum;
     result.totalNpkPerHa = ha != null ? tSum / ha : null;
+    const rbN = dash ? 0 : resSplit.boughtN;
+    const rbP = dash ? 0 : resSplit.boughtP;
+    const rbK = dash ? 0 : resSplit.boughtK;
+    const inN = ownN + (dash ? 0 : resSplit.ownN);
+    const inP = ownP + (dash ? 0 : resSplit.ownP);
+    const inK = ownK + (dash ? 0 : resSplit.ownK);
+    const netN = boughtN + rbN + fert.n + inN - harv.n;
+    const netP = boughtP + rbP + fert.p + inP - harv.p;
+    const netK = boughtK + rbK + fert.k + inK - harv.k;
+    const setTrio = (prefix, n, p, k, { nullable = false } = {}) => {
+      const sum = n + p + k;
+      result[prefix + 'NKg'] = nullable ? null : n;
+      result[prefix + 'PKg'] = nullable ? null : p;
+      result[prefix + 'KKg'] = nullable ? null : k;
+      result[prefix + 'NpkKg'] = nullable ? null : sum;
+      result[prefix + 'NpkPerHa'] = !nullable && ha != null ? sum / ha : null;
+    };
+    setTrio('livestockBought', boughtN, boughtP, boughtK);
+    setTrio('residualBought', rbN, rbP, rbK, { nullable: dash });
+    setTrio('fertilizer', fert.n, fert.p, fert.k);
+    setTrio('transferredIn', inN, inP, inK);
+    setTrio('transferredOut', harv.n, harv.p, harv.k);
+    setTrio('net', netN, netP, netK);
+    result.harvestSkipped = harv.skipped;
+    result.fertilizerSkipped = fert.skipped;
+    result.livestockLinePartial = !!(result.partial || compositionPartial);
+    result.fertilizerPartial = fertPartial;
+    result.transferredOutPartial = harvPartial;
+    result.transferredInPartial = compositionPartial || resPartial;
+    result.netPartial = !!(result.partial || compositionPartial || resPartial || fertPartial || harvPartial);
   } else {
     result.totalNKg = null;
     result.totalPKg = null;
     result.totalKKg = null;
     result.totalNpkKg = null;
     result.totalNpkPerHa = null;
+    for (const prefix of ['livestockBought', 'residualBought', 'fertilizer', 'transferredIn', 'transferredOut', 'net']) {
+      result[prefix + 'NKg'] = null;
+      result[prefix + 'PKg'] = null;
+      result[prefix + 'KKg'] = null;
+      result[prefix + 'NpkKg'] = null;
+      result[prefix + 'NpkPerHa'] = null;
+    }
+    result.harvestSkipped = null;
+    result.fertilizerSkipped = null;
+    result.netPartial = null;
+    result.livestockLinePartial = false;
+    result.fertilizerPartial = false;
+    result.transferredOutPartial = false;
+    result.transferredInPartial = false;
   }
   return result;
 }
@@ -281,16 +387,10 @@ export function computeImportedFertilityAll(locations = [], ctx = {}) {
   return { windowStart: ctx.windowStart, windowEnd: ctx.windowEnd, today, byLocation };
 }
 
-const byValueThenName = (a, b) => (a.totalNpkPerHa - b.totalNpkPerHa)
-  || String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' })
-  || String(a.locationId).localeCompare(String(b.locationId));
-
 /**
- * MAP-4 for the map: every row, its status and its tan bin (brief §5.2 A: relative
- * quintiles over the known eligible paddocks, quintileBins unchanged; fewer than five
- * known → one bin per paddock). status: 'known' | 'unknown' (No data) | 'noAcreage'.
- * @returns {{ windowStart, windowEnd, today, emptyRange: boolean, byLocation: Map, bins: object[],
- *   cuts: number[]|null, knownCount: number }}
+ * MAP-4 for the map. status: 'known' | 'unknown' (No data) | 'noAcreage' | 'ineligible'.
+ * Shading is the signed Net per hectare. scaleS is the 95th percentile of |shadeV|
+ * over eligible known paddocks. bins and cuts stay empty: the tan ramp is not used.
  */
 export function computeImportedFertilityMap(locations, ctx, win) {
   const today = win.today || getLocalTodayStr();
@@ -299,31 +399,27 @@ export function computeImportedFertilityMap(locations, ctx, win) {
   const byLocation = new Map();
   const rows = [];
   const importedAllocs = new Map();
+  const shared = { ...ctx, locations: ctx?.locations || locations, windowStart, windowEnd, today };
+  const ledger = empty ? null : buildNutrientLedger(shared);
   for (const loc of locations || []) {
     const row = empty
       ? emptyResult(loc, isManagementLocation(loc))
-      : computeImportedFertility(loc, { ...ctx, locations: ctx?.locations || locations, windowStart, windowEnd, today, importedAllocs });
+      : computeImportedFertility(loc, { ...shared, importedAllocs, ledger });
     row.status = !row.eligible ? 'ineligible' : (row.unknown ? 'unknown' : (row.hasArea ? 'known' : 'noAcreage'));
     row.bin = null;
     byLocation.set(loc.id, row);
     rows.push(row);
   }
-  const known = empty ? [] : rows.filter(r => r.status === 'known');
-  const sorted = [...known].sort(byValueThenName);
-  const values = sorted.map(r => r.totalNpkPerHa);
-  const binOf = quintileBins(values);
-  const bins = [];
-  sorted.forEach((r, i) => {
-    r.bin = binOf[i];
-    let b = bins[r.bin];
-    if (!b) { b = { index: r.bin, color: IMPORTED_BIN_COLORS[r.bin], min: r.totalNpkPerHa, max: r.totalNpkPerHa, count: 0 }; bins[r.bin] = b; }
-    b.min = Math.min(b.min, r.totalNpkPerHa);
-    b.max = Math.max(b.max, r.totalNpkPerHa);
-    b.count += 1;
-  });
+  const known = empty ? [] : rows.filter(r => r.status === 'known' && Number.isFinite(r.netNpkPerHa));
+  const scaleS = netScaleS(known.map(r => r.netNpkPerHa));
+  for (const row of known) {
+    const v = row.netNpkPerHa;
+    row.shadeV = v;
+    row.shadeT = scaleS > 0 ? Math.min(1, Math.abs(v) / scaleS) : 0;
+  }
   return {
     windowStart, windowEnd, today, emptyRange: empty, byLocation,
-    bins: bins.filter(Boolean), cuts: values.length >= 5 ? quintileCuts(values) : null, knownCount: known.length,
+    bins: [], cuts: null, knownCount: known.length, scaleS,
   };
 }
 
@@ -332,19 +428,19 @@ registerCalc({
   primitives: ['npk.deposition', 'npk.storedShare', 'npk.residualCredit', 'windows.span', 'animal.bwDays', 'area.share', 'time.calendar'],
   title: 'Nutrient Flow by Paddock',
   category: 'map',
-  description: 'Fertility brought onto a paddock with stored feed over a date range: manure N + P + K × the stored-feed share of intake, plus leftover-hay NPK, added up day by day, per area',
-  formula: 'for each farm-local day d in [windowStart, min(windowEnd, today)] and each event E open on the paddock L: M = manure N + P + K on L that day (NPK-1 per present group slice × the hour-then-area strip share of all E\'s windows with hours that day, as the Locations NPK loop); s = npk.storedShare on E\'s F1 allocation day record (flagged-only day and L flagged → 1; else min(1, hay ÷ (hay + pasture)); open event with hay out and no check yet → 0; unknown hay → day unknown, adds nothing, partial); Livestock = Σ M × s; Residual = residualCredit over every event on the paddock (hay-kind default % when the batch and feed type have no test; a skipped reading adds 0); Residual is null when nothing was counted and at least one reading was skipped; Total = Livestock + Residual (skipped residual counts as 0); shaded value = Total ÷ area_hectares; stored % of DMI = Σ stored DM ÷ Σ (stored + pasture DM) on L (flagged-only days count the need as stored); no known livestock slice and at least one unknown → Livestock and Total null (No data) even if Residual exists',
+  description: 'Nutrient Flow net balance of a paddock over a date range: bought stored-feed manure and leftover hay, plus product fertilizer and own hay moved in, minus hay harvested from the field, per area',
+  formula: 'for each farm-local day d in [windowStart, min(windowEnd, today)] and each event E open on the paddock L: M = manure N + P + K on L that day (NPK-1 per present group slice × the hour-then-area strip share of all E\'s windows with hours that day, as the Locations NPK loop); s = npk.storedShare on E\'s F1 allocation day record (flagged-only day and L flagged → 1; else min(1, hay ÷ (hay + pasture)); open event with hay out and no check yet → 0; unknown hay → day unknown, adds nothing, partial); Livestock = Σ M × s; own share of that day is the demand-weighted own-DM share of the F1 hay spans (pool composition replay); Livestock bought = Σ M × s × (1 − own share) and Transferred in (livestock) = Σ M × s × own share; Residual = residualCredit (hay-kind default % when the batch and feed type have no test; a skipped reading adds 0); Residual is null when nothing was counted and at least one reading was skipped; a batch leftover is own when that batch has a harvest field row, a pool leftover uses the pool composition after the check; Residual bought + Transferred in (residual) = Residual; Total = Livestock + Residual (skipped residual counts as 0); Fertilizer = stamped product amendment_locations N/P/K with applied_at in the window (manure amendments ignored; a null nutrient is skipped); Transferred out = harvest_event_fields of L whose harvest date is in the window (DM through feed.dmKg, percents through the batch / feed type / hay-kind chain); Net = Livestock bought + Residual bought + Fertilizer + Transferred in − Transferred out; shaded value = Net ÷ area_hectares; stored % of DMI = Σ stored DM ÷ Σ (stored + pasture DM) on L (flagged-only days count the need as stored); no known livestock slice and at least one unknown → Livestock, Total and Net null (No data) even if Residual, Fertilizer or a harvest exists',
   source: 'GTHO rule',
   ruling: 'session_briefs/OI-0306_IMPORTED_FERTILITY_MAP_2026-12-10.md §4 (Tim t2135u, t2136u, t2138u); V2_CALCULATION_SPEC.md §4.13 MAP-4',
   specRef: 'V2_CALCULATION_SPEC.md §4.13',
   screens: ['map'],
   connector: { tools: ['paddock_imported_fertility'] },
-  notes: 'Gradient view beside the unchanged binary Bale-grazed view (MAP-2). Same manure slice as Locations and MAP-3, same F1 allocation as MAP-1 and MAP-2; no new rates, allocation or price. Map shading: five relative quintile bins of Total (Livestock + Residual) per area, in the stored-feed tan (darker = more).',
+  notes: 'Gradient view beside the unchanged binary Bale-grazed view (MAP-2). Same manure slice as Locations and MAP-3, same F1 allocation as MAP-1 and MAP-2; no new rates, allocation or price. Map shading: signed Net N+P+K per area, green #2E7D32 when positive, red #C62828 when negative, no colour at zero. Scale S is the 95th percentile of |Net per area| over known eligible paddocks (linear interpolation). Opacity 0.05 at t = 0 and 0.15 + 0.70 × t otherwise. A crop field is eligible on this layer when it has a harvest or product-fertilizer row in the window.',
   inputs: [
     { name: 'locations', type: 'object[]', unit: 'locations' },
     { name: 'ctx', type: 'object', unit: 'store rows (events, windows, animals, weights, feed entries, checks, batches, profiles, forage types) + windowStart, windowEnd, today' },
   ],
-  output: { type: 'object', shape: '{ byLocation: Map<id, { eligible, importedNKg, importedPKg, importedKKg, importedNpkKg, importedNpkPerHa, residualNKg, residualPKg, residualKKg, residualNpkKg, totalNKg, totalPKg, totalKKg, totalNpkKg, totalNpkPerHa, storedPctOfDmi, storedFeedDmKg, pastureDmKg, baleDays, leftoverNpkKg, leftoverSkipped, residualSource, residualDefaultKinds, residualDash, partial, unknown, hasArea, areaHectares }> }', unit: 'kg elemental; kg/ha (canonical); %; kg DM; days' },
+  output: { type: 'object', shape: '{ byLocation: Map<id, { eligible, importedNKg, importedPKg, importedKKg, importedNpkKg, importedNpkPerHa, residualNKg, residualPKg, residualKKg, residualNpkKg, totalNKg, totalPKg, totalKKg, totalNpkKg, totalNpkPerHa, livestockBoughtNKg, residualBoughtNKg, fertilizerNKg, transferredInNKg, transferredOutNKg, netNKg, netPKg, netKKg, netNpkKg, netNpkPerHa, harvestSkipped, fertilizerSkipped, netPartial, storedPctOfDmi, storedFeedDmKg, pastureDmKg, baleDays, leftoverNpkKg, leftoverSkipped, residualSource, residualDefaultKinds, residualDash, partial, unknown, hasArea, areaHectares }> }', unit: 'kg elemental; kg/ha (canonical); %; kg DM; days' },
   example: {
     inputs: {
       locations: [{ id: 'L1', name: 'L1', type: 'land', landUse: 'pasture', areaHectares: 4 }],

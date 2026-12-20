@@ -210,8 +210,9 @@ describe('OI-0347 connector paddock_imported_fertility perf', () => {
     batches: r.batches, feedTypes: r.feedTypes, forageTypes: [], batchNutritionalProfiles: [],
   });
 
-  /** Map rows without status/bin, keyed for comparison with the per-paddock reference. */
-  const plainRows = (map) => [...map.byLocation.values()].map(({ status, bin, ...rest }) => rest);
+  /** Map rows without status, bin and the map-only shade fields. */
+  const shadeFree = ({ status, bin, shadeV, shadeT, ...rest }) => rest;
+  const plainRows = (map) => [...map.byLocation.values()].map(shadeFree);
 
   const checkMapSharesAndMatches = (w, wrap) => {
     const r = w.records;
@@ -226,8 +227,7 @@ describe('OI-0347 connector paddock_imported_fertility perf', () => {
       const ref = unmemoized(w);
       for (const row of ref) {
         const m = map.byLocation.get(row.locationId);
-        const { status, bin, ...rest } = m;
-        expect(rest).toEqual(row);
+        expect(shadeFree(m)).toEqual(shadeFree(row));
       }
     } finally {
       spy.mockRestore();
@@ -266,7 +266,7 @@ describe('OI-0347 connector paddock_imported_fertility perf', () => {
     const runMap = () => withZone('America/New_York', () => computeImportedFertilityMap(list, ctxOfRecords(w.records), win));
 
     const first = plainRows(runMap());
-    expect(first).toEqual(unmemoized(w));
+    expect(first).toEqual(unmemoized(w).map(shadeFree));
 
     // Change the data in between: double every delivered hay quantity and every animal weight.
     w.records.eventFeedEntries = w.records.eventFeedEntries.map((e) => ({ ...e, quantity: e.quantity * 2 }));
@@ -276,7 +276,7 @@ describe('OI-0347 connector paddock_imported_fertility perf', () => {
     const secondRef = unmemoized(w);
     expect(w.records.events.length).toBeGreaterThan(1);
     expect(new Set(w.records.eventPaddockWindows.map((pw) => pw.locationId)).size).toBeGreaterThan(1);
-    expect(second).toEqual(secondRef);
+    expect(second).toEqual(secondRef.map(shadeFree));
     expect(second).not.toEqual(first);
   }, 20000);
 });

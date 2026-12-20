@@ -215,7 +215,7 @@ describe('Nutrient Flow popup AUDs: the acreage line', () => {
     expect(ref.auds).toBeGreaterThan(0);
     expect(acreage(NOACRE).textContent).toBe('No acreage · ' + whole(ref.auds) + ' AUDs');
     const lines = [...popupOf(NOACRE).querySelectorAll('div')].map(d => d.textContent);
-    const total = lines.find(l => l.startsWith('Total-'));
+    const total = lines.find(l => l.startsWith('Net-'));
     expect(total.endsWith(' · No acreage')).toBe(true);
     // An ineligible paddock keeps its "Not a pasture" line and also gets the AUDs on the acreage line.
     expect(popupOf(CROP).textContent).toContain('Not a pasture or mixed-use paddock');
@@ -301,10 +301,10 @@ describe('Nutrient Flow popup AUDs: the acreage line', () => {
     expect(enLocale.locations.partial).toBe(' (partial)');
   });
 
-  it('A9 connector unchanged: no AUDs in imported-format.js, TOOL_VERSION stays 6', () => {
+  it('A9 connector display file still has no AUDs, and TOOL_VERSION is 7', () => {
     const src = readFileSync(join(process.cwd(), 'src/features/map/imported-format.js'), 'utf8');
     expect(src).not.toMatch(/AUD/);
-    expect(TOOL_VERSION).toBe('6');
+    expect(TOOL_VERSION).toBe('7');
   });
 });
 

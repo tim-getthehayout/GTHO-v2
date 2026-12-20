@@ -83,6 +83,14 @@ export function createHeatControls({ layer, onLayer, onRange, onReset }) {
       : (imported ? importedLegendModel(heat, unitSystem) : legendModel(current, heat, unitSystem));
     // OI-0306: the Imported fertility unit line is its own sentence (brief §6).
     if (model.unit) legend.appendChild(el('span', { className: 'farm-map-heat-unit' }, [imported ? model.unit : t('map.heat.legendUnit', { unit: model.unit })]));
+    if (model.diverging) {
+      legend.appendChild(el('span', { className: 'farm-map-heat-diverging', 'data-testid': 'map-legend-diverging' }, [
+        el('span', { 'data-testid': 'map-legend-loss' }, [model.loss]),
+        el('span', { className: 'farm-map-heat-diverging-bar', 'data-testid': 'map-legend-bar' }),
+        el('span', { 'data-testid': 'map-legend-gain' }, [model.gain]),
+        el('span', { className: 'farm-map-heat-diverging-zero', 'data-testid': 'map-legend-zero' }, [model.zero]),
+      ]));
+    }
     if (model.high) legend.appendChild(el('span', { className: 'farm-map-heat-end', 'data-testid': 'map-legend-high' }, [model.high]));
     for (const item of model.items) {
       legend.appendChild(el('span', { className: 'farm-map-heat-swatch', 'data-testid': 'map-legend-item' }, [

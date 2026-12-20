@@ -11,15 +11,17 @@ import { getUnitSystem } from '../../utils/preferences.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { inMetricsPass, memoByStoreVersion } from '../../calcs/metrics-memo.js';
 import { homeDmiCtxFromStore } from '../dashboard/home-dmi.js';
-import { computeImportedFertilityMap, IMPORTED_BIN_COLORS } from '../../calcs/imported-fertility.js';
+import { computeImportedFertilityMap } from '../../calcs/imported-fertility.js';
 import { computeLocationMetrics } from '../events/rotation-calendar/location-metrics.js';
 import { NO_DATA_FILL, NO_DATA_STROKE } from '../../calcs/map-heat.js';
 import { fertilizerHover } from '../../calcs/fertilizer-equivalents.js';
 import { importedBreakdownLines } from './imported-format.js';
 
-/** Same fill opacity as the other heat layers (brief §5.1: shade, not opacity). */
+/** Grey "No data" fill, unchanged for unknown and no-acreage paddocks. */
 const FILL_OPACITY = 0.75;
-/** Outline of a tan-filled paddock: the darkest ramp stop (as the top 10). */
+const NET_GAIN = '#2E7D32';
+const NET_LOSS = '#C62828';
+/** Kept so older constant checks still import it. This layer no longer strokes with it. */
 export const IMPORTED_STROKE = '#8C7444';
 const OUTLINE_STYLE = { color: NO_DATA_STROKE, weight: 2, fill: false, fillOpacity: 0 };
 
@@ -84,10 +86,17 @@ export function importedAudsLine(row, unitSystem = getUnitSystem()) {
  */
 export function importedStyle(row, heat = {}) {
   if (heat.emptyRange || !row?.eligible) return { ...OUTLINE_STYLE };
-  if (row.status !== 'known' || row.bin == null) {
+  if (row.status !== 'known') {
     return { color: NO_DATA_STROKE, weight: 2, fillColor: NO_DATA_FILL, fillOpacity: FILL_OPACITY };
   }
-  return { color: IMPORTED_STROKE, weight: 2, fillColor: IMPORTED_BIN_COLORS[row.bin], fillOpacity: FILL_OPACITY };
+  const v = Number(row.shadeV);
+  const t = Number(row.shadeT);
+  const colored = Number.isFinite(v) && v !== 0 && Number.isFinite(t) && t > 0;
+  if (!colored) {
+    return { color: NO_DATA_STROKE, weight: 2, fillColor: 'transparent', fillOpacity: 0.05 };
+  }
+  const color = v > 0 ? NET_GAIN : NET_LOSS;
+  return { color, weight: 2, fillColor: color, fillOpacity: 0.15 + 0.70 * Math.min(1, t) };
 }
 
 /** Oxide-only hover for one N/P/K triple. Null when P or K is unknown. */
@@ -114,14 +123,11 @@ export function importedValueHover(row, unitSystem = getUnitSystem()) {
 export function importedPopupLines(row, unitSystem = getUnitSystem()) {
   const lines = importedBreakdownLines(row, unitSystem);
   if (!row?.eligible || row.unknown) return lines;
-  const titled = (line, pKg, kKg) => {
-    const title = oxideHover(pKg, kKg, row, unitSystem);
+  return lines.map((line) => {
+    if (line.pKg == null || line.kKg == null || line.dash) return line;
+    const title = oxideHover(line.abs ? Math.abs(line.pKg) : line.pKg, line.abs ? Math.abs(line.kKg) : line.kKg, row, unitSystem);
     return title ? { ...line, title } : line;
-  };
-  lines[1] = titled(lines[1], row.importedPKg, row.importedKKg);
-  if (!row.residualDash) lines[2] = titled(lines[2], row.residualPKg, row.residualKKg);
-  lines[3] = titled(lines[3], row.totalPKg, row.totalKKg);
-  return lines;
+  });
 }
 
 /**
@@ -135,22 +141,18 @@ export function importedLegendModel(heat, unitSystem = getUnitSystem()) {
   const unit = shortUnit('npk', unitSystem, { perArea: true });
   const num = (v) => formatPerArea(v, 'npk', { unitSystem, unitInHeader: true });
   const caption = heat.knownCount ? t('map.imported.caption') : t('map.imported.noneKnown');
-  const bins = [...(heat.bins || [])].sort((a, b) => b.index - a.index);
-  const cuts = heat.cuts;
-  const items = bins.map((b) => {
-    let label;
-    if (!cuts) label = b.min === b.max ? num(b.min) : num(b.min) + '\u2013' + num(b.max);
-    else if (b.index === 4) label = t('map.imported.legendOver', { v: num(cuts[3]) });
-    // Design ruling R7: a value at the first cut is in the lightest bin, so "up to c1"; plain 0 when c1 is 0.
-    else if (b.index === 0) label = cuts[0] === 0 ? num(0) : t('map.imported.legendUpTo', { v: num(cuts[0]) });
-    else label = num(cuts[b.index - 1]) + ' \u2013 ' + num(cuts[b.index]);
-    return { color: IMPORTED_BIN_COLORS[b.index], label };
-  });
+  const S = Number(heat.scaleS);
+  const zero = t('map.imported.legendZero');
+  const end = (template) => (Number.isFinite(S) && S > 0 ? t(template, { v: num(S) }) : zero);
   return {
     unit: t('map.imported.legendUnit', { unit }),
-    items,
-    high: items.length ? t('map.heat.legendHigh') : '',
-    low: items.length ? t('map.heat.legendLow') : '',
+    items: [],
+    high: '',
+    low: '',
     caption,
+    diverging: true,
+    loss: end('map.imported.legendNetLoss'),
+    gain: end('map.imported.legendNetGain'),
+    zero,
   };
 }

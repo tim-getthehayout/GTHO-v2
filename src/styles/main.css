@@ -4572,6 +4572,11 @@ body:has(.auth-overlay) .pwa-update-banner {
 .farm-map-heat-swatch { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; }
 .farm-map-heat-chip { display: inline-block; width: 18px; height: 12px; border-radius: 2px; border: 1px solid rgba(0, 0, 0, 0.25); }
 .farm-map-heat-chip-nodata { background: #EEEDE9; border-color: #9C9A94; }
+.farm-map-heat-diverging { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "loss bar gain" ". zero ."; align-items: center; column-gap: 6px; flex: 1 1 160px; min-width: 160px; }
+.farm-map-heat-diverging-bar { grid-area: bar; height: 10px; border-radius: 2px; background: linear-gradient(to right, #C62828, transparent, #2E7D32); }
+[data-testid="map-legend-loss"] { grid-area: loss; }
+[data-testid="map-legend-gain"] { grid-area: gain; text-align: right; }
+.farm-map-heat-diverging-zero { grid-area: zero; text-align: center; }
 /* #533 Part C: "None in this window" = outline only, no fill. */
 .farm-map-heat-chip-outline { background: transparent; border: 2px solid #9C9A94; }
 .farm-map-heat-caption { flex: 0 0 auto; color: var(--text2, inherit); }

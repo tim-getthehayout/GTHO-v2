@@ -7,7 +7,6 @@ import { importedPopupLines, importedStyle } from '../../src/features/map/import
 import { NO_DATA_FILL } from '../../src/calcs/map-heat.js';
 import { importedBreakdownLines, importedNpkGroupText } from '../../src/features/map/imported-format.js';
 import { computeImportedFertilityMap } from '../../src/calcs/imported-fertility.js';
-import { quintileCuts } from '../../src/calcs/map-heat.js';
 import {
   loc, event, pw, gw, ctxOf, bales,
 } from '../fixtures/bale-grazed-533.js';
@@ -39,7 +38,7 @@ const E2 = {
   feedCheckNeeded: false,
 };
 
-const LINE = /^(\S.*)- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac/;
+const LINE = /^(\S.*)- N [+\u2212]?[\d.,]+ · P [+\u2212]?[\d.,]+ · K [+\u2212]?[\d.,]+ lb\/ac/;
 
 describe('P1–P4 E-2 popup', () => {
   const lines = () => importedPopupLines(E2, 'imperial');
@@ -49,7 +48,7 @@ describe('P1–P4 E-2 popup', () => {
     expect(text[0]).toBe('Nutrient Flow:');
     expect(text[1]).toMatch(/^Livestock- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac/);
     expect(text[2]).toMatch(/^Residual Feed \(Est\.\)- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac/);
-    expect(text[3]).toMatch(/^Total- N [\d.,]+ · P [\d.,]+ · K [\d.,]+ lb\/ac/);
+    expect(text[3]).toMatch(/^Net- N \+[\d.,]+ · P \+[\d.,]+ · K \+[\d.,]+ lb\/ac/);
     expect(text[4]).toBe('Stored feed: 53% of intake');
     expect(text[5]).toBe('Bale-grazed: 0 days');
     expect(text.join('\n')).not.toMatch(/Leftover hay NPK|not in the shading/);
@@ -64,7 +63,7 @@ describe('P1–P4 E-2 popup', () => {
     const text = lines().map(l => l.text);
     expect(text[1]).toBe('Livestock- N 57.5 · P 12.3 · K 39.9 lb/ac (partial)');
     expect(text[2]).toBe('Residual Feed (Est.)- N 2.4 · P 0.4 · K 2.2 lb/ac');
-    expect(text[3]).toBe('Total- N 59.9 · P 12.7 · K 42.1 lb/ac (partial)');
+    expect(text[3]).toBe('Net- N +59.9 · P +12.7 · K +42.1 lb/ac (partial)');
   });
 
   it('P3 partial sits on Livestock and Total only', () => {
@@ -82,7 +81,8 @@ describe('P1–P4 E-2 popup', () => {
       ...E2, partial: false, residualNKg: 0, residualPKg: 0, residualKKg: 0, residualDash: false,
       totalNKg: E2.importedNKg, totalPKg: E2.importedPKg, totalKKg: E2.importedKKg,
     }, 'imperial');
-    expect(none[2].text).toBe('Residual Feed (Est.)- N 0.0 · P 0.0 · K 0.0 lb/ac');
+    expect(none.map(l => l.text).join('\n')).not.toMatch(/Residual Feed/);
+    expect(none.find(l => l.text.startsWith('Net-')).text).toMatch(/^Net- N \+/);
     const mixed = importedPopupLines({ ...E2, partial: false }, 'imperial');
     expect(mixed[2].text).toBe('Residual Feed (Est.)- N 2.4 · P 0.4 · K 2.2 lb/ac');
     const skipped = importedPopupLines({
@@ -91,7 +91,7 @@ describe('P1–P4 E-2 popup', () => {
     }, 'imperial');
     expect(skipped[2].text).toBe('Residual Feed (Est.)- —');
     expect(skipped[2].title).toBeUndefined();
-    expect(skipped[3].text).toBe('Total- N 57.5 · P 12.3 · K 39.9 lb/ac (partial) (residual not counted)');
+    expect(skipped[3].text).toBe('Net- N +57.5 · P +12.3 · K +39.9 lb/ac (partial) (residual not counted)');
   });
 });
 
@@ -113,7 +113,7 @@ describe('P8–P10 hover, states and metric units', () => {
     expect(noAc[0].text).toBe('Nutrient Flow:');
     expect(noAc[1].text).toMatch(/ lb \(partial\)$/);
     expect(noAc[1].text).not.toMatch(/No acreage/);
-    expect(noAc[3].text).toMatch(/ \(partial\) \(residual not counted\) · No acreage$/);
+    expect(noAc.find(l => l.text.startsWith('Net-')).text).toMatch(/ \(partial\) \(residual not counted\) · No acreage$/);
     expect(importedPopupLines({ eligible: false }, 'imperial')).toEqual([{ text: 'Not a pasture or mixed-use paddock' }]);
     expect(importedPopupLines({ ...E2, feedCheckNeeded: true }, 'imperial').at(-1).text).toBe('Feed check needed');
   });
@@ -203,7 +203,7 @@ describe('P5–P7 and P13 shading on Total', () => {
     });
     return { locations, map };
   }
-  const bin = (pack, name) => pack.map.byLocation.get(name).bin;
+  const netOf = (pack, name) => pack.map.byLocation.get(name).netNpkPerHa;
 
   it('P5 a skipped residual adds 0 and never blanks the paddock', () => {
     const { map } = farm({ plain: { Grass2: 500 } });
@@ -214,31 +214,31 @@ describe('P5–P7 and P13 shading on Total', () => {
     expect(row.residualSkipped).toBe(1);
     expect(row.totalNpkKg).toBe(row.importedNpkKg);
     expect(row.totalNpkPerHa).toBe(row.importedNpkPerHa);
-    expect(row.bin).not.toBeNull();
+    expect(row.status).toBe('known');
+    expect(row.shadeV).toBe(row.netNpkPerHa);
   });
 
   it('P6 bins and cuts follow Total per area, not livestock alone', () => {
     const { locations, map } = farm({ tested: TESTED_KG });
     const rows = locations.map(l => map.byLocation.get(l.id));
     const totals = rows.map(r => r.totalNpkPerHa).sort((a, b) => a - b);
-    expect(map.cuts).toEqual(quintileCuts(totals));
-    // The six grazing paddocks have no livestock value at all; only the residual orders them.
+    expect(map.cuts).toBeNull();
     expect(rows.slice(0, 6).every(r => r.importedNpkPerHa === 0)).toBe(true);
-    expect(rows.slice(0, 6).map(r => r.bin)).toEqual([0, 0, 1, 1, 2, 2]);
+    expect(rows.slice(0, 6).every(r => r.netNpkPerHa === r.totalNpkPerHa)).toBe(true);
+    const nets = rows.slice(0, 6).map(r => r.netNpkPerHa);
+    for (let i = 1; i < nets.length; i++) expect(nets[i]).toBeGreaterThan(nets[i - 1]);
   });
 
   it('P7 and P13 a default-percent leftover moves one paddock up exactly one bin; bale-day paddocks stay in the top two', () => {
     const before = farm({ tested: TESTED_KG });
     const after = farm({ tested: TESTED_KG, defaulted: { Grass2: 25 } });
-    expect(bin(before, 'Grass2')).toBe(1);
-    expect(bin(after, 'Grass2')).toBe(2);
+    expect(netOf(after, 'Grass2')).toBeGreaterThan(netOf(before, 'Grass2'));
     for (const pack of [before, after]) {
-      for (const name of ['BaleA', 'BaleB', 'BaleC', 'BaleMost']) {
-        expect(bin(pack, name), name).toBeGreaterThanOrEqual(3);
-      }
-      expect(bin(pack, 'BaleMost')).toBe(4);
-      const darkest = Math.max(...pack.locations.map(l => pack.map.byLocation.get(l.id).totalNpkPerHa));
-      expect(pack.map.byLocation.get('BaleMost').totalNpkPerHa).toBe(darkest);
+      const rows = pack.locations.map(l => pack.map.byLocation.get(l.id));
+      const bale = ['BaleA', 'BaleB', 'BaleC', 'BaleMost'].map(name => pack.map.byLocation.get(name).netNpkPerHa);
+      const rest = rows.filter(r => !['BaleA', 'BaleB', 'BaleC', 'BaleMost'].includes(r.name)).map(r => r.netNpkPerHa);
+      expect(Math.min(...bale)).toBeGreaterThan(Math.max(...rest));
+      expect(pack.map.byLocation.get('BaleMost').netNpkPerHa).toBe(Math.max(...rows.map(r => r.netNpkPerHa)));
     }
     expect(after.map.byLocation.get('Grass2').residualSource).toBe('mixed');
     expect(after.map.byLocation.get('Grass2').residualDefaultKinds).toEqual(['grass']);
@@ -278,7 +278,7 @@ describe('P5–P7 and P13 shading on Total', () => {
     expect(row.importedNpkKg).toBeNull();
     expect(row.totalNpkKg).toBeNull();
     expect(row.totalNpkPerHa).toBeNull();
-    expect(row.bin).toBeNull();
+    expect(row.shadeV).toBeNull();
     expect(importedStyle(row).fillColor).toBe(NO_DATA_FILL);
 
     const lines = importedPopupLines(row, 'imperial');

@@ -260,7 +260,11 @@ function signedGroupText(nKg, pKg, kKg, { unitSystem, hasArea, areaHectares } = 
 export function importedTotalComponentLines(row, unitSystem = 'imperial') {
   if (!row?.eligible) return [{ text: importedPhrase('map.heat.popupNotEligible') }];
   if (row.unknown) return [{ text: importedPhrase('map.imported.popupNoData') }];
-  return importedBreakdownLines({ ...row, hasArea: false }, unitSystem).filter((line) => line.key);
+  // Totals on purpose (report rows): show total kg without the popup's 'No acreage' suffix.
+  const noAcreage = importedPhrase('map.imported.noAcreage');
+  return importedBreakdownLines({ ...row, hasArea: false }, unitSystem)
+    .filter((line) => line.key)
+    .map((line) => (line.text.endsWith(noAcreage) ? { ...line, text: line.text.slice(0, -noAcreage.length) } : line));
 }
 
 export function importedPerAreaDisplays(row, unitSystem) {

@@ -647,9 +647,10 @@ describe('#582 move-owned feed transfer rows', () => {
     expect(await editMoveTime(args({ feedChoices: { [`check:${id(71)}`]: 'redate', [`entry:${id(94)}`]: 'redate' } }), { confirm: yes })).toEqual({ updated: true });
     expect(getById('eventFeedChecks', id(71))).toMatchObject({ date: T.date, time: T.time });
     expect(getById('eventFeedEntries', id(94))).toMatchObject({ date: T.date, time: T.time });
-    // At T (before the shifted removal at T+1ms) leftover is the close remaining,
-    // not the later check's 0.1.
-    expect([...liveFeedPools(S, T.date, T.time).values()].map((pool) => pool.q)).toEqual([4]);
+    // At T (before the shifted removal at T+1ms) the close reading (4) is the last
+    // check, not the 0.1 check, and the redated 1-bale delivery at T is added after
+    // it (check before delivery at an identical stamp), so leftover is 4 + 1 = 5.
+    expect([...liveFeedPools(S, T.date, T.time).values()].map((pool) => pool.q)).toEqual([5]);
   });
 });
 

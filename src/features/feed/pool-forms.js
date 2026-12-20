@@ -36,7 +36,8 @@ export function renderPoolCheckForm(panel,event,operationId,{check=null,item=nul
   const hint=el('p',{className:'form-hint'},[describe(residual?{...pool,q:residual.quantity,unit:residual.unitSnapshot||pool.unit}:pool)]);
   const box=offerResidual?el('input',{type:'checkbox',checked:!!residual,'data-testid':`pool-residual-${pool.feedTypeId}-${pool.locationId}`}):null;
   const parts=[el('label',{},[selected,poolLabel(pool)]),hint,field(t('pool.remaining'),amount),unit];
-  if(box)parts.push(el('label',{},[box,t('pool.markResidual')]),el('p',{className:'form-hint'},[t('pool.markResidualHint')]));
+  // The unit <span> is inline, so the checkbox label is a block on its own line below it (no overlap with the unit).
+  if(box)parts.push(el('label',{style:{display:'block',marginTop:'var(--space-3)'}},[box,t('pool.markResidual')]),el('p',{className:'form-hint'},[t('pool.markResidualHint')]));
   const card=el('div',{className:'card','data-testid':'pool-card'},parts);panel.appendChild(card);cards.push({key,pool,selected,amount,unit,hint,residual:box});
  }
  panel.appendChild(field(t('pool.notes'),notes));

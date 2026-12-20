@@ -284,6 +284,10 @@ describe('8. edit, unmark, redate and delete a marked check', () => {
     expect(box.checked).toBe(false);
     expect(panel.textContent).toContain('Mark as residual');
     expect(panel.textContent).toContain('Hay marked residual is left on this paddock and taken off the next feed check.');
+    // Layout regression: the checkbox label is a block on its own line below the inline unit <span>, so it cannot overlap "bale"/"kg".
+    const boxLabel = box.closest('label');
+    expect(boxLabel.previousElementSibling.tagName).toBe('SPAN');
+    expect(boxLabel.style.display).toBe('block');
     const closeId = writePoolCheck({
       operationId: OP, eventId: EVT, date: '2020-06-03', time: '09:00', isCloseReading: true,
       readings: [{ locationId: LOC, feedTypeId: HAY, remainingQuantity: 1, unit: 'bale' }],

@@ -83,6 +83,9 @@ const schema = (properties, required) => ({
   type: 'object', properties: { intent: intentProp, ...properties }, required: ['intent', ...required], additionalProperties: false,
 });
 
+const PREVIEW_STOP_RULE = ' After you get the preview, STOP: end your turn, show the preview to the farmer, and wait for their next message. Never call commit in the same turn as this tool.';
+const COMMIT_CONFIRM_RULE = ' Call this only in a later turn, after you showed that preview to the farmer and their next message explicitly confirmed that specific preview (for example "yes" or "save it"). Earlier messages, such as the original request, "go ahead" or "let\'s try again", are not confirmation.';
+
 export const TOOL_DEFS = Object.freeze([
   {
     name: 'context', title: 'Farm context',
@@ -135,7 +138,7 @@ export const TOOL_DEFS = Object.freeze([
   },
   {
     name: 'insert', title: 'Insert rows',
-    description: 'Preview inserting 1–200 rows into one table. Nothing is saved until you call commit with the returned token. To move stored feed from one place to another, insert one batch_moves row with from_location_id, to_location_id and quantity; GTHO updates the amounts at both places.',
+    description: 'Preview inserting 1–200 rows into one table. Nothing is saved until you call commit with the returned token.' + PREVIEW_STOP_RULE + ' To move stored feed from one place to another, insert one batch_moves row with from_location_id, to_location_id and quantity; GTHO updates the amounts at both places.',
     inputSchema: schema({
       table: tableProp,
       rows: { type: 'array', minItems: 1, maxItems: 200, items: { type: 'object' }, description: 'New rows as column-name objects. Do not set id, operation_id, created_at or updated_at.' },
@@ -144,7 +147,7 @@ export const TOOL_DEFS = Object.freeze([
   },
   {
     name: 'update', title: 'Update rows',
-    description: 'Preview changes to 1–200 existing rows of one table. Nothing is saved until you call commit with the returned token.',
+    description: 'Preview changes to 1–200 existing rows of one table. Nothing is saved until you call commit with the returned token.' + PREVIEW_STOP_RULE,
     inputSchema: schema({
       table: tableProp,
       rows: {
@@ -159,7 +162,7 @@ export const TOOL_DEFS = Object.freeze([
   },
   {
     name: 'archive', title: 'Archive rows',
-    description: 'Preview archiving 1–200 rows of one archivable table. Nothing is saved until you call commit with the returned token.',
+    description: 'Preview archiving 1–200 rows of one archivable table. Nothing is saved until you call commit with the returned token.' + PREVIEW_STOP_RULE,
     inputSchema: schema({
       table: tableProp,
       rows: {
@@ -174,9 +177,9 @@ export const TOOL_DEFS = Object.freeze([
   },
   {
     name: 'commit', title: 'Commit a preview',
-    description: 'Save the preview that issued this token. The stored payload is applied as-is; pass a unique idempotency_key so a retry does not write twice.',
+    description: 'Save the preview that issued this token. The stored payload is applied as-is; pass a unique idempotency_key so a retry does not write twice.' + COMMIT_CONFIRM_RULE,
     inputSchema: schema({
-      token: { type: 'string', description: 'The token returned by insert, update or archive.' },
+      token: { type: 'string', description: 'The token returned by insert, update or archive. Use it only after the farmer confirmed that preview in a later message.' },
       idempotency_key: { type: 'string', minLength: 8, maxLength: 128, description: '8–128 characters; reuse the same key to replay a successful commit.' },
     }, ['token', 'idempotency_key']),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -192,7 +195,7 @@ export const TOOL_DEFS = Object.freeze([
   },
   {
     name: 'file_feedback', title: 'File feedback',
-    description: 'Preview a feedback submission. Nothing is saved until you call commit with the returned token. Look-only assistants cannot file feedback.',
+    description: 'Preview a feedback submission. Nothing is saved until you call commit with the returned token.' + PREVIEW_STOP_RULE + ' Look-only assistants cannot file feedback.',
     inputSchema: schema({
       area: { type: 'string', minLength: 1, maxLength: 200, description: 'The part of the farm or app this is about.' },
       text: { type: 'string', minLength: 1, maxLength: 4000, description: 'The feedback in the farmer\'s words.' },
@@ -271,7 +274,9 @@ export const SET_FARM_SETTINGS_TOOL_DEF = Object.freeze({
 const ONBOARDING_NOT_SAVED = 'Nothing is saved by you: the farmer reviews the preview and approves it in the app.';
 const onboardingWording = (def) => ({
   ...def,
-  description: def.description.replace('Nothing is saved until you call commit with the returned token.', ONBOARDING_NOT_SAVED),
+  description: def.description
+    .replace('Nothing is saved until you call commit with the returned token.', ONBOARDING_NOT_SAVED)
+    .replace(PREVIEW_STOP_RULE, ''),
 });
 
 /** The onboarding surface: the connector tools minus commit (saves name a source document), bulk_insert and preview_page. */

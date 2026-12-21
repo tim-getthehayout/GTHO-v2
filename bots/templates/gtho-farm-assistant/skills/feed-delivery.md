@@ -18,5 +18,5 @@ Part of **move-and-close** step 7: a feed entry on the destination event, same b
 
 ## Not this skill
 
-- Moving stored feed between sheds or yards without feeding it: that is one `insert` on `batch_moves` with the batch, the place it comes from, the place it goes to, and the quantity. GTHO updates the amounts at both places. Do not also change `batch_location_balances` or `remaining`. If the batch is stored in more than one place, ask which place it comes from. Show the preview summary and save only after the farmer's yes.
+- Moving stored feed between sheds or yards without feeding it: that is one `insert` on `batch_moves` with the batch, the place it comes from, the place it goes to, and the quantity. GTHO updates the amounts at both places. Do not also change `batch_location_balances` or `remaining`. If the batch is stored in more than one place, ask which place it comes from. Show the preview summary, end your turn, and save only in a later turn after the farmer's yes.
 - Correcting the size of a batch: that is a batch adjustment with a reason.

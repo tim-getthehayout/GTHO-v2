@@ -308,7 +308,7 @@ describe('Farm Assistant guide and connection-details CORS', () => {
     const { response, body } = await run(fake, post({ jsonrpc: '2.0', id: 7, method: 'initialize', params: { protocolVersion: '2025-06-18' } }));
     expect(response.headers.get('access-control-allow-origin')).toBeNull();
     expect(body.result.instructions).toBe(FARM_ASSISTANT_GUIDE);
-    expect(FARM_ASSISTANT_GUIDE_VERSION).toBe('1');
+    expect(FARM_ASSISTANT_GUIDE_VERSION).toBe('2');
     expect(FARM_ASSISTANT_GUIDE.length).toBeLessThanOrEqual(9000);
     expect(FARM_ASSISTANT_GUIDE).toContain('First-use introduction');
     expect(FARM_ASSISTANT_GUIDE).toContain('file_feedback');
@@ -327,8 +327,8 @@ describe('Farm Assistant guide and connection-details CORS', () => {
     const farmCall = await run(farm, post({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'context', arguments: { intent: 'who am I connected to' } } }));
     const farmEnv = farmCall.body.result.structuredContent;
     expect(farmCall.response.headers.get('access-control-allow-origin')).toBeNull();
-    expect(farmEnv.tool_version).toBe('10');
-    expect(farmEnv.result.assistant_guide).toEqual({ version: '1', text: FARM_ASSISTANT_GUIDE });
+    expect(farmEnv.tool_version).toBe('11');
+    expect(farmEnv.result.assistant_guide).toEqual({ version: '2', text: FARM_ASSISTANT_GUIDE });
 
     const onboarding = createFakeSupabase({
       begin: () => beginReply({ connection: { ...beginReply().connection, kind: 'onboarding' } }),
@@ -337,8 +337,8 @@ describe('Farm Assistant guide and connection-details CORS', () => {
     const onboardingEnv = onboardingCall.body.result.structuredContent;
     expect(onboardingEnv.connection.kind).toBe('onboarding');
     expect(onboardingEnv.result).not.toHaveProperty('assistant_guide');
-    expect(onboardingEnv.tool_version).toBe('10');
-    expect(TOOL_VERSION).toBe('10');
+    expect(onboardingEnv.tool_version).toBe('11');
+    expect(TOOL_VERSION).toBe('11');
   });
 
   it('sends Access-Control-Allow-Origin: * on metadata GET and OPTIONS only', async () => {

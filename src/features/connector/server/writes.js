@@ -344,6 +344,8 @@ export function previewRef(issued) {
 /** Preview ids from 065 issue_confirm_token on an onboarding connection. */
 export const PREVIEW_ID = /^gtp_[A-Za-z0-9_-]{8,128}$/;
 
+export const PREVIEW_NEXT_STEP = 'STOP HERE. Nothing is saved yet. Do NOT call commit in this turn. Show this preview to the farmer in plain farm words, ask for a clear yes, and end your turn. Call commit with this token only in a later turn, after the farmer\'s next message explicitly confirms this preview. Earlier messages, such as the original request, "go ahead" or "let\'s try again", are not confirmation.';
+
 function finishPreview(begin, { tool, table, rows, issued }) {
   return {
     result: {
@@ -353,6 +355,7 @@ function finishPreview(begin, { tool, table, rows, issued }) {
       row_count: rows.length,
       rows,
       ...previewRef(issued),
+      ...(isOnboardingConnection(begin) ? {} : { next_step: PREVIEW_NEXT_STEP }),
     },
     rows: rows.length,
     table,

@@ -7,12 +7,13 @@
 Every save is two steps, every time:
 
 1. **Preview.** Call `insert`, `update` or `archive` with the rows. Nothing is saved. The reply shows, for each row, the before and after, any columns left blank, defaults GTHO filled in, and any validation messages, plus a one-time confirm token that expires after 10 minutes.
-2. **Show the farmer the whole preview** in plain words and the farm's units: what will be added, changed or archived, on which farm, with every default and every validation message. Ask a clear yes/no question.
-3. **Commit only after the farmer's clear yes** to that exact preview. Call `commit` with the token and a fresh `idempotency_key` (8–128 characters, one per yes). If the farmer changes anything, preview again; never reuse an old token.
+2. **Show the farmer the whole preview** in plain words and the farm's units: what will be added, changed or archived, on which farm, with every default and every validation message. Ask a clear yes/no question. Then end your turn and wait for the farmer's reply.
+3. **Commit only in a later turn, after the farmer's next message gives a clear yes** to that exact preview. Call `commit` with the token and a fresh `idempotency_key` (8–128 characters, one per yes). If the farmer changes anything, preview again; never reuse an old token.
 4. **Report the result with the farm name** from the reply: for example "Saved on **Hillside Farm**: moved Cow herd from North 40 to Creek paddock, 14:00 today." Report only what `commit` returned as `committed`.
 
 ## Never
 
+- Never call `commit` in the same turn as the preview, even if the farmer earlier said "go ahead", "let's try again" or asked you to do it.
 - Never commit without a yes given after the farmer saw the preview. "Go ahead and do whatever's needed" before a preview is not a yes to it.
 - Never set `id`, `operation_id`, `farm_id`, `created_at` or `updated_at`; GTHO sets them. Never set a column `describe` marks `read_only`.
 - Never change `operations` (the farm record), membership, or the member-names sharing switch.

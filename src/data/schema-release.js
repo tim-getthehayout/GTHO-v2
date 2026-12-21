@@ -16,13 +16,12 @@
  * tools), schema 65 (#437 PR D Phase 1a, onboarding), schema 66 (#437
  * P6f, guided-setup lifecycle), schema 67 (#437 PR D Phase 2 D3a,
  * guided-setup spreadsheet uploads), schema 68 (#437 PR D Phase 2
- * D3-M1, guided-setup editable draft table) and schema 69 (signup
- * hardening, user_profiles) and schema 70 (signup alert,
- * signup_alerts) are released after verified apply.
- * Schema 71 (guided-setup 60-day window) is written and held. It stays
- * off until Tim's apply card and the release that raises this ceiling.
+ * D3-M1, guided-setup editable draft table), schema 69 (signup
+ * hardening, user_profiles), schema 70 (signup alert,
+ * signup_alerts) and schema 71 (guided-setup 60-day window)
+ * are released after verified apply.
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 70;
+export const RELEASED_SCHEMA_VERSION = 71;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -151,18 +150,21 @@ export const USER_PROFILES_SCHEMA_VERSION = 69;
 // STAGED_COLUMNS[70] is an empty proof. No app code reads it; the gtho-signup-alert function compiles in no ceiling.
 export const SIGNUP_ALERTS_SCHEMA_VERSION = 70;
 // Guided-setup 60-day window (071): widens onboarding_sessions_expires_check from 30 days to 60.
-// HELD until Tim's apply card and the release that raises the ceiling. A CHECK only: not in
-// BACKUP_TABLES, not synced, so STAGED_COLUMNS[71] is an empty proof. Start stays 7 days and extend
-// stays capped at 30 while this is held or the ceiling is below 71 (isGuidedSetup60DayReleased).
-// Existing sessions keep their expires_at.
+// RELEASED by this release PR, which raises the ceiling to 71 and clears the held set
+// (067 / 068 / 069 / 070 pattern). Applied on v2 prod 2026-12-21 7:07:29 AM ET, ledger
+// 20261221120729 guided_setup_60_days, all 3 operations at stamp 71 (Tim card t2561s10085,
+// verified backup first). A CHECK only: not in BACKUP_TABLES, not synced, so STAGED_COLUMNS[71]
+// stays as the empty proof. A new session lasts 60 days and extend is capped at 60 days from the
+// start once the ceiling reaches 71 and 71 is not held (isGuidedSetup60DayReleased). The deployed
+// gtho-onboarding function uses that only after it is redeployed. Existing sessions keep their expires_at.
 export const GUIDED_SETUP_60_DAY_SCHEMA_VERSION = 71;
-export const HELD_SCHEMA_VERSIONS = [71];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 071 (guided-setup 60-day window, held): a CHECK on onboarding_sessions, which is not in BACKUP_TABLES.
-  // Empty proof so a later ceiling of 71 can pass serverHasStagedColumns.
+  // 071 (guided-setup 60-day window, released): a CHECK on onboarding_sessions, which is not in
+  // BACKUP_TABLES. Empty proof so a ceiling of 71 can pass serverHasStagedColumns.
   71: {},
   // 070 (signup alert, released): signup_alerts is server only, not in BACKUP_TABLES. Empty proof so a ceiling of
   // 70 can pass serverHasStagedColumns once released.

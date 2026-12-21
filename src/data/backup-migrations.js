@@ -519,8 +519,9 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 70;
     return b;
   },
-  // 070 → 071 (guided-setup 60-day window, held; file only until Tim's apply card): no-op for
-  // backups. The change is a CHECK on onboarding_sessions, which is not in BACKUP_TABLES.
+  // 070 → 071 (guided-setup 60-day window, released; applied 2026-12-21 7:07:29 AM ET, ledger
+  // 20261221120729 guided_setup_60_days, all 3 operations at stamp 71; Tim card t2561s10085):
+  // no-op for backups. The change is a CHECK on onboarding_sessions, which is not in BACKUP_TABLES.
   // Existing sessions keep their expires_at. The stamp moves to 71.
   70: (b) => {
     b.schema_version = 71;

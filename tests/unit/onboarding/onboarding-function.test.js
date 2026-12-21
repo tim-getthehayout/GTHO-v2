@@ -293,7 +293,7 @@ describe('eligibility (§3.1, T1, T2, T33)', () => {
 
 describe('start (§3.3, T4)', () => {
   it('creates the onboarding connection, bot member, Auth login and a 7-day session; one onboarding_start audit; no OAuth call', async () => {
-    const { world, res } = await started();
+    const { world, res } = await started({ guided60Released: false });
     const [conn] = world.db.connector_connections;
     expect(conn).toMatchObject({
       id: IDS[0], operation_id: OP_A, kind: 'onboarding', client: 'gtho_hosted', label: 'GTHO Onboarding',
@@ -452,7 +452,7 @@ describe('end (§3.3, T7) and G2 (§12 ruling 3)', () => {
   });
 
   it('G2: the first request that sees a session past expires_at expires it and bans the login', async () => {
-    const { world, clock, handler } = await started();
+    const { world, clock, handler } = await started({ guided60Released: false });
     clock.t = T0 + 7 * DAY + 1;
     const res = await send(handler, 'team-jwt', { action: 'sessions', operation_id: OP_A });
     expect(res.body.sessions[0].status).toBe('expired');
@@ -483,7 +483,7 @@ describe('end (§3.3, T7) and G2 (§12 ruling 3)', () => {
 
 describe('extend (§3.3, T8)', () => {
   it('+7 days each time up to 30 days in total, each audited; then extend-limit', async () => {
-    const { world, handler } = await started();
+    const { world, handler } = await started({ guided60Released: false });
     const seen = [];
     for (let i = 0; i < 4; i++) {
       const res = await send(handler, 'owner-jwt', { action: 'extend', operation_id: OP_A });
@@ -511,7 +511,7 @@ describe('extend (§3.3, T8)', () => {
   });
 
   it('a session started before release extends 7 days at a time up to 60 days from the start', async () => {
-    const { world } = await started();
+    const { world } = await started({ guided60Released: false });
     const released = makeHandler(world, { guided60Released: true });
     const seen = [];
     for (let i = 0; i < 8; i += 1) {
@@ -528,7 +528,7 @@ describe('extend (§3.3, T8)', () => {
   });
 
   it('a session already at the 30-day end can keep extending up to 60 days once released', async () => {
-    const { world, handler } = await started();
+    const { world, handler } = await started({ guided60Released: false });
     for (let i = 0; i < 4; i += 1) expect((await send(handler, 'owner-jwt', { action: 'extend', operation_id: OP_A })).status).toBe(200);
     expect(world.db.onboarding_sessions[0].expires_at).toBe('2027-01-05T21:00:00.000Z');
     const released = makeHandler(world, { guided60Released: true });

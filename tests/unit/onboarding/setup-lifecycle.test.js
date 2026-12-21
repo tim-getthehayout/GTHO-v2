@@ -236,7 +236,7 @@ function createWorld(opts = {}) {
   return { fetch, get db() { return db; }, users, requests, billing };
 }
 
-function makeHandler(world, { config = configWith(), clock = { t: T0 }, logs = [], prompt = FIXTURE_PROMPT, respond, turnOptions, lifecycleReleased = true, uploadsReleased, draftReleased, profilesReleased } = {}) {
+function makeHandler(world, { config = configWith(), clock = { t: T0 }, logs = [], prompt = FIXTURE_PROMPT, respond, turnOptions, lifecycleReleased = true, uploadsReleased, draftReleased, profilesReleased, guided60Released } = {}) {
   let n = 0;
   const uuid = () => IDS[n] ?? `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   return createOnboardingHandler({
@@ -244,6 +244,7 @@ function makeHandler(world, { config = configWith(), clock = { t: T0 }, logs = [
     respond, turnOptions, lifecycleReleased, ...(uploadsReleased === undefined ? {} : { uploadsReleased }),
     ...(draftReleased === undefined ? {} : { draftReleased }),
     ...(profilesReleased === undefined ? {} : { profilesReleased }),
+    ...(guided60Released === undefined ? {} : { guided60Released }),
   });
 }
 const post = (token, body) => new Request('https://fn.test/functions/v1/gtho-onboarding', {
@@ -265,7 +266,7 @@ async function started(opts = {}) {
   const world = createWorld(opts);
   const clock = { t: T0 };
   const logs = [];
-  const handler = makeHandler(world, { clock, logs, config: opts.config, respond: opts.respond, turnOptions: opts.turnOptions, lifecycleReleased: opts.lifecycleReleased ?? true, uploadsReleased: opts.uploadsReleased, draftReleased: opts.draftReleased, profilesReleased: opts.profilesReleased });
+  const handler = makeHandler(world, { clock, logs, config: opts.config, respond: opts.respond, turnOptions: opts.turnOptions, lifecycleReleased: opts.lifecycleReleased ?? true, uploadsReleased: opts.uploadsReleased, draftReleased: opts.draftReleased, profilesReleased: opts.profilesReleased, guided60Released: opts.guided60Released });
   const res = await send(handler, 'owner-jwt', { action: 'start', operation_id: OP_A });
   expect(res.status).toBe(201);
   return { world, clock, logs, handler, res };
@@ -392,7 +393,7 @@ describe('L2: state changes only through the owner actions', () => {
 
 describe('L3: Start moves not_started to in_progress; sessions and the kill switch change no state', () => {
   it('start, end, expiry and the switch going off leave the status alone', async () => {
-    const { world, handler, clock } = await started({ tables: FARM() });
+    const { world, handler, clock } = await started({ tables: FARM(), guided60Released: false });
     expect(rowOf(world).status).toBe('in_progress');
     expect(actions(world)).not.toContain('setup_reopened');
     expect((await send(handler, 'owner-jwt', { action: 'end', operation_id: OP_A })).status).toBe(200);

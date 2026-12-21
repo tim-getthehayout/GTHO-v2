@@ -372,7 +372,7 @@ describe('Settings → Guided setup (§3.3, §15 ruling 7, T33)', () => {
   });
 
   it('before the 60-day window is released, Extend stays and the hint is absent', async () => {
-    const card = renderGuidedSetupSection(OP, async () => 'owner', { api: fakeApi(), released: 65, isOnline: () => true });
+    const card = renderGuidedSetupSection(OP, async () => 'owner', { api: fakeApi(), released: 65, isOnline: () => true, guided60Released: false });
     await flush();
     expect(q(card, 'guided-open')).not.toBeNull();
     expect(q(card, 'guided-extend')).not.toBeNull();

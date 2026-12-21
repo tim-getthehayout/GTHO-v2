@@ -1,6 +1,6 @@
 /**
  * @file Signup alert (brief design-scratch/SIGNUP_ALERT_2026-12-14.md §4, §8 test 10) — 070 signup_alerts is RELEASED:
- * ceiling 70, nothing held, nothing reads it (file name kept from the held PR). The SQL behaviour (trigger, Vault, privileges, backfill;
+ * ceiling 71, nothing held, nothing reads it (file name kept from the held PR). The SQL behaviour (trigger, Vault, privileges, backfill;
  * tests 1–9) is in tests/sql/run-signup-alerts-070.mjs; the function in tests/unit/signup-alert/.
  */
 import { describe, it, expect } from 'vitest';
@@ -16,9 +16,9 @@ const ROOT = path.resolve(__dirname, '../..');
 const SQL = readFileSync(path.join(ROOT, 'supabase/migrations/070_signup_alerts.sql'), 'utf8');
 
 describe('070 signup_alerts released bookkeeping', () => {
-  it('ceiling 70, 71 held, empty staged proof, gate on', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(70);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([71]);
+  it('ceiling 71, nothing held, empty staged proof, gate on', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(71);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(SIGNUP_ALERTS_SCHEMA_VERSION).toBe(70);
     expect(STAGED_COLUMNS[70]).toEqual({});
     expect(isSignupAlertsReleased()).toBe(true);

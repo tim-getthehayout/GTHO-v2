@@ -1,6 +1,7 @@
 /**
- * @file Guided-setup 60-day window — migration 071 is held (file only, never applied).
- * Ceiling stays 70. The SQL behaviour is asserted from the file, not a database.
+ * @file Guided-setup 60-day window — migration 071 is RELEASED:
+ * ceiling 71, nothing held (file name kept from the held PR).
+ * The SQL behaviour is asserted from the file, not a database.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -16,13 +17,13 @@ const ROOT = path.resolve(__dirname, '../..');
 const SQL = readFileSync(path.join(ROOT, 'supabase/migrations/071_guided_setup_60_days.sql'), 'utf8');
 const code = SQL.replace(/--[^\n]*/g, '');
 
-describe('071 guided-setup 60-day window held bookkeeping', () => {
-  it('ceiling stays 70, 71 is held, empty staged proof, gate off until released', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(70);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([71]);
+describe('071 guided-setup 60-day window released bookkeeping', () => {
+  it('ceiling 71, nothing held, empty staged proof, gate on', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(71);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(GUIDED_SETUP_60_DAY_SCHEMA_VERSION).toBe(71);
     expect(STAGED_COLUMNS[71]).toEqual({});
-    expect(isGuidedSetup60DayReleased()).toBe(false);
+    expect(isGuidedSetup60DayReleased()).toBe(true);
     expect(isGuidedSetup60DayReleased(71, [71])).toBe(false);
     expect(isGuidedSetup60DayReleased(70, [])).toBe(false);
     expect(isGuidedSetup60DayReleased(70, [71])).toBe(false);

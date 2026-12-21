@@ -97,9 +97,9 @@ export const ONBOARDING_RUNTIME = 'gtho-onboarding';
  * 0.11.0 (signup hardening, 069 held): Start, turns and every upload / draft action also need a confirmed
  * email and a complete (or grandfathered) profile, 403 email-unconfirmed / profile-incomplete; sessions
  * and setup report profile_gate (minor). Only once 069 is released; while held, nothing changes.
- * 0.12.0 (guided-setup 60-day window, 071 held): once 71 is released, a new session lasts 60 days and
- * extend is capped at 60 days from the start. While 71 is held, start stays 7 days and extend stays
- * capped at 30 (minor).
+ * 0.12.0 (guided-setup 60-day window, 071 released): once 71 is released, a new session lasts 60 days and
+ * extend is capped at 60 days from the start. Before that release, start stays 7 days and extend stays
+ * capped at 30 (minor). The deployed function uses the released length only after it is redeployed.
  */
 export const ONBOARDING_FUNCTION_VERSION = '0.12.0';
 /** The session conversation's build_stamp. */

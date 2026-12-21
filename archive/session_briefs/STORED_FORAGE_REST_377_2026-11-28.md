@@ -2,7 +2,7 @@
 
 **Status:** **LOCKED** by Tim, 2026-11-28 7:43 AM ET, on Orchestrator card **t1752s6901**: **Sl1 + Bu3 + Fh1 + Hc1 + J1 + Pf1 + Lk1**. Bu3 was Tim's choice over Design's recommendation of Bu1. Build order is slice 1 (forecast), then slice 2 (cost and scorecard), then slice 3 (lock, migration **055**). Writing or applying 055 needs a verified backup plus Tim's separate yes. Design · base `origin/main` `89e4d0e` (schema 52 released).
 
-**Sources:** OI-0221 in the frozen [OPEN_ITEMS.md @ ba4470b](https://git.sarnford.com/Homelab/GTHO-v2/src/commit/ba4470b6bd0954ea5e5e8c0b4527fc5acf605500/OPEN_ITEMS.md) · [proposal 2026-11-16](STORED_FORAGE_BUDGET_PROPOSAL_2026-11-16.md) · [OI-0281 brief](STORED_FEED_BUDGET_2026-11-23.md) (shipped as #436, migration 052).
+**Sources:** OI-0221 in the frozen [OPEN_ITEMS.md @ ba4470b](https://git.sarnford.com/Homelab/GTHO-v2/src/commit/ba4470b6bd0954ea5e5e8c0b4527fc5acf605500/OPEN_ITEMS.md) · [proposal 2026-11-16](../../session_briefs/STORED_FORAGE_BUDGET_PROPOSAL_2026-11-16.md) · [OI-0281 brief](../../session_briefs/STORED_FEED_BUDGET_2026-11-23.md) (shipped as #436, migration 052).
 
 ## What is already done (not reopened)
 - **OI-0281 / #436:** the plan (date-range lines, % of need or fixed kg DM/day), planned vs eaten, savings (green, or amber when over), the Feed card and the Home savings tile. This answers OI-0221's **E** and part of **F**: the plan is saved and editable, but not locked.

@@ -5,7 +5,7 @@
 - Os1 answers Tim's question "isn't starting hay simply what's on hand at the time the plan is made?" Yes. Starting hay is the on-hand count at lock, with no reconstruction, and this replaces Ob.
 - Base `origin/main` `9650bac`, and Lk1 (t1752s6901) is as refined here. Writing migration **055** as a file is fine. Applying it needs a verified backup plus Tim's separate yes, and the client schema ceiling stays at 52 until that apply is verified (held-release pattern, as with 052).
 
-**Sources:** [#377 brief](STORED_FORAGE_REST_377_2026-11-28.md) (Lk1, D5, slices 1–2 rulings) · [proposal 2026-11-16](STORED_FORAGE_BUDGET_PROPOSAL_2026-11-16.md) F, G, H, M · migration 052 (`stored_feed_plans`, `stored_feed_plan_rows`).
+**Sources:** [#377 brief](STORED_FORAGE_REST_377_2026-11-28.md) (Lk1, D5, slices 1–2 rulings) · [proposal 2026-11-16](../../session_briefs/STORED_FORAGE_BUDGET_PROPOSAL_2026-11-16.md) F, G, H, M · migration 052 (`stored_feed_plans`, `stored_feed_plan_rows`).
 
 ## What slice 3 adds
 1. **Lock and re-lock (Le1).**

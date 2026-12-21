@@ -29,8 +29,8 @@ Tim’s lean: recording each bull’s **individual movement** is probably the ri
 | Piece | Where | Notes |
 |---|---|---|
 | Stored flag | `animals.confirmed_bred` (migration `026_add_confirmed_bred.sql`; SCHEMA §3.2; OI-0099) | Edit Animal checkbox “Confirmed bred” / “Pregnancy check / palpation confirmed” — **not** derived from breeding records (A29 reversed). |
-| Confirmed date | OI-0232 SPEC — [CONFIRMED_BRED_DATE_2026-11-18.md](CONFIRMED_BRED_DATE_2026-11-18.md); migration file `046_animals_confirmed_bred_date.sql` on disk | Nullable `animals.confirmed_bred_date`; Q1 untick clears date; Q2 calving clears tick+date. Apply / Edit UI follow that OI’s gates (yes + backup for apply). **This is confirmation date, not conception date.** |
-| May 1 backfill | OI-0234 SPEC LOCKED — [CONFIRMED_BRED_MAY1_BACKFILL_2026-11-19.md](CONFIRMED_BRED_MAY1_BACKFILL_2026-11-19.md) | One-time write after 0232 apply; separate yes + backup. |
+| Confirmed date | OI-0232 SPEC — [CONFIRMED_BRED_DATE_2026-11-18.md](../../session_briefs/CONFIRMED_BRED_DATE_2026-11-18.md); migration file `046_animals_confirmed_bred_date.sql` on disk | Nullable `animals.confirmed_bred_date`; Q1 untick clears date; Q2 calving clears tick+date. Apply / Edit UI follow that OI’s gates (yes + backup for apply). **This is confirmation date, not conception date.** |
+| May 1 backfill | OI-0234 SPEC LOCKED — [CONFIRMED_BRED_MAY1_BACKFILL_2026-11-19.md](../../session_briefs/CONFIRMED_BRED_MAY1_BACKFILL_2026-11-19.md) | One-time write after 0232 apply; separate yes + backup. |
 | “Open” filter / open set | OI-0235 / farm-reads; UX §15.0; [ANIMALS_MULTI_FILTERS_2026-11-19.md](ANIMALS_MULTI_FILTERS_2026-11-19.md) | **Open** ≈ active female with class role `cow` or `heifer` and `confirmedBred === false` (`src/features/assistant/farm-reads.js` `assessOpenAnimal`). Calves/steers/bulls out. |
 | Animals filter cascade | OI-0235 / OI-0236 — [ANIMALS_MULTI_FILTERS_2026-11-19.md](ANIMALS_MULTI_FILTERS_2026-11-19.md), [ANIMALS_FILTER_CASCADE_2026-11-20.md](ANIMALS_FILTER_CASCADE_2026-11-20.md); UX §15.0 | Same `#/animals` filter header (do not invent a second bar). **OI-0235 as-built:** class pills + **Open** / **Confirmed bred** status pills. **OI-0236 locked:** four stacked rows — Groups (large cards) → Species → Class → Open/Confirmed bred; pipeline groups → species OR → class OR → status → search. **No Pregnancy Check pill today** — Tim 6:06 AM asks to add one on this screen. |
 | Last calving date | SCHEMA §9.9 `animal_calving_records.calved_at`; clears `confirmed_bred` on birth (OI-0099 / 2026-11-08 lock) | Source for **minimum days post-calving** in the protocol. Heifers with no calving row: post-calving gate N/A. |
@@ -263,8 +263,8 @@ Tim picked Design’s rec on tip `6ee631e6f515291df97c8e3beb05af017cd31d3f`, wit
 
 ## 9. Related
 
-- OI-0232 confirmed_bred_date — [CONFIRMED_BRED_DATE_2026-11-18.md](CONFIRMED_BRED_DATE_2026-11-18.md)
-- OI-0234 May 1 backfill — [CONFIRMED_BRED_MAY1_BACKFILL_2026-11-19.md](CONFIRMED_BRED_MAY1_BACKFILL_2026-11-19.md)
+- OI-0232 confirmed_bred_date — [CONFIRMED_BRED_DATE_2026-11-18.md](../../session_briefs/CONFIRMED_BRED_DATE_2026-11-18.md)
+- OI-0234 May 1 backfill — [CONFIRMED_BRED_MAY1_BACKFILL_2026-11-19.md](../../session_briefs/CONFIRMED_BRED_MAY1_BACKFILL_2026-11-19.md)
 - OI-0235 / OI-0236 Animals Open + Confirmed bred filters
 - OI-0099 Confirmed bred checkbox (migration 026)
 - SCHEMA §3.2 animals, §3.4 memberships, §5.3 event_group_windows, §9.7 breeding records

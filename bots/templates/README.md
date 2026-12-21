@@ -1,6 +1,6 @@
 # GTHO assistant templates
 
-**Owner:** GTHO Design (docs, not code). **Spec:** [FARM_CONNECTOR_2026-11-23.md](../../session_briefs/FARM_CONNECTOR_2026-11-23.md) §4.3, §4.6; [BOT_CONNECTOR_PR_B_2026-12-04.md](../../session_briefs/BOT_CONNECTOR_PR_B_2026-12-04.md) §7 (#562 P5a); tool contract [BOT_CONNECTOR_060_2026-12-03.md](../../session_briefs/BOT_CONNECTOR_060_2026-12-03.md) §10.
+**Owner:** GTHO Design (docs, not code). **Spec:** [FARM_CONNECTOR_2026-11-23.md](../../archive/session_briefs/FARM_CONNECTOR_2026-11-23.md) §4.3, §4.6; [BOT_CONNECTOR_PR_B_2026-12-04.md](../../archive/session_briefs/BOT_CONNECTOR_PR_B_2026-12-04.md) §7 (#562 P5a); tool contract [BOT_CONNECTOR_060_2026-12-03.md](../../archive/session_briefs/BOT_CONNECTOR_060_2026-12-03.md) §10.
 
 These folders hold the shareable Grok Bot templates that a farm adds to its **own** Grok Bot account to work with GTHO through the GTHO connector (`gtho-mcp`). Each template is plain text: the bot's instructions and its skills. The farm then connects the bot to GTHO by following [FARM_SETUP_GUIDE.md](../FARM_SETUP_GUIDE.md).
 

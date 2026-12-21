@@ -3,7 +3,7 @@
 **Status:** **SPEC LOCKED / READY FOR BUILD** (Tim, 2026-11-21 ~9:55 AM ET, via Orchestrator, card **t776u** answering lock card **t775s3213**) — opened ~9:50 AM ET (t773u); **locked Design rec with S0→S1** on tip `52026be6e603020e3cff3fd30b5e846080a0508b`
 **Owner:** GTHO Design → GTHO Build (after docs land on main **or** from this locked tip ahead of land per Orchestrator coordination; Orchestrator land card — land only after Tim yes)  
 **Parent:** OI-0243 / OI-0244 exposure → Pregnancy Check + due bands **live** on Forgejo `origin/main` tip `9402a0675e5924ca311974c31fc88084249c576b` (stamp `b2026-11-21.1415-9402a06`; `RELEASED_SCHEMA_VERSION` **47**). OI-0244 tip `eba22487a6893587a1cec45bfb5f6473732a0cef` then ceiling bump. Briefs: [BULL_EXPOSURE_PREG_DUE_2026-11-21.md](BULL_EXPOSURE_PREG_DUE_2026-11-21.md), [MULTISPECIES_EXPOSURE_PREG_2026-11-21.md](MULTISPECIES_EXPOSURE_PREG_2026-11-21.md).  
-**Also related:** OI-0232 `confirmed_bred_date` ([CONFIRMED_BRED_DATE_2026-11-18.md](CONFIRMED_BRED_DATE_2026-11-18.md)); SCHEMA §9.7 gestation, §9.9 calving records.  
+**Also related:** OI-0232 `confirmed_bred_date` ([CONFIRMED_BRED_DATE_2026-11-18.md](../../session_briefs/CONFIRMED_BRED_DATE_2026-11-18.md)); SCHEMA §9.7 gestation, §9.9 calving records.  
 **Schema / migration:** **S1 LOCKED** — new migration **048** after applied **047** (do **not** reopen/widen 047). Three `farm_settings` ints: return-to-cycle days per species (cattle / sheep / goat) with **P-a defaults 45 / 25 / 25**. Migration **file-only** until Tim’s **separate** yes + verified backup; `RELEASED_SCHEMA_VERSION` stays **47** until apply + separate RELEASED bump. Editors gated Pg0-style (hide until new ceiling after 048 released).
 
 ## 1. Problem

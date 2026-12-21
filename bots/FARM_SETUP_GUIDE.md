@@ -1,6 +1,6 @@
 # Farm setup guide — connect a GTHO Farm Assistant
 
-**Owner:** GTHO Design. **Spec:** [FARM_CONNECTOR_2026-11-23.md](../session_briefs/FARM_CONNECTOR_2026-11-23.md) §4.6 (Sg=A′); [BOT_CONNECTOR_PR_B_2026-12-04.md](../session_briefs/BOT_CONNECTOR_PR_B_2026-12-04.md) §5–§7 (GO-A′, Connected assistants, member-names switch; Tim card t1979s7875).
+**Owner:** GTHO Design. **Spec:** [FARM_CONNECTOR_2026-11-23.md](../archive/session_briefs/FARM_CONNECTOR_2026-11-23.md) §4.6 (Sg=A′); [BOT_CONNECTOR_PR_B_2026-12-04.md](../archive/session_briefs/BOT_CONNECTOR_PR_B_2026-12-04.md) §5–§7 (GO-A′, Connected assistants, member-names switch; Tim card t1979s7875).
 **Status:** written for #437 PR B. The connector opens to farms at go-live (#563, after PR C). Until then the steps below work only on a test project, and the assistant can read but not save.
 
 This guide is for the **farm owner**. It takes about five minutes. You need a Grok Bot account and to be the **owner** of the farm in GTHO.

@@ -3,7 +3,7 @@
 **Status:** **SPEC LOCKED / READY FOR BUILD** (Tim, 2026-11-22 ~6:02 AM ET, via Orchestrator, card **t875s3595**, lock **Ib+Mw+Ac+Pl+Pf+Pa+Sp**). Opened ~5:59 AM ET from Tim’s ask **t866u** (~5:54 AM ET). This docs tip is ready for Tim’s land of **docs**. No SQL.  
 **Owner:** GTHO Design → GTHO Build (after docs land on main **or** from this locked tip ahead of land per Orchestrator coordination; Orchestrator land card for docs — land only after Tim yes).  
 **Parent:** Forgejo `origin/main` `2e06d47db61f8983dd851c697cbf1b3baaef1774` (PR #120 merge; compiled `RELEASED_SCHEMA_VERSION` **48**). Restacked off `4b95c55` after main moved (OI-0246 list-parity/metrics `400ae0f` already on main).  
-**Also related:** Animals filter cascade OI-0236 ([ANIMALS_FILTER_CASCADE_2026-11-20.md](ANIMALS_FILTER_CASCADE_2026-11-20.md)); current-weight UX OI-0096; DMI-9 unknown rule ([IMPLIED_PASTURE_DMI_2026-11-17.md](IMPLIED_PASTURE_DMI_2026-11-17.md) §1.6); Locations metrics unknown = “—” (`hasUnknownLiveWindowWeights`, Z1 / DMI-9).  
+**Also related:** Animals filter cascade OI-0236 ([ANIMALS_FILTER_CASCADE_2026-11-20.md](ANIMALS_FILTER_CASCADE_2026-11-20.md)); current-weight UX OI-0096; DMI-9 unknown rule ([IMPLIED_PASTURE_DMI_2026-11-17.md](../../session_briefs/IMPLIED_PASTURE_DMI_2026-11-17.md) §1.6); Locations metrics unknown = “—” (`hasUnknownLiveWindowWeights`, Z1 / DMI-9).  
 **Schema / migration:** **None.** Display + filter only on existing `animal_weight_records` and `animals.active`. No new column, no SQL, no backup gate.
 
 ## 1. Problem

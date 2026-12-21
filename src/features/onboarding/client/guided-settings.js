@@ -8,6 +8,7 @@
 import { el, clear } from '../../../ui/dom.js';
 import { t } from '../../../i18n/i18n.js';
 import { isGuidedSetupReleased } from '../guided-gate.js';
+import { isGuidedSetup60DayReleased } from '../../../data/schema-release.js';
 import { getOnboardingApi } from './api.js';
 import { errorKey } from './messages.js';
 import { applySetupReply, openSetupChat, readSetup, resetSetupChat, subscribeSetupChat } from './setup-chat-host.js';
@@ -25,12 +26,13 @@ const fmt = (iso) => (iso ? new Date(iso).toLocaleString() : '—');
  * #437 P6f (once 066 is released): the farm's setup status, the full checklist for every member
  * (read-only for non-owners), Finish for the owner, and Start labelled Start / Continue setup /
  * Set up again (Reopen, §16.5).
- * @param {{api?: object, released?: number, lifecycleReleased?: number, confirmFn?: Function, isOnline?: () => boolean, openChat?: Function}} [deps]
+ * @param {{api?: object, released?: number, lifecycleReleased?: number, confirmFn?: Function, isOnline?: () => boolean, openChat?: Function, guided60Released?: boolean, guided60Ceiling?: number, guided60Held?: number[]}} [deps]
  * @returns {HTMLElement|null}
  */
 export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
   if (!isGuidedSetupReleased(deps.released)) return null;
   const confirmFn = deps.confirmFn ?? ((msg) => confirm(msg));
+  const guided60 = deps.guided60Released ?? isGuidedSetup60DayReleased(deps.guided60Ceiling, deps.guided60Held);
   const isOnline = deps.isOnline ?? (() => globalThis.navigator?.onLine !== false);
   const openChat = deps.openChat ?? openSetupChat; // OI-0325: the one chat, in the host's panel
   const section = el('div', { className: 'card settings-card', 'data-testid': 'settings-guided-setup' });
@@ -165,6 +167,11 @@ export function renderGuidedSetupSection(operationId, getRole, deps = {}) {
       body.appendChild(el('div', { className: 'form-hint', 'data-testid': 'guided-settings-paused' }, [t('onboarding.guided.error.assistantPaused')]));
     }
     body.appendChild(buttons);
+    if (guided60 && active) {
+      body.appendChild(el('div', { className: 'form-hint', 'data-testid': 'guided-open-for-60' }, [
+        t('onboarding.guided.openFor60', { date: fmt(active.expires_at) }),
+      ]));
+    }
   }
 
   section.reload = load;

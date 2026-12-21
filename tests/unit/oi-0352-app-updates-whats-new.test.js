@@ -284,6 +284,7 @@ describe('release notes', () => {
         "Reports has a new \"Farm nutrient balance\" tab. It shows your farm's nutrient totals, each paddock, manure captured in confinements and not yet spread, and harvest batches not linked to a field.",
         'Manure captured in a confinement is tracked as a stockpile. When you record spreading that manure, you can use all or part of the stockpile.',
         'Settings → Connected assistants now shows your assistant link with a Copy assistant link button.',
+        'Guided setup now stays open for 60 days, so you can leave and come back.',
       ],
     },
     {
@@ -335,7 +336,7 @@ describe('release notes', () => {
       expect(entry.id).toBe(entry.date);
       expect(entry.title.length).toBeGreaterThan(0);
       expect(entry.highlights.length).toBeGreaterThanOrEqual(1);
-      expect(entry.highlights.length).toBeLessThanOrEqual(8);
+      expect(entry.highlights.length).toBeLessThanOrEqual(9);
       for (const text of [entry.title, ...entry.highlights]) {
         for (const guard of HIGHLIGHT_GUARDS) expect(text).not.toMatch(guard);
       }
@@ -551,7 +552,8 @@ describe("What's new dialog", () => {
     expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-20"]')).toBeTruthy();
     expect(latest.textContent).toContain('December 20, 2026');
     expect(latest.textContent).toContain('Feed checks, Net Nutrient Flow and farm nutrient balance');
-    expect(latest.querySelectorAll('li').length).toBe(8);
+    expect(latest.querySelectorAll('li').length).toBe(9);
+    expect(latest.textContent).toContain('Guided setup now stays open for 60 days, so you can leave and come back.');
 
     const earlier = dialog.querySelector('[data-testid="whats-new-earlier"]');
     expect(earlier.querySelector('h3').textContent).toBe('Earlier updates');

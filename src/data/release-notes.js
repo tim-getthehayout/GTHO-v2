@@ -16,6 +16,7 @@ export const RELEASE_NOTES = [
       'Reports has a new "Farm nutrient balance" tab. It shows your farm\'s nutrient totals, each paddock, manure captured in confinements and not yet spread, and harvest batches not linked to a field.',
       'Manure captured in a confinement is tracked as a stockpile. When you record spreading that manure, you can use all or part of the stockpile.',
       'Settings → Connected assistants now shows your assistant link with a Copy assistant link button.',
+      'Guided setup now stays open for 60 days, so you can leave and come back.',
     ],
   },
   {

@@ -38,10 +38,13 @@ import { pinnedModel } from '../../assistant/server/config.js';
 export const ONBOARDING_FUNCTION = 'gtho-onboarding';
 /** §3.3: the connection label and Connected assistants name of the hosted login. */
 export const ONBOARDING_LABEL = 'GTHO Onboarding';
-/** §3.3 / Q-T4: 7 days to start, +7 days per extension, 30 days at most (060 CHECK). */
+/** Before schema 71 is released: 7 days to start, +7 days per extension, 30 days at most (060 CHECK). */
 export const SESSION_DAYS = 7;
 export const EXTEND_DAYS = 7;
 export const MAX_SESSION_DAYS = 30;
+/** Once schema 71 is released: a new guided setup stays open 60 days, which is also the extend ceiling. */
+export const SESSION_DAYS_60 = 60;
+export const MAX_SESSION_DAYS_60 = 60;
 
 /**
  * §15 ruling 2a: Design technical budgets for one farmer turn (code constants, not secrets; they
@@ -94,8 +97,11 @@ export const ONBOARDING_RUNTIME = 'gtho-onboarding';
  * 0.11.0 (signup hardening, 069 held): Start, turns and every upload / draft action also need a confirmed
  * email and a complete (or grandfathered) profile, 403 email-unconfirmed / profile-incomplete; sessions
  * and setup report profile_gate (minor). Only once 069 is released; while held, nothing changes.
+ * 0.12.0 (guided-setup 60-day window, 071 held): once 71 is released, a new session lasts 60 days and
+ * extend is capped at 60 days from the start. While 71 is held, start stays 7 days and extend stays
+ * capped at 30 (minor).
  */
-export const ONBOARDING_FUNCTION_VERSION = '0.11.0';
+export const ONBOARDING_FUNCTION_VERSION = '0.12.0';
 /** The session conversation's build_stamp. */
 export const ONBOARDING_BUILD_STAMP = `${ONBOARDING_RUNTIME}-fn@${ONBOARDING_FUNCTION_VERSION}`;
 

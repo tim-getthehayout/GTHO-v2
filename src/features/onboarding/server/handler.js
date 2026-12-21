@@ -90,7 +90,7 @@ import { botEmailOf, createBotLogin, botMemberRow } from '../../connector/server
 import { runToolCall, runOnboardingApprove } from '../../connector/server/tools.js';
 import { BULK_PREVIEW_MAX_PAGE, PREVIEW_ID } from '../../connector/server/writes.js';
 import { withHostedDb } from './hosted-login.js';
-import { ONBOARDING_LABEL, SESSION_DAYS, EXTEND_DAYS, MAX_SESSION_DAYS, ONBOARDING_MONTH_TIMEZONE, ONBOARDING_TURN_BUDGETS, allowlisted, uploadAllowed } from './config.js';
+import { ONBOARDING_LABEL, SESSION_DAYS, EXTEND_DAYS, MAX_SESSION_DAYS, SESSION_DAYS_60, MAX_SESSION_DAYS_60, ONBOARDING_MONTH_TIMEZONE, ONBOARDING_TURN_BUDGETS, allowlisted, uploadAllowed } from './config.js';
 import { ONBOARDING_PROMPT } from './prompt-bundle.js';
 import { createStreamingRespond } from './provider.js';
 import { createOwnerDb, conversationIdFor } from './transcript.js';
@@ -104,7 +104,7 @@ import {
 } from '../../connector/server/farm-settings.js';
 import { ToolError } from '../../connector/server/tools-errors.js';
 import { appendTurn, approvedTurnText, loadSectionStates, sectionStateText, settingsSectionsList } from './settings-states.js';
-import { isSetupLifecycleReleased, isOnboardingUploadsReleased, isOnboardingDraftReleased, isUserProfilesReleased, RELEASED_SCHEMA_VERSION } from '../../../data/schema-release.js';
+import { isSetupLifecycleReleased, isOnboardingUploadsReleased, isOnboardingDraftReleased, isUserProfilesReleased, isGuidedSetup60DayReleased, RELEASED_SCHEMA_VERSION } from '../../../data/schema-release.js';
 import { createProfileGate } from './profile-gate.js';
 import { createDraftTools } from './draft-tools.js';
 import {
@@ -129,16 +129,18 @@ const MAX_BODY_BYTES = 8192;
 export const SETTINGS_SAVED_MESSAGE = 'Your settings were saved.';
 export const SETTINGS_SAVED_MARKER_MISSED_MESSAGE = 'Your settings were saved. Only the checklist mark for this section was not recorded; the saved values are in place and the assistant sees them on your next message.';
 
-export function publicSession(row) {
+export function publicSession(row, { maxDays = MAX_SESSION_DAYS } = {}) {
   if (!row) return null;
   const started = Date.parse(row.started_at);
+  // An options object, not a number: rows.map(publicSession) would pass the index as a second argument.
+  const days = Number.isInteger(maxDays) && maxDays > 0 ? maxDays : MAX_SESSION_DAYS;
   return {
     id: row.id,
     status: row.status,
     started_at: row.started_at,
     expires_at: row.expires_at,
     ended_at: row.ended_at ?? null,
-    max_expires_at: Number.isFinite(started) ? new Date(started + MAX_SESSION_DAYS * DAY_MS).toISOString() : null,
+    max_expires_at: Number.isFinite(started) ? new Date(started + days * DAY_MS).toISOString() : null,
   };
 }
 
@@ -154,8 +156,11 @@ export function createOnboardingHandler({
   config, fetch: fetchFn, randomUUID = () => crypto.randomUUID(), now = () => new Date(), log = () => {}, random,
   prompt = ONBOARDING_PROMPT, respond, turnOptions = {}, lifecycleReleased = isSetupLifecycleReleased(), driver: driverOption,
   uploadsReleased = isOnboardingUploadsReleased(), uploadStamp = RELEASED_SCHEMA_VERSION, draftReleased = isOnboardingDraftReleased(),
-  profilesReleased = isUserProfilesReleased(),
+  profilesReleased = isUserProfilesReleased(), guided60Released = isGuidedSetup60DayReleased(),
 }) {
+  const sessionLengthDays = guided60Released ? SESSION_DAYS_60 : SESSION_DAYS;
+  const sessionMaxDays = guided60Released ? MAX_SESSION_DAYS_60 : MAX_SESSION_DAYS;
+  const toPublic = (row) => publicSession(row, { maxDays: sessionMaxDays });
   const admin = createAdminClient({ fetch: fetchFn, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey, serviceKey: config.serviceKey });
   const audit = (row) => admin.insert('connector_audit_events', { detail: {}, ...row });
   // Signup hardening §6: email confirmed + profile complete (or grandfathered), beside the allowlists.
@@ -352,7 +357,7 @@ export function createOnboardingHandler({
     // Signup hardening §6.2: the client shows the confirm-email or tell-us card in place of Start / Add file.
     const gate = await gateFor(caller);
     const out = {
-      sessions: rows.map(publicSession),
+      sessions: rows.map(toPublic),
       enabled: config.enabled,
       assistant_ready: guidedReady,
       can_start: caller.role === 'owner' && config.enabled && guidedReady && farmAllowed(config, operationId, caller) && !active && !gate,
@@ -452,7 +457,7 @@ export function createOnboardingHandler({
     const row = {
       id: sessionId, operation_id: operationId, connection_id: connectionId, bot_user_id: login.userId, client: 'gtho_hosted',
       started_by: caller.user.id, started_at: startedAt.toISOString(),
-      expires_at: new Date(startedAt.getTime() + SESSION_DAYS * DAY_MS).toISOString(), status: 'active', ended_at: null,
+      expires_at: new Date(startedAt.getTime() + sessionLengthDays * DAY_MS).toISOString(), status: 'active', ended_at: null,
     };
     try {
       await admin.insert('connector_connections', {
@@ -485,7 +490,7 @@ export function createOnboardingHandler({
       throw err?.status && err.code && !(err instanceof RestError) ? err : httpError(502, 'start-failed');
     }
     if (setupStore) await statusOnStart(request, operationId, caller);
-    return json({ session: publicSession(row) }, 201);
+    return json({ session: toPublic(row) }, 201);
   }
 
   /**
@@ -524,7 +529,7 @@ export function createOnboardingHandler({
     if (!row) throw httpError(409, 'no-active-session');
     const started = Date.parse(row.started_at);
     const current = Date.parse(row.expires_at);
-    const ceiling = started + MAX_SESSION_DAYS * DAY_MS;
+    const ceiling = started + sessionMaxDays * DAY_MS;
     const next = Math.min(current + EXTEND_DAYS * DAY_MS, ceiling);
     if (!(next > current)) throw httpError(409, 'extend-limit');
     const at = now().toISOString();
@@ -537,7 +542,7 @@ export function createOnboardingHandler({
       client: 'gtho_hosted', oauth_client_id: config.oauthClientId,
       detail: { onboarding_session_id: row.id, from: row.expires_at, to: updated.expires_at },
     });
-    return json({ session: publicSession(updated) });
+    return json({ session: toPublic(updated) });
   }
 
   async function end(request, operationId) {

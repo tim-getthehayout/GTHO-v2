@@ -10,6 +10,8 @@
 // is applied and the schema ceiling reaches 67.
 // 0.6.0 (guided setup PR C): the setup prompt is loaded per turn from the private Storage bucket
 // (session pin, else active, else the bundled copy); see RUNBOOK.md section 5. Redeploy on a Tim card.
+// 0.12.0 (guided-setup 60-day window, held): session length stays 7 days and extend stays capped at
+// 30 until schema 71 is released. The handler reads isGuidedSetup60DayReleased; this file passes no flag.
 import { createOnboardingHandler } from '../../../src/features/onboarding/server/handler.js';
 import { readOnboardingConfig, readOnboardingOrigins, ONBOARDING_FUNCTION } from '../../../src/features/onboarding/server/config.js';
 import { withCors, json } from '../../../src/features/assistant/server/http.js';

@@ -3346,6 +3346,7 @@ CP-55/CP-56: both tables exported (paginate true) and restored after `farms` / `
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-20 | GTHO Build — guided-setup 60-day window | Domain 14: `onboarding_sessions.expires_at` CHECK widened to 60 days from `started_at` (migration 071, file only, held). No session rows are written. Not a backup-table change. Compiled ceiling stays 70. |
 | 2026-12-04 | #612 / OI-0293 Part 2 as built | New §9.12 `animal_lactation_periods` (held migration 063, file only; SHA-256 df7543a3…a18a45f7). RELEASED stays 62; HELD gains 63. 060 bot guard; connector look-only trio only when `connector_can_save()` exists. Owner: GTHO Build. |
 | 2026-12-03 | GTHO Design — #437 PR A docs tip | New Domain 14 pointer for migration 060 (bot role, connector gate, 11 connector/onboarding tables; designed, not written). Full reference: `session_briefs/BOT_CONNECTOR_060_2026-12-03.md`. |
 | 2026-12-01 | GTHO Design — monthly docs drift pass (milk / auth / CI) | Domain 12 flipped from "written, held" to applied / schema 51 released (2026-11-25). Added CREATE TABLE, indexes and the 045-pattern RLS policies from `051_dairy_milk.sql`. Dairy columns added to the §1.3 and §3.3 column tables (`is_milking` also in the groups CREATE TABLE snapshot). |
@@ -3408,6 +3409,7 @@ Locked design: `session_briefs/BOT_CONNECTOR_060_2026-12-03.md` (P1a #551). Migr
 
 - `operation_members.role` gains `'bot'` (shape CHECK: user set, accepted, no invite token, not dev; one bot row per user; one-farm pin trigger).
 - New tables (11, all RLS on, none in CP-55 backups): `connector_connections`, `connector_audit_events`, `connector_confirm_tokens`, `connector_calls`, `connector_writes`, `connector_gaps`, `connector_weekly_summaries`, `connector_capture_optins`, `connector_capture_optin_log`, `connector_reviewers`, `onboarding_sessions`. Private schema `connector_private.gate_keys`.
+- `onboarding_sessions.expires_at` (migration 071, file only, held until Tim's apply card and the release that raises the ceiling): CHECK `expires_at > started_at AND expires_at <= started_at + interval '60 days'`. Migration 060 allowed 30 days. 071 writes no session rows, so existing `expires_at` values stay. Not in CP-55 backups. The compiled ceiling stays 70 while 71 is held.
 - Every public table gets the restrictive `connector_gate` policy (bots only reach data through `gtho-mcp`).
 
 ---

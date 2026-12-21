@@ -916,6 +916,7 @@
       "endConfirm": "End the guided setup for this farm? Anything already saved stays saved.",
       "sessionStarted": "started {when}",
       "sessionEnds": "ends {when}",
+      "openFor60": "Your guided setup stays open until {date}. You can leave and come back any time before then.",
       "sessionEnded": "ended {when}",
       "sessionStatus": {
         "active": "Active",

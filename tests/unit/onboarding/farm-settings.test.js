@@ -402,7 +402,7 @@ describe('T18: section states in the transcript', () => {
 });
 
 it('§16 ruling 1: slice 3 (0.2.0), P6f (0.3.0), kickoff (0.4.0) and shown-value rounding (0.5.0), PR C (0.6.0), D3a (0.7.0) the Q-P1 resume turn (0.8.0) and the server-built resume card (0.9.0) and the D3-M1 draft table (0.10.0) are each a minor bump', () => {
-  expect(ONBOARDING_FUNCTION_VERSION).toBe('0.11.0');
+  expect(ONBOARDING_FUNCTION_VERSION).toBe('0.12.0');
 });
 
 it('the onboarding function\'s import graph stays store-free and DOM-free (server bundle)', async () => {

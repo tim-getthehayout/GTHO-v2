@@ -519,4 +519,12 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 70;
     return b;
   },
+  // 070 → 071 (guided-setup 60-day window, held; file only until Tim's apply card): no-op for
+  // backups. The change is a CHECK on onboarding_sessions, which is not in BACKUP_TABLES.
+  // Existing sessions keep their expires_at. The stamp moves to 71.
+  70: (b) => {
+    b.schema_version = 71;
+    for (const op of b.tables?.operations || []) op.schema_version = 71;
+    return b;
+  },
 };

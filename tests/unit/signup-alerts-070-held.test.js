@@ -16,9 +16,9 @@ const ROOT = path.resolve(__dirname, '../..');
 const SQL = readFileSync(path.join(ROOT, 'supabase/migrations/070_signup_alerts.sql'), 'utf8');
 
 describe('070 signup_alerts released bookkeeping', () => {
-  it('ceiling 70, nothing held, empty staged proof, gate on', () => {
+  it('ceiling 70, 71 held, empty staged proof, gate on', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(70);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([71]);
     expect(SIGNUP_ALERTS_SCHEMA_VERSION).toBe(70);
     expect(STAGED_COLUMNS[70]).toEqual({});
     expect(isSignupAlertsReleased()).toBe(true);
@@ -36,9 +36,10 @@ describe('070 signup_alerts released bookkeeping', () => {
     expect(Object.keys(BACKUP_TABLES)).not.toContain('signup_alerts');
   });
 
-  it('070 is the newest migration: pg_net, a server-only table, the guarded trigger, Vault-keyed calls, stamp 70', () => {
+  it('070 keeps its SQL: pg_net, a server-only table, the guarded trigger, Vault-keyed calls, stamp 70; 071 may be newer', () => {
     const files = readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
-    expect(files.at(-1)).toBe('070_signup_alerts.sql');
+    expect(files).toContain('070_signup_alerts.sql');
+    expect(files.at(-1)).toBe('071_guided_setup_60_days.sql');
     expect(SQL).toContain('CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;');
     expect(SQL).toMatch(/user_id\s+uuid NOT NULL UNIQUE REFERENCES auth\.users\(id\) ON DELETE CASCADE/);
     expect(SQL).toMatch(/REVOKE ALL ON TABLE public\.signup_alerts FROM PUBLIC, anon, authenticated;/);

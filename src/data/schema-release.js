@@ -19,6 +19,8 @@
  * D3-M1, guided-setup editable draft table) and schema 69 (signup
  * hardening, user_profiles) and schema 70 (signup alert,
  * signup_alerts) are released after verified apply.
+ * Schema 71 (guided-setup 60-day window) is written and held. It stays
+ * off until Tim's apply card and the release that raises this ceiling.
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
 export const RELEASED_SCHEMA_VERSION = 70;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
@@ -148,11 +150,20 @@ export const USER_PROFILES_SCHEMA_VERSION = 69;
 // (067 / 068 / 069 pattern); merge it only after the verified apply of 070 on v2 prod (Tim's go-live card). Not farm data: not in BACKUP_TABLES, not synced, so
 // STAGED_COLUMNS[70] is an empty proof. No app code reads it; the gtho-signup-alert function compiles in no ceiling.
 export const SIGNUP_ALERTS_SCHEMA_VERSION = 70;
-export const HELD_SCHEMA_VERSIONS = [];
+// Guided-setup 60-day window (071): widens onboarding_sessions_expires_check from 30 days to 60.
+// HELD until Tim's apply card and the release that raises the ceiling. A CHECK only: not in
+// BACKUP_TABLES, not synced, so STAGED_COLUMNS[71] is an empty proof. Start stays 7 days and extend
+// stays capped at 30 while this is held or the ceiling is below 71 (isGuidedSetup60DayReleased).
+// Existing sessions keep their expires_at.
+export const GUIDED_SETUP_60_DAY_SCHEMA_VERSION = 71;
+export const HELD_SCHEMA_VERSIONS = [71];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 071 (guided-setup 60-day window, held): a CHECK on onboarding_sessions, which is not in BACKUP_TABLES.
+  // Empty proof so a later ceiling of 71 can pass serverHasStagedColumns.
+  71: {},
   // 070 (signup alert, released): signup_alerts is server only, not in BACKUP_TABLES. Empty proof so a ceiling of
   // 70 can pass serverHasStagedColumns once released.
   70: {},
@@ -327,4 +338,12 @@ export function isUserProfilesReleased(ceiling = RELEASED_SCHEMA_VERSION, held =
 /** 070 signup alert: true only once the ceiling reaches 70 and 70 is not held. Bookkeeping only (no reader). */
 export function isSignupAlertsReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
   return Number.isInteger(ceiling) && ceiling >= SIGNUP_ALERTS_SCHEMA_VERSION && !held.includes(SIGNUP_ALERTS_SCHEMA_VERSION);
+}
+
+/**
+ * Guided-setup 60-day window (071): true only once the ceiling reaches 71 and 71 is not held.
+ * Until then a new session lasts 7 days and extend stops at 30 days from the start.
+ */
+export function isGuidedSetup60DayReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
+  return Number.isInteger(ceiling) && ceiling >= GUIDED_SETUP_60_DAY_SCHEMA_VERSION && !held.includes(GUIDED_SETUP_60_DAY_SCHEMA_VERSION);
 }

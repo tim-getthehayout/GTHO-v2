@@ -201,12 +201,13 @@ function createWorld(opts = {}) {
   return { fetch, get db() { return db; }, users, requests, billing };
 }
 
-function makeHandler(world, { config = configWith(), clock = { t: T0 }, logs = [], prompt = FIXTURE_PROMPT, respond, turnOptions, fetch = world.fetch } = {}) {
+function makeHandler(world, { config = configWith(), clock = { t: T0 }, logs = [], prompt = FIXTURE_PROMPT, respond, turnOptions, fetch = world.fetch, guided60Released } = {}) {
   let n = 0;
   const uuid = () => IDS[n] ?? `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   return createOnboardingHandler({
     config, fetch, randomUUID: () => { const id = uuid(); n += 1; return id; }, now: () => new Date(clock.t), log: (e) => logs.push(e), prompt,
     respond, turnOptions,
+    ...(guided60Released === undefined ? {} : { guided60Released }),
   });
 }
 const post = (token, body) => new Request('https://fn.test/functions/v1/gtho-onboarding', {
@@ -228,7 +229,7 @@ async function started(opts = {}) {
   const world = createWorld(opts);
   const clock = { t: T0 };
   const logs = [];
-  const handler = makeHandler(world, { clock, logs, config: opts.config, respond: opts.respond, turnOptions: opts.turnOptions, fetch: opts.wrapFetch ? opts.wrapFetch(world.fetch) : world.fetch });
+  const handler = makeHandler(world, { clock, logs, config: opts.config, respond: opts.respond, turnOptions: opts.turnOptions, fetch: opts.wrapFetch ? opts.wrapFetch(world.fetch) : world.fetch, guided60Released: opts.guided60Released });
   const res = await send(handler, 'owner-jwt', { action: 'start', operation_id: OP_A });
   expect(res.status).toBe(201);
   return { world, clock, logs, handler, res };
@@ -496,6 +497,53 @@ describe('extend (§3.3, T8)', () => {
     expect(world.db.connector_audit_events.at(-1).detail).toMatchObject({ onboarding_session_id: IDS[1], from: '2027-01-03T21:00:00.000Z', to: '2027-01-05T21:00:00.000Z' });
   });
 
+  it('once the 60-day window is released, a new session lasts 60 days and extend is already at the ceiling', async () => {
+    const { world, handler, res } = await started({ guided60Released: true });
+    expect(Date.parse(res.body.session.expires_at) - Date.parse(res.body.session.started_at)).toBe(60 * DAY);
+    expect(res.body.session).toMatchObject({
+      started_at: '2026-12-06T21:00:00.000Z', expires_at: '2027-02-04T21:00:00.000Z', max_expires_at: '2027-02-04T21:00:00.000Z',
+    });
+    const listed = await send(handler, 'owner-jwt', { action: 'sessions', operation_id: OP_A });
+    expect(listed.body.sessions[0].max_expires_at).toBe('2027-02-04T21:00:00.000Z');
+    expect(await send(handler, 'owner-jwt', { action: 'extend', operation_id: OP_A })).toEqual({ status: 409, body: { error: 'extend-limit' } });
+    expect(world.db.onboarding_sessions[0].expires_at).toBe('2027-02-04T21:00:00.000Z');
+    expect(actions(world).filter((a) => a === 'onboarding_extended')).toHaveLength(0);
+  });
+
+  it('a session started before release extends 7 days at a time up to 60 days from the start', async () => {
+    const { world } = await started();
+    const released = makeHandler(world, { guided60Released: true });
+    const seen = [];
+    for (let i = 0; i < 8; i += 1) {
+      const res = await send(released, 'owner-jwt', { action: 'extend', operation_id: OP_A });
+      expect(res.status).toBe(200);
+      seen.push(res.body.session.expires_at);
+      expect(res.body.session.max_expires_at).toBe('2027-02-04T21:00:00.000Z');
+    }
+    expect(seen).toEqual([
+      '2026-12-20T21:00:00.000Z', '2026-12-27T21:00:00.000Z', '2027-01-03T21:00:00.000Z', '2027-01-10T21:00:00.000Z',
+      '2027-01-17T21:00:00.000Z', '2027-01-24T21:00:00.000Z', '2027-01-31T21:00:00.000Z', '2027-02-04T21:00:00.000Z',
+    ]);
+    expect(await send(released, 'owner-jwt', { action: 'extend', operation_id: OP_A })).toEqual({ status: 409, body: { error: 'extend-limit' } });
+  });
+
+  it('a session already at the 30-day end can keep extending up to 60 days once released', async () => {
+    const { world, handler } = await started();
+    for (let i = 0; i < 4; i += 1) expect((await send(handler, 'owner-jwt', { action: 'extend', operation_id: OP_A })).status).toBe(200);
+    expect(world.db.onboarding_sessions[0].expires_at).toBe('2027-01-05T21:00:00.000Z');
+    const released = makeHandler(world, { guided60Released: true });
+    const seen = [];
+    for (let i = 0; i < 5; i += 1) {
+      const res = await send(released, 'owner-jwt', { action: 'extend', operation_id: OP_A });
+      expect(res.status).toBe(200);
+      seen.push(res.body.session.expires_at);
+    }
+    expect(seen).toEqual([
+      '2027-01-12T21:00:00.000Z', '2027-01-19T21:00:00.000Z', '2027-01-26T21:00:00.000Z', '2027-02-02T21:00:00.000Z', '2027-02-04T21:00:00.000Z',
+    ]);
+    expect(await send(released, 'owner-jwt', { action: 'extend', operation_id: OP_A })).toEqual({ status: 409, body: { error: 'extend-limit' } });
+  });
+
   it('a non-owner is refused; no session answers no-active-session', async () => {
     const world = createWorld();
     const handler = makeHandler(world);
@@ -520,6 +568,7 @@ describe('sessions list', () => {
   it('publicSession exposes no login, connection or owner id', () => {
     expect(publicSession({ id: 's', status: 'active', started_at: '2026-12-06T21:00:00Z', expires_at: 'x', bot_user_id: NEW_BOT, connection_id: IDS[0], started_by: OWNER }))
       .toEqual({ id: 's', status: 'active', started_at: '2026-12-06T21:00:00Z', expires_at: 'x', ended_at: null, max_expires_at: '2027-01-05T21:00:00.000Z' });
+    expect(publicSession({ id: 's', status: 'active', started_at: '2026-12-06T21:00:00Z', expires_at: 'x' }, { maxDays: 60 }).max_expires_at).toBe('2027-02-04T21:00:00.000Z');
   });
 });
 

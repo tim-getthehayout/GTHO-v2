@@ -365,10 +365,41 @@ describe('Settings → Guided setup (§3.3, §15 ruling 7, T33)', () => {
   });
 
   it('members see the session list only', async () => {
-    const card = renderGuidedSetupSection(OP, async () => 'team_member', { api: fakeApi(), released: 65, isOnline: () => true });
+    const card = renderGuidedSetupSection(OP, async () => 'team_member', { api: fakeApi(), released: 65, isOnline: () => true, guided60Released: true });
     await flush();
     expect(qa(card, 'guided-session')).toHaveLength(1);
-    for (const id of ['guided-open', 'guided-extend', 'guided-end', 'guided-settings-start']) expect(q(card, id)).toBeNull();
+    for (const id of ['guided-open', 'guided-extend', 'guided-end', 'guided-settings-start', 'guided-open-for-60']) expect(q(card, id)).toBeNull();
+  });
+
+  it('before the 60-day window is released, Extend stays and the hint is absent', async () => {
+    const card = renderGuidedSetupSection(OP, async () => 'owner', { api: fakeApi(), released: 65, isOnline: () => true });
+    await flush();
+    expect(q(card, 'guided-open')).not.toBeNull();
+    expect(q(card, 'guided-extend')).not.toBeNull();
+    expect(q(card, 'guided-end')).not.toBeNull();
+    expect(q(card, 'guided-open-for-60')).toBeNull();
+  });
+
+  it('once released, a session already at its end date hides Extend and shows the 60-day hint', async () => {
+    const session = { ...SESSION, expires_at: '2027-02-05T07:00:00.000Z', max_expires_at: '2027-02-05T07:00:00.000Z' };
+    const api = fakeApi({ sessions: vi.fn(async () => ({ sessions: [session], enabled: true, assistant_ready: true, can_start: false })) });
+    const card = renderGuidedSetupSection(OP, async () => 'owner', { api, released: 65, isOnline: () => true, guided60Released: true });
+    await flush();
+    expect(q(card, 'guided-open')).not.toBeNull();
+    expect(q(card, 'guided-extend')).toBeNull();
+    expect(q(card, 'guided-end')).not.toBeNull();
+    const date = new Date(session.expires_at).toLocaleString();
+    expect(q(card, 'guided-open-for-60').textContent).toBe(t('onboarding.guided.openFor60', { date }));
+    expect(qa(card, 'guided-session')[0].textContent).toContain(t('onboarding.guided.sessionEnds', { when: date }));
+  });
+
+  it('once released, a session that still has room shows Extend and the 60-day hint', async () => {
+    const card = renderGuidedSetupSection(OP, async () => 'owner', { api: fakeApi(), released: 65, isOnline: () => true, guided60Released: true });
+    await flush();
+    expect(q(card, 'guided-open')).not.toBeNull();
+    expect(q(card, 'guided-extend')).not.toBeNull();
+    expect(q(card, 'guided-end')).not.toBeNull();
+    expect(q(card, 'guided-open-for-60').textContent).toBe(t('onboarding.guided.openFor60', { date: new Date(SESSION.expires_at).toLocaleString() }));
   });
 });
 

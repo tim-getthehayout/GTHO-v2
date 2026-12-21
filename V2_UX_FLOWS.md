@@ -2592,6 +2592,14 @@ The sheet uses the same unit-aware descriptor pattern as the Farm Settings card 
 
 **Copy.** One tap writes the shown link. Only when the clipboard write resolves, the button reads "Copied" for 2 seconds and then returns to "Copy assistant link", a polite live region announces "Copied", and a "Copied" toast shows (`data-testid="connector-copy-toast"`). If copying is not available or the write is rejected, the toast reads "Couldn't copy. Select the link and copy it." and the link text is selected so the farmer can copy it by hand. The block does not use the words "MCP", "connector URL", "OAuth" or "resource".
 
+### 20.10 Guided setup — 60-day window
+
+**Where:** Settings → Guided setup, under the buttons on an active session. The farm owner sees the buttons and the hint. Every person of the farm still sees the session list, including "ends {when}".
+
+**Once schema 71 is released.** A new guided setup stays open for 60 days from the moment it starts. There is no pause button. The farmer leaves and comes back any time before that date. Open and End stay. Extend 7 days shows only while the session ends before the latest date it can reach. A new 60-day session is already at that date, so Extend 7 days is hidden. A session that started before the release (7 days, or already extended toward 30 days) can still be extended 7 days at a time, up to 60 days from its start. Under the buttons the owner sees: "Your guided setup stays open until {date}. You can leave and come back any time before then." The date is the session's current end, shown the same way as the dates in the session list.
+
+**Before schema 71 is released.** The hint is not shown. A new guided setup lasts 7 days and can be extended 7 days at a time up to 30 days from the start. Ending a session early, and a session that has already expired, are unchanged.
+
 ---
 
 ## 21. Feedback Screen (Desktop-Only)
@@ -2755,6 +2763,7 @@ Added by #533 after #526 (now on `main`). Build starts it only with #526 landed.
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-20 | GTHO Build — guided-setup 60-day window | **§20.10:** Once schema 71 is released, a new guided setup stays open 60 days and Settings tells the owner they can leave and come back. Extend 7 days stays only while the session ends before that ceiling, so a session that started earlier can still be extended up to 60 days from its start. Before release, start stays 7 days and extend stays capped at 30. Migration 071 is file only and held. |
 | 2026-12-20 | GTHO Build — Settings assistant link | **§20.9:** Settings → Connected assistants shows the assistant link and Copy assistant link for the owner and admins, including an empty list and a failed load. The copied address is the one the connector advertises, or the working function address when that read fails. |
 | 2026-12-06 | GTHO Build — #655 / PR #660 comment 3880, mixed R6 stored-out fallback | §17.7 #11: the mixed `Stored feed projected out · pasture not measured` line uses the DMI-8 projection when one exists; with no projection it shows only when the latest check has known conversions and residual + later deliveries is 0. No line when there is no feed check or a batch has no weight per unit. |
 | 2026-12-06 | GTHO Build — #655 / OI-0295 Design rulings on hay N and R6 | §17.7 #11 and §17.15.1: `hay N` only when stored feed is in play that day (`hay 0` is correct; omitted on pure-pasture days). R6 `~0.00 days` wording only when `landOpenPws.length === 0`; a mixed event (open grazing window, stored feed, depleted projection, no forage data) shows exactly `Stored feed projected out · pasture not measured` under the same test id. |

@@ -60,7 +60,7 @@ afterEach(() => { setSyncAdapter(null); vi.restoreAllMocks(); });
 it('runs at the real released ceiling 66 with an empty held set', () => {
   expect(RELEASED_SCHEMA_VERSION).toBe(71);
   expect(CURRENT_SCHEMA_VERSION).toBe(71);
-  expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+  expect(HELD_SCHEMA_VERSIONS).toEqual([72]);
   expect(isTableReleased('milk_pickups', RELEASED_SCHEMA_VERSION)).toBe(true);
   expect(isTableReleased('calf_milk_feedings', RELEASED_SCHEMA_VERSION)).toBe(true);
 });

@@ -18,10 +18,10 @@ const root = resolve(import.meta.dirname, '../..');
 const sql = readFileSync(resolve(root, 'supabase/migrations/057_insert_rls_anon_revoke.sql'), 'utf8');
 
 describe('#388 migration 057 is released', () => {
-  it('the compiled ceiling is 64 and the held set is empty', () => {
+  it('the compiled ceiling is 64 and the held set is [72]', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(71);
     expect(CURRENT_SCHEMA_VERSION).toBe(71);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([72]);
   });
 
   it('has an empty staged-column proof and no staged table (policy, grant and RPC only)', () => {

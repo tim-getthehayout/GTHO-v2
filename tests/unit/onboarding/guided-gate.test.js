@@ -13,7 +13,7 @@ import { createOnboardingApi } from '../../../src/features/onboarding/client/api
 const api = (reply) => ({ eligibility: vi.fn(async () => (reply instanceof Error ? Promise.reject(reply) : reply)) });
 
 describe('guided setup gate', () => {
-  it('the client ceiling is 66 with nothing held, so the guided path is on', () => {
+  it('the client ceiling is 71 and 65 is not held, so the guided path is on', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(71);
     expect(HELD_SCHEMA_VERSIONS).not.toContain(65);
     expect(GUIDED_SETUP_SCHEMA_VERSION).toBe(65);

@@ -528,4 +528,12 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 71;
     return b;
   },
+  // 071 → 072 (Farm Assistant location-to-location batch transfers, HELD until Tim's apply card):
+  // no-op for backups. The change is one function. No table or column is added, so nothing
+  // here is in BACKUP_TABLES. The stamp moves to 72.
+  71: (b) => {
+    b.schema_version = 72;
+    for (const op of b.tables?.operations || []) op.schema_version = 72;
+    return b;
+  },
 };

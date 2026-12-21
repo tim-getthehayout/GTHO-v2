@@ -1,6 +1,6 @@
 /**
  * @file Signup hardening (brief SIGNUP_HARDENING_2026-12-14 §5, §7) — 069 user_profiles is RELEASED: ceiling 69,
- * nothing held, profile storage and the email + profile gate are on. The SQL behaviour (RLS, guard, grandfather backfill;
+ * 72 held, profile storage and the email + profile gate are on. The SQL behaviour (RLS, guard, grandfather backfill;
  * tests 12, 19, 24) is in tests/sql/run-user-profiles-069.mjs.
  */
 import { describe, it, expect } from 'vitest';
@@ -16,9 +16,9 @@ const ROOT = path.resolve(__dirname, '../..');
 const SQL = readFileSync(path.join(ROOT, 'supabase/migrations/069_user_profiles.sql'), 'utf8');
 
 describe('069 user_profiles released bookkeeping', () => {
-  it('ceiling 69, nothing held, empty staged proof, gate on', () => {
+  it('ceiling 69, 72 held, empty staged proof, gate on', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(71);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([72]);
     expect(USER_PROFILES_SCHEMA_VERSION).toBe(69);
     expect(STAGED_COLUMNS[69]).toEqual({});
     expect(isUserProfilesReleased()).toBe(true);
@@ -38,7 +38,7 @@ describe('069 user_profiles released bookkeeping', () => {
   it('069 sits just before 070; own-row RLS with (select auth.uid()), no delete, bots refused, stamp 69', () => {
     const files = readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
     expect(files[files.indexOf('069_user_profiles.sql') + 1]).toBe('070_signup_alerts.sql');
-    expect(files.at(-1)).toBe('071_guided_setup_60_days.sql');
+    expect(files.at(-1)).toBe('072_connector_batch_transfer.sql');
     expect(SQL).toMatch(/ENABLE ROW LEVEL SECURITY/);
     for (const p of ['user_profiles_own_select', 'user_profiles_own_insert', 'user_profiles_own_update']) expect(SQL).toContain('CREATE POLICY ' + p);
     expect(SQL.match(/\(SELECT auth\.uid\(\)\)/gi)?.length).toBeGreaterThanOrEqual(3);

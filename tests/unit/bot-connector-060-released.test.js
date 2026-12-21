@@ -97,10 +97,10 @@ beforeEach(async () => {
 });
 
 describe('060 released markers (§9)', () => {
-  it('keeps 060 released; the compiled ceiling is 64 and the held set is empty', () => {
+  it('keeps 060 released; the compiled ceiling is 64 and the held set is [72]', () => {
     expect(release.RELEASED_SCHEMA_VERSION).toBe(71);
     expect(CURRENT_SCHEMA_VERSION).toBe(71);
-    expect(release.HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(release.HELD_SCHEMA_VERSIONS).toEqual([72]);
   });
 
   it('keeps an empty STAGED_COLUMNS[60] proof and no STAGED_TABLES entry', () => {

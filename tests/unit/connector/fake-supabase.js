@@ -101,6 +101,13 @@ export function createFakeSupabase(opts = {}) {
       const out = opts.apply ? opts.apply(body) : { ids: (body?.p_rows ?? []).map((r) => r.id), row_count: (body?.p_rows ?? []).length };
       return out instanceof Response ? out : res(200, out);
     }
+    if (url.pathname === '/rest/v1/rpc/connector_apply_batch_moves') {
+      if (typeof opts.applyMoves !== 'function') {
+        return res(404, { code: 'PGRST202', message: 'Could not find the function public.connector_apply_batch_moves(uuid, jsonb) in the schema cache' });
+      }
+      const out = opts.applyMoves(body);
+      return out instanceof Response ? out : res(200, out);
+    }
     if (url.pathname === '/rest/v1/rpc/connector_finish_commit') {
       const out = opts.finishCommit?.(body);
       return out instanceof Response ? out : res(204);

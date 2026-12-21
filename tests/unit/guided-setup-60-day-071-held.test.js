@@ -1,6 +1,6 @@
 /**
  * @file Guided-setup 60-day window — migration 071 is RELEASED:
- * ceiling 71, nothing held (file name kept from the held PR).
+ * ceiling 71, 72 held (file name kept from the held PR).
  * The SQL behaviour is asserted from the file, not a database.
  */
 import { describe, it, expect } from 'vitest';
@@ -18,9 +18,9 @@ const SQL = readFileSync(path.join(ROOT, 'supabase/migrations/071_guided_setup_6
 const code = SQL.replace(/--[^\n]*/g, '');
 
 describe('071 guided-setup 60-day window released bookkeeping', () => {
-  it('ceiling 71, nothing held, empty staged proof, gate on', () => {
+  it('ceiling 71, 72 held, empty staged proof, gate on', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(71);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([72]);
     expect(GUIDED_SETUP_60_DAY_SCHEMA_VERSION).toBe(71);
     expect(STAGED_COLUMNS[71]).toEqual({});
     expect(isGuidedSetup60DayReleased()).toBe(true);
@@ -42,9 +42,9 @@ describe('071 guided-setup 60-day window released bookkeeping', () => {
     expect(Object.keys(BACKUP_TABLES)).not.toContain('onboarding_sessions');
   });
 
-  it('071 is the newest file: 60-day check, column comment, stamp 71, no session write, idempotent', () => {
+  it('072 is the newest file; 071 keeps the 60-day check, column comment, stamp 71, no session write, idempotent', () => {
     const files = readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
-    expect(files.at(-1)).toBe('071_guided_setup_60_days.sql');
+    expect(files.at(-1)).toBe('072_connector_batch_transfer.sql');
     expect(files[files.indexOf('070_signup_alerts.sql') + 1]).toBe('071_guided_setup_60_days.sql');
     expect(SQL).toContain("FILE ONLY until Tim's apply card with a verified backup");
     expect(code).toMatch(/DROP CONSTRAINT IF EXISTS onboarding_sessions_expires_check/);

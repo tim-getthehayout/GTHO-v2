@@ -30,10 +30,10 @@ const FARM = '00000000-0000-4000-8000-0000000061bb';
 beforeAll(() => setLocale('en', enLocale));
 
 describe('061 released markers', () => {
-  it('the compiled ceiling is 64 and the held set is empty; the staged proof names the one column', () => {
+  it('the compiled ceiling is 64 and the held set is [72]; the staged proof names the one column', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(71);
     expect(CURRENT_SCHEMA_VERSION).toBe(71);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([72]);
     expect(CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION).toBe(61);
     expect(STAGED_COLUMNS[61]).toEqual({ farm_settings: ['connector_share_member_names'] });
     expect(STAGED_COLUMNS[60]).toEqual({});
@@ -45,7 +45,7 @@ describe('061 released markers', () => {
     expect(files).toContain('061_connector_share_member_names.sql');
     expect(files).toContain('062_todo_assign_to_all.sql');
     expect(files).toContain('063_animal_lactation_periods.sql');
-    expect(files.at(-1)).toBe('071_guided_setup_60_days.sql');
+    expect(files.at(-1)).toBe('072_connector_batch_transfer.sql');
     expect(files.filter((f) => f.startsWith('058_'))).toEqual([]);
     const sql = repo('supabase/migrations/061_connector_share_member_names.sql');
     expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS connector_share_member_names boolean NOT NULL DEFAULT false/);

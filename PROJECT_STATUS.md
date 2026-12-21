@@ -1,6 +1,6 @@
 # GTHO v2 — Project Status
 
-**Last updated:** 2026-12-21 ~11:00 AM ET, GTHO Design: Step 3 doc-archive cleanup and status tightening (Tim, via Orchestrator `t2569u`, 10:34 AM ET). The previous status file (last updated 2026-12-13) is kept verbatim in [archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md](archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md).
+**Last updated:** 2026-12-21, GTHO Build: Farm Assistant moves of stored feed between places, held schema 72 (file only, not applied). The previous status file (last updated 2026-12-13) is kept verbatim in [archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md](archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md).
 
 **Purpose:** Single living source of truth for this project. Read at the start of every new conversation or Build session. Update after every significant decision or change. Detail stays in the specs and in `OPEN_ITEMS.md`; this file is the current picture, not a second backlog.
 
@@ -26,9 +26,9 @@
 
 | Item | State |
 |------|-------|
-| `main` | `3a792632` — live stamp `b2026-12-21.1318-3a79263` (PR #769) |
-| Connector | `TOOL_VERSION = '9'`; `gtho-mcp` v25 deployed (Tim card t2560s10079) |
-| Schema | prod stamp 71; `RELEASED_SCHEMA_VERSION = 71`; `HELD_SCHEMA_VERSIONS = []` |
+| `main` | `014fc1f2` — live stamp still `b2026-12-21.1318-3a79263` (PR #769; the docs tip is not the live stamp) |
+| Connector | Live `gtho-mcp` (v26, Tim card t2572s10127) is still `TOOL_VERSION` 9. This branch sets `TOOL_VERSION` to 10; that is not live until the redeploy after schema 72 is released |
+| Schema | prod stamp 71; `RELEASED_SCHEMA_VERSION = 71`; `HELD_SCHEMA_VERSIONS = [72]` (migration `072` file only, not applied) |
 | Guided setup | `gtho-onboarding` v22 live on prod, 8:22 AM ET (Tim card t2561s10085): a new setup lasts 60 days |
 | Open PRs | none; build queue clear |
 
@@ -58,6 +58,7 @@
 | 2026-12-13 | Tests run on Orchestrator's box; docs land in one combined tip after the related code merge, or in the code PR itself. |
 | 2026-12-20 | Step 1 workflow rules: one Design pass per PR; block only on a real user-facing bug, failed gate or wrong shipped doc; bundle doc updates into the code PR; settle open questions before a brief is ready for build. |
 | 2026-12-21 | After the Step 3 cleanup and the `mcp.getthehayout.com` TLS/ingress work, no new build items are queued until Tim reviews what is still open (`t2569u`). |
+| 2026-12-21 | Tim unpaused only the MCP bale transfer (`t2578u`, 12:11 PM ET). The rest of the new build items stay paused for backlog review. |
 
 Older decisions: [archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md](archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md) §4.
 
@@ -66,7 +67,8 @@ Older decisions: [archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md](archive/PROJECT_
 **Active**
 
 1. **Branded assistant link** `https://mcp.getthehayout.com` (OI-0354 §5.3 follow-up, tracked in `OPEN_ITEMS.md`): TLS/ingress in progress with Homelab Build. Once TLS serves, set `GTHO_CONNECTOR_RESOURCE_URL=https://mcp.getthehayout.com` on `gtho-mcp` (redeploy only if the setting needs it), then check the connection-details document and that an existing Supabase-address connection still works. Tim go-live card. Until then the copied link stays the working Supabase address.
-2. **Tim's review of open items.** New build items are paused until then. The open list is `OPEN_ITEMS.md`.
+2. **Tim's review of open items.** Tim unpaused only the MCP bale transfer (OI-0355, `t2578u`, 12:11 PM ET). The rest stays paused pending that backlog review, including OI-0356, OI-0357, OI-0358 and follow-ups F1–F3. The open list is `OPEN_ITEMS.md`.
+3. **OI-0355 — Farm Assistant moves of stored feed between places (held).** One insert moves the amounts at both places once schema 72 is released. Migration `072` is file only. Waiting on Tim's apply card with a verified backup, then the release PR (`RELEASED_SCHEMA_VERSION = 72`, held cleared), then a redeploy of `gtho-mcp` and `gtho-onboarding`. While 72 is held, those moves stay refused as a first placement. Live `gtho-mcp` is still tool version 9. Brief: `session_briefs/OI-0355_MCP_BALE_TRANSFER_2026-12-21.md`.
 
 **Waiting on Tim (from `OPEN_ITEMS.md`)**
 

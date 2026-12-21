@@ -158,11 +158,20 @@ export const SIGNUP_ALERTS_SCHEMA_VERSION = 70;
 // start once the ceiling reaches 71 and 71 is not held (isGuidedSetup60DayReleased). The deployed
 // gtho-onboarding function uses that only after it is redeployed. Existing sessions keep their expires_at.
 export const GUIDED_SETUP_60_DAY_SCHEMA_VERSION = 71;
-export const HELD_SCHEMA_VERSIONS = [];
+// Location-to-location batch transfers (072): connector_apply_batch_moves only.
+// HELD until Tim's apply card with a verified backup. No column or table, so
+// STAGED_TABLES has no entry and STAGED_COLUMNS[72] is an empty proof. Transfer
+// previews stay on today's first-placement refusal until the ceiling reaches 72
+// and 72 is not held (isConnectorBatchTransferReleased), and until gtho-mcp is redeployed.
+export const CONNECTOR_BATCH_TRANSFER_SCHEMA_VERSION = 72;
+export const HELD_SCHEMA_VERSIONS = [72];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 072 (location-to-location batch transfers, held): a function only. No backup column.
+  // Empty proof so a later ceiling of 72 can pass serverHasStagedColumns.
+  72: {},
   // 071 (guided-setup 60-day window, released): a CHECK on onboarding_sessions, which is not in
   // BACKUP_TABLES. Empty proof so a ceiling of 71 can pass serverHasStagedColumns.
   71: {},
@@ -348,4 +357,12 @@ export function isSignupAlertsReleased(ceiling = RELEASED_SCHEMA_VERSION, held =
  */
 export function isGuidedSetup60DayReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
   return Number.isInteger(ceiling) && ceiling >= GUIDED_SETUP_60_DAY_SCHEMA_VERSION && !held.includes(GUIDED_SETUP_60_DAY_SCHEMA_VERSION);
+}
+
+/**
+ * Farm Assistant location-to-location batch transfers (072): true only once the ceiling
+ * reaches 72 and 72 is not held. Until then a move between places is refused as a first placement.
+ */
+export function isConnectorBatchTransferReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
+  return Number.isInteger(ceiling) && ceiling >= CONNECTOR_BATCH_TRANSFER_SCHEMA_VERSION && !held.includes(CONNECTOR_BATCH_TRANSFER_SCHEMA_VERSION);
 }

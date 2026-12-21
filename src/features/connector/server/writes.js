@@ -18,7 +18,8 @@ import {
 } from './catalog.js';
 import { RestError } from './rest.js';
 import {
-  RELEASED_SCHEMA_VERSION, CONNECTOR_WRITES_SCHEMA_VERSION, ONBOARDING_PR_D_SCHEMA_VERSION,
+  RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS, CONNECTOR_WRITES_SCHEMA_VERSION, ONBOARDING_PR_D_SCHEMA_VERSION,
+  isConnectorBatchTransferReleased,
 } from '../../../data/schema-release.js';
 import {
   windowOutlivesEvent,
@@ -402,7 +403,15 @@ export async function previewInsert(args, { begin, db }) {
     actor_user_id: db.actorUserId,
     tool: 'insert',
     table,
-    rows: publicRows.map((r) => ({ id: r.id, before: r.before, after: r.after })),
+    rows: publicRows.map((r) => {
+      const row = { id: r.id, before: r.before, after: r.after };
+      // Expected balances ride beside after so commit can see a stale preview. Hashed with the payload.
+      if (r.transfer) {
+        row.from_before = r.transfer.from_before;
+        row.to_before = r.transfer.to_before;
+      }
+      return row;
+    }),
     read_versions: {},
   };
   assertPayloadSize(payload);
@@ -415,7 +424,7 @@ export async function previewInsert(args, { begin, db }) {
 }
 
 /** Resolves insert rows exactly as the insert tool does (entity create / validate / shape). */
-async function resolveInsertRows(table, input, begin, db) {
+async function resolveInsertRows(table, input, begin, db, { placementOnly = false } = {}) {
   const operationId = begin.farm.operation_id;
   const mod = ENTITY_MODULES[table];
   const previews = [];
@@ -493,12 +502,32 @@ async function resolveInsertRows(table, input, begin, db) {
     await appendWindowWriteValidation(table, begin, db, preview.after, preview.validation, null, batchAfters);
     await appendLactationWriteValidation(table, begin, db, preview.after, preview.validation);
   }
-  if (table === 'batch_location_balances' || table === 'batch_moves') await appendPlacementValidation(table, begin, db, previews);
+  if (table === 'batch_location_balances' || table === 'batch_moves') {
+    await appendPlacementValidation(table, begin, db, previews, { placementOnly });
+  }
   return previews;
 }
 
 const PLACEMENT_EPSILON = 1e-9;
 const inList = (ids) => 'in.(' + [...new Set(ids)].filter((v) => typeof v === 'string' && v).join(',') + ')';
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** Calendar phrase from a YYYY-MM-DD string. Splits the date; no locale, so the words do not depend on the machine zone. */
+function farmDatePhrase(iso) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!match) return String(iso || '');
+  const month = MONTHS[Number(match[2]) - 1];
+  if (!month) return String(iso || '');
+  return `${month} ${Number(match[3])}, ${match[1]}`;
+}
+
+/** Show a quantity the way it was entered. Integers stay whole. Fractions are not rounded to a business step. */
+function qtyText(n) {
+  if (!Number.isFinite(n)) return '';
+  const nearest = Math.round(n);
+  if (Math.abs(n - nearest) <= PLACEMENT_EPSILON) return String(nearest);
+  return String(Number(n.toFixed(9)));
+}
 
 /**
  * Batch placement rows (balances, then moves) are checked against the farm (feed-locations brief
@@ -507,7 +536,7 @@ const inList = (ids) => 'in.(' + [...new Set(ids)].filter((v) => typeof v === 's
  * batch add up to its remaining amount; a move comes from nowhere (null), goes to a valid place,
  * moves more than 0 and matches a balance of that batch at that place.
  */
-async function appendPlacementValidation(table, begin, db, previews) {
+async function appendPlacementValidation(table, begin, db, previews, { placementOnly = false } = {}) {
   const op = 'eq.' + begin.farm.operation_id;
   const afters = previews.map((p) => p.after);
   const batchIds = afters.map((a) => a.batch_id);
@@ -518,7 +547,7 @@ async function appendPlacementValidation(table, begin, db, previews) {
     return db.select(t, new URLSearchParams({ select, operation_id: op, [col]: list }));
   };
   const [batches, locations, balances] = await Promise.all([
-    pick('batches', 'id,name,remaining,archived', 'id', batchIds),
+    pick('batches', 'id,name,remaining,unit,archived', 'id', batchIds),
     pick('locations', 'id,name,archived', 'id', locIds),
     pick('batch_location_balances', 'batch_id,location_id,quantity', 'batch_id', batchIds),
   ]);
@@ -566,15 +595,80 @@ async function appendPlacementValidation(table, begin, db, previews) {
     }
     return;
   }
+  const transfersOn = !placementOnly
+    && !isOnboardingConnection(begin)
+    && isConnectorBatchTransferReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS);
+  const isTransfer = (p) => p.after.from_location_id != null;
+  if (!transfersOn || previews.every((p) => !isTransfer(p))) {
+    for (const p of previews) {
+      const a = p.after;
+      checkBatch(p, a.batch_id);
+      if (a.from_location_id != null) add(p, 'from_location_id', 'A first placement comes from nowhere (from_location_id is null).');
+      checkLoc(p, 'to_location_id', a.to_location_id);
+      const q = Number(a.quantity);
+      if (!Number.isFinite(q) || q <= 0) add(p, 'quantity', 'Quantity must be more than 0.');
+      const bal = balances.find((x) => x.batch_id === a.batch_id && x.location_id === a.to_location_id);
+      if (!bal || Math.abs(Number(bal.quantity) - q) > PLACEMENT_EPSILON) add(p, 'quantity', 'A placement move must match the quantity at that place.');
+    }
+    return;
+  }
+  if (previews.some((p) => !isTransfer(p))) {
+    for (const p of previews) add(p, 'from_location_id', 'Preview first placements and moves between places separately.');
+    return;
+  }
+
+  const pileKey = (batchId, locationId) => `${batchId}\0${locationId}`;
+  const originalQty = (batchId, locationId) => {
+    const row = balances.find((x) => x.batch_id === batchId && x.location_id === locationId);
+    return row ? Number(row.quantity) : 0;
+  };
+  const running = new Map();
+  const qtyOf = (batchId, locationId) => {
+    const key = pileKey(batchId, locationId);
+    return running.has(key) ? running.get(key) : originalQty(batchId, locationId);
+  };
   for (const p of previews) {
     const a = p.after;
-    checkBatch(p, a.batch_id);
-    if (a.from_location_id != null) add(p, 'from_location_id', 'A first placement comes from nowhere (from_location_id is null).');
+    const beforeCount = p.validation.length;
+    const b = checkBatch(p, a.batch_id);
+    checkLoc(p, 'from_location_id', a.from_location_id);
     checkLoc(p, 'to_location_id', a.to_location_id);
+    if (a.from_location_id && a.to_location_id && a.from_location_id === a.to_location_id) {
+      add(p, 'to_location_id', 'The feed is already at that place. Choose a different place to move it to.');
+    }
     const q = Number(a.quantity);
     if (!Number.isFinite(q) || q <= 0) add(p, 'quantity', 'Quantity must be more than 0.');
-    const bal = balances.find((x) => x.batch_id === a.batch_id && x.location_id === a.to_location_id);
-    if (!bal || Math.abs(Number(bal.quantity) - q) > PLACEMENT_EPSILON) add(p, 'quantity', 'A placement move must match the quantity at that place.');
+    const unit = typeof b?.unit === 'string' && b.unit.trim() !== '' ? b.unit.trim() : null;
+    const batchLabel = nameOfRow(b) || 'that batch';
+    const fromLabel = nameOfRow(locOf.get(a.from_location_id)) || 'that place';
+    const toLabel = nameOfRow(locOf.get(a.to_location_id)) || 'that place';
+    p.names = {
+      batch: nameOfRow(b),
+      from_location: nameOfRow(locOf.get(a.from_location_id)),
+      to_location: nameOfRow(locOf.get(a.to_location_id)),
+      unit,
+    };
+    if (p.validation.length === beforeCount) {
+      const hasAny = balances.some((x) => x.batch_id === a.batch_id);
+      const fromBefore = qtyOf(a.batch_id, a.from_location_id);
+      if (!hasAny) {
+        add(p, 'from_location_id', 'That batch has no storage place yet. Set where it is stored first.');
+      } else if (!(fromBefore > PLACEMENT_EPSILON)) {
+        add(p, 'from_location_id', `That batch has nothing stored at ${fromLabel}.`);
+      } else if (q > fromBefore + PLACEMENT_EPSILON) {
+        add(p, 'quantity', `Only ${qtyText(fromBefore)} ${unit || 'units'} of ${batchLabel} is stored at ${fromLabel}.`);
+      }
+    }
+    if (p.validation.length !== beforeCount) continue;
+    const fromBefore = qtyOf(a.batch_id, a.from_location_id);
+    const toBefore = qtyOf(a.batch_id, a.to_location_id);
+    const fromAfter = fromBefore - q <= PLACEMENT_EPSILON ? 0 : fromBefore - q;
+    const toAfter = toBefore + q;
+    running.set(pileKey(a.batch_id, a.from_location_id), fromAfter);
+    running.set(pileKey(a.batch_id, a.to_location_id), toAfter);
+    const shownUnit = unit || 'units';
+    p.transfer = { from_before: fromBefore, from_after: fromAfter, to_before: toBefore, to_after: toAfter, unit: shownUnit };
+    p.summary = `Move ${qtyText(q)} ${shownUnit} of ${batchLabel} from ${fromLabel} to ${toLabel} on ${farmDatePhrase(a.moved_at)}. ${fromLabel}: ${qtyText(fromBefore)} → ${qtyText(fromAfter)} ${shownUnit}. ${toLabel}: ${qtyText(toBefore)} → ${qtyText(toAfter)} ${shownUnit}.`;
   }
 }
 
@@ -653,7 +747,7 @@ export async function previewBulkInsert(args, { begin, db, now = Date.now }) {
   requireWritableTable(table, begin.schema_version);
   const sourceDocument = sourceDocumentFor(begin, args.source_document);
   const input = requireRowList(args.rows, 'bulk_insert');
-  const previews = await resolveInsertRows(table, input, begin, db);
+  const previews = await resolveInsertRows(table, input, begin, db, { placementOnly: true });
   if (table === 'batch_moves') await defaultPlacementDates(previews, begin, db, now());
   const errors = bulkIssues(previews, true);
   const warnings = bulkIssues(previews, false);
@@ -1276,15 +1370,31 @@ export async function commitPreview(args, { begin, db, farmerApproved = false })
     // section-answered marker follow the normal path.
     const noDiffSettings = payload?.no_changes === true && consumed.target_table === 'farm_settings'
       && typeof payload?.label === 'string' && payload.label.startsWith('farm_settings:');
+    // A location-to-location move is one insert. The database function moves both amounts.
+    // Pass the imported ceiling so a test mock of those constants is what this call sees.
+    const batchTransfer = !noDiffSettings && !onboarding
+      && consumed.tool === 'insert'
+      && consumed.target_table === 'batch_moves'
+      && Array.isArray(payload?.rows)
+      && payload.rows.length > 0
+      && payload.rows.every((r) => r?.after && r.after.from_location_id != null);
     try {
-      applied = noDiffSettings ? { row_count: 0, ids: [] } : await db.rpc('connector_apply_rows', {
-        p_commit_call_id: begin.call_id,
-        p_op: consumed.tool,
-        p_table: consumed.target_table,
-        p_rows: payload?.rows ?? [],
-      });
+      applied = noDiffSettings ? { row_count: 0, ids: [] } : batchTransfer
+        ? await db.rpc('connector_apply_batch_moves', {
+          p_commit_call_id: begin.call_id,
+          p_rows: payload.rows,
+        })
+        : await db.rpc('connector_apply_rows', {
+          p_commit_call_id: begin.call_id,
+          p_op: consumed.tool,
+          p_table: consumed.target_table,
+          p_rows: payload?.rows ?? [],
+        });
     } catch (err) {
       const text = rpcMessage(err);
+      if (batchTransfer && err instanceof RestError && (err.status === 404 || err.code === 'PGRST202' || /PGRST202/.test(text))) {
+        await fail('writes_not_enabled', 'Moving feed between places through this assistant is not enabled on this farm yet.');
+      }
       if (/look-only/.test(text)) await fail('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
       if (/restore-in-progress/.test(text)) await fail('restore_in_progress', 'A restore is in progress on this farm. Try again when it finishes.');
       if (/connector-conflict/.test(text)) await fail('conflict', 'This row changed since the preview. Preview the save again.');

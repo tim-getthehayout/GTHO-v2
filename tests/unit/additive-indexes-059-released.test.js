@@ -19,10 +19,10 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const sql = readFileSync(resolve(root, 'supabase/migrations/059_additive_indexes.sql'), 'utf8');
 
 describe('059 additive indexes (#487) stay released at ceiling 66', () => {
-  it('the compiled ceiling is 64 and the held set is empty', () => {
+  it('the compiled ceiling is 64 and the held set is [72]', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(71);
     expect(CURRENT_SCHEMA_VERSION).toBe(71);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([72]);
   });
 
   it('has an empty staged-column proof and no staged table (indexes only)', () => {

@@ -23,10 +23,10 @@ const sha = (rel) => createHash('sha256').update(readFileSync(resolve(process.cw
 const OP = '00000000-0000-4000-8000-0000000064aa';
 
 describe('064 released markers (T16)', () => {
-  it('the compiled ceiling is 64 and the held set is empty; the staged proof is empty', () => {
+  it('the compiled ceiling is 64 and the held set is [72]; the staged proof is empty', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(71);
     expect(CURRENT_SCHEMA_VERSION).toBe(71);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([72]);
     expect(CONNECTOR_WRITES_SCHEMA_VERSION).toBe(64);
     expect(STAGED_COLUMNS[64]).toEqual({});
     expect(STAGED_COLUMNS[62]).toEqual({ todos: ['assign_to_all'] });
@@ -38,7 +38,7 @@ describe('064 released markers (T16)', () => {
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
     expect(files).toContain('063_animal_lactation_periods.sql');
     expect(files).toContain('064_connector_writes.sql');
-    expect(files.at(-1)).toBe('071_guided_setup_60_days.sql');
+    expect(files.at(-1)).toBe('072_connector_batch_transfer.sql');
     const sql = repo('supabase/migrations/064_connector_writes.sql');
     expect(sql).toMatch(/WRITTEN ONLY/);
     expect(sql).toMatch(/NOT APPLIED/);

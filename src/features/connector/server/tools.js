@@ -135,7 +135,7 @@ export const TOOL_DEFS = Object.freeze([
   },
   {
     name: 'insert', title: 'Insert rows',
-    description: 'Preview inserting 1–200 rows into one table. Nothing is saved until you call commit with the returned token.',
+    description: 'Preview inserting 1–200 rows into one table. Nothing is saved until you call commit with the returned token. To move stored feed from one place to another, insert one batch_moves row with from_location_id, to_location_id and quantity; GTHO updates the amounts at both places.',
     inputSchema: schema({
       table: tableProp,
       rows: { type: 'array', minItems: 1, maxItems: 200, items: { type: 'object' }, description: 'New rows as column-name objects. Do not set id, operation_id, created_at or updated_at.' },

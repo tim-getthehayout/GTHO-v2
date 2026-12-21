@@ -1,32 +1,66 @@
-/* global __BUILD_STAMP__ */
+/* global __BUILD_STAMP__, MessageChannel */
 /** @file PWA registration and the update decision. OI-0192. */
 
 import { logger } from '../utils/logger.js';
-import { hideUpdateBanner, showUpdateBanner } from './banner.js';
+import { hideUpdateBanner, isUpdateBannerShowing, showUpdateBanner } from './banner.js';
 
 const ACCEPT_KEY = 'gtho_pwa_update_accepted';
 /** U1: reload anyway when the new worker has not taken control by then. */
 export const UPDATE_FALLBACK_MS = 3000;
+/** How long the page waits for a waiting worker to answer GET_STAMP. */
+export const WAITING_STAMP_TIMEOUT_MS = 500;
 
 /**
  * Decide whether to show the update bar, and which apply path it uses.
- * @param {{ localStamp: string, remoteStamp: string|null, hasWaitingWorker: boolean, updateDismissed: boolean, isDev: boolean }} input
+ * An equal non-empty remote stamp means the page already runs the newest
+ * deploy, so a waiting worker for that same version is not an update.
+ * @param {{ localStamp: string, remoteStamp: string|null, hasWaitingWorker: boolean, waitingStamp?: string|null, updateDismissed: boolean, isDev: boolean }} input
  * @returns {'none'|'apply-worker'|'reload-document'}
  */
 export function decideUpdateAction({
   localStamp,
   remoteStamp,
   hasWaitingWorker,
+  waitingStamp = null,
   updateDismissed,
   isDev,
 }) {
   if (isDev) return 'none';
   if (updateDismissed) return 'none';
-  if (hasWaitingWorker) return 'apply-worker';
+  if (typeof remoteStamp === 'string' && remoteStamp.length > 0 && remoteStamp === localStamp) {
+    return 'none';
+  }
+  if (hasWaitingWorker) {
+    if (typeof waitingStamp === 'string' && waitingStamp.length > 0 && waitingStamp === localStamp) {
+      if (typeof remoteStamp === 'string' && remoteStamp.length > 0 && remoteStamp !== localStamp) {
+        return 'reload-document';
+      }
+      return 'none';
+    }
+    return 'apply-worker';
+  }
   if (typeof remoteStamp === 'string' && remoteStamp.length > 0 && remoteStamp !== localStamp) {
     return 'reload-document';
   }
   return 'none';
+}
+
+/**
+ * Ask the waiting worker for its stamp only when that answer can change the
+ * decision. An equal remote stamp already settles the bug case.
+ * @param {{ isDev: boolean, updateDismissed: boolean, localStamp: string, remoteStamp: string|null, hasWaitingWorker: boolean }} input
+ * @returns {boolean}
+ */
+export function needsWaitingStamp({
+  isDev,
+  updateDismissed,
+  localStamp,
+  remoteStamp,
+  hasWaitingWorker,
+}) {
+  if (isDev || updateDismissed || !hasWaitingWorker) return false;
+  if (typeof remoteStamp === 'string' && remoteStamp.length > 0 && remoteStamp === localStamp) return false;
+  return true;
 }
 
 function readLocalStamp() {
@@ -69,9 +103,118 @@ let updateDismissed = false;
 let reloadedForUpdate = false;
 let registration = null;
 let remoteStamp = null;
+let remoteStampKnown = false;
+let updateChecksInFlight = 0;
+let checkQueued = false;
+const updateEvalWaiters = [];
+const waitingStampCache = new WeakMap();
+
+/** Controlling worker at page start, captured once before any registration. */
+let pageStartCaptured = false;
+let controlledAtPageStart = false;
+
+/**
+ * Record whether this page load started with a controlling service worker.
+ * The first call wins for the page session. A throw counts as brand-new.
+ * @returns {boolean} true when the device is returning
+ */
+export function capturePageStartControl() {
+  if (pageStartCaptured) return controlledAtPageStart;
+  pageStartCaptured = true;
+  try {
+    controlledAtPageStart = !!(typeof navigator !== 'undefined'
+      && navigator.serviceWorker
+      && navigator.serviceWorker.controller);
+  } catch {
+    controlledAtPageStart = false;
+  }
+  return controlledAtPageStart;
+}
+
+/** @returns {boolean} */
+export function wasControlledAtPageStart() {
+  return controlledAtPageStart;
+}
+
+/** Test hook. Production never calls this. */
+export function resetPageStartCaptureForTests() {
+  pageStartCaptured = false;
+  controlledAtPageStart = false;
+}
 
 function waitingWorkerReady() {
   return !!(registration && registration.waiting && navigator.serviceWorker.controller);
+}
+
+/**
+ * Ask one waiting worker for the stamp baked into it. Timeout, throw, or a
+ * missing port resolves to null. The answer is cached for that worker object.
+ * @param {ServiceWorker|null|undefined} worker
+ * @param {{ timeoutMs?: number }} [opts]
+ * @returns {Promise<string|null>}
+ */
+export function readWaitingWorkerStamp(worker, { timeoutMs = WAITING_STAMP_TIMEOUT_MS } = {}) {
+  if (!worker) return Promise.resolve(null);
+  if (waitingStampCache.has(worker)) return Promise.resolve(waitingStampCache.get(worker));
+  return queryWorkerStamp(worker, timeoutMs).then((stamp) => {
+    waitingStampCache.set(worker, stamp);
+    return stamp;
+  });
+}
+
+function queryWorkerStamp(worker, timeoutMs) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer = null;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      if (timer != null) clearTimeout(timer);
+      resolve(typeof value === 'string' && value.length > 0 ? value : null);
+    };
+    let channel;
+    try {
+      if (typeof MessageChannel !== 'function') {
+        finish(null);
+        return;
+      }
+      channel = new MessageChannel();
+    } catch {
+      finish(null);
+      return;
+    }
+    timer = setTimeout(() => finish(null), timeoutMs);
+    try {
+      channel.port1.onmessage = (event) => {
+        finish(event && typeof event.data === 'string' ? event.data : null);
+      };
+      worker.postMessage('GET_STAMP', [channel.port2]);
+    } catch {
+      finish(null);
+    }
+  });
+}
+
+function flushUpdateEvalWaiters() {
+  const showing = isUpdateBannerShowing();
+  const waiters = updateEvalWaiters.splice(0);
+  waiters.forEach((resolve) => {
+    try { resolve(showing); } catch { /* a waiter must not break the next one */ }
+  });
+}
+
+/**
+ * Resolves once the first stamp-aware update check has finished, with whether
+ * the Update now banner is showing. Resolves false immediately when there is
+ * nothing to wait for (dev stamp, no service worker, registration not started).
+ * @returns {Promise<boolean>}
+ */
+export function whenUpdateBannerSettled() {
+  if (readLocalStamp() === 'dev') return Promise.resolve(false);
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return Promise.resolve(false);
+  if (!started) return Promise.resolve(false);
+  if (remoteStampKnown && updateChecksInFlight === 0) return Promise.resolve(isUpdateBannerShowing());
+  return new Promise((resolve) => { updateEvalWaiters.push(resolve); });
 }
 
 async function pollRemoteStamp(base) {
@@ -87,13 +230,27 @@ async function pollRemoteStamp(base) {
   }
 }
 
-function evaluate() {
-  const action = decideUpdateAction({
-    localStamp: readLocalStamp(),
-    remoteStamp,
-    hasWaitingWorker: waitingWorkerReady(),
+async function evaluate() {
+  const localStamp = readLocalStamp();
+  const isDev = localStamp === 'dev';
+  const hasWaitingWorker = waitingWorkerReady();
+  let waitingStamp = null;
+  if (needsWaitingStamp({
+    isDev,
     updateDismissed,
-    isDev: readLocalStamp() === 'dev',
+    localStamp,
+    remoteStamp,
+    hasWaitingWorker,
+  })) {
+    waitingStamp = await readWaitingWorkerStamp(registration.waiting);
+  }
+  const action = decideUpdateAction({
+    localStamp,
+    remoteStamp,
+    hasWaitingWorker,
+    waitingStamp,
+    updateDismissed,
+    isDev,
   });
   if (action === 'none') {
     hideUpdateBanner();
@@ -111,13 +268,35 @@ function evaluate() {
 
 async function checkForUpdate() {
   if (!registration) return;
-  try {
-    await registration.update();
-  } catch {
-    // Offline or a failed update check. The poll below still runs.
+  if (updateChecksInFlight > 0) {
+    checkQueued = true;
+    return;
   }
-  remoteStamp = await pollRemoteStamp(import.meta.env.BASE_URL);
-  evaluate();
+  updateChecksInFlight += 1;
+  let queued;
+  try {
+    try {
+      await registration.update();
+    } catch {
+      // Offline or a failed update check. The poll below still runs.
+    }
+    remoteStamp = await pollRemoteStamp(import.meta.env.BASE_URL);
+    remoteStampKnown = true;
+    await evaluate();
+  } catch {
+    // A thrown check must still release the notice wait. The poll itself already returns null.
+    remoteStampKnown = true;
+  } finally {
+    updateChecksInFlight -= 1;
+    queued = checkQueued;
+    if (queued) checkQueued = false;
+  }
+  // The follow-up poll flushes waiters. Flushing here would settle on a stale stamp.
+  if (queued) {
+    void checkForUpdate();
+    return;
+  }
+  if (remoteStampKnown && updateChecksInFlight === 0) flushUpdateEvalWaiters();
 }
 
 function applyUpdate(action, stampForReload) {
@@ -150,6 +329,7 @@ function applyUpdate(action, stampForReload) {
  * No-op when the baked stamp is `dev`, or when the page has no service worker.
  */
 export function initPwa() {
+  capturePageStartControl();
   if (started) return;
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
   if (readLocalStamp() === 'dev') return;
@@ -181,7 +361,7 @@ export function initPwa() {
         if (!installing) return;
         installing.addEventListener('statechange', () => {
           if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-            evaluate();
+            void checkForUpdate();
           }
         });
       });
@@ -198,5 +378,9 @@ export function initPwa() {
     })
     .catch((err) => {
       logger.error('pwa', 'service worker registration failed', { error: String(err && err.message ? err.message : err) });
+      remoteStampKnown = true;
+      updateChecksInFlight = 0;
+      checkQueued = false;
+      flushUpdateEvalWaiters();
     });
 }

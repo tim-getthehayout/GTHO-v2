@@ -71,7 +71,8 @@ import { renderEventAudit } from './features/dev-mode/audit.js';
 import { renderLogsViewer } from './features/dev-mode/logs.js';
 import { renderSchemaReadout } from './features/dev-mode/schema.js';
 import { getFieldMode, setFieldMode, migrateUnitSystemFromLocalStorage } from './utils/preferences.js';
-import { initPwa } from './pwa/update.js';
+import { initPwa, capturePageStartControl } from './pwa/update.js';
+import { maybeAnnounceAppUpdate } from './pwa/whats-new.js';
 
 import './calcs/core.js';
 import './calcs/feed-forage.js';
@@ -85,6 +86,9 @@ import './calcs/map-heat.js';
 import './calcs/bale-grazed.js';
 import './calcs/bale-npk.js';
 import './calcs/imported-fertility.js';
+
+// Returning vs brand-new is the controlling worker at page start, before any registration.
+capturePageStartControl();
 
 let showAppGen = 0;
 let lastRenderedUserId = null;
@@ -560,6 +564,7 @@ function paintApp(app, syncAdapter, gen) {
 
   bindAppListeners();
   initPwa();
+  maybeAnnounceAppUpdate();
 
   if (firstLoad === 'gate') {
     // #648: header stays up; do not mount the router until the first pull

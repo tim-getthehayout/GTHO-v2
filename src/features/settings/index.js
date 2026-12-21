@@ -1,6 +1,8 @@
 /** @file Settings screen — farm settings, user prefs, account, sync status, backup */
 
 import { el, clear } from '../../ui/dom.js';
+import { buildStampLabel } from '../../ui/build-stamp.js';
+import { openWhatsNew } from '../../pwa/whats-new.js';
 import { showExportToast } from '../../ui/toast.js';
 import { t } from '../../i18n/i18n.js';
 import { getAll, update, getSyncAdapter, getOperation, setUnitSystem } from '../../data/store.js';
@@ -110,6 +112,7 @@ export function renderSettingsScreen(container) {
     renderToolsSection(operationId),
     renderAccountSection(),
     renderSyncSection(),
+    renderAboutSection(),
     // Sheet markups for health reference tables
     ...renderHealthRefSheetMarkups(),
     ...renderAmendmentRefSheetMarkups(),
@@ -620,6 +623,23 @@ function renderMembersSection(operationId) {
   })();
 
   return section;
+}
+
+function renderAboutSection() {
+  return el('div', { className: 'card settings-card', 'data-testid': 'settings-about-section' }, [
+    el('h3', { className: 'settings-section-title' }, [t('settings.aboutTitle')]),
+    el('p', { className: 'settings-version-line' }, [
+      t('settings.versionLabel'),
+      ' ',
+      el('span', { className: 'settings-build-stamp', 'data-testid': 'settings-build-stamp' }, [buildStampLabel()]),
+    ]),
+    el('button', {
+      type: 'button',
+      className: 'btn btn-outline btn-sm',
+      'data-testid': 'settings-whats-new',
+      onClick: (e) => openWhatsNew({ trigger: e.currentTarget }),
+    }, [t('whatsNew.button')]),
+  ]);
 }
 
 function renderAccountSection() {

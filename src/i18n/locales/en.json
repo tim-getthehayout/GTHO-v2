@@ -95,6 +95,16 @@
     "updating": "Updating…",
     "updateLater": "Later"
   },
+  "whatsNew": {
+    "title": "What's new",
+    "close": "Close",
+    "closeLabel": "Close What's new",
+    "earlier": "Earlier updates",
+    "empty": "No updates to show yet.",
+    "updated": "App updated",
+    "open": "What's new",
+    "button": "What's new"
+  },
   "header": {
     "allFarms": "All farms",
     "switchFarm": "Switch farm",
@@ -2205,6 +2215,8 @@
     "displayName": "Display Name",
     "email": "Email",
     "syncAndData": "Sync & Data",
+    "aboutTitle": "About this app",
+    "versionLabel": "Version",
     "syncStatus": "Sync Status",
     "syncIdle": "Connected",
     "syncSyncing": "Syncing…",

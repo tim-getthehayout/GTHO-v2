@@ -15,6 +15,7 @@ import { getFeedbackBadgeCount } from '../features/feedback/index.js';
 import { pullAllRemote, getLastPulledAt } from '../data/pull-remote.js';
 import { isFirstLoadGateActive } from '../features/auth/first-load-state.js';
 import { buildStampLabel } from './build-stamp.js';
+import { openWhatsNew } from '../pwa/whats-new.js';
 import { MAP_VIEW_HASH, isMapViewHash } from '../features/events/calendar-state.js';
 import { isDairyVisibleNow } from '../features/milk/visibility.js';
 import { rerenderApp } from '../utils/farm-scope.js';
@@ -120,7 +121,7 @@ export function renderHeader(container) {
             }, [farmLabel, ' \u25BE'])
           : el('div', { className: 'header-farm-label', 'data-testid': 'header-farm-label' }, [farmLabel]),
       ]),
-      // Right cluster: dev chip → sync → build stamp → field mode → theme → user menu.
+      // Right cluster: dev chip → sync → What's new → build stamp → field mode → theme → user menu.
       // OI-0146 Doorway B: gated [DEV] chip placed immediately left of the
       // sync indicator. Reuses renderDevModeBadge() so the styling never drifts
       // from the Dev Mode page header. 32×32 hit-area button wraps the chip
@@ -131,6 +132,12 @@ export function renderHeader(container) {
       el('div', { className: 'header-right', 'data-testid': 'header-dev-chip-anchor' }, [
         renderDevChip(),
         renderSyncIndicator(),
+        el('button', {
+          type: 'button',
+          className: 'header-whats-new',
+          'data-testid': 'header-whats-new',
+          onClick: (e) => openWhatsNew({ trigger: e.currentTarget }),
+        }, [t('whatsNew.button')]),
         el('span', { className: 'header-build-stamp', 'data-testid': 'header-build-stamp' }, [buildVersion]),
         renderFieldModePill(),
         renderThemeButton(),

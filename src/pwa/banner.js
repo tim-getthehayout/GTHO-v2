@@ -54,3 +54,8 @@ export function hideUpdateBanner() {
   bar.remove();
   bar = null;
 }
+
+/** True while the Update now bar is in the document. */
+export function isUpdateBannerShowing() {
+  return !!(bar && bar.isConnected);
+}

@@ -1738,6 +1738,7 @@ body.field-mode .dsk-sidebar { display: none !important; }
 body.field-mode .bottom-nav { display: none !important; }
 body.field-mode .header-sub-row { display: none !important; }
 body.field-mode .header-build-stamp { display: none !important; }
+body.field-mode .header-whats-new { display: none !important; }
 body.field-mode .sheet-handle { display: none; }
 @media (min-width: 900px) {
   body.field-mode #app { grid-template-columns: 1fr; grid-template-areas: "header" "content"; }
@@ -1777,6 +1778,7 @@ body.field-mode .sheet-handle { display: none; }
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  flex-wrap: nowrap;
 }
 
 .header-sync-btn {
@@ -1821,6 +1823,46 @@ body.field-mode .sheet-handle { display: none; }
 .header-build-stamp {
   font-size: 11px;
   color: var(--text2);
+}
+
+/* What's new sits left of the stamp. Hidden below 900 px and in field mode. */
+.header-whats-new {
+  display: none;
+  align-items: center;
+  background: none;
+  border: none;
+  padding: 0 2px;
+  margin: 0;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--text2);
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-height: 32px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.header-whats-new:hover,
+.header-whats-new:focus {
+  text-decoration: underline;
+}
+
+@media (min-width: 900px) {
+  .header-whats-new { display: inline-flex; }
+}
+
+/* Settings version line. Own class, so the header stamp's narrow-width and field-mode hide stay on the header. */
+.settings-build-stamp {
+  font-size: 11px;
+  color: var(--text2);
+}
+
+.settings-version-line {
+  margin: 0 0 var(--space-3);
+  font-size: 13px;
+  color: var(--text);
 }
 
 @media (max-width: 359px) {
@@ -2217,6 +2259,104 @@ body:has(.auth-overlay) .pwa-update-banner {
 @media (max-width: 899px) {
   body:has(.bottom-nav) .pwa-update-banner {
     bottom: calc(28px + var(--safe-bottom));
+  }
+}
+
+/* What's new sheet: header stays put, the body scrolls, phone is a bottom sheet. */
+#whats-new-wrap .whats-new-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: 80vh;
+  width: min(100%, 560px);
+  max-width: 560px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.whats-new-header {
+  position: sticky;
+  top: 0;
+  flex: none;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  background: var(--bg);
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.whats-new-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.whats-new-body {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+  color: var(--text);
+  overscroll-behavior: contain;
+}
+
+.whats-new-date {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text2);
+}
+
+.whats-new-entry-title {
+  margin: 2px 0 var(--space-2);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.whats-new-summary .whats-new-entry-title {
+  display: block;
+}
+
+.whats-new-highlights {
+  margin: 0 0 var(--space-4);
+  padding-left: 1.2em;
+  color: var(--text);
+}
+
+.whats-new-earlier-heading {
+  margin: var(--space-2) 0 var(--space-3);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text2);
+}
+
+.whats-new-summary {
+  cursor: pointer;
+  color: var(--text);
+}
+
+.whats-new-empty {
+  margin: 0;
+  color: var(--text2);
+}
+
+@media (max-width: 899px) {
+  #whats-new-wrap.open {
+    align-items: flex-end;
+  }
+  #whats-new-wrap .whats-new-panel {
+    width: 100%;
+    max-width: 100%;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  body:has(.bottom-nav) [data-testid="whats-new-updated-toast"] {
+    bottom: calc(28px + var(--safe-bottom) + 64px) !important;
   }
 }
 

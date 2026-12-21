@@ -1,0 +1,60 @@
+/** @file Plain-language release notes shown in "What's new". Newest first.
+ * English content, like the changelog. Highlights are farmer-facing sentences.
+ */
+
+export const RELEASE_NOTES = [
+  {
+    id: '2026-12-20',
+    date: '2026-12-20',
+    title: 'Feed checks, Net Nutrient Flow and farm nutrient balance',
+    highlights: [
+      'On a feed check, you can tick "Mark as residual" to keep the hay you counted on that paddock. It is not counted as eaten.',
+      'If a feed check and a feed delivery are recorded at the same time, the check is counted first and the delivery is added after it.',
+      'While editing an event, "+ Add feed" opens Deliver Feed, so you can add feed without leaving the event.',
+      'The map view is now called "Net Nutrient Flow". Its legend caption wraps, so it is no longer cut off on a computer or a phone.',
+      'Net Nutrient Flow now counts fertilizer you applied and hay taken off by harvest, shows bought feed and your own hay separately, and colors paddocks from red (net loss) to green (net gain).',
+      'Reports has a new "Farm nutrient balance" tab. It shows your farm\'s nutrient totals, each paddock, manure captured in confinements and not yet spread, and harvest batches not linked to a field.',
+      'Manure captured in a confinement is tracked as a stockpile. When you record spreading that manure, you can use all or part of the stockpile.',
+    ],
+  },
+  {
+    id: '2026-12-14',
+    date: '2026-12-14',
+    title: 'Harvest source, Record amendment and Nutrient Flow',
+    highlights: [
+      'A hay batch can now record its Source: Harvest, Purchase or Other.',
+      'Add harvest lists all your land, with All, Pasture, Mixed-use and Crop filters.',
+      '"Record amendment" lets you add more than one product at a time and splits the amount across the chosen fields by area.',
+      'When a hay has no forage test, GTHO uses default nitrogen, phosphorus and potassium values for that kind of hay.',
+      'Animal-unit days (AUDs) count pasture forage only. The part of a day covered by stored feed is left out.',
+      'The map view popup shows the animal-unit days (AUDs) for the period next to the acreage.',
+      'The Log In, Sign Up and Forgot password screens show "Need help? Email help@getthehayout.com".',
+    ],
+  },
+  {
+    id: '2026-12-13',
+    date: '2026-12-13',
+    title: 'Feed locations and moving groups',
+    highlights: [
+      'You can see and change the paddock a feed delivery was "Delivered to", including on past deliveries.',
+      'The Feed screen can list feed "By batch" or "By location", with Move and Adjust at each place.',
+      'Log feeding groups feed by the place it is stored.',
+      'When you move a group that is still in another paddock, GTHO offers to end that earlier stay, ticked by default.',
+    ],
+  },
+  {
+    id: '2026-12-12',
+    date: '2026-12-12',
+    title: 'Theme choice and event nutrients',
+    highlights: [
+      'You can choose Light, Dark or Match device from the top bar. Your choice is remembered on this device.',
+      'The event detail\'s nutrient breakdown shows nitrogen, phosphorus and potassium as totals, with the per-acre amount in parentheses.',
+    ],
+  },
+];
+
+/** The current release key: the id of the newest entry, or null when the list is empty. */
+export function latestReleaseId() {
+  const first = RELEASE_NOTES[0];
+  return first && first.id ? first.id : null;
+}

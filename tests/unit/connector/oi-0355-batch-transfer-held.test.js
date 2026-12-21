@@ -1,6 +1,6 @@
 /**
- * While schema 72 is held, a Farm Assistant transfer is still refused as a first placement.
- * This file does not mock the schema ceiling: it uses the compiled release.
+ * Schema 72 is RELEASED: a Farm Assistant transfer preview succeeds at the compiled ceiling.
+ * File name kept from the held PR. This file does not mock the schema ceiling.
  */
 import { describe, it, expect } from 'vitest';
 import { runToolCall } from '../../../src/features/connector/server/tools.js';
@@ -16,17 +16,22 @@ const BATCH = '00000000-0000-4000-8000-0000000000b1';
 const FROM = '00000000-0000-4000-8000-0000000000c1';
 const TO = '00000000-0000-4000-8000-0000000000c2';
 
-describe('held gate (§7 item 5)', () => {
-  it('keeps 72 held and refuses a transfer with today\'s first-placement sentence', async () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(71);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([72]);
-    expect(STAGED_COLUMNS[72]).toEqual({});
-    expect(isConnectorBatchTransferReleased()).toBe(false);
-    expect(isConnectorBatchTransferReleased(72, [])).toBe(true);
+describe('released gate (§4.4, §7 item 5)', () => {
+  it('an explicit held set [72] still refuses; (72, []) is released and (71, []) is not', () => {
     expect(isConnectorBatchTransferReleased(72, [72])).toBe(false);
+    expect(isConnectorBatchTransferReleased(72, [])).toBe(true);
+    expect(isConnectorBatchTransferReleased(71, [])).toBe(false);
+  });
+
+  it('the compiled release is 72 with nothing held, and the 16-bale move preview succeeds', async () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(72);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(STAGED_COLUMNS[72]).toEqual({});
+    expect(isConnectorBatchTransferReleased()).toBe(true);
+    expect(isConnectorBatchTransferReleased(72, [])).toBe(true);
     expect(isConnectorBatchTransferReleased(71, [])).toBe(false);
     const fake = createFakeSupabase({
-      begin: () => writeBegin({ schema_version: 71 }),
+      begin: () => writeBegin({ schema_version: 72 }),
       tables: {
         batches: [{ id: BATCH, operation_id: OP_A, name: 'Orchard squares', unit: 'bales', remaining: 16, archived: false }],
         locations: [
@@ -46,8 +51,10 @@ describe('held gate (§7 item 5)', () => {
       },
       db, now: () => Date.UTC(2026, 11, 21, 17, 0),
     });
-    expect(out.isError).toBe(true);
-    expect(JSON.stringify(out.envelope)).toContain('A first placement comes from nowhere (from_location_id is null).');
-    expect(fake.requests.map((r) => r.path).join(' ')).not.toContain('connector_issue_confirm_token');
+    expect(out.isError).toBe(false);
+    const row = out.envelope.result.rows[0];
+    expect(row.names).toEqual({ batch: 'Orchard squares', from_location: 'J3 - 1', to_location: 'K - 5', unit: 'bales' });
+    expect(row.transfer).toEqual({ from_before: 16, from_after: 0, to_before: 0, to_after: 16, unit: 'bales' });
+    expect(fake.requests.map((r) => r.path).join(' ')).toContain('connector_issue_confirm_token');
   });
 });

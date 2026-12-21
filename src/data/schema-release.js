@@ -18,10 +18,11 @@
  * guided-setup spreadsheet uploads), schema 68 (#437 PR D Phase 2
  * D3-M1, guided-setup editable draft table), schema 69 (signup
  * hardening, user_profiles), schema 70 (signup alert,
- * signup_alerts) and schema 71 (guided-setup 60-day window)
+ * signup_alerts), schema 71 (guided-setup 60-day window) and schema 72
+ * (Farm Assistant location-to-location batch transfers)
  * are released after verified apply.
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 71;
+export const RELEASED_SCHEMA_VERSION = 72;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -159,18 +160,22 @@ export const SIGNUP_ALERTS_SCHEMA_VERSION = 70;
 // gtho-onboarding function uses that only after it is redeployed. Existing sessions keep their expires_at.
 export const GUIDED_SETUP_60_DAY_SCHEMA_VERSION = 71;
 // Location-to-location batch transfers (072): connector_apply_batch_moves only.
-// HELD until Tim's apply card with a verified backup. No column or table, so
-// STAGED_TABLES has no entry and STAGED_COLUMNS[72] is an empty proof. Transfer
-// previews stay on today's first-placement refusal until the ceiling reaches 72
-// and 72 is not held (isConnectorBatchTransferReleased), and until gtho-mcp is redeployed.
+// RELEASED by this release PR, which raises the ceiling to 72 and clears the held set
+// (067 / 068 / 069 / 070 / 071 pattern). Applied on v2 prod 2026-12-21 1:46:29 PM ET, ledger
+// 20261221184629 connector_batch_transfer, all 3 operations at stamp 72 (Tim card t2580s10155,
+// backup gtho-v2-prod-2026-12-21-pre-072 verified first: PGlite restore 104/104 tables, 18,288 rows,
+// 0 mismatches). No column or table, so STAGED_TABLES has no entry and STAGED_COLUMNS[72]
+// stays as the empty proof. A transfer runs once the ceiling reaches 72 and 72 is not held
+// (isConnectorBatchTransferReleased). The deployed gtho-mcp and gtho-onboarding functions use
+// that only after they are redeployed.
 export const CONNECTOR_BATCH_TRANSFER_SCHEMA_VERSION = 72;
-export const HELD_SCHEMA_VERSIONS = [72];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 072 (location-to-location batch transfers, held): a function only. No backup column.
-  // Empty proof so a later ceiling of 72 can pass serverHasStagedColumns.
+  // 072 (location-to-location batch transfers, released): a function only. No backup column.
+  // Empty proof so a ceiling of 72 can pass serverHasStagedColumns.
   72: {},
   // 071 (guided-setup 60-day window, released): a CHECK on onboarding_sessions, which is not in
   // BACKUP_TABLES. Empty proof so a ceiling of 71 can pass serverHasStagedColumns.

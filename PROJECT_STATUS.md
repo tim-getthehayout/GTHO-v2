@@ -1,6 +1,6 @@
 # GTHO v2 — Project Status
 
-**Last updated:** 2026-12-21, GTHO Build: Farm Assistant moves of stored feed between places, held schema 72 (file only, not applied). The previous status file (last updated 2026-12-13) is kept verbatim in [archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md](archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md).
+**Last updated:** 2026-12-21, GTHO Build: schema 72 released (Farm Assistant location-to-location bale transfers). Migration `072` applied 1:46:29 PM ET after verified backup `gtho-v2-prod-2026-12-21-pre-072`. `RELEASED_SCHEMA_VERSION = 72`, `HELD_SCHEMA_VERSIONS = []`. Step 4 pending: redeploy of both `gtho-mcp` (`TOOL_VERSION` 10) and `gtho-onboarding`. The previous status file (last updated 2026-12-13) is kept verbatim in [archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md](archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md).
 
 **Purpose:** Single living source of truth for this project. Read at the start of every new conversation or Build session. Update after every significant decision or change. Detail stays in the specs and in `OPEN_ITEMS.md`; this file is the current picture, not a second backlog.
 
@@ -26,9 +26,9 @@
 
 | Item | State |
 |------|-------|
-| `main` | `014fc1f2` — live stamp still `b2026-12-21.1318-3a79263` (PR #769; the docs tip is not the live stamp) |
-| Connector | Live `gtho-mcp` (v26, Tim card t2572s10127) is still `TOOL_VERSION` 9. This branch sets `TOOL_VERSION` to 10; that is not live until the redeploy after schema 72 is released |
-| Schema | prod stamp 71; `RELEASED_SCHEMA_VERSION = 71`; `HELD_SCHEMA_VERSIONS = [72]` (migration `072` file only, not applied) |
+| `main` | `995ab553` — live stamp `b2026-12-21.1822-995ab55` (PR #771) |
+| Connector | Live `gtho-mcp` (v26, Tim card t2572s10127) is still `TOOL_VERSION` 9. This change keeps `TOOL_VERSION` 10. Step 4 pending: redeploy both `gtho-mcp` and `gtho-onboarding`. Not live until that redeploy |
+| Schema | prod stamp 72; `RELEASED_SCHEMA_VERSION = 72`; `HELD_SCHEMA_VERSIONS = []` (migration `072` applied 1:46:29 PM ET, ledger `20261221184629`, after verified backup `gtho-v2-prod-2026-12-21-pre-072`) |
 | Guided setup | `gtho-onboarding` v22 live on prod, 8:22 AM ET (Tim card t2561s10085): a new setup lasts 60 days |
 | Open PRs | none; build queue clear |
 
@@ -68,7 +68,7 @@ Older decisions: [archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md](archive/PROJECT_
 
 1. **Branded assistant link** `https://mcp.getthehayout.com` (OI-0354 §5.3 follow-up, tracked in `OPEN_ITEMS.md`): TLS/ingress in progress with Homelab Build. Once TLS serves, set `GTHO_CONNECTOR_RESOURCE_URL=https://mcp.getthehayout.com` on `gtho-mcp` (redeploy only if the setting needs it), then check the connection-details document and that an existing Supabase-address connection still works. Tim go-live card. Until then the copied link stays the working Supabase address.
 2. **Tim's review of open items.** Tim unpaused only the MCP bale transfer (OI-0355, `t2578u`, 12:11 PM ET). The rest stays paused pending that backlog review, including OI-0356, OI-0357, OI-0358 and follow-ups F1–F3. The open list is `OPEN_ITEMS.md`.
-3. **OI-0355 — Farm Assistant moves of stored feed between places (held).** One insert moves the amounts at both places once schema 72 is released. Migration `072` is file only. Waiting on Tim's apply card with a verified backup, then the release PR (`RELEASED_SCHEMA_VERSION = 72`, held cleared), then a redeploy of `gtho-mcp` and `gtho-onboarding`. While 72 is held, those moves stay refused as a first placement. Live `gtho-mcp` is still tool version 9. Brief: `session_briefs/OI-0355_MCP_BALE_TRANSFER_2026-12-21.md`.
+3. **OI-0355 — Farm Assistant moves of stored feed between places (released, Step 4 pending).** Migration `072` applied 1:46:29 PM ET (ledger `20261221184629 connector_batch_transfer`, `operations.schema_version = 72` on all 3 operations) after verified backup `gtho-v2-prod-2026-12-21-pre-072` (PGlite restore 104/104 tables, 18,288 rows, 0 mismatches; Tim card t2580s10155). Schema 72 is released (`RELEASED_SCHEMA_VERSION = 72`, `HELD_SCHEMA_VERSIONS = []`). Step 4 pending: redeploy both `gtho-mcp` (`TOOL_VERSION` 10) and `gtho-onboarding`. Live `gtho-mcp` is still tool version 9 until that redeploy. Brief: `session_briefs/OI-0355_MCP_BALE_TRANSFER_2026-12-21.md`.
 
 **Waiting on Tim (from `OPEN_ITEMS.md`)**
 

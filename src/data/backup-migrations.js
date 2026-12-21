@@ -528,9 +528,11 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 71;
     return b;
   },
-  // 071 → 072 (Farm Assistant location-to-location batch transfers, HELD until Tim's apply card):
-  // no-op for backups. The change is one function. No table or column is added, so nothing
-  // here is in BACKUP_TABLES. The stamp moves to 72.
+  // 071 → 072 (Farm Assistant location-to-location batch transfers, released; applied 2026-12-21
+  // 1:46:29 PM ET, ledger 20261221184629 connector_batch_transfer, all 3 operations at stamp 72;
+  // Tim card t2580s10155, backup gtho-v2-prod-2026-12-21-pre-072 verified first: PGlite restore
+  // 104/104 tables, 18,288 rows, 0 mismatches): no-op for backups. The change is one function.
+  // No table or column is added, so nothing here is in BACKUP_TABLES. The stamp moves to 72.
   71: (b) => {
     b.schema_version = 72;
     for (const op of b.tables?.operations || []) op.schema_version = 72;

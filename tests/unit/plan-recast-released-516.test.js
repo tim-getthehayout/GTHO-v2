@@ -220,19 +220,19 @@ describe('#516 amount_source on the wire and in backups (ceiling 66)', () => {
       },
     };
     expect(validateBackup(backup).valid).toBe(true);
-    expect(migrateBackupForward(backup)).toMatchObject({ migrated: true, from: 52, to: 71 });
+    expect(migrateBackupForward(backup)).toMatchObject({ migrated: true, from: 52, to: 72 });
     expect(backup.tables.stored_feed_plan_rows.map(r => r.amount_source)).toEqual(['herd', 'edited']);
-    expect(backup.tables.operations[0].schema_version).toBe(71);
+    expect(backup.tables.operations[0].schema_version).toBe(72);
     expect(BACKUP_MIGRATIONS[54]).toBeTypeOf('function');
   });
 
   it('a current backup with amount_source round-trips through validation', () => {
     const backup = {
-      format: 'gtho-v2-backup', format_version: 1, schema_version: 71, operation_id: OP,
-      tables: { operations: [{ id: OP, schema_version: 71 }], stored_feed_plan_rows: [{ id: 'a', amount_source: 'edited' }] },
+      format: 'gtho-v2-backup', format_version: 1, schema_version: 72, operation_id: OP,
+      tables: { operations: [{ id: OP, schema_version: 72 }], stored_feed_plan_rows: [{ id: 'a', amount_source: 'edited' }] },
     };
     expect(validateBackup(backup).valid).toBe(true);
-    expect(migrateBackupForward(backup)).toMatchObject({ migrated: false, to: 71 });
+    expect(migrateBackupForward(backup)).toMatchObject({ migrated: false, to: 72 });
     expect(backup.tables.stored_feed_plan_rows[0].amount_source).toBe('edited');
   });
 });

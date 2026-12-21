@@ -4,7 +4,7 @@
 
 ## Open
 
-**Current checkpoint (2026-12-21):** prod schema stamp 71 (migration `071` applied 7:07 AM ET after verified backup `gtho-v2-prod-2026-12-21-pre-071`); `RELEASED_SCHEMA_VERSION = 71`, `HELD_SCHEMA_VERSIONS = [72]` (migration `072` is file only and not applied); Forgejo `main` `014fc1f2`; live app stamp still `b2026-12-21.1318-3a79263`. All five Dec 18–20 bundles are live (Bundle 1 `OI-0349` PR #762, Bundle 2 `OI-0350` PR #763, plus `OI-0351` PR #764; Bundle 3 `OI-0352` PR #765; Bundle 4 `OI-0353` PR #766; Bundle 5 `OI-0354` 5A PR #767 and 5B PR #768 + #769). **Open follow-up:** the branded assistant link `https://mcp.getthehayout.com` (OI-0354 §5.3) still needs TLS/ingress (Homelab Build, in progress), then `GTHO_CONNECTOR_RESOURCE_URL=https://mcp.getthehayout.com` on `gtho-mcp` and the §5.3 checks. **Tim unpaused only the MCP bale transfer** (OI-0355, `t2578u`, 12:11 PM ET). The rest of the new build items stay paused pending Tim's backlog review (`t2569u`, 10:34 AM ET Dec 21).
+**Current checkpoint (2026-12-21):** prod schema stamp 72 (migration `072` applied 1:46:29 PM ET after verified backup `gtho-v2-prod-2026-12-21-pre-072`: PGlite restore 104/104 tables, 18,288 rows, 0 mismatches; ledger `20261221184629`); `RELEASED_SCHEMA_VERSION = 72`, `HELD_SCHEMA_VERSIONS = []`; Forgejo `main` `995ab553`; live app stamp `b2026-12-21.1822-995ab55`. Step 4 pending: redeploy of both `gtho-mcp` (`TOOL_VERSION` 10) and `gtho-onboarding`. All five Dec 18–20 bundles are live (Bundle 1 `OI-0349` PR #762, Bundle 2 `OI-0350` PR #763, plus `OI-0351` PR #764; Bundle 3 `OI-0352` PR #765; Bundle 4 `OI-0353` PR #766; Bundle 5 `OI-0354` 5A PR #767 and 5B PR #768 + #769). **Open follow-up:** the branded assistant link `https://mcp.getthehayout.com` (OI-0354 §5.3) still needs TLS/ingress (Homelab Build, in progress), then `GTHO_CONNECTOR_RESOURCE_URL=https://mcp.getthehayout.com` on `gtho-mcp` and the §5.3 checks. **Tim unpaused only the MCP bale transfer** (OI-0355, `t2578u`, 12:11 PM ET). The rest of the new build items stay paused pending Tim's backlog review (`t2569u`, 10:34 AM ET Dec 21).
 
 ### OI-0354 follow-up — Branded assistant link `https://mcp.getthehayout.com` go-live
 
@@ -18,7 +18,7 @@
 
 **Added:** 2026-12-21 | **Area:** connector / feed | **Priority:** the one new build Tim unpaused
 
-**Status:** **IN BUILD — held.** Brief [OI-0355_MCP_BALE_TRANSFER_2026-12-21.md](session_briefs/OI-0355_MCP_BALE_TRANSFER_2026-12-21.md). Tim `t2578u`, 12:11 PM ET. One Farm Assistant insert on `batch_moves` (from place, to place, quantity) moves the amounts at both places in the same save, once schema 72 is released. Migration `072` is file only and not applied. `RELEASED_SCHEMA_VERSION` stays 71 and `HELD_SCHEMA_VERSIONS` is `[72]`, so those moves stay refused as a first placement until Tim's apply card (verified backup), the release PR, and the `gtho-mcp` redeploy (`TOOL_VERSION` 10). Live `gtho-mcp` (v26) is still tool version 9. No web-app change. No trigger on `batch_moves`.
+**Status:** **RELEASED — Step 4 pending.** Brief [OI-0355_MCP_BALE_TRANSFER_2026-12-21.md](session_briefs/OI-0355_MCP_BALE_TRANSFER_2026-12-21.md). Tim `t2578u`, 12:11 PM ET. One Farm Assistant insert on `batch_moves` (from place, to place, quantity) moves the amounts at both places in the same save. Pre-072 backup `gtho-v2-prod-2026-12-21-pre-072` verified (PGlite restore 104/104 tables, 18,288 rows, 0 mismatches). Migration `072` applied 1:46:29 PM ET (Tim card t2580s10155; ledger `20261221184629 connector_batch_transfer`; `operations.schema_version = 72` on all 3 operations). Schema 72 released (`RELEASED_SCHEMA_VERSION = 72`, `HELD_SCHEMA_VERSIONS = []`). Step 4 pending: redeploy of both `gtho-mcp` (`TOOL_VERSION` 10) and `gtho-onboarding`. Live `gtho-mcp` (v26) is still tool version 9 until that redeploy. No web-app change. No trigger on `batch_moves`.
 
 **Paused follow-ups (not in this PR):**
 
@@ -48,7 +48,7 @@
 
 | Item | Scope | Current status |
 |---|---|---|
-| OI-0355 | Farm Assistant move of stored feed from one place to another | **IN BUILD — held.** Migration 072 file only, not applied. Brief `session_briefs/OI-0355_MCP_BALE_TRANSFER_2026-12-21.md` |
+| OI-0355 | Farm Assistant move of stored feed from one place to another | **RELEASED — Step 4 pending.** Backup `gtho-v2-prod-2026-12-21-pre-072` verified; migration `072` applied 1:46:29 PM ET (`operations.schema_version = 72`); schema 72 released (`RELEASED_SCHEMA_VERSION = 72`, `HELD_SCHEMA_VERSIONS = []`). Redeploy of `gtho-mcp` (`TOOL_VERSION` 10) and `gtho-onboarding` still pending. Brief `session_briefs/OI-0355_MCP_BALE_TRANSFER_2026-12-21.md` |
 | OI-0355 F1 | Direct balance or move edits through the assistant | **PAUSED — pending Tim's backlog review** |
 | OI-0355 F2 | First placement of an unplaced batch through the Farm Assistant | **PAUSED — pending Tim's backlog review** |
 | OI-0355 F3 | A feeding through the assistant is not one atomic save | **PAUSED — pending Tim's backlog review** |

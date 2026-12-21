@@ -38,10 +38,10 @@ function appendixBlock(heading) {
 }
 
 describe('066 released markers', () => {
-  it('the compiled ceiling is 66 and the held set is [72]; the staged proof is empty; the lifecycle is released', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(71);
-    expect(CURRENT_SCHEMA_VERSION).toBe(71);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([72]);
+  it('the compiled ceiling is 66 and the held set is empty; the staged proof is empty; the lifecycle is released', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(72);
+    expect(CURRENT_SCHEMA_VERSION).toBe(72);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(SETUP_LIFECYCLE_SCHEMA_VERSION).toBe(66);
     expect(STAGED_COLUMNS[66]).toEqual({});
     expect(isSetupLifecycleReleased()).toBe(true);
@@ -84,11 +84,11 @@ describe('066 released markers', () => {
   it('a 65 backup migrates forward to 66; a 66 stamp is accepted, 67 is not', () => {
     const b65 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 65, operation_id: OP, tables: { operations: [{ schema_version: 65 }] } };
     expect(validateBackup(b65).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b65))).toMatchObject({ migrated: true, from: 65, to: 71 });
+    expect(migrateBackupForward(structuredClone(b65))).toMatchObject({ migrated: true, from: 65, to: 72 });
     expect(validateBackup({ ...b65, schema_version: 66, tables: { operations: [{ schema_version: 66 }] } }).valid).toBe(true);
     expect(validateBackup({ ...b65, schema_version: 67, tables: { operations: [{ schema_version: 67 }] } }).valid).toBe(true);
     expect(validateBackup({ ...b65, schema_version: 68, tables: { operations: [{ schema_version: 68 }] } }).valid).toBe(true);
     expect(validateBackup({ ...b65, schema_version: 69, tables: { operations: [{ schema_version: 69 }] } }).valid).toBe(true);
-    expect(validateBackup({ ...b65, schema_version: 72, tables: { operations: [{ schema_version: 72 }] } }).valid).toBe(false);
+    expect(validateBackup({ ...b65, schema_version: 73, tables: { operations: [{ schema_version: 73 }] } }).valid).toBe(false);
   });
 });

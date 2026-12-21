@@ -26,10 +26,10 @@ const repo = (rel) => readFileSync(resolve(process.cwd(), rel), 'utf8');
 const sha = (rel) => createHash('sha256').update(readFileSync(resolve(process.cwd(), rel))).digest('hex');
 
 describe('062 released markers', () => {
-  it('the compiled ceiling is 64 and the held set is [72]; the staged proof names the one column', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(71);
-    expect(CURRENT_SCHEMA_VERSION).toBe(71);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([72]);
+  it('the compiled ceiling is 64 and the held set is empty; the staged proof names the one column', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(72);
+    expect(CURRENT_SCHEMA_VERSION).toBe(72);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(ASSIGN_TO_ALL_SCHEMA_VERSION).toBe(62);
     expect(isAssignToAllReleased()).toBe(true);
     expect(isAssignToAllReleased(61)).toBe(false);
@@ -97,7 +97,7 @@ describe('062 released markers', () => {
   it('a 60 backup migrates forward to 66; 61–66 stamps are accepted, 67 is not', () => {
     const b60 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 60, operation_id: OP, tables: { operations: [{ schema_version: 60 }] } };
     expect(validateBackup(b60).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b60))).toMatchObject({ migrated: true, from: 60, to: 71 });
+    expect(migrateBackupForward(structuredClone(b60))).toMatchObject({ migrated: true, from: 60, to: 72 });
     expect(validateBackup({ ...b60, schema_version: 61 }).valid).toBe(true);
     expect(validateBackup({ ...b60, schema_version: 62 }).valid).toBe(true);
     expect(validateBackup({ ...b60, schema_version: 63 }).valid).toBe(true);
@@ -107,7 +107,7 @@ describe('062 released markers', () => {
     expect(validateBackup({ ...b60, schema_version: 67 }).valid).toBe(true);
     expect(validateBackup({ ...b60, schema_version: 68 }).valid).toBe(true);
     expect(validateBackup({ ...b60, schema_version: 69 }).valid).toBe(true);
-    expect(validateBackup({ ...b60, schema_version: 72 }).valid).toBe(false);
+    expect(validateBackup({ ...b60, schema_version: 73 }).valid).toBe(false);
   });
 
   it('the entity sends and reads the field now that 62 is released', () => {

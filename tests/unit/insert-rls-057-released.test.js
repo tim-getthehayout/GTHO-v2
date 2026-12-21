@@ -18,10 +18,10 @@ const root = resolve(import.meta.dirname, '../..');
 const sql = readFileSync(resolve(root, 'supabase/migrations/057_insert_rls_anon_revoke.sql'), 'utf8');
 
 describe('#388 migration 057 is released', () => {
-  it('the compiled ceiling is 64 and the held set is [72]', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(71);
-    expect(CURRENT_SCHEMA_VERSION).toBe(71);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([72]);
+  it('the compiled ceiling is 64 and the held set is empty', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(72);
+    expect(CURRENT_SCHEMA_VERSION).toBe(72);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
   });
 
   it('has an empty staged-column proof and no staged table (policy, grant and RPC only)', () => {
@@ -47,7 +47,7 @@ describe('#388 migration 057 is released', () => {
   it('a 56 backup migrates forward to 66 and 57–66 stamps are accepted', () => {
     const b56 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 56, operation_id: 'op', tables: { operations: [{ schema_version: 56 }] } };
     expect(validateBackup(b56).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b56))).toMatchObject({ migrated: true, from: 56, to: 71 });
+    expect(migrateBackupForward(structuredClone(b56))).toMatchObject({ migrated: true, from: 56, to: 72 });
     expect(validateBackup({ ...b56, schema_version: 57 }).valid).toBe(true);
     expect(validateBackup({ ...b56, schema_version: 58 }).valid).toBe(true);
     expect(validateBackup({ ...b56, schema_version: 59 }).valid).toBe(true);
@@ -61,7 +61,7 @@ describe('#388 migration 057 is released', () => {
     expect(validateBackup({ ...b56, schema_version: 67 }).valid).toBe(true);
     expect(validateBackup({ ...b56, schema_version: 68 }).valid).toBe(true);
     expect(validateBackup({ ...b56, schema_version: 69 }).valid).toBe(true);
-    expect(validateBackup({ ...b56, schema_version: 72 }).valid).toBe(false);
+    expect(validateBackup({ ...b56, schema_version: 73 }).valid).toBe(false);
   });
 
   it('no client code is gated on 57', () => {

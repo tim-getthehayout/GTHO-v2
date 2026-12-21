@@ -2,7 +2,7 @@
  * Farm Assistant location-to-location batch transfers.
  * Brief: session_briefs/OI-0355_MCP_BALE_TRANSFER_2026-12-21.md §7 items 1–4, 6 and 7.
  * The ceiling is mocked to 72 with nothing held, which is the release that turns the path on.
- * While 72 is held, the unmocked sibling file keeps today's first-placement refusal.
+ * Since the schema-72 release, the unmocked sibling file checks the compiled release lets a transfer through.
  */
 import { describe, it, expect, vi } from 'vitest';
 

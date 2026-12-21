@@ -5174,6 +5174,8 @@ body.field-mode.setup-chat-docked #app { margin-right: 0; }
 
 /* Preg-check worksheet. The print root stays off the screen; the preview sheet clones it. */
 #preg-worksheet-print { display: none; }
+/* Phone: keep the Animals worksheet button on one line; the status chip row scrolls sideways. */
+[data-testid="animals-preg-worksheet"] { flex: 0 0 auto; white-space: nowrap; width: auto; }
 .preg-ws-box {
   display: inline-block;
   width: 0.22in;

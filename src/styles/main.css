@@ -4836,6 +4836,107 @@ body:has(.auth-overlay) .pwa-update-banner {
 .winter-history-block:has(.winter-history-block__tip:not([hidden])) { overflow: visible; height: auto; z-index: 5; }
 .loc-mgmt__metrics--winter-history { display: flex; gap: var(--space-2); align-items: center; }
 
+/* Preg-check worksheet. The print root stays off the screen; the preview sheet clones it. */
+#preg-worksheet-print { display: none; }
+/* Phone: keep the Animals worksheet button on one line; the status chip row scrolls sideways. */
+[data-testid="animals-preg-worksheet"] { flex: 0 0 auto; white-space: nowrap; width: auto; }
+.preg-ws-box {
+  display: inline-block;
+  width: 0.22in;
+  height: 0.22in;
+  border: 1.5px solid var(--border);
+  box-sizing: border-box;
+  vertical-align: middle;
+}
+.preg-ws-write {
+  display: inline-block;
+  min-width: 1.3in;
+  border-bottom: 1px solid var(--border);
+}
+.preg-ws-preview {
+  transform: scale(0.92);
+  transform-origin: top left;
+  margin-top: var(--space-3);
+}
+
+@media print {
+  @page { size: Letter portrait; margin: 0.5in; }
+  body.printing-preg-worksheet #app,
+  body.printing-preg-worksheet .app-header,
+  body.printing-preg-worksheet .dsk-nav,
+  body.printing-preg-worksheet .header-nav,
+  body.printing-preg-worksheet .bottom-nav,
+  body.printing-preg-worksheet .fab-wrap,
+  body.printing-preg-worksheet .sheet-wrap,
+  body.printing-preg-worksheet dialog,
+  body.printing-preg-worksheet [data-testid="toast"],
+  body.printing-preg-worksheet [data-testid="assign-dam-toast"] {
+    display: none !important;
+  }
+  body.printing-preg-worksheet #preg-worksheet-print {
+    display: block !important;
+    color: #000;
+    background: #fff;
+    font-size: 11pt;
+  }
+  body.printing-preg-worksheet #preg-worksheet-print .preg-ws-farm {
+    font-size: 16pt;
+    font-weight: 700;
+  }
+  body.printing-preg-worksheet #preg-worksheet-print .preg-ws-title {
+    font-size: 13pt;
+    margin: 0 0 6pt;
+  }
+  body.printing-preg-worksheet #preg-worksheet-print .preg-ws-meta,
+  body.printing-preg-worksheet #preg-worksheet-print .preg-ws-herd {
+    font-size: 11pt;
+    margin: 0 0 4pt;
+  }
+  body.printing-preg-worksheet #preg-worksheet-print table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #fff;
+    color: #000;
+  }
+  body.printing-preg-worksheet #preg-worksheet-print th,
+  body.printing-preg-worksheet #preg-worksheet-print td {
+    border: 1px solid #000;
+    padding: 4pt;
+    vertical-align: top;
+    background: #fff;
+    color: #000;
+    box-shadow: none;
+    height: 0.42in;
+  }
+  body.printing-preg-worksheet #preg-worksheet-print thead { display: table-header-group; }
+  body.printing-preg-worksheet #preg-worksheet-print th {
+    font-size: 10pt;
+    font-weight: 700;
+    border-bottom: 2px solid #000;
+  }
+  body.printing-preg-worksheet #preg-worksheet-print tr,
+  body.printing-preg-worksheet #preg-worksheet-print td {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  body.printing-preg-worksheet #preg-worksheet-print .preg-ws-box {
+    width: 0.22in;
+    height: 0.22in;
+    border: 1.5px solid #000;
+    background: #fff;
+    display: inline-block;
+  }
+  body.printing-preg-worksheet #preg-worksheet-print .preg-ws-write {
+    border-bottom: 1px solid #000;
+    min-width: 1.3in;
+    display: inline-block;
+  }
+  body.printing-preg-worksheet #preg-worksheet-print .preg-ws-foot {
+    font-size: 9pt;
+    margin-top: 8pt;
+  }
+}
+
 /* OI-0325: the setup chat as a menu item plus a side panel that stays open while navigating
    (brief SETUP_CHAT_MENU_ITEM_OI-0325_2026-12-13.md R2-R3). No new colour tokens: the item is white on
    the solid brand fill the dark-mode guard already allows. z-index 95: above the header (50) and the
@@ -5170,105 +5271,4 @@ body.field-mode.setup-chat-docked #app { margin-right: 0; }
 .guided-rowcard-rows {
   padding-left: 1.25rem;
   margin: 0.25rem 0;
-}
-
-/* Preg-check worksheet. The print root stays off the screen; the preview sheet clones it. */
-#preg-worksheet-print { display: none; }
-/* Phone: keep the Animals worksheet button on one line; the status chip row scrolls sideways. */
-[data-testid="animals-preg-worksheet"] { flex: 0 0 auto; white-space: nowrap; width: auto; }
-.preg-ws-box {
-  display: inline-block;
-  width: 0.22in;
-  height: 0.22in;
-  border: 1.5px solid var(--border);
-  box-sizing: border-box;
-  vertical-align: middle;
-}
-.preg-ws-write {
-  display: inline-block;
-  min-width: 1.3in;
-  border-bottom: 1px solid var(--border);
-}
-.preg-ws-preview {
-  transform: scale(0.92);
-  transform-origin: top left;
-  margin-top: var(--space-3);
-}
-
-@media print {
-  @page { size: Letter portrait; margin: 0.5in; }
-  body.printing-preg-worksheet #app,
-  body.printing-preg-worksheet .app-header,
-  body.printing-preg-worksheet .dsk-nav,
-  body.printing-preg-worksheet .header-nav,
-  body.printing-preg-worksheet .bottom-nav,
-  body.printing-preg-worksheet .fab-wrap,
-  body.printing-preg-worksheet .sheet-wrap,
-  body.printing-preg-worksheet dialog,
-  body.printing-preg-worksheet [data-testid="toast"],
-  body.printing-preg-worksheet [data-testid="assign-dam-toast"] {
-    display: none !important;
-  }
-  body.printing-preg-worksheet #preg-worksheet-print {
-    display: block !important;
-    color: #000;
-    background: #fff;
-    font-size: 11pt;
-  }
-  body.printing-preg-worksheet #preg-worksheet-print .preg-ws-farm {
-    font-size: 16pt;
-    font-weight: 700;
-  }
-  body.printing-preg-worksheet #preg-worksheet-print .preg-ws-title {
-    font-size: 13pt;
-    margin: 0 0 6pt;
-  }
-  body.printing-preg-worksheet #preg-worksheet-print .preg-ws-meta,
-  body.printing-preg-worksheet #preg-worksheet-print .preg-ws-herd {
-    font-size: 11pt;
-    margin: 0 0 4pt;
-  }
-  body.printing-preg-worksheet #preg-worksheet-print table {
-    width: 100%;
-    border-collapse: collapse;
-    background: #fff;
-    color: #000;
-  }
-  body.printing-preg-worksheet #preg-worksheet-print th,
-  body.printing-preg-worksheet #preg-worksheet-print td {
-    border: 1px solid #000;
-    padding: 4pt;
-    vertical-align: top;
-    background: #fff;
-    color: #000;
-    box-shadow: none;
-    height: 0.42in;
-  }
-  body.printing-preg-worksheet #preg-worksheet-print thead { display: table-header-group; }
-  body.printing-preg-worksheet #preg-worksheet-print th {
-    font-size: 10pt;
-    font-weight: 700;
-    border-bottom: 2px solid #000;
-  }
-  body.printing-preg-worksheet #preg-worksheet-print tr,
-  body.printing-preg-worksheet #preg-worksheet-print td {
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-  body.printing-preg-worksheet #preg-worksheet-print .preg-ws-box {
-    width: 0.22in;
-    height: 0.22in;
-    border: 1.5px solid #000;
-    background: #fff;
-    display: inline-block;
-  }
-  body.printing-preg-worksheet #preg-worksheet-print .preg-ws-write {
-    border-bottom: 1px solid #000;
-    min-width: 1.3in;
-    display: inline-block;
-  }
-  body.printing-preg-worksheet #preg-worksheet-print .preg-ws-foot {
-    font-size: 9pt;
-    margin-top: 8pt;
-  }
 }

@@ -9,6 +9,7 @@
  * Named reads (PR C2, #558) are in named-reads.js and registered below.
  */
 import { LIMITS, CONNECTOR_VERSION, TOOL_VERSION } from './config.js';
+import { FARM_ASSISTANT_GUIDE, FARM_ASSISTANT_GUIDE_VERSION } from './assistant-guide.js';
 import { redactIntent } from './redact.js';
 import { offeredTables, isOffered, readableColumns, tableInfo, describeTable } from './catalog.js';
 import { RestError } from './rest.js';
@@ -182,7 +183,7 @@ export const TOOL_DEFS = Object.freeze([
   },
   {
     name: 'report_gap', title: 'Report a gap',
-    description: 'Tell GTHO about something you cannot do yet. Nothing on the farm is changed and no confirm token is issued.',
+    description: 'Tell GTHO about something you cannot do yet. Nothing on the farm is changed and no confirm token is issued. Use this on look-only connections, or when file_feedback is refused.',
     inputSchema: schema({
       asked: { type: 'string', minLength: 1, maxLength: 2000, description: 'What the farmer asked for.' },
       reason: { type: 'string', minLength: 1, maxLength: 2000, description: 'Why this assistant cannot do it.' },
@@ -440,6 +441,10 @@ const TOOLS = {
     };
     // §6 Q-T3: present only when the owner turned sharing on (061 begin_call adds the key).
     if (Array.isArray(begin.members)) result.members = begin.members;
+    // Farm assistants get the guide here too. In-app guided setup (kind onboarding) does not.
+    if (begin.connection?.kind !== 'onboarding') {
+      result.assistant_guide = { version: FARM_ASSISTANT_GUIDE_VERSION, text: FARM_ASSISTANT_GUIDE };
+    }
     return { result, rows: 0 };
   },
   async list_tables(_args, { begin }) {

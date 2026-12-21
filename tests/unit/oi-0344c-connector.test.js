@@ -1,6 +1,6 @@
 /**
  * Connector paddock_imported_fertility Phase 3 (C20–C21): manure & storage fields,
- * farm_balance top-level block only without location_id, TOOL_VERSION '8',
+ * farm_balance top-level block only without location_id, TOOL_VERSION '9',
  * location_id description mentioning crop fields, and prod-like parity.
  */
 import { describe, it, expect } from 'vitest';
@@ -114,9 +114,9 @@ function buildWorld({ withManure = true } = {}) {
   return world;
 }
 
-describe('C20 Connector Phase 3 fields, farm_balance, TOOL_VERSION 8, and #760 follow-ups', () => {
-  it('sets TOOL_VERSION to 8, loads manureBatches & batchAdjustments, and updates location_id description', () => {
-    expect(TOOL_VERSION).toBe('8');
+describe('C20 Connector Phase 3 fields, farm_balance, TOOL_VERSION 9, and #760 follow-ups', () => {
+  it('sets TOOL_VERSION to 9, loads manureBatches & batchAdjustments, and updates location_id description', () => {
+    expect(TOOL_VERSION).toBe('9');
     expect(READ_TABLES).toHaveProperty('manureBatches');
     expect(READ_TABLES).toHaveProperty('batchAdjustments');
     const def = NAMED_READ_DEFS.find((d) => d.name === 'paddock_imported_fertility');

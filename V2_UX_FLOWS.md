@@ -2582,6 +2582,16 @@ The sheet uses the same unit-aware descriptor pattern as the Farm Settings card 
 
 **Linked OPEN_ITEMS:** OI-0125.
 
+### 20.9 Connected assistants — assistant link
+
+**Where:** Settings → Connected assistants (`data-testid="settings-connected-assistants"`), directly under the intro line and above the member-names switch. Owner and admin only, the same people who see the card. Ordinary members do not see the card.
+
+**What it shows.** The label "Assistant link", the link as selectable text (`data-testid="connector-link"`, `user-select: all`, wraps with `overflow-wrap: anywhere`), a **Copy assistant link** button (`data-testid="connector-copy-link"`), and the hint "Paste this link into your assistant app to connect it to your farm. Only the farm owner can approve the connection." The block is shown whether or not any assistant is connected, including an empty list and the unavailable or load-failed states. The link does not depend on the list. If the app has no Supabase address, the block is hidden. A failed lookup never shows an error.
+
+**Which link.** The app reads the address `gtho-mcp` advertises on its public connection details. When that reply has an `https` address, that address is shown, with any trailing slash removed. If the read fails, times out, is blocked, or returns nothing usable, the app shows the working Supabase function address.
+
+**Copy.** One tap writes the shown link. Only when the clipboard write resolves, the button reads "Copied" for 2 seconds and then returns to "Copy assistant link", a polite live region announces "Copied", and a "Copied" toast shows (`data-testid="connector-copy-toast"`). If copying is not available or the write is rejected, the toast reads "Couldn't copy. Select the link and copy it." and the link text is selected so the farmer can copy it by hand. The block does not use the words "MCP", "connector URL", "OAuth" or "resource".
+
 ---
 
 ## 21. Feedback Screen (Desktop-Only)
@@ -2745,6 +2755,7 @@ Added by #533 after #526 (now on `main`). Build starts it only with #526 landed.
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-20 | GTHO Build — Settings assistant link | **§20.9:** Settings → Connected assistants shows the assistant link and Copy assistant link for the owner and admins, including an empty list and a failed load. The copied address is the one the connector advertises, or the working function address when that read fails. |
 | 2026-12-06 | GTHO Build — #655 / PR #660 comment 3880, mixed R6 stored-out fallback | §17.7 #11: the mixed `Stored feed projected out · pasture not measured` line uses the DMI-8 projection when one exists; with no projection it shows only when the latest check has known conversions and residual + later deliveries is 0. No line when there is no feed check or a batch has no weight per unit. |
 | 2026-12-06 | GTHO Build — #655 / OI-0295 Design rulings on hay N and R6 | §17.7 #11 and §17.15.1: `hay N` only when stored feed is in play that day (`hay 0` is correct; omitted on pure-pasture days). R6 `~0.00 days` wording only when `landOpenPws.length === 0`; a mixed event (open grazing window, stored feed, depleted projection, no forage data) shows exactly `Stored feed projected out · pasture not measured` under the same test id. |
 | 2026-12-06 | GTHO Build — #655 / OI-0295 Part 1 (feed bars label measured consumption) | §17.7 element #11 and §17.15.1 DMI chart status model: measured-day label (hay eaten + implied pasture), `+N over target` / `hay N` lines, hover titles, scale from the drawn stack, `measured: false` days drawn as estimates, the Home zero-days line (`Stored feed projected out · ~0.00 days after today`), and the R7 measured run-out line on Home and Event Detail. Brief `session_briefs/FEED_BARS_MEASURED_CONSUMPTION_2026-12-06.md`. No SQL. |

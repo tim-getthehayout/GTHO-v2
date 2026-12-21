@@ -15,6 +15,7 @@ export const RELEASE_NOTES = [
       'Net Nutrient Flow now counts fertilizer you applied and hay taken off by harvest, shows bought feed and your own hay separately, and colors paddocks from red (net loss) to green (net gain).',
       'Reports has a new "Farm nutrient balance" tab. It shows your farm\'s nutrient totals, each paddock, manure captured in confinements and not yet spread, and harvest batches not linked to a field.',
       'Manure captured in a confinement is tracked as a stockpile. When you record spreading that manure, you can use all or part of the stockpile.',
+      'Settings → Connected assistants now shows your assistant link with a Copy assistant link button.',
     ],
   },
   {

@@ -7,6 +7,7 @@
  * x-gtho-connector-key; the database (connector_caller, RLS, connector_gate) decides the rest.
  */
 import { CONNECTOR_VERSION, MCP_SERVER_NAME } from './config.js';
+import { FARM_ASSISTANT_GUIDE } from './assistant-guide.js';
 import { TOOL_DEFS, runToolCall, UnknownToolError } from './tools.js';
 import { createBotDb, RestError } from './rest.js';
 
@@ -14,10 +15,9 @@ export const PROTOCOL_VERSIONS = Object.freeze(['2025-11-25', '2025-06-18', '202
 export const PRM_PATH = '/.well-known/oauth-protected-resource';
 const MAX_BODY_BYTES = 262144;
 
-const INSTRUCTIONS = 'GTHO farm connector. Call context first. Pass intent on every call. '
-  + 'Every reply names the farm; say the farm name when you report anything.';
-
 const baseHeaders = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+/** Public connection details only. Tool-call POST replies and 405 responses do not send this. */
+const PUBLIC_CORS = { 'Access-Control-Allow-Origin': '*' };
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status, headers: { ...baseHeaders, 'Content-Type': 'application/json', ...headers },
 });
@@ -54,8 +54,10 @@ async function readBody(request) {
 export function createMcpHandler({ config, fetch: fetchFn, now = () => Date.now(), log = () => {} }) {
   return async (request) => {
     const url = new URL(request.url);
-    if (request.method === 'GET' && url.pathname.endsWith(PRM_PATH)) return json(protectedResourceMetadata(config));
-    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'GET, POST, OPTIONS' } });
+    if (request.method === 'GET' && url.pathname.endsWith(PRM_PATH)) return json(protectedResourceMetadata(config), 200, PUBLIC_CORS);
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: { Allow: 'GET, POST, OPTIONS', ...PUBLIC_CORS } });
+    }
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
 
     const match = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') || '');
@@ -88,7 +90,7 @@ export function createMcpHandler({ config, fetch: fetchFn, now = () => Date.now(
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: MCP_SERVER_NAME, title: 'GTHO farm connector', version: CONNECTOR_VERSION },
-          instructions: INSTRUCTIONS,
+          instructions: FARM_ASSISTANT_GUIDE,
         });
       }
       case 'ping': return rpcResult(msg.id, {});

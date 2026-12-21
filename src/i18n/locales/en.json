@@ -2753,6 +2753,11 @@
   "connector": {
     "title": "Connected assistants",
     "intro": "AI assistants you connected to this farm. Each has its own login that can only see this farm. Disconnect ends its access at once.",
+    "linkLabel": "Assistant link",
+    "copyLink": "Copy assistant link",
+    "copied": "Copied",
+    "copyFailed": "Couldn't copy. Select the link and copy it.",
+    "linkHint": "Paste this link into your assistant app to connect it to your farm. Only the farm owner can approve the connection.",
     "unavailable": "Connected assistants need a connection to GTHO.",
     "loadFailed": "Could not load connected assistants.",
     "empty": "No assistants are connected.",

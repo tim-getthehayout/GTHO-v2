@@ -151,8 +151,8 @@ const call = (args) => runToolCall({
 });
 
 describe('B18 paddock_imported_fertility', () => {
-  it('loads harvest and amendment tables at tool version 8', () => {
-    expect(TOOL_VERSION).toBe('8');
+  it('loads harvest and amendment tables at tool version 9', () => {
+    expect(TOOL_VERSION).toBe('9');
     expect(READ_TABLES.harvestEvents).toBe('harvest_events');
     expect(READ_TABLES.harvestEventFields).toBe('harvest_event_fields');
     expect(READ_TABLES.amendments).toBe('amendments');

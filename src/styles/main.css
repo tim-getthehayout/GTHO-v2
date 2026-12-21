@@ -4937,6 +4937,52 @@ body:has(.auth-overlay) .pwa-update-banner {
   }
 }
 
+/* Settings → Connected assistants: the assistant link. Theme tokens only, so light and dark
+   follow :root. The address wraps on a phone (390), a tablet (820) and a desktop (1440). */
+.connector-link-block {
+  position: relative;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3);
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg2);
+  color: var(--text);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.connector-link-block .form-label { margin-top: 0; }
+.connector-link {
+  display: block;
+  margin: var(--space-2) 0;
+  max-width: 100%;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+  user-select: all;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.connector-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+.connector-link-actions .btn { max-width: 100%; }
+.connector-link-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* OI-0325: the setup chat as a menu item plus a side panel that stays open while navigating
    (brief SETUP_CHAT_MENU_ITEM_OI-0325_2026-12-13.md R2-R3). No new colour tokens: the item is white on
    the solid brand fill the dark-mode guard already allows. z-index 95: above the header (50) and the

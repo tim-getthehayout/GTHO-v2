@@ -301,10 +301,10 @@ describe('Nutrient Flow popup AUDs: the acreage line', () => {
     expect(enLocale.locations.partial).toBe(' (partial)');
   });
 
-  it('A9 connector display file still has no AUDs, and TOOL_VERSION is 7', () => {
+  it('A9 connector display file still has no AUDs, and TOOL_VERSION is 9', () => {
     const src = readFileSync(join(process.cwd(), 'src/features/map/imported-format.js'), 'utf8');
     expect(src).not.toMatch(/AUD/);
-    expect(TOOL_VERSION).toBe('8');
+    expect(TOOL_VERSION).toBe('9');
   });
 });
 

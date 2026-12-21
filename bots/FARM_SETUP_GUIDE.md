@@ -22,7 +22,7 @@ The template contains no farm data and no credentials. Its source is `bots/templ
 ## 2. Add the GTHO connector by URL
 
 1. In that bot's settings in Grok Bot, add a connector by **remote URL** (MCP).
-2. Paste the **GTHO connector URL** the GTHO team gave you. It isn't listed in a public catalog during the test phase.
+2. Paste the **GTHO connector URL** the GTHO team gave you. It isn't listed in a public catalog during the test phase. The farm owner can copy that assistant link in GTHO from **Settings → Connected assistants** (**Copy assistant link**).
 3. Start the connector's sign-in. Grok Bot sends you to GTHO.
 
 ## 3. Sign in and approve (the assistant's login is created)

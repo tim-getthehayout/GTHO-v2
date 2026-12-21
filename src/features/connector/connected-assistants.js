@@ -7,12 +7,73 @@
  * Q-D3 A), and its Disconnect is the owner's End of the guided setup session. */
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
+import { showToast } from '../../ui/toast.js';
 import { getConnectorApi } from './client/api.js';
+import { resolveAssistantLink } from './assistant-link.js';
 import { renderShareMemberNamesToggle } from './share-toggle.js';
 import { isGuidedSetupReleased } from '../onboarding/guided-gate.js';
 import { getOnboardingApi } from '../onboarding/client/api.js';
 
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString() : t('connector.never'));
+const copiedTimers = new WeakMap();
+
+function selectElementText(node) {
+  const selection = typeof window.getSelection === 'function' ? window.getSelection() : null;
+  if (!selection || typeof document.createRange !== 'function') return;
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+/** Success feedback only after the clipboard write resolves. A miss or a rejection selects the link. */
+async function copyAssistantLink(link, linkEl, button, live) {
+  const writeText = navigator.clipboard?.writeText;
+  const fail = () => {
+    live.textContent = t('connector.copyFailed');
+    showToast(t('connector.copyFailed'), 'connector-copy-toast');
+    selectElementText(linkEl);
+  };
+  if (typeof writeText !== 'function') {
+    fail();
+    return;
+  }
+  try {
+    await writeText.call(navigator.clipboard, link);
+  } catch {
+    fail();
+    return;
+  }
+  button.textContent = t('connector.copied');
+  live.textContent = t('connector.copied');
+  showToast(t('connector.copied'), 'connector-copy-toast');
+  clearTimeout(copiedTimers.get(button));
+  copiedTimers.set(button, setTimeout(() => {
+    if (button.isConnected) button.textContent = t('connector.copyLink');
+  }, 2000));
+}
+
+function renderAssistantLinkBlock(link) {
+  const linkEl = el('div', {
+    className: 'connector-link',
+    'data-testid': 'connector-link',
+    style: { userSelect: 'all', overflowWrap: 'anywhere' },
+  }, [link]);
+  const live = el('span', { className: 'connector-link-live', 'aria-live': 'polite' });
+  const button = el('button', {
+    type: 'button',
+    className: 'btn btn-outline btn-sm',
+    'data-testid': 'connector-copy-link',
+    onClick: () => { copyAssistantLink(link, linkEl, button, live); },
+  }, [t('connector.copyLink')]);
+  return el('div', { className: 'connector-link-block', 'data-testid': 'connector-link-block' }, [
+    el('div', { className: 'form-label' }, [t('connector.linkLabel')]),
+    linkEl,
+    el('div', { className: 'connector-link-actions' }, [button]),
+    live,
+    el('div', { className: 'form-hint' }, [t('connector.linkHint')]),
+  ]);
+}
 
 function stateOf(c) {
   if (!c.revoked_at) return t('connector.stateActive');
@@ -77,20 +138,32 @@ function renderRow(c, { onDisconnect, onSetAccess }) {
 /**
  * @param {string} operationId
  * @param {() => Promise<string|null>} getRole resolves the current user's role
- * @param {{confirmFn?: (msg: string) => boolean, api?: object, onboardingApi?: object, released?: number}} [deps]
+ * @param {{confirmFn?: (msg: string) => boolean, api?: object, onboardingApi?: object, released?: number,
+ *          resolveAssistantLink?: () => Promise<string|null>}} [deps]
  */
 export function renderConnectedAssistantsSection(operationId, getRole, deps = {}) {
   const section = el('div', { className: 'card settings-card', 'data-testid': 'settings-connected-assistants', style: { display: 'none' } });
   const confirmFn = deps.confirmFn ?? ((msg) => confirm(msg));
+  let loadGeneration = 0;
 
   async function load() {
     const role = await getRole();
     if (role !== 'owner' && role !== 'admin') { section.remove(); return; }
+    const generation = ++loadGeneration;
+    const linkPromise = Promise.resolve()
+      .then(() => (deps.resolveAssistantLink ?? resolveAssistantLink)())
+      .catch(() => null);
     const api = deps.api ?? await getConnectorApi();
+    if (generation !== loadGeneration || !section.isConnected) return;
     section.style.display = '';
     clear(section);
     section.appendChild(el('h3', { className: 'settings-section-title' }, [t('connector.title')]));
-    section.appendChild(el('div', { className: 'form-hint' }, [t('connector.intro')]));
+    const intro = el('div', { className: 'form-hint' }, [t('connector.intro')]);
+    section.appendChild(intro);
+    linkPromise.then((link) => {
+      if (generation !== loadGeneration || !section.isConnected || !link) return;
+      intro.after(renderAssistantLinkBlock(link));
+    });
     const toggle = renderShareMemberNamesToggle(role);
     if (toggle) section.appendChild(toggle);
     const list = el('div', { 'data-testid': 'connector-list' }, [t('members.loading')]);

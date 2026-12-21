@@ -95,7 +95,7 @@ function createLinkedCalvingRecord({ dam, after, birthDate, operationId, useDefa
  *   Pass `null` in backfill / non-UI contexts — A3 will then always abort.
  * @returns {Promise<{ action: 'create'|'move'|'delete'|'update-date'|'noop', calvingRecordId: string|null, aborted: boolean, reason?: string }>}
  */
-export async function syncCalvingRecordForAnimal({ before, after, operationId, confirmDeleteHandler = null, sireDefault = true }) {
+export function applyCalvingLinkSync({ before, after, operationId, confirmDeleteHandler = null, sireDefault = true }) {
   const beforeDamId = before?.damId ?? null;
   const beforeBirthDate = before?.birthDate ?? null;
   const afterDamId = after?.damId ?? null;
@@ -152,14 +152,14 @@ export async function syncCalvingRecordForAnimal({ before, after, operationId, c
     }
     const dam = getAll('animals').find(a => a.id === beforeDamId);
     const damName = dam?.tagNum || dam?.name || `A-${beforeDamId.slice(0, 5)}`;
-    const proceed = confirmDeleteHandler
-      ? await confirmDeleteHandler(damName)
-      : false;
-    if (!proceed) {
-      return { action: 'delete', calvingRecordId: existing.id, aborted: true };
-    }
-    remove('animalCalvingRecords', existing.id, 'animal_calving_records');
-    return { action: 'delete', calvingRecordId: existing.id, aborted: false };
+    const decision = confirmDeleteHandler ? confirmDeleteHandler(damName) : false;
+    const finishDelete = (proceed) => {
+      if (!proceed) return { action: 'delete', calvingRecordId: existing.id, aborted: true };
+      remove('animalCalvingRecords', existing.id, 'animal_calving_records');
+      return { action: 'delete', calvingRecordId: existing.id, aborted: false };
+    };
+    if (decision && typeof decision.then === 'function') return decision.then(proceed => finishDelete(!!proceed));
+    return finishDelete(!!decision);
   }
 
   // A4 — birthdate changed, dam unchanged and non-null
@@ -184,4 +184,9 @@ export async function syncCalvingRecordForAnimal({ before, after, operationId, c
   }
 
   return { action: 'noop', calvingRecordId: null, aborted: false, reason: 'no-change' };
+}
+
+/** Async wrapper kept for existing callers. A1–A4 behaviour is applyCalvingLinkSync. */
+export async function syncCalvingRecordForAnimal(args) {
+  return applyCalvingLinkSync(args);
 }

@@ -25,6 +25,8 @@ import { openCalvingSheet, renderCalvingSheetMarkup } from '../health/calving.js
 import { renderLactationChip, renderDryOffButton, renderLotLactationChip, renderLambingButton, renderLotWeanButton } from './lactation-ui.js';
 import { openCullSheet, buildCulledBanner, openCullFromGroupCard, livingCompositesInGroup } from './cull-sheet.js';
 import { syncCalvingRecordForAnimal } from './calving-sync.js';
+import { isUnassignedNewborn, openAssignDamSheet } from './dam-assignment.js';
+import { openPregWorksheet } from './preg-worksheet.js';
 import { attachClassSpeciesFilter } from './class-species-filter.js';
 import { maybeShowEmptyGroupPrompt, groupEventHistoryCount } from './empty-group-prompt.js';
 import { showToast } from '../../ui/toast.js';
@@ -493,6 +495,17 @@ export function renderAnimalsScreen(container) {
           renderAll();
         },
       }, [t('animal.filterPregnancyCheck') || 'Pregnancy Check']));
+      const worksheetButton = () => el('button', {
+        type: 'button',
+        className: 'btn btn-outline btn-xs',
+        'data-testid': 'animals-preg-worksheet',
+        onClick: () => openPregWorksheet({
+          pregnancyCheckOn: selectedStatuses.has('pregnancy_check'),
+          species: new Set(selectedSpecies),
+          groupIds: new Set(selectedGroupIds),
+        }),
+      }, [t('animal.pregWorksheet')]);
+      if (!pregOn) statusChips.appendChild(worksheetButton());
       filterWrap.appendChild(statusChips);
 
       // UxA0: protocol summary follows Species filter; Pb0 settings btn when Pg0 released
@@ -528,6 +541,7 @@ export function renderAnimalsScreen(container) {
             onClick: () => openPregCheckSettingsDialog(farmSettingsRow, () => renderAll()),
           }, [t('animal.pregCheckSettings') || 'Preg check settings']));
         }
+        protoRow.appendChild(worksheetButton());
         filterWrap.appendChild(protoRow);
       }
     }
@@ -2402,6 +2416,36 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
     ]),
   ]);
   panel.appendChild(damRow);
+
+  let damHintEl = null;
+  const syncDamHint = () => {
+    if (damHintEl) { damHintEl.remove(); damHintEl = null; }
+    if (isEdit) return;
+    const chosen = classes.find(c => c.id === inputs.classId.value);
+    if (!chosen || !['calf', 'lamb', 'kid', 'young'].includes(chosen.role)) return;
+    damHintEl = el('p', {
+      className: 'form-hint',
+      'data-testid': 'animal-dam-unassigned-hint',
+    }, [t('animal.damUnassignedHint')]);
+    damRow.insertAdjacentElement('afterend', damHintEl);
+  };
+  inputs.classId.addEventListener('change', syncDamHint);
+  syncDamHint();
+  if (isEdit && isUnassignedNewborn(existingAnimal, {
+    operationId,
+    classes,
+    calvingRecords: getAll('animalCalvingRecords'),
+  })) {
+    panel.appendChild(el('button', {
+      type: 'button',
+      className: 'btn btn-teal btn-sm',
+      'data-testid': 'animal-assign-dam',
+      onClick: () => openAssignDamSheet(existingAnimal, {
+        operationId,
+        onSuccess: () => animalSheet?.close(),
+      }),
+    }, [t('animal.assignToDam')]));
+  }
 
   // Sire picker (OI-0099 Class B B1: three modes — Animal in herd / AI bull / None,
   // with an inline Add AI bull sub-dialog). Replaces the legacy freeform `sireTag`

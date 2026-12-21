@@ -16,6 +16,7 @@ import { deriveBullExposureIntervals, damsDueWithin } from '../../calcs/bull-exp
 import { renderStoredFeedReportTab } from './stored-feed-report.js';
 import { renderFarmNutrientBalanceTab } from './farm-nutrient-balance.js';
 import { formatShortDate } from '../../utils/date-format.js';
+import { openPregWorksheet } from '../animals/preg-worksheet.js';
 import {
   buildLocationMetricRows, defaultMetricWindow, residualNpkNote,
 } from '../events/rotation-calendar/location-metrics.js';
@@ -549,6 +550,13 @@ function renderAnimalsTab() {
 
   // Breeding status summary
   wrap.appendChild(sectionHeading(t('reports.breedingStatus')));
+  wrap.appendChild(el('button', {
+    type: 'button',
+    className: 'btn btn-outline btn-xs',
+    'data-testid': 'reports-preg-worksheet',
+    style: { marginBottom: 'var(--space-3)' },
+    onClick: () => openPregWorksheet({ pregnancyCheckOn: false, species: new Set(), groupIds: new Set() }),
+  }, [t('animal.pregWorksheet')]));
 
   if (!breedingRecords.length) {
     wrap.appendChild(emptyState('reports.noBreedingData'));

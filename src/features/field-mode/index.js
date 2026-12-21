@@ -22,6 +22,7 @@ import { buildLocationCard } from '../dashboard/index.js';
 import * as TodoEntity from '../../entities/todo.js';
 import * as HeatRecordEntity from '../../entities/animal-heat-record.js';
 import { isDairyVisibleNow, openMilkPickupSheet, openCalfFeedingSheet } from '../milk/index.js';
+import { openAssignBabySheet } from '../animals/dam-assignment.js';
 
 let unsubs = [];
 let expandedEventId = null;
@@ -95,6 +96,14 @@ export function renderFieldModeHome(container) {
   // Tile grid container
   const tileGridEl = el('div', { 'data-testid': 'field-mode-tiles-wrap' });
   screenEl.appendChild(tileGridEl);
+
+  screenEl.appendChild(el('button', {
+    type: 'button',
+    className: 'btn btn-outline',
+    'data-testid': 'field-mode-assign-newborn',
+    style: { width: '100%', marginBottom: 'var(--space-4)' },
+    onClick: () => openAssignBabySheet({ operationId: getOperationId() }),
+  }, [t('fieldMode.assignNewborn')]));
 
   // Events section
   const eventsEl = el('div', { 'data-testid': 'field-mode-events' });

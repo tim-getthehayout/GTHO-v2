@@ -831,6 +831,40 @@ Planning target for stored feed inventory. Drives the feed screen's color-coded 
 
 **One row per offspring.** Twins, triplets and further offspring are each their own calving row, with the same `dam_id` and `calved_at` and a distinct `calf_id` when a calf record is created.
 
+### 14.7a Unassigned newborns and Assign to dam (OI-0353)
+
+A newborn can be added with Dam left unknown, then linked later. Add animal is unchanged except for a hint. When the chosen class role is calf, lamb, kid, or the legacy young role, Add animal shows "Found away from its mother? Leave Dam unknown and use Assign to dam later." under the Dam row. Edit mode does not show that hint.
+
+**Who is an unassigned newborn.** All of these must hold: same operation, not a bulk lot, active, no cull date, no dam, no calving row whose calf is this animal, and a class role of calf, lamb, kid, or young. Males and females both qualify. An animal with no class, or an adult with no dam, is not listed. The existing Dam dropdown still links those animals.
+
+**Assign to dam** appears on the Edit animal sheet only for a saved unassigned newborn. It opens a dam picker above the animal sheet. Cancel returns to Edit animal with nothing written. Success closes both sheets, refreshes the Animals list, and shows a confirmation toast.
+
+**Likely dams** are eligible adult females who are confirmed bred, or who have a non-stillbirth calving record within 3 days before or after the baby's birth date (today, when the birth date is still blank). Sort is confirmed bred first, then a recent birth, then due date ascending (no due date last), then tag or name in numeric order. "Show all adult females" adds every other eligible dam after that list, sorted by tag or name only. If the likely list is empty, Show all turns on and the sheet says no confirmed bred females of this species are on file. A dam with no class is listed only under Show all, unless the baby's species is unknown. Beef and dairy calves share cattle dams. A sheep baby lists sheep dams, a goat baby lists goat dams. Unknown species shows All / Beef Cattle / Dairy Cattle / Sheep / Goats chips for the species the farm has classes for.
+
+**Birth date.** The picker asks for a birth date only when the baby has none. The default is the local calendar date of when the animal was added, capped at today. Nothing is written until Assign. The date cannot be blank, in the future, or before the dam was born.
+
+**Write.** One durable write sets the baby's dam and, when it was missing, the birth date, then runs the existing dam-to-calving link (OI-0132 A1). That creates one calving row at noon UTC on the birth date, fills the sire the same way Edit animal does, and clears the dam's Confirmed bred tick and date (Hs0). A second assign of the same baby and dam does not add another row. If the dam's class is a heifer, the same reassign-to-cow prompt as Record calving is asked after the write; declining it leaves the assignment in place. The baby's group, class, tag, and weight stay as they were, and so does the dam's group. Lactation follows from the new calving row with no extra write.
+
+**Twins.** After the first baby is assigned, the dam is no longer confirmed bred, but she stays on the default list as "Gave birth {date}" for another unassigned baby born within 3 days. Each baby gets its own calving row. A birth more than 3 days away is reached through Show all adult females. A dam who is not confirmed bred and did not give birth within 3 days shows a note that assigning will record her giving birth on that date. There is no second confirm dialog.
+
+**Field Mode.** The home screen always shows a full-width "Assign newborn to dam" button under the tiles and above events. It is not one of the configurable tiles. It opens "Which newborn?" with All / Cattle / Sheep / Goats chips for the groups the farm has classes for. A farm with only one of those groups shows no chips. Unknown-species babies appear only under All. Rows are newest birth date first. Choosing a baby opens the same dam picker, with Back. After a successful assign, if other unassigned newborns remain, the babies list opens again on the same species filter.
+
+**Confirmation.** "{baby} assigned to {dam}. {dam}'s {calving|lambing|kidding|birth} on {date} is recorded." The event word follows the dam's species. Dates use the short date already on the screens.
+
+**Refusals, in farm words.** "This newborn already has a dam." "Pick a dam from the list." "Enter the birth date." "The birth date can't be in the future." "The birth date can't be before the dam was born." A failed write rolls back the dam link and the calving row together. A wrong dam is corrected later with the existing Dam dropdown, which moves the calving row.
+
+### 14.7b Preg-check worksheet (OI-0353)
+
+Animals and Reports → Animals can print a pregnancy-check worksheet. Nothing on the sheet is saved. Results are entered later on the animal, or told to the Farm Assistant.
+
+**Where it opens.** On Animals, "Print preg-check worksheet" sits at the right end of the Open / Confirmed bred / Pregnancy Check chips whenever that row is shown. When Pregnancy Check is on, the button moves into the protocol row beside Preg check settings. It opens with the Animals species and group filters already applied. On Reports → Animals it sits under Breeding status and opens with all species and all groups. The button is there even when there are no breeding records.
+
+**Who is listed.** Three sets: Due for preg check (the Pregnancy Check set as of today), Open females (active individual breeding-age females with Confirmed bred unchecked), and All breeding-age females (those same roles, including confirmed bred). Breeding-age roles are cow, heifer, ewe, and doe. Bulk lots, culled animals, and inactive animals are never listed. The sheet starts on Due for preg check when that chip is on or that set has anyone in it; otherwise it starts on Open females. Species and group chips narrow the list. Leaving them all off means all species and all groups. Blank rows, 0 to 10, default 3, are empty ruled lines for animals found in the chute who are not on the list. When nobody matches, the preview says to try All breeding-age females and Print is disabled. The blank rows still show.
+
+**Sort and columns.** Group name, then species, then tag or name in numeric order. An animal with no group sorts under "No group". Columns: Tag / Name (tag, and name when they differ; EID is not printed), Species / Group, Exposed / Expected due, Pregnant, Open, Est. months / Due date, and Body condition / Notes. The third column prints "Confirmed bred {date}" when a confirmation date is stored, else "Expected {date}", else "Due {earliest} to {latest}" (or "Due {earliest} to …" when the band is open-ended), else "Exposed since {date}" from the start of the counted exposure, else an em dash. Checkboxes are empty squares to mark by hand.
+
+**Print.** The preview stays on screen. A separate print copy is attached to the page while the sheet is open and removed when it closes. Printing uses a letter page with half-inch margins, black text on white, a repeating column header, and rows that are not split across pages. The app chrome, sheets, and toasts are hidden. The header names the farm (or the operation), "Pregnancy check worksheet", ruled blanks for the date and who checked, and the herd line: selected groups or All groups, selected species or All species, the set name, and how many females. The footer tells the farmer to enter results in GTHO.
+
 ### 14.8 Animal Note Sheet
 
 **Schema:** `animal_notes` (D9.11) — `noted_at` (timestamptz), `note` (text). Schema amendment: add `animal_notes` table to D9 (id, operation_id, animal_id, noted_at, note, created_at, updated_at). Follows the same pattern as other D9 health record tables. Preserves the quick-note workflow that farmers use daily ("limping on left front", "separated from herd").

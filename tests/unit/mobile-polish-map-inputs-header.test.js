@@ -94,7 +94,7 @@ describe('mobile polish 16px input floor', () => {
 });
 
 describe('mobile polish header and view strip', () => {
-  it('keeps the stamp, DEV MODE chip, badge and view name on one line below 900px', () => {
+  function headerBlock() {
     const blocks = [];
     const re = /@media \(max-width: 899px\) \{/g;
     let match = re.exec(css);
@@ -104,12 +104,61 @@ describe('mobile polish header and view strip', () => {
     }
     const block = blocks.find(b => b.includes('.header-dev-mode-chip') && b.includes('.header-strip__mode'));
     expect(block, 'missing single-line header rule').toBeTruthy();
-    expect(block).toMatch(/\.header-build-stamp,/);
+    return block;
+  }
+
+  it('keeps the DEV MODE chip, badge and view name on one line below 900px', () => {
+    const block = headerBlock();
     expect(block).toMatch(/\.header-dev-mode-chip,/);
     expect(block).toMatch(/\[data-testid="dev-mode-badge"\],/);
     expect(block).toMatch(/\.header-strip__mode\s*\{[^}]*white-space:\s*nowrap/);
     expect(block).toMatch(/\.header-strip__mode\s*\{[^}]*flex-shrink:\s*0/);
     expect(block).not.toMatch(/min-height:\s*501px/);
+  });
+
+  it('Amendment 1: lets the build stamp shrink with an ellipsis instead of pushing the right controls off the phone', () => {
+    const block = headerBlock();
+    const stamp = block.match(/\n\s*\.header-build-stamp\s*\{([^}]*)\}/);
+    expect(stamp, 'missing build stamp rule').toBeTruthy();
+    expect(stamp[1]).toMatch(/white-space:\s*nowrap/);
+    expect(stamp[1]).toMatch(/overflow:\s*hidden/);
+    expect(stamp[1]).toMatch(/text-overflow:\s*ellipsis/);
+    expect(stamp[1]).toMatch(/min-width:\s*0/);
+    expect(stamp[1]).toMatch(/max-width:\s*100%/);
+    expect(stamp[1]).not.toMatch(/flex-shrink:\s*0/);
+    expect(block).not.toMatch(/\.header-build-stamp,/);
+  });
+
+  it('Amendment 1: lets the right header cluster shrink, and wrap onto its own row below 480px', () => {
+    const block = headerBlock();
+    expect(block).toMatch(/@media \(min-width: 480px\) and \(max-width: 899px\)\s*\{\s*\.header-right\s*\{[^}]*min-width:\s*0/);
+    expect(block).toMatch(/@media \(max-width: 479px\)\s*\{\s*\.header-bar\s*\{[^}]*flex-wrap:\s*wrap/);
+    expect(block).toMatch(/@media \(max-width: 479px\)[\s\S]*\.header-right\s*\{[^}]*max-width:\s*100%/);
+  });
+
+  it('Amendment 1: lets the view strip wrap so the single-line view name drops to a second row', () => {
+    const block = headerBlock();
+    const strip = block.match(/\n\s*\.header-strip\s*\{([^}]*)\}/);
+    expect(strip, 'missing .header-strip wrap rule').toBeTruthy();
+    expect(strip[1]).toMatch(/flex-wrap:\s*wrap/);
+    expect(strip[1]).toMatch(/gap:\s*var\(--space-2\)/);
+  });
+});
+
+describe('mobile polish Amendment 1 map date row', () => {
+  it('wraps the phone date range so both 16px date pills keep their full date', () => {
+    const block = mediaBlock(/@media \(max-width: 599px\)\s*\{\s*\.farm-map-heat\s*\{/);
+    expect(block).toMatch(/\.farm-map-heat-range\s*\{[^}]*flex-wrap:\s*wrap/);
+    expect(block).toMatch(/\.farm-map-heat-range\s*\{[^}]*gap:\s*4px 6px/);
+    expect(block).not.toMatch(/\.farm-map-heat-range\s*\{[^}]*flex-wrap:\s*nowrap/);
+    expect(block).toMatch(/\.farm-map-heat-label\s*\{[^}]*flex:\s*1 1 140px/);
+    expect(block).toMatch(/\.farm-map-heat-label\s*\{[^}]*min-width:\s*0/);
+    expect(block).toMatch(/\.farm-map-heat-range \.btn\s*\{[^}]*flex:\s*0 0 auto/);
+  });
+
+  it('keeps the phone-landscape date range on one non-wrapping row', () => {
+    const landscape = css.slice(css.indexOf('/* Phone landscape: the Map chrome is one grid row'));
+    expect(landscape).toMatch(/\.app-content:has\(\.loc-mgmt-map\) \.farm-map-heat-range \{ flex-wrap: nowrap;/);
   });
 });
 

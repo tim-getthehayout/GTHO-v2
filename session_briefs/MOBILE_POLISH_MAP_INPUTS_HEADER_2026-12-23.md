@@ -226,3 +226,32 @@ PR body `## Docs` links this brief (repo path once landed: `session_briefs/MOBIL
 ## 12. Open questions
 
 None.
+
+---
+
+## 13. Amendment 1 (2026-12-23, 4:32 PM ET — from PR #784 review BLOCK `#4848`)
+
+PR #784 (`065265ac22cd1f6ab864801e46712bdfef12c48b`) matched rev 1 verbatim, and real visual review of Build's 375px / 390px PNGs caught two regressions caused by §3 and §4 of rev 1 (plus a right-edge clip on the top header row at 375px). **Amend §3 and §4 as follows (exact copy unchanged — no wording change needed):**
+
+### 13.1 Amend §4 — keep `.header-strip__mode` AND the top header right cluster inside 360 / 375 / 390px
+- **`.header-strip` (`main.css:2714-2720`):** under `@media (max-width: 899px)`, add `flex-wrap: wrap; gap: var(--space-2);` (and keep `white-space: nowrap; flex-shrink: 0;` on `.header-strip__mode`) so `"Estimated Status View"` drops cleanly onto a second line on narrow phones instead of clipping past the right edge (`431px` vs `360`/`375`/`390px`). Do **not** shorten the label.
+- **Top header row (`main.css:1780-1794`, `:1835-1838`, `:1880-1887`):** in `after-05-header-dev-strip-375x667.png`, `white-space: nowrap; flex-shrink: 0;` on `.header-build-stamp` + `.header-dev-mode-chip` pushed the right-side user avatar / `?` button past `375px`. Under `@media (max-width: 899px)`:
+  - Do **not** put `flex-shrink: 0` on `.header-build-stamp`; give `.header-build-stamp` `white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%;` (or allow the top header row to wrap `.header-right` / `.header-build-stamp` cleanly onto a second row below `480px`), while keeping `DEV MODE` badge single-line `white-space: nowrap; flex-shrink: 0;`.
+  - **Acceptance rule:** at **360, 375, and 390px** (with `DEV MODE` chip shown), **every** visible control in `.header-right` (Field button, theme toggle, help/`?`, user avatar) **and** `.header-strip__mode` satisfy `getBoundingClientRect().right <= clipEdge` (where `clipEdge` is `min(viewportWidth, nearestClippingAncestor.right)`), with zero clipped characters.
+
+### 13.2 Amend §3 / map date range row — keep 16px From/To dates readable at 360 / 375 / 390px
+- **`main.css:4740-4745`:** line `4742` currently sets `.farm-map-heat-range { flex-wrap: nowrap; gap: 4px; }` inside `@media (max-width: 599px)`. With `16px` `.farm-map-heat-date` inputs, sharing one row with `"Last 12 months"` squeezes the year under the calendar icon at `375px`.
+- Change inside `@media (max-width: 599px)`:
+  - `.farm-map-heat-range { flex-wrap: wrap; gap: 4px 6px; }`
+  - `.farm-map-heat-label { flex: 1 1 140px; min-width: 0; }`
+  - `.farm-map-heat-range .btn { flex: 0 0 auto; }` (so `"Last 12 months"` drops cleanly onto row 2 when both 16px date pills need the width).
+  - Verify §2 map scroll clearance (`canvas.bottom <= nav.top` at max scroll) still holds on `390×844` and `375×667` with the wrapped date row!
+
+### 13.3 Updated Playwright assertions required before re-review
+- At **360×740, 375×667, and 390×844** (Map AND Calendar views, with `DEV MODE` chip shown):
+  - Assert `.header-strip__mode` `right <= stripClipRight` and single-line text.
+  - Assert every `.header-right` control (theme toggle, avatar/`?`, Field) has `right <= headerClipRight`.
+  - Assert both `.farm-map-heat-date` inputs show their full date without clipping/overlap against the calendar icon (`input.scrollWidth <= input.clientWidth` or bounding check + PNG visual confirmation).
+  - Re-verify `canvas.bottom <= nav.top` at max scroll on `390×844` and `375×667` with all 5 layers incl. NNF.
+- Non-blocking polish: refresh the `1280` desktop spot-check PNGs so the main content area is rendered instead of blank.
+- Keep `session_briefs/MOBILE_POLISH_MAP_INPUTS_HEADER_2026-12-23.md` synced to this amended brief sha256!

@@ -1895,14 +1895,45 @@ body.field-mode .sheet-handle { display: none; }
   .header-right { gap: var(--space-2); }
 }
 
-/* Mobile polish: build stamp, DEV MODE and the view name stay on one line. */
+/* Mobile polish: DEV MODE and the view name stay on one line. */
 @media (max-width: 899px) {
-  .header-build-stamp,
   .header-dev-mode-chip,
   [data-testid="dev-mode-badge"],
   .header-strip__mode {
     white-space: nowrap;
     flex-shrink: 0;
+  }
+  /* Amendment 1: the build stamp stays on one line but may shrink with an ellipsis,
+     so the right header controls are never pushed past the phone edge. */
+  .header-build-stamp {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    max-width: 100%;
+  }
+  /* Amendment 1: on narrow phones the right cluster moves to its own row under the farm
+     name, so the build stamp keeps its width and the right controls stay inside the edge. */
+  @media (max-width: 479px) {
+    .header-bar {
+      flex-wrap: wrap;
+      row-gap: var(--space-1);
+    }
+    .header-right {
+      margin-left: auto;
+      max-width: 100%;
+      min-width: 0;
+    }
+  }
+  @media (min-width: 480px) and (max-width: 899px) {
+    .header-right {
+      min-width: 0;
+    }
+  }
+  /* Amendment 1: the single-line view name drops onto a second row instead of clipping. */
+  .header-strip {
+    flex-wrap: wrap;
+    gap: var(--space-2);
   }
 }
 
@@ -4797,9 +4828,11 @@ body:has(.auth-overlay) .pwa-update-banner {
 /* Phone: the From / To words drop out (the inputs keep their aria-labels) so the range is one row. */
 @media (max-width: 599px) {
   .farm-map-heat { gap: 4px; margin-bottom: 4px; }
-  .farm-map-heat-range { flex-wrap: nowrap; gap: 4px; }
+  /* Amendment 1: 16px date pills keep their full MM/DD/YYYY; "Last 12 months" wraps to row 2. */
+  .farm-map-heat-range { flex-wrap: wrap; gap: 4px 6px; }
   .farm-map-heat-label-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .farm-map-heat-label { flex: 1 1 0; min-width: 0; }
+  .farm-map-heat-label { flex: 1 1 140px; min-width: 0; }
+  .farm-map-heat-range .btn { flex: 0 0 auto; }
   .farm-map-heat-date { width: 100%; max-width: none; min-width: 0; box-sizing: border-box; }
 }
 @media (min-width: 900px) {

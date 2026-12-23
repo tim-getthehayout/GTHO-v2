@@ -24,9 +24,9 @@ describe('released gate (§4.4, §7 item 5)', () => {
     expect(isConnectorBatchTransferReleased(71, [])).toBe(false);
   });
 
-  it('the compiled release is 72, 73 is held, and the 16-bale move preview succeeds', async () => {
+  it('the compiled release is 72, 73 and 74 are held, and the 16-bale move preview succeeds', async () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(72);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([73]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([73, 74]);
     expect(STAGED_COLUMNS[72]).toEqual({});
     expect(STAGED_COLUMNS[73]).toEqual({});
     expect(isConnectorBatchTransferReleased()).toBe(true);

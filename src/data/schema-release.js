@@ -21,8 +21,9 @@
  * signup_alerts), schema 71 (guided-setup 60-day window) and schema 72
  * (Farm Assistant location-to-location batch transfers)
  * are released after verified apply.
- * Schema 73 (Farm Assistant stored-feed atomics) is held: file only until
- * Tim's apply card with a verified backup. RELEASED_SCHEMA_VERSION stays 72.
+ * Migration 073 (Farm Assistant stored-feed atomics) is applied on prod and held
+ * until its release PR. Schema 74 (invite landing) is written and held, not applied.
+ * RELEASED_SCHEMA_VERSION stays 72; HELD_SCHEMA_VERSIONS is [73, 74].
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
 export const RELEASED_SCHEMA_VERSION = 72;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
@@ -178,11 +179,24 @@ export const CONNECTOR_BATCH_TRANSFER_SCHEMA_VERSION = 72;
 // feedings run once the ceiling reaches 73 and 73 is not held
 // (isConnectorBatchAtomicsReleased). F1 (block direct stock edits) is not gated on this.
 export const CONNECTOR_BATCH_ATOMICS_SCHEMA_VERSION = 73;
-export const HELD_SCHEMA_VERSIONS = [73];
+
+// Invite landing (#630, 074): get_invite_preview plus a case-insensitive
+// claim_pending_invite. FILE ONLY, held. Not applied. RELEASED_SCHEMA_VERSION
+// stays 72. 073 (OI-0355 F1-F3) is on main, applied on prod, and held until
+// its release PR. The farm name and the invited-email prefill turn on only once
+// the ceiling reaches 74 and 74 is not held (isInviteLandingReleased). Until
+// then an invite link still opens Create your account with generic copy.
+// gtho-mcp and gtho-onboarding read the ceiling only after both are redeployed
+// on the release that follows Tim's apply card.
+export const INVITE_LANDING_SCHEMA_VERSION = 74;
+export const HELD_SCHEMA_VERSIONS = [73, 74];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 074 (invite landing, held, file only): two functions. No backup column.
+  // Empty proof so a later ceiling of 74 can pass serverHasStagedColumns.
+  74: {},
   // 073 (Farm Assistant stored-feed atomics, HELD file only): two functions. No backup column.
   // Empty proof so a ceiling of 73 can pass serverHasStagedColumns once released.
   73: {},
@@ -390,4 +404,13 @@ export function isConnectorBatchTransferReleased(ceiling = RELEASED_SCHEMA_VERSI
  */
 export function isConnectorBatchAtomicsReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
   return Number.isInteger(ceiling) && ceiling >= CONNECTOR_BATCH_ATOMICS_SCHEMA_VERSION && !held.includes(CONNECTOR_BATCH_ATOMICS_SCHEMA_VERSION);
+}
+
+/**
+ * Invite landing preview (#630, 074): true only once the ceiling reaches 74 and 74 is not held.
+ * Until then get_invite_preview is not called. An invite link still opens Create your account
+ * with generic copy, and the confirmation redirect still carries the invite token.
+ */
+export function isInviteLandingReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
+  return Number.isInteger(ceiling) && ceiling >= INVITE_LANDING_SCHEMA_VERSION && !held.includes(INVITE_LANDING_SCHEMA_VERSION);
 }

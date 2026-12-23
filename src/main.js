@@ -214,11 +214,8 @@ function showAuth(app, inviteToken, bannerText) {
   if (inviteToken) {
     sessionStorage.setItem('gtho_invite_token', inviteToken);
     clearInviteHash();
-    app.appendChild(el('div', {
-      className: 'invite-banner',
-      'data-testid': 'invite-banner',
-    }, [t('members.inviteBanner')]));
   }
+  // The overlay paints the invite banner inside the card so a mode toggle does not wipe it.
   renderAuthOverlay(app, () => {
     // login()/signup() already notified onAuthChange, which owns boot.
     // Fallback if that listener did not start a boot for this user.

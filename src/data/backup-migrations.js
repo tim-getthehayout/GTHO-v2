@@ -546,4 +546,10 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 73;
     return b;
   },
+  // 073 → 074. Invite landing preview. No table or column. Held; file only, not applied.
+  73: (b) => {
+    b.schema_version = 74;
+    for (const op of b.tables?.operations || []) op.schema_version = 74;
+    return b;
+  },
 };

@@ -4,10 +4,16 @@
  */
 
 import { supabase } from '../../data/supabase-client.js';
+import { isInviteLandingReleased } from '../../data/schema-release.js';
 import { logger } from '../../utils/logger.js';
 import { passwordResetRedirectTo } from './recovery.js';
 
 const INVITE_UUID = /^[0-9a-f-]{36}$/i;
+
+/** True when value is the shareable invite token shape (`#invite={uuid}` / `?invite={uuid}`). */
+export function isInviteUuid(value) {
+  return typeof value === 'string' && INVITE_UUID.test(value);
+}
 /** Signup hardening §9: the query parameter that carries an invite through the confirmation email. */
 export const INVITE_QUERY_PARAM = 'invite';
 
@@ -225,19 +231,71 @@ export async function lookupOperationMembership(userId) {
 }
 
 /**
- * Get the operation name for a token (for welcome message).
+ * Signed-out preview of one invite token.
+ * Held / schema below 74, no Supabase client, or an RPC error is `unavailable`
+ * (the landing page keeps the generic invited signup). A successful call with
+ * no row is `invalid` (used, cancelled, or unknown). One row is `ok`.
+ * The held check runs before `rpc`, so a build that has not released 74 never calls it.
  * @param {string} token
+ * @param {{ supabase?: object|null, isReleased?: () => boolean }} [deps]
+ * @returns {Promise<{status: 'ok', operationName: string, invitedEmail: string, invitedName: string, role: string} | {status: 'invalid'} | {status: 'unavailable'}>}
+ */
+export async function fetchInvitePreview(token, deps = {}) {
+  const released = typeof deps.isReleased === 'function' ? deps.isReleased() : isInviteLandingReleased();
+  if (!released) return { status: 'unavailable' };
+  const client = deps.supabase === undefined ? supabase : deps.supabase;
+  if (!client || typeof client.rpc !== 'function') return { status: 'unavailable' };
+  try {
+    const { data, error } = await client.rpc('get_invite_preview', { p_token: token });
+    if (error) {
+      logger.warn('invite', 'get_invite_preview unavailable', { error: error.message });
+      return { status: 'unavailable' };
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || typeof row !== 'object') return { status: 'invalid' };
+    return {
+      status: 'ok',
+      operationName: row.operation_name ?? row.operationName ?? '',
+      invitedEmail: row.invited_email ?? row.invitedEmail ?? '',
+      invitedName: row.invited_name ?? row.invitedName ?? '',
+      role: row.role ?? '',
+    };
+  } catch (err) {
+    logger.warn('invite', 'get_invite_preview unavailable', { error: err?.message || 'failed' });
+    return { status: 'unavailable' };
+  }
+}
+
+/**
+ * Operation name for the post-claim welcome toast.
+ *
+ * After the invite is claimed, user_id is set, so get_invite_preview returns 0 rows.
+ * That is expected, not a missing farm. Capture the name while signed out (the landing
+ * page does, from a preview that still sees the unclaimed row). Once signed in, this
+ * falls through to the membership query: the claimer is a member and can read the
+ * operation name through RLS. Do not treat a 0-row preview after claim as "no farm".
+ *
+ * @param {string} token
+ * @param {{ supabase?: object|null, isReleased?: () => boolean, fetchInvitePreview?: Function }} [deps]
  * @returns {Promise<string|null>}
  */
-export async function getOperationNameForToken(token) {
-  if (!supabase) return null;
-  const { data } = await supabase
+export async function getOperationNameForToken(token, deps = {}) {
+  const client = deps.supabase === undefined ? supabase : deps.supabase;
+  if (!client) return null;
+  const released = typeof deps.isReleased === 'function' ? deps.isReleased : () => isInviteLandingReleased();
+  if (released()) {
+    const previewFn = deps.fetchInvitePreview
+      ?? ((tok) => fetchInvitePreview(tok, { supabase: client, isReleased: released }));
+    const result = await previewFn(token);
+    if (result?.status === 'ok' && result.operationName) return result.operationName;
+  }
+  const { data } = await client
     .from('operation_members')
     .select('operation_id')
     .eq('invite_token', token)
     .single();
   if (!data) return null;
-  const { data: op } = await supabase
+  const { data: op } = await client
     .from('operations')
     .select('name')
     .eq('id', data.operation_id)

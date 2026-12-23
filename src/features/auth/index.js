@@ -6,7 +6,7 @@ import { buildStampLabel } from '../../ui/build-stamp.js';
 import { login, signup, logout, requestPasswordReset, updatePassword, BOT_LOGIN_REFUSED } from './session.js';
 import { clearPasswordRecovery } from './recovery.js';
 import { createTurnstile } from './turnstile.js';
-import { signupRedirectTo } from './invite-claim.js';
+import { signupRedirectTo, isInviteUuid, fetchInvitePreview } from './invite-claim.js';
 import { validateSignupFields, NAME_MAX } from '../profile/profile-rules.js';
 import { countryOptions, US_STATES } from '../profile/regions.js';
 import { SUPPORT_EMAIL } from './support.js';
@@ -32,21 +32,26 @@ function supportLine() {
  *
  * @param {string} subtitle
  * @param {HTMLElement} body
- * @param {{ support?: boolean }} [opts] support: add the help line below the body (Log In, Sign Up, Forgot password)
+ * @param {{ support?: boolean, before?: HTMLElement|null, afterSubtitle?: HTMLElement|null }} [opts]
+ *   support: add the help line below the body (Log In, Sign Up, Forgot password).
+ *   before: invite banner above the subtitle. afterSubtitle: helper under the subtitle.
  * @returns {HTMLElement}
  */
-function authCard(subtitle, body, { support = false } = {}) {
+function authCard(subtitle, body, { support = false, before = null, afterSubtitle = null } = {}) {
+  const card = [
+    el('h1', { className: 'auth-title', 'data-testid': 'auth-title' }, [t('app.name')]),
+  ];
+  if (before) card.push(before);
+  card.push(el('h2', { className: 'auth-subtitle', 'data-testid': 'auth-mode' }, [subtitle]));
+  if (afterSubtitle) card.push(afterSubtitle);
+  card.push(body);
+  if (support) card.push(supportLine());
+  card.push(el('span', {
+    className: 'header-build-stamp',
+    'data-testid': 'header-build-stamp',
+  }, [buildStampLabel()]));
   return el('div', { className: 'auth-overlay', 'data-testid': 'auth-overlay' }, [
-    el('div', { className: 'auth-card' }, [
-      el('h1', { className: 'auth-title', 'data-testid': 'auth-title' }, [t('app.name')]),
-      el('h2', { className: 'auth-subtitle', 'data-testid': 'auth-mode' }, [subtitle]),
-      body,
-      ...(support ? [supportLine()] : []),
-      el('span', {
-        className: 'header-build-stamp',
-        'data-testid': 'header-build-stamp',
-      }, [buildStampLabel()]),
-    ]),
+    el('div', { className: 'auth-card' }, card),
   ]);
 }
 
@@ -61,22 +66,135 @@ function authCard(subtitle, body, { support = false } = {}) {
  * @param {{inviteToken?: string|null, createCaptcha?: () => ({element: HTMLElement, getToken: Function, reset: Function} | null)}} [opts]
  */
 export function renderAuthOverlay(container, onSuccess, opts = {}) {
-  let mode = 'login'; // 'login' | 'signup' | 'forgot'
+  const inviteToken = isInviteUuid(opts.inviteToken) ? opts.inviteToken : null;
+  // A real invite opens Create your account. Anything else stays on Log In.
+  let mode = inviteToken ? 'signup' : 'login'; // 'login' | 'signup' | 'forgot'
+  // pending: token present, preview not applied (also the generic held/unavailable view).
+  // active: preview returned a farm. invalid: dead link. none: no token, or the visitor left the invalid screen.
+  let inviteState = inviteToken ? 'pending' : 'none';
+  /** @type {{ operationName?: string, invitedEmail?: string, invitedName?: string }|null} */
+  let preview = null;
+  // Email survives signup ↔ login. touched means the visitor typed, so a late preview must not overwrite it.
+  const emailDraft = { value: '', touched: false };
   const createCaptcha = opts.createCaptcha ?? createTurnstile;
   /** The current form's Turnstile widget, or null (inert, no site key). */
   let captcha = null;
   // Signup answers survive a re-render (mode toggles rebuild the form).
   const signupForm = { fullName: '', country: '', region: '' };
+  // Set false once sign-in succeeds so a late preview cannot paint the auth card over the app.
+  let alive = true;
+  let previewStarted = false;
+
+  function finish(user) {
+    alive = false;
+    onSuccess(user);
+  }
+
+  function invitedPresentation() {
+    return inviteState === 'pending' || inviteState === 'active';
+  }
+
+  function farmName() {
+    return inviteState === 'active' && preview?.operationName ? preview.operationName : '';
+  }
+
+  /** Pending and active still carry the token. Invalid and none do not. */
+  function redirectToken() {
+    if (inviteState === 'invalid' || inviteState === 'none') return undefined;
+    return inviteToken;
+  }
 
   function render() {
+    if (!alive) return;
     clear(container);
+    if (inviteState === 'invalid') {
+      container.appendChild(invalidInviteCard());
+      return;
+    }
+    const name = farmName();
     const subtitle = mode === 'login'
       ? t('auth.login')
       : mode === 'signup'
-        ? t('auth.signup')
+        ? (invitedPresentation() ? t('auth.invitedSignupSubtitle') : t('auth.signup'))
         : t('auth.resetTitle');
     const body = mode === 'forgot' ? buildForgotForm() : buildForm();
-    container.appendChild(authCard(subtitle, body, { support: true }));
+    const before = invitedPresentation()
+      ? el('div', { className: 'invite-banner', 'data-testid': 'invite-banner' }, [
+        name ? t('auth.invitedHeading', { farmName: name }) : t('auth.invitedHeadingGeneric'),
+      ])
+      : null;
+    const afterSubtitle = invitedPresentation() && mode === 'signup'
+      ? el('div', {}, [
+        el('p', { className: 'form-hint', 'data-testid': 'invite-helper' }, [
+          name ? t('auth.invitedHelper', { farmName: name }) : t('auth.invitedHelperGeneric'),
+        ]),
+        el('p', { className: 'form-hint', 'data-testid': 'invite-confirm-note' }, [t('auth.invitedConfirmNote')]),
+      ])
+      : null;
+    container.appendChild(authCard(subtitle, body, { support: true, before, afterSubtitle }));
+  }
+
+  function invalidInviteCard() {
+    return el('div', { className: 'auth-overlay', 'data-testid': 'auth-overlay' }, [
+      el('div', { className: 'auth-card' }, [
+        el('h1', { className: 'auth-title', 'data-testid': 'auth-title' }, [t('app.name')]),
+        el('h2', { className: 'auth-subtitle', 'data-testid': 'invite-invalid' }, [t('members.inviteInvalid')]),
+        el('p', { 'data-testid': 'invite-invalid-desc' }, [t('members.inviteInvalidDesc')]),
+        el('button', {
+          className: 'btn btn-green auth-submit',
+          type: 'button',
+          'data-testid': 'invite-invalid-login',
+          onClick: () => { inviteState = 'none'; mode = 'login'; render(); },
+        }, [t('auth.login')]),
+        el('div', {}, [el('button', {
+          className: 'auth-toggle',
+          type: 'button',
+          'data-testid': 'invite-invalid-signup',
+          onClick: () => { inviteState = 'none'; mode = 'signup'; render(); },
+        }, [t('auth.createAccount')])]),
+        el('span', {
+          className: 'header-build-stamp',
+          'data-testid': 'header-build-stamp',
+        }, [buildStampLabel()]),
+      ]),
+    ]);
+  }
+
+  function applyPreview(result) {
+    if (!alive || !inviteToken) return;
+    if (inviteState === 'none' || inviteState === 'invalid') return;
+    const status = result && result.status;
+    if (status === 'ok') {
+      inviteState = 'active';
+      preview = result;
+      if (!emailDraft.touched && emailDraft.value === '' && result.invitedEmail) {
+        emailDraft.value = result.invitedEmail;
+      }
+      if (!signupForm.fullName && result.invitedName) signupForm.fullName = result.invitedName;
+      render();
+      return;
+    }
+    if (status === 'invalid') {
+      inviteState = 'invalid';
+      try { sessionStorage.removeItem('gtho_invite_token'); } catch { /* storage blocked */ }
+      render();
+      return;
+    }
+    // unavailable (held, schema below 74, unconfigured, RPC error): keep the generic
+    // invited signup already on screen. Do not paint an invalid error, and do not
+    // re-render (that would drop focus and a captcha the visitor already started).
+  }
+
+  function loadPreview() {
+    if (previewStarted || !inviteToken) return;
+    previewStarted = true;
+    const run = typeof opts.fetchInvitePreview === 'function'
+      ? opts.fetchInvitePreview(inviteToken)
+      : fetchInvitePreview(inviteToken);
+    Promise.resolve(run).then(
+      (result) => applyPreview(result),
+      () => applyPreview({ status: 'unavailable' }),
+    );
   }
 
   function buildSignupFields() {
@@ -117,6 +235,8 @@ export function renderAuthOverlay(container, onSuccess, opts = {}) {
       placeholder: t('auth.email'),
       'data-testid': 'auth-email',
       autocomplete: 'email',
+      value: emailDraft.value,
+      onInput: (e) => { emailDraft.value = e.target.value; emailDraft.touched = true; },
     });
 
     const passwordInput = el('input', {
@@ -199,6 +319,8 @@ export function renderAuthOverlay(container, onSuccess, opts = {}) {
       placeholder: t('auth.email'),
       'data-testid': 'auth-email',
       autocomplete: 'email',
+      value: emailDraft.value,
+      onInput: (e) => { emailDraft.value = e.target.value; emailDraft.touched = true; },
     });
 
     const errorEl = el('div', {
@@ -312,13 +434,13 @@ export function renderAuthOverlay(container, onSuccess, opts = {}) {
         submitBtn.disabled = false;
         submitBtn.textContent = t('auth.login');
       } else {
-        onSuccess(user);
+        finish(user);
       }
     } else {
       const { user, error, needsConfirmation } = await signup(email, password, {
         data: metadata,
         captchaToken,
-        emailRedirectTo: signupRedirectTo(opts.inviteToken),
+        emailRedirectTo: signupRedirectTo(redirectToken()),
       });
       if (error) {
         captcha?.reset(); // §3.2: single-use; a failed submit needs a fresh check
@@ -334,12 +456,13 @@ export function renderAuthOverlay(container, onSuccess, opts = {}) {
         submitBtn.disabled = false;
         submitBtn.textContent = t('auth.signup');
       } else {
-        onSuccess(user);
+        finish(user);
       }
     }
   }
 
   render();
+  loadPreview();
 }
 
 /**

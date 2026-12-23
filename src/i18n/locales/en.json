@@ -2245,7 +2245,14 @@
     "stateRequired": "Choose your state.",
     "captchaRequired": "Finish the check above, then try again.",
     "privacyNote": "We ask a few questions about you and your farm to keep GTHO for real farmers.",
-    "supportPrompt": "Need help? Email {email}"
+    "supportPrompt": "Need help? Email {email}",
+    "invitedHeading": "You've been invited to join {farmName}",
+    "invitedHeadingGeneric": "You've been invited to join an operation",
+    "invitedSignupSubtitle": "Create your account",
+    "invitedHelper": "Create your account to join {farmName}.",
+    "invitedHelperGeneric": "Create your account to join this operation.",
+    "invitedConfirmNote": "If email confirmation is required, the confirmation link brings you straight back to the farm.",
+    "createAccount": "Create account"
   },
   "settings": {
     "title": "Settings",

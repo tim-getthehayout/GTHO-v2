@@ -51,7 +51,8 @@ function mountSignup(opts = {}) {
   document.body.appendChild(root);
   const onSuccess = vi.fn();
   renderAuthOverlay(root, onSuccess, opts);
-  q(root, 'auth-toggle').click();
+  // An invite token opens Create your account already. Toggle only from Log In.
+  if (!q(root, 'auth-full-name')) q(root, 'auth-toggle').click();
   return { root, onSuccess };
 }
 

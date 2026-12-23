@@ -22,9 +22,9 @@ const PADDOCK = '00000000-0000-4000-8000-0000000000c2';
 const EVENT = '00000000-0000-4000-8000-0000000000e1';
 
 describe('schema 73 held gate (unmocked schema-release.js)', () => {
-  it('compiled ceiling is 72 with [73] held; helper flips true only for (73, [])', () => {
+  it('compiled ceiling is 72 with [73, 74] held; helper flips true only for (73, [])', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(72);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([73]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([73, 74]);
     expect(CONNECTOR_BATCH_ATOMICS_SCHEMA_VERSION).toBe(73);
     expect(STAGED_COLUMNS[73]).toEqual({});
     expect(isConnectorBatchAtomicsReleased()).toBe(false);

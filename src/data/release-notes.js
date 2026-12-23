@@ -4,6 +4,14 @@
 
 export const RELEASE_NOTES = [
   {
+    id: '2026-12-23',
+    date: '2026-12-23',
+    title: 'Invite links open Create your account',
+    highlights: [
+      'An invite link now opens Create your account, so someone new can set a password and join. Someone who already has an account can switch to Log In.',
+    ],
+  },
+  {
     id: '2026-12-20',
     date: '2026-12-20',
     title: 'Feed checks, Net Nutrient Flow and farm nutrient balance',

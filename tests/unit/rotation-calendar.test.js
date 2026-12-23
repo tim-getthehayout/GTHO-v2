@@ -4,6 +4,13 @@ import { readFileSync } from 'node:fs';
 import { buildGroupLabel, formatPastureFeedDmiLine, renderPastBlock } from '../../src/features/events/rotation-calendar/past-block.js';
 import { resolveRange, dateToPx } from '../../src/features/events/rotation-calendar/timeline.js';
 
+function localYmd(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 describe('rotation-calendar components', () => {
   describe('buildGroupLabel — multi-group rule', () => {
     it('empty groups returns empty', () => {
@@ -152,7 +159,7 @@ describe('rotation-calendar components', () => {
     it('ISO date anchor centers on that date', () => {
       const { start, end } = resolveRange('2026-06-15', 'week');
       const mid = new Date((start.getTime() + end.getTime()) / 2);
-      expect(mid.toISOString().slice(0, 10)).toBe('2026-06-15');
+      expect(localYmd(mid)).toBe('2026-06-15');
     });
   });
 

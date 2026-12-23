@@ -9,6 +9,7 @@ import { convert, unitLabel, display, formatMeasure } from '../../utils/units.js
 import { animalHeadCount, latestWeightForAnimal } from '../../calcs/window-helpers.js';
 import * as WeightRecordEntity from '../../entities/animal-weight-record.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
+import { animalDisplayName } from '../animals/animal-label.js';
 
 let weightSheet = null;
 
@@ -30,7 +31,7 @@ export function openWeightSheet(animal, operationId) {
 
   const unitSys = getUnitSystem();
   const todayStr = getLocalTodayStr();
-  const displayName = animal.tagNum || animal.name || animal.eid || `A-${animal.id.slice(0, 5)}`;
+  const displayName = animalDisplayName(animal);
   const wUnit = unitLabel('weight', unitSys);
   const isBulk = animal?.isBulk === true;
   const heads = isBulk ? animalHeadCount(animal) : 1;

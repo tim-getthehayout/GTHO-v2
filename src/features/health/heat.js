@@ -6,6 +6,7 @@ import { add } from '../../data/store.js';
 import * as HeatRecordEntity from '../../entities/animal-heat-record.js';
 import { localFormTimestamp } from '../../utils/form-values.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
+import { animalDisplayName } from '../animals/animal-label.js';
 
 let heatSheet = null;
 
@@ -27,7 +28,7 @@ export function openHeatSheet(animal, operationId) {
 
   const todayStr = getLocalTodayStr();
   const nowTime = new Date().toTimeString().slice(0, 5);
-  const displayName = animal.tagNum || animal.name || `A-${animal.id.slice(0, 5)}`;
+  const displayName = animalDisplayName(animal);
 
   panel.appendChild(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' } }, [
     el('div', { style: { fontSize: '16px', fontWeight: '600' } }, ['Record heat']),

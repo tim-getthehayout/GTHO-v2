@@ -31,6 +31,7 @@ import { getEventStart, setEventStart } from './event-start.js';
 import { getMoveLinks, resolveDestForSource } from './edit-move-time.js';
 import { openEditMoveTimeDialog, destStartOpensConfirm } from './edit-move-time-dialog.js';
 import { formatWindowInstant } from './window-integrity.js';
+import { poolMovementWord } from '../feed/pool-movement-label.js';
 import { computeBaleNpk } from '../../calcs/bale-npk.js';
 import { isManagementLocation, deriveEventStartDate } from './rotation-calendar/location-metrics.js';
 import {
@@ -832,9 +833,10 @@ function renderFeedEntries(ctx) {
       // Mirrors the existing arrow format used on the Feed Checks rows below.
       const feLoc = fe.locationId ? getById('locations', fe.locationId) : null;
       const feLocName = feLoc?.name || '?';
+      const movementWord = movement ? poolMovementWord(fe.kind) : '';
       const desc = residual
         ? `${fe.quantity ?? 0} ${unit} ${feedName} → ${feLocName} · ${t('pool.leftAsResidual')}`.trim()
-        : `${fe.quantity ?? 0} ${unit} ${feedName} → ${feLocName}${movement ? ` · ${fe.kind} · ${fe.transferId}` : ''}`.trim();
+        : `${fe.quantity ?? 0} ${unit} ${feedName} → ${feLocName}${movementWord ? ` · ${movementWord}` : ''}`.trim();
       const cost = (fe.quantity || 0) * (batch?.costPerUnit ?? 0);
 
       // OI-0108: formula produces dry matter DELIVERED (DM), not DMI (per-head intake).

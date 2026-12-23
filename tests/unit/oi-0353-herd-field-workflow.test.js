@@ -379,8 +379,8 @@ describe('event word and birth-date default', () => {
 
   it('defaults a missing birth date to the local calendar day of createdAt, capped at today', () => {
     const today = getLocalTodayStr();
-    expect(defaultBirthDateFor({ createdAt: '2026-03-15T15:00:00Z' }, today)).toBe('2026-03-15');
-    expect(defaultBirthDateFor({ createdAt: '2099-01-01T15:00:00Z' }, today)).toBe(today);
+    expect(defaultBirthDateFor({ createdAt: new Date(2026, 2, 15, 12).toISOString() }, today)).toBe('2026-03-15');
+    expect(defaultBirthDateFor({ createdAt: new Date(2099, 0, 1, 12).toISOString() }, today)).toBe(today);
   });
 });
 

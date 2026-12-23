@@ -18,6 +18,7 @@ import {
 import { formatShortDate } from '../../utils/date-format.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { calendarDaysBetween } from '../../calcs/primitives/time.js';
+import { animalDisplayName } from './animal-label.js';
 
 const NEWBORN_ROLES = new Set(['calf', 'lamb', 'kid', 'young']);
 const CATTLE = new Set(['beef_cattle', 'dairy_cattle']);
@@ -156,9 +157,7 @@ export function listDamCandidates({ baby, ctx, showAll = false, refDate, species
 }
 
 export function damLabel(animal) {
-  if (animal?.tagNum) return String(animal.tagNum);
-  if (animal?.name) return String(animal.name);
-  return t('animal.unnamed');
+  return animalDisplayName(animal);
 }
 
 function newbornWord(species) {

@@ -94,6 +94,27 @@ export function showCullUndoToast(message, onUndo) {
   });
 }
 
+function trimmed(value) {
+  return String(value ?? '').trim();
+}
+
+/** Name or EID, with the tag in parentheses once. A tag alone is not repeated. */
+export function cullMention(animal) {
+  const name = trimmed(animal?.name);
+  const eid = trimmed(animal?.eid);
+  const tag = trimmed(animal?.tagNum);
+  const head = name || eid;
+  if (head && tag) return `${head} (${tag})`;
+  if (head) return head;
+  if (tag) return tag;
+  return t('animal.unnamed');
+}
+
+/** Name, else EID, else the tag, else Unnamed. No second copy of the tag. */
+function cullPlainLabel(animal) {
+  return trimmed(animal?.name) || trimmed(animal?.eid) || trimmed(animal?.tagNum) || t('animal.unnamed');
+}
+
 /**
  * Build the human-readable label for the animal in the sheet header.
  * Pure: exported for testing.
@@ -103,9 +124,13 @@ export function showCullUndoToast(message, onUndo) {
  */
 export function buildAnimalLabel({ animal, latestWeightKg, unitSys }) {
   const parts = [];
-  const idLabel = animal.name || animal.eid || animal.id?.slice(0, 8);
-  if (idLabel) parts.push(idLabel);
-  if (animal.tagNum) parts.push(`Tag ${animal.tagNum}`);
+  const name = trimmed(animal?.name);
+  const eid = trimmed(animal?.eid);
+  const tag = trimmed(animal?.tagNum);
+  if (name) parts.push(name);
+  else if (eid) parts.push(eid);
+  else if (!tag) parts.push(t('animal.unnamed'));
+  if (tag) parts.push(`Tag ${tag}`);
   if (animal.isBulk) {
     const heads = animalHeadCount(animal);
     if (heads > 0) parts.push(`${heads} head`);
@@ -590,7 +615,7 @@ export function openCullSheet(animal, operationId, onCommitted) {
               headsToCull: headsRaw, operationId,
             });
             cullSheet.close();
-            const idLabel = animal.name || animal.eid || animal.id?.slice(0, 8);
+            const idLabel = cullPlainLabel(animal);
             if (result.kind === 'partial') {
               showCullUndoToast(
                 t('animal.cullPartialToast', { label: idLabel, count: Number(headsRaw) }),
@@ -607,9 +632,7 @@ export function openCullSheet(animal, operationId, onCommitted) {
           } else {
             confirmCull({ animal, cullDate, cullReason, cullNotes });
             cullSheet.close();
-            const idLabel = animal.name || animal.eid || animal.id?.slice(0, 8);
-            const tagPart = animal.tagNum ? ` (${animal.tagNum})` : '';
-            showToast(`${idLabel}${tagPart} marked as culled (${cullReason}). Removed from group — DMI targets updated.`, 'cull-toast', CULL_TOAST);
+            showToast(`${cullMention(animal)} marked as culled (${cullReason}). Removed from group — DMI targets updated.`, 'cull-toast', CULL_TOAST);
             if (onCommitted) onCommitted();
           }
         } catch (err) {
@@ -660,7 +683,7 @@ export function openCullFromGroupCard(group, operationId, onCommitted) {
 
   for (const a of composites) {
     const heads = animalHeadCount(a);
-    const label = a.name || a.tagNum || a.id.slice(0, 8);
+    const label = cullPlainLabel(a);
     panel.appendChild(el('button', {
       className: 'btn btn-outline',
       style: { width: '100%', marginBottom: '6px', textAlign: 'left' },
@@ -691,8 +714,7 @@ export function openCullFromGroupCard(group, operationId, onCommitted) {
  * @returns {HTMLElement}
  */
 export function buildCulledBanner(animal, onReactivated) {
-  const idLabel = animal.name || animal.eid || animal.id?.slice(0, 8);
-  const tagPart = animal.tagNum ? ` (${animal.tagNum})` : '';
+  const mention = cullMention(animal);
 
   return el('div', {
     'data-testid': 'culled-banner',
@@ -710,8 +732,8 @@ export function buildCulledBanner(animal, onReactivated) {
       style: { marginTop: '6px' },
       onClick: () => {
         const confirmMsg = animal.isBulk
-          ? t('animal.reactivateCompositeConfirm').replace('{label}', `${idLabel}${tagPart}`)
-          : t('animal.reactivateConfirm').replace('{label}', `${idLabel}${tagPart}`);
+          ? t('animal.reactivateCompositeConfirm').replace('{label}', mention)
+          : t('animal.reactivateConfirm').replace('{label}', mention);
         if (!confirm(confirmMsg)) return;
         reactivateAnimal({ animal });
         if (onReactivated) onReactivated();

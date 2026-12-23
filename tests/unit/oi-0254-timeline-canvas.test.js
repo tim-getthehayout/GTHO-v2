@@ -16,6 +16,13 @@ import {
   toggleMetricsCollapsed,
 } from '../../src/features/events/calendar-state.js';
 
+function localYmd(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 describe('OI-0254 timeline canvas', () => {
   describe('resolveCanvasRange — Sc1', () => {
     it('spans earliest event start through latest ready-by', () => {
@@ -25,8 +32,8 @@ describe('OI-0254 timeline canvas', () => {
         eventStarts: ['2026-05-01', '2026-08-15', '2026-03-10'],
         readyByDates: ['2026-12-01', '2026-12-20', '2026-11-30'],
       });
-      expect(start.toISOString().slice(0, 10)).toBe('2026-03-10');
-      expect(end.toISOString().slice(0, 10)).toBe('2026-12-20');
+      expect(localYmd(start)).toBe('2026-03-10');
+      expect(localYmd(end)).toBe('2026-12-20');
       expect(pxPerDay).toBe(40);
     });
 
@@ -37,8 +44,8 @@ describe('OI-0254 timeline canvas', () => {
         eventStarts: ['2026-12-01'],
         readyByDates: ['2026-12-15'],
       });
-      expect(start.toISOString().slice(0, 10)).toBe('2026-11-22');
-      expect(end.toISOString().slice(0, 10)).toBe('2026-12-15');
+      expect(localYmd(start)).toBe('2026-11-22');
+      expect(localYmd(end)).toBe('2026-12-15');
     });
 
     it('falls back to zoom span when no events or ready-by', () => {
@@ -62,7 +69,7 @@ describe('OI-0254 timeline canvas', () => {
       });
       const days = Math.round((end - start) / 86400000);
       expect(days).toBeGreaterThan(14);
-      expect(start.toISOString().slice(0, 10)).toBe('2026-01-05');
+      expect(localYmd(start)).toBe('2026-01-05');
     });
 
     it('zoom only changes pxPerDay, not the data-driven span', () => {
@@ -78,8 +85,8 @@ describe('OI-0254 timeline canvas', () => {
         eventStarts: ['2026-06-01'],
         readyByDates: ['2026-12-01'],
       });
-      expect(week.start.toISOString().slice(0, 10)).toBe(month.start.toISOString().slice(0, 10));
-      expect(week.end.toISOString().slice(0, 10)).toBe(month.end.toISOString().slice(0, 10));
+      expect(localYmd(week.start)).toBe(localYmd(month.start));
+      expect(localYmd(week.end)).toBe(localYmd(month.end));
       expect(week.pxPerDay).toBe(40);
       expect(month.pxPerDay).toBe(12);
       expect(zoomPxPerDay('day')).toBe(120);

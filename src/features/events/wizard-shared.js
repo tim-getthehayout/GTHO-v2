@@ -32,6 +32,7 @@ import * as EventEntity from '../../entities/event.js';
 import * as GroupWindowEntity from '../../entities/event-group-window.js';
 import { createObservation, renderLocationPicker } from './index.js';
 import { getEventStartDate } from './event-start.js';
+import { eventDisplayName } from './window-integrity.js';
 import { openPaddockWindows, summedPaddockAcres, selfOwnedMoveLocationIds, moveWizardModeForEvent } from './open-cohort.js';
 
 export { summedPaddockAcres };
@@ -298,7 +299,7 @@ export function renderStep2(panel, state, render, operationId, sourceEvent) {
           onClick: () => { state.existingEventId = evt.id; render(); },
         }, [
           el('div', {}, [
-            el('span', { style: { fontWeight: '500' } }, [locNames || evt.id.slice(0, 8)]),
+            el('span', { style: { fontWeight: '500' } }, [locNames || eventDisplayName(evt.id)]),
             el('div', { className: 'window-detail' }, [getEventStartDate(evt.id) || '']),
           ]),
         ]));

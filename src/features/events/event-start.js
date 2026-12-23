@@ -23,6 +23,7 @@
  */
 
 import { getAll, getById, update } from '../../data/store.js';
+import { t } from '../../i18n/i18n.js';
 import * as PaddockWindowEntity from '../../entities/event-paddock-window.js';
 import * as GroupWindowEntity from '../../entities/event-group-window.js';
 import { logger } from '../../utils/logger.js';
@@ -77,9 +78,9 @@ function compareOpenings(a, b) {
 
 function windowLabel(op) {
   if (op.type === 'paddock') {
-    return getById('locations', op.locationId)?.name || `paddock ${op.id.slice(0, 8)}`;
+    return getById('locations', op.locationId)?.name || t('event.anotherPaddock');
   }
-  return getById('groups', op.groupId)?.name || `group ${op.id.slice(0, 8)}`;
+  return getById('groups', op.groupId)?.name || t('event.unnamedGroup');
 }
 
 /**

@@ -16,6 +16,7 @@ import { deriveBullExposureIntervals, damsDueWithin } from '../../calcs/bull-exp
 import { renderStoredFeedReportTab } from './stored-feed-report.js';
 import { renderFarmNutrientBalanceTab } from './farm-nutrient-balance.js';
 import { formatShortDate } from '../../utils/date-format.js';
+import { poolMovementWord } from '../feed/pool-movement-label.js';
 import { openPregWorksheet } from '../animals/preg-worksheet.js';
 import {
   buildLocationMetricRows, defaultMetricWindow, residualNpkNote,
@@ -211,7 +212,7 @@ function renderFeedDmiTab() {
     const name = getById('feedTypes', row.feedTypeId)?.name || '?';
     const tail = isResidualRow(row, { checks: feedChecks, entries: feedEntries })
       ? t('pool.leftAsResidual')
-      : `${row.kind} · ${row.transferId}`;
+      : poolMovementWord(row.kind);
     wrap.appendChild(el('div', { 'data-testid': `report-pool-movement-${row.id}`, className: 'form-hint' }, [`${row.date} ${row.time || ''} · ${name} · ${row.quantity} ${row.unitSnapshot || ''} · ${tail}`]));
   }
 

@@ -1,6 +1,8 @@
 import { getLocalTodayStr } from '../../src/utils/date-utils.js';
 /** @file Tests for the Cull Sheet save/reactivate flow (OI-0086 / GH-13). */
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+import { setLocale } from '../../src/i18n/i18n.js';
+import en from '../../src/i18n/locales/en.json';
 import {
   CULL_REASONS,
   buildAnimalLabel,
@@ -51,6 +53,8 @@ describe('cull-sheet: CULL_REASONS', () => {
 });
 
 describe('cull-sheet: buildAnimalLabel', () => {
+  beforeAll(() => setLocale('en', en));
+
   it('joins systemId, tag, and weight', () => {
     const animal = mkAnimal({ name: 'A-0042', tagNum: '203' });
     const label = buildAnimalLabel({ animal, latestWeightKg: 508, unitSys: 'imperial' });
@@ -65,10 +69,17 @@ describe('cull-sheet: buildAnimalLabel', () => {
     expect(label).not.toMatch(/lbs|kg/);
   });
 
-  it('falls back to id slice when no name/eid', () => {
+  it('uses the tag once when there is no name or eid', () => {
     const animal = mkAnimal({ name: null, eid: null });
     const label = buildAnimalLabel({ animal, latestWeightKg: null, unitSys: 'imperial' });
-    expect(label).toContain(ANIMAL_ID.slice(0, 8));
+    expect(label).toBe('Tag 203');
+    expect(label).not.toContain(ANIMAL_ID.slice(0, 8));
+  });
+
+  it('says Unnamed when there is no name, eid, or tag', () => {
+    const animal = mkAnimal({ name: null, eid: null, tagNum: null });
+    const label = buildAnimalLabel({ animal, latestWeightKg: null, unitSys: 'imperial' });
+    expect(label).toBe('Unnamed');
   });
 });
 

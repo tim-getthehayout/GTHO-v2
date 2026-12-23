@@ -18,6 +18,10 @@ import { setDryOffDate, markOffspringWeaned, markAllOffspringWeaned } from '../.
 import { renderLactationChip, renderOverdueWeaningCard, openOverdueWeaningSheet } from '../../src/features/animals/lactation-ui.js';
 import { groupWindowsDailyDmiKg } from '../../src/calcs/window-helpers.js';
 import { computeFeedRunRate } from '../../src/calcs/feed-run-rate.js';
+
+function localNoon(year, monthIndex, day, hour = 12) {
+  return new Date(year, monthIndex, day, hour).toISOString();
+}
 import { needOnDate } from '../../src/calcs/stored-feed-plan.js';
 import { computeEventDmiActual } from '../../src/calcs/event-dmi-actual.js';
 import { addDays } from '../../src/utils/date-utils.js';
@@ -55,11 +59,11 @@ function seedBase({ dairy = false, weaningAgeDays = 205, secondCalving = false }
     id: CALF_ID, operationId: OP, sex: 'female', tagNum: 'CF-01', classId: CLASS_CALF, active: true, weaned: false,
   }), AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
   add('animalCalvingRecords', CalvingEntity.create({
-    id: CR1, operationId: OP, damId: COW_ID, calfId: CALF_ID, calvedAt: '2026-05-01T12:00:00.000Z',
+    id: CR1, operationId: OP, damId: COW_ID, calfId: CALF_ID, calvedAt: localNoon(2026, 4, 1),
   }), CalvingEntity.validate, CalvingEntity.toSupabaseShape, 'animal_calving_records');
   if (secondCalving) {
     add('animalCalvingRecords', CalvingEntity.create({
-      id: CR2, operationId: OP, damId: COW_ID, calfId: null, calvedAt: '2025-04-01T12:00:00.000Z', driedOffDate: '2025-10-01',
+      id: CR2, operationId: OP, damId: COW_ID, calfId: null, calvedAt: localNoon(2025, 3, 1), driedOffDate: '2025-10-01',
     }), CalvingEntity.validate, CalvingEntity.toSupabaseShape, 'animal_calving_records');
   }
 }
@@ -150,13 +154,13 @@ describe('OI-0293 tests 20–23 — Dry off, overdue card, chips', () => {
       id: calf2, operationId: OP, sex: 'female', tagNum: 'CF-02', classId: CLASS_CALF, active: false, cullDate: '2026-06-01', weaned: false,
     }), AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
     add('animalCalvingRecords', CalvingEntity.create({
-      operationId: OP, damId: dam2, calfId: calf2, calvedAt: '2026-05-01T12:00:00.000Z',
+      operationId: OP, damId: dam2, calfId: calf2, calvedAt: localNoon(2026, 4, 1),
     }), CalvingEntity.validate, CalvingEntity.toSupabaseShape, 'animal_calving_records');
     add('animals', AnimalEntity.create({
       id: dam3, operationId: OP, sex: 'female', tagNum: 'C-03', classId: CLASS_COW, active: true,
     }), AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
     add('animalCalvingRecords', CalvingEntity.create({
-      operationId: OP, damId: dam3, calfId: null, calvedAt: '2026-05-01T12:00:00.000Z',
+      operationId: OP, damId: dam3, calfId: null, calvedAt: localNoon(2026, 4, 1),
     }), CalvingEntity.validate, CalvingEntity.toSupabaseShape, 'animal_calving_records');
 
     const day = addDays('2026-05-01', 206);
@@ -190,7 +194,7 @@ describe('OI-0293 tests 20–23 — Dry off, overdue card, chips', () => {
       id: twin, operationId: OP, sex: 'female', tagNum: 'CF-T', classId: CLASS_CALF, active: true, weaned: false,
     }), AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
     add('animalCalvingRecords', CalvingEntity.create({
-      operationId: OP, damId: COW_ID, calfId: twin, calvedAt: '2026-05-01T15:00:00.000Z',
+      operationId: OP, damId: COW_ID, calfId: twin, calvedAt: localNoon(2026, 4, 1, 15),
     }), CalvingEntity.validate, CalvingEntity.toSupabaseShape, 'animal_calving_records');
     const day = addDays('2026-05-01', 206);
     openOverdueWeaningSheet(day);

@@ -10,6 +10,7 @@ import { isResidualRow } from '../../calcs/feed-residual.js';
 import { poolInput, liveFeedPools, commitPoolCheck, deletePoolObservation, poolExecutionKey, writePoolTransfer, previewPoolCheck } from './pool-ledger.js';
 import { poolKey } from '../../calcs/feed-pools.js';
 import { renderPlausibilityWarnings, clearPlausibilityWarnings } from './plausibility-warning.js';
+import { eventDisplayName } from '../events/window-integrity.js';
 function field(label,input){return el('div',{className:'field'},[el('label',{},[label]),input]);}
 function clocks(panel,check){
  const date=el('input',{type:'date',value:check?.date||getLocalTodayStr(),'data-testid':'pool-date'}),time=el('input',{type:'time',value:check?.time||new Date().toTimeString().slice(0,5),'data-testid':'pool-time'});
@@ -61,7 +62,7 @@ export function renderPoolTransferForm(panel,event,operationId,{close,preselectF
  const destination=el('select',{'data-testid':'pool-destination'},[el('option',{value:''},[t('pool.chooseDestination')])]);
  for(const storage of getAll('locations').filter(row=>row.operationId===operationId && row.type==='storage'))destination.appendChild(el('option',{value:`storage|${storage.id}`},[`${t('pool.return')} → ${storage.name}`]));
  const events=new Map(getAll('events').filter(row=>row.operationId===operationId && !row.dateOut).map(row=>[row.id,row]));
- for(const pw of getAll('eventPaddockWindows').filter(row=>events.has(row.eventId)&&!row.dateClosed))destination.appendChild(el('option',{value:`event|${pw.eventId}|${pw.locationId}`},[`${t('pool.carry')} → ${getById('locations',pw.locationId)?.name||'?'} (${events.get(pw.eventId).name||pw.eventId.slice(0,8)})`]));
+ for(const pw of getAll('eventPaddockWindows').filter(row=>events.has(row.eventId)&&!row.dateClosed))destination.appendChild(el('option',{value:`event|${pw.eventId}|${pw.locationId}`},[`${t('pool.carry')} → ${getById('locations',pw.locationId)?.name||'?'} (${events.get(pw.eventId).name||eventDisplayName(pw.eventId)})`]));
  panel.appendChild(field(t('pool.destination'),destination));panel.appendChild(el('p',{className:'form-hint'},[t('pool.returnHint')]));
  const warning=el('div',{'data-testid':'pool-plausibility'});panel.appendChild(warning);
  const status=el('div',{className:'auth-error'});panel.appendChild(status);

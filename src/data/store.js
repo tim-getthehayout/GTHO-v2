@@ -16,6 +16,7 @@ import { getLiveWindowHeadCount, getLiveWindowAvgWeight } from '../calcs/window-
 import { resolveCurrentPlacement } from './current-placement.js';
 import { logger } from '../utils/logger.js';
 import { showToast } from '../ui/toast.js';
+import { eventDisplayNameFrom } from '../features/events/event-display-name.js';
 import { bumpMetricsStoreVersion, inMetricsPass } from '../calcs/metrics-memo.js';
 import { setDefaultZone } from '../calcs/primitives/time.js';
 import { isOnboardingHeldRow } from './onboarding-held-state.js';
@@ -919,9 +920,12 @@ export function closeGroupWindow(groupId, eventId, closeDate, closeTime, { windo
   );
 
   const group = state.groups.find(g => g.id === groupId);
-  const event = state.events.find(e => e.id === eventId);
-  const groupName = group?.name || 'Group';
-  const eventLabel = event ? event.id.slice(0, 8) : 'event';
+  const groupName = group?.name || t('event.unnamedGroup');
+  const eventLabel = eventDisplayNameFrom(
+    eventId,
+    state.eventPaddockWindows,
+    (locationId) => (state.locations || []).find((loc) => loc.id === locationId)?.name,
+  );
   if (toast) showToast(`${groupName} ended on ${eventLabel} as of ${closeDate}`, 'window-closed-toast');
 
   return { closedId: openGW.id };

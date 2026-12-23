@@ -6,6 +6,7 @@ import { getById, add } from '../../data/store.js';
 import * as BcsScoreEntity from '../../entities/animal-bcs-score.js';
 import { localFormTimestamp } from '../../utils/form-values.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
+import { animalDisplayName } from '../animals/animal-label.js';
 
 let bcsSheet = null;
 
@@ -28,7 +29,7 @@ export function openBcsSheet(animal, operationId) {
 
   const todayStr = getLocalTodayStr();
   const nowTime = new Date().toTimeString().slice(0, 5);
-  const displayName = animal.tagNum || animal.name || `A-${animal.id.slice(0, 5)}`;
+  const displayName = animalDisplayName(animal);
   const cls = animal.classId ? getById('animalClasses', animal.classId) : null;
   const maxScore = (cls?.species === 'sheep' || cls?.species === 'goat') ? 5 : 9;
   let selectedScore = null;

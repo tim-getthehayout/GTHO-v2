@@ -9,6 +9,7 @@ import { reviewSave, inputField } from '../assistant/entry-review.js';
 import { bindEntryFields } from '../assistant/entry-fields.js';
 import { TREATMENT_ENTRY_FIELDS } from './treatment-entry-fields.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
+import { animalDisplayName } from '../animals/animal-label.js';
 
 let treatmentSheet = null;
 
@@ -31,7 +32,7 @@ export function openTreatmentSheet(animal, operationId, options = {}) {
 
   const todayStr = getLocalTodayStr();
   const nowTime = new Date().toTimeString().slice(0, 5);
-  const displayName = animal.tagNum || animal.name || `A-${animal.id.slice(0, 5)}`;
+  const displayName = animalDisplayName(animal);
   const treatmentTypes = getAll('treatmentTypes').filter(tt => !tt.archived);
 
   panel.appendChild(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' } }, [

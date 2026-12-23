@@ -25,7 +25,7 @@ const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve()
 function savePool(panel){ button(panel, 'Save').click(); panel.querySelector('[data-testid="pool-plausibility-save-anyway"]')?.click(); }
 let event, dashboard, rendered, queued;
 beforeEach(async () => {
-  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-10T12:00:00-05:00'));
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 10, 10, 12));
   resetForms(); setActiveFarm(FARM);
   seed('feedTypes',FeedType,{id:'type',name:'Hay',category:'forage',unit:'bale'});
   event = seed('events', EventEntity, { id: 'event', farmId: FARM });

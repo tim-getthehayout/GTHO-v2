@@ -24,6 +24,7 @@ import { openHeatSheet, renderHeatSheetMarkup } from '../health/heat.js';
 import { openCalvingSheet, renderCalvingSheetMarkup } from '../health/calving.js';
 import { renderLactationChip, renderDryOffButton, renderLotLactationChip, renderLambingButton, renderLotWeanButton } from './lactation-ui.js';
 import { openCullSheet, buildCulledBanner, openCullFromGroupCard, livingCompositesInGroup } from './cull-sheet.js';
+import { animalDisplayName } from './animal-label.js';
 import { syncCalvingRecordForAnimal } from './calving-sync.js';
 import { isUnassignedNewborn, openAssignDamSheet, openAssignBabySheet } from './dam-assignment.js';
 import { openRecordBirthSheet } from './birth-flow.js';
@@ -864,7 +865,7 @@ export function renderAnimalsScreen(container) {
         el('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, [
           el('div', { style: { flex: '1', minWidth: '0', cursor: 'pointer' }, onClick: () => openAnimalSheet(animal, operationId, farmId) }, [
             el('div', { style: { fontSize: '13px', fontWeight: '600' } }, [
-              animal.tagNum || animal.name || `A-${animal.id.slice(0, 5)}`, ' ',
+              animalDisplayName(animal), ' ',
               el('span', { style: { fontSize: '11px', color: 'var(--text2)', fontWeight: '400' } }, [animal.sex === 'female' ? '\u2640' : '\u2642']),
               animal.isBulk ? el('span', { style: { fontSize: '11px', color: 'var(--text2)', fontWeight: '400' } }, [` ${animalHeadCount(animal)} head`]) : null,
               locBadge ? [' ', locBadge] : null,
@@ -1107,7 +1108,7 @@ export function openGroupSheet(existingGroup, operationId) {
           style: { width: '16px', height: '16px', borderRadius: '50%', border: `1.5px solid ${isPicked ? 'var(--green)' : 'var(--border2)'}`, background: isPicked ? 'var(--green)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: '0' },
         }, isPicked ? [el('svg', { width: '10', height: '10', viewBox: '0 0 12 12', fill: 'none' }, [el('polyline', { points: '2,6 5,9 10,3', stroke: 'white', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })])] : []),
         el('div', { style: { flex: '1', fontSize: '13px' } }, [
-          el('strong', {}, [a.tagNum || a.name || `A-${a.id.slice(0, 5)}`]),
+          el('strong', {}, [animalDisplayName(a)]),
           ' ',
           el('span', { style: { color: 'var(--text2)', fontSize: '11px' } }, [
             [a.sex, cls?.name, weightStr, otherGrp?.name].filter(Boolean).join(' \u00B7 '),
@@ -1334,7 +1335,7 @@ function openSplitGroupSheet(group, operationId) {
         el('div', { style: { width: '16px', height: '16px', borderRadius: '50%', border: `1.5px solid ${isPicked ? 'var(--green)' : 'var(--border2)'}`, background: isPicked ? 'var(--green)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: '0' } },
           isPicked ? [el('svg', { width: '10', height: '10', viewBox: '0 0 12 12', fill: 'none' }, [el('polyline', { points: '2,6 5,9 10,3', stroke: 'white', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })])] : []),
         el('div', { style: { flex: '1', fontSize: '13px' } }, [
-          el('strong', {}, [a.isBulk ? `${a.name || 'Composite'} (${H} head)` : (a.tagNum || a.name || `A-${a.id.slice(0, 5)}`)]),
+          el('strong', {}, [a.isBulk ? `${a.name || 'Composite'} (${H} head)` : (animalDisplayName(a))]),
           ' ',
           el('span', { style: { color: 'var(--text2)', fontSize: '11px' } }, [[a.sex, cls?.name, wStr].filter(Boolean).join(' \u00B7 ')]),
         ]),
@@ -2101,7 +2102,7 @@ function openGroupWeightsSheet(group, operationId) {
 
     panel.appendChild(el('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 0', borderBottom: '0.5px solid var(--border)' } }, [
       el('div', { style: { flex: '1' } }, [
-        el('div', { style: { fontSize: '13px', fontWeight: '600' } }, [a.tagNum || a.name || `A-${a.id.slice(0, 5)}`]),
+        el('div', { style: { fontSize: '13px', fontWeight: '600' } }, [animalDisplayName(a)]),
         el('div', { style: { fontSize: '11px', color: 'var(--text2)' } }, [`${a.sex} \u00B7 ${cls?.name || ''}${a.isBulk ? ` · ${t('manualEntry.groupWeightComposite', { heads })}` : ''}`]),
       ]),
       el('div', { style: { textAlign: 'right', fontSize: '12px', color: 'var(--text2)', marginRight: '4px' } }, [`Current: ${currentDisplay}`]),
@@ -2169,7 +2170,7 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
   // Header
   panel.appendChild(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '4px' } }, [
     el('div', { style: { fontSize: '16px', fontWeight: '600' } }, [isEdit ? 'Edit animal' : 'Add animal']),
-    isEdit ? el('div', { style: { fontFamily: 'Menlo,monospace', fontSize: '11px', color: 'var(--text2)', background: 'var(--bg2)', padding: '3px 8px', borderRadius: 'var(--radius)' } }, [`A-${existingAnimal.id.slice(0, 5)}`]) : null,
+    isEdit ? el('div', { style: { fontFamily: 'Menlo,monospace', fontSize: '11px', color: 'var(--text2)', background: 'var(--bg2)', padding: '3px 8px', borderRadius: 'var(--radius)' } }, [animalDisplayName(existingAnimal)]) : null,
   ].filter(Boolean)));
 
   const inputs = {};
@@ -2390,7 +2391,7 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
   const females = allAnimals.filter(a => a.sex === 'female' && a.isBulk !== true);
   inputs.damId = el('select', { 'data-testid': 'edit-animal-dam-select' }, [
     el('option', { value: '' }, ['\u2014 unknown \u2014']),
-    ...females.map(a => el('option', { value: a.id, selected: existingAnimal?.damId === a.id }, [a.tagNum || a.name || `A-${a.id.slice(0, 5)}`])),
+    ...females.map(a => el('option', { value: a.id, selected: existingAnimal?.damId === a.id }, [animalDisplayName(a)])),
   ]);
   // OI-0132 / SP-14: Birth date shares a row with Dam; hint toggles
   // "optional" (grey) <-> "required" (red) based on Dam selection so the
@@ -2506,11 +2507,11 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
   function labelForAnimal(a) {
     const tag = a.tagNum ? String(a.tagNum) : '';
     const name = a.name ? String(a.name) : '';
-    const label = (tag && name) ? `${tag} \u2014 ${name}` : (tag || name || `A-${a.id.slice(0, 5)}`);
+    const label = (tag && name) ? `${tag} \u2014 ${name}` : (tag || name || a.eid || t('animal.unnamed'));
     return a.active === false ? t('health.calvingSireInactive', { name: label }) : label;
   }
   function labelForBull(b) {
-    const name = b.name || '?';
+    const name = b.name || t('animal.unnamed');
     const tag = b.tag ? ` \u00B7 ${b.tag}` : '';
     const breed = b.breed ? `  [${b.breed}]` : '';
     return `${name}${tag}${breed}`;
@@ -3156,7 +3157,7 @@ async function saveAnimal(existingAnimal, sexState, inputs, operationId, farmId,
   // save is aborted — neither the animal row nor the calving record mutates.
   if (existingAnimal && existingAnimal.damId && !data.damId) {
     const dam = getAll('animals').find(a => a.id === existingAnimal.damId);
-    const damName = dam?.tagNum || dam?.name || `A-${existingAnimal.damId.slice(0, 5)}`;
+    const damName = animalDisplayName(dam);
     const proceed = window.confirm(t('animal.clearDamConfirm', { damName }));
     if (!proceed) return;
   }

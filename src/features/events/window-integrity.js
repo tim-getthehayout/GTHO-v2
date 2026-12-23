@@ -2,6 +2,7 @@
  * close changes, and for same-day overlap warnings. */
 
 import { getAll, getById, update, closeGroupWindow, beginBatch, endBatch } from '../../data/store.js';
+import { eventDisplayNameFrom } from './event-display-name.js';
 import * as GroupWindowEntity from '../../entities/event-group-window.js';
 import * as PaddockWindowEntity from '../../entities/event-paddock-window.js';
 import { compareWindowInstants } from '../../utils/date-utils.js';
@@ -214,25 +215,11 @@ export function formatWindowInstant(date, time = null) {
 
 /** Paddock-name label for an event; never an id. Live windows first, names deduped. */
 export function eventDisplayName(eventId) {
-  const windows = getAll('eventPaddockWindows')
-    .filter((w) => w.eventId === eventId)
-    .sort((a, b) => {
-      const aOpen = a.dateClosed ? 1 : 0;
-      const bOpen = b.dateClosed ? 1 : 0;
-      if (aOpen !== bOpen) return aOpen - bOpen;
-      return (a.dateOpened || '').localeCompare(b.dateOpened || '')
-        || (a.timeOpened || '').localeCompare(b.timeOpened || '');
-    });
-  const seen = new Set();
-  const names = [];
-  for (const w of windows) {
-    const name = getById('locations', w.locationId)?.name;
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
-    names.push(name);
-  }
-  if (names.length) return names.join(', ');
-  return t('event.unnamedEvent');
+  return eventDisplayNameFrom(
+    eventId,
+    getAll('eventPaddockWindows'),
+    (locationId) => getById('locations', locationId)?.name,
+  );
 }
 
 /**

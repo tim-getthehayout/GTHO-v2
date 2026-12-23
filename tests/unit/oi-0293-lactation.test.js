@@ -29,10 +29,14 @@ const DAIRY = { id: 'c-dcow', species: 'dairy_cattle', role: 'cow', dmiPct: 3.0,
 const HEIFER = { id: 'c-heifer', species: 'beef_cattle', role: 'heifer', dmiPct: 2.5, dmiPctLactating: null, defaultWeightKg: 363 };
 const STEER = { id: 'c-steer', species: 'beef_cattle', role: 'steer', dmiPct: 2.5, dmiPctLactating: 3.0, defaultWeightKg: 454 };
 
+function localNoon(year, monthIndex, day, hour = 12) {
+  return new Date(year, monthIndex, day, hour).toISOString();
+}
+
 const cow = (over = {}) => ({ id: 'cow-1', sex: 'female', classId: 'c-cow', isBulk: false, ...over });
 const calf = (over = {}) => ({ id: 'calf-1', sex: 'female', classId: 'c-calf', isBulk: false, weaned: false, weanedDate: null, ...over });
 const calving = (over = {}) => ({
-  id: 'cr-1', damId: 'cow-1', calfId: 'calf-1', calvedAt: '2026-05-01T12:00:00.000Z', stillbirth: false, driedOffDate: null, ...over,
+  id: 'cr-1', damId: 'cow-1', calfId: 'calf-1', calvedAt: localNoon(2026, 4, 1), stillbirth: false, driedOffDate: null, ...over,
 });
 
 function ctx(over = {}) {
@@ -83,7 +87,7 @@ describe('OI-0293 lactationStatusOn', () => {
   });
 
   it('3. weaned true with no date ends on the calf row updatedAt date', () => {
-    const c = ctx({ animals: [cow(), calf({ weaned: true, weanedDate: null, updatedAt: '2026-06-12T15:00:00.000Z' })] });
+    const c = ctx({ animals: [cow(), calf({ weaned: true, weanedDate: null, updatedAt: localNoon(2026, 5, 12) })] });
     expect(lactationStatusOn(cow(), '2026-06-11', c).lactating).toBe(true);
     expect(lactationStatusOn(cow(), '2026-06-12', c).lactating).toBe(false);
   });
@@ -184,8 +188,8 @@ describe('OI-0293 lactationStatusOn', () => {
   it('12. a second, later calving replaces the first (first dried_off_date does not carry)', () => {
     const c = ctx({
       calvingRecords: [
-        calving({ id: 'cr-old', calvedAt: '2025-04-01T12:00:00.000Z', driedOffDate: '2025-10-01', calfId: 'calf-old' }),
-        calving({ id: 'cr-new', calvedAt: '2026-05-01T12:00:00.000Z', driedOffDate: null, calfId: 'calf-1' }),
+        calving({ id: 'cr-old', calvedAt: localNoon(2025, 3, 1), driedOffDate: '2025-10-01', calfId: 'calf-old' }),
+        calving({ id: 'cr-new', calvedAt: localNoon(2026, 4, 1), driedOffDate: null, calfId: 'calf-1' }),
       ],
       animals: [cow(), calf(), calf({ id: 'calf-old', weaned: true, weanedDate: '2025-10-01' })],
     });
@@ -300,9 +304,9 @@ describe('OI-0293 groupDayDmi mix and R7 empty ctx', () => {
     expect(out.since).toBe(calc.example.output.since);
   });
 
-  it('calendarDateOf reads a date-only or noon-UTC stamp as that calendar day', () => {
+  it('calendarDateOf reads a date-only string or local noon as that calendar day', () => {
     expect(calendarDateOf('2026-05-01')).toBe('2026-05-01');
-    expect(calendarDateOf('2026-05-01T12:00:00.000Z')).toBe('2026-05-01');
+    expect(calendarDateOf(localNoon(2026, 4, 1))).toBe('2026-05-01');
   });
 });
 
@@ -331,7 +335,7 @@ describe('OI-0293 test 19 — farmWideActiveDmiKg and dailyDmiForAnimal', () => 
       operationId: OP, animalId: COW_ID, recordedAt: '2026-04-01T12:00:00.000Z', weightKg: 545, source: 'manual',
     }), WeightEntity.validate, WeightEntity.toSupabaseShape, 'animal_weight_records');
     add('animalCalvingRecords', CalvingEntity.create({
-      operationId: OP, damId: COW_ID, calfId: CALF_ID, calvedAt: '2026-05-01T12:00:00.000Z',
+      operationId: OP, damId: COW_ID, calfId: CALF_ID, calvedAt: localNoon(2026, 4, 1),
     }), CalvingEntity.validate, CalvingEntity.toSupabaseShape, 'animal_calving_records');
   });
 

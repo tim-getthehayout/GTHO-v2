@@ -24,7 +24,7 @@ function setup(units = 'metric') {
   return document.querySelector('#wt-sheet-panel');
 }
 const snapshot = () => JSON.stringify({ records: getAll('animalWeightRecords'), windows: getAll('eventGroupWindows'), queue: localStorage.getItem('_sync_queue') });
-beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-10T12:00:00-05:00')); });
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 10, 10, 12)); });
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 it.each(['metric', 'imperial'])('real mixed group Save stores dated group_update individual and lot-total weights (%s)', units => {
   const panel = setup(units); expect(panel.querySelectorAll('input[type="number"]')).toHaveLength(2); expect(panel.textContent).toContain('4 head');

@@ -19,7 +19,7 @@ import { openEventDetailSheet, closeEventDetailSheet } from '../../src/features/
 import { getLiveRemainingForMove } from '../../src/calcs/feed-state.js';
 let event, queued;
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-10T12:00:00-05:00')); resetForms();
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 10, 10, 12)); resetForms();
   event = seed('events', EventEntity, { id: 'event', farmId: FARM });
   seed('locations', Location, { id: 'yard', farmId: FARM, name: 'Yard', type: 'confinement' });
   seed('eventPaddockWindows', Window, { eventId: event.id, locationId: 'yard', dateOpened: '2026-11-05' });

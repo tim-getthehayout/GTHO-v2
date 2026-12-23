@@ -24,6 +24,7 @@ import { openFeedCheckSheet } from '../feed/check.js';
 import { readStateFromUrl, getCalendarState } from './calendar-state.js';
 import { renderCalendarGrid, teardownScrollSurface } from './rotation-calendar/calendar-grid.js';
 import { getEventStart, getEventStartDate } from './event-start.js';
+import { eventDisplayName } from './window-integrity.js';
 
 /** Unsubscribe functions */
 let unsubs = [];
@@ -266,7 +267,7 @@ function renderEventCard(evt, operationId) {
   const sortedPW = [...paddockWindows].sort((a, b) => (a.dateOpened || '').localeCompare(b.dateOpened || ''));
   const openNames = openLocationNames(evt.id);
   const titleNames = openNames.length ? openNames : openLocationNames(evt.id, { includeClosed: true });
-  const titleText = titleNames.length ? titleNames.join(', ') : evt.id.slice(0, 8);
+  const titleText = titleNames.length ? titleNames.join(', ') : eventDisplayName(evt.id);
 
   // Day count
   const todayStr = getLocalTodayStr();
@@ -457,7 +458,7 @@ function renderPaddockWindowsSection(windows, eventIsActive, evt, operationId) {
   // Render individual window rows
   for (const w of windows) {
     const loc = getById('locations', w.locationId);
-    const locName = loc ? loc.name : w.locationId.slice(0, 8);
+    const locName = loc?.name || t('event.anotherPaddock');
     const isOpen = !w.dateClosed;
 
     const rightSide = [];
@@ -500,7 +501,7 @@ function renderGroupWindowsSection(windows, unitSys, eventIsActive, _evt, _opera
     el('div', { className: 'event-card-section-title' }, [t('event.groupWindows')]),
     ...windows.map(w => {
       const group = getById('groups', w.groupId);
-      const groupName = group ? group.name : w.groupId.slice(0, 8);
+      const groupName = group?.name || t('event.unnamedGroup');
       const isOpen = !w.dateLeft;
 
       const rightSide = [];
@@ -681,7 +682,7 @@ function openEventLabel(locationId) {
     .filter((gw) => gw.eventId === w.eventId && !gw.dateLeft)
     .map((gw) => getById('groups', gw.groupId)?.name)
     .filter(Boolean);
-  return names.length ? names.join(', ') : w.eventId.slice(0, 8);
+  return names.length ? names.join(', ') : t('event.unnamedEvent');
 }
 
 function pickerCountText(ids, locations) {

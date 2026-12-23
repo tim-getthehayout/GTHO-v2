@@ -126,7 +126,7 @@ export function moveDestinationPreflightError({ sourceEventId, mode, destFarmId,
   for (const locationId of locationIds) {
     const { status, reason } = classifyMoveDestination({ sourceEventId, mode, destFarmId, locationId });
     if (status !== 'blocked') continue;
-    const name = getById('locations', locationId)?.name || locationId.slice(0, 8);
+    const name = getById('locations', locationId)?.name || t('event.anotherPaddock');
     if (reason === 'groups-remain') return t('event.moveSelfOwned.groupsRemain');
     if (reason === 'duplicate') return t('event.moveSelfOwned.duplicateWindows', { name });
     if (reason === 'ineligible') return t('event.moveSelfOwned.ineligible', { name });

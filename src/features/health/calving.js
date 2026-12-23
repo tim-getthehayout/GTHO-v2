@@ -15,6 +15,7 @@ import { bindEntryFields } from '../assistant/entry-fields.js';
 import { CALVING_ENTRY_FIELDS } from './calving-entry-fields.js';
 import { isCalendarDate, optionalFormNumber } from '../../utils/form-values.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
+import { animalDisplayName, aiBullDisplayName } from '../animals/animal-label.js';
 import { deriveBullExposureIntervals } from '../../calcs/bull-exposure.js';
 import {
   newbornClassesFor, isAllowedNewbornClass, newbornNoun, damGroupDefault, defaultSireForCalving,
@@ -48,7 +49,7 @@ export function openCalvingSheet(dam, operationId, options = {}) {
   const rejected = { calfClassId: null, calfGroupId: null, sire: null };
   const todayStr = getLocalTodayStr();
   const unitSys = getUnitSystem();
-  const displayName = dam.tagNum || dam.name || dam.eid || dam.id.slice(0, 8);
+  const displayName = animalDisplayName(dam);
   const allClasses = getAll('animalClasses');
   const classes = allClasses.filter(c => !c.archived);
   const groups = getAll('groups').filter(g => !g.archivedAt);
@@ -155,7 +156,7 @@ export function openCalvingSheet(dam, operationId, options = {}) {
     return listed;
   };
   const sireBullLabel = (b) => {
-    const name = b.tagNum || b.name || `A-${b.id.slice(0, 5)}`;
+    const name = animalDisplayName(b);
     return b.active === false ? t('health.calvingSireInactive', { name }) : name;
   };
   const exposureIntervals = deriveBullExposureIntervals({
@@ -174,7 +175,7 @@ export function openCalvingSheet(dam, operationId, options = {}) {
   ]);
   const sireAiSelect = el('select', { className: 'auth-select', 'data-testid': 'calving-sheet-sire-ai' }, [
     el('option', { value: '' }, [t('health.calvingSireNone')]),
-    ...aiBulls.map(b => el('option', { value: b.id }, [b.name || `AI-${b.id.slice(0, 5)}`])),
+    ...aiBulls.map(b => el('option', { value: b.id }, [aiBullDisplayName(b)])),
   ]);
   const renderSire = () => {
     clear(sireKindRow);

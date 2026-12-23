@@ -23,6 +23,7 @@ import { getAll, add, update, remove } from '../../data/store.js';
 import * as CalvingEntity from '../../entities/animal-calving-record.js';
 import * as AnimalEntity from '../../entities/animal.js';
 import { logger } from '../../utils/logger.js';
+import { animalDisplayName } from './animal-label.js';
 import { deriveBullExposureIntervals } from '../../calcs/bull-exposure.js';
 import { defaultSireForCalving } from '../health/calving-defaults.js';
 
@@ -151,7 +152,7 @@ export function applyCalvingLinkSync({ before, after, operationId, confirmDelete
       return { action: 'noop', calvingRecordId: null, aborted: false, reason: 'no-change' };
     }
     const dam = getAll('animals').find(a => a.id === beforeDamId);
-    const damName = dam?.tagNum || dam?.name || `A-${beforeDamId.slice(0, 5)}`;
+    const damName = animalDisplayName(dam);
     const decision = confirmDeleteHandler ? confirmDeleteHandler(damName) : false;
     const finishDelete = (proceed) => {
       if (!proceed) return { action: 'delete', calvingRecordId: existing.id, aborted: true };

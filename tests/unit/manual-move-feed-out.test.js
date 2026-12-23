@@ -15,7 +15,7 @@ import { getLiveRemainingForMove } from '../../src/calcs/feed-state.js';
 import { rowInstant } from '../../src/utils/date-utils.js';
 let event, panel, queued;
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-10T12:00:00-05:00')); resetForms();
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 10, 10, 12)); resetForms();
   for (const [id, type] of [['barn', 'storage'], ['other', 'storage'], ['pasture', 'confinement'], ['north', 'confinement'], ['south', 'confinement']]) seed('locations', Location, { id, farmId: FARM, name: id, type });
   event = seed('events', EventEntity, { id: 'source', farmId: FARM }); seed('events', EventEntity, { id: 'destination', farmId: FARM });
   for (const [eventId, locationId] of [['source','pasture'],['destination','north'],['destination','south']]) seed('eventPaddockWindows', Window, { eventId, locationId, dateOpened: '2026-11-05' });

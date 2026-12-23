@@ -523,7 +523,7 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
       }, feedDestIds.map((id) => el('option', {
         value: id,
         ...(id === state.feedLocationId ? { selected: 'true' } : {}),
-      }, [getById('locations', id)?.name || id.slice(0, 8)])));
+      }, [getById('locations', id)?.name || t('event.anotherPaddock')])));
       feedDest.addEventListener('change', () => { state.feedLocationId = feedDest.value; state.feedLocationAuto = false; });
       feedSection.appendChild(el('label', { className: 'form-label' }, [t('event.feedDestination')]));
       feedSection.appendChild(feedDest);

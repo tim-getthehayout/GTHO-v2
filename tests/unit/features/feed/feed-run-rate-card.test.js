@@ -80,7 +80,7 @@ describe('feed run rate on the Feed Day Goal card', () => {
     globalThis.localStorage?.clear();
     // Fixed clock: pills are clipped to the default budget period start (Oct 1).
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-11-17T15:00:00Z'));
+    vi.setSystemTime(new Date(2026, 10, 17, 12));
   });
   afterEach(() => vi.useRealTimers());
 

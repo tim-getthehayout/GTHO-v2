@@ -8,6 +8,7 @@ import * as HeatRecordEntity from '../../entities/animal-heat-record.js';
 import { localFormTimestamp, isCalendarDate } from '../../utils/form-values.js';
 import * as BreedingEntity from '../../entities/animal-breeding-record.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
+import { animalDisplayName, aiBullDisplayName } from '../animals/animal-label.js';
 import { addDays } from '../../calcs/primitives/time.js';
 
 let breedingSheet = null;
@@ -31,7 +32,7 @@ export function openBreedingSheet(animal, operationId) {
 
   const todayStr = getLocalTodayStr();
   const nowTime = new Date().toTimeString().slice(0, 5);
-  const displayName = animal.tagNum || animal.name || `A-${animal.id.slice(0, 5)}`;
+  const displayName = animalDisplayName(animal);
   const aiBulls = getAll('aiBulls');
   const males = getAll('animals').filter(a => a.sex === 'male' && !a.culled);
 
@@ -65,7 +66,7 @@ export function openBreedingSheet(animal, operationId) {
   // AI fields
   const aiSireSelect = el('select', { style: { width: '100%', padding: '9px 10px', border: '0.5px solid var(--border2)', borderRadius: 'var(--radius)', fontSize: '13px', background: 'var(--bg)', fontFamily: 'inherit' } }, [
     el('option', { value: '' }, ['\u2014 select or type below \u2014']),
-    ...aiBulls.map(b => el('option', { value: b.id }, [b.name])),
+    ...aiBulls.map(b => el('option', { value: b.id }, [aiBullDisplayName(b)])),
   ]);
   const aiSireNameInput = el('input', { type: 'text', placeholder: 'Sire name or registration' });
   const aiTechInput = el('input', { type: 'text', placeholder: 'Name' });
@@ -76,7 +77,7 @@ export function openBreedingSheet(animal, operationId) {
   // Bull fields
   const bullSelect = el('select', { style: { width: '100%', padding: '9px 10px', border: '0.5px solid var(--border2)', borderRadius: 'var(--radius)', fontSize: '13px', background: 'var(--bg)', fontFamily: 'inherit' } }, [
     el('option', { value: '' }, ['\u2014 select from herd \u2014']),
-    ...males.map(m => el('option', { value: m.id }, [m.tagNum || m.name || `A-${m.id.slice(0, 5)}`])),
+    ...males.map(m => el('option', { value: m.id }, [animalDisplayName(m)])),
   ]);
   const bullNameInput = el('input', { type: 'text', placeholder: 'Bull name or tag' });
   bullSection.appendChild(el('div', { className: 'field' }, [el('label', {}, ['Bull (from animal list)']), bullSelect]));

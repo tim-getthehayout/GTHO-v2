@@ -538,4 +538,12 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 72;
     return b;
   },
+  // 72 → 073 (Farm Assistant stored-feed atomics, HELD file only; not applied): no-op for backups.
+  // The change is two functions. No table or column is added, so nothing here is in BACKUP_TABLES.
+  // The stamp moves to 73.
+  72: (b) => {
+    b.schema_version = 73;
+    for (const op of b.tables?.operations || []) op.schema_version = 73;
+    return b;
+  },
 };

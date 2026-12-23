@@ -108,6 +108,20 @@ export function createFakeSupabase(opts = {}) {
       const out = opts.applyMoves(body);
       return out instanceof Response ? out : res(200, out);
     }
+    if (url.pathname === '/rest/v1/rpc/connector_apply_batch_placements') {
+      if (typeof opts.applyPlacements !== 'function') {
+        return res(404, { code: 'PGRST202', message: 'Could not find the function public.connector_apply_batch_placements(uuid, jsonb) in the schema cache' });
+      }
+      const out = opts.applyPlacements(body);
+      return out instanceof Response ? out : res(200, out);
+    }
+    if (url.pathname === '/rest/v1/rpc/connector_apply_feed_deliveries') {
+      if (typeof opts.applyDeliveries !== 'function') {
+        return res(404, { code: 'PGRST202', message: 'Could not find the function public.connector_apply_feed_deliveries(uuid, text, jsonb) in the schema cache' });
+      }
+      const out = opts.applyDeliveries(body);
+      return out instanceof Response ? out : res(200, out);
+    }
     if (url.pathname === '/rest/v1/rpc/connector_finish_commit') {
       const out = opts.finishCommit?.(body);
       return out instanceof Response ? out : res(204);

@@ -84,6 +84,8 @@ const schema = (properties, required) => ({
 });
 
 const PREVIEW_STOP_RULE = ' After you get the preview, STOP: end your turn, show the preview to the farmer, and wait for their next message. Never call commit in the same turn as this tool.';
+const PLACE_INSERT_SENTENCE = ' To place a batch that is not stored anywhere yet, insert one batch_moves row with the batch, to_location_id and quantity, and no from_location_id; GTHO records where it is stored.';
+const FEED_INSERT_SENTENCE = ' To feed a batch to a group, insert the event_feed_entries row; GTHO lowers the amount stored and what is left.';
 const COMMIT_CONFIRM_RULE = ' Call this only in a later turn, after you showed that preview to the farmer and their next message explicitly confirmed that specific preview (for example "yes" or "save it"). Earlier messages, such as the original request, "go ahead" or "let\'s try again", are not confirmation.';
 
 export const TOOL_DEFS = Object.freeze([
@@ -138,7 +140,7 @@ export const TOOL_DEFS = Object.freeze([
   },
   {
     name: 'insert', title: 'Insert rows',
-    description: 'Preview inserting 1–200 rows into one table. Nothing is saved until you call commit with the returned token.' + PREVIEW_STOP_RULE + ' To move stored feed from one place to another, insert one batch_moves row with from_location_id, to_location_id and quantity; GTHO updates the amounts at both places.',
+    description: 'Preview inserting 1–200 rows into one table. Nothing is saved until you call commit with the returned token.' + PREVIEW_STOP_RULE + ' To move stored feed from one place to another, insert one batch_moves row with from_location_id, to_location_id and quantity; GTHO updates the amounts at both places.' + PLACE_INSERT_SENTENCE + FEED_INSERT_SENTENCE,
     inputSchema: schema({
       table: tableProp,
       rows: { type: 'array', minItems: 1, maxItems: 200, items: { type: 'object' }, description: 'New rows as column-name objects. Do not set id, operation_id, created_at or updated_at.' },
@@ -275,6 +277,8 @@ const ONBOARDING_NOT_SAVED = 'Nothing is saved by you: the farmer reviews the pr
 const onboardingWording = (def) => ({
   ...def,
   description: def.description
+    .replace(PLACE_INSERT_SENTENCE, '')
+    .replace(FEED_INSERT_SENTENCE, '')
     .replace('Nothing is saved until you call commit with the returned token.', ONBOARDING_NOT_SAVED)
     .replace(PREVIEW_STOP_RULE, ''),
 });

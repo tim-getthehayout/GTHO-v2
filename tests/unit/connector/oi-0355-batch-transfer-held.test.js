@@ -7,6 +7,7 @@ import { runToolCall } from '../../../src/features/connector/server/tools.js';
 import { createBotDb } from '../../../src/features/connector/server/rest.js';
 import {
   RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS, STAGED_COLUMNS, isConnectorBatchTransferReleased,
+  isConnectorBatchAtomicsReleased,
 } from '../../../src/data/schema-release.js';
 import {
   createFakeSupabase, writeBegin, botJwt, OP_A, SUPABASE_URL, ANON, GATE,
@@ -23,11 +24,13 @@ describe('released gate (§4.4, §7 item 5)', () => {
     expect(isConnectorBatchTransferReleased(71, [])).toBe(false);
   });
 
-  it('the compiled release is 72 with nothing held, and the 16-bale move preview succeeds', async () => {
+  it('the compiled release is 72, 73 is held, and the 16-bale move preview succeeds', async () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(72);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([73]);
     expect(STAGED_COLUMNS[72]).toEqual({});
+    expect(STAGED_COLUMNS[73]).toEqual({});
     expect(isConnectorBatchTransferReleased()).toBe(true);
+    expect(isConnectorBatchAtomicsReleased()).toBe(false);
     expect(isConnectorBatchTransferReleased(72, [])).toBe(true);
     expect(isConnectorBatchTransferReleased(71, [])).toBe(false);
     const fake = createFakeSupabase({

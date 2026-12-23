@@ -140,7 +140,7 @@ describe('legend CSS wrap and connector pins', () => {
 
   it('leaves the connector description and tool version alone', () => {
     const config = read('src/features/connector/server/config.js');
-    expect(config).toMatch(/export const TOOL_VERSION = '11'/);
+    expect(config).toMatch(/export const TOOL_VERSION = '12'/);
     const named = read('src/features/connector/server/named-reads.js');
     expect(named).toContain('Nutrient Flow net balance');
     expect(named).not.toContain('Net Nutrient Flow');

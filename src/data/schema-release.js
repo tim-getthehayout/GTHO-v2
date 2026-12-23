@@ -21,6 +21,8 @@
  * signup_alerts), schema 71 (guided-setup 60-day window) and schema 72
  * (Farm Assistant location-to-location batch transfers)
  * are released after verified apply.
+ * Schema 73 (Farm Assistant stored-feed atomics) is held: file only until
+ * Tim's apply card with a verified backup. RELEASED_SCHEMA_VERSION stays 72.
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
 export const RELEASED_SCHEMA_VERSION = 72;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
@@ -169,11 +171,21 @@ export const GUIDED_SETUP_60_DAY_SCHEMA_VERSION = 71;
 // (isConnectorBatchTransferReleased). The deployed gtho-mcp and gtho-onboarding functions use
 // that only after they are redeployed.
 export const CONNECTOR_BATCH_TRANSFER_SCHEMA_VERSION = 72;
-export const HELD_SCHEMA_VERSIONS = [];
+// Farm Assistant stored-feed atomics (073): connector_apply_batch_placements and
+// connector_apply_feed_deliveries. HELD: file only until Tim's apply card with a
+// verified backup. RELEASED_SCHEMA_VERSION stays 72. HELD_SCHEMA_VERSIONS is [73].
+// No column or table, so STAGED_COLUMNS[73] is an empty proof. Placements and
+// feedings run once the ceiling reaches 73 and 73 is not held
+// (isConnectorBatchAtomicsReleased). F1 (block direct stock edits) is not gated on this.
+export const CONNECTOR_BATCH_ATOMICS_SCHEMA_VERSION = 73;
+export const HELD_SCHEMA_VERSIONS = [73];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 073 (Farm Assistant stored-feed atomics, HELD file only): two functions. No backup column.
+  // Empty proof so a ceiling of 73 can pass serverHasStagedColumns once released.
+  73: {},
   // 072 (location-to-location batch transfers, released): a function only. No backup column.
   // Empty proof so a ceiling of 72 can pass serverHasStagedColumns.
   72: {},
@@ -370,4 +382,12 @@ export function isGuidedSetup60DayReleased(ceiling = RELEASED_SCHEMA_VERSION, he
  */
 export function isConnectorBatchTransferReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
   return Number.isInteger(ceiling) && ceiling >= CONNECTOR_BATCH_TRANSFER_SCHEMA_VERSION && !held.includes(CONNECTOR_BATCH_TRANSFER_SCHEMA_VERSION);
+}
+
+/**
+ * Farm Assistant stored-feed atomics (073): true only once the ceiling reaches 73 and 73 is not held.
+ * Until then a first placement still has to match a balance already stored, and a feeding does not change stock.
+ */
+export function isConnectorBatchAtomicsReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
+  return Number.isInteger(ceiling) && ceiling >= CONNECTOR_BATCH_ATOMICS_SCHEMA_VERSION && !held.includes(CONNECTOR_BATCH_ATOMICS_SCHEMA_VERSION);
 }

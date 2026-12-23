@@ -20,7 +20,7 @@ const code = SQL.replace(/--[^\n]*/g, '');
 describe('071 guided-setup 60-day window released bookkeeping', () => {
   it('ceiling 72, nothing held, empty staged proof, gate on', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(72);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([73]);
     expect(GUIDED_SETUP_60_DAY_SCHEMA_VERSION).toBe(71);
     expect(STAGED_COLUMNS[71]).toEqual({});
     expect(isGuidedSetup60DayReleased()).toBe(true);
@@ -44,7 +44,7 @@ describe('071 guided-setup 60-day window released bookkeeping', () => {
 
   it('072 is the newest file; 071 keeps the 60-day check, column comment, stamp 71, no session write, idempotent', () => {
     const files = readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
-    expect(files.at(-1)).toBe('072_connector_batch_transfer.sql');
+    expect(files.at(-1)).toBe('073_connector_batch_atomics.sql');
     expect(files[files.indexOf('070_signup_alerts.sql') + 1]).toBe('071_guided_setup_60_days.sql');
     expect(SQL).toContain("FILE ONLY until Tim's apply card with a verified backup");
     expect(code).toMatch(/DROP CONSTRAINT IF EXISTS onboarding_sessions_expires_check/);

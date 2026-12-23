@@ -599,7 +599,7 @@ describe('feed_inventory places', () => {
   });
 
   it('tool version 9 and READ_TABLES carries the balances and profiles tables', () => {
-    expect(TOOL_VERSION).toBe('11');
+    expect(TOOL_VERSION).toBe('12');
     expect(READ_TABLES.batchLocationBalances).toBe('batch_location_balances');
     expect(READ_TABLES.batchNutritionalProfiles).toBe('batch_nutritional_profiles');
   });

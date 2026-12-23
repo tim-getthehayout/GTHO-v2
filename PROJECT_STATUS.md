@@ -1,6 +1,6 @@
 # GTHO v2 — Project Status
 
-**Last updated:** 2026-12-21, GTHO Build: schema 72 released (Farm Assistant location-to-location bale transfers). Migration `072` applied 1:46:29 PM ET after verified backup `gtho-v2-prod-2026-12-21-pre-072`. `RELEASED_SCHEMA_VERSION = 72`, `HELD_SCHEMA_VERSIONS = []`. OI-0355 Step 4 is live on prod (`sxkmultsfsmfcijvsauf`): `gtho-mcp` v27 (3:11:53 PM ET, `TOOL_VERSION` `'10'`, schema 72) and `gtho-onboarding` v23 (3:12:02 PM ET, schema 72). OI-0359 is built and needs its own `gtho-mcp`-only redeploy (on Tim's go-live card) to move live `gtho-mcp` from `'10'` to `'11'` with guide v2 and `next_step`; no `gtho-onboarding` redeploy is needed. The rest of #441 stays paused. The previous status file (last updated 2026-12-13) is kept verbatim in [archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md](archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md).
+**Last updated:** 2026-12-23, GTHO Build: OI-0355 F1–F3 held PR (file only). Live baseline is unchanged: Forgejo `main` `43fcb58c`, app stamp `b2026-12-21.2226-43fcb58`, prod schema 72, `gtho-mcp` v28 (`TOOL_VERSION` `'11'`, guide v2), `gtho-onboarding` v23. This working tree is not live: code `TOOL_VERSION` `'12'`, Farm Assistant template `0.1.3`, `RELEASED_SCHEMA_VERSION = 72`, `HELD_SCHEMA_VERSIONS = [73]`, migration `073` file only. F1 (refuse direct edits of stored amounts, recorded moves, and remaining) takes effect only after this PR merges and `gtho-mcp` is redeployed. F2 and F3 stay today's behavior until schema 73 is released and not held. Nothing applied. Nothing deployed. The rest of #441 stays paused. The previous status file (last updated 2026-12-13) is kept verbatim in [archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md](archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md).
 
 **Purpose:** Single living source of truth for this project. Read at the start of every new conversation or Build session. Update after every significant decision or change. Detail stays in the specs and in `OPEN_ITEMS.md`; this file is the current picture, not a second backlog.
 
@@ -20,18 +20,18 @@
 - Forgejo `main` is canonical. Homelab Git Bridge publishes a one-way update to GitHub so Pages can deploy. Do not force-push.
 - GPS is foreground only. Shapefile import is out of v1.
 
-## 3. Current State (Monday, 2026-12-21)
+## 3. Current State (Wednesday, 2026-12-23)
 
 **Live**
 
 | Item | State |
 |------|-------|
-| `main` | `4eeb34e3` — live stamp `b2026-12-21.2008-4eeb34e` (PR #772) |
-| Connector | OI-0355 Step 4 is live on prod (`sxkmultsfsmfcijvsauf`): `gtho-mcp` v27 (3:11:53 PM ET, `TOOL_VERSION` `'10'`, schema 72) and `gtho-onboarding` v23 (3:12:02 PM ET, schema 72). Code is `TOOL_VERSION` 11 (OI-0359). OI-0359 needs its own `gtho-mcp`-only redeploy (on Tim's go-live card) to move live `gtho-mcp` from `'10'` to `'11'` with guide v2 and `next_step`; no `gtho-onboarding` redeploy is needed |
-| OI-0359 | Built, awaiting `gtho-mcp` redeploy. Connector `TOOL_VERSION` 11 after that redeploy. Guided setup wording is unchanged, so `gtho-onboarding` is not redeployed for this fix. The rest of #441 stays paused |
-| Schema | prod stamp 72; `RELEASED_SCHEMA_VERSION = 72`; `HELD_SCHEMA_VERSIONS = []` (migration `072` applied 1:46:29 PM ET, ledger `20261221184629`, after verified backup `gtho-v2-prod-2026-12-21-pre-072`) |
-| Guided setup | `gtho-onboarding` v22 live on prod, 8:22 AM ET (Tim card t2561s10085): a new setup lasts 60 days |
-| Open PRs | none; build queue clear |
+| `main` | `43fcb58c` — live stamp `b2026-12-21.2226-43fcb58` |
+| Connector | OI-0355 Step 4 (place-to-place moves) is live on prod (`sxkmultsfsmfcijvsauf`): `gtho-mcp` v28 (`TOOL_VERSION` `'11'`, guide v2, schema 72) and `gtho-onboarding` v23. This tree is `TOOL_VERSION` `'12'` (OI-0355 F1–F3, held). F1 takes effect only after this PR merges and `gtho-mcp` is redeployed. F2 and F3 stay today's behavior while schema 73 is held |
+| OI-0359 | Live on `gtho-mcp` v28 (`TOOL_VERSION` `'11'`, guide v2). Guided setup wording is unchanged, so `gtho-onboarding` stays v23. The rest of #441 stays paused |
+| Schema | prod stamp 72; this tree `RELEASED_SCHEMA_VERSION = 72`; `HELD_SCHEMA_VERSIONS = [73]` (migration `073` file only, not applied). Live prod is still stamp 72 after migration `072` (1:46:29 PM ET, ledger `20261221184629`, verified backup `gtho-v2-prod-2026-12-21-pre-072`) |
+| Guided setup | `gtho-onboarding` v23 live on prod. A new setup lasts 60 days |
+| Open PRs | none on the live baseline; this F1–F3 held work is uncommitted |
 
 **Shipped and live, Dec 18–20 bundles**
 
@@ -60,6 +60,7 @@
 | 2026-12-20 | Step 1 workflow rules: one Design pass per PR; block only on a real user-facing bug, failed gate or wrong shipped doc; bundle doc updates into the code PR; settle open questions before a brief is ready for build. |
 | 2026-12-21 | After the Step 3 cleanup and the `mcp.getthehayout.com` TLS/ingress work, no new build items are queued until Tim reviews what is still open (`t2569u`). |
 | 2026-12-21 | Tim unpaused only the MCP bale transfer (`t2578u`, 12:11 PM ET). The rest of the new build items stay paused for backlog review. |
+| 2026-12-23 | Tim `t2592u`: do the youngstock bundle and the listed follow-ups except OI-0221. OI-0355 F1–F3 are the held build in this tree. |
 
 Older decisions: [archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md](archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md) §4.
 
@@ -68,9 +69,9 @@ Older decisions: [archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md](archive/PROJECT_
 **Active**
 
 1. **Branded assistant link** `https://mcp.getthehayout.com` (OI-0354 §5.3 follow-up, tracked in `OPEN_ITEMS.md`): TLS/ingress in progress with Homelab Build. Once TLS serves, set `GTHO_CONNECTOR_RESOURCE_URL=https://mcp.getthehayout.com` on `gtho-mcp` (redeploy only if the setting needs it), then check the connection-details document and that an existing Supabase-address connection still works. Tim go-live card. Until then the copied link stays the working Supabase address.
-2. **Tim's review of open items.** Tim unpaused only the MCP bale transfer (OI-0355, `t2578u`, 12:11 PM ET). The rest stays paused pending that backlog review, including OI-0356, OI-0357, OI-0358 and follow-ups F1–F3. The open list is `OPEN_ITEMS.md`.
-3. **OI-0355 — Farm Assistant moves of stored feed between places (released, Step 4 live).** Migration `072` applied 1:46:29 PM ET (ledger `20261221184629 connector_batch_transfer`, `operations.schema_version = 72` on all 3 operations) after verified backup `gtho-v2-prod-2026-12-21-pre-072` (PGlite restore 104/104 tables, 18,288 rows, 0 mismatches; Tim card t2580s10155). Schema 72 is released (`RELEASED_SCHEMA_VERSION = 72`, `HELD_SCHEMA_VERSIONS = []`). Step 4 is live on prod (`sxkmultsfsmfcijvsauf`): `gtho-mcp` v27 (3:11:53 PM ET, `TOOL_VERSION` `'10'`, schema 72) and `gtho-onboarding` v23 (3:12:02 PM ET, schema 72). OI-0359 needs its own `gtho-mcp`-only redeploy (on Tim's go-live card) to move live `gtho-mcp` from `'10'` to `'11'` with guide v2 and `next_step`; no `gtho-onboarding` redeploy is needed. Brief: `session_briefs/OI-0355_MCP_BALE_TRANSFER_2026-12-21.md`.
-4. **OI-0359 — Farm Assistant must show a preview and wait for a fresh yes before commit (built, awaiting redeploy).** Connector `TOOL_VERSION` 11 after the `gtho-mcp` redeploy (Tim go-live card). Guided setup wording is unchanged, so `gtho-onboarding` is not redeployed for this fix. The rest of #441 stays paused. Brief: `session_briefs/OI-0359_MCP_PREVIEW_BEFORE_COMMIT_2026-12-21.md`.
+2. **Tim's review of open items.** Tim `t2592u` (2026-12-23) asked for the youngstock bundle (OI-0356–OI-0358) and the listed follow-ups except OI-0221. OI-0355 F1–F3 are in this held PR. OI-0356, OI-0357 and OI-0358 are not in this change. The open list is `OPEN_ITEMS.md`.
+3. **OI-0355 — Farm Assistant moves of stored feed between places (released, Step 4 live) and F1–F3 (held).** Migration `072` applied 1:46:29 PM ET (ledger `20261221184629 connector_batch_transfer`, `operations.schema_version = 72` on all 3 operations) after verified backup `gtho-v2-prod-2026-12-21-pre-072` (PGlite restore 104/104 tables, 18,288 rows, 0 mismatches; Tim card t2580s10155). Schema 72 is released (`RELEASED_SCHEMA_VERSION = 72`). Live baseline: `gtho-mcp` v28 (`TOOL_VERSION` `'11'`, guide v2) and `gtho-onboarding` v23. Place-to-place moves are live. F1–F3 are in this held tree: `HELD_SCHEMA_VERSIONS = [73]`, migration `073` file only, code `TOOL_VERSION` `'12'`, template `0.1.3`. F1 (refuse direct edits of the amount stored, a recorded move, or remaining) takes effect only after merge and a `gtho-mcp` redeploy. F2 and F3 stay today's behavior until schema 73 is released and not held. Nothing applied. Nothing deployed. Briefs: `session_briefs/OI-0355_MCP_BALE_TRANSFER_2026-12-21.md` and `session_briefs/OI-0355_F1_F3_MCP_BATCH_ATOMICS_2026-12-23.md`.
+4. **OI-0359 — Farm Assistant must show a preview and wait for a fresh yes before commit (live).** Live on `gtho-mcp` v28 (`TOOL_VERSION` `'11'`, guide v2) at app stamp `b2026-12-21.2226-43fcb58`. Guided setup wording is unchanged, so `gtho-onboarding` stays v23. The rest of #441 stays paused. Brief: `session_briefs/OI-0359_MCP_PREVIEW_BEFORE_COMMIT_2026-12-21.md`.
 
 **Waiting on Tim (from `OPEN_ITEMS.md`)**
 

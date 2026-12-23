@@ -330,7 +330,7 @@ describe('OI-0343 cross-surface parity (T9, A5)', () => {
 
 describe('OI-0343 connector (T12)', () => {
   it('calc_catalog carries the new ANI-AUD input and the tool version moves once to 6', () => {
-    expect(TOOL_VERSION).toBe('11');
+    expect(TOOL_VERSION).toBe('12');
     const meta = calcMetadata(getCalcByName('ANI-AUD'));
     expect(meta.inputs.map(i => i.name)).toContain('storedShare');
     expect(meta.formula).toBe('auds = au × days × (1 − storedShare)');

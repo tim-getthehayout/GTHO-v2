@@ -28,7 +28,7 @@ describe('preg-check thresholds released at schema 47', () => {
   it('runs at the real ceiling 66 with an empty held set and staged 47 proof kept', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(72);
     expect(CURRENT_SCHEMA_VERSION).toBe(72);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([73]);
     expect(STAGED_COLUMNS[47]).toEqual({ farm_settings: COLS47 });
   });
 

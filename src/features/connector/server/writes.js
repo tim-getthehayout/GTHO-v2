@@ -19,7 +19,7 @@ import {
 import { RestError } from './rest.js';
 import {
   RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS, CONNECTOR_WRITES_SCHEMA_VERSION, ONBOARDING_PR_D_SCHEMA_VERSION,
-  isConnectorBatchTransferReleased,
+  isConnectorBatchTransferReleased, isConnectorBatchAtomicsReleased,
 } from '../../../data/schema-release.js';
 import {
   windowOutlivesEvent,
@@ -396,6 +396,9 @@ export async function previewInsert(args, { begin, db }) {
   const input = requireRowList(args.rows);
   const sourceDocument = sourceDocumentFor(begin, args.source_document);
   const previews = await resolveInsertRows(table, input, begin, db);
+  if (table === 'event_feed_entries' && !isOnboardingConnection(begin) && isConnectorBatchAtomicsReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS)) {
+    await appendFeedStockValidation(begin, db, previews, { mode: 'insert' });
+  }
 
   if (blockingValidation(previews)) {
     throw new ToolError('validation', 'The preview has validation problems. Nothing was saved.', { rows: publicValidation(previews) });
@@ -406,22 +409,14 @@ export async function previewInsert(args, { begin, db }) {
     actor_user_id: db.actorUserId,
     tool: 'insert',
     table,
-    rows: publicRows.map((r) => {
-      const row = { id: r.id, before: r.before, after: r.after };
-      // Expected balances ride beside after so commit can see a stale preview. Hashed with the payload.
-      if (r.transfer) {
-        row.from_before = r.transfer.from_before;
-        row.to_before = r.transfer.to_before;
-      }
-      return row;
-    }),
+    rows: publicRows.map((r) => storedWriteRow(r)),
     read_versions: {},
   };
   assertPayloadSize(payload);
   const label = previewLabel('insert', table, publicRows.length);
   const issued = await issueToken(db, begin, { tool: 'insert', table, rows: publicRows, readVersions: {}, label, payload, sourceDocument });
   return finishPreview(begin, {
-    tool: 'insert', table, rows: publicRows,
+    tool: 'insert', table, rows: publicRows.map(shownWriteRow),
     issued,
   });
 }
@@ -512,6 +507,69 @@ async function resolveInsertRows(table, input, begin, db, { placementOnly = fals
 }
 
 const PLACEMENT_EPSILON = 1e-9;
+
+/** F1: a farm assistant must not edit stock directly. Active as soon as this build is deployed. */
+const BALANCE_DIRECT_EDIT = 'The amount stored at a place is changed by moving, feeding or adjusting the batch, not by editing it directly. To move feed, record a move between places. To correct an amount or fix a wrong move, use Adjust on the batch in the GTHO app.';
+const MOVE_DIRECT_EDIT = "A recorded move can't be edited. To undo a wrong move, move the feed back, or use Adjust on the batch in the GTHO app.";
+const REMAINING_DIRECT_EDIT = "What's left of a batch changes when feed is fed, moved or adjusted, not by editing it directly. To correct an amount, use Adjust on the batch in the GTHO app.";
+const FEED_EDIT_REFUSED = "That feeding can't be changed this way. Change it in the GTHO app.";
+const FEED_PLACEMENT_NOT_ENABLED = 'Placing or feeding stored feed through this assistant is not enabled on this farm yet.';
+
+function blankId(value) {
+  return value == null || value === '';
+}
+
+/** A feeding that draws stored feed: a batch, not moved feed, not a removal, not a pool row. */
+function isStockDeliveryRow(row) {
+  if (!row || blankId(row.batch_id)) return false;
+  if (!blankId(row.source_event_id)) return false;
+  if (!blankId(row.entry_type) && row.entry_type !== 'delivery') return false;
+  if (!blankId(row.kind) && row.kind !== 'inventory_feeding') return false;
+  return true;
+}
+
+function remainingDiffers(row) {
+  const left = row?.before?.remaining;
+  const right = row?.after?.remaining;
+  if (left == null && right == null) return false;
+  const a = Number(left);
+  const b = Number(right);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return left !== right;
+  return Math.abs(a - b) > PLACEMENT_EPSILON;
+}
+
+/** Rows the confirm token stores. Preview-only blocks stay off this object; the hashed fields commit re-checks are copied beside `after`. */
+function storedWriteRow(r) {
+  const row = { id: r.id, before: r.before, after: r.after };
+  if (r.transfer) {
+    row.from_before = r.transfer.from_before;
+    row.to_before = r.transfer.to_before;
+  }
+  if (r.placement?.creates_balance) {
+    row.place_mode = 'create';
+    row.remaining_before = r.placement.remaining;
+  }
+  if (r.delivery) {
+    row.stock_before = r.commit_stock_before;
+    row.placed = r.placed;
+  }
+  if (r.stock_edit) {
+    row.stock_edit = true;
+    row.restore = r.restore;
+  }
+  return row;
+}
+
+/** Preview reply rows. Commit-only fields stay on the hashed payload, not in the text the assistant reads. */
+function shownWriteRow(row) {
+  const copy = { ...row };
+  delete copy.commit_stock_before;
+  delete copy.stock_edit;
+  delete copy.restore;
+  delete copy.placed;
+  return copy;
+}
+
 const inList = (ids) => 'in.(' + [...new Set(ids)].filter((v) => typeof v === 'string' && v).join(',') + ')';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -530,6 +588,309 @@ function qtyText(n) {
   const nearest = Math.round(n);
   if (Math.abs(n - nearest) <= PLACEMENT_EPSILON) return String(nearest);
   return String(Number(n.toFixed(9)));
+}
+
+function batchUnit(batch) {
+  return typeof batch?.unit === 'string' && batch.unit.trim() !== '' ? batch.unit.trim() : null;
+}
+
+function rowName(row) {
+  return typeof row?.name === 'string' && row.name.trim() !== '' ? row.name.trim() : null;
+}
+
+/**
+ * First placement through the Farm Assistant once schema 73 is released (F2).
+ * No balance rows and the rows sum to what's left: commit will create the balance.
+ * A balance already at that place keeps today's record-only move.
+ */
+function appendFirstPlacementAtomics(previews, { batchOf, locOf, balances, add, checkBatch, checkLoc }) {
+  const placeLabel = (id) => rowName(locOf.get(id)) || 'that place';
+  const meta = previews.map((p) => {
+    const a = p.after;
+    const beforeCount = p.validation.length;
+    const batch = checkBatch(p, a.batch_id);
+    checkLoc(p, 'to_location_id', a.to_location_id);
+    const q = Number(a.quantity);
+    if (!Number.isFinite(q) || q <= 0) add(p, 'quantity', 'Quantity must be more than 0.');
+    return { batch, qty: Number.isFinite(q) ? q : 0, basicOk: p.validation.length === beforeCount };
+  });
+  const seen = new Map();
+  previews.forEach((p) => {
+    const key = `${p.after.batch_id}\0${p.after.to_location_id}`;
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+    if (seen.get(key) > 1) {
+      // Mark every row of this pair, including the first, on the second sighting.
+      previews.forEach((other, j) => {
+        if (`${other.after.batch_id}\0${other.after.to_location_id}` !== key) return;
+        if (meta[j].duplicate) return;
+        meta[j].duplicate = true;
+        meta[j].basicOk = false;
+        add(other, 'to_location_id', `That batch is placed at ${placeLabel(other.after.to_location_id)} twice in this preview.`);
+      });
+    }
+  });
+  const byBatch = new Map();
+  previews.forEach((p, i) => {
+    const id = p.after.batch_id;
+    if (!byBatch.has(id)) byBatch.set(id, []);
+    byBatch.get(id).push(i);
+  });
+  for (const [batchId, indexes] of byBatch) {
+    const batch = batchOf.get(batchId);
+    const existing = balances.filter((x) => x.batch_id === batchId);
+    const batchLabel = rowName(batch) || 'that batch';
+    const unit = batchUnit(batch);
+    const displayUnit = unit || 'units';
+    const rowsOk = indexes.every((i) => meta[i].basicOk);
+    if (!existing.length) {
+      const remaining = Number(batch?.remaining);
+      const sum = indexes.reduce((total, i) => total + meta[i].qty, 0);
+      if (!batch || !rowsOk) continue;
+      if (!(remaining > 0)) {
+        for (const i of indexes) add(previews[i], 'quantity', `${batchLabel} has nothing left to place.`);
+        continue;
+      }
+      if (Math.abs(sum - remaining) > PLACEMENT_EPSILON) {
+        for (const i of indexes) {
+          add(previews[i], 'quantity', `Place all of what's left: ${qtyText(remaining)} ${displayUnit} of ${batchLabel} isn't stored anywhere yet.`);
+        }
+        continue;
+      }
+      for (const i of indexes) {
+        const p = previews[i];
+        const place = placeLabel(p.after.to_location_id);
+        const q = meta[i].qty;
+        p.unit = unit;
+        p.placement = { quantity: q, remaining, creates_balance: true };
+        p.summary = `Place ${qtyText(q)} ${displayUnit} of ${batchLabel} at ${place} on ${farmDatePhrase(p.after.moved_at)}. ${place}: 0 → ${qtyText(q)} ${displayUnit}.`;
+      }
+      continue;
+    }
+    for (const i of indexes) {
+      if (!meta[i].basicOk) continue;
+      const p = previews[i];
+      const q = meta[i].qty;
+      const bal = existing.find((x) => x.location_id === p.after.to_location_id);
+      if (!bal || Math.abs(Number(bal.quantity) - q) > PLACEMENT_EPSILON) {
+        add(p, 'quantity', 'A placement move must match the quantity at that place.');
+      }
+    }
+  }
+  const creates = previews.some((p) => p.placement?.creates_balance);
+  const plainOk = previews.some((p) => !p.placement?.creates_balance && !(p.validation || []).some((v) => v.message && v.blocking !== false));
+  if (creates && plainOk) {
+    for (const p of previews) {
+      add(p, 'to_location_id', "Place a batch that isn't stored anywhere yet in its own preview, separate from a move that matches feed already stored.");
+    }
+  }
+}
+
+/**
+ * Stock delivery and stock-changing feeding edits (F3). Several rows share one running copy
+ * of each pile and of what's left. `commit_stock_before` is the amount the database re-checks,
+ * which on an edit is the pile after the old quantity is put back and before the new one is taken.
+ * The delivery block shows the amount the farmer sees now, then the amount after the save.
+ */
+async function appendFeedStockValidation(begin, db, previews, { mode, changes = [] } = {}) {
+  const op = 'eq.' + begin.farm.operation_id;
+  const batchIds = [];
+  const locIds = [];
+  const eventIds = [];
+  for (const p of previews) {
+    for (const row of [p.after, p.before]) {
+      if (!row) continue;
+      if (row.batch_id) batchIds.push(row.batch_id);
+      if (row.location_id) locIds.push(row.location_id);
+      if (row.source_location_id) locIds.push(row.source_location_id);
+      if (row.event_id) eventIds.push(row.event_id);
+    }
+  }
+  const pick = async (table, select, col, ids) => {
+    const list = inList(ids);
+    if (list === 'in.()') return [];
+    return db.select(table, new URLSearchParams({ select, operation_id: op, [col]: list }));
+  };
+  const [batches, locations, balanceRows, events] = await Promise.all([
+    pick('batches', 'id,name,remaining,unit,archived', 'id', batchIds),
+    pick('locations', 'id,name,archived', 'id', locIds),
+    pick('batch_location_balances', 'batch_id,location_id,quantity', 'batch_id', batchIds),
+    pick('events', 'id,notes', 'id', eventIds),
+  ]);
+  const batchOf = new Map(batches.map((b) => [b.id, b]));
+  const locOf = new Map(locations.map((l) => [l.id, l]));
+  const eventOf = new Map(events.map((e) => [e.id, e]));
+  const placedBatches = new Set(balanceRows.map((r) => r.batch_id));
+  const piles = new Map();
+  for (const row of balanceRows) {
+    if (!piles.has(row.batch_id)) piles.set(row.batch_id, new Map());
+    piles.get(row.batch_id).set(row.location_id, Number(row.quantity));
+  }
+  const remaining = new Map(batches.map((b) => [b.id, Number(b.remaining ?? 0)]));
+  const add = (p, column, message) => p.validation.push({ column, message });
+  const placeLabel = (id) => rowName(locOf.get(id)) || 'that place';
+  const getPile = (batchId, locationId) => piles.get(batchId)?.get(locationId) ?? 0;
+  const hasPileRow = (batchId, locationId) => piles.get(batchId)?.has(locationId) === true;
+  const setPile = (batchId, locationId, quantity) => {
+    if (!piles.has(batchId)) piles.set(batchId, new Map());
+    piles.get(batchId).set(locationId, quantity);
+  };
+  const holdings = (batchId) => {
+    const map = piles.get(batchId);
+    if (!map) return [];
+    return [...map.entries()].filter(([, q]) => Number(q) > 0).map(([locationId, quantity]) => ({ locationId, quantity: Number(quantity) }));
+  };
+  const clonePiles = () => {
+    const out = new Map();
+    for (const [batchId, map] of piles) out.set(batchId, new Map(map));
+    return out;
+  };
+  const revert = (snapPiles, snapRem) => {
+    piles.clear();
+    for (const [batchId, map] of snapPiles) piles.set(batchId, new Map(map));
+    remaining.clear();
+    for (const [batchId, n] of snapRem) remaining.set(batchId, n);
+  };
+
+  previews.forEach((p, index) => {
+    const after = p.after;
+    const before = p.before;
+    const beforeStock = isStockDeliveryRow(before);
+    const afterStock = isStockDeliveryRow(after);
+    if (mode === 'update' && beforeStock !== afterStock) {
+      add(p, 'entry_type', FEED_EDIT_REFUSED);
+      return;
+    }
+    const touched = mode === 'update' && ['quantity', 'batch_id', 'source_location_id'].some((column) => Object.hasOwn(changes[index] || {}, column));
+    const stockEdit = mode === 'update' && beforeStock && afterStock && touched;
+    const stockInsert = mode === 'insert' && afterStock;
+    if (!stockEdit && !stockInsert) return;
+
+    const snapPiles = clonePiles();
+    const snapRem = new Map(remaining);
+    const errorsBefore = p.validation.length;
+    let restore = null;
+    if (stockEdit) {
+      const oldBatch = before.batch_id;
+      const oldSource = blankId(before.source_location_id) ? null : before.source_location_id;
+      const oldQty = Number(before.quantity);
+      const oldPlaced = placedBatches.has(oldBatch);
+      const canUnplaced = !oldPlaced && oldSource == null && Number.isFinite(oldQty) && oldQty > 0;
+      const canPlaced = oldPlaced && oldSource != null && hasPileRow(oldBatch, oldSource) && Number.isFinite(oldQty) && oldQty > 0;
+      if (!canUnplaced && !canPlaced) {
+        add(p, 'quantity', FEED_EDIT_REFUSED);
+        return;
+      }
+      if (canUnplaced) {
+        const stockBefore = remaining.get(oldBatch) ?? 0;
+        remaining.set(oldBatch, stockBefore + oldQty);
+        restore = { batch_id: oldBatch, source_location_id: null, quantity: oldQty, placed: false, stock_before: stockBefore };
+      } else {
+        const stockBefore = getPile(oldBatch, oldSource);
+        setPile(oldBatch, oldSource, stockBefore + oldQty);
+        remaining.set(oldBatch, (remaining.get(oldBatch) ?? 0) + oldQty);
+        restore = { batch_id: oldBatch, source_location_id: oldSource, quantity: oldQty, placed: true, stock_before: stockBefore };
+      }
+    }
+
+    const batch = batchOf.get(after.batch_id);
+    const batchLabel = rowName(batch) || 'that batch';
+    const unit = batchUnit(batch);
+    const displayUnit = unit || 'units';
+    if (!batch) add(p, 'batch_id', 'No such batch on this farm.');
+    else if (batch.archived === true) add(p, 'batch_id', 'That batch is archived.');
+    const q = Number(after.quantity);
+    const quantityOk = Number.isFinite(q) && q > 0;
+    let sourceId = blankId(after.source_location_id) ? null : after.source_location_id;
+    const placed = Boolean(batch) && placedBatches.has(after.batch_id);
+    if (batch && batch.archived !== true && quantityOk) {
+      if (placed) {
+        const holds = holdings(after.batch_id);
+        if (holds.length === 1) {
+          const only = holds[0].locationId;
+          if (sourceId !== only) {
+            p.defaulted = p.defaulted || [];
+            p.defaulted.push({ column: 'source_location_id', value: only, source: 'only place with this feed' });
+            after.source_location_id = only;
+            p.left_blank = (p.left_blank || []).filter((column) => column !== 'source_location_id');
+          }
+          sourceId = only;
+        } else if (!holds.length) {
+          if (sourceId) add(p, 'source_location_id', `${batchLabel} has nothing stored at ${placeLabel(sourceId)}.`);
+          else add(p, 'quantity', `Only 0 ${displayUnit} of ${batchLabel} is left.`);
+        } else if (sourceId == null) {
+          add(p, 'source_location_id', `${batchLabel} is stored in more than one place. Say where the feed was taken from.`);
+        } else if (!holds.some((h) => h.locationId === sourceId)) {
+          add(p, 'source_location_id', `${batchLabel} has nothing stored at ${placeLabel(sourceId)}.`);
+        }
+      } else if (sourceId != null) {
+        add(p, 'source_location_id', `${batchLabel} isn't stored at a place, so leave the place it came from blank.`);
+      }
+    }
+    const blocked = p.validation.length !== errorsBefore || !batch || batch.archived === true || !quantityOk;
+    if (!blocked && placed) {
+      const available = getPile(after.batch_id, sourceId);
+      if (q > available + PLACEMENT_EPSILON) {
+        add(p, 'quantity', `Only ${qtyText(available)} ${displayUnit} of ${batchLabel} is left at ${placeLabel(sourceId)}.`);
+      }
+    } else if (!blocked) {
+      const available = remaining.get(after.batch_id) ?? 0;
+      if (q > available + PLACEMENT_EPSILON) {
+        add(p, 'quantity', `Only ${qtyText(available)} ${displayUnit} of ${batchLabel} is left.`);
+      }
+    }
+    if (p.validation.length !== errorsBefore || !batch || batch.archived === true || !quantityOk) {
+      revert(snapPiles, snapRem);
+      return;
+    }
+
+    const visRemBefore = snapRem.get(after.batch_id) ?? 0;
+    const visStockBefore = placed ? (snapPiles.get(after.batch_id)?.get(sourceId) ?? 0) : visRemBefore;
+    const sqlStockBefore = placed ? getPile(after.batch_id, sourceId) : (remaining.get(after.batch_id) ?? 0);
+    let stockAfter;
+    let remAfter;
+    if (placed) {
+      stockAfter = sqlStockBefore - q <= PLACEMENT_EPSILON ? 0 : sqlStockBefore - q;
+      setPile(after.batch_id, sourceId, stockAfter);
+      const removed = sqlStockBefore - stockAfter;
+      remAfter = (remaining.get(after.batch_id) ?? 0) - removed;
+      if (remAfter <= PLACEMENT_EPSILON) remAfter = 0;
+      remaining.set(after.batch_id, remAfter);
+    } else {
+      stockAfter = sqlStockBefore - q <= PLACEMENT_EPSILON ? 0 : sqlStockBefore - q;
+      remAfter = stockAfter;
+      remaining.set(after.batch_id, remAfter);
+    }
+    const eventLabel = typeof eventOf.get(after.event_id)?.notes === 'string' && eventOf.get(after.event_id).notes.trim() !== ''
+      ? eventOf.get(after.event_id).notes.trim()
+      : null;
+    const paddockLabel = rowName(locOf.get(after.location_id));
+    const eventBit = eventLabel ? ` to ${eventLabel}` : '';
+    const paddockBit = paddockLabel ? ` at ${paddockLabel}` : '';
+    p.names = {
+      batch: rowName(batch),
+      event: eventLabel,
+      paddock: paddockLabel,
+      source: placed ? rowName(locOf.get(sourceId)) : null,
+    };
+    p.unit = unit;
+    p.placed = placed;
+    p.commit_stock_before = sqlStockBefore;
+    p.delivery = {
+      stock_before: visStockBefore,
+      stock_after: stockAfter,
+      remaining_before: visRemBefore,
+      remaining_after: remAfter,
+      unit: displayUnit,
+    };
+    p.summary = placed
+      ? `Feed ${qtyText(q)} ${displayUnit} of ${batchLabel}${eventBit}${paddockBit} on ${farmDatePhrase(after.date)}, taken from ${placeLabel(sourceId)}. ${placeLabel(sourceId)}: ${qtyText(visStockBefore)} → ${qtyText(stockAfter)} ${displayUnit}. What's left: ${qtyText(visRemBefore)} → ${qtyText(remAfter)} ${displayUnit}.`
+      : `Feed ${qtyText(q)} ${displayUnit} of ${batchLabel}${eventBit}${paddockBit} on ${farmDatePhrase(after.date)}. What's left: ${qtyText(visRemBefore)} → ${qtyText(remAfter)} ${displayUnit}.`;
+    if (stockEdit) {
+      p.stock_edit = true;
+      p.restore = restore;
+      if (p.before) p.changed = diffChanged(p.before, p.after);
+    }
+  });
 }
 
 /**
@@ -601,8 +962,16 @@ async function appendPlacementValidation(table, begin, db, previews, { placement
   const transfersOn = !placementOnly
     && !isOnboardingConnection(begin)
     && isConnectorBatchTransferReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS);
+  const atomicsOn = !placementOnly
+    && !isOnboardingConnection(begin)
+    && isConnectorBatchAtomicsReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS);
   const isTransfer = (p) => p.after.from_location_id != null;
   if (!transfersOn || previews.every((p) => !isTransfer(p))) {
+    // F2. While 73 is held, atomicsOn is false and the loop below is today's placement rule.
+    if (atomicsOn && previews.length > 0 && previews.every((p) => !isTransfer(p))) {
+      appendFirstPlacementAtomics(previews, { batchOf, locOf, balances, add, checkBatch, checkLoc });
+      return;
+    }
     for (const p of previews) {
       const a = p.after;
       checkBatch(p, a.batch_id);
@@ -1110,10 +1479,30 @@ export async function previewUpdate(args, { begin, db, now }) {
     });
   }
 
+  // F1. Active for farm assistants as soon as this build is deployed. Not gated on schema 73.
+  // A bad id already failed in loadRow, so this only sees rows that exist.
+  if (!isOnboardingConnection(begin)) {
+    const direct = table === 'batch_location_balances' ? BALANCE_DIRECT_EDIT
+      : table === 'batch_moves' ? MOVE_DIRECT_EDIT
+        : null;
+    if (direct) {
+      for (const preview of previews) preview.validation.push({ column: 'quantity', message: direct });
+    } else if (table === 'batches') {
+      input.forEach((raw, index) => {
+        if (raw?.changes && Object.hasOwn(raw.changes, 'remaining')) {
+          previews[index].validation.push({ column: 'remaining', message: REMAINING_DIRECT_EDIT });
+        }
+      });
+    }
+  }
+
   const batchAfters = previews.map((p) => p.after);
   for (const preview of previews) {
     await appendWindowWriteValidation(table, begin, db, preview.after, preview.validation, preview.before, batchAfters);
     await appendLactationWriteValidation(table, begin, db, preview.after, preview.validation);
+  }
+  if (table === 'event_feed_entries' && !isOnboardingConnection(begin) && isConnectorBatchAtomicsReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS)) {
+    await appendFeedStockValidation(begin, db, previews, { mode: 'update', changes: input.map((raw) => raw.changes) });
   }
 
   if (blockingValidation(previews)) {
@@ -1125,14 +1514,14 @@ export async function previewUpdate(args, { begin, db, now }) {
     actor_user_id: db.actorUserId,
     tool: 'update',
     table,
-    rows: publicRows.map((r) => ({ id: r.id, before: r.before, after: r.after })),
+    rows: publicRows.map((r) => storedWriteRow(r)),
     read_versions: readVersions,
   };
   assertPayloadSize(payload);
   const label = previewLabel('update', table, publicRows.length);
   const issued = await issueToken(db, begin, { tool: 'update', table, rows: publicRows, readVersions, label, payload, sourceDocument });
   return finishPreview(begin, {
-    tool: 'update', table, rows: publicRows,
+    tool: 'update', table, rows: publicRows.map(shownWriteRow),
     issued,
   });
 }
@@ -1373,30 +1762,68 @@ export async function commitPreview(args, { begin, db, farmerApproved = false })
     // section-answered marker follow the normal path.
     const noDiffSettings = payload?.no_changes === true && consumed.target_table === 'farm_settings'
       && typeof payload?.label === 'string' && payload.label.startsWith('farm_settings:');
+    // F1 commit guard. A token issued before this build can still be inside its 10-minute life.
+    // Compare remaining numerically: PostgREST returns numeric columns as strings.
+    if (!onboarding && consumed.tool === 'update') {
+      const guardRows = Array.isArray(payload?.rows) ? payload.rows : [];
+      if (consumed.target_table === 'batch_location_balances') await fail('validation', BALANCE_DIRECT_EDIT);
+      else if (consumed.target_table === 'batch_moves') await fail('validation', MOVE_DIRECT_EDIT);
+      else if (consumed.target_table === 'batches' && guardRows.some((row) => remainingDiffers(row))) {
+        await fail('validation', REMAINING_DIRECT_EDIT);
+      }
+    }
     // A location-to-location move is one insert. The database function moves both amounts.
     // Pass the imported ceiling so a test mock of those constants is what this call sees.
+    // F2 and F3 route on payload markers. While 73 is held those markers are absent, so commit
+    // stays on connector_apply_rows.
+    const payloadRows = payload?.rows;
+    const rowList = Array.isArray(payloadRows) ? payloadRows : [];
     const batchTransfer = !noDiffSettings && !onboarding
       && consumed.tool === 'insert'
       && consumed.target_table === 'batch_moves'
-      && Array.isArray(payload?.rows)
-      && payload.rows.length > 0
-      && payload.rows.every((r) => r?.after && r.after.from_location_id != null);
+      && rowList.length > 0
+      && rowList.every((r) => r?.after && r.after.from_location_id != null);
+    const batchPlacement = !noDiffSettings && !onboarding
+      && consumed.tool === 'insert'
+      && consumed.target_table === 'batch_moves'
+      && rowList.length > 0
+      && rowList.every((r) => r?.after && r.after.from_location_id == null && r.place_mode === 'create');
+    const feedDelivery = !noDiffSettings && !onboarding
+      && (consumed.tool === 'insert' || consumed.tool === 'update')
+      && consumed.target_table === 'event_feed_entries'
+      && rowList.length > 0
+      && rowList.some((r) => typeof r?.placed === 'boolean' || r?.stock_edit === true);
     try {
       applied = noDiffSettings ? { row_count: 0, ids: [] } : batchTransfer
         ? await db.rpc('connector_apply_batch_moves', {
           p_commit_call_id: begin.call_id,
-          p_rows: payload.rows,
+          p_rows: rowList,
         })
-        : await db.rpc('connector_apply_rows', {
-          p_commit_call_id: begin.call_id,
-          p_op: consumed.tool,
-          p_table: consumed.target_table,
-          p_rows: payload?.rows ?? [],
-        });
+        : batchPlacement
+          ? await db.rpc('connector_apply_batch_placements', {
+            p_commit_call_id: begin.call_id,
+            p_rows: rowList,
+          })
+          : feedDelivery
+            ? await db.rpc('connector_apply_feed_deliveries', {
+              p_commit_call_id: begin.call_id,
+              p_op: consumed.tool,
+              p_rows: rowList,
+            })
+            : await db.rpc('connector_apply_rows', {
+              p_commit_call_id: begin.call_id,
+              p_op: consumed.tool,
+              p_table: consumed.target_table,
+              p_rows: payloadRows ?? [],
+            });
     } catch (err) {
       const text = rpcMessage(err);
-      if (batchTransfer && err instanceof RestError && (err.status === 404 || err.code === 'PGRST202' || /PGRST202/.test(text))) {
+      const missingFn = err instanceof RestError && (err.status === 404 || err.code === 'PGRST202' || /PGRST202/.test(text));
+      if (batchTransfer && missingFn) {
         await fail('writes_not_enabled', 'Moving feed between places through this assistant is not enabled on this farm yet.');
+      }
+      if ((batchPlacement || feedDelivery) && missingFn) {
+        await fail('writes_not_enabled', FEED_PLACEMENT_NOT_ENABLED);
       }
       if (/look-only/.test(text)) await fail('look_only', 'This assistant is look-only. It can answer questions but cannot save.');
       if (/restore-in-progress/.test(text)) await fail('restore_in_progress', 'A restore is in progress on this farm. Try again when it finishes.');

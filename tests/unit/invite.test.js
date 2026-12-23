@@ -120,6 +120,11 @@ function toastText() {
   return document.querySelector('[data-testid="member-toast"]')?.textContent ?? null;
 }
 
+function roleBadgeTexts(panel, id) {
+  const row = panel.querySelector(`[data-testid="member-row-${id}"]`);
+  return [...row.querySelectorAll('.member-row-badges > .badge')].map((node) => node.textContent);
+}
+
 function installClipboard(writeText) {
   clipboardDescriptor = Object.getOwnPropertyDescriptor(Navigator.prototype, 'clipboard')
     || Object.getOwnPropertyDescriptor(navigator, 'clipboard');
@@ -215,6 +220,13 @@ describe('#630: visible invite link and true copy result', () => {
     expect(panel.querySelector('[data-testid="member-copy-link-m-pending"]')).toBeTruthy();
     expect(panel.querySelector('[data-testid="member-invite-link-hint-m-pending"]').textContent)
       .toMatch(/no email is sent/i);
+  });
+
+  it('role badges read Owner, Admin and Team Member', async () => {
+    const panel = await openSheet();
+    expect(roleBadgeTexts(panel, 'm-owner')).toEqual(['Owner']);
+    expect(roleBadgeTexts(panel, 'm-self')).toEqual(['Admin', 'you']);
+    expect(roleBadgeTexts(panel, 'm-pending')).toEqual(['Team Member', 'pending']);
   });
 
   it('invite form wording says no email is sent and the admin must share the link', async () => {

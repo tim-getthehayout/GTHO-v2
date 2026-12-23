@@ -103,6 +103,7 @@
 | OI-0361 | Field Mode still shows `A-` plus a short id for an animal with no tag | **OPEN — non-blocking follow-up** 2026-12-23 (Design, 11:19 AM ET). `src/features/field-mode/index.js` lines 395 and 429 use ```animal.tagNum || `A-${animal.id.slice(0, 5)}```. Out of scope for OI-0228. |
 | OI-0294 | Dated bulk-lot head-count history so past DMI uses that day's lot size (follow-up from #612) | **QUEUED, after #612 Part 2** 2026-12-04 8:24 PM ET. Tim **t2008s8015**: "Q1 A: yes, dated lactation entries; head-count history later." Today `animalHeadCount` uses the current `bulk_head_count` for every past day. Part 2 (OI-0293) only logs lactating cohorts and still caps at today's lot size. This follow-up adds dated total-head (and likely weight) history for a bulk lot so past DMI-8 demand uses the lot size from that day, including when heads are sold or added and when the lot is dry. Male and female stay separate lots; group memberships already have dates. Not in the Part 2 PR. Forgejo issue to be opened by Git Bridge. Refs #612. |
 | OI-0272 | Timeline horizontal slider (top + bottom) | **DEFERRED — not built** 2026-11-23 7:25 AM ET (Tim, via Orchestrator, card **t1349s5273**: tried #158 live, “Much better!”; slider dropped for now). From **t1328u** (7:05 AM ET, on `d07bb1f` before #158). The OI-0266 single scroller (#158, `dbce180`) resolved the jumpiness. Proposal + options (Sp/St/Sx/Sd; rec Sp1+St1+Sx0+Sd1) kept for reference. Not in the build order. [brief](session_briefs/LOCATIONS_FOLLOWUP_PASS_2026-11-23.md) |
+| OI-0362 | Mobile Member Management layout and plain role badges | **BUILT on this branch — pending merge** 2026-12-23. At 699px and narrower, each member row stacks the person above the buttons, scoped to the Member Management sheet. At 700px and wider the row stays side by side. Role badges read Owner, Admin and Team Member. The you, pending and DEV chips are unchanged. Client-only: no migration, no schema bump, no edge redeploy. OI-0360 and OI-0361 belong to PR #780 and are not on this base. See the OI-0362 section. |
 
 ---
 
@@ -1773,5 +1774,15 @@ The "Import from v1" option in Settings → Import (CP-57) is a one-time migrati
 3. If today < `earliestReturn` → classify as "Recovering" instead of "Ready"
 4. Add a "Recovering" section to the sections array (between Ready and In Use)
 5. ~15–20 lines of code. No schema change, no new calc.
+
+---
+
+### OI-0362 — Mobile Member Management layout and plain role badges
+
+**Added:** 2026-12-23 | **Area:** settings / Member Management | **Priority:** phone layout fix (Tim t2605u)
+
+**Status:** **BUILT on this branch — pending merge** 2026-12-23. Client-only. On a narrow screen (699px and below) each member row in the Member Management sheet stacks the person above the buttons, so the name, email and invite link are not squeezed to nothing. The new rules sit under `#member-mgmt-sheet-panel` inside `@media (max-width: 699px)`. At 700px and wider the row stays side by side. Role badges read Owner, Admin and Team Member at every width. The you, pending and DEV chips stay as they are. No migration, no schema bump, no edge redeploy, no auth, RLS, RPC or permission change. Brief: `MOBILE_USER_MANAGEMENT_2026-12-23.md` (design scratch; not copied into `session_briefs/` on this branch).
+
+**Placement:** appended after the last existing summary-table row (OI-0272) and after the last existing section (OI-0008). OI-0360 and OI-0361 are added by PR #780 and are not on this base, so this entry does not insert them and does not edit the lines that PR is likely to touch.
 
 ---

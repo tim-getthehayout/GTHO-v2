@@ -113,6 +113,11 @@ async function openSheet() {
   return document.getElementById('member-mgmt-sheet-panel');
 }
 
+function roleBadgeTexts(panel, id) {
+  const row = panel.querySelector(`[data-testid="member-row-${id}"]`);
+  return [...row.querySelectorAll('.member-row-badges > .badge')].map((node) => node.textContent);
+}
+
 beforeEach(() => {
   resetSupabaseStub();
   document.body.innerHTML = '';
@@ -129,6 +134,14 @@ describe('OI-0120 — member-management edit form', () => {
   it('Owner row has no edit button (CP-66 owner-row protection)', async () => {
     const panel = await openSheet();
     expect(panel.querySelector('[data-testid="member-edit-m-owner"]')).toBeFalsy();
+  });
+
+  it('role badges read Owner, Admin and Team Member', async () => {
+    const panel = await openSheet();
+    expect(roleBadgeTexts(panel, 'm-owner')).toEqual(['Owner']);
+    expect(roleBadgeTexts(panel, 'm-self')).toEqual(['Admin', 'you']);
+    expect(roleBadgeTexts(panel, 'm-team')).toEqual(['Team Member']);
+    expect(roleBadgeTexts(panel, 'm-pending')).toEqual(['Team Member', 'pending']);
   });
 
   it("Self row has no edit button (self-edit out of scope)", async () => {

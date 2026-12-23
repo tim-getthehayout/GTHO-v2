@@ -269,6 +269,22 @@ describe('Manage members hides bot rows (§9)', () => {
     expect([...panel.querySelectorAll('option')].map((o) => o.value)).not.toContain('bot');
   });
 
+  it('role badges read Owner and Team Member, and keep the you and pending chips', async () => {
+    db.members = rows;
+    const wrap = document.createElement('div');
+    wrap.id = 'member-mgmt-sheet-wrap';
+    const panel = document.createElement('div');
+    panel.id = 'member-mgmt-sheet-panel';
+    wrap.appendChild(panel);
+    document.body.appendChild(wrap);
+    await openMemberManagementSheet(OP);
+    const badges = (id) => [...panel.querySelector(`[data-testid="member-row-${id}"]`).querySelectorAll('.member-row-badges > .badge')].map((node) => node.textContent);
+    expect(badges('m-owner')).toEqual(['Owner', 'you']);
+    expect(badges('m-team')).toEqual(['Team Member']);
+    expect(badges('m-pending')).toEqual(['Team Member', 'pending']);
+    expect(panel.querySelector('[data-testid="member-row-m-bot"]')).toBeNull();
+  });
+
   it('the member count leaves bot rows out', async () => {
     db.members = rows;
     await expect(getMemberCount(OP)).resolves.toBe(3);

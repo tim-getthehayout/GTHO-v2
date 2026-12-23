@@ -2625,6 +2625,7 @@
     "displayName": "Display name",
     "email": "Email",
     "role": "Role",
+    "roleOwner": "Owner",
     "roleAdmin": "Admin",
     "roleTeamMember": "Team Member",
     "createInvite": "Create Invite",

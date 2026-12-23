@@ -13,6 +13,7 @@ export const RELEASE_NOTES = [
       'Record a birth lets you record a newborn from Field Mode or the Animals screen, with its dam or with no dam for now.',
       'The Animals screen has Assign newborn to dam and Record a birth beside Add animal.',
       'When a group leaves an event, the note names the paddock. Event lists use the paddock name, and animal lists and health notes use the animal name, instead of a short code. Feed that moved says moved in or moved out.',
+      'On a phone, Member Management lists each person above their buttons. Roles read Owner, Admin and Team Member.',
     ],
   },
   {

@@ -102,7 +102,7 @@ async function renderMemberList(panel, operationId) {
     const isSelf = member.user_id === userId;
 
     const badges = [];
-    badges.push(el('span', { className: `badge badge-${roleBadgeColor(member.role)}` }, [member.role]));
+    badges.push(el('span', { className: `badge badge-${roleBadgeColor(member.role)}` }, [roleLabel(member.role)]));
     if (isSelf) badges.push(el('span', { className: 'badge badge-teal' }, [t('members.you')]));
     if (isPending) badges.push(el('span', { className: 'badge badge-amber' }, [t('members.pending')]));
     // OI-0138: surface Dev Mode access on every member row, regardless of viewer
@@ -683,6 +683,13 @@ function renderInviteLinkField(token, id) {
       'data-testid': `member-invite-link-hint-${id}`,
     }, [t('members.inviteNoEmailHint')]),
   ]);
+}
+
+function roleLabel(role) {
+  if (role === 'owner') return t('members.roleOwner');
+  if (role === 'admin') return t('members.roleAdmin');
+  if (role === 'team_member') return t('members.roleTeamMember');
+  return role;
 }
 
 function roleBadgeColor(role) {

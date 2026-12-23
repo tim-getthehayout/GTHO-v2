@@ -281,6 +281,7 @@ describe('release notes', () => {
         'Record a birth lets you record a newborn from Field Mode or the Animals screen, with its dam or with no dam for now.',
         'The Animals screen has Assign newborn to dam and Record a birth beside Add animal.',
         'When a group leaves an event, the note names the paddock. Event lists use the paddock name, and animal lists and health notes use the animal name, instead of a short code. Feed that moved says moved in or moved out.',
+        'On a phone, Member Management lists each person above their buttons. Roles read Owner, Admin and Team Member.',
       ],
     },
     {
@@ -565,10 +566,11 @@ describe("What's new dialog", () => {
     expect(latest.textContent).toContain('December 23, 2026');
     expect(latest.textContent).toContain('Invite links open Create your account');
     expect(latest.textContent).toContain('An invite link now opens Create your account, so someone new can set a password and join. Someone who already has an account can switch to Log In.');
-    expect(latest.querySelectorAll('li').length).toBe(5);
+    expect(latest.querySelectorAll('li').length).toBe(6);
     expect(latest.textContent).toContain('Assign newborn to dam is now a Field Mode tile. It stays on until you turn it off in Settings → Field Mode Modules.');
     expect(latest.textContent).toContain('The Animals screen has Assign newborn to dam and Record a birth beside Add animal.');
     expect(latest.textContent).toContain('When a group leaves an event, the note names the paddock.');
+    expect(latest.textContent).toContain('On a phone, Member Management lists each person above their buttons. Roles read Owner, Admin and Team Member.');
 
     const earlier = dialog.querySelector('[data-testid="whats-new-earlier"]');
     expect(earlier.querySelector('h3').textContent).toBe('Earlier updates');

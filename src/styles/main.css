@@ -1470,6 +1470,18 @@ body.field-mode .auth-overlay .header-build-stamp {
 .member-row-detail { font-size: 12px; color: var(--text2); margin-top: 2px; }
 .member-row-badges { display: flex; gap: var(--space-2); margin-top: var(--space-2); flex-wrap: wrap; }
 .member-row-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+/* OI-0362: stack member rows on narrow screens so the info column is never squeezed to 0. */
+@media (max-width: 699px) {
+  #member-mgmt-sheet-panel .member-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+  #member-mgmt-sheet-panel .member-row-info { flex: none; width: 100%; }
+  #member-mgmt-sheet-panel .member-row-name,
+  #member-mgmt-sheet-panel .member-row-detail { overflow-wrap: anywhere; }
+  #member-mgmt-sheet-panel .member-row-actions { width: 100%; }
+}
 .badge-amber { background: var(--tint-amber); color: var(--on-tint-amber); }
 .badge-outline { background: var(--surface2, var(--surface)); color: var(--text2); border: 0.5px solid var(--border); }
 .invite-banner {

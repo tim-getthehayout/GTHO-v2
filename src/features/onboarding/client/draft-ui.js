@@ -5,7 +5,8 @@
  */
 import { el, clear } from '../../../ui/dom.js';
 import { t } from '../../../i18n/i18n.js';
-import { columnLabel, valueText } from './preview-card.js';
+import { valueText } from './preview-card.js';
+import { uploadFieldLabel } from './upload-field-labels.js';
 import { formatMeasure, unitLabel } from '../../../utils/units-core.js';
 
 /** B2: a stored (metric) value in the farm's units, for showing and for the edit box (shared display helper). */
@@ -187,7 +188,7 @@ export function openDraftSheet({ operationId, api, say = () => {}, onChange = ()
     clear(body);
     const kinds = new Map((d.fields?.[state.table] ?? []).map((f) => [f.column, f.unit_kind]));
     state.kinds = kinds;
-    const label = (c) => (kinds.get(c) ? columnLabel(c) + ' (' + unitLabel(kinds.get(c), d.unit_system === 'imperial' ? 'imperial' : 'metric') + ')' : columnLabel(c));
+    const label = (c) => (kinds.get(c) ? uploadFieldLabel(state.table, c) + ' (' + unitLabel(kinds.get(c), d.unit_system === 'imperial' ? 'imperial' : 'metric') + ')' : uploadFieldLabel(state.table, c));
     const head = el('tr', {}, [el('th', { className: 'sticky' }, ['']), el('th', { className: 'sticky' }, ['#']), ...[...cols, ...pseudo].map((c) => el('th', {}, [label(c)])), el('th', {}, [''])]);
     const table = el('table', { className: 'guided-draft-table', 'data-testid': 'guided-draft-table' }, [el('thead', {}, [head])]);
     const tbody = el('tbody');

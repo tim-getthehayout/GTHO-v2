@@ -1110,7 +1110,18 @@
         },
         "field": {
           "group": "Group",
-          "dateJoined": "Date joined"
+          "dateJoined": "Date joined",
+          "weaned": "Weaned",
+          "cullDate": "Cull date",
+          "cullReason": "Cull reason",
+          "cullNotes": "Cull notes",
+          "type": "Type",
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "mapSource": "Map source",
+          "milkingGroup": "Milking group",
+          "dryMatter": "Dry matter",
+          "bought": "Bought"
         },
         "membershipsTitle": "Group memberships",
         "fileTotals": "Whole file:",

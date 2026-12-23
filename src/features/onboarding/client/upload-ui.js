@@ -10,7 +10,8 @@
 import { el, clear } from '../../../ui/dom.js';
 import { t } from '../../../i18n/i18n.js';
 import { approveErrorKey } from './messages.js';
-import { columnLabel, valueText } from './preview-card.js';
+import { valueText } from './preview-card.js';
+import { uploadFieldLabel } from './upload-field-labels.js';
 import { describeUploadCard, describeUploadRow } from './card-template-render.js';
 import { renderDraftCard } from './draft-ui.js';
 import { SPREADSHEET_ACCEPT, UploadParseError, readSpreadsheetFile, buildRowsJson } from './upload-parse.js';
@@ -62,19 +63,17 @@ function countsText(c) {
   ].filter(Boolean).join(' · ');
 }
 
-const fieldLabel = (field) => (field === 'group' ? t('onboarding.guided.upload.field.group') : field === 'date_joined' ? t('onboarding.guided.upload.field.dateJoined') : columnLabel(field));
-
 /** §4.3 point 3: the mapping card. Use this mapping / Change; a newer proposal marks it replaced. */
 export function renderMappingCard(mapping, { onUse, onChange }) {
   const status = el('div', { className: 'guided-preview-status', 'data-testid': 'guided-mapping-status', role: 'status' });
   const cols = el('ul', { className: 'guided-mapping-columns', 'data-testid': 'guided-mapping-columns' }, (mapping.columns ?? []).map((c) => el('li', { dataset: { source: c.source } }, [
     c.source, ' → ',
-    c.field ? fieldLabel(c.field) : c.to_notes ? t('onboarding.guided.upload.toNotes') : t('onboarding.guided.upload.notKept'),
+    c.field ? uploadFieldLabel(mapping.table, c.field) : c.to_notes ? t('onboarding.guided.upload.toNotes') : t('onboarding.guided.upload.notKept'),
   ])));
-  const consts = Object.entries(mapping.constants ?? {}).map(([f, v]) => el('li', {}, [t('onboarding.guided.upload.constant', { field: fieldLabel(f), value: String(v) })]));
+  const consts = Object.entries(mapping.constants ?? {}).map(([f, v]) => el('li', {}, [t('onboarding.guided.upload.constant', { field: uploadFieldLabel(mapping.table, f), value: String(v) })]));
   const examples = el('ul', { className: 'guided-mapping-examples', 'data-testid': 'guided-mapping-examples' }, (mapping.examples ?? []).map((ex) => el('li', {}, [
     t('onboarding.guided.preview.row', { row: String(ex.row) }), ' ',
-    Object.entries(ex.values ?? {}).map(([k, v]) => fieldLabel(k) + ': ' + valueText(v)).join(', '),
+    Object.entries(ex.values ?? {}).map(([k, v]) => uploadFieldLabel(mapping.table, k) + ': ' + valueText(v)).join(', '),
     ex.reason ? ' (' + ex.reason + ')' : '',
   ])));
   const use = el('button', { type: 'button', className: 'btn btn-green btn-sm', 'data-testid': 'guided-mapping-use' }, [t('onboarding.guided.upload.useMapping')]);

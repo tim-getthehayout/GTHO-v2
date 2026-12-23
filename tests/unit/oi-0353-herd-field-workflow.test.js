@@ -419,11 +419,13 @@ describe('Field Mode and the animal sheet', () => {
     const mount = document.createElement('div');
     document.body.append(mount);
     renderFieldModeHome(mount);
-    const button = mount.querySelector('[data-testid="field-mode-assign-newborn"]');
-    expect(button?.textContent).toBe('Assign newborn to dam');
-    expect(mount.querySelector('[data-testid="field-mode-tiles-wrap"]').nextElementSibling).toBe(button);
-    expect(button.nextElementSibling?.getAttribute('data-testid')).toBe('field-mode-events');
-    button.click();
+    expect(mount.querySelector('[data-testid="field-mode-assign-newborn"]')).toBeNull();
+    const tiles = mount.querySelector('[data-testid="field-mode-tiles-wrap"]');
+    expect(tiles.nextElementSibling?.getAttribute('data-testid')).toBe('field-mode-events');
+    const tile = mount.querySelector('[data-testid="field-mode-tile-assignnewborn"]');
+    expect(tile?.textContent).toContain('Assign newborn to dam');
+    expect(mount.querySelector('[data-testid="field-mode-tile-recordbirth"]')).toBeNull();
+    tile.click();
     expect(document.querySelector('[data-testid="assign-baby-sheet"]')).toBeTruthy();
     expect(document.querySelector('[data-testid="assign-baby-species-all"]')).toBeTruthy();
     expect(document.querySelector('[data-testid="assign-baby-species-cattle"]')).toBeTruthy();

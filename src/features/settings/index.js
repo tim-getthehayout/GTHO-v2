@@ -28,7 +28,7 @@ import {
   RETURN_TO_CYCLE_SPECIES_SECTIONS,
 } from './preg-check-settings.js';
 import { validate as validateUserPref, toSupabaseShape as prefToSb } from '../../entities/user-preference.js';
-import { availableFieldModules, resolveFieldModuleKeys } from '../field-mode/index.js';
+import { availableFieldModules, resolveFieldModuleKeys, fieldModuleKeysAfterToggle } from '../field-mode/index.js';
 import { renderDairySettingsCard } from './dairy-settings.js';
 import { getUser } from '../auth/session.js';
 import { logout } from '../auth/session.js';
@@ -566,7 +566,7 @@ function renderFieldModulesCard(rootContainer) {
   // #449: dairy modules only while dairy is visible; never-customised users get them by default.
   const activeKeys = resolveFieldModuleKeys(prefs.fieldModeQuickActions || null);
 
-  const card = el('div', { className: 'card settings-card', style: { marginBottom: '10px' } });
+  const card = el('div', { className: 'card settings-card', 'data-testid': 'settings-field-modules', style: { marginBottom: '10px' } });
   card.appendChild(el('h3', { className: 'settings-section-title' }, [t('fieldMode.modulesTitle')]));
   card.appendChild(el('div', { style: { fontSize: '13px', color: 'var(--text2)', marginBottom: '10px' } }, [t('fieldMode.modulesHint')]));
 
@@ -576,11 +576,13 @@ function renderFieldModulesCard(rootContainer) {
       el('div', { style: { fontSize: '13px' } }, [`${mod.icon} ${t(mod.labelKey)}`]),
       el('button', {
         type: 'button',
+        'data-testid': `settings-field-module-${mod.key}`,
         style: { padding: '4px 14px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', cursor: 'pointer', border: `1.5px solid ${isOn ? 'var(--green)' : 'var(--border)'}`, background: isOn ? 'var(--green)' : 'transparent', color: isOn ? 'white' : 'var(--text2)' },
         onClick: () => {
-          // Toggle against the saved list so hidden dairy tiles a user chose are kept.
+          // Toggle against the saved list so hidden dairy tiles, unknown keys,
+          // and the assignnewborn off-marker a user chose are kept.
           const baseKeys = prefs.fieldModeQuickActions || activeKeys;
-          const newKeys = isOn ? baseKeys.filter(k => k !== mod.key) : [...baseKeys.filter(k => k !== mod.key), mod.key];
+          const newKeys = fieldModuleKeysAfterToggle(baseKeys, mod.key, !isOn);
           update('userPreferences', prefs.id, { fieldModeQuickActions: newKeys }, validateUserPref, prefToSb, 'user_preferences');
           // Re-render the card
           const parent = card.parentElement;

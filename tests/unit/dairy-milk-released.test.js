@@ -495,10 +495,11 @@ describe('11 · phone quick actions', () => {
     expect(availableFieldModules(true).filter(m => m.dairy).map(m => m.key)).toEqual(['milkpickup', 'feedcalves']);
     expect(resolveFieldModuleKeys(null, true)).toEqual([...FIELD_MODULES_DEFAULT, 'milkpickup', 'feedcalves']);
     expect(resolveFieldModuleKeys(null, false)).toEqual(FIELD_MODULES_DEFAULT);
-    // A customised list is kept as chosen (no auto-add), and dairy keys drop while hidden.
-    expect(resolveFieldModuleKeys(['feed'], true)).toEqual(['feed']);
-    expect(resolveFieldModuleKeys(['feed', 'milkpickup'], true)).toEqual(['feed', 'milkpickup']);
-    expect(resolveFieldModuleKeys(['feed', 'milkpickup'], false)).toEqual(['feed']);
+    // A customised list is kept as chosen, and dairy keys drop while hidden.
+    // assignnewborn is the exception: it stays on unless the off-marker is saved.
+    expect(resolveFieldModuleKeys(['feed'], true)).toEqual(['feed', 'assignnewborn']);
+    expect(resolveFieldModuleKeys(['feed', 'milkpickup'], true)).toEqual(['feed', 'milkpickup', 'assignnewborn']);
+    expect(resolveFieldModuleKeys(['feed', 'milkpickup'], false)).toEqual(['feed', 'assignnewborn']);
   });
   it('the Dairy settings card renders at 51 with the three choices', () => {
     seedBase();

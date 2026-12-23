@@ -9,6 +9,9 @@ export const RELEASE_NOTES = [
     title: 'Invite links open Create your account',
     highlights: [
       'An invite link now opens Create your account, so someone new can set a password and join. Someone who already has an account can switch to Log In.',
+      'Assign newborn to dam is now a Field Mode tile. It stays on until you turn it off in Settings → Field Mode Modules.',
+      'Record a birth lets you record a newborn from Field Mode or the Animals screen, with its dam or with no dam for now.',
+      'The Animals screen has Assign newborn to dam and Record a birth beside Add animal.',
     ],
   },
   {

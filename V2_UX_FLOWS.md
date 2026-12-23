@@ -847,7 +847,7 @@ A newborn can be added with Dam left unknown, then linked later. Add animal is u
 
 **Twins.** After the first baby is assigned, the dam is no longer confirmed bred, but she stays on the default list as "Gave birth {date}" for another unassigned baby born within 3 days. Each baby gets its own calving row. A birth more than 3 days away is reached through Show all adult females. A dam who is not confirmed bred and did not give birth within 3 days shows a note that assigning will record her giving birth on that date. There is no second confirm dialog.
 
-**Field Mode.** The home screen always shows a full-width "Assign newborn to dam" button under the tiles and above events. It is not one of the configurable tiles. It opens "Which newborn?" with All / Cattle / Sheep / Goats chips for the groups the farm has classes for. A farm with only one of those groups shows no chips. Unknown-species babies appear only under All. Rows are newest birth date first. Choosing a baby opens the same dam picker, with Back. After a successful assign, if other unassigned newborns remain, the babies list opens again on the same species filter.
+**Field Mode.** "Assign newborn to dam" is a configurable tile (OI-0356, §16.4), on by default until the farmer turns it off in Settings → Field Mode Modules. It opens "Which newborn?" with All / Cattle / Sheep / Goats chips for the groups the farm has classes for. A farm with only one of those groups shows no chips. Unknown-species babies appear only under All. Rows are newest birth date first. Choosing a baby opens the same dam picker, with Back. After a successful assign, if other unassigned newborns remain, the babies list opens again on the same species filter.
 
 **Confirmation.** "{baby} assigned to {dam}. {dam}'s {calving|lambing|kidding|birth} on {date} is recorded." The event word follows the dam's species. Dates use the short date already on the screens.
 
@@ -864,6 +864,22 @@ Animals and Reports → Animals can print a pregnancy-check worksheet. Nothing o
 **Sort and columns.** Group name, then species, then tag or name in numeric order. An animal with no group sorts under "No group". Columns: Tag / Name (tag, and name when they differ; EID is not printed), Species / Group, Exposed / Expected due, Pregnant, Open, Est. months / Due date, and Body condition / Notes. The third column prints "Confirmed bred {date}" when a confirmation date is stored, else "Expected {date}", else "Due {earliest} to {latest}" (or "Due {earliest} to …" when the band is open-ended), else "Exposed since {date}" from the start of the counted exposure, else an em dash. Checkboxes are empty squares to mark by hand.
 
 **Print.** The preview stays on screen. A separate print copy is attached to the page while the sheet is open and removed when it closes. Printing uses a letter page with half-inch margins, black text on white, a repeating column header, and rows that are not split across pages. The app chrome, sheets, and toasts are hidden. The header names the farm (or the operation), "Pregnancy check worksheet", ruled blanks for the date and who checked, and the herd line: selected groups or All groups, selected species or All species, the set name, and how many females. The footer tells the farmer to enter results in GTHO.
+
+### 14.7c Record a birth (OI-0357) and Animals screen buttons (OI-0358)
+
+**Entry points.** The "Record a birth" Field Mode tile (off by default, §16.4) and the "Record a birth" button on the Animals screen open the same shared sheet (`openRecordBirthSheet`).
+
+**Step 1 — "Record a birth".** Asks "Does this newborn have a dam?" with two choices, "Yes, pick the dam" and "No, dam unknown". Cancel closes the sheet.
+
+**Step 2a — dam known: "Which dam?".** Lists active individual females in the operation that are not bulk and not in a newborn class. Species chips All / Beef Cattle / Sheep / Goats (and Dairy Cattle) appear only for species the farm has classes for, and only when there is more than one. A search filters by tag or name. Confirmed bred dams come first, then tag or name in natural order. Each row shows the tag or name, class, group, and "Confirmed bred" when ticked. Picking a dam closes the list and opens the existing Record Calving sheet (§14.7) for that dam, unchanged. Back returns to Step 1. With no adult female on file: "No adult females are on file. Choose 'No, dam unknown' to record the newborn now."
+
+**Step 2b — dam unknown: "Newborn with no dam".** Hint: "Saved with no dam. Use Assign newborn to dam later to attach it." Fields: Birth date (default today, required, not in the future), Class (required; non-archived calf, lamb, kid or legacy young classes, labelled "name (Species)" when more than one species; defaults to the oldest non-legacy newborn class only when all newborn classes are one species), Tag (optional), Sex (Female / Male, default Female), Birth weight (optional, farm units), Group (optional, default "No group"), Notes (optional). Back returns to Step 1.
+
+**Save (dam unknown).** One durable write adds one animal with no dam, the birth date, class, sex and tag; a manual weight record when a weight was entered; and a group membership (`dateJoined` = birth date, reason `initial`) plus the usual group split check when a group was picked. No calving row is written, because there is no dam. Refusals, inline, with nothing written: "Enter the birth date." / "The birth date can't be in the future." / "Pick the newborn's class." / the existing invalid-number message for a weight that is not a positive number / "Pick a group that is still on the farm." A failed write rolls back everything and shows the error inline; the sheet stays open with the entered values.
+
+**After save.** Toast and inline message: "{Calf|Lamb|Kid|Newborn} saved with no dam. Use Assign newborn to dam to attach it later." Then "Add another" (resets tag, sex, weight and notes; keeps date, class and group) and "Done". The saved newborn is an unassigned newborn, so it appears in "Which newborn?" and gets "Assign to dam" on its Edit sheet (§14.7a).
+
+**Animals screen (OI-0358).** The search / Reset / Clear search row shows "Assign newborn to dam" and "Record a birth" beside "+ Add animal", on desktop and phone, in detail mode, always (including when the Culls filter is on) and independent of Field Mode settings. They open the same sheets as the Field Mode tiles. The per-animal "Assign to dam" and "+ Record calving" are unchanged.
 
 ### 14.8 Animal Note Sheet
 
@@ -1152,7 +1168,7 @@ The field mode home replaces the standard dashboard with a task-oriented layout.
 
 ### 16.4 Tile Grid
 
-The tile grid is dynamic. v2 ships eight always-offered modules, plus two dairy-only modules (`milkpickup`, `feedcalves`) that appear only while dairy is visible (§22.1). All are configurable per-user via Settings (§20.1). The user's enabled set defaults to `FIELD_MODULES_DEFAULT` (`['feed', 'harvest', 'surveybulk', 'animals']`) when `field_mode_quick_actions` is null; while dairy is visible and the preference has never been customised, `FIELD_MODULES_DAIRY_DEFAULT` (`['milkpickup', 'feedcalves']`) is appended.
+The tile grid is dynamic. v2 ships ten always-offered modules (including `assignnewborn` and `recordbirth`, OI-0356 / OI-0357), plus two dairy-only modules (`milkpickup`, `feedcalves`) that appear only while dairy is visible (§22.1). All are configurable per-user via Settings (§20.1). The user's enabled set defaults to `FIELD_MODULES_DEFAULT` (`['feed', 'harvest', 'surveybulk', 'animals', 'assignnewborn']`) when `field_mode_quick_actions` is null; while dairy is visible and the preference has never been customised, `FIELD_MODULES_DAIRY_DEFAULT` (`['milkpickup', 'feedcalves']`) is appended.
 
 | Key | Icon | Label key | Handler behavior |
 |---|---|---|---|
@@ -1163,6 +1179,8 @@ The tile grid is dynamic. v2 ships eight always-offered modules, plus two dairy-
 | `surveybulk` | 📋 | `fieldMode.survey` | Opens the Bulk Survey sheet directly. |
 | `surveysingle` | 📋 | `fieldMode.surveySingle` | Opens the pasture survey picker sheet (`openPastureSurveyPickerSheet`) — a location picker with farm/type/search filters; selecting a location opens the single-paddock survey for that location. Falls back to `navigate('#/surveys')` if the picker doesn't exist. |
 | `animals` | 🐄 | `fieldMode.animals` | `navigate('#/animals')`. |
+| `assignnewborn` | 🐄 | `fieldMode.assignNewborn` ("Assign newborn to dam") | Opens the "Which newborn?" babies picker (§14.7a), unchanged. On by default (Option A): never-customised users get it from the defaults, and a customised list keeps it on unless the list holds the marker `assignnewborn:off`. |
+| `recordbirth` | 🐣 | `fieldMode.recordBirth` ("Record a birth") | Opens the Record a birth sheet (§14.7c). Off by default. |
 | `heat` | 🌡️ | `fieldMode.recordHeat` | Opens the heat picker sheet (`openHeatPickerSheet`) — see §16.8 for the 2-step animal picker flow. |
 | `milkpickup` | 🥛 | `fieldMode.milkPickup` ("Record Milk Pickup") | Offered only while dairy is visible (`dairy: true`). Opens `openMilkPickupSheet()` (§22.4). |
 | `feedcalves` | 🍼 | `fieldMode.feedCalves` ("Feed Calves") | Offered only while dairy is visible. Opens `openCalfFeedingSheet()` (§22.4). |
@@ -1231,7 +1249,7 @@ Every sheet that opens in field mode applies the following treatment:
 
 ### 16.11 Module Settings (Settings Screen)
 
-A card in the Settings preferences section: **Field Mode Modules**. Lists the modules currently offered (the eight always-offered modules, plus the two dairy tiles while dairy is visible — §16.4 / §22.6) with icon, label, and a v1-style toggle pill (green filled when on, neutral outline when off). Toggling writes the new array to `user_preferences.field_mode_quick_actions` via `store.update()` with full 6-param signature. When the preference is null, the default set is `['feed', 'harvest', 'surveybulk', 'animals']`, plus `['milkpickup', 'feedcalves']` while dairy is visible. Changes take effect immediately — the field mode home re-renders the tile grid against the new preference.
+A card in the Settings preferences section: **Field Mode Modules**. Lists the modules currently offered (the ten always-offered modules, plus the two dairy tiles while dairy is visible — §16.4 / §22.6) with icon, label, and a v1-style toggle pill (green filled when on, neutral outline when off). Toggling writes the new array to `user_preferences.field_mode_quick_actions` via `store.update()` with full 6-param signature. When the preference is null, the default set is `['feed', 'harvest', 'surveybulk', 'animals', 'assignnewborn']`, plus `['milkpickup', 'feedcalves']` while dairy is visible. The card lists "Assign newborn to dam" and "Record a birth" after Animals and before Record Heat. Option A (Tim `t2594s10206`): "Assign newborn to dam" shows On for a customised list too, unless that list holds `assignnewborn:off`. Turning it off saves the list without `assignnewborn` plus `assignnewborn:off`; turning it on removes the marker and adds `assignnewborn`. "Record a birth" is Off until turned on. Toggling another tile keeps the marker and any unknown keys. Keys ending in `:off` are never rendered as tiles. Changes take effect immediately — the field mode home re-renders the tile grid against the new preference.
 
 Position the card after the existing "Home view" preference card.
 

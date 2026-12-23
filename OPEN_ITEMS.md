@@ -4,7 +4,7 @@
 
 ## Open
 
-**Current checkpoint (2026-12-23):** prod schema stamp 73 (migration `073` applied 8:57:28 AM ET Dec 23, ledger `20261223135728 connector_batch_atomics`, all 3 operations at stamp 73; Tim card t2599s10239, approved 8:55 AM ET; backup `gtho-v2-prod-2026-12-23-pre-073` parity 104 tables / 18,404 rows / 0 diffs). Schema 73 is released (`RELEASED_SCHEMA_VERSION = 73`); 74 stays held (`HELD_SCHEMA_VERSIONS = [74]`, migration `074` invite landing file only, not applied). Forgejo `main` is `783d6e74` (#630 Option B PR 1, PR #775), live app stamp `b2026-12-23.1435-783d6e7`. Pending dual redeploy of `gtho-mcp` and `gtho-onboarding` together after this release is live (Tim card t2599s10239). Until that redeploy, live `gtho-mcp` v28 is still `TOOL_VERSION` `'11'` and `gtho-onboarding` is still v23. Code `TOOL_VERSION` stays `'12'`. Farm Assistant template stays `0.1.3`. OI-0359 remains live on `gtho-mcp` v28. All five Dec 18–20 bundles are live (Bundle 1 `OI-0349` PR #762, Bundle 2 `OI-0350` PR #763, plus `OI-0351` PR #764; Bundle 3 `OI-0352` PR #765; Bundle 4 `OI-0353` PR #766; Bundle 5 `OI-0354` 5A PR #767 and 5B PR #768 + #769). **Open follow-up:** the branded assistant link `https://mcp.getthehayout.com` (OI-0354 §5.3) still needs TLS/ingress (Homelab Build, in progress), then `GTHO_CONNECTOR_RESOURCE_URL=https://mcp.getthehayout.com` on `gtho-mcp` and the §5.3 checks. Tim `t2592u` (2026-12-23) asked for the youngstock bundle and the listed follow-ups except OI-0221. OI-0356, OI-0357 and OI-0358 are not in this change. The rest of #441 stays paused. #630 Option B is merged on `main` as `783d6e74` (PR #775): an invite link opens Create your account. Migration 074 is file only, not applied, and 74 stays held.
+**Current checkpoint (2026-12-23):** prod schema stamp 73 (migration `073` applied 8:57:28 AM ET Dec 23, ledger `20261223135728 connector_batch_atomics`, all 3 operations at stamp 73; Tim card t2599s10239, approved 8:55 AM ET; backup `gtho-v2-prod-2026-12-23-pre-073` parity 104 tables / 18,404 rows / 0 diffs). Schema 73 is released (`RELEASED_SCHEMA_VERSION = 73`); 74 stays held (`HELD_SCHEMA_VERSIONS = [74]`, migration `074` invite landing file only, not applied). Forgejo `main` is `783d6e74` (#630 Option B PR 1, PR #775), live app stamp `b2026-12-23.1435-783d6e7`. Pending dual redeploy of `gtho-mcp` and `gtho-onboarding` together after this release is live (Tim card t2599s10239). Until that redeploy, live `gtho-mcp` v28 is still `TOOL_VERSION` `'11'` and `gtho-onboarding` is still v23. Code `TOOL_VERSION` stays `'12'`. Farm Assistant template stays `0.1.3`. OI-0359 remains live on `gtho-mcp` v28. All five Dec 18–20 bundles are live (Bundle 1 `OI-0349` PR #762, Bundle 2 `OI-0350` PR #763, plus `OI-0351` PR #764; Bundle 3 `OI-0352` PR #765; Bundle 4 `OI-0353` PR #766; Bundle 5 `OI-0354` 5A PR #767 and 5B PR #768 + #769). **Open follow-up:** the branded assistant link `https://mcp.getthehayout.com` (OI-0354 §5.3) still needs TLS/ingress (Homelab Build, in progress), then `GTHO_CONNECTOR_RESOURCE_URL=https://mcp.getthehayout.com` on `gtho-mcp` and the §5.3 checks. Tim `t2592u` (2026-12-23) unpaused the youngstock bundle and the listed follow-ups except OI-0221. OI-0356, OI-0357 and OI-0358 are implemented in this PR (built, PR pending; #630 Option B merged first as PR #775 per Tim `t2598u`). Option A (`t2594s10206`): Assign newborn to dam stays on until it is turned off. Brief `session_briefs/OI-0356_0358_YOUNGSTOCK_BIRTH_FIELD_MODE_2026-12-23.md`. The rest of #441 stays paused. #630 Option B is merged on `main` as `783d6e74` (PR #775): an invite link opens Create your account. Migration 074 is file only, not applied, and 74 stays held.
 
 ### #630 — First-time invited-user signup landing (Option B)
 
@@ -35,21 +35,21 @@
 
 ### OI-0356 — Assign unassigned youngstock as a Field Mode option
 
-**Added:** 2026-12-21 | **Area:** Field Mode / animals | **Priority:** paused
+**Added:** 2026-12-21 | **Area:** Field Mode / animals | **Priority:** implemented in this PR
 
-**Status:** **PAUSED — pending Tim's backlog review.** Tim `t2573u`, Dec 21, 11:37 AM ET, and `t2575u`–`t2576u`. Make "Assign unassigned youngstock" a configurable Field Mode option, not hard-coded. Not in the OI-0355 build.
+**Status:** **Implemented in this PR (built, PR pending).** Tim `t2592u` unpaused this item. Option A (Tim `t2594s10206`): Assign newborn to dam stays on for everyone, including a customised Field Mode list, until they turn it off. The off-marker is `assignnewborn:off`. Brief [OI-0356_0358_YOUNGSTOCK_BIRTH_FIELD_MODE_2026-12-23.md](session_briefs/OI-0356_0358_YOUNGSTOCK_BIRTH_FIELD_MODE_2026-12-23.md). #630 Option B merged first as PR #775 (Tim `t2598u`).
 
 ### OI-0357 — Record a birth in Field Mode
 
-**Added:** 2026-12-21 | **Area:** Field Mode / animals | **Priority:** paused
+**Added:** 2026-12-21 | **Area:** Field Mode / animals | **Priority:** implemented in this PR
 
-**Status:** **PAUSED — pending Tim's backlog review.** Tim `t2573u`, Dec 21, 11:37 AM ET, and `t2575u`–`t2576u`. Add "Record a birth" in Field Mode, supporting either immediate dam assignment or an unassigned newborn (to attach later via Assign). Not in the OI-0355 build.
+**Status:** **Implemented in this PR (built, PR pending).** Tim `t2592u` unpaused this item. Record a birth is a Field Mode tile, off until turned on. With a dam it opens Record Calving. With no dam it saves one newborn and no calving record. Brief [OI-0356_0358_YOUNGSTOCK_BIRTH_FIELD_MODE_2026-12-23.md](session_briefs/OI-0356_0358_YOUNGSTOCK_BIRTH_FIELD_MODE_2026-12-23.md). #630 Option B merged first as PR #775 (Tim `t2598u`).
 
 ### OI-0358 — Assign youngstock and record a birth on the desktop Animal screen
 
-**Added:** 2026-12-21 | **Area:** Animals / desktop | **Priority:** paused
+**Added:** 2026-12-21 | **Area:** Animals / desktop | **Priority:** implemented in this PR
 
-**Status:** **PAUSED — pending Tim's backlog review.** Tim `t2573u`, Dec 21, 11:37 AM ET, and `t2575u`–`t2576u`. The same functionality (assign unassigned youngstock, record a birth) available from buttons on the desktop detail mode in the Animal screen. Not in the OI-0355 build.
+**Status:** **Implemented in this PR (built, PR pending).** Tim `t2592u` unpaused this item. The Animals screen shows Assign newborn to dam and Record a birth beside Add animal, including when Culls is on. Brief [OI-0356_0358_YOUNGSTOCK_BIRTH_FIELD_MODE_2026-12-23.md](session_briefs/OI-0356_0358_YOUNGSTOCK_BIRTH_FIELD_MODE_2026-12-23.md). #630 Option B merged first as PR #775 (Tim `t2598u`).
 
 ### OI-0359 — Farm Assistant must show a preview and wait for a fresh yes before commit
 
@@ -68,9 +68,9 @@
 | OI-0355 F2 | First placement of an unplaced batch through the Farm Assistant | **Released.** Creates the balance. Takes effect on the dual redeploy of `gtho-mcp` and `gtho-onboarding` |
 | OI-0355 F3 | A feeding through the assistant is not one atomic save | **Released.** A feeding lowers the amount stored and what is left in the same save. Takes effect on the same dual redeploy |
 | OI-0355 follow-up | Assistant `insert` / `update` on `batch_adjustments` | **Not blocking, no new item number.** Records the adjustment without changing stock. Point farmers to Adjust in the app |
-| OI-0356 | Assign unassigned youngstock as a configurable Field Mode option | **PAUSED — pending Tim's backlog review** |
-| OI-0357 | Record a birth in Field Mode | **PAUSED — pending Tim's backlog review** |
-| OI-0358 | Assign youngstock and record a birth from the desktop Animal screen | **PAUSED — pending Tim's backlog review** |
+| OI-0356 | Assign unassigned youngstock as a configurable Field Mode option | **Implemented in this PR (built, PR pending).** Option A (`t2594s10206`): on until turned off (`assignnewborn:off`). Brief `session_briefs/OI-0356_0358_YOUNGSTOCK_BIRTH_FIELD_MODE_2026-12-23.md`. #630 Option B merged first as PR #775 (`t2598u`) |
+| OI-0357 | Record a birth in Field Mode | **Implemented in this PR (built, PR pending).** Off until turned on. Dam known opens Record Calving; dam unknown saves one newborn. Same brief. #630 Option B merged first as PR #775 (`t2598u`) |
+| OI-0358 | Assign youngstock and record a birth from the desktop Animal screen | **Implemented in this PR (built, PR pending).** Both buttons beside Add animal, including Culls. Same brief. #630 Option B merged first as PR #775 (`t2598u`) |
 | OI-0208 | One running assistant chat with live transcription and answerable cards | Queued, not ready for Build — Design after the current fix batch ships |
 | OI-0210 | Assistant entry across the whole app (schema-driven) | Being scoped by Design with Tim; not ready for Build |
 | OI-0211 | iPhone voice captures audio without a turn; truthful connection state | Open P1 — diagnosis continuing; root-cause fix required |

@@ -1,4 +1,4 @@
-/** @file Field mode home — SP-8 v1 parity. 8 configurable modules, dynamic tile grid, event picker, interactive tasks. */
+/** @file Field mode home — configurable tiles, event picker, interactive tasks. */
 
 import { el, clear } from '../../ui/dom.js';
 import { showToast } from '../../ui/toast.js';
@@ -23,6 +23,7 @@ import * as TodoEntity from '../../entities/todo.js';
 import * as HeatRecordEntity from '../../entities/animal-heat-record.js';
 import { isDairyVisibleNow, openMilkPickupSheet, openCalfFeedingSheet } from '../milk/index.js';
 import { openAssignBabySheet } from '../animals/dam-assignment.js';
+import { openRecordBirthSheet } from '../animals/birth-flow.js';
 
 let unsubs = [];
 let expandedEventId = null;
@@ -39,13 +40,18 @@ export const FIELD_MODULES = [
   { key: 'surveybulk',   icon: '\uD83D\uDCCB', labelKey: 'fieldMode.survey' },
   { key: 'surveysingle', icon: '\uD83D\uDCCB', labelKey: 'fieldMode.surveySingle' },
   { key: 'animals',      icon: '\uD83D\uDC04', labelKey: 'fieldMode.animals' },
+  { key: 'assignnewborn', icon: '\uD83D\uDC04', labelKey: 'fieldMode.assignNewborn' },
+  { key: 'recordbirth',  icon: '\uD83D\uDC23', labelKey: 'fieldMode.recordBirth' },
   { key: 'heat',         icon: '\uD83C\uDF21\uFE0F', labelKey: 'fieldMode.recordHeat' },
   // #449: offered only while dairy is visible.
   { key: 'milkpickup',   icon: '\uD83E\uDD5B', labelKey: 'fieldMode.milkPickup', dairy: true },
   { key: 'feedcalves',   icon: '\uD83C\uDF7C', labelKey: 'fieldMode.feedCalves', dairy: true },
 ];
 
-export const FIELD_MODULES_DEFAULT = ['feed', 'harvest', 'surveybulk', 'animals'];
+/** Off-marker stored in a customised Field Mode list. Never rendered. */
+export const ASSIGN_NEWBORN_OFF = 'assignnewborn:off';
+
+export const FIELD_MODULES_DEFAULT = ['feed', 'harvest', 'surveybulk', 'animals', 'assignnewborn'];
 /** #449: added to the default list (never-customised users) while dairy is visible. */
 export const FIELD_MODULES_DAIRY_DEFAULT = ['milkpickup', 'feedcalves'];
 
@@ -55,13 +61,41 @@ export function availableFieldModules(dairyVisible = isDairyVisibleNow()) {
 }
 
 /**
- * Active quick-action keys: the user's saved list, or (never customised) the
- * default list plus the dairy modules while dairy is visible.
+ * Active quick-action keys. Never customised (`savedKeys` not an array): the
+ * defaults, plus the dairy defaults while dairy is visible. A saved list is
+ * kept as chosen, except `assignnewborn` stays on unless the list holds
+ * `assignnewborn:off` (OI-0356 Option A). Any key ending in `:off` is a marker
+ * and is dropped from the rendered keys.
  */
 export function resolveFieldModuleKeys(savedKeys, dairyVisible = isDairyVisibleNow()) {
-  const keys = savedKeys || [...FIELD_MODULES_DEFAULT, ...(dairyVisible ? FIELD_MODULES_DAIRY_DEFAULT : [])];
+  const customised = Array.isArray(savedKeys);
+  let keys = customised
+    ? [...savedKeys]
+    : [...FIELD_MODULES_DEFAULT, ...(dairyVisible ? FIELD_MODULES_DAIRY_DEFAULT : [])];
+  if (customised) {
+    if (keys.includes(ASSIGN_NEWBORN_OFF)) keys = keys.filter(k => k !== 'assignnewborn');
+    else if (!keys.includes('assignnewborn')) keys = [...keys, 'assignnewborn'];
+  }
   const offered = new Set(availableFieldModules(dairyVisible).map(m => m.key));
-  return keys.filter(k => offered.has(k));
+  return keys.filter(k => offered.has(k) && !String(k).endsWith(':off'));
+}
+
+/**
+ * Saved Field Mode list after one Settings toggle. Unknown keys and the
+ * assignnewborn off-marker stay in the list when a different tile is toggled.
+ * @param {string[]|null} baseKeys saved list, or the resolved defaults when never customised
+ * @param {string} moduleKey
+ * @param {boolean} turnOn
+ * @returns {string[]}
+ */
+export function fieldModuleKeysAfterToggle(baseKeys, moduleKey, turnOn) {
+  const keys = Array.isArray(baseKeys) ? [...baseKeys] : [];
+  if (moduleKey === 'assignnewborn') {
+    const without = keys.filter(k => k !== 'assignnewborn' && k !== ASSIGN_NEWBORN_OFF);
+    return turnOn ? [...without, 'assignnewborn'] : [...without, ASSIGN_NEWBORN_OFF];
+  }
+  const without = keys.filter(k => k !== moduleKey);
+  return turnOn ? [...without, moduleKey] : without;
 }
 
 function getActiveModuleKeys() {
@@ -96,14 +130,6 @@ export function renderFieldModeHome(container) {
   // Tile grid container
   const tileGridEl = el('div', { 'data-testid': 'field-mode-tiles-wrap' });
   screenEl.appendChild(tileGridEl);
-
-  screenEl.appendChild(el('button', {
-    type: 'button',
-    className: 'btn btn-outline',
-    'data-testid': 'field-mode-assign-newborn',
-    style: { width: '100%', marginBottom: 'var(--space-4)' },
-    onClick: () => openAssignBabySheet({ operationId: getOperationId() }),
-  }, [t('fieldMode.assignNewborn')]));
 
   // Events section
   const eventsEl = el('div', { 'data-testid': 'field-mode-events' });
@@ -171,6 +197,8 @@ function handleModuleTap(key) {
     case 'surveybulk': return openSurveySheet(null, opId);
     case 'surveysingle': return handleSurveySingle(opId);
     case 'animals': return navigate('#/animals');
+    case 'assignnewborn': return openAssignBabySheet({ operationId: opId });
+    case 'recordbirth': return openRecordBirthSheet({ operationId: opId, farmId });
     case 'heat': return handleHeat(opId);
     case 'milkpickup': return openMilkPickupSheet();
     case 'feedcalves': return openCalfFeedingSheet();

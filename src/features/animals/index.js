@@ -25,7 +25,8 @@ import { openCalvingSheet, renderCalvingSheetMarkup } from '../health/calving.js
 import { renderLactationChip, renderDryOffButton, renderLotLactationChip, renderLambingButton, renderLotWeanButton } from './lactation-ui.js';
 import { openCullSheet, buildCulledBanner, openCullFromGroupCard, livingCompositesInGroup } from './cull-sheet.js';
 import { syncCalvingRecordForAnimal } from './calving-sync.js';
-import { isUnassignedNewborn, openAssignDamSheet } from './dam-assignment.js';
+import { isUnassignedNewborn, openAssignDamSheet, openAssignBabySheet } from './dam-assignment.js';
+import { openRecordBirthSheet } from './birth-flow.js';
 import { openPregWorksheet } from './preg-worksheet.js';
 import { attachClassSpeciesFilter } from './class-species-filter.js';
 import { maybeShowEmptyGroupPrompt, groupEventHistoryCount } from './empty-group-prompt.js';
@@ -597,10 +598,26 @@ export function renderAnimalsScreen(container) {
           onClick: () => { searchQuery = ''; renderAll(); },
         }, [t('animal.filterClearSearch') || 'Clear search']),
       ]),
-      el('button', {
-        className: 'btn btn-green btn-xs', style: { whiteSpace: 'nowrap' },
-        onClick: () => openAnimalSheet(null, operationId, farmId),
-      }, ['+ Add animal']),
+      el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' } }, [
+        el('button', {
+          type: 'button',
+          className: 'btn btn-outline btn-xs',
+          'data-testid': 'animals-assign-newborn',
+          style: { whiteSpace: 'nowrap' },
+          onClick: () => openAssignBabySheet({ operationId }),
+        }, [t('fieldMode.assignNewborn')]),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-outline btn-xs',
+          'data-testid': 'animals-record-birth',
+          style: { whiteSpace: 'nowrap' },
+          onClick: () => openRecordBirthSheet({ operationId, farmId }),
+        }, [t('fieldMode.recordBirth')]),
+        el('button', {
+          className: 'btn btn-green btn-xs', style: { whiteSpace: 'nowrap' },
+          onClick: () => openAnimalSheet(null, operationId, farmId),
+        }, ['+ Add animal']),
+      ]),
     ]));
   }
 

@@ -81,8 +81,24 @@ function renderPickDateButton(onUpdate) {
     'aria-label': 'Pick a date to jump to',
   });
 
-  return el('span', { className: 'toolbar__pick-date' }, [
-    pill('Pick date\u2026', isCustomDate, () => input.showPicker?.()),
+  // The empty native pill stays in the DOM. Some Safari builds have no showPicker,
+  // and some throw; focus + click still opens the picker.
+  return el('span', {
+    className: isCustomDate ? 'toolbar__pick-date' : 'toolbar__pick-date toolbar__pick-date--empty',
+  }, [
+    pill('Pick date\u2026', isCustomDate, () => {
+      if (typeof input.showPicker === 'function') {
+        try {
+          input.showPicker();
+        } catch {
+          input.focus();
+          input.click();
+        }
+      } else {
+        input.focus();
+        input.click();
+      }
+    }),
     input,
   ]);
 }

@@ -255,3 +255,27 @@ PR #784 (`065265ac22cd1f6ab864801e46712bdfef12c48b`) matched rev 1 verbatim, and
   - Re-verify `canvas.bottom <= nav.top` at max scroll on `390×844` and `375×667` with all 5 layers incl. NNF.
 - Non-blocking polish: refresh the `1280` desktop spot-check PNGs so the main content area is rendered instead of blank.
 - Keep `session_briefs/MOBILE_POLISH_MAP_INPUTS_HEADER_2026-12-23.md` synced to this amended brief sha256!
+
+---
+
+## 14. Amendment 2, rev 2 (2026-12-23, 5:14 PM ET — PR #784 landscape date pills + legend width)
+
+Amendment 1 (`3d9a1caa54776d148657aab463a8f6b40f1437e5`) passed every check it targeted. In phone landscape (`844×390`), rev 1's `16px` input floor collided with `main.css:4851` (`width: 112px`), clipping both heat-layer date pills to `"12/23/202"`. Build verified on local unpushed `afef72bb` that widening line `4851` alone fixes the date pills (`151px`, full `MM/DD/YYYY`), **but** squeezes `.farm-map-heat-legend` (`flex: 1 1 auto; min-width: 0;`) from `174px` to `98px`, collapsing NNF canvas height from `14px` to `0px` and overlapping the header.
+
+### 14.1 Narrow exception to §8 (Option A — both lines inside the existing landscape block)
+Inside `@media (orientation: landscape) and (max-height: 500px)`, update **both** `main.css:4851` and `main.css:4852`:
+```css
+.app-content:has(.loc-mgmt-map) .farm-map-heat-date { width: auto; min-width: 150px; max-width: none; }
+.app-content:has(.loc-mgmt-map) .farm-map-heat-legend { flex: 0 0 auto; min-width: 260px; max-width: 420px; }
+```
+- The existing `.farm-map-heat` strip (`main.css:4846`) already has `flex-wrap: nowrap; overflow-x: auto;`, so keeping `.farm-map-heat-legend` at `260px`–`420px` lets the user swipe horizontally to read the legend without shrinking the map canvas or overlapping the header. (If `min-width: 260px` leaves NNF `.farm-map-heat` taller than `110px`, adjust `min-width` up slightly within `260px`–`420px` so the NNF caption wraps to 2–3 lines and the canvas stays usable.)
+- Keep `.farm-map-heat-range` `flex-wrap: nowrap`, keep `.farm-map-heat` `overflow-x: auto`, keep phone landscape non-scrolling overall, and do **not** touch portrait rules or desktop rules.
+
+### 14.2 Verification required before re-review
+- Unit test guard verifying inside `@media (orientation: landscape) and (max-height: 500px)`: `.farm-map-heat-date` no longer pins `width: 112px` and sets `max-width: none`, and `.farm-map-heat-legend` sets `flex: 0 0 auto` (no `min-width: 0` collapse).
+- Updated `844×390` landscape Playwright PNGs (NNF + Bale-fed + date-row crop) verifying:
+  - Both full `MM/DD/YYYY` dates clear the calendar icon at `16px`.
+  - `.farm-map-heat` does **not** overlap the header above it (`heat.top >= previousSibling.bottom` / no visual collision).
+  - NNF `.farm-map-canvas` height is **strictly better than `3d9a1caa`'s `14px`** (target `>= 100px`), and all other heat layers stay `>= 120px`.
+  - Row stays `nowrap`, `.farm-map-heat` keeps `overflow-x: auto`, and page stays non-scrolling overall (`app.overflowY === hidden`).
+- Sync `session_briefs/MOBILE_POLISH_MAP_INPUTS_HEADER_2026-12-23.md` to this amended brief sha256, run targeted + full box suite (`TZ=UTC` and `TZ=America_New_York`), update PR body, and have Bridge re-ping Design for the final delta pass.

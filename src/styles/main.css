@@ -4848,8 +4848,8 @@ body:has(.auth-overlay) .pwa-update-banner {
   .app-content:has(.loc-mgmt-map) .farm-map-heat-picker { flex: 0 0 280px; }
   .app-content:has(.loc-mgmt-map) .farm-map-heat-range { flex-wrap: nowrap; flex: 0 0 auto; }
   .app-content:has(.loc-mgmt-map) .farm-map-heat-label-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .app-content:has(.loc-mgmt-map) .farm-map-heat-date { width: 112px; }
-  .app-content:has(.loc-mgmt-map) .farm-map-heat-legend { flex: 1 1 auto; min-width: 0; }
+  .app-content:has(.loc-mgmt-map) .farm-map-heat-date { width: auto; min-width: 150px; max-width: none; }
+  .app-content:has(.loc-mgmt-map) .farm-map-heat-legend { flex: 0 0 auto; min-width: 260px; max-width: 420px; }
   .app-content:has(.loc-mgmt-map) .farm-map-heat-message { flex: 0 0 auto; }
   .app-content:has(.loc-mgmt-map .farm-map-heat) .farm-map-canvas { grid-row: 3; }
 }

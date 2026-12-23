@@ -274,7 +274,7 @@ describe('legend CSS', () => {
     const unit = cssRule(css, '.farm-map-heat-unit');
     expect(unit).toMatch(/white-space:\s*normal/);
     expect(unit).toMatch(/min-width:\s*0/);
-    expect(css).toMatch(/\.app-content:has\(\.loc-mgmt-map\) \.farm-map-heat-legend \{[^}]*min-width:\s*0/);
+    expect(css).toMatch(/\.app-content:has\(\.loc-mgmt-map\) \.farm-map-heat-legend \{[^}]*flex:\s*0\s+0\s+auto/);
     expect(css).not.toMatch(/\.nnf-/);
     expect(css).not.toMatch(/\.farm-map-heat-tier/);
   });

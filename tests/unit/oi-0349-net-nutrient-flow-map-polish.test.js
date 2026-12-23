@@ -134,7 +134,7 @@ describe('legend CSS wrap and connector pins', () => {
     const phone = css.match(/\.app-content:has\(\.loc-mgmt-map\) \.farm-map-heat \{([^}]+)\}/);
     expect(phone[1]).toMatch(/overflow-x:\s*auto/);
     expect(phone[1]).toMatch(/flex-wrap:\s*nowrap/);
-    expect(css).toMatch(/\.app-content:has\(\.loc-mgmt-map\) \.farm-map-heat-legend \{[^}]*min-width:\s*0/);
+    expect(css).toMatch(/\.app-content:has\(\.loc-mgmt-map\) \.farm-map-heat-legend \{[^}]*flex:\s*0\s+0\s+auto/);
     expect(cssRule(css, '.farm-map-heat-swatch')).toMatch(/flex:\s*0\s+0\s+auto/);
   });
 

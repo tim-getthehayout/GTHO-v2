@@ -162,6 +162,36 @@ describe('mobile polish Amendment 1 map date row', () => {
   });
 });
 
+describe('mobile polish Amendment 2 phone-landscape date pills', () => {
+  it('lets the landscape 16px date pills size to the full date instead of pinning 112px', () => {
+    const start = css.indexOf('/* Phone landscape: the Map chrome is one grid row');
+    expect(start).toBeGreaterThan(-1);
+    const landscape = mediaBlockAt(css.indexOf('@media', start));
+    expect(landscape.startsWith('@media (orientation: landscape) and (max-height: 500px)')).toBe(true);
+    const rule = landscape.match(/\.app-content:has\(\.loc-mgmt-map\) \.farm-map-heat-date\s*\{([^}]*)\}/);
+    expect(rule, 'missing landscape date pill rule').toBeTruthy();
+    expect(rule[1]).not.toMatch(/width:\s*112px/);
+    expect(rule[1]).toMatch(/width:\s*auto/);
+    expect(rule[1]).toMatch(/min-width:\s*150px/);
+    expect(rule[1]).toMatch(/max-width:\s*none/);
+    expect(landscape).toMatch(/\.app-content:has\(\.loc-mgmt-map\) \.farm-map-heat-range \{ flex-wrap: nowrap;/);
+    expect(landscape).toMatch(/overflow-x:\s*auto/);
+  });
+
+  it('keeps the landscape legend from shrinking under the wider date pills', () => {
+    const start = css.indexOf('/* Phone landscape: the Map chrome is one grid row');
+    expect(start).toBeGreaterThan(-1);
+    const landscape = mediaBlockAt(css.indexOf('@media', start));
+    expect(landscape.startsWith('@media (orientation: landscape) and (max-height: 500px)')).toBe(true);
+    const rule = landscape.match(/\.app-content:has\(\.loc-mgmt-map\) \.farm-map-heat-legend\s*\{([^}]*)\}/);
+    expect(rule, 'missing landscape legend rule').toBeTruthy();
+    expect(rule[1]).toMatch(/flex:\s*0\s+0\s+auto/);
+    expect(rule[1]).not.toMatch(/min-width:\s*0/);
+    expect(rule[1]).toMatch(/min-width:\s*260px/);
+    expect(rule[1]).toMatch(/max-width:\s*420px/);
+  });
+});
+
 describe('mobile polish Move Step 3 and Deliver Feed', () => {
   it('lets Move Step 3 date and time inputs shrink inside the section', () => {
     const rule = css.match(/\.close-open-section input\.auth-input\[type="date"\],\s*\.close-open-section input\.auth-input\[type="time"\]\s*\{([^}]*)\}/);

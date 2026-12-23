@@ -1136,9 +1136,16 @@ export function buildLocationCard(event, operationId, farmId, unitSys) {
     eventId: event.id,
     date: todayStr,
   });
+  // OI-0363: "stored feed & grazing" needs a grazing land window open today.
+  // Open today is openPws (!dateClosed), the same set landOpenPws filters below.
+  // Area 0 still fails totalAreaHa > 0, so that card stays "stored feed".
+  const hasGrazingLandOpen = openPws.some((pw) => {
+    const loc = getById('locations', pw.locationId);
+    return !isConfinementLocation(loc) && isGrazingPaddockWindow(pw);
+  });
   let eventType = 'grazing';
   if (isPureConfinement) eventType = 'confinement';
-  else if (hasStoredFeed && totalAreaHa > 0) eventType = 'stored feed & grazing';
+  else if (hasStoredFeed && totalAreaHa > 0 && hasGrazingLandOpen) eventType = 'stored feed & grazing';
   else if (hasStoredFeed) eventType = 'stored feed';
 
   // DMI

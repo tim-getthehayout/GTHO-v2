@@ -414,6 +414,9 @@
       "openTimeLocked": "Opens at the same moment the old event closes.",
       "flagHint": "{name} was 100% stored feed on the old event. Tick to keep it."
     },
+    "movePrevStay": {
+      "flagHint": "{names} was 100% stored feed. Tick to keep it for the new stay."
+    },
     "paddockWindows": "Paddock Windows",
     "groupWindows": "Group Windows",
     "windowOpen": "Open",

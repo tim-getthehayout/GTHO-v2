@@ -239,6 +239,19 @@ function updateMoveOverlapWarning(warningEl, state, inputs, sourceEvent, sourceG
   renderOverlapWarning(warningEl, '');
 }
 
+/** OI-0363: names of the flagged land windows when the open stay is entirely 100% stored feed. */
+function previousStayStoredNames(sourceEventId) {
+  const open = getAll('eventPaddockWindows').filter((w) => w.eventId === sourceEventId && !w.dateClosed);
+  const land = open.filter((w) => getById('locations', w.locationId)?.type === 'land');
+  if (!land.length || land.some((w) => !isNoPasturePw(w))) return '';
+  return land.map((w) => getById('locations', w.locationId)?.name).filter(Boolean).join(', ');
+}
+
+/** OI-0363: empty when every own value is null, undefined, or ''. */
+function observationPayloadEmpty(values) {
+  return Object.values(values || {}).every((v) => v == null || v === '');
+}
+
 function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, opts = {},parentRender) {
   panel.appendChild(el('h2', { className: 'wizard-step-title' }, [t('event.step3Title')]));
 
@@ -432,6 +445,20 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
             className: 'form-hint',
             'data-testid': `move-wizard-no-pasture-old-flag-hint-${id}`,
           }, [t('event.moveSelfOwned.flagHint', { name: getById('locations', id)?.name || '?' })]));
+        }
+        // OI-0363: one previous-stay hint per Step 3, unless a self-owned hint is already showing.
+        const oldHintShown = selfOwnedDestIds.some((id) => {
+          const oldPw = getAll('eventPaddockWindows').find((w) => w.eventId === sourceEvent.id && w.locationId === id && !w.dateClosed);
+          return isNoPasturePw(oldPw);
+        });
+        if (!oldHintShown) {
+          const names = previousStayStoredNames(sourceEvent.id);
+          if (names) {
+            openSection.appendChild(el('div', {
+              className: 'form-hint',
+              'data-testid': 'move-wizard-prev-stay-flag-hint',
+            }, [t('event.movePrevStay.flagHint', { names })]));
+          }
         }
       }
       // OI-0256 Sk1: skip dest pre-graze when no_pasture.
@@ -1041,8 +1068,10 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
       // the group-window batch above.
       for (const pw of paddockPlan.toClose) {
         closePaddockWindow(pw.locationId, sourceEvent.id, dateOut, timeOut);
-        createObservation(operationId, pw.locationId, 'close', pw.id, new Date().toISOString(),
-          postGraze ? postGraze.getValues() : {});
+        // OI-0363: skip an empty close observation on a 100% stored window only.
+        const values = postGraze ? postGraze.getValues() : {};
+        if (isNoPasturePw(pw) && observationPayloadEmpty(values)) continue;
+        createObservation(operationId, pw.locationId, 'close', pw.id, new Date().toISOString(), values);
       }
 
       // Step 4: Set source event date_out.

@@ -19,9 +19,9 @@ const sql = readFileSync(resolve(root, 'supabase/migrations/056_operation_member
 
 describe('#536 migration 056 is released', () => {
   it('keeps 056 released; the compiled ceiling is 64 and the held set is empty', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(73);
-    expect(CURRENT_SCHEMA_VERSION).toBe(73);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([74]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(74);
+    expect(CURRENT_SCHEMA_VERSION).toBe(74);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
   });
 
   it('has no staged column or table (policy and trigger only); STAGED_COLUMNS[56] is an empty proof', () => {
@@ -46,7 +46,7 @@ describe('#536 migration 056 is released', () => {
   it('a 55 backup migrates forward to 66 and 56–66 stamps are accepted', () => {
     const b55 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 55, operation_id: 'op', tables: { operations: [{ schema_version: 55 }] } };
     expect(validateBackup(b55).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b55))).toMatchObject({ migrated: true, from: 55, to: 73 });
+    expect(migrateBackupForward(structuredClone(b55))).toMatchObject({ migrated: true, from: 55, to: 74 });
     expect(validateBackup({ ...b55, schema_version: 56 }).valid).toBe(true);
     expect(validateBackup({ ...b55, schema_version: 57 }).valid).toBe(true);
     expect(validateBackup({ ...b55, schema_version: 58 }).valid).toBe(true);
@@ -62,7 +62,8 @@ describe('#536 migration 056 is released', () => {
     expect(validateBackup({ ...b55, schema_version: 68 }).valid).toBe(true);
     expect(validateBackup({ ...b55, schema_version: 69 }).valid).toBe(true);
     expect(validateBackup({ ...b55, schema_version: 73 }).valid).toBe(true);
-    expect(validateBackup({ ...b55, schema_version: 74 }).valid).toBe(false);
+    expect(validateBackup({ ...b55, schema_version: 74 }).valid).toBe(true);
+    expect(validateBackup({ ...b55, schema_version: 75 }).valid).toBe(false);
   });
 
   it('no client code is gated on 56', () => {

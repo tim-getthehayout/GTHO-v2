@@ -548,7 +548,11 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 73;
     return b;
   },
-  // 073 → 074. Invite landing preview. No table or column. Held; file only, not applied.
+  // 073 → 074 (invite landing preview, released; applied 2026-12-23 10:37:01 AM ET,
+  // ledger 20261223153701 invite_landing_rpc, all 3 operations at stamp 74; Tim card
+  // t2601s10255, backup gtho-v2-prod-2026-12-23-pre-074 verified first: parity 104 tables,
+  // 18,404 rows, 0 diffs): no-op for backups. The change is two functions. No table or column
+  // is added, so nothing here is in BACKUP_TABLES. The stamp moves to 74.
   73: (b) => {
     b.schema_version = 74;
     for (const op of b.tables?.operations || []) op.schema_version = 74;

@@ -1,5 +1,6 @@
 /**
- * @file #630 Option B — invited signup landing, preview prefill, held schema 74.
+ * @file #630 Option B — invited signup landing, preview prefill, released schema 74.
+ * The held-schema-74 block became released expectations when 74 was released (describe name kept).
  * Brief: session_briefs/ISSUE_630_INVITE_LANDING_OPTION_B_2026-12-23.md §3 and §4.
  * The PGlite harness (tests/sql/run-invite-landing-074.mjs) is not run here.
  */
@@ -82,25 +83,31 @@ const okPreview = {
 };
 
 describe('held schema 74', () => {
-  it('keeps the ceiling at 73 and treats the preview as unavailable without calling rpc', async () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(73);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([74]);
+  it('releases the ceiling at 74 with nothing held and calls get_invite_preview for the default gate', async () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(74);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(INVITE_LANDING_SCHEMA_VERSION).toBe(74);
     expect(STAGED_COLUMNS[74]).toEqual({});
-    expect(isInviteLandingReleased()).toBe(false);
+    expect(isInviteLandingReleased()).toBe(true);
     expect(isInviteLandingReleased(74, [])).toBe(true);
     expect(isInviteLandingReleased(74, [74])).toBe(false);
     expect(isInviteLandingReleased(72, [])).toBe(false);
     expect(isInviteLandingReleased(73, [])).toBe(false);
     expect(isInviteLandingReleased(74.5, [])).toBe(false);
     expect(isInviteLandingReleased('74', [])).toBe(false);
-    const rpc = vi.fn();
+    const rpc = vi.fn().mockResolvedValueOnce({
+      data: [{ operation_name: 'North Pasture', invited_email: 'pete@example.com', invited_name: 'Pete Joseph', role: 'member' }],
+      error: null,
+    });
     const result = await fetchInvitePreview(TOKEN, { supabase: { rpc }, isReleased: () => isInviteLandingReleased() });
-    expect(result).toEqual({ status: 'unavailable' });
-    expect(rpc).not.toHaveBeenCalled();
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith('get_invite_preview', { p_token: TOKEN });
+    expect(result).toEqual({
+      status: 'ok', operationName: 'North Pasture', invitedEmail: 'pete@example.com', invitedName: 'Pete Joseph', role: 'member',
+    });
   });
 
-  it('an invited visit stays on generic Create your account and does not show invalid', async () => {
+  it('an invited visit with no preview client keeps the generic Create your account and does not show invalid', async () => {
     sessionStorage.setItem('gtho_invite_token', TOKEN);
     const { root } = mount({ inviteToken: TOKEN });
     expect(q(root, 'auth-mode').textContent).toBe('Create your account');
@@ -111,6 +118,24 @@ describe('held schema 74', () => {
     expect(q(root, 'invite-banner').textContent).toBe("You've been invited to join an operation");
     expect(q(root, 'invite-invalid')).toBeNull();
     expect(sessionStorage.getItem('gtho_invite_token')).toBe(TOKEN);
+  });
+
+  it('an invited visit shows the farm name and prefills the invited email once the preview answers', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: [{ operation_name: 'North Pasture', invited_email: 'pete@example.com', invited_name: 'Pete Joseph', role: 'member' }],
+      error: null,
+    });
+    const { root } = mount({
+      inviteToken: TOKEN,
+      fetchInvitePreview: (token) => fetchInvitePreview(token, { supabase: { rpc } }),
+    });
+    await flush();
+    expect(rpc).toHaveBeenCalledWith('get_invite_preview', { p_token: TOKEN });
+    expect(q(root, 'invite-banner').textContent).toBe("You've been invited to join North Pasture");
+    expect(q(root, 'invite-helper').textContent).toBe('Create your account to join North Pasture.');
+    expect(q(root, 'auth-email').value).toBe('pete@example.com');
+    expect(q(root, 'auth-full-name').value).toBe('Pete Joseph');
+    expect(q(root, 'invite-invalid')).toBeNull();
   });
 });
 

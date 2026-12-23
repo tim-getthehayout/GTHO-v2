@@ -14,7 +14,7 @@ const api = (reply) => ({ eligibility: vi.fn(async () => (reply instanceof Error
 
 describe('guided setup gate', () => {
   it('the client ceiling is 73 and 65 is not held, so the guided path is on', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(73);
+    expect(RELEASED_SCHEMA_VERSION).toBe(74);
     expect(HELD_SCHEMA_VERSIONS).not.toContain(65);
     expect(GUIDED_SETUP_SCHEMA_VERSION).toBe(65);
     expect(isGuidedSetupReleased()).toBe(true);

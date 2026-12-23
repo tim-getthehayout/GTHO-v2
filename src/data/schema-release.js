@@ -19,14 +19,14 @@
  * D3-M1, guided-setup editable draft table), schema 69 (signup
  * hardening, user_profiles), schema 70 (signup alert,
  * signup_alerts), schema 71 (guided-setup 60-day window), schema 72
- * (Farm Assistant location-to-location batch transfers) and schema 73
- * (Farm Assistant stored-feed atomics)
+ * (Farm Assistant location-to-location batch transfers), schema 73
+ * (Farm Assistant stored-feed atomics) and schema 74 (invite
+ * landing, #630)
  * are released after verified apply.
- * Schema 73 (Farm Assistant stored-feed atomics) is released by its release PR.
- * Schema 74 (invite landing) is written and held, not applied.
- * RELEASED_SCHEMA_VERSION is 73; HELD_SCHEMA_VERSIONS is [74].
+ * Schema 74 (invite landing) is released by its release PR.
+ * RELEASED_SCHEMA_VERSION is 74; HELD_SCHEMA_VERSIONS is [].
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 73;
+export const RELEASED_SCHEMA_VERSION = 74;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -188,21 +188,27 @@ export const CONNECTOR_BATCH_TRANSFER_SCHEMA_VERSION = 72;
 export const CONNECTOR_BATCH_ATOMICS_SCHEMA_VERSION = 73;
 
 // Invite landing (#630, 074): get_invite_preview plus a case-insensitive
-// claim_pending_invite. FILE ONLY, held. Not applied. This release PR raises
-// RELEASED_SCHEMA_VERSION to 73 and leaves 74 held: HELD_SCHEMA_VERSIONS is [74].
-// The farm name and the invited-email prefill turn on only once
-// the ceiling reaches 74 and 74 is not held (isInviteLandingReleased). Until
-// then an invite link still opens Create your account with generic copy.
-// gtho-mcp and gtho-onboarding read the ceiling only after both are redeployed
-// on the release that follows Tim's apply card.
+// claim_pending_invite.
+// RELEASED by this release PR, which raises the ceiling to 74 and clears the held set
+// (067 / 068 / 069 / 070 / 071 / 072 / 073 pattern). Applied on v2 prod 2026-12-23 10:37:01 AM ET,
+// ledger #64 20261223153701 invite_landing_rpc, all 3 operations at stamp 74 (Tim card
+// t2601s10255, approved 10:33 AM ET; backup gtho-v2-prod-2026-12-23-pre-074 verified first:
+// parity 104 tables, 18,404 rows, 0 diffs). get_invite_preview is SECURITY DEFINER with
+// search_path '' and a bot guard; claim_pending_invite now matches the invite email without
+// regard to case. No column or table, so STAGED_TABLES has no entry and STAGED_COLUMNS[74]
+// stays as the empty proof. The farm name and the invited-email prefill turn on once
+// the ceiling reaches 74 and 74 is not held (isInviteLandingReleased).
+// The web app uses that once this release is live. gtho-mcp and gtho-onboarding read the
+// ceiling only after both are redeployed together (Tim card t2601s10255). Edge functions were
+// untouched at apply: gtho-mcp v29, gtho-onboarding v24.
 export const INVITE_LANDING_SCHEMA_VERSION = 74;
-export const HELD_SCHEMA_VERSIONS = [74];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 074 (invite landing, held, file only): two functions. No backup column.
-  // Empty proof so a later ceiling of 74 can pass serverHasStagedColumns.
+  // 074 (invite landing, released): two functions. No backup column.
+  // Empty proof so a ceiling of 74 can pass serverHasStagedColumns.
   74: {},
   // 073 (Farm Assistant stored-feed atomics, released): two functions. No backup column.
   // Empty proof so a ceiling of 73 can pass serverHasStagedColumns.

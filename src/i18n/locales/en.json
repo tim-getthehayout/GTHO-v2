@@ -1327,6 +1327,7 @@
     "saved": "Animal saved",
     "deleted": "Animal deleted",
     "confirmDelete": "Delete this animal? This cannot be undone.",
+    "cannotDeleteHasRecords": "This animal has records and can't be deleted. Use Cull instead to keep its history.",
     "searchPlaceholder": "Search by tag, name, or EID…",
     "sortBy": "Sort by",
     "sortTag": "Tag",

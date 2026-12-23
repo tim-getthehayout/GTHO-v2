@@ -6,7 +6,7 @@ import { ASSISTANT_ENTITIES } from '../features/assistant/entities.js';
 
 import { saveToStorage, loadFromStorage, removeFromStorage, recoverDurableWrite, getDurableWriteReceipt, commitDurableWrite, hasPendingDurableWrite } from './local-storage.js';
 import { getUser } from '../features/auth/session.js';
-import { normalizeConfirmedBredPair } from '../entities/animal.js';
+import { normalizeConfirmedBredPair, fromSupabaseShape as animalFromSupabaseShape } from '../entities/animal.js';
 import { validate as validateOperation, toSupabaseShape as operationToSb } from '../entities/operation.js';
 import { validate as validateUserPref, toSupabaseShape as userPrefToSb } from '../entities/user-preference.js';
 import * as GroupWindowEntity from '../entities/event-group-window.js';
@@ -121,7 +121,11 @@ function requireWriteScope(record) {
  * Returns the queue handle, or null for an adapter without a queue. */
 function queueSync(command) {
   if (!command || !syncAdapter || typeof syncAdapter.enqueueWrite !== 'function') return null;
-  return syncAdapter.enqueueWrite(command.table,command.record,command.operation);
+  // The snapshot rides on the delete payload only until enqueue lifts it onto the queue entry.
+  const record = command.snapshot !== undefined
+    ? { ...command.record, snapshot: command.snapshot }
+    : command.record;
+  return syncAdapter.enqueueWrite(command.table, record, command.operation);
 }
 /** Older adapters without a persisted queue (tests, stubs). */
 function pushSync(command) {
@@ -203,11 +207,52 @@ export function init() {
 }
 
 /**
+ * Put an animal back after the server refused the delete. The copy is the
+ * queued snapshot, or one fetched row when an older queue entry has none.
+ * Local only: a push would try to insert a row the server still has.
+ * @param {string} id
+ * @param {object|null} snapshot
+ */
+async function restoreBlockedAnimal(id, snapshot) {
+  if (!id || (state.animals || []).some(row => row.id === id)) return;
+  let row = snapshot && snapshot.id === id ? { ...snapshot } : null;
+  if (!row && syncAdapter && typeof syncAdapter.fetchRow === 'function') {
+    try {
+      const remote = await syncAdapter.fetchRow('animals', id);
+      if (remote) row = animalFromSupabaseShape(remote);
+    } catch (err) {
+      logger.error('store', 'Animal restore fetch failed', { error: err?.message });
+    }
+  }
+  if (!row || row.id !== id) {
+    logger.error('store', 'Animal delete was blocked but the row could not be restored', {});
+    return;
+  }
+  state.animals = [...state.animals, row];
+  saveToStorage('animals', state.animals);
+  notify('animals');
+}
+
+/** Server refused an animals delete because child rows still point at it. */
+async function handleDeleteBlocked(detail) {
+  if (!detail || detail.table !== 'animals') return;
+  try {
+    await restoreBlockedAnimal(detail.id, detail.snapshot || null);
+  } catch (err) {
+    logger.error('store', 'Animal restore after blocked delete failed', { error: err?.message });
+  }
+  showToast(t('animal.cannotDeleteHasRecords'));
+}
+
+/**
  * Set the sync adapter.
  * @param {import('./sync-adapter.js').SyncAdapter} adapter
  */
 export function setSyncAdapter(adapter) {
   syncAdapter = adapter;
+  if (adapter && typeof adapter.setOnDeleteBlocked === 'function') {
+    adapter.setOnDeleteBlocked(handleDeleteBlocked);
+  }
 }
 
 /**
@@ -365,8 +410,12 @@ export function remove(entityType, id, table) {
   if (Object.hasOwn(UNIT_ENTITIES, entityType)) throw new Error(t('unitCatalog.noDelete'));
   requireWriteScope(state[entityType][index]);
   const previous = state[entityType];
+  const removed = previous[index];
   state[entityType] = previous.filter((row,i) => i !== index);
-  try { persistMutation(entityType, table ? { table,record: { id },operation: 'delete' } : null); }
+  const command = table ? { table, record: { id }, operation: 'delete' } : null;
+  // Animals deletes keep the removed row so a 23503 can restore it without a new push.
+  if (command && entityType === 'animals' && table === 'animals') command.snapshot = { ...removed };
+  try { persistMutation(entityType, command); }
   catch (error) { state[entityType] = previous; throw error; }
 }
 

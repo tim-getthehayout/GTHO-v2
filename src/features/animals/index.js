@@ -2141,6 +2141,56 @@ function openGroupWeightsSheet(group, operationId) {
   wtSheet.open();
 }
 
+// Child rows that reference animals(id). Postgres refuses the delete whether or
+// not the child is active, archived, or finished, so every row counts.
+const ANIMAL_CHILD_LINKS = [
+  ['animalGroupMemberships', 'animalId'],
+  ['animals', 'damId'],
+  ['animals', 'sireAnimalId'],
+  ['animalBcsScores', 'animalId'],
+  ['animalTreatments', 'animalId'],
+  ['animalBreedingRecords', 'animalId'],
+  ['animalBreedingRecords', 'sireAnimalId'],
+  ['animalHeatRecords', 'animalId'],
+  ['animalCalvingRecords', 'damId'],
+  ['animalCalvingRecords', 'calfId'],
+  ['animalCalvingRecords', 'sireAnimalId'],
+  ['animalWeightRecords', 'animalId'],
+  ['todos', 'animalId'],
+  ['animalNotes', 'animalId'],
+  ['animalLactationPeriods', 'animalId'],
+];
+
+/**
+ * Local rows whose foreign key points at this animal. Empty means Delete is safe.
+ * @param {string} animalId
+ * @returns {Array<{ entity: string, field: string, id: string }>}
+ */
+export function findAnimalChildRecords(animalId) {
+  if (!animalId) return [];
+  const rowsByEntity = new Map();
+  const hits = [];
+  for (const [entity, field] of ANIMAL_CHILD_LINKS) {
+    if (!rowsByEntity.has(entity)) rowsByEntity.set(entity, getAll(entity));
+    for (const row of rowsByEntity.get(entity)) {
+      if (row && row[field] === animalId) hits.push({ entity, field, id: row.id });
+    }
+  }
+  return hits;
+}
+
+function deleteAnimalFromEdit(animalId, statusEl) {
+  if (findAnimalChildRecords(animalId).length > 0) {
+    clear(statusEl);
+    statusEl.appendChild(el('span', {}, [t('animal.cannotDeleteHasRecords')]));
+    return;
+  }
+  if (!confirm(t('animal.confirmDelete'))) return;
+  clear(statusEl);
+  remove('animals', animalId, 'animals');
+  animalSheet.close();
+}
+
 // ─── Animal Sheet (Add/Edit) ────────────────────────────────────────────
 
 function ensureAnimalSheetDOM() {
@@ -2836,12 +2886,17 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
     }
   }
 
-  const statusEl = el('div', { className: 'auth-error' });
+  const statusEl = el('div', { className: 'auth-error', 'data-testid': 'animal-edit-status' });
   panel.appendChild(statusEl);
 
   panel.appendChild(el('div', { className: 'btn-row', style: { marginTop: '10px' } }, [
     el('button', { className: 'btn btn-green', onClick: () => saveAnimal(existingAnimal, sexState, inputs, operationId, farmId, previousGroupId, statusEl) }, ['Save']),
-    isEdit ? el('button', { className: 'btn btn-red', style: { width: 'auto', padding: '12px 16px' }, onClick: () => { if (confirm('Delete this animal?')) { remove('animals', existingAnimal.id, 'animals'); animalSheet.close(); } } }, ['Delete']) : null,
+    isEdit ? el('button', {
+      className: 'btn btn-red',
+      style: { width: 'auto', padding: '12px 16px' },
+      'data-testid': 'animal-delete-btn',
+      onClick: () => deleteAnimalFromEdit(existingAnimal.id, statusEl),
+    }, ['Delete']) : null,
     el('button', { className: 'btn btn-outline', onClick: () => animalSheet.close() }, ['Cancel']),
   ].filter(Boolean)));
 

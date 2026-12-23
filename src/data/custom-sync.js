@@ -211,6 +211,18 @@ function maxStamp(a, b) {
   return Math.max(a, b);
 }
 
+/**
+ * A delete may carry `snapshot` on its record so the queue entry keeps the
+ * removed row across a reload. The field is not part of the delete request.
+ */
+function liftDeleteSnapshot(operation, record) {
+  if (operation !== 'delete' || !record || !Object.hasOwn(record, 'snapshot')) return { record };
+  const snapshot = record.snapshot;
+  const rest = { ...record };
+  delete rest.snapshot;
+  return { record: rest, snapshot };
+}
+
 /** Identity of a queue entry within one flush snapshot. */
 function entrySig(entry) {
   return JSON.stringify([entry.table, entryRowId(entry), entry.operation, entry.enqueued_at || null, entry.durable_key || null, entry.record?.updated_at || null]);
@@ -235,6 +247,11 @@ export function isAuthError(error) {
   if (code === 'PGRST301' || code === 'PGRST302' || code === 'PGRST303') return true;
   // Only real session errors: a JWT that expired, is invalid or malformed.
   return /\bjwt (?:expired|is expired|malformed|invalid)\b|\binvalid jwt\b|\btoken (?:is|has) expired\b/i.test(String(error.message || ''));
+}
+
+/** Postgres foreign-key refusal. PostgREST sends the code as a string; accept a number too. */
+function isForeignKeyViolation(error) {
+  return !!error && (error.code === '23503' || String(error.code) === '23503');
 }
 
 /** A re-sent insert whose row is already on the server (primary-key conflict). */
@@ -302,6 +319,12 @@ export class CustomSync extends SyncAdapter {
     this._passLetters = new Set();
     // #478: retired on sign-out / account switch; never flushes again.
     this._disposed = false;
+    this._onDeleteBlocked = null;
+  }
+
+  /** Store registers this so a refused animal delete can put the row back. */
+  setOnDeleteBlocked(handler) {
+    this._onDeleteBlocked = typeof handler === 'function' ? handler : null;
   }
 
   /** #478: stop this adapter for good (the next session gets a new one). */
@@ -431,6 +454,33 @@ export class CustomSync extends SyncAdapter {
     return data || [];
   }
 
+  /**
+   * One server row, for restoring an animal whose queued delete was refused
+   * and whose queue entry has no local snapshot. Null when the fetch fails.
+   * @param {string} table
+   * @param {string} id
+   * @returns {Promise<object|null>}
+   */
+  async fetchRow(table, id) {
+    if (!supabase || id == null || !table) return null;
+    try {
+      const result = await this._request(table, () => {
+        let query = supabase.from(table).select('*').eq('id', id);
+        if (query && typeof query.maybeSingle === 'function') query = query.maybeSingle();
+        return query;
+      });
+      if (!result || result.error) {
+        if (result?.error) logger.error('sync', 'Single-row fetch failed', { table, error: result.error.message });
+        return null;
+      }
+      if (Array.isArray(result.data)) return result.data[0] || null;
+      return result.data || null;
+    } catch (err) {
+      logger.error('sync', 'Single-row fetch failed', { table, error: err?.message });
+      return null;
+    }
+  }
+
   /** Deletes are queued first like every other save (see _sendQueuedDelete). */
   async delete(table, id) {
     if (UNIT_TABLES.includes(table)) return { id, success: false, error: 'Units cannot be deleted.' };
@@ -458,6 +508,21 @@ export class CustomSync extends SyncAdapter {
         if (isAuthError(result.error)) {
           this._signedOut();
           return { id, success: false, auth: true, keep: true, error: result.error.message };
+        }
+        // A foreign-key refusal on an animal will never succeed. Drop it now
+        // (no retry, no tombstone) and let the store put the row back.
+        if (table === 'animals' && isForeignKeyViolation(result.error)) {
+          this._removeQueued(sig);
+          clearMark(table, id);
+          const detail = { table, id, snapshot: entry.snapshot || null };
+          if (typeof this._onDeleteBlocked === 'function') {
+            try {
+              await this._onDeleteBlocked(detail);
+            } catch (err) {
+              logger.error('sync', 'Blocked-delete handler failed', { table, error: err?.message });
+            }
+          }
+          return { id, success: false, blocked: true, error: result.error.message };
         }
         // Failed deletes retry on later flushes and are dropped after
         // MAX_RETRIES flushes, as before (dead-lettering them is a later slice).
@@ -509,8 +574,9 @@ export class CustomSync extends SyncAdapter {
     const queue = readQueue();
     const queueRaw = localStorage.getItem(SYNC_QUEUE_KEY);
     const entries = specs.map(({ operation, table, record, extra = {}, enqueuedAt = null }) => {
-      const shaped = pushShapeFor(table, record, operation);
-      return {
+      const lifted = liftDeleteSnapshot(operation, record);
+      const shaped = pushShapeFor(table, lifted.record, operation);
+      const entry = {
         id: shaped.id,
         operation,
         table,
@@ -520,6 +586,8 @@ export class CustomSync extends SyncAdapter {
         errors: [],
         ...extra,
       };
+      if (Object.hasOwn(lifted, 'snapshot') && !Object.hasOwn(entry, 'snapshot')) entry.snapshot = lifted.snapshot;
+      return entry;
     });
     writeQueueStrict([...queue, ...entries]);
     try {

@@ -121,10 +121,10 @@ function requireWriteScope(record) {
  * Returns the queue handle, or null for an adapter without a queue. */
 function queueSync(command) {
   if (!command || !syncAdapter || typeof syncAdapter.enqueueWrite !== 'function') return null;
-  // The snapshot rides on the delete payload only until enqueue lifts it onto the queue entry.
-  const record = command.snapshot !== undefined
-    ? { ...command.record, snapshot: command.snapshot }
-    : command.record;
+  // The snapshot and rejectOnFk ride on the delete payload only until enqueue lifts them onto the queue entry.
+  let record = command.record;
+  if (command.snapshot !== undefined) record = { ...record, snapshot: command.snapshot };
+  if (command.rejectOnFk === true) record = { ...record, rejectOnFk: true };
   return syncAdapter.enqueueWrite(command.table, record, command.operation);
 }
 /** Older adapters without a persisted queue (tests, stubs). */
@@ -401,8 +401,12 @@ export function update(entityType, id, changes, validateFn, toSupabaseFn, table)
  * @param {string} entityType
  * @param {string} id
  * @param {string} [table] - Supabase table name for sync
+ * @param {{ rejectOnFk?: boolean }} [opts] - rejectOnFk: an animals delete from
+ *   Edit Animal. Only then does a server 23503 drop the queued delete, restore
+ *   the animal, and show the Cull note. Other animals deletes (split and cull
+ *   undo) keep retrying a 23503 on later flushes.
  */
-export function remove(entityType, id, table) {
+export function remove(entityType, id, table, opts = {}) {
   recoverBeforeMutation();
   const index = state[entityType].findIndex(r => r.id === id);
   if (index === -1) return;
@@ -413,8 +417,11 @@ export function remove(entityType, id, table) {
   const removed = previous[index];
   state[entityType] = previous.filter((row,i) => i !== index);
   const command = table ? { table, record: { id }, operation: 'delete' } : null;
-  // Animals deletes keep the removed row so a 23503 can restore it without a new push.
-  if (command && entityType === 'animals' && table === 'animals') command.snapshot = { ...removed };
+  // An Edit Animal delete keeps the removed row so a 23503 can restore it without a new push.
+  if (command && entityType === 'animals' && table === 'animals' && opts?.rejectOnFk === true) {
+    command.snapshot = { ...removed };
+    command.rejectOnFk = true;
+  }
   try { persistMutation(entityType, command); }
   catch (error) { state[entityType] = previous; throw error; }
 }

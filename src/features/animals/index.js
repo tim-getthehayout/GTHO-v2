@@ -2187,7 +2187,7 @@ function deleteAnimalFromEdit(animalId, statusEl) {
   }
   if (!confirm(t('animal.confirmDelete'))) return;
   clear(statusEl);
-  remove('animals', animalId, 'animals');
+  remove('animals', animalId, 'animals', { rejectOnFk: true });
   animalSheet.close();
 }
 

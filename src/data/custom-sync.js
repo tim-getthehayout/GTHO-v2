@@ -212,15 +212,24 @@ function maxStamp(a, b) {
 }
 
 /**
- * A delete may carry `snapshot` on its record so the queue entry keeps the
- * removed row across a reload. The field is not part of the delete request.
+ * An Edit Animal delete may carry rejectOnFk (and a snapshot of the removed
+ * row) so the queue entry keeps both across a reload. Neither field is part of
+ * the delete request. A snapshot without rejectOnFk is not kept.
  */
 function liftDeleteSnapshot(operation, record) {
-  if (operation !== 'delete' || !record || !Object.hasOwn(record, 'snapshot')) return { record };
-  const snapshot = record.snapshot;
+  if (operation !== 'delete' || !record) return { record };
+  const hasFlag = Object.hasOwn(record, 'rejectOnFk');
+  const hasSnapshot = Object.hasOwn(record, 'snapshot');
+  if (!hasFlag && !hasSnapshot) return { record };
   const rest = { ...record };
+  delete rest.rejectOnFk;
   delete rest.snapshot;
-  return { record: rest, snapshot };
+  const lifted = { record: rest };
+  if (record.rejectOnFk === true) {
+    lifted.rejectOnFk = true;
+    if (hasSnapshot) lifted.snapshot = record.snapshot;
+  }
+  return lifted;
 }
 
 /** Identity of a queue entry within one flush snapshot. */
@@ -509,9 +518,12 @@ export class CustomSync extends SyncAdapter {
           this._signedOut();
           return { id, success: false, auth: true, keep: true, error: result.error.message };
         }
-        // A foreign-key refusal on an animal will never succeed. Drop it now
-        // (no retry, no tombstone) and let the store put the row back.
-        if (table === 'animals' && isForeignKeyViolation(result.error)) {
+        // A foreign-key refusal on an Edit Animal delete (rejectOnFk) will not
+        // succeed. Drop it now (no retry, no tombstone) and let the store put
+        // the row back. Other animals deletes, such as split or cull undo, can
+        // hit 23503 while their child-row deletes are still in the same flush,
+        // so they keep retrying on later flushes as before.
+        if (table === 'animals' && entry.rejectOnFk === true && isForeignKeyViolation(result.error)) {
           this._removeQueued(sig);
           clearMark(table, id);
           const detail = { table, id, snapshot: entry.snapshot || null };
@@ -586,6 +598,7 @@ export class CustomSync extends SyncAdapter {
         errors: [],
         ...extra,
       };
+      if (lifted.rejectOnFk === true && !Object.hasOwn(entry, 'rejectOnFk')) entry.rejectOnFk = true;
       if (Object.hasOwn(lifted, 'snapshot') && !Object.hasOwn(entry, 'snapshot')) entry.snapshot = lifted.snapshot;
       return entry;
     });

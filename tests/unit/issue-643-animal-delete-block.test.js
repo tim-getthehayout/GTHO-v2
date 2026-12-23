@@ -9,6 +9,12 @@ const srv = vi.hoisted(() => ({
   deleteCalls: 0,
   deleteResult: { error: null, data: [] },
   fetchResult: { data: null, error: null },
+  // Undo regression mode: child-row deletes finish 40 ms late, and an animals
+  // delete is refused with 23503 while any child row of that lot still exists.
+  undoMode: false,
+  calls: [],
+  children: new Map(),
+  lotDeletes: [],
 }));
 
 vi.mock('../../src/data/supabase-client.js', () => {
@@ -29,11 +35,19 @@ vi.mock('../../src/data/supabase-client.js', () => {
         error: null,
       }),
     },
-    from() {
+    from(table) {
       return {
         delete() {
           srv.deleteCalls += 1;
-          return builder(() => srv.deleteResult);
+          const filters = {};
+          const b = builder(() => srv.deleteResult);
+          b.eq = (col, val) => { filters[col] = val; return b; };
+          const plainThen = b.then;
+          b.then = (onFulfilled, onRejected) => {
+            if (!srv.undoMode) return plainThen(onFulfilled, onRejected);
+            return undoDelete(table, filters.id).then(onFulfilled, onRejected);
+          };
+          return b;
         },
         select() { return builder(() => srv.fetchResult); },
         insert() { return builder(() => ({ error: null, data: null })); },
@@ -45,8 +59,32 @@ vi.mock('../../src/data/supabase-client.js', () => {
   return { supabase };
 });
 
-import { _reset, init, add, getById, remove, setSyncAdapter } from '../../src/data/store.js';
+import { _reset, init, add, getAll, getById, remove, setSyncAdapter } from '../../src/data/store.js';
 import { CustomSync } from '../../src/data/custom-sync.js';
+import { confirmPartialCompositeSplit, undoCompositeSplit } from '../../src/features/animals/split-heads.js';
+import { confirmPartialBulkCull, undoPartialBulkCull } from '../../src/features/animals/cull-sheet.js';
+
+const CHILD_TABLES = ['animal_weight_records', 'animal_group_memberships'];
+const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function undoDelete(table, id) {
+  if (CHILD_TABLES.includes(table)) {
+    await wait(40);
+    srv.children.delete(table + ':' + id);
+    srv.calls.push(table + ':deleted');
+    return { error: null, data: [{ id }] };
+  }
+  if (table === 'animals') {
+    const blocked = [...srv.children.values()].includes(id);
+    srv.lotDeletes.push(blocked ? 'fk' : 'ok');
+    srv.calls.push('animals:delete:' + (blocked ? 'fk' : 'ok'));
+    return blocked
+      ? { error: { code: '23503', message: 'fk' }, data: null }
+      : { error: null, data: [{ id }] };
+  }
+  srv.calls.push(table + ':deleted');
+  return { error: null, data: [{ id }] };
+}
 import { setLocale, t } from '../../src/i18n/i18n.js';
 import en from '../../src/i18n/locales/en.json';
 import { resetSheetScrollLock } from '../../src/ui/sheet.js';
@@ -347,6 +385,7 @@ describe('Edit Animal delete', () => {
     expect(deletes[0].record.id).toBe(ANIMAL);
     expect(deletes[0].record.snapshot.id).toBe(ANIMAL);
     expect(deletes[0].record.snapshot.tagNum).toBe('H-1');
+    expect(deletes[0].record.rejectOnFk).toBe(true);
   });
 
   it('leaves the animal in place when confirm is declined', () => {
@@ -385,7 +424,7 @@ describe('server foreign-key refusal on a queued animal delete', () => {
   it('drops the queued delete, restores the animal, and shows the Cull note', async () => {
     seedAnimal();
     const sync = makeSync();
-    remove('animals', ANIMAL, 'animals');
+    remove('animals', ANIMAL, 'animals', { rejectOnFk: true });
     expect(getById('animals', ANIMAL)).toBeUndefined();
     expect(queue()).toHaveLength(1);
     expect(queue()[0].table).toBe('animals');
@@ -418,7 +457,7 @@ describe('server foreign-key refusal on a queued animal delete', () => {
   it('restores from one fetched row when a legacy queue entry has no snapshot', async () => {
     seedAnimal();
     const sync = makeSync();
-    remove('animals', ANIMAL, 'animals');
+    remove('animals', ANIMAL, 'animals', { rejectOnFk: true });
     const entry = queue()[0];
     delete entry.snapshot;
     localStorage.setItem('_sync_queue', JSON.stringify([entry]));
@@ -446,11 +485,62 @@ describe('server foreign-key refusal on a queued animal delete', () => {
     expect(document.querySelector('[data-testid="toast"]')?.textContent).toBe(t('animal.cannotDeleteHasRecords'));
   });
 
+  it('keeps rejectOnFk on the persisted queue entry so the backstop survives a reload', async () => {
+    seedAnimal();
+    makeSync();
+    remove('animals', ANIMAL, 'animals', { rejectOnFk: true });
+    expect(queue()).toHaveLength(1);
+    expect(queue()[0].rejectOnFk).toBe(true);
+    expect(queue()[0].record).toEqual({ id: ANIMAL });
+  });
+
+  it('retries a plain animals delete without rejectOnFk on 23503 (no drop, no restore, no toast)', async () => {
+    seedAnimal();
+    const sync = makeSync();
+    remove('animals', ANIMAL, 'animals');
+    expect(queue()).toHaveLength(1);
+    expect(queue()[0].rejectOnFk).toBeUndefined();
+    expect(queue()[0].snapshot).toBeUndefined();
+
+    await sync.flush();
+
+    expect(srv.deleteCalls).toBe(1);
+    expect(queue()).toHaveLength(1);
+    expect(queue()[0].attempts).toBe(1);
+    expect(queue()[0].operation).toBe('delete');
+    expect(queue()[0].table).toBe('animals');
+    expect(getById('animals', ANIMAL)).toBeUndefined();
+    expect(document.querySelector('[data-testid="toast"]')).toBeNull();
+
+    srv.deleteResult = { error: null, data: [{ id: ANIMAL }] };
+    await sync.flush();
+    expect(srv.deleteCalls).toBe(2);
+    expect(queue()).toEqual([]);
+    expect(getById('animals', ANIMAL)).toBeUndefined();
+    expect(document.querySelector('[data-testid="toast"]')).toBeNull();
+  });
+
+  it('retries a legacy queue entry that has a snapshot but no rejectOnFk on 23503', async () => {
+    seedAnimal();
+    const sync = makeSync();
+    const snapshot = getById('animals', ANIMAL);
+    remove('animals', ANIMAL, 'animals');
+    const entry = { ...queue()[0], snapshot };
+    localStorage.setItem('_sync_queue', JSON.stringify([entry]));
+
+    await sync.flush();
+
+    expect(queue()).toHaveLength(1);
+    expect(queue()[0].attempts).toBe(1);
+    expect(getById('animals', ANIMAL)).toBeUndefined();
+    expect(document.querySelector('[data-testid="toast"]')).toBeNull();
+  });
+
   it('still retries a non-23503 error and leaves the animal deleted locally', async () => {
     seedAnimal();
     const sync = makeSync();
     srv.deleteResult = { error: { code: '08006', message: 'connection failure' }, data: null };
-    remove('animals', ANIMAL, 'animals');
+    remove('animals', ANIMAL, 'animals', { rejectOnFk: true });
 
     await sync.flush();
 
@@ -463,5 +553,128 @@ describe('server foreign-key refusal on a queued animal delete', () => {
     expect(queue()[0].snapshot.id).toBe(ANIMAL);
     expect(deadLetters()).toEqual([]);
     expect(document.querySelector('[data-testid="toast"]')).toBeNull();
+  });
+});
+
+// B1 (PR #782 review): split undo and partial-cull undo delete the lot's child
+// rows and then the lot in the same flush. When a child delete finishes after
+// the lot delete reaches the server, Postgres answers 23503. Those undo deletes
+// are plain animals deletes (no rejectOnFk), so they must keep retrying.
+const U_OP = '00000000-0000-0000-0000-0000000000aa';
+const U_COMPOSITE = '00000000-0000-0000-0000-0000000000bb';
+const U_GROUP_A = '00000000-0000-0000-0000-0000000000c1';
+const U_GROUP_B = '00000000-0000-0000-0000-0000000000c2';
+const U_FARM = '00000000-0000-0000-0000-0000000000f1';
+const U_CLASS = '00000000-0000-0000-0000-0000000000e1';
+
+function seedUndoComposite() {
+  put('operations', OperationEntity.create({ id: U_OP, name: 'Undo Op', unitSystem: 'metric' }), OperationEntity, 'operations');
+  add('groups', GroupEntity.create({ id: U_GROUP_A, operationId: U_OP, farmId: U_FARM, name: 'Breeding', color: '#090' }), GroupEntity.validate);
+  add('groups', GroupEntity.create({ id: U_GROUP_B, operationId: U_OP, farmId: U_FARM, name: 'Yearlings', color: '#00a' }), GroupEntity.validate);
+  add('animals', AnimalEntity.create({
+    id: U_COMPOSITE, operationId: U_OP, classId: U_CLASS, name: 'Heifer lot', sex: 'female',
+    isBulk: true, bulkHeadCount: 10, active: true,
+  }), AnimalEntity.validate);
+  add('animalGroupMemberships', MembershipEntity.create({
+    id: 'mem-comp', operationId: U_OP, animalId: U_COMPOSITE, groupId: U_GROUP_A, dateJoined: '2026-01-01',
+  }), MembershipEntity.validate);
+  add('animalWeightRecords', WeightEntity.create({
+    id: 'wt-comp', operationId: U_OP, animalId: U_COMPOSITE,
+    recordedAt: '2026-01-15T12:00:00.000Z', weightKg: 5000, source: 'manual',
+  }), WeightEntity.validate);
+}
+
+/** Server still holds every child row that is local now, keyed to its animal. */
+function serverHoldsLocalChildren() {
+  const map = new Map();
+  for (const w of getAll('animalWeightRecords')) map.set('animal_weight_records:' + w.id, w.animalId);
+  for (const m of getAll('animalGroupMemberships')) map.set('animal_group_memberships:' + m.id, m.animalId);
+  return map;
+}
+
+async function expectUndoRetriesThenDeletes(sync, lotId) {
+  const lotDeletes = () => queue().filter(q => q.table === 'animals' && q.operation === 'delete' && q.record.id === lotId);
+
+  await sync.flush();
+  expect(srv.lotDeletes[0]).toBe('fk');
+  expect(getById('animals', lotId)).toBeUndefined();
+  expect(lotDeletes()).toHaveLength(1);
+  expect(lotDeletes()[0].attempts).toBe(1);
+  expect(lotDeletes()[0].rejectOnFk).toBeUndefined();
+  expect(lotDeletes()[0].snapshot).toBeUndefined();
+  expect(document.querySelector('[data-testid="toast"]')).toBeNull();
+
+  await sync.flush();
+  expect(srv.lotDeletes).toEqual(['fk', 'ok']);
+  expect(queue()).toEqual([]);
+  expect(getById('animals', lotId)).toBeUndefined();
+  expect(document.querySelector('[data-testid="toast"]')).toBeNull();
+}
+
+describe('undo animal deletes keep retrying a 23503 from child rows in the same flush (B1)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    _reset();
+    document.body.replaceChildren();
+    setLocale('en', en);
+    srv.undoMode = false;
+    srv.calls = [];
+    srv.lotDeletes = [];
+    srv.children = new Map();
+    seedUndoComposite();
+  });
+
+  afterEach(() => { srv.undoMode = false; });
+
+  it('undoCompositeSplit: lot delete is refused on flush 1, retried, and succeeds on flush 2', async () => {
+    const result = confirmPartialCompositeSplit({
+      sourceAnimal: getById('animals', U_COMPOSITE),
+      sourceGroupId: U_GROUP_A,
+      targetGroupId: U_GROUP_B,
+      headsToSplit: 4,
+      splitDate: '2026-11-20',
+      notes: null,
+      operationId: U_OP,
+      runWindowSplits: false,
+    });
+    const lotId = result.newAnimalId;
+    expect(getById('animals', lotId)).toBeTruthy();
+    srv.children = serverHoldsLocalChildren();
+    expect([...srv.children.values()]).toContain(lotId);
+
+    const sync = makeSync();
+    srv.undoMode = true;
+    expect(undoCompositeSplit(result.undo)).toBe(true);
+    expect(getById('animals', lotId)).toBeUndefined();
+    const queuedDeletes = queue().filter(q => q.operation === 'delete').map(q => q.table);
+    expect(queuedDeletes).toContain('animal_group_memberships');
+    expect(queuedDeletes.indexOf('animals')).toBeGreaterThan(queuedDeletes.indexOf('animal_group_memberships'));
+
+    await expectUndoRetriesThenDeletes(sync, lotId);
+  });
+
+  it('undoPartialBulkCull: lot delete is refused on flush 1, retried, and succeeds on flush 2', async () => {
+    const result = confirmPartialBulkCull({
+      animal: getById('animals', U_COMPOSITE),
+      cullDate: '2026-11-20',
+      cullReason: 'Sold',
+      cullNotes: null,
+      headsToCull: 4,
+      operationId: U_OP,
+    });
+    const lotId = result.culledLotId;
+    expect(getById('animals', lotId)).toBeTruthy();
+    srv.children = serverHoldsLocalChildren();
+    expect([...srv.children.values()]).toContain(lotId);
+
+    const sync = makeSync();
+    srv.undoMode = true;
+    expect(undoPartialBulkCull(result.undo)).toBe(true);
+    expect(getById('animals', lotId)).toBeUndefined();
+    const queuedDeletes = queue().filter(q => q.operation === 'delete').map(q => q.table);
+    expect(queuedDeletes).toContain('animal_weight_records');
+    expect(queuedDeletes.indexOf('animals')).toBeGreaterThan(queuedDeletes.indexOf('animal_weight_records'));
+
+    await expectUndoRetriesThenDeletes(sync, lotId);
   });
 });

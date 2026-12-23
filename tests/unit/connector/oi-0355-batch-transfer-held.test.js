@@ -24,17 +24,17 @@ describe('released gate (§4.4, §7 item 5)', () => {
     expect(isConnectorBatchTransferReleased(71, [])).toBe(false);
   });
 
-  it('the compiled release is 72, 73 and 74 are held, and the 16-bale move preview succeeds', async () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(72);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([73, 74]);
+  it('the compiled release is 73 with 74 held, and the 16-bale move preview succeeds', async () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(73);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([74]);
     expect(STAGED_COLUMNS[72]).toEqual({});
     expect(STAGED_COLUMNS[73]).toEqual({});
     expect(isConnectorBatchTransferReleased()).toBe(true);
-    expect(isConnectorBatchAtomicsReleased()).toBe(false);
+    expect(isConnectorBatchAtomicsReleased()).toBe(true);
     expect(isConnectorBatchTransferReleased(72, [])).toBe(true);
     expect(isConnectorBatchTransferReleased(71, [])).toBe(false);
     const fake = createFakeSupabase({
-      begin: () => writeBegin({ schema_version: 72 }),
+      begin: () => writeBegin({ schema_version: 73 }),
       tables: {
         batches: [{ id: BATCH, operation_id: OP_A, name: 'Orchard squares', unit: 'bales', remaining: 16, archived: false }],
         locations: [

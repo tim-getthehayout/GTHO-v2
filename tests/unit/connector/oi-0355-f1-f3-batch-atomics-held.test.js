@@ -1,6 +1,7 @@
 /**
- * Schema 73 is HELD: real compiled schema-release.js keeps F2 and F3 at today's behavior.
- * This file does not mock src/data/schema-release.js.
+ * Schema 73 is RELEASED: a first placement of an unplaced batch succeeds, and a feeding
+ * preview carries a delivery block, at the compiled ceiling.
+ * File name kept from the held PR. This file does not mock the schema ceiling.
  */
 import { describe, it, expect } from 'vitest';
 import { runToolCall } from '../../../src/features/connector/server/tools.js';
@@ -21,21 +22,23 @@ const SHED = '00000000-0000-4000-8000-0000000000c1';
 const PADDOCK = '00000000-0000-4000-8000-0000000000c2';
 const EVENT = '00000000-0000-4000-8000-0000000000e1';
 
-describe('schema 73 held gate (unmocked schema-release.js)', () => {
-  it('compiled ceiling is 72 with [73, 74] held; helper flips true only for (73, [])', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(72);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([73, 74]);
-    expect(CONNECTOR_BATCH_ATOMICS_SCHEMA_VERSION).toBe(73);
-    expect(STAGED_COLUMNS[73]).toEqual({});
-    expect(isConnectorBatchAtomicsReleased()).toBe(false);
+describe('released gate', () => {
+  it('an explicit held set [73] still refuses; (73, []) is released and (72, []) is not', () => {
     expect(isConnectorBatchAtomicsReleased(73, [73])).toBe(false);
-    expect(isConnectorBatchAtomicsReleased(72, [])).toBe(false);
     expect(isConnectorBatchAtomicsReleased(73, [])).toBe(true);
+    expect(isConnectorBatchAtomicsReleased(72, [])).toBe(false);
   });
 
-  it('while 73 is held, first placement with no balance is still refused and delivery has no stock block', async () => {
+  it('the compiled release is 73 with 74 held, a first placement succeeds, and a feeding preview carries a delivery block', async () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(73);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([74]);
+    expect(CONNECTOR_BATCH_ATOMICS_SCHEMA_VERSION).toBe(73);
+    expect(STAGED_COLUMNS[73]).toEqual({});
+    expect(isConnectorBatchAtomicsReleased()).toBe(true);
+    expect(isConnectorBatchAtomicsReleased(73, [])).toBe(true);
+    expect(isConnectorBatchAtomicsReleased(72, [])).toBe(false);
     const fake = createFakeSupabase({
-      begin: () => writeBegin({ schema_version: 72 }),
+      begin: () => writeBegin({ schema_version: 73 }),
       tables: {
         batches: [{ id: BATCH, operation_id: OP_A, name: 'Orchard squares', unit: 'bales', remaining: 16, archived: false }],
         locations: [
@@ -56,9 +59,8 @@ describe('schema 73 held gate (unmocked schema-release.js)', () => {
       },
       db, now: () => Date.UTC(2026, 11, 23, 12, 0),
     });
-    expect(placeOut.isError).toBe(true);
-    expect(placeOut.envelope.error.code).toBe('validation');
-    expect(JSON.stringify(placeOut.envelope.error)).toContain('A placement move must match the quantity at that place.');
+    expect(placeOut.isError).toBe(false);
+    expect(placeOut.envelope.result.rows[0].placement).toEqual({ quantity: 16, remaining: 16, creates_balance: true });
 
     const feedOut = await runToolCall({
       name: 'insert',
@@ -70,6 +72,8 @@ describe('schema 73 held gate (unmocked schema-release.js)', () => {
       db, now: () => Date.UTC(2026, 11, 23, 12, 0),
     });
     expect(feedOut.isError).toBe(false);
-    expect(feedOut.envelope.result.rows[0].delivery).toBeUndefined();
+    expect(feedOut.envelope.result.rows[0].delivery).toEqual({
+      stock_before: 16, stock_after: 12, remaining_before: 16, remaining_after: 12, unit: 'bales',
+    });
   });
 });

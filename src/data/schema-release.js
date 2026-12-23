@@ -18,14 +18,15 @@
  * guided-setup spreadsheet uploads), schema 68 (#437 PR D Phase 2
  * D3-M1, guided-setup editable draft table), schema 69 (signup
  * hardening, user_profiles), schema 70 (signup alert,
- * signup_alerts), schema 71 (guided-setup 60-day window) and schema 72
- * (Farm Assistant location-to-location batch transfers)
+ * signup_alerts), schema 71 (guided-setup 60-day window), schema 72
+ * (Farm Assistant location-to-location batch transfers) and schema 73
+ * (Farm Assistant stored-feed atomics)
  * are released after verified apply.
- * Migration 073 (Farm Assistant stored-feed atomics) is applied on prod and held
- * until its release PR. Schema 74 (invite landing) is written and held, not applied.
- * RELEASED_SCHEMA_VERSION stays 72; HELD_SCHEMA_VERSIONS is [73, 74].
+ * Schema 73 (Farm Assistant stored-feed atomics) is released by its release PR.
+ * Schema 74 (invite landing) is written and held, not applied.
+ * RELEASED_SCHEMA_VERSION is 73; HELD_SCHEMA_VERSIONS is [74].
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 72;
+export const RELEASED_SCHEMA_VERSION = 73;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -173,23 +174,29 @@ export const GUIDED_SETUP_60_DAY_SCHEMA_VERSION = 71;
 // that only after they are redeployed.
 export const CONNECTOR_BATCH_TRANSFER_SCHEMA_VERSION = 72;
 // Farm Assistant stored-feed atomics (073): connector_apply_batch_placements and
-// connector_apply_feed_deliveries. HELD: file only until Tim's apply card with a
-// verified backup. RELEASED_SCHEMA_VERSION stays 72. HELD_SCHEMA_VERSIONS is [73].
-// No column or table, so STAGED_COLUMNS[73] is an empty proof. Placements and
-// feedings run once the ceiling reaches 73 and 73 is not held
-// (isConnectorBatchAtomicsReleased). F1 (block direct stock edits) is not gated on this.
+// connector_apply_feed_deliveries.
+// RELEASED by this release PR, which raises the ceiling to 73 and removes 73 from the held set
+// (067 / 068 / 069 / 070 / 071 / 072 pattern). Applied on v2 prod 2026-12-23 8:57:28 AM ET, ledger
+// 20261223135728 connector_batch_atomics, all 3 operations at stamp 73 (Tim card t2599s10239,
+// approved 8:55 AM ET; backup gtho-v2-prod-2026-12-23-pre-073 verified first: parity 104 tables,
+// 18,404 rows, 0 diffs). The RPCs are SECURITY INVOKER with EXECUTE for authenticated and
+// service_role only. No column or table, so STAGED_TABLES has no entry and STAGED_COLUMNS[73]
+// stays as the empty proof. A first placement and a feeding run once the ceiling reaches 73 and
+// 73 is not held (isConnectorBatchAtomicsReleased). The deployed gtho-mcp and gtho-onboarding
+// functions use that only after both are redeployed together. F1 (block direct stock edits) is
+// not gated on this. Edge functions were untouched at apply: gtho-mcp still v28, gtho-onboarding still v23.
 export const CONNECTOR_BATCH_ATOMICS_SCHEMA_VERSION = 73;
 
 // Invite landing (#630, 074): get_invite_preview plus a case-insensitive
-// claim_pending_invite. FILE ONLY, held. Not applied. RELEASED_SCHEMA_VERSION
-// stays 72. 073 (OI-0355 F1-F3) is on main, applied on prod, and held until
-// its release PR. The farm name and the invited-email prefill turn on only once
+// claim_pending_invite. FILE ONLY, held. Not applied. This release PR raises
+// RELEASED_SCHEMA_VERSION to 73 and leaves 74 held: HELD_SCHEMA_VERSIONS is [74].
+// The farm name and the invited-email prefill turn on only once
 // the ceiling reaches 74 and 74 is not held (isInviteLandingReleased). Until
 // then an invite link still opens Create your account with generic copy.
 // gtho-mcp and gtho-onboarding read the ceiling only after both are redeployed
 // on the release that follows Tim's apply card.
 export const INVITE_LANDING_SCHEMA_VERSION = 74;
-export const HELD_SCHEMA_VERSIONS = [73, 74];
+export const HELD_SCHEMA_VERSIONS = [74];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
@@ -197,8 +204,8 @@ export const STAGED_COLUMNS = {
   // 074 (invite landing, held, file only): two functions. No backup column.
   // Empty proof so a later ceiling of 74 can pass serverHasStagedColumns.
   74: {},
-  // 073 (Farm Assistant stored-feed atomics, HELD file only): two functions. No backup column.
-  // Empty proof so a ceiling of 73 can pass serverHasStagedColumns once released.
+  // 073 (Farm Assistant stored-feed atomics, released): two functions. No backup column.
+  // Empty proof so a ceiling of 73 can pass serverHasStagedColumns.
   73: {},
   // 072 (location-to-location batch transfers, released): a function only. No backup column.
   // Empty proof so a ceiling of 72 can pass serverHasStagedColumns.

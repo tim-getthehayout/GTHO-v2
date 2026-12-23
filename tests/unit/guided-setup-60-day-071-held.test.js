@@ -1,6 +1,6 @@
 /**
  * @file Guided-setup 60-day window — migration 071 is RELEASED:
- * ceiling 72, 74 held (file name kept from the held PR).
+ * ceiling 73, 74 held (file name kept from the held PR).
  * The SQL behaviour is asserted from the file, not a database.
  */
 import { describe, it, expect } from 'vitest';
@@ -18,9 +18,9 @@ const SQL = readFileSync(path.join(ROOT, 'supabase/migrations/071_guided_setup_6
 const code = SQL.replace(/--[^\n]*/g, '');
 
 describe('071 guided-setup 60-day window released bookkeeping', () => {
-  it('ceiling 72, 74 held, empty staged proof, gate on', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(72);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([73, 74]);
+  it('ceiling 73, 74 held, empty staged proof, gate on', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(73);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([74]);
     expect(GUIDED_SETUP_60_DAY_SCHEMA_VERSION).toBe(71);
     expect(STAGED_COLUMNS[71]).toEqual({});
     expect(isGuidedSetup60DayReleased()).toBe(true);

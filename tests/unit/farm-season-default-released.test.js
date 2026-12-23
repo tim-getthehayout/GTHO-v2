@@ -80,9 +80,9 @@ afterEach(() => {
 
 describe('#402 released at schema 49', () => {
   it('editors are released at the real ceiling 49', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(72);
-    expect(CURRENT_SCHEMA_VERSION).toBe(72);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([73, 74]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(73);
+    expect(CURRENT_SCHEMA_VERSION).toBe(73);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([74]);
     expect(STAGED_COLUMNS[49]).toEqual({
       farm_settings: ['season_start_month', 'season_start_day', 'season_end_month', 'season_end_day'],
     });

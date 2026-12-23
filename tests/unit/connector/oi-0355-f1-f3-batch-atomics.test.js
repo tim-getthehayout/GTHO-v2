@@ -1,7 +1,7 @@
 /**
  * OI-0355 F1–F3. Farm Assistant stock edits, first placement and stock delivery.
  * Brief: session_briefs/OI-0355_F1_F3_MCP_BATCH_ATOMICS_2026-12-23.md §7, §8, §9 items 1–4.
- * The atomics gate is flipped per test. The compiled ceiling stays 72, with 73 held.
+ * The atomics gate is flipped per test. This file does not pin the compiled ceiling.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';

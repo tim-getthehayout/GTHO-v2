@@ -27,9 +27,9 @@ const OP = '00000000-0000-4000-8000-0000000065aa';
 
 describe('065 released markers', () => {
   it('the compiled ceiling is 66 and the held set is empty; the staged proof names assistant_conversations.session_id', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(72);
-    expect(CURRENT_SCHEMA_VERSION).toBe(72);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([73, 74]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(73);
+    expect(CURRENT_SCHEMA_VERSION).toBe(73);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([74]);
     expect(ONBOARDING_PR_D_SCHEMA_VERSION).toBe(65);
     expect(STAGED_COLUMNS[65]).toEqual({ assistant_conversations: ['session_id'] });
     expect(STAGED_COLUMNS[64]).toEqual({});
@@ -81,7 +81,7 @@ describe('065 released markers', () => {
   it('a 64 backup migrates forward 64→65→66; a 65 stamp and a session_id column are accepted, 67 is not', () => {
     const b64 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 64, operation_id: OP, tables: { operations: [{ schema_version: 64 }] } };
     expect(validateBackup(b64).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b64))).toMatchObject({ migrated: true, from: 64, to: 72 });
+    expect(migrateBackupForward(structuredClone(b64))).toMatchObject({ migrated: true, from: 64, to: 73 });
     const b65 = { ...b64, schema_version: 65, tables: { operations: [{ schema_version: 65 }] } };
     expect(validateBackup(b65).valid).toBe(true);
     const withSession = { ...b65, tables: { ...b65.tables, assistant_conversations: [{ id: 'c1', session_id: null }] } };
@@ -90,6 +90,7 @@ describe('065 released markers', () => {
     expect(validateBackup({ ...b64, schema_version: 67 }).valid).toBe(true);
     expect(validateBackup({ ...b64, schema_version: 68 }).valid).toBe(true);
     expect(validateBackup({ ...b64, schema_version: 69 }).valid).toBe(true);
-    expect(validateBackup({ ...b64, schema_version: 73 }).valid).toBe(false);
+    expect(validateBackup({ ...b64, schema_version: 73 }).valid).toBe(true);
+    expect(validateBackup({ ...b64, schema_version: 74 }).valid).toBe(false);
   });
 });

@@ -385,10 +385,20 @@ async function paddockReadiness(args, ctx) {
       const hasArea = Number.isFinite(areaHa) && areaHa > 0;
       const dmPerCm = Number(ft?.dmKgPerCmPerHa);
       const growthCm = Number(ft?.growthCmPerDay ?? ft?.growthRateCmPerDay ?? farmSettings.defaultGrowthCmPerDay ?? 0.5);
-      const residualCm = Number(latest?.residualHeightCm ?? ft?.minResidualHeightCm ?? 0);
+      // Screen parity (locations/index.js): standing DM uses the forage type's minimum
+      // residual (default 5 cm), the observation's forageCoverPct (default 80), and the
+      // areaPct of the open paddock window on this location (default 100).
+      const residualCm = Number(ft?.minResidualHeightCm ?? 5);
+      // FOR-6 forecasts regrowth from the residual left at close.
+      const forecastResidualCm = Number(latest?.residualHeightCm ?? ft?.minResidualHeightCm ?? 5);
       const heightCm = Number(latest?.forageHeightCm);
-      const coverPct = Number(latest?.coverPct ?? 100);
-      const areaPct = Number(latest?.areaPct ?? 100);
+      const coverPct = Number(latest?.forageCoverPct ?? 80);
+      const openPwForArea = paddockWindows.find((pw) => {
+        if (pw.locationId !== locationId || pw.dateClosed) return false;
+        const evt = events.find((e) => e.id === pw.eventId);
+        return evt && !evt.dateOut;
+      });
+      const areaPct = Number(openPwForArea?.areaPct ?? 100);
 
       let standingDmKg = null;
       if (latest && hasArea && Number.isFinite(heightCm) && Number.isFinite(dmPerCm) && dmPerCm > 0) {
@@ -404,7 +414,7 @@ async function paddockReadiness(args, ctx) {
       let forecast = null;
       if (obsDate && hasArea && Number.isFinite(dmPerCm) && dmPerCm > 0 && Number.isFinite(growthCm)) {
         forecast = for6Fn({
-          observedAt: obsDate, residualHeightCm: Number.isFinite(heightCm) ? heightCm : residualCm,
+          observedAt: obsDate, residualHeightCm: forecastResidualCm,
           targetDate: forecastDate, areaHectares: areaHa, areaPct, coverPct,
           dmKgPerCmPerHa: dmPerCm, growthCmPerDay: growthCm,
           recoveryMinDays: minRest, recoveryMaxDays: maxRest,
@@ -414,8 +424,13 @@ async function paddockReadiness(args, ctx) {
         ? cap1Fn({ forecastDmKg: forecast.forecastDmKg, groupDmiKgPerDay: [{ dmiKgPerDay: dmPerAudKg }], periodDays: 1 })
         : null;
       let quality = null; if (latest?.forageQuality) { try { quality = sur1Fn({ forageQuality: latest.forageQuality }); } catch { quality = null; } }
-      const baleRing = (Number(latest?.ringCount) > 0 && Number(latest?.ringDiameterFt) > 0 && hasArea)
-        ? brc1Fn({ ringCount: Number(latest.ringCount), ringDiameterFt: Number(latest.ringDiameterFt), paddockAcres: areaHa / convert(1, 'area', 'toMetric') })
+      // Observations store baleRingResidueCount; the diameter is the farm setting in cm,
+      // converted to feet as the observation card does (observations/_shared.js).
+      const ringCount = Number(latest?.baleRingResidueCount);
+      const ringDiameterCm = farmSettings.baleRingResidueDiameterCm ?? null;
+      const ringDiameterFt = ringDiameterCm != null ? (Number(ringDiameterCm) / convert(1, 'length', 'toMetric')) / 12 : 12;
+      const baleRing = (ringCount > 0 && ringDiameterFt > 0 && hasArea)
+        ? brc1Fn({ ringCount, ringDiameterFt, paddockAcres: areaHa / convert(1, 'area', 'toMetric') })
         : null;
       if (standingDmKg == null) unk.push('forage-observation-missing');
 

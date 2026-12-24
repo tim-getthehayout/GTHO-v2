@@ -24,7 +24,7 @@ registerCalc({
   ruling: 'V2_CALCULATION_SPEC.md §4.1 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.1',
   screens: ['dashboard', 'event', 'reports'],
-  connector: { planned: 'OI-0297 P4' },
+  connector: { tools: ['farm_costs'] },
   notes: 'v2 fix: uses latest npk_price_history.effective_date ≤ event_date for the farm. Falls back to earliest available row if no history before event date.',
   inputs: [
     { name: 'nKg', type: 'number', unit: 'kg' },
@@ -86,7 +86,7 @@ registerCalc({
   source: 'GTHO rule',
   ruling: 'V2_CALCULATION_SPEC.md §4.5 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.5',
-  connector: { planned: 'OI-0297 P4' },
+  connector: { tools: ['farm_costs'] },
   notes: 'v2 fix: uses event-date price snapshot (same npk_price_history lookup as NPK-2). v1 used current prices for all historical events.',
   inputs: [
     { name: 'nKg', type: 'number', unit: 'kg' },

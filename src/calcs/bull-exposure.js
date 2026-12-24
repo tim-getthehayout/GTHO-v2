@@ -3,6 +3,7 @@
  * + dueBand R1/E1/L1/P-a (return-to-cycle + confirm cap).
  * No exposure-row writes. Does not redefine assessOpenAnimal.
  */
+import { registerCalc } from '../utils/calc-registry.js';
 import { assessOpenAnimal } from '../features/assistant/farm-reads.js';
 import { getLocalTodayStr, parseDate } from '../utils/date-utils.js';
 import { addDays, calendarDaysBetween } from './primitives/time.js';
@@ -781,3 +782,57 @@ export function pregnancyCheckAnimalIds(ctx) {
   }
   return ids;
 }
+
+registerCalc({
+  name: 'REP-1',
+  primitives: ['time.calendar'],
+  title: 'Bull Exposure and Pregnancy-Check Windows',
+  category: 'animal',
+  description: 'Bull/ram/buck exposure intervals, preg-check protocol eligibility and due-window bands for breeding females',
+  formula: 'exposure = group/event overlap with breeding male; preg_check = open AND days_since_exposure >= protocol.min_days_since_exposure AND days_post_partum >= protocol.min_days_post_partum; due_band = exposure + gestation_days',
+  source: 'GTHO rule',
+  ruling: 'OI-0243 / OI-0244 / OI-0245 — compute-on-read bull/ram/buck exposure intervals, species-family preg-check protocols and due bands',
+  specRef: 'V2_CALCULATION_SPEC.md §4.4',
+  screens: ['Animals', 'Dashboard'],
+  connector: { tools: ['group_metrics'] },
+  inputs: [
+    { name: 'animals', type: 'array', unit: 'animals rows' },
+    { name: 'animalClasses', type: 'array', unit: 'animal_classes rows' },
+    { name: 'memberships', type: 'array', unit: 'animal_group_memberships rows' },
+    { name: 'eventGroupWindows', type: 'array', unit: 'event_group_windows rows' },
+    { name: 'breedingRecords', type: 'array', unit: 'animal_breeding_records rows' },
+    { name: 'calvingRecords', type: 'array', unit: 'animal_calving_records rows' },
+    { name: 'farmSettings', type: 'object', unit: 'farm_settings row' },
+    { name: 'asOfDate', type: 'date', unit: 'YYYY-MM-DD' },
+  ],
+  output: { type: 'object', shape: '{ intervals, protocols, pregCheckIds }', unit: 'reproduction windows' },
+  example: {
+    inputs: {
+      animals: [],
+      animalClasses: [],
+      memberships: [],
+      eventGroupWindows: [],
+      breedingRecords: [],
+      calvingRecords: [],
+      farmSettings: null,
+      asOfDate: '2026-06-01',
+    },
+    output: {
+      intervals: [],
+      protocols: {
+        cattle: { minDaysSinceExposure: 35, minDaysPostCalving: 45, combine: 'AND', family: 'cattle' },
+        sheep: { minDaysSinceExposure: 25, minDaysPostCalving: 30, combine: 'AND', family: 'sheep' },
+        goat: { minDaysSinceExposure: 25, minDaysPostCalving: 30, combine: 'AND', family: 'goat' },
+      },
+      pregCheckIds: [],
+    },
+  },
+  fn({ animals = [], animalClasses = [], memberships = [], eventGroupWindows = [], calvingRecords = [], farmSettings = null, asOfDate }) {
+    const intervals = deriveBullExposureIntervals({ animals, animalClasses, memberships, eventGroupWindows });
+    const protocols = resolveAllPregCheckProtocols(farmSettings);
+    const pregCheckIds = [...pregnancyCheckAnimalIds({
+      animals, animalClasses, intervals, calvingRecords, farmSettings, asOfDate,
+    })];
+    return { intervals, protocols, pregCheckIds };
+  },
+});

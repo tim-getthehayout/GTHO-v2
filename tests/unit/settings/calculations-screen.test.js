@@ -32,9 +32,9 @@ describe('Calculations screen (OI-0297 P1)', () => {
     mount();
     const all = getAllCalcs().map((c) => c.name).sort();
     expect([...document.querySelectorAll('[data-calc-id]')].map((c) => c.dataset.calcId).sort()).toEqual(all);
-    expect(all).toHaveLength(78);
+    expect(all).toHaveLength(80);
     expect(document.querySelector('[data-testid="calculations-counts"]').textContent)
-      .toBe('78 calculations · 60 readable by the assistant · 7 applied in every read · 11 planned');
+      .toBe('80 calculations · 73 readable by the assistant · 7 applied in every read · 0 planned');
     const headers = [...document.querySelectorAll('[data-testid^="calculations-category-"]')].map((h) => h.textContent);
     expect(headers).toEqual([...headers].sort());
     expect(headers).toContain('FEED');
@@ -53,7 +53,7 @@ describe('Calculations screen (OI-0297 P1)', () => {
     expect(block.querySelector('[data-testid="calculations-hay-defaults-silage"]').textContent).toContain('2.16');
     const list = document.querySelector('[data-testid="calculations-list"]');
     expect(block.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(all).toHaveLength(78);
+    expect(all).toHaveLength(80);
   });
 
   it('shows equation, inputs, output, source, ruling, example, screens and spec ref for a calc', () => {
@@ -76,8 +76,8 @@ describe('Calculations screen (OI-0297 P1)', () => {
     expect(chip('DMI-8').textContent).toBe('Assistant: event_feed_outlook');
     expect(chip('TIM-1').textContent).toBe('Applied in every assistant read');
     expect(chip('TIM-1').dataset.exposure).toBe('folded');
-    expect(chip('ANI-1').textContent).toBe('Assistant: planned (OI-0297 P4)');
-    expect(chip('ANI-1').dataset.exposure).toBe('planned');
+    expect(chip('ANI-1').textContent).toBe('Assistant: group_metrics');
+    expect(chip('ANI-1').dataset.exposure).toBe('tools');
   });
 
   it('the renamed lactation calc shows its old name', () => {
@@ -92,7 +92,7 @@ describe('Calculations screen (OI-0297 P1)', () => {
     type('weaning');
     expect(visibleIds()).toContain('ANI-3');
     expect(visibleIds().length).toBeLessThan(10);
-    expect(document.querySelector('[data-testid="calculations-shown"]').textContent).toMatch(/^\d+ of 78 shown$/);
+    expect(document.querySelector('[data-testid="calculations-shown"]').textContent).toMatch(/^\d+ of 80 shown$/);
     type('fed-8');
     expect(visibleIds()).toContain('FED-8');
     expect(visibleIds()).not.toContain('FED-7');
@@ -102,7 +102,7 @@ describe('Calculations screen (OI-0297 P1)', () => {
     expect(visibleIds()).toEqual([]);
     expect(document.querySelector('[data-testid="calculations-empty"]').textContent).toBe('No calculations match “zzzz-nothing”.');
     type('');
-    expect(visibleIds()).toHaveLength(78);
+    expect(visibleIds()).toHaveLength(80);
     expect(document.querySelector('[data-testid="calculations-empty"]').hidden).toBe(true);
   });
 

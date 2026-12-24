@@ -667,7 +667,7 @@ describe('F3 while 73 is held', () => {
 
 describe('versions and onboarding wording (§9 item 4, §5, §8)', () => {
   it('is tool version 12 and template 0.1.3, and guided setup descriptions stay today\'s words', () => {
-    expect(TOOL_VERSION).toBe('13');
+    expect(TOOL_VERSION).toBe('14');
     const insert = TOOL_DEFS.find((tool) => tool.name === 'insert').description;
     expect(insert).toContain('Nothing is saved until you call commit with the returned token.');
     expect(insert).toContain('Never call commit in the same turn as this tool.');

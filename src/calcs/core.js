@@ -98,7 +98,7 @@ registerCalc({
   formula: 'total_dmi = sum(headCount × avgWeight × dmiPct / 100)',
   source: 'Standard aggregation',
   specRef: 'V2_CALCULATION_SPEC.md §4.4',
-  connector: { planned: 'OI-0297 P4' },
+  connector: { tools: ['group_metrics'] },
   inputs: [
     { name: 'entries', type: 'array', unit: '{ headCount, avgWeightKg, dmiPct }' },
   ],
@@ -136,7 +136,7 @@ registerCalc({
   formula: 'animal_days = sum(headCount × daysInWindow)',
   source: 'Standard livestock accounting',
   specRef: 'V2_CALCULATION_SPEC.md §4.4',
-  connector: { planned: 'OI-0297 P4' },
+  connector: { tools: ['group_metrics'] },
   inputs: [
     { name: 'windows', type: 'array', unit: '{ headCount, daysInWindow }' },
   ],
@@ -160,7 +160,7 @@ registerCalc({
   formula: 'target_date = birth_date + weaning_age_days',
   source: 'Class-specific standards',
   specRef: 'V2_CALCULATION_SPEC.md §4.4',
-  connector: { planned: 'OI-0297 P4' },
+  connector: { tools: ['group_metrics'] },
   inputs: [
     { name: 'birthDate', type: 'date', unit: 'ISO date' },
     { name: 'weaningAgeDays', type: 'integer', unit: 'days' },
@@ -194,7 +194,7 @@ registerCalc({
   source: '1 AU = 1000 lb base cow = 453.6 kg (USDA NRCS standard)',
   specRef: 'V2_CALCULATION_SPEC.md §4.4',
   screens: ['dashboard', 'event', 'locations'],
-  connector: { planned: 'OI-0297 P4' },
+  connector: { tools: ['group_metrics'] },
   inputs: [
     { name: 'headCount', type: 'integer', unit: 'head' },
     { name: 'avgWeightKg', type: 'number', unit: 'kg' },
@@ -222,7 +222,7 @@ registerCalc({
   source: 'Standard livestock accounting',
   specRef: 'V2_CALCULATION_SPEC.md §4.4',
   screens: ['dashboard', 'locations'],
-  connector: { planned: 'OI-0297 P4' },
+  connector: { tools: ['group_metrics'] },
   inputs: [
     { name: 'au', type: 'number', unit: 'AU' },
     { name: 'days', type: 'number', unit: 'days' },
@@ -249,7 +249,7 @@ registerCalc({
   formula: 'adaPerAc = auds / areaAcres',
   source: 'Standard pasture accounting',
   specRef: 'V2_CALCULATION_SPEC.md §4.4',
-  connector: { planned: 'OI-0297 P4' },
+  connector: { tools: ['group_metrics'] },
   inputs: [
     { name: 'auds', type: 'number', unit: 'AU-days' },
     { name: 'areaAcres', type: 'number', unit: 'acres' },

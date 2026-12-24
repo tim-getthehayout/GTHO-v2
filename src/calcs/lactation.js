@@ -360,7 +360,7 @@ registerCalc({
   ruling: 'session_briefs/DRY_LACTATING_STATUS_612_2026-12-04.md',
   specRef: 'V2_CALCULATION_SPEC.md §4.4',
   screens: ['animals', 'feed'],
-  connector: { planned: 'OI-0297 P4' },
+  connector: { tools: ['group_metrics'] },
   notes: 'Compute-on-read. Nothing stored. Status comes from lactationStatusOn. Blank class lactating % falls back to the dry %. Forecast days use the same function (no auto end at weaning age; no expected-calving forecast).',
   inputs: [
     { name: 'animal', type: 'object', unit: 'animals row' },

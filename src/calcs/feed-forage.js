@@ -488,7 +488,7 @@ registerCalc({
   ruling: 'V2_CALCULATION_SPEC.md §4.5 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.5',
   screens: ['dashboard', 'event', 'reports'],
-  connector: { planned: 'OI-0297 P4' },
+  connector: { tools: ['farm_costs'] },
   inputs: [
     { name: 'entries', type: 'array', unit: '{ qtyUnits, costPerUnit }' },
   ],
@@ -512,7 +512,7 @@ registerCalc({
   source: 'GTHO rule',
   ruling: 'V2_CALCULATION_SPEC.md §4.5 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.5',
-  connector: { planned: 'OI-0297 P4' },
+  connector: { tools: ['farm_costs'] },
   inputs: [
     { name: 'costTotal', type: 'number', unit: '$' },
     { name: 'quantityOriginal', type: 'number', unit: 'units' },

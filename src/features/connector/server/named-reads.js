@@ -40,6 +40,9 @@ import { fertilizerHover } from '../../../calcs/fertilizer-equivalents.js';
 import { handlePaddockNutrientDeposition } from './paddock-nutrient-deposition.js';
 import { handleHerdIntake } from './herd-intake.js';
 import { handleStoredFeedBudget } from './stored-feed-budget.js';
+import { handleGroupMetrics } from './group-metrics.js';
+import { handleFarmCosts } from './farm-costs.js';
+import { handleMilkSummary } from './milk-summary.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -48,6 +51,7 @@ export const NAMED_READ_NAMES = Object.freeze([
   'animal_reproductive_evidence', 'open_animal_set', 'paddock_grazing_evidence',
   'paddock_readiness', 'feed_inventory', 'event_feed_outlook', 'calc_catalog', 'paddock_imported_fertility',
   'paddock_nutrient_deposition', 'herd_intake', 'stored_feed_budget',
+  'group_metrics', 'farm_costs', 'milk_summary',
 ]);
 
 /**
@@ -68,6 +72,9 @@ export const CALC_IDS = Object.freeze({
   paddock_nutrient_deposition: Object.freeze(['NPK-1', 'NPK-3', 'NPK-4', 'MAP-1', 'MAP-2', 'MAP-3', 'LOC-1', 'LOC-2', 'NPK-6']),
   herd_intake: Object.freeze(['DMI-1', 'DMI-1a', 'DMI-2', 'DMI-3', 'DMI-4', 'DMI-5', 'DMI-6', 'DMI-7', 'DMI-9', 'DMI-10', 'FOR-5', 'FED-7', 'FED-25', 'FED-27']),
   stored_feed_budget: Object.freeze(['FED-1', 'FED-2', 'FED-3', 'FED-4', 'FED-5', 'FED-9', 'FED-10', 'FED-11', 'FED-12', 'FED-13', 'FED-14', 'FED-15', 'FED-16', 'FED-17', 'FED-18', 'FED-19', 'FED-20', 'FED-21', 'FED-22', 'FED-23', 'FED-24', 'FED-26', 'WHT-1']),
+  group_metrics: Object.freeze(['ANI-1', 'ANI-2', 'ANI-3', 'ANI-AU', 'ANI-AUD', 'ANI-ADA', 'ANI-LAC', 'REP-1']),
+  farm_costs: Object.freeze(['CST-1', 'CST-2', 'CST-3', 'NPK-2']),
+  milk_summary: Object.freeze(['MLK-1']),
 });
 
 const CATALOG_PAGE_MAX = 25;
@@ -170,6 +177,39 @@ export const NAMED_READ_DEFS = Object.freeze([
       section: { type: 'string', enum: ['summary', 'plan', 'lock', 'scorecard', 'last_winter', 'on_hand'], description: 'Optional section: "summary" (default), "plan", "lock", "scorecard", "last_winter", or "on_hand".' },
       farm_id: { type: 'string', description: "Optional farm id (a UUID). Default: the operation's single farm; required if multiple farms exist." },
       as_of: { type: 'string', description: "Optional date, YYYY-MM-DD. Default: the farm's local today." },
+    }, []), annotations: readOnly,
+  },
+  {
+    name: 'group_metrics', title: 'Group and animal metrics',
+    description: `Group or animal head count, live weight, daily DMI target, membership-weighted animal-days, AU, forage-only AUD and AUD per acre (with partial marker and excluded AU-days), dry/lactating status, calf weaning target dates, and bull-exposure / preg-check / due-window reproduction summary (ANI-1/2/3, ANI-AU/AUD/ADA/LAC, REP-1).${COMMON}`,
+    inputSchema: schema({
+      scope: { type: 'string', enum: ['group', 'animal'], description: 'Optional: group (default) or animal.' },
+      group_id: { type: 'string', description: 'Optional group id (UUID).' },
+      animal_id: { type: 'string', description: 'Optional animal id (UUID, for animal scope).' },
+      window_start: { type: 'string', description: 'Optional window start, YYYY-MM-DD (requires window_end).' },
+      window_end: { type: 'string', description: 'Optional window end, YYYY-MM-DD (requires window_start).' },
+      as_of: { type: 'string', description: 'Optional date, YYYY-MM-DD. Default: farm local today.' },
+    }, []), annotations: readOnly,
+  },
+  {
+    name: 'farm_costs', title: 'Farm feed and NPK costs',
+    description: `Feed entry cost per event (CST-1), batch unit cost (CST-2), and NPK dollar value per period and per event using npk_price_history (NPK-2, CST-3). Missing NPK prices return unknown npk-price-missing and null values.${COMMON}`,
+    inputSchema: schema({
+      section: { type: 'string', enum: ['feed', 'npk_value', 'batches'], description: 'Optional: feed (default), npk_value, or batches.' },
+      event_id: { type: 'string', description: 'Optional event id (UUID).' },
+      window_start: { type: 'string', description: 'Optional window start, YYYY-MM-DD (requires window_end).' },
+      window_end: { type: 'string', description: 'Optional window end, YYYY-MM-DD (requires window_start).' },
+      as_of: { type: 'string', description: 'Optional date, YYYY-MM-DD. Default: farm local today.' },
+    }, []), annotations: readOnly,
+  },
+  {
+    name: 'milk_summary', title: 'Dairy milk summary',
+    description: `Per-pickup milk totals (pickup + calf milk), daily spread totals, and milking-group grazing blocks offset by farm settings (MLK-1). Returns unknown dairy_off and empty items when dairy is not enabled for the farm.${COMMON}`,
+    inputSchema: schema({
+      section: { type: 'string', enum: ['pickups', 'daily', 'grazing'], description: 'Optional: pickups (default), daily, or grazing.' },
+      window_start: { type: 'string', description: 'Optional window start, YYYY-MM-DD (requires window_end).' },
+      window_end: { type: 'string', description: 'Optional window end, YYYY-MM-DD (requires window_start).' },
+      as_of: { type: 'string', description: 'Optional date, YYYY-MM-DD. Default: farm local today.' },
     }, []), annotations: readOnly,
   },
 ]);
@@ -966,4 +1006,7 @@ export const NAMED_READ_HANDLERS = Object.freeze({
   paddock_nutrient_deposition: (args, ctx) => handlePaddockNutrientDeposition(args, ctx, siblingHelpers('paddock_nutrient_deposition')),
   herd_intake: (args, ctx) => handleHerdIntake(args, ctx, siblingHelpers('herd_intake')),
   stored_feed_budget: (args, ctx) => handleStoredFeedBudget(args, ctx, siblingHelpers('stored_feed_budget')),
+  group_metrics: (args, ctx) => handleGroupMetrics(args, ctx, siblingHelpers('group_metrics')),
+  farm_costs: (args, ctx) => handleFarmCosts(args, ctx, siblingHelpers('farm_costs')),
+  milk_summary: (args, ctx) => handleMilkSummary(args, ctx, siblingHelpers('milk_summary')),
 });

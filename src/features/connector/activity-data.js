@@ -16,6 +16,7 @@ export const READ_TOOLS = Object.freeze([
   'animal_reproductive_evidence', 'open_animal_set', 'paddock_grazing_evidence',
   'paddock_readiness', 'feed_inventory', 'event_feed_outlook', 'calc_catalog', 'paddock_imported_fertility',
   'paddock_nutrient_deposition', 'herd_intake', 'stored_feed_budget',
+  'group_metrics', 'farm_costs', 'milk_summary',
 ]);
 export const PREVIEW_TOOLS = Object.freeze(['insert', 'update', 'archive']);
 

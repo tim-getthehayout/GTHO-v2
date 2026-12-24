@@ -125,17 +125,19 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 <!-- calc-index:start -->
 | Calc | Category | Output unit | Assistant (connector) |
 |---|---|---|---|
-| `ANI-1` | animal | mixed | planned (OI-0297 P4) |
-| `ANI-2` | animal | animal-days | planned (OI-0297 P4) |
-| `ANI-3` | animal | ISO date | planned (OI-0297 P4) |
-| `ANI-ADA` | animal | AU-days/ac | planned (OI-0297 P4) |
-| `ANI-AU` | animal | AU | planned (OI-0297 P4) |
-| `ANI-AUD` | animal | AU-days | planned (OI-0297 P4) |
-| `ANI-LAC` | animal | status | planned (OI-0297 P4) |
+| `ANI-1` | animal | mixed | `group_metrics` |
+| `ANI-2` | animal | animal-days | `group_metrics` |
+| `ANI-3` | animal | ISO date | `group_metrics` |
+| `ANI-ADA` | animal | AU-days/ac | `group_metrics` |
+| `ANI-AU` | animal | AU | `group_metrics` |
+| `ANI-AUD` | animal | AU-days | `group_metrics` |
+| `ANI-LAC` | animal | status | `group_metrics` |
+| `MLK-1` | animal | kg + grazing blocks | `milk_summary` |
+| `REP-1` | animal | reproduction windows | `group_metrics` |
 | `CAP-1` | capacity | kg / fraction / hours / kg | `paddock_readiness` |
-| `CST-1` | cost | $ | planned (OI-0297 P4) |
-| `CST-2` | cost | $/unit | planned (OI-0297 P4) |
-| `CST-3` | cost | $ | planned (OI-0297 P4) |
+| `CST-1` | cost | $ | `farm_costs` |
+| `CST-2` | cost | $/unit | `farm_costs` |
+| `CST-3` | cost | $ | `farm_costs` |
 | `DMI-1` | dmi | kg | `herd_intake` |
 | `DMI-1a` | dmi | units (display .toFixed(1)) | `herd_intake` |
 | `DMI-2` | dmi | kg/day | `herd_intake` |
@@ -190,7 +192,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `LOC-1` | npk | paddock metrics | `paddock_nutrient_deposition` |
 | `LOC-2` | npk | farm period totals | `paddock_nutrient_deposition` |
 | `NPK-1` | npk | kg | `paddock_nutrient_deposition` |
-| `NPK-2` | npk | $ | planned (OI-0297 P4) |
+| `NPK-2` | npk | $ | `farm_costs` |
 | `NPK-3` | npk | kg | `paddock_nutrient_deposition` |
 | `NPK-4` | npk | kg | `paddock_nutrient_deposition` |
 | `NPK-5` | npk | kg N/P/K + USD | `event_feed_outlook` |
@@ -533,6 +535,12 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 - Output: status
 - Formula: `lactating from latest calved_at ≤ day until dried_off_date, or (non-dairy) until all same-day offspring are weaned; stillbirth starts dairy only; a departed calf does not end it (Q-A1 A)`
 - Source: V2_CALCULATION_SPEC.md §4.2 DMI-2; session_briefs/DRY_LACTATING_STATUS_612_2026-12-04.md
+
+**MLK-1: Milk Totals**
+- Computes: Per-pickup totals, daily spread and milking-group grazing blocks (#449).
+
+**REP-1: Bull Exposure and Pregnancy-Check Windows**
+- Computes: Bull exposure intervals, preg-check protocol and due windows (OI-0243–0245).
 
 ### 4.5 Cost Domain (3 formulas)
 
@@ -1097,8 +1105,6 @@ Parked 2026-12-10 (OI-0297 R12, Design ruling): designed and kept intact, not re
 
 | Proposed id | Module / function | Shown on | Phase |
 |---|---|---|---|
-| `MLK-1` | `features/milk/milk-calcs.js` | Milk | P4 |
-| `REP-1` | `calcs/bull-exposure.js` (OI-0243–0245) | pregnancy check | P4 |
 
 Each gets a §4.x prose entry from Design and a registry entry from Build in its phase, then leaves this table.
 

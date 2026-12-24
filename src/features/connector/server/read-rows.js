@@ -52,6 +52,8 @@ export const READ_TABLES = Object.freeze({
   historicalAnimalBasis: 'historical_animal_basis',
   manureBatchTransactions: 'manure_batch_transactions',
   npkPriceHistory: 'npk_price_history',
+  milkPickups: 'milk_pickups',
+  calfMilkFeedings: 'calf_milk_feedings',
   operations: 'operations',
 });
 

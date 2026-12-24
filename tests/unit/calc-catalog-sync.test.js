@@ -95,13 +95,9 @@ describe('calc catalog sync (OI-0297 §5 checks 1–6)', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('3c. `planned` names OI-0297 and a phase, and is allowed only while OI-0297 is open', () => {
+  it('3c. zero `planned` entries remain after OI-0297 PR-2', () => {
     const planned = calcs.filter((c) => connectorKind(c) === 'planned');
-    for (const c of planned) expect(c.connector.planned, c.name).toMatch(/^OI-0297 P[2-4]$/);
-    const row = readFileSync(resolve(ROOT, 'OPEN_ITEMS.md'), 'utf8').split('\n').find((l) => l.startsWith('| OI-0297 |'));
-    expect(row, 'OI-0297 row in OPEN_ITEMS.md').toBeTruthy();
-    const closed = /\|\s*\*\*(DONE|SHIPPED|CLOSED)\b/.test(row);
-    if (closed) expect(planned.map((c) => c.name), 'OI-0297 is closed: no `planned` may remain').toEqual([]);
+    expect(planned.map((c) => c.name), 'no `planned` calcs may remain after OI-0297 PR-2').toEqual([]);
   });
 
   it('4. named-read CALC_IDS ⊆ registry, and registry `connector.tools` ⇄ CALC_IDS agree both ways', () => {

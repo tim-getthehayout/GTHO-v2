@@ -86,6 +86,38 @@ function mapMetrics(page) {
   });
 }
 
+/** Toggle label / chevron fit inside the Controls button, and the map header stays one row. */
+function toggleFit(page) {
+  return page.evaluate(() => {
+    const toggle = document.querySelector('[data-testid="map-controls-toggle"]');
+    const label = toggle.querySelector('.farm-map-controls-toggle-label');
+    const chevron = toggle.querySelector('.farm-map-controls-chevron');
+    const header = document.querySelector('.farm-map-header');
+    const t = toggle.getBoundingClientRect();
+    const c = chevron.getBoundingClientRect();
+    const h = header.getBoundingClientRect();
+    const canvas = document.querySelector('.farm-map-canvas').getBoundingClientRect();
+    return {
+      text: toggle.textContent.trim(),
+      ariaExpanded: toggle.getAttribute('aria-expanded'),
+      toggleRight: t.right,
+      headerRight: h.right,
+      headerHeight: h.height,
+      chevronRight: c.right,
+      labelScrollWidth: label.scrollWidth,
+      labelClientWidth: label.clientWidth,
+      canvasPct: (canvas.height / window.innerHeight) * 100,
+    };
+  });
+}
+
+function expectToggleFits(f) {
+  expect(f.toggleRight, f.text + ': toggle inside header').toBeLessThanOrEqual(f.headerRight);
+  expect(f.chevronRight, f.text + ': chevron inside button border').toBeLessThanOrEqual(f.toggleRight - 2);
+  expect(f.labelScrollWidth, f.text + ': label not truncated').toBeLessThanOrEqual(f.labelClientWidth + 1);
+  expect(f.headerHeight, f.text + ': header stays one row').toBeLessThanOrEqual(44);
+}
+
 test.describe('PR C mobile Map controls drawer', () => {
   test.describe('narrow portrait phone', () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -142,6 +174,35 @@ test.describe('PR C mobile Map controls drawer', () => {
       await expect(page.getByRole('button', { name: 'Save perimeter' })).toBeVisible();
     });
   });
+
+  for (const vp of [{ width: 375, height: 812 }, { width: 390, height: 844 }]) {
+    test.describe('toggle fit at ' + vp.width + 'x' + vp.height, () => {
+      test.use({ viewport: vp, isMobile: true, hasTouch: true });
+
+      test('label and chevron sit inside the Controls button on all 5 modes, collapsed and expanded', async ({ page }) => {
+        await seedSignedIn(page);
+        await openMap(page);
+        for (const mode of ['normal', 'heat', 'bale', 'bale_fed', 'imported']) {
+          let f = await toggleFit(page);
+          if (f.ariaExpanded === 'false') {
+            await page.click('[data-testid="map-controls-toggle"]');
+            await page.waitForTimeout(300);
+          }
+          await page.click('[data-testid="map-layer-' + mode + '"]');
+          await page.waitForTimeout(500);
+          const open = await toggleFit(page);
+          expect(open.ariaExpanded).toBe('true');
+          expectToggleFits(open);
+          await page.click('[data-testid="map-controls-toggle"]');
+          await page.waitForTimeout(400);
+          const closed = await toggleFit(page);
+          expect(closed.ariaExpanded).toBe('false');
+          expectToggleFits(closed);
+          expect(closed.canvasPct).toBeGreaterThanOrEqual(60);
+        }
+      });
+    });
+  }
 
   test.describe('desktop', () => {
     test.use({ viewport: { width: 1280, height: 800 } });

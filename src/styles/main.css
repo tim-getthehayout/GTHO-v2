@@ -5576,6 +5576,10 @@ button.bnav-item {
   white-space: nowrap;
   cursor: pointer;
 }
+.farm-map-controls-chevron {
+  flex-shrink: 0;
+}
+
 .farm-map-controls-chevron::before {
   content: "\25BE";
   display: inline-block;
@@ -5588,17 +5592,35 @@ button.bnav-item {
   .farm-map-screen:not(.farm-map-screen--editing) .farm-map-controls-toggle {
     display: inline-flex;
   }
-  /* A long badge ("Controls . Pasture heat") must not push the title onto a second line. */
+  /* A long badge ("Controls . Pasture heat") must not push the title onto a second line, and the
+     label plus chevron must stay inside the toggle border. Tighten the row so all 5 labels fit. */
+  .farm-map-screen:not(.farm-map-screen--editing) .farm-map-header {
+    gap: 6px;
+  }
   .farm-map-screen:not(.farm-map-screen--editing) .farm-map-header .farm-map-title {
     white-space: nowrap;
+    font-size: 18px;
+  }
+  .farm-map-screen:not(.farm-map-screen--editing) .farm-map-header .farm-map-back {
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding-left: 10px;
+    padding-right: 10px;
   }
   .farm-map-screen:not(.farm-map-screen--editing) .farm-map-controls-toggle {
     flex-shrink: 1;
     min-width: 0;
+    gap: 4px;
     padding: 6px 8px;
+    font-size: 12px;
+    overflow: hidden;
   }
-  .farm-map-screen:not(.farm-map-screen--editing) .farm-map-header .farm-map-back {
-    flex-shrink: 0;
+  /* Defensive floor for very narrow phones (e.g. 320px): the label shortens with an ellipsis
+     instead of spilling out of the button. At 375px and 390px every label fits in full. */
+  .farm-map-screen:not(.farm-map-screen--editing) .farm-map-controls-toggle-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
   .farm-map-screen:not(.farm-map-screen--editing) .farm-map-controls-panel {

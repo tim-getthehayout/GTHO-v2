@@ -2342,9 +2342,12 @@ body.field-mode .sheet-handle { display: none; }
     overflow: hidden;
     overscroll-behavior: none;
   }
-  /* Match the html/body box. On an iPhone home-screen app, 100dvh can be taller than that box and cuts off the bottom menu. */
+  /* Match the html/body box. Reset base min-height: 100vh (line 230) so it cannot
+     override height: 100% / max-height: 100% on iPhone standalone (CSS 2.1 §10.7:
+     min-height wins over max-height). */
   #app {
     height: 100%;
+    min-height: 0;
     max-height: 100%;
     overflow: hidden;
     display: flex;

@@ -7,9 +7,9 @@
  */
 import {
   buildLocationMetricRows, computeLocationMetrics, deriveEventStartDate, isManagementLocation,
-  eventAllocationForMetrics, eventDayDemandRows,
 } from '../../events/rotation-calendar/location-metrics.js';
 import { groupDayDmi } from '../../../calcs/window-helpers.js';
+import { allocatedIntake } from '../../../calcs/allocated-intake.js';
 import { computeEventDmiActual, projectMeasuredRunout } from '../../../calcs/event-dmi-actual.js';
 import { projectEventFeedDays, formatFeedRemainingLabel } from '../../../calcs/event-feed-days.js';
 import { f1HaySpans } from '../../../calcs/f1-close-allocation.js';
@@ -26,76 +26,6 @@ import { createRowLoader } from './read-rows.js';
 import { resolveWindow } from './window-resolve.js';
 
 const SCOPES = ['event', 'group', 'paddock'];
-
-/**
- * Event / group pasture DM eaten and stored DM fed over [windowStart, countedThrough],
- * read from the ONE event-wide F1 allocation the Locations paddock rows use
- * (eventAllocationForMetrics), with the same day rules as computeLocationMetrics:
- * a day counts when the event's paddock share pool is non-empty and the day has
- * need or hay; an unknown-hay day (not an open event's pending check) adds nothing
- * and marks the figure partial. A group takes its share of each event day by its
- * share of that day's event demand (eventDayDemandRows), via its event group windows.
- */
-function allocatedIntake({ events, metricCtx, windowStart, countedThrough, groupId = null }) {
-  const locationsById = new Map((metricCtx.locations || []).map((l) => [l.id, l]));
-  const allocCtx = { ...metricCtx, locationsById, linkEvents: metricCtx.events };
-  const through = countedThrough;
-  let pasture = 0;
-  let stored = 0;
-  let counted = 0;
-  let unknownDays = 0;
-  let pendingDays = 0;
-  for (const ev of events) {
-    if (groupId && !(metricCtx.groupWindows || []).some((gw) => gw.eventId === ev.id && gw.groupId === groupId)) continue;
-    const alloc = eventAllocationForMetrics(ev, allocCtx);
-    if (!alloc?.dates?.length) continue;
-    const rowsOn = groupId ? (() => {
-      const cache = new Map();
-      return (date) => {
-        if (!cache.has(date)) cache.set(date, eventDayDemandRows(ev.id, date, { ...allocCtx, event: ev }));
-        return cache.get(date);
-      };
-    })() : null;
-    for (const date of alloc.dates) {
-      if (date < windowStart || date > through) continue;
-      const day = alloc.byDate.get(date);
-      if (!day) continue;
-      const sharePool = day.noPastureOnly ? (day.flagged || []) : day.grazing;
-      if (!sharePool.length) continue;
-      if (!(day.need > 0) && !(day.hay > 0)) continue;
-      let share = 1;
-      if (groupId) {
-        const rows = rowsOn(date);
-        let total = 0;
-        let mine = 0;
-        for (const row of rows) {
-          total += row.need;
-          if (row.groupWindow?.groupId === groupId) mine += row.need;
-        }
-        share = total > 0 ? mine / total : 0;
-        if (!(share > 0)) continue;
-      }
-      if (day.kind === 'unknown' && !(day.pendingCheck && !ev.dateOut)) {
-        unknownDays += 1;
-        continue;
-      }
-      if (day.kind === 'unknown') pendingDays += 1;
-      pasture += (day.noPastureOnly ? 0 : day.pasture) * share;
-      stored += day.hay * share;
-      counted += 1;
-    }
-  }
-  const known = counted > 0 || unknownDays === 0;
-  return {
-    pastureKg: known ? pasture : null,
-    storedKg: known ? stored : null,
-    known,
-    partial: counted > 0 && unknownDays > 0,
-    hayUnknown: unknownDays > 0,
-    feedCheckNeeded: pendingDays > 0,
-    countedDays: counted,
-  };
-}
 
 function intakeFields(intake, unitSystem, dmi4Fn) {
   const split = intake.known && intake.pastureKg != null && intake.storedKg != null

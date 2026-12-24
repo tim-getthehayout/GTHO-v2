@@ -5457,6 +5457,7 @@ body.field-mode.setup-chat-docked #app { margin-right: 0; }
 }
 .reports-table-scroll {
   overflow-x: auto;
+  max-width: 100%;
 }
 @media (max-width: 767px) {
   /* The Feed card's by-month report is a desktop surface (Reports has it too). */
@@ -5546,6 +5547,125 @@ body.field-mode.setup-chat-docked #app { margin-right: 0; }
   color: var(--color-green-base);
   font-weight: 600;
   text-decoration: none;
+}
+
+.reports-page {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.reports-title {
+  margin: 0 0 var(--space-2) 0;
+  font-size: 18px;
+}
+
+.reports-period {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+  max-width: 100%;
+}
+
+.reports-period-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  color: var(--text2);
+  min-width: 0;
+}
+
+.reports-period-input,
+.reports-map-layer {
+  max-width: 100%;
+}
+
+.reports-note {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--text2);
+  font-size: 13px;
+}
+
+.reports-table {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+}
+
+.reports-table th,
+.reports-table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  vertical-align: top;
+}
+
+.reports-table th {
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.reports-sort-ind {
+  font-size: 11px;
+}
+
+.reports-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 6px 2px 0;
+  font-size: 13px;
+}
+
+.reports-flag-icon {
+  font-weight: 700;
+  line-height: 1;
+}
+
+.reports-flag-known { color: var(--color-green-base); }
+.reports-flag-partial,
+.reports-flag-hayUnknown,
+.reports-flag-feedCheckNeeded { color: var(--amber, #b45309); }
+.reports-flag-noData,
+.reports-flag-unknown,
+.reports-flag-noAcreage,
+.reports-flag-notEligible,
+.reports-flag-no { color: var(--text2); }
+
+.reports-flag-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.reports-group-heading {
+  margin: 16px 0 8px;
+  font-size: 15px;
+}
+
+.reports-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.reports-move-line {
+  font-size: 13px;
+  color: var(--text2);
+  white-space: normal;
+}
+
+@media (max-width: 899px) {
+  .reports-period-input,
+  .reports-map-layer,
+  .reports-check input {
+    font-size: 16px;
+  }
 }
 
 button.bnav-item {

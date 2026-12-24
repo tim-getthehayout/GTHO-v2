@@ -835,7 +835,7 @@ describe('OI-0300 phase A — A8 / A9 / A10 / A11 / T7 / T12: connector parity, 
   });
 
   it('A9 / A10: 82 calcs, 15 named reads, TOOL_VERSION 15, two-farm isolation & arg validation', async () => {
-    expect(getAllCalcs()).toHaveLength(83);
+    expect(getAllCalcs()).toHaveLength(86);
     expect(NAMED_READ_NAMES).toHaveLength(16);
     expect(NAMED_READ_NAMES).toContain('paddock_fertility_response');
     expect(CALC_IDS.paddock_fertility_response).toContain('FOR-7');

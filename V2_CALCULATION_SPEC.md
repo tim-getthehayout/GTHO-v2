@@ -149,6 +149,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `DMI-8` | dmi | kg | `event_feed_outlook` |
 | `DMI-9` | dmi | kg DM | `herd_intake` |
 | `DMI-10` | dmi | kg DM/day + days | `herd_intake` |
+| `REP-2` | dmi | kg DM | folded |
 | `FED-1` | feed | % | `stored_feed_budget` |
 | `FED-2` | feed | kg | `stored_feed_budget` |
 | `FED-3` | feed | kg | `stored_feed_budget` |
@@ -176,6 +177,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `FED-25` | feed | days | `herd_intake` |
 | `FED-26` | feed | kg DM summary | `stored_feed_budget` |
 | `FED-27` | feed | kg DM by day/paddock | `herd_intake` |
+| `FED-28` | feed | kg DM | folded |
 | `WHT-1` | feed | kg DM by date | `stored_feed_budget` |
 | `FOR-1` | forage | kg | `paddock_readiness`, `paddock_fertility_response` |
 | `FOR-2` | forage | AUDs | `paddock_readiness` |
@@ -192,6 +194,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `MAP-4` | map | kg elemental; kg/ha (canonical); %; kg DM; days | `paddock_imported_fertility` |
 | `MAP-5` | map | kg elemental; animal-days | folded |
 | `MAP-6` | map | kg elemental | folded |
+| `MAP-7` | map | rows | folded |
 | `LOC-1` | npk | paddock metrics | `paddock_nutrient_deposition`, `paddock_fertility_response` |
 | `LOC-2` | npk | farm period totals | `paddock_nutrient_deposition` |
 | `NPK-1` | npk | kg | `paddock_nutrient_deposition`, `paddock_fertility_response` |
@@ -447,6 +450,10 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 
 **DMI-10: Event DMI Actual and Measured Run-out**
 - Computes: Measured consumption on stored-only event days and the measured-rate run-out line (OI-0280, #655 Part 2).
+
+**REP-2: DMI by Group**
+- Computes: pasture DM eaten and stored DM fed per group over a date range, the same allocation herd intake uses for a group. Head is the live head count on the last counted day. Historical winter rows are not included.
+- Output: one row per group `{ groupId, name, headCount, pastureKg, storedKg, totalKg, countedDays, known, partial, hayUnknown, feedCheckNeeded }`.
 
 ### 4.3 Forage Domain (9 formulas)
 
@@ -783,6 +790,10 @@ The sheet uses one farm: the caller's farm, else the plan's farm, else `resolveP
 **WHT-1: Winter Hay History**
 - Computes: Winter hay history from historical basis and feeding rows (#451).
 
+**FED-28: Stored Feed Inventory**
+- Computes: one row per batch and storage location. On-hand dry matter is quantity times weight per unit times DM percent. A batch with no location balance still shows its remaining amount. Supplier is omitted unless the caller asks for it.
+- Output: `{ supplierReleased, emptyRange, mode, groups }` with groups Harvested, Purchased and Other.
+
 #### `getLiveRemainingForMove(eventId)` — canonical helper for live remaining feed per (batchId, locationId)
 
 **Lives in:** `src/calcs/feed-state.js`. **Consumed by:** the feed-check sheet (`src/features/feed/check.js`), move-wizard Step 3 (`src/features/events/move-wizard.js`), and the sub-move close hint (`src/features/events/submove.js`).
@@ -1043,6 +1054,10 @@ EST-1 is parked in §4.P (OI-0297 R12; OI-0070 stays open).
 **MAP-6: Farm Nutrient Balance**
 - Computes: own hay harvested in the window (H), in storage the day before the window (S0), fed (F), adjusted (A), in storage at the clipped end (S1), received by paddocks from own hay (R) and not returned (F − R, signed). Check is H + S0 against F + A + S1. Unlinked harvest batches are listed and are not in H. Returned feed keeps the own parts frozen at the return.
 - Output: `{ empty, partial, skipped, harvested, storageStart, fed, adjusted, storageEnd, checkLeft, checkRight, receivedFromOwnHay, notReturned, storageByField, sourceUnknown, confinements }`. No schema change.
+
+**MAP-7: Map Data Table**
+- Computes: the map's five layers as a table (normal, pasture heat, bale-grazing top 10, bale-grazed days, net nutrient flow) over the report's own date range. Archived locations are left out. The caller passes today. The window end is clipped to today.
+- Output: `{ layer, emptyRange, rows }`.
 
 ---
 

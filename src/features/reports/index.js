@@ -17,6 +17,9 @@ import { renderStoredFeedReportTab } from './stored-feed-report.js';
 import { renderFarmNutrientBalanceTab } from './farm-nutrient-balance.js';
 import { renderResponseTab } from './fertility-response-report.js';
 import { renderHayHarvestedTab } from './hay-harvested-report.js';
+import { renderMapDataReport } from './map-data-report.js';
+import { renderDmiByGroupReport } from './dmi-by-group-report.js';
+import { renderStoredFeedInventoryReport } from './stored-feed-inventory-report.js';
 import { formatShortDate } from '../../utils/date-format.js';
 import { poolMovementWord } from '../feed/pool-movement-label.js';
 import { openPregWorksheet } from '../animals/preg-worksheet.js';
@@ -29,11 +32,14 @@ import { feedQuantityLabel } from '../../utils/feed-units.js';
 
 const TABS = [
   { key: 'feed',      labelKey: 'reports.tabFeed' },
+  { key: 'dmiByGroup', labelKey: 'reports.tabDmiByGroup' },
   { key: 'storedFeed', labelKey: 'reports.tabStoredFeed' },
   { key: 'npk',       labelKey: 'reports.tabNpk' },
   { key: 'farmBalance', labelKey: 'reports.tabFarmNutrientBalance' },
   { key: 'response',  labelKey: 'reports.tabResponse' },
+  { key: 'mapData',   labelKey: 'reports.tabMapData' },
   { key: 'hayHarvested', labelKey: 'reports.tabHayHarvested' },
+  { key: 'storedFeedInventory', labelKey: 'reports.tabStoredFeedInventory' },
   { key: 'animals',   labelKey: 'reports.tabAnimals' },
   { key: 'season',    labelKey: 'reports.tabSeason' },
   { key: 'surveys',   labelKey: 'reports.tabSurveys' },
@@ -46,9 +52,9 @@ const TABS = [
 
 /** Reports hub categories (Phase 0). Keys are the existing tab keys, so old links map 1:1. */
 const HUB_CATEGORIES = [
-  { key: 'feedIntake', labelKey: 'reports.categoryFeedIntake', cards: ['feed'] },
-  { key: 'storedFeedHarvest', labelKey: 'reports.categoryStoredFeedHarvest', cards: ['storedFeed', 'hayHarvested'] },
-  { key: 'landNutrients', labelKey: 'reports.categoryLandNutrients', cards: ['npk', 'farmBalance', 'response'] },
+  { key: 'feedIntake', labelKey: 'reports.categoryFeedIntake', cards: ['feed', 'dmiByGroup'] },
+  { key: 'storedFeedHarvest', labelKey: 'reports.categoryStoredFeedHarvest', cards: ['storedFeed', 'hayHarvested', 'storedFeedInventory'] },
+  { key: 'landNutrients', labelKey: 'reports.categoryLandNutrients', cards: ['npk', 'farmBalance', 'response', 'mapData'] },
   { key: 'animals', labelKey: 'reports.categoryAnimals', cards: ['animals', 'season', 'surveys', 'weaning'] },
 ];
 
@@ -80,6 +86,9 @@ function renderReportContent(key) {
     case 'farmBalance': return renderFarmNutrientBalanceTab();
     case 'response':  return renderResponseTab();
     case 'hayHarvested': return renderHayHarvestedTab();
+    case 'mapData': return renderMapDataReport();
+    case 'dmiByGroup': return renderDmiByGroupReport();
+    case 'storedFeedInventory': return renderStoredFeedInventoryReport();
     case 'animals':   return renderAnimalsTab();
     case 'season':    return renderSeasonTab();
     case 'surveys':   return renderPlaceholderTab('Pasture Surveys');
@@ -140,6 +149,7 @@ export function renderReportPage(container, key) {
   }, [t('reports.backToReports')]))
   container.appendChild(el('h1', { className: 'screen-heading' }, [t('nav.reports')]));
   const contentEl = el('div', {
+    className: 'reports-page',
     'data-testid': 'reports-tab-content',
     'data-report-key': key,
     style: { minHeight: '200px' },

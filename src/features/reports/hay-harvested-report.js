@@ -2,8 +2,7 @@
  * @file Reports -> Hay harvested tab (OI-0299, 6c).
  * Renders FOR-9 hay harvested per field per farm season, with cuttings listed,
  * as harvested with DM beside it, standing on its own (never added to pasture
- * DM eaten). Uses farm-local today (farmToday(farmZone(operation).tz)), never
- * getLocalTodayStr().
+ * DM eaten). Uses farm-local today from farmToday(farmZone(operation).tz).
  */
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
@@ -21,6 +20,10 @@ import {
   formatHayQuantity,
   formatAsHarvestedList,
 } from '../../utils/hay-harvested-format.js';
+import { feedUnitLabel } from '../../utils/feed-units.js';
+import { convert, unitLabel } from '../../utils/units-core.js';
+import { csvFilename } from '../../utils/csv.js';
+import { csvExportButton } from './report-table.js';
 
 // Visit-only season anchor (not persisted to device storage).
 let activeSeasonOn = null;
@@ -55,6 +58,48 @@ function buildTotalsSummaryText(agg, unitSystem) {
   }
 
   return parts.join(' · ');
+}
+
+function csvWeight(kg, unitSystem) {
+  if (kg == null || !Number.isFinite(Number(kg))) return null;
+  const n = Number(kg);
+  return unitSystem === 'imperial' ? convert(n, 'weight', 'toImperial') : n;
+}
+
+/** Flat CSV rows from the same hay-harvested result the screen draws. Unknown weight and DM stay empty. */
+export function hayHarvestedCsvModel(result, unitSystem) {
+  const unit = unitLabel('weight', unitSystem);
+  const columns = [
+    { key: 'field', header: 'Field', type: 'text' },
+    { key: 'cutting', header: 'Cutting', type: 'text' },
+    { key: 'date', header: 'Date', type: 'date' },
+    { key: 'feedType', header: 'Feed type', type: 'text' },
+    { key: 'quantity', header: 'Quantity', type: 'number' },
+    { key: 'unit', header: 'Unit', type: 'text' },
+    { key: 'weight', header: `As-harvested weight (${unit})`, type: 'number' },
+    { key: 'dm', header: `DM (${unit})`, type: 'number' },
+  ];
+  const rows = [];
+  for (const field of result?.fields || []) {
+    for (const cutting of field.cuttings || []) {
+      const cuttingLabel = cutting.cuttingNumber != null
+        ? t('reports.hayCutting', { n: cutting.cuttingNumber })
+        : t('reports.hayCuttingUnknown');
+      for (const line of cutting.lines || []) {
+        rows.push({
+          field: field.name || '',
+          cutting: cuttingLabel,
+          date: line.date || '',
+          feedType: line.feedTypeName || '',
+          quantity: line.quantity ?? null,
+          unit: feedUnitLabel(line.unit, line.quantity),
+          weight: csvWeight(line.asHarvestedWeightKg, unitSystem),
+          dm: csvWeight(line.dmKg, unitSystem),
+        });
+      }
+    }
+  }
+  return { columns, rows };
 }
 
 function buildUnknownHints(reasons) {
@@ -228,6 +273,19 @@ export function renderHayHarvestedTab() {
     }, [t('reports.hayNextSeason')]);
     stepper.appendChild(nextBtn);
     root.appendChild(stepper);
+
+    const farms = getAll('farms') || [];
+    const model = hayHarvestedCsvModel(result, unitSystem);
+    root.appendChild(csvExportButton({
+      filename: csvFilename({
+        farmName: farms[0]?.name || '',
+        reportKey: 'hayHarvested',
+        start: result.season.start,
+        end: result.season.end,
+      }),
+      columns: model.columns,
+      rows: model.rows,
+    }));
 
     if (!result.fields.length) {
       root.appendChild(el('div', {

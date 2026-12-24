@@ -18,7 +18,7 @@ import { logger } from '../utils/logger.js';
 import { showToast } from '../ui/toast.js';
 import { eventDisplayNameFrom } from '../features/events/event-display-name.js';
 import { bumpMetricsStoreVersion, inMetricsPass } from '../calcs/metrics-memo.js';
-import { setDefaultZone } from '../calcs/primitives/time.js';
+import { setDefaultZone, isValidZone } from '../calcs/primitives/time.js';
 import { isOnboardingHeldRow } from './onboarding-held-state.js';
 
 /**
@@ -453,6 +453,42 @@ export function setUnitSystem(value) {
   }
 
   const updated = { ...state.operations[index], unitSystem: value, updatedAt: new Date().toISOString() };
+
+  const result = validateOperation(updated);
+  if (!result.valid) {
+    throw new Error(`Validation failed for operation: ${result.errors.join(', ')}`);
+  }
+
+  const command = { table: 'operations', record: operationToSb(updated), operation: 'update' };
+  const queued = queueSync(command);
+  const previous = state.operations[index];
+  state.operations[index] = updated;
+  try { saveQueued('operations', state.operations, queued); }
+  catch (error) { state.operations[index] = previous; throw error; }
+  if (!queued) pushSync(command);
+
+  notify('operations');
+  return updated;
+}
+
+/**
+ * Set the farm time zone (operations.timezone) on the current operation.
+ * Modelled on setUnitSystem: validate → queue sync → mutate → persist → notify.
+ * notify('operations') runs syncFarmZone(), so the time core follows the new zone.
+ * @param {string} tz IANA time zone id
+ * @returns {object} The updated operation
+ */
+export function setOperationTimezone(tz) {
+  recoverBeforeMutation();
+  if (!isValidZone(tz)) {
+    throw new Error('Choose a time zone from the list.');
+  }
+  const index = state.operations.findIndex(() => true);
+  if (index === -1) {
+    throw new Error('No operation exists to set the farm time zone on');
+  }
+
+  const updated = { ...state.operations[index], timezone: tz, updatedAt: new Date().toISOString() };
 
   const result = validateOperation(updated);
   if (!result.valid) {

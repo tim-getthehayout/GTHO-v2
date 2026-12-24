@@ -27,6 +27,7 @@ import {
   openBatchSheet,
   openBatchAdjustSheet,
 } from './batch-sheets.js';
+import { feedQuantityLabel } from '../../utils/feed-units.js';
 
 /** Batch ids whose activity list is expanded past the first page. */
 const expandedActivity = new Set();
@@ -79,7 +80,7 @@ export function batchActivityRows(batch) {
     const parts = [
       entry.date || '',
       t('feed.activityOut'),
-      `${entry.quantity} ${batch.unit || ''}`.trim(),
+      feedQuantityLabel(entry.quantity, batch.unit),
     ];
     if (loc) parts.push(loc);
     const source = locName(entry.sourceLocationId);
@@ -115,7 +116,7 @@ export function batchActivityRows(batch) {
       label: [
         inDate,
         t('feed.activityIn'),
-        `${batch.quantity} ${batch.unit || ''}`.trim(),
+        feedQuantityLabel(batch.quantity, batch.unit),
       ].filter(Boolean).join(' · '),
       sort: activitySortKey(inDate, '00:00:00'),
       adj: null,
@@ -205,8 +206,8 @@ export function openBatchDetails(batchId, operationId) {
   panel.appendChild(detailField(t('feed.batchFeedType'), ft?.name || '—'));
   panel.appendChild(detailField(t('feed.batchNumber'), batch.batchNumber));
   panel.appendChild(detailField(t('feed.batchSource'), batch.source));
-  panel.appendChild(detailField(t('feed.batchQuantity'), `${batch.quantity} ${batch.unit || ''}`.trim()));
-  panel.appendChild(detailField(t('feed.batchRemaining'), `${batch.remaining} ${batch.unit || ''}`.trim()));
+  panel.appendChild(detailField(t('feed.batchQuantity'), feedQuantityLabel(batch.quantity, batch.unit)));
+  panel.appendChild(detailField(t('feed.batchRemaining'), feedQuantityLabel(batch.remaining, batch.unit)));
   panel.appendChild(detailField(t('feed.batchWeightPerUnit'), weight));
   panel.appendChild(detailField(t('feed.batchDmPct'), batch.dmPct));
   panel.appendChild(detailField(t('feed.batchCostPerUnit'), batch.costPerUnit));
@@ -230,7 +231,7 @@ export function openBatchDetails(batchId, operationId) {
   } else {
     for (const row of balanceRows) {
       balanceList.appendChild(el('div', { className: 'batch-card-detail' }, [
-        `${locationName(row.locationId) || '?'} — ${row.quantity} ${batch.unit || ''}`.trim(),
+        `${locationName(row.locationId) || '?'} — ${feedQuantityLabel(row.quantity, batch.unit)}`,
       ]));
     }
   }
@@ -259,7 +260,7 @@ export function openBatchDetails(batchId, operationId) {
       const to = locationName(move.toLocationId) || '?';
       const note = move.notes ? ` · ${move.notes}` : '';
       history.appendChild(el('div', { className: 'batch-card-detail' }, [
-        `${move.movedAt} · ${from} → ${to} · ${move.quantity} ${batch.unit || ''}${note}`.trim(),
+        `${move.movedAt} · ${from} → ${to} · ${feedQuantityLabel(move.quantity, batch.unit)}${note}`.trim(),
       ]));
     }
   }

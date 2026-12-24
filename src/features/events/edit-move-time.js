@@ -29,6 +29,7 @@ import { afterObservation, poolExecutionKey } from '../feed/pool-ledger.js';
 import { getEventStart, getEarliestOpenings } from './event-start.js';
 import { eventDisplayName, formatWindowInstant } from './window-integrity.js';
 import { t } from '../../i18n/i18n.js';
+import { feedQuantityLabel } from '../../utils/feed-units.js';
 
 const KEY = 'event.editMoveTime';
 
@@ -156,7 +157,7 @@ const groupName = (id) => getById('groups', id)?.name || '';
 
 function qtyLabel(qty, unit) {
   const n = Number.isFinite(qty) ? Math.round(qty * 100) / 100 : qty;
-  return unit ? `${n} ${unit}` : String(n);
+  return unit ? feedQuantityLabel(n, unit) : String(n);
 }
 
 /**

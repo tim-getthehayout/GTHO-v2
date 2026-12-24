@@ -10,7 +10,7 @@ import { el } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { getAll, getById } from '../../data/store.js';
 import { formatMeasure } from '../../utils/units.js';
-import { normalizeFeedUnit, FEED_UNIT_LABEL_KEYS } from '../../utils/feed-units.js';
+import { normalizeFeedUnit, feedUnitLabel } from '../../utils/feed-units.js';
 import { computeStoredForageForecast } from '../../calcs/stored-forage-forecast.js';
 import { openBatchAdjustSheet } from './batch-sheets.js';
 import { formatDollars } from './stored-forage-cost-block.js';
@@ -46,10 +46,10 @@ function balesLine(forecast) {
   const unit = normalizeFeedUnit(batch.unit);
   if (unit === 'kg' || unit === 'lb') return null;
   const n = Math.round(main.equivalentUnits);
-  const label = (FEED_UNIT_LABEL_KEYS[unit] ? t(FEED_UNIT_LABEL_KEYS[unit]) : batch.unit).toLowerCase();
+  const label = feedUnitLabel(unit ?? batch.unit, n);
   return t('feed.forecastBales', {
     count: n === 0 ? '<1' : n.toLocaleString('en-US'),
-    unit: n === 1 ? label : `${label}s`,
+    unit: label,
     batch: batch.name,
   });
 }

@@ -81,8 +81,8 @@ describe('Log feeding by storage location', () => {
     expect(subheads()).toEqual([
       'feed-delivery-type-' + BARN + '-' + HAY + '=Hay', 'feed-delivery-type-' + PAD + '-' + HAY + '=Hay', 'feed-delivery-type-none-' + SIL + '=Silage',
     ]);
-    expect(q('feed-delivery-row-' + PAD + '-' + B1).textContent).toContain('Hay · 40 bales');
-    expect(q('feed-delivery-row-none-' + B3).textContent).toContain('10 tons');
+    expect(q('feed-delivery-row-' + PAD + '-' + B1).textContent).toContain('Hay · 40 Round bales');
+    expect(q('feed-delivery-row-none-' + B3).textContent).toContain('10 Tons');
     expect(panel().querySelector('[data-testid^="feed-delivery-source-"]')).toBeNull();
     expect(panel().textContent).not.toContain('Spoiled');
   });
@@ -106,7 +106,7 @@ describe('Log feeding by storage location', () => {
       'feed-delivery-type-' + BARN + '-other', 'feed-delivery-row-' + BARN + '-' + B7,
     ]);
     expect(q('feed-delivery-type-' + BARN + '-other').textContent).toBe('Other');
-    expect(q('feed-delivery-row-' + BARN + '-' + B6).textContent).toContain('12 bales');
+    expect(q('feed-delivery-row-' + BARN + '-' + B6).textContent).toContain('12 Round bales');
     // Field pad and No location are unchanged.
     expect(outline().slice(outline().indexOf('feed-delivery-loc-' + PAD))).toEqual([
       'feed-delivery-loc-' + PAD, 'feed-delivery-type-' + PAD + '-' + HAY, 'feed-delivery-row-' + PAD + '-' + B1,

@@ -30,6 +30,7 @@ import { explicitObservationTime, validateObservationTime } from '../../ui/expli
 import { isCalendarDate } from '../../utils/form-values.js';
 import { activeOnDay } from '../../calcs/primitives/windows.js';
 import { farmZone, farmToday, localInstantMs, localDayEndMs, untimedClock } from '../../calcs/primitives/time.js';
+import { feedUnitLabel, feedQuantityLabel } from '../../utils/feed-units.js';
 
 // ─── Module-level form state ────────────────────────────────────────────────
 
@@ -205,7 +206,7 @@ export function validateFeedEntryForm({ event, date, lines, mode, editingEntry, 
     const oldQty = editingEntry?.batchId === line.batchId ? editingEntry.quantity ?? 0 : 0;
     const ceiling = (batch.remaining ?? 0) + oldQty;
     if (line.qty > ceiling) {
-      return { valid: false, error: `Not enough inventory. Batch has ${ceiling.toFixed(1)} ${batch.unit} available.` };
+      return { valid: false, error: `Not enough inventory. Batch has ${feedQuantityLabel(ceiling.toFixed(1), batch.unit)} available.` };
     }
   }
   return { valid: true, error: null };
@@ -443,7 +444,7 @@ function buildBatchSelector(activeBatches, isEdit, rerender) {
       el('div', {}, [
         el('div', { style: { fontSize: '13px', fontWeight: '600' } }, [b.name]),
         el('div', { style: { fontSize: '11px', color: 'var(--text2)' } }, [
-          `${(b.remaining ?? 0).toFixed(1)} ${b.unit}s remaining`,
+          `${feedQuantityLabel((b.remaining ?? 0).toFixed(1), b.unit)} remaining`,
         ]),
       ]),
       el('div', { className: 'chk' }, on ? [el('span', { style: { color: 'white', fontSize: '14px' } }, ['\u2713'])] : []),
@@ -482,7 +483,7 @@ function buildQtyStepperRows(activeBatches, rerender) {
     }, [
       el('div', { style: { flex: '1', fontSize: '14px', fontWeight: '500' } }, [
         b.name,
-        el('span', { style: { fontSize: '11px', color: 'var(--text2)', marginLeft: '4px' } }, [` ${b.unit}s`]),
+        el('span', { style: { fontSize: '11px', color: 'var(--text2)', marginLeft: '4px' } }, [` ${feedUnitLabel(b.unit, b.remaining ?? 0)}`]),
       ]),
       el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, [
         el('button', {

@@ -46,13 +46,13 @@ const FA = {
 };
 
 describe('one shared count wording (A2 and A3)', () => {
-  it('"1 bale", "60 bales", "0.5 bales", "1 ton", "10 tons"', () => {
-    expect(countLabel(1, 'bale')).toBe('1 bale');
-    expect(countLabel(60, 'bale')).toBe('60 bales');
-    expect(countLabel(0.5, 'bale')).toBe('0.5 bales');
-    expect(countLabel(1, 'round-bale')).toBe('1 bale');
-    expect(countLabel(1, 'ton')).toBe('1 ton');
-    expect(countLabel(10, 'ton')).toBe('10 tons');
+  it('"1 Round bale", "60 Round bales", "0.5 Round bales", "1 Ton", "10 Tons"', () => {
+    expect(countLabel(1, 'bale')).toBe('1 Round bale');
+    expect(countLabel(60, 'bale')).toBe('60 Round bales');
+    expect(countLabel(0.5, 'bale')).toBe('0.5 Round bales');
+    expect(countLabel(1, 'round-bale')).toBe('1 Round bale');
+    expect(countLabel(1, 'ton')).toBe('1 Ton');
+    expect(countLabel(10, 'ton')).toBe('10 Tons');
   });
 });
 
@@ -137,10 +137,10 @@ describe('Feed screen views', () => {
   it('A2: By batch lists each place on its own line', () => {
     localStorage.setItem(FEED_VIEW_KEY, 'batch');
     mount();
-    expect(q('feed-batch-location-' + B1 + '-' + BARN).textContent).toBe('Barn · 60 bales');
-    expect(q('feed-batch-location-' + B1 + '-' + PAD).textContent).toBe('Field pad · 40 bales');
+    expect(q('feed-batch-location-' + B1 + '-' + BARN).textContent).toBe('Barn · 60 Round bales');
+    expect(q('feed-batch-location-' + B1 + '-' + PAD).textContent).toBe('Field pad · 40 Round bales');
     const lines = [...q('feed-batch-locations-' + B1).children].map(n => n.textContent);
-    expect(lines).toEqual(['Barn · 60 bales', 'Field pad · 40 bales']);
+    expect(lines).toEqual(['Barn · 60 Round bales', 'Field pad · 40 Round bales']);
     expect(q('feed-batch-locations-' + B2).textContent).toBe('Barn');
     expect(q('feed-batch-locations-' + B3).textContent).toBe('No location');
     expect(q('feed-batch-locations-' + B4).textContent).toBe('');
@@ -154,26 +154,26 @@ describe('Feed screen views', () => {
     expect(sections).toEqual(['feed-loc-' + BARN, 'feed-loc-' + PAD, 'feed-loc-none']);
     expect(q('feed-loc-' + BARN).textContent).toContain('2 batches');
     expect(q('feed-loc-' + PAD).textContent).toContain('1 batch');
-    expect(q('feed-loc-row-' + BARN + '-' + B1).textContent).toContain('Hay · 60 bales');
+    expect(q('feed-loc-row-' + BARN + '-' + B1).textContent).toContain('Hay · 60 Round bales');
     expect(q('feed-loc-row-' + BARN + '-' + B1).textContent).toContain('of 100 total');
     expect(q('feed-loc-row-' + BARN + '-' + B2).textContent).not.toContain('total');
-    expect(q('feed-loc-row-none-' + B3).textContent).toContain('Silage · 10 tons');
+    expect(q('feed-loc-row-none-' + B3).textContent).toContain('Silage · 10 Tons');
     expect(document.querySelector('[data-testid$="-' + B4 + '"][data-testid^="feed-loc-row"]')).toBeNull();
     expect(document.querySelector('[data-testid$="-' + B5 + '"][data-testid^="feed-loc-row"]')).toBeNull();
   });
 
-  it('singular count in both views: one bale reads "1 bale" on a By batch line and a By location row', () => {
+  it('singular count in both views: one bale reads "1 Round bale" on a By batch line and a By location row', () => {
     const one = '00000000-0000-0000-0000-00000000a0b7';
     add('batches', BatchEntity.create({ id: one, operationId: OP, feedTypeId: HAY, name: 'Single', quantity: 3, remaining: 3, unit: 'bale' }), BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
     for (const [loc, n] of [[BARN, 1], [PAD, 2]]) add('batchLocationBalances', BalanceEntity.create({ batchId: one, locationId: loc, quantity: n, operationId: OP }), BalanceEntity.validate, BalanceEntity.toSupabaseShape, 'batch_location_balances');
     localStorage.setItem(FEED_VIEW_KEY, 'batch');
     mount();
-    expect(q('feed-batch-location-' + one + '-' + BARN).textContent).toBe('Barn · 1 bale');
-    expect(q('feed-batch-location-' + one + '-' + PAD).textContent).toBe('Field pad · 2 bales');
+    expect(q('feed-batch-location-' + one + '-' + BARN).textContent).toBe('Barn · 1 Round bale');
+    expect(q('feed-batch-location-' + one + '-' + PAD).textContent).toBe('Field pad · 2 Round bales');
     q('feed-view-by-location').click();
-    expect(q('feed-loc-row-' + BARN + '-' + one).textContent).toContain('Hay · 1 bale');
+    expect(q('feed-loc-row-' + BARN + '-' + one).textContent).toContain('Hay · 1 Round bale');
     expect(q('feed-loc-row-' + BARN + '-' + one).textContent).not.toContain('1 bales');
-    expect(q('feed-loc-row-' + PAD + '-' + one).textContent).toContain('Hay · 2 bales');
+    expect(q('feed-loc-row-' + PAD + '-' + one).textContent).toContain('Hay · 2 Round bales');
   });
 
   it('A4: Move from a row preselects From and Move all; saving moves the batch to the new place', () => {

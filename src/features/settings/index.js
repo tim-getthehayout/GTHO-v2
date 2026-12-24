@@ -58,6 +58,7 @@ import { renderGuidedSetupSection } from '../onboarding/client/guided-settings.j
 import { renderAssistantActivitySection } from '../connector/activity-list.js';
 import { renderShareMemberNamesToggle } from '../connector/share-toggle.js';
 import { renderCaptureOptInSwitch } from '../connector/optin-switch.js';
+import { renderFarmTimezoneBlock } from './farm-timezone.js';
 import { isShareMemberNamesReleased } from '../connector/client/share-member-names.js';
 
 /**
@@ -269,6 +270,7 @@ function renderFarmSection(fs, _rootContainer) {
 
   return el('div', { className: 'card settings-card' }, [
     el('h3', { className: 'settings-section-title' }, [t('settings.farmSettings')]),
+    renderFarmTimezoneBlock(),
     recoveryToggle,
     ...fieldEls,
     ...(season ? [season.el] : []),

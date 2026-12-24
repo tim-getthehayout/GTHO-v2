@@ -141,18 +141,18 @@ describe('record, feedback and upload cards', () => {
       .toEqual(['Peanut 2026 · Round Bale- Peanut · 20 bales · 992 lbs per unit · Bought June 1, 2026']);
 
     const balance = describePreview(add('batch_location_balances', [{ after: { batch_id: 'Peanut 2026', location_id: 'Barn', quantity: 20 }, names: { unit: 'bales' } }]));
-    expect(balance.rows).toEqual(['Peanut 2026 · Stored at Barn · 20 bales']);
+    expect(balance.rows).toEqual(['Peanut 2026 · Stored at Barn · 20 Round bales']);
     expect(describePreview(add('batch_moves', [
       { after: { batch_id: 'Peanut 2026', to_location_id: 'North 40', quantity: 12.5, moved_at: '2026-11-02' }, names: { unit: 'bales' } },
       { after: { batch_id: 'Mineral', to_location_id: 'Barn', quantity: 3, moved_at: '2026-11-03' } },
     ])).rows).toEqual([
-      'Peanut 2026 · Moved to North 40 · 12.5 bales · November 2, 2026',
+      'Peanut 2026 · Moved to North 40 · 12.5 Round bales · November 2, 2026',
       'Mineral · Moved to Barn · 3 · November 3, 2026',
     ]);
     expect(describePreview({
       tool: 'update', table: 'batch_location_balances', row_count: 1,
       rows: [{ before: { batch_id: 'Peanut 2026', location_id: 'Barn', quantity: 20 }, after: { batch_id: 'Peanut 2026', location_id: 'Barn', quantity: 18 }, changed: ['quantity'], names: { unit: 'bales' } }],
-    }).rows[0]).toContain('Quantity there: 20 bales → 18 bales');
+    }).rows[0]).toContain('Quantity there: 20 Round bales → 18 Round bales');
   });
 
   it('one record uses the singular thing, and a count of one says 1 row', () => {

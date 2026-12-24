@@ -23,6 +23,7 @@ import { allocateFeedingLines, reconcileAllocatedLines } from '../assistant/feed
 import { groupFeedByLocation, groupRowsByFeedType, countLabel } from './feed-by-location.js';
 import * as FeedCheckEntity from '../../entities/event-feed-check.js';
 import * as FeedCheckItemEntity from '../../entities/event-feed-check-item.js';
+import { feedUnitLabel } from '../../utils/feed-units.js';
 
 let deliverFeedSheet = null;
 
@@ -33,11 +34,6 @@ const SHEET_SHELL = {
   onBackdropClick: () => deliverFeedSheet?.close(),
 };
 
-// #486: kept on purpose — pluralizes a feed package unit ('bale' → 'bales'); units-core unitLabel(measureType, unitSystem) is a different API that throws for these.
-function unitLabel(unit) {
-  const map = { 'round-bale': 'bales', 'square-bale': 'bales', bale: 'bales', tub: 'tubs', bag: 'bags', ton: 'tons', lb: 'lbs', kg: 'kg' };
-  return map[unit] || (unit ? unit + 's' : 'units');
-}
 
 export function openDeliverFeedSheet(evt, operationId, options = {}) {
   ensureSheetDOM(SHEET_SHELL);
@@ -154,10 +150,9 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
           const lineIdx = selectedLines.findIndex(l => l.batchId === batch.id && lineSource(l) === section.locationId);
           const isSelected = lineIdx >= 0;
           const line = isSelected ? selectedLines[lineIdx] : null;
-          const units = unitLabel(batch.unit);
           const detailParts = [feedTypeName || 'Other', countLabel(quantity, batch.unit)];
           if (batch.dmPct) detailParts.push(`${batch.dmPct}% DM`);
-          if (batch.costPerUnit) detailParts.push(`$${batch.costPerUnit.toFixed(2)}/${batch.unit || 'unit'}`);
+          if (batch.costPerUnit) detailParts.push(`$${batch.costPerUnit.toFixed(2)}/${feedUnitLabel(batch.unit, null, { form: 'singular' })}`);
 
           const cardChildren = [];
 
@@ -202,7 +197,7 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
               onClick: (e) => e.stopPropagation(),
             }, [
               el('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, [
-                el('div', { style: { flex: '1', fontSize: '12px', color: 'var(--green-d)', fontWeight: '500' } }, [`${t('feed.quantity')} (${units})`]),
+                el('div', { style: { flex: '1', fontSize: '12px', color: 'var(--green-d)', fontWeight: '500' } }, [`${t('feed.quantity')} (${feedUnitLabel(batch.unit, null, { form: 'plural' })})`]),
                 el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, [
                   el('button', { className: 'qty-btn', style: { background: 'var(--green-l2)' }, type: 'button', onClick: () => adjQty(lineIdx, -0.5) }, ['\u2212']),
                   el('span', { className: 'qty-val', style: { minWidth: '32px', textAlign: 'center' } }, [qty.toString()]),

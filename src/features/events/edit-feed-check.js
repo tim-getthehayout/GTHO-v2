@@ -22,6 +22,7 @@ import * as FeedCheckEntity from '../../entities/event-feed-check.js';
 import * as FeedCheckItemEntity from '../../entities/event-feed-check-item.js';
 import { openFeedCheckSheet } from '../feed/check.js';
 import { getEventStartDate } from './event-start.js';
+import { feedUnitLabel, feedQuantityLabel } from '../../utils/feed-units.js';
 
 let editFcSheet = null;
 
@@ -187,7 +188,7 @@ function openConflictDialog({ sequence, earlierBreaks, unit }) {
     const earlier = sequence[iv.fromIdx];
     const later = sequence[iv.toIdx];
     card.appendChild(el('p', { style: { fontSize: '12px', color: 'var(--text2)', marginBottom: '6px' } }, [
-      `Between ${earlier.date} (${earlier.remaining} ${unit}) and ${later.date} (${later.remaining} ${unit}) feed would have to appear from nowhere.`,
+      `Between ${earlier.date} (${feedQuantityLabel(earlier.remaining, unit)}) and ${later.date} (${feedQuantityLabel(later.remaining, unit)}) feed would have to appear from nowhere.`,
     ]));
   }
   card.appendChild(el('p', { style: { fontSize: '13px', marginTop: '10px', marginBottom: 'var(--space-4)' } }, [
@@ -220,7 +221,7 @@ function openResnapDialog({ sequence, laterBreaks, unit, onConfirm }) {
     const later = sequence[iv.toIdx];
     toDeleteIds.add(later.itemId);
     card.appendChild(el('div', { style: { fontSize: '12px', color: 'var(--text2)', marginBottom: '4px' } }, [
-      `\u2022 ${later.date} \u2014 ${later.remaining} ${unit}`,
+      `\u2022 ${later.date} \u2014 ${feedQuantityLabel(later.remaining, unit)}`,
     ]));
   }
   card.appendChild(el('p', { style: { fontSize: '12px', color: 'var(--text2)', marginTop: '10px', marginBottom: 'var(--space-4)' } }, [
@@ -350,7 +351,7 @@ export function openEditFeedCheckDialog(check, item, event, operationId) {
 
   const remainingInput = el('input', { type: 'number', min: '0', step: '0.01', value: String(item.remainingQuantity ?? 0) });
   panel.appendChild(el('div', { className: 'field' }, [
-    el('label', {}, [`Remaining (${unit})`]),
+    el('label', {}, [`Remaining (${feedUnitLabel(unit, null, { form: 'singular' })})`]),
     remainingInput,
   ]));
 
@@ -452,7 +453,7 @@ export function openEditFeedCheckDialog(check, item, event, operationId) {
 
   function attemptDelete() {
     const dateLbl = checkDateOf(check) || '?';
-    const remLbl = `${item.remainingQuantity} ${unit}`;
+    const remLbl = feedQuantityLabel(item.remainingQuantity, unit);
     const batchLbl = batch?.name || '?';
     const locLbl = loc?.name || '?';
     if (!window.confirm(`Delete this feed check? ${batchLbl} \u2192 ${locLbl}, ${remLbl} on ${dateLbl}.`)) return;

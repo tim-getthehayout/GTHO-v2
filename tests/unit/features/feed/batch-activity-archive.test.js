@@ -81,10 +81,10 @@ describe('feed batch activity, adjustment date, and archive', () => {
     document.querySelector(`[data-testid="feed-batch-details-${BATCH}"]`).click();
     const activity = document.querySelector(`[data-testid="feed-batch-activity-${BATCH}"]`);
     expect(activity.textContent).toContain('Out');
-    expect(activity.textContent).toContain('2 bale');
+    expect(activity.textContent).toContain('2 Round bales');
     expect(activity.textContent).toContain('North');
     expect(activity.textContent).toContain('In');
-    expect(activity.textContent).toContain('20 bale');
+    expect(activity.textContent).toContain('20 Round bales');
     expect(activity.textContent).toContain('2026-10-01');
     expect(activity.textContent.indexOf('Out')).toBeLessThan(activity.textContent.indexOf('In'));
 

@@ -6,27 +6,22 @@
  * A storage location is where a batch's feed sits (batch_location_balances);
  * it is not the delivery paddock (event_feed_entries.location_id).
  */
+import { feedUnitLabel, feedQuantityLabel } from '../../utils/feed-units.js';
 
 const STOCK_EPSILON = 1e-9;
 
-// Pluralizes a feed package unit ('bale' to 'bales'). Moved here from delivery.js
-// so every feed count on screen shares one wording helper.
-const PLURAL_UNITS = { 'round-bale': 'bales', 'square-bale': 'bales', bale: 'bales', tub: 'tubs', bag: 'bags', ton: 'tons', lb: 'lbs', kg: 'kg' };
-const SINGULAR_UNITS = { 'round-bale': 'bale', 'square-bale': 'bale', bale: 'bale', tub: 'tub', bag: 'bag', ton: 'ton', lb: 'lb', kg: 'kg' };
-
-/** The plural unit word ('bales'); 'units' when there is no unit. */
+// Count wording moved to the shared standard feed-unit labels (utils/feed-units.js).
+/** The plural unit word ('Round bales'); 'units' when there is no unit. */
 export function pluralUnit(unit) {
-  return PLURAL_UNITS[unit] || (unit ? unit + 's' : 'units');
+  return feedUnitLabel(unit, null, { form: 'plural' });
 }
 
 /**
  * The one count wording used by By batch, By location and Log feeding:
- * "1 bale", "60 bales", "0.5 bales" (only exactly 1 is singular).
+ * "1 Round bale", "60 Round bales", "0.5 Round bales" (only exactly 1 is singular).
  */
 export function countLabel(quantity, unit) {
-  const n = Number(quantity);
-  const word = n === 1 ? (SINGULAR_UNITS[unit] || unit || 'unit') : pluralUnit(unit);
-  return `${quantity} ${word}`;
+  return feedQuantityLabel(quantity, unit);
 }
 const byName = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { sensitivity: 'base' });
 

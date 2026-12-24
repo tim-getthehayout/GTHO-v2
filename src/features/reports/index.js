@@ -21,6 +21,7 @@ import { openPregWorksheet } from '../animals/preg-worksheet.js';
 import {
   buildLocationMetricRows, defaultMetricWindow, residualNpkNote,
 } from '../events/rotation-calendar/location-metrics.js';
+import { feedQuantityLabel } from '../../utils/feed-units.js';
 
 /** Active tab state lives in report-tab-state.js (#377: the Feed card can pre-select a tab). */
 
@@ -213,7 +214,7 @@ function renderFeedDmiTab() {
     const tail = isResidualRow(row, { checks: feedChecks, entries: feedEntries })
       ? t('pool.leftAsResidual')
       : poolMovementWord(row.kind);
-    wrap.appendChild(el('div', { 'data-testid': `report-pool-movement-${row.id}`, className: 'form-hint' }, [`${row.date} ${row.time || ''} · ${name} · ${row.quantity} ${row.unitSnapshot || ''} · ${tail}`]));
+    wrap.appendChild(el('div', { 'data-testid': `report-pool-movement-${row.id}`, className: 'form-hint' }, [`${row.date} ${row.time || ''} · ${name} · ${row.unitSnapshot ? feedQuantityLabel(row.quantity, row.unitSnapshot) : row.quantity} · ${tail}`]));
   }
 
   // Group-by-group DMI breakdown

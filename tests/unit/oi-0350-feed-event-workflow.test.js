@@ -268,7 +268,7 @@ describe('7. move-out after a mid-stay residual does not double count', () => {
     const lines = residualAlreadyLines(EVT, LOC, HAY);
     document.body.append(...lines);
     const hint = document.querySelector(`[data-testid="residual-already-${HAY}-${LOC}-${row.id}"]`);
-    expect(hint.textContent).toBe('2 bale was already marked residual on Jun 2, 20. Count only hay still to feed or leave now.');
+    expect(hint.textContent).toBe('2 Round bales was already marked residual on Jun 2, 20. Count only hay still to feed or leave now.');
   });
 });
 
@@ -380,9 +380,9 @@ describe('8. edit, unmark, redate and delete a marked check', () => {
     openEventDetailSheet(getById('events', EVT), OP, FARM);
     const detail = document.getElementById('event-detail-sheet-panel').textContent;
     expect(detail).toContain('Left as residual');
-    expect(detail).toContain('2 bale');
+    expect(detail).toContain('2 Round bales');
     const desc = [...document.getElementById('event-detail-sheet-panel').querySelectorAll('div')].find(node => node.childNodes.length === 1 && node.childNodes[0].nodeType === 3 && node.textContent.includes('Left as residual'));
-    expect(desc.textContent).toBe('2 bale Hay → North · Left as residual');
+    expect(desc.textContent).toBe('2 Round bales Hay → North · Left as residual');
     const row = desc.parentElement.parentElement;
     expect([...row.querySelectorAll('button')].map(btn => btn.textContent)).toEqual([]);
   });

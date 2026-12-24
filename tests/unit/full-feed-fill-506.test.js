@@ -228,7 +228,7 @@ describe('#506 per-line total wording', () => {
     q('feed-plan-period-start').value = '2026-10-15';
     end.value = '2026-11-10';
     q('feed-plan-fill-full-feed').click();
-    expect(q('feed-plan-line-preview-0-planned').textContent).toMatch(/≈ 5 round bales over these dates$/); // Oct 15–31: 17 days × 125 ÷ 400 = 5.3
+    expect(q('feed-plan-line-preview-0-planned').textContent).toMatch(/≈ 5 Round bales over these dates$/); // Oct 15–31: 17 days × 125 ÷ 400 = 5.3
     expect(q('feed-plan-line-preview-1-planned').textContent).toMatch(/over these dates$/);
     expect(q('feed-plan-line-preview-0-planned').textContent).not.toContain('this month');
   });
@@ -237,7 +237,7 @@ describe('#506 per-line total wording', () => {
     seedFarm();
     openSheet();
     q('feed-plan-fill-full-feed').click();
-    for (const i of [0, 1, 5, 11]) expect(q(`feed-plan-line-preview-${i}-planned`).textContent).toMatch(/round bales this month$/);
+    for (const i of [0, 1, 5, 11]) expect(q(`feed-plan-line-preview-${i}-planned`).textContent).toMatch(/Round bales this month$/);
   });
 
   it('keeps "<1" for a tiny total', () => {
@@ -245,7 +245,7 @@ describe('#506 per-line total wording', () => {
     openSheet();
     q('feed-plan-fill-full-feed').click();
     setValue(q('feed-plan-line-amount-3'), 1.25); // 1.25 kg DM/day × 31 days = 38.75 kg DM, a tenth of a bale
-    expect(q('feed-plan-line-preview-3-planned').textContent).toMatch(/≈ <1 round bales this month$/);
+    expect(q('feed-plan-line-preview-3-planned').textContent).toMatch(/≈ <1 Round bales this month$/);
   });
 
   it('weighed feed gets the same month / dates wording', () => {
@@ -356,7 +356,7 @@ describe('#506 Edit plan sheet', () => {
     // 10 cows × 500 kg × 2.5% = 125 kg DM/day; a bale is 500 kg × 80% = 400 kg DM.
     expect(q('feed-plan-units-batch').textContent).toBe('Units are for Hay b1, the main batch in budgeting.');
     const jan = q('feed-plan-line-preview-3-planned').textContent;
-    expect(jan).toBe('125 kg DM/day · ≈ 0.3 round bales/day · ≈ 10 round bales this month');
+    expect(jan).toBe('125 kg DM/day · ≈ 0.3 Round bales/day · ≈ 10 Round bales this month');
     expect(q('feed-plan-line-preview-3-grazing')).toBeNull();
   });
 
@@ -365,7 +365,7 @@ describe('#506 Edit plan sheet', () => {
     setUnitSystem('imperial');
     openSheet();
     q('feed-plan-fill-full-feed').click();
-    expect(q('feed-plan-line-preview-3-planned').textContent).toMatch(/^276 lb DM\/day · ≈ 0\.3 round bales\/day/);
+    expect(q('feed-plan-line-preview-3-planned').textContent).toMatch(/^276 lb DM\/day · ≈ 0\.3 Round bales\/day/);
   });
 
   it('also shows on a manually entered line, and an amount line is in the display unit', () => {
@@ -373,7 +373,7 @@ describe('#506 Edit plan sheet', () => {
     openSheet();
     // The plan's one legacy 100% line already reads as 100% × need, and has a preview without any fill.
     expect(q('feed-plan-line-amount-0').value).toBe('125');
-    expect(q('feed-plan-line-preview-0-planned').textContent).toMatch(/^125 kg DM\/day · ≈ 0\.3 round bales\/day · ≈ 114 round bales over these dates$/);
+    expect(q('feed-plan-line-preview-0-planned').textContent).toMatch(/^125 kg DM\/day · ≈ 0\.3 Round bales\/day · ≈ 114 Round bales over these dates$/);
     setValue(q('feed-plan-line-amount-0'), 100);
     expect(q('feed-plan-line-preview-0-planned').textContent).toMatch(/^100 kg DM\/day/);
     expect(q('feed-plan-line-preview-0-grazing').textContent).toMatch(/^Grazing 20% · 0\.20 day\/day · 73\.0 grazing days · 25 kg DM\/day from pasture$/);
@@ -433,7 +433,7 @@ describe('#506 sheet farm scope via resolvePlanFarmId (#511 Sf1)', () => {
     expect(getAll('userPreferences')).toEqual([]);
     openStoredFeedPlanSheet(getAll('storedFeedPlans')[0], OP, undefined);
     expect(q('feed-plan-units-batch')).not.toBeNull();
-    expect(q('feed-plan-line-preview-0-planned').textContent).toMatch(/^125 kg DM\/day · ≈ 0\.3 round bales\/day · ≈ 114 round bales over these dates$/);
+    expect(q('feed-plan-line-preview-0-planned').textContent).toMatch(/^125 kg DM\/day · ≈ 0\.3 Round bales\/day · ≈ 114 Round bales over these dates$/);
     expect(q('feed-plan-line-preview-0-grazing')).toBeNull();
     setValue(q('feed-plan-line-amount-0'), 87.5);
     expect(q('feed-plan-line-preview-0-grazing').textContent).toMatch(/^Grazing 30% · 0\.30 day\/day/);
@@ -444,7 +444,7 @@ describe('#506 sheet farm scope via resolvePlanFarmId (#511 Sf1)', () => {
     seedFarm({ withPlan: false, withPref: false });
     openStoredFeedPlanSheet(null, OP, undefined);
     q('feed-plan-fill-full-feed').click();
-    expect(q('feed-plan-line-preview-3-planned').textContent).toMatch(/^125 kg DM\/day · ≈ 0\.3 round bales\/day · ≈ 10 round bales this month$/);
+    expect(q('feed-plan-line-preview-3-planned').textContent).toMatch(/^125 kg DM\/day · ≈ 0\.3 Round bales\/day · ≈ 10 Round bales this month$/);
     q('feed-plan-save').click();
     const plans = getAll('storedFeedPlans');
     expect(plans.length).toBe(1);

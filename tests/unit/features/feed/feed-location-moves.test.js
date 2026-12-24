@@ -117,7 +117,7 @@ describe('Move from a By location row (A4, A6, A7)', () => {
     expect([moves[0].fromLocationId, moves[0].toLocationId, moves[0].quantity]).toEqual([BARN, PAD, 60]);
     expect(q('feed-loc-row-' + BARN + '-' + B1)).toBeNull();
     expect(q('feed-loc-row-' + BARN + '-' + B2)).not.toBeNull();
-    expect(q('feed-loc-row-' + PAD + '-' + B1).textContent).toContain('100 bales');
+    expect(q('feed-loc-row-' + PAD + '-' + B1).textContent).toContain('100 Round bales');
     expect(dmOf(B1)).toBe(1700);
     expect(onHand().dmKg).toBe(farmBefore);
     expect(fixedFields()).toBe(fixed);

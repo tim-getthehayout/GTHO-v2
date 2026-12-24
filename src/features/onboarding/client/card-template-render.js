@@ -8,6 +8,7 @@ import { getAll } from '../../../data/store.js';
 import * as store from '../../../data/store.js';
 import { display } from '../../../utils/units-core.js';
 import { addDays } from '../../../calcs/primitives/time.js';
+import { feedQuantityLabel } from '../../../utils/feed-units.js';
 
 const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN = /\{([a-z][a-z0-9_]*)(?:\|([a-z_]+)(?::([a-z0-9_]+))?)?\}/g;
@@ -372,7 +373,7 @@ function quantityWithUnit(quantity, row, values, format) {
   const rounded = roundText(quantity, format.rounding_default);
   if (rounded == null) return null;
   const unit = batchUnit(row, values);
-  return unit ? `${rounded} ${unit}` : rounded;
+  return unit ? feedQuantityLabel(rounded, unit) : rounded;
 }
 
 function formatChangeValue(table, column, value, row, format, maps, templates) {

@@ -15,6 +15,7 @@ import * as BatchEntity from '../../entities/batch.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { canonicalOrOriginal } from '../../utils/feed-units.js';
 import { isHarvestLand, isPastureUse } from './harvest-land.js';
+import { feedUnitLabel, feedQuantityLabel } from '../../utils/feed-units.js';
 
 let unsubs = [];
 let harvestSheet = null;
@@ -71,7 +72,7 @@ function renderHarvestList(rootContainer, _operationId) {
     const fieldSummary = fields.map(f => {
       const loc = locations.find(l => l.id === f.locationId);
       const ft = feedTypes.find(x => x.id === f.feedTypeId);
-      return `${loc ? loc.name : '?'}: ${f.quantity} ${ft ? ft.unit : ''}`;
+      return `${loc ? loc.name : '?'}: ${ft && ft.unit ? feedQuantityLabel(f.quantity, ft.unit) : f.quantity}`;
     }).join(', ');
 
     listEl.appendChild(el('div', {
@@ -292,7 +293,7 @@ function renderTileGrid(panel, operationId, preSelectedLocationId) {
     const grid = el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(130px,1fr))', gap: '8px', marginBottom: '14px' } });
     for (const ft of feedTypes) {
       const isSelected = tiles.some(t2 => t2.feedTypeId === ft.id);
-      const subLabel = (ft.cuttingNumber != null ? `C${ft.cuttingNumber} \u00B7 ` : '') + (ft.unit || '');
+      const subLabel = (ft.cuttingNumber != null ? `C${ft.cuttingNumber} \u00B7 ` : '') + (ft.unit ? feedUnitLabel(ft.unit) : '');
       grid.appendChild(el('button', {
         type: 'button',
         'data-testid': `harvest-tile-${ft.id}`,

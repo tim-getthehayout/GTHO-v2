@@ -4,6 +4,7 @@ import { t } from '../../i18n/i18n.js';
 import { getAll } from '../../data/store.js';
 import { isResidualRow } from '../../calcs/feed-residual.js';
 import { formatShortDate } from '../../utils/date-format.js';
+import { feedUnitLabel } from '../../utils/feed-units.js';
 
 export function residualAlreadyLines(eventId, locationId, feedTypeId) {
   if (!eventId || !locationId || !feedTypeId) return [];
@@ -19,7 +20,7 @@ export function residualAlreadyLines(eventId, locationId, feedTypeId) {
       'data-testid': `residual-already-${feedTypeId}-${locationId}-${row.id}`,
     }, [t('pool.residualAlready', {
       qty: row.quantity,
-      unit: row.unitSnapshot || '',
+      unit: row.unitSnapshot ? feedUnitLabel(row.unitSnapshot, row.quantity) : '',
       date: formatShortDate(row.date) || row.date,
     })]));
 }

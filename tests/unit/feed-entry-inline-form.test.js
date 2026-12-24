@@ -127,7 +127,7 @@ describe('feed-entry-inline-form: validateFeedEntryForm', () => {
     });
     // ceiling = 100 + 3 = 103, requested 105 → reject
     expect(v.error).toMatch(/Not enough inventory/);
-    expect(v.error).toMatch(/103\.0 bale/);
+    expect(v.error).toMatch(/103\.0 Round bales/);
   });
 
   it('passes edit mode when new_qty equals ceiling', () => {

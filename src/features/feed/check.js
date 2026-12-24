@@ -16,6 +16,7 @@ import { openLocationNames } from '../events/open-cohort.js';
 import { explicitObservationTime, validateObservationTime } from '../../ui/explicit-observation-time.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { dmKg } from '../../calcs/primitives/feed-dm.js';
+import { feedUnitLabel, feedQuantityLabel } from '../../utils/feed-units.js';
 
 let feedCheckSheet = null;
 
@@ -27,11 +28,6 @@ const SHEET_SHELL = {
 };
 
 
-// #486: kept on purpose — pluralizes a feed package unit ('bale' → 'bales'); units-core unitLabel(measureType, unitSystem) is a different API that throws for these.
-function unitLabel(unit) {
-  const map = { 'round-bale': 'bales', 'square-bale': 'bales', bale: 'bales', tub: 'tubs', bag: 'bags', ton: 'tons', lb: 'lbs', kg: 'kg' };
-  return map[unit] || (unit ? unit + 's' : 'units');
-}
 
 export function openFeedCheckSheet(evt, operationId) {
   ensureSheetDOM(SHEET_SHELL);
@@ -100,7 +96,7 @@ export function openFeedCheckSheet(evt, operationId) {
     // consolidated `(batch, location)` group at a glance.
     const groupLoc = group.locationId ? getById('locations', group.locationId) : null;
     const groupLocName = groupLoc?.name || '?';
-    const feedName = (ft ? `${ft.name} (${unitLabel(batch?.unit)})` : (batch?.name || '?') + ` (${unitLabel(batch?.unit)})`) + ` → ${groupLocName}`;
+    const feedName = (ft ? `${ft.name} (${feedUnitLabel(batch?.unit, null, { form: 'plural' })})` : (batch?.name || '?') + ` (${feedUnitLabel(batch?.unit, null, { form: 'plural' })})`) + ` → ${groupLocName}`;
     // A verified prior reading may exceed the surviving delivery history.
     // Never clamp the shared strict-after anchor plus later deliveries away.
     const startedUnits = Math.max(group.totalDelivered, liveRemaining[key] ?? 0);
@@ -160,7 +156,7 @@ export function openFeedCheckSheet(evt, operationId) {
     if (item.consumedEl) {
       clear(item.consumedEl);
       const consumed = Math.max(0, item.startedUnits - item.remaining);
-      let consumedText = `${consumed.toFixed(2)} ${unitLabel(item.unit)}`;
+      let consumedText = feedQuantityLabel(consumed.toFixed(2), item.unit);
       if (item.weightPerUnitKg && item.dmPct) {
         // OI-0278 S3 row 40: farm unit via the shared helper.
         const dmiKg = dmKg(consumed, { weight: item.weightPerUnitKg, dmPct: item.dmPct });
@@ -201,7 +197,7 @@ export function openFeedCheckSheet(evt, operationId) {
   // --- Render item cards ---
   for (let idx = 0; idx < items.length; idx++) {
     const item = items[idx];
-    const units = unitLabel(item.unit);
+    const units = feedUnitLabel(item.unit, item.startedUnits.toFixed(1));
     const pct = item.startedUnits > 0 ? (item.remaining / item.startedUnits) * 100 : 100;
 
     // Last check info

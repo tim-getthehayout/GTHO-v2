@@ -49,6 +49,7 @@ import {
   openEditMode as openFeedFormEdit,
   isFormOpen as isFeedFormOpen,
 } from './feed-entry-inline-form.js';
+import { feedQuantityLabel } from '../../utils/feed-units.js';
 
 
 /** Active subscriptions for this view */
@@ -835,8 +836,8 @@ function renderFeedEntries(ctx) {
       const feLocName = feLoc?.name || '?';
       const movementWord = movement ? poolMovementWord(fe.kind) : '';
       const desc = residual
-        ? `${fe.quantity ?? 0} ${unit} ${feedName} → ${feLocName} · ${t('pool.leftAsResidual')}`.trim()
-        : `${fe.quantity ?? 0} ${unit} ${feedName} → ${feLocName}${movementWord ? ` · ${movementWord}` : ''}`.trim();
+        ? `${unit ? feedQuantityLabel(fe.quantity ?? 0, unit) : (fe.quantity ?? 0)} ${feedName} → ${feLocName} · ${t('pool.leftAsResidual')}`.trim()
+        : `${unit ? feedQuantityLabel(fe.quantity ?? 0, unit) : (fe.quantity ?? 0)} ${feedName} → ${feLocName}${movementWord ? ` · ${movementWord}` : ''}`.trim();
       const cost = (fe.quantity || 0) * (batch?.costPerUnit ?? 0);
 
       // OI-0108: formula produces dry matter DELIVERED (DM), not DMI (per-head intake).
@@ -955,7 +956,9 @@ function renderFeedChecks(ctx) {
     const dateStr = `${formatShortDate(check.date || check.checkDate || check.createdAt)}${check.time ? ` ${check.time}` : ''}`;
     const itemType = item.feedTypeId || feedSnapshot(item, getAll('batches')).feedTypeId;
     const residual = entryRows.find(row => isResidualRow(row, { checks, entries: entryRows }) && row.transferId === check.id && row.locationId === item.locationId && row.feedTypeId === itemType);
-    const remStr = `${residual ? residual.quantity : item.remainingQuantity} ${residual?.unitSnapshot || item.unitSnapshot || batch?.unit || ''}`.trim();
+    const remUnit = residual?.unitSnapshot || item.unitSnapshot || batch?.unit || '';
+    const remQty = residual ? residual.quantity : item.remainingQuantity;
+    const remStr = remUnit ? feedQuantityLabel(remQty, remUnit) : String(remQty);
     const batchName = batch?.name || getById('feedTypes', item.feedTypeId)?.name || '?';
     const locName = loc?.name || '?';
     const noteStr = check.notes ? ` \u00B7 ${check.notes}` : '';

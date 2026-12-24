@@ -9,7 +9,7 @@ import { getAll } from '../../data/store.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { formatMeasure } from '../../utils/units.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
-import { FEED_UNIT_LABEL_KEYS } from '../../utils/feed-units.js';
+import { feedUnitLabel } from '../../utils/feed-units.js';
 import { needOnDate, planDates } from '../../calcs/stored-feed-plan.js';
 import { groupWindowsDailyDemand, farmDemandWindowsOn, animalHeadCount } from '../../calcs/window-helpers.js';
 import { groupDayMembers } from '../../calcs/primitives/animal-days.js';
@@ -32,9 +32,9 @@ export function isCalendarMonthLine(line) {
 
 const num = (v, dp) => v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 
-function unitLabel(unit) {
-  const key = FEED_UNIT_LABEL_KEYS[unit];
-  return (key ? t(key) : String(unit)).toLowerCase();
+// Standard feed-unit label (capitalized per the standard list); per-day rates are always plural.
+function unitLabel(unit, count = null, form = 'auto') {
+  return feedUnitLabel(unit, count, { form });
 }
 
 /**
@@ -65,11 +65,10 @@ export function createPlanLinePreviewer({ ctx, today = getLocalTodayStr() }) {
       const fmt = kg => formatMeasure(kg, WEIGHT, { unitSystem: system });
       return `${t('feed.planPreviewMassPerDay', { amount: fmt(perDay.asFedKg) })} · ${t(month ? 'feed.planPreviewMassTotalMonth' : 'feed.planPreviewMassTotalSpan', { amount: fmt(total.asFedKg) })}`;
     }
-    const label = unitLabel(perDay.unit);
     const totalCount = Math.round(total.units);
-    return `${t('feed.planPreviewUnitsPerDay', { count: num(perDay.units, 1), unit: `${label}s` })} · ${t(month ? 'feed.planPreviewUnitsTotalMonth' : 'feed.planPreviewUnitsTotalSpan', {
+    return `${t('feed.planPreviewUnitsPerDay', { count: num(perDay.units, 1), unit: unitLabel(perDay.unit, null, 'plural') })} · ${t(month ? 'feed.planPreviewUnitsTotalMonth' : 'feed.planPreviewUnitsTotalSpan', {
       count: totalCount === 0 && total.units > 0 ? '<1' : totalCount.toLocaleString('en-US'),
-      unit: totalCount === 1 ? label : `${label}s`,
+      unit: feedUnitLabel(perDay.unit, totalCount),
     })}`;
   }
 

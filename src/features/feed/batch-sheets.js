@@ -32,7 +32,7 @@ import {
   writeInitialPlacementCommit,
 } from './batch-balances.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
-import { normalizeFeedUnit, FEED_UNIT_LABEL_KEYS } from '../../utils/feed-units.js';
+import { normalizeFeedUnit, FEED_UNIT_LABEL_KEYS, feedUnitLabel, feedQuantityLabel } from '../../utils/feed-units.js';
 import { feedUnitSelect } from './feed-unit-picker.js';
 
 export const ADJUST_REASONS = [
@@ -274,10 +274,10 @@ export function openBatchMoveSheet(batchArg, operationId, { fromLocationId: pres
 
   // From: fixed for one holding, a choice for several, "No location" when never placed.
   panel.appendChild(el('label', { className: 'form-label' }, [t('feed.moveFrom')]));
-  const holdingLabel = row => `${locationName(row.locationId) || '?'} (${row.quantity}${unit ? ` ${unit}` : ''})`;
+  const holdingLabel = row => `${locationName(row.locationId) || '?'} (${unit ? feedQuantityLabel(row.quantity, unit) : row.quantity})`;
   if (unplaced) {
     panel.appendChild(el('div', { className: 'batch-card-detail', 'data-testid': 'batch-move-from-fixed' }, [
-      `${t('feed.noLocation')} (${batch.remaining}${unit ? ` ${unit}` : ''})`,
+      `${t('feed.noLocation')} (${unit ? feedQuantityLabel(batch.remaining, unit) : batch.remaining})`,
     ]));
   } else if (holdings.length === 1) {
     panel.appendChild(el('div', { className: 'batch-card-detail', 'data-testid': 'batch-move-from-fixed' }, [
@@ -295,7 +295,7 @@ export function openBatchMoveSheet(batchArg, operationId, { fromLocationId: pres
 
   // Quantity: Move part only. Blank, fractions allowed, in the batch's own unit.
   quantityWrap.appendChild(el('label', { className: 'form-label' }, [
-    unit ? `${t('feed.moveQuantity')} (${unit})` : t('feed.moveQuantity'),
+    unit ? `${t('feed.moveQuantity')} (${feedUnitLabel(unit, null, { form: 'singular' })})` : t('feed.moveQuantity'),
   ]));
   inputs.quantity = el('input', {
     type: 'number',
@@ -847,7 +847,7 @@ export function openBatchAdjustSheet(batch, operationId, existingAdj = null, opt
   panel.appendChild(el('p', { className: 'form-hint', style: { marginBottom: 'var(--space-4)' } }, [
     placeMode
       ? `${batch.name} — ${placeId ? (locationName(placeId) || '?') : t('feed.noLocation')}`
-      : `${batch.name} — ${batch.remaining}/${batch.quantity} ${batch.unit}`,
+      : `${batch.name} — ${batch.remaining}/${batch.quantity} ${feedUnitLabel(batch.unit, batch.quantity)}`,
   ]));
 
   if (!placeMode && balanceRows.length > 1) {

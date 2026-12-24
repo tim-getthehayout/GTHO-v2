@@ -12,6 +12,7 @@ import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { formatShortDate } from '../../utils/date-format.js';
 import { computeFeedRunRate, RUN_RATE_WINDOWS, DEFAULT_RUN_RATE_DAYS } from '../../calcs/feed-run-rate.js';
 import { periodContaining } from '../../calcs/budget-period.js';
+import { feedUnitLabel } from '../../utils/feed-units.js';
 import { getEventStartDate } from '../events/event-start.js';
 
 // ---------------------------------------------------------------------------
@@ -56,7 +57,7 @@ const fmtCount = value => (Math.round(value * 10) / 10).toLocaleString('en-US', 
 const fmtMoney = value => `$${Math.round(value).toLocaleString('en-US')}`;
 function unitParts(units, suffix = '') {
   return Object.entries(units).filter(([, value]) => value > 1e-9).sort((a, b) => unitOrder(a[0]) - unitOrder(b[0]))
-    .map(([unit, value]) => `${fmtCount(value)} ${RUN_RATE_UNIT_KEYS[unit] ? t(RUN_RATE_UNIT_KEYS[unit]) : unit}${suffix}`);
+    .map(([unit, value]) => `${fmtCount(value)} ${RUN_RATE_UNIT_KEYS[unit] ? feedUnitLabel(unit, null, { form: 'plural' }) : unit}${suffix}`);
 }
 const dmText = (kg, unitSys) => t('feed.runRateDm', { amount: display(kg, 'weight', unitSys, 0) });
 

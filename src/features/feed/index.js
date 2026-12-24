@@ -32,6 +32,7 @@ import {
   closeBatchMoveSheet,
   closeBatchAdjustSheet,
 } from './batch-sheets.js';
+import { feedUnitLabel } from '../../utils/feed-units.js';
 
 export { farmWideActiveDmiKg } from './feed-day-goal.js';
 export { buildFeedTypeRow, openFeedTypeSheet } from './feed-types-sheet.js';
@@ -301,7 +302,7 @@ function renderBatchList(rootContainer, operationId) {
             !isBatchBudgeted(batch) ? el('span', { className: 'form-hint', 'data-testid': `feed-batch-not-budgeted-${batch.id}` }, [` · ${t('feed.batchNotBudgeted')}`]) : null,
           ]),
           el('div', { className: 'batch-card-detail' }, [
-            [ftName, `${batch.remaining}/${batch.quantity} ${batch.unit}`].filter(Boolean).join(' · '),
+            [ftName, `${batch.remaining}/${batch.quantity} ${feedUnitLabel(batch.unit, batch.quantity)}`].filter(Boolean).join(' · '),
           ]),
           el('div', {
             className: 'batch-card-detail',

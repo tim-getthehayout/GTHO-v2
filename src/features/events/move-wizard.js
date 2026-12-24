@@ -49,6 +49,7 @@ import { findPriorWindowsToEnd, renderPriorWindowOffers, acceptedOfferGroupIds, 
 import {
   deriveMoveWizardMode, selfOwnedMoveLocationIds, moveDestinationPreflightError,
 } from './open-cohort.js';
+import { feedUnitLabel, feedQuantityLabel } from '../../utils/feed-units.js';
 
 // ---------------------------------------------------------------------------
 // Move Wizard (CP-19)
@@ -609,10 +610,10 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
           className: 'form-hint',
           'data-testid': `move-wizard-remaining-hint-${safeKey}`,
         }, [
-          `${t('feed.feedCheckStarted')}: ${group.total} ${unit}`.trim(),
+          `${t('feed.feedCheckStarted')}: ${unit ? feedQuantityLabel(group.total, unit) : group.total}`,
         ]),
         el('label', { className: 'form-label', style: { fontSize: '12px' } }, [
-          `${t('event.feedTransferResidualAmountLabel', { loc: locName })}${unit ? ` (${unit})` : ''}`,
+          `${t('event.feedTransferResidualAmountLabel', { loc: locName })}${unit ? ` (${feedUnitLabel(unit, null, { form: 'singular' })})` : ''}`,
         ]),
         residualInput,
         ...residualAlreadyLines(sourceEvent.id, group.locationId, group.feedTypeId),

@@ -12,6 +12,7 @@ import * as FeedCheckItemEntity from '../../entities/event-feed-check-item.js';
 import { getLiveRemainingForMove } from '../../calcs/feed-state.js';
 import { validateDeliveryRestore, restoreDelivery } from '../feed/batch-balances.js';
 import { openLocationNames } from './open-cohort.js';
+import { feedUnitLabel, feedQuantityLabel } from '../../utils/feed-units.js';
 
 let moveFeedSheet = null;
 
@@ -106,7 +107,7 @@ export function openMoveFeedOutSheet(event, operationId, _farmId, opts = {}) {
         onClick: () => { if (isSelected) selected.delete(key); else selected.add(key); renderStep1(); },
       }, [
         el('div', { style: { fontSize: '13px', fontWeight: '600' } }, [`${batchName} \u2192 ${locName}`]),
-        el('div', { style: { fontSize: '12px', color: 'var(--text2)' } }, [`${line.netRemaining} ${unit} remaining`]),
+        el('div', { style: { fontSize: '12px', color: 'var(--text2)' } }, [`${feedQuantityLabel(line.netRemaining, unit)} remaining`]),
       ]));
     }
 
@@ -134,7 +135,7 @@ export function openMoveFeedOutSheet(event, operationId, _farmId, opts = {}) {
       confirmedRemaining[key] = line.netRemaining;
 
       panel.appendChild(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '0.5px solid var(--border)' } }, [
-        el('div', { style: { fontSize: '13px' } }, [`${batchName}: remaining ${unit}`]),
+        el('div', { style: { fontSize: '13px' } }, [`${batchName}: remaining ${feedUnitLabel(unit, null, { form: 'singular' })}`]),
         input,
       ]));
     }
@@ -160,7 +161,7 @@ export function openMoveFeedOutSheet(event, operationId, _farmId, opts = {}) {
       moveAmounts[key] = remaining;
 
       panel.appendChild(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '0.5px solid var(--border)', fontSize: '13px' } }, [
-        el('span', {}, [`${line.batch?.name || '?'}: move ${unit}`]),
+        el('span', {}, [`${line.batch?.name || '?'}: move ${feedUnitLabel(unit, null, { form: 'singular' })}`]),
         input,
       ]));
     }
@@ -251,7 +252,7 @@ export function openMoveFeedOutSheet(event, operationId, _farmId, opts = {}) {
       const destLabel = getById('locations', targetLocationId)?.name || (destType === 'batch' ? t('manualEntry.unlocatedInventory') : '?');
 
       panel.appendChild(el('div', { style: { fontSize: '13px', padding: '6px 0', borderBottom: '0.5px solid var(--border)' } }, [
-        `Move ${amt} ${unit} ${line.batch?.name || '?'} \u2192 ${destLabel}`,
+        `Move ${feedQuantityLabel(amt, unit)} ${line.batch?.name || '?'} \u2192 ${destLabel}`,
       ]));
     }
 

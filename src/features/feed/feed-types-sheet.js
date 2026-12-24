@@ -9,7 +9,7 @@ import { getAll, add, update, remove } from '../../data/store.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { display, convert, unitLabel } from '../../utils/units.js';
 import * as FeedTypeEntity from '../../entities/feed-type.js';
-import { normalizeFeedUnit } from '../../utils/feed-units.js';
+import { normalizeFeedUnit, feedUnitLabel } from '../../utils/feed-units.js';
 import { feedUnitSelect } from './feed-unit-picker.js';
 
 // ---------------------------------------------------------------------------
@@ -45,7 +45,7 @@ export function renderFeedTypeList(rootContainer) {
  * OI-0265 Ft1: also used by the Locations & Rotation Feed types dialog.
  */
 export function buildFeedTypeRow(ft, operationId, unitSys = getUnitSystem()) {
-  const detailParts = [ft.category, ft.unit].filter(Boolean);
+  const detailParts = [ft.category, ft.unit ? feedUnitLabel(ft.unit) : ft.unit].filter(Boolean);
   if (ft.dmPct != null && !isNaN(ft.dmPct)) detailParts.push(`${ft.dmPct}% DM`);
   if (ft.defaultWeightKg != null && !isNaN(ft.defaultWeightKg)) {
     detailParts.push(display(ft.defaultWeightKg, 'weight', unitSys, 0) + '/unit');

@@ -6,8 +6,9 @@
  *  2. All three shiftDate copies kept for strict parity (they throw RangeError
  *     on an invalid date; addDays returns 'NaN-NaN-NaN'). Valid-range parity
  *     vs addDays (date format, ± offsets, month / year ends, leap day, DST).
- *  3. unitLabel: the feed-package pluralizers in check.js / delivery.js are not
- *     the units-core API, so they are kept (documented).
+ *  3. unitLabel: the feed-package wording in check.js / delivery.js is not
+ *     the units-core API; since the standard feed-unit labels it comes from
+ *     the shared helper in utils/feed-units.js.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -24,7 +25,7 @@ import * as FeedTypesSheet from '../../src/features/feed/feed-types-sheet.js';
 import * as FeedDayGoal from '../../src/features/feed/feed-day-goal.js';
 import { addDays, addDaysStrict } from '../../src/utils/date-utils.js';
 import { unitLabel as coreUnitLabel } from '../../src/utils/units-core.js';
-import { FEED_UNITS } from '../../src/utils/feed-units.js';
+import { FEED_UNITS, feedUnitLabel } from '../../src/utils/feed-units.js';
 import { shiftDate as runRateShiftDate } from '../../src/calcs/feed-run-rate.js';
 import { shiftDate as milkShiftDate } from '../../src/features/milk/milk-calcs.js';
 import { homePeriodRange } from '../../src/features/dashboard/home-dmi.js';
@@ -207,32 +208,26 @@ describe('#486 shiftDate → addDays parity', () => {
   });
 });
 
-describe('#486 unitLabel: feed-package pluralizers are kept', () => {
-  const extract = (file) => {
-    const src = read(file);
-    const m = src.match(/\nfunction unitLabel\(unit\) \{\n[\s\S]*?\n\}\n/);
-    expect(m).toBeTruthy();
-    expect(src).toMatch(/#486: kept on purpose/);
-    return { text: m[0], fn: new Function(`${m[0]}; return unitLabel;`)() };
-  };
-  const check = extract(FEED + 'check.js');
-  const delivery = extract(FEED + 'delivery.js');
+describe('#486 unitLabel: feed-package wording comes from the shared standard label helper', () => {
   const INPUTS = [...FEED_UNITS, 'round-bale', 'square-bale', 'tub', 'bag', 'ton', 'lb', 'kg', 'pallet', '', null, undefined];
 
-  it('the two local copies are identical to each other', () => {
-    expect(check.text).toBe(delivery.text);
-    for (const u of INPUTS) expect(check.fn(u)).toBe(delivery.fn(u));
+  it('check.js and delivery.js no longer carry their own unitLabel copies; both use utils/feed-units.js', () => {
+    for (const file of [FEED + 'check.js', FEED + 'delivery.js']) {
+      const src = read(file);
+      expect(src).not.toMatch(/\nfunction unitLabel\(unit\)/);
+      expect(src).toMatch(/from '\.\.\/\.\.\/utils\/feed-units\.js'/);
+    }
   });
 
   it('units-core unitLabel is a different API (measureType, unitSystem): it throws for every feed unit, so no call site can switch', () => {
-    expect(check.fn('bale')).toBe('bales');
-    expect(check.fn('sq bale')).toBe('sq bales');
-    expect(check.fn('lb')).toBe('lbs');
-    expect(check.fn(undefined)).toBe('units');
+    expect(feedUnitLabel('bale', null, { form: 'plural' })).toBe('Round bales');
+    expect(feedUnitLabel('sq bale', null, { form: 'plural' })).toBe('Sq bales');
+    expect(feedUnitLabel('lb', null, { form: 'plural' })).toBe('lbs');
+    expect(feedUnitLabel(undefined, null, { form: 'plural' })).toBe('units');
     for (const u of INPUTS) {
       let core;
       try { core = coreUnitLabel(u, 'imperial'); } catch { core = Symbol('throws'); }
-      expect(core).not.toBe(check.fn(u));
+      expect(core).not.toBe(feedUnitLabel(u, null, { form: 'plural' }));
     }
   });
 });

@@ -18,6 +18,7 @@ import { getLiveRemainingForMove } from '../../calcs/feed-state.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { isConfinementLocation, wrapInactiveForage } from './confinement-forage-ui.js';
 import { isNoPasturePw, renderStoredFeedOnlyCheckbox } from './no-pasture.js';
+import { feedQuantityLabel } from '../../utils/feed-units.js';
 
 // ---------------------------------------------------------------------------
 // Sub-move open sheet (CP-18)
@@ -288,7 +289,7 @@ export function openSubmoveCloseSheet(paddockWindow, _operationId) {
       }, [
         el('div', { style: { fontWeight: '500', fontSize: '13px' } }, [`${batchName} \u2192 ${groupLocName}`]),
         el('div', { className: 'form-hint' }, [
-          `${t('feed.feedCheckStarted')}: ${group.total} ${group.unit || batch?.unit || ''}`,
+          `${t('feed.feedCheckStarted')}: ${(group.unit || batch?.unit) ? feedQuantityLabel(group.total, group.unit || batch?.unit) : group.total}`,
         ]),
         el('label', { className: 'form-label' }, [t('feed.feedCheckRemaining')]),
         remainingInput,

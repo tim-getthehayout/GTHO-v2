@@ -177,7 +177,7 @@ describe('#377 Fh1 surplus / deficit', () => {
     const head = q(card, 'feed-forecast-headline');
     expect(head.textContent).toBe('Season forecast: +20,000 lb DM surplus');
     expect(head.style.color).toBe('var(--green)');
-    expect(q(card, 'feed-forecast-bales').textContent).toBe('≈ 20 round bales of Hay b1 (main batch)');
+    expect(q(card, 'feed-forecast-bales').textContent).toBe('≈ 20 Round bales of Hay b1 (main batch)');
   });
 
   it('a deficit is red with a bales equivalent', () => {
@@ -186,7 +186,7 @@ describe('#377 Fh1 surplus / deficit', () => {
     const head = q(card, 'feed-forecast-headline');
     expect(head.textContent).toBe('Season forecast: −20,000 lb DM deficit');
     expect(head.style.color).toBe('var(--red)');
-    expect(q(card, 'feed-forecast-bales').textContent).toBe('≈ 20 round bales of Hay b1 (main batch)');
+    expect(q(card, 'feed-forecast-bales').textContent).toBe('≈ 20 Round bales of Hay b1 (main batch)');
     expect(forecastFor().tone).toBe('red');
   });
 

@@ -133,8 +133,8 @@ describe('feed batch locations', () => {
 
     const summary = document.querySelector(`[data-testid="feed-batch-locations-${batch.id}"]`).textContent;
     // OI-0311 Slice A: one line per place, A to Z (brief §4.2).
-    expect(summary).toContain('Field Pad · 4 bales');
-    expect(summary).toContain('Hay Barn · 6 bales');
+    expect(summary).toContain('Field Pad · 4 Round bales');
+    expect(summary).toContain('Hay Barn · 6 Round bales');
     expect(document.querySelector(`[data-testid="feed-batch-${batch.id}"] [data-testid="feed-batch-activity-${batch.id}"]`)).toBeNull();
 
     document.querySelector(`[data-testid="feed-batch-details-${batch.id}"]`).click();

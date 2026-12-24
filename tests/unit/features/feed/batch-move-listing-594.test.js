@@ -203,8 +203,8 @@ describe('feed batch Move all / Move part (#594 / OI-0290, slice 1a)', () => {
     await flush();
     const summary = document.querySelector(`[data-testid="feed-batch-locations-${BATCH}"]`).textContent;
     // One line per place since the By batch vertical list (brief OI0311 §4.2).
-    expect(summary).toContain('Hay Barn · 5.5 bales');
-    expect(summary).toContain('Shed · 4.5 bales');
+    expect(summary).toContain('Hay Barn · 5.5 Round bales');
+    expect(summary).toContain('Shed · 4.5 Round bales');
   });
 
   it('T4 q equal to the holding is Move all; q above, zero, negative, blank and NaN are blocked with no writes', () => {
@@ -250,8 +250,8 @@ describe('feed batch Move all / Move part (#594 / OI-0290, slice 1a)', () => {
     cardMove(BATCH).click();
     expect(q('batch-move-from-fixed')).toBeNull();
     const options = [...q('batch-move-from').options].map(opt => opt.textContent);
-    expect(options).toContain('Hay Barn (6 bale)');
-    expect(options).toContain('Shed (4 bale)');
+    expect(options).toContain('Hay Barn (6 Round bales)');
+    expect(options).toContain('Shed (4 Round bales)');
     q('batch-move-from').value = SHED;
     pickTo(LOFT);
     save();

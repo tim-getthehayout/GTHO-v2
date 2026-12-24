@@ -146,11 +146,11 @@ export function resolveResponseSeason({ season_start, season_end, year, season }
     throw new Error("season must be 'current' or 'last_completed'.");
   }
 
-  const prev = periodContaining(addDays(cur.start, -1), def);
+  const lastCompleted = today >= cur.end ? cur : periodContaining(addDays(cur.start, -1), def);
   return {
-    start: prev.start,
-    end: prev.end,
-    in_progress: today < prev.end,
+    start: lastCompleted.start,
+    end: lastCompleted.end,
+    in_progress: today < lastCompleted.end,
     source: 'last_completed',
   };
 }

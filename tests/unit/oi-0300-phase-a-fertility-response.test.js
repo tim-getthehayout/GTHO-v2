@@ -339,6 +339,41 @@ describe('OI-0300 phase A — T1 / A4 / A5: windows, anchor, lag clamping, seaso
     expect(wrappedDefault).toEqual({ start: '2025-10-01', end: '2026-04-30', in_progress: false, source: 'last_completed' });
   });
 
+  it('B1: default last completed season on the end day, in the gap, and on the next start (wrapped, narrowed, calendar)', () => {
+    const done = (start, end) => ({ start, end, in_progress: false, source: 'last_completed' });
+    const wrapped = { seasonStartMonth: 10, seasonStartDay: 1, seasonEndMonth: 4, seasonEndDay: 30 };
+    for (const day of ['2026-04-30', '2026-05-01', '2026-07-01', '2026-09-30', '2026-10-01', '2026-11-15']) {
+      expect(resolveResponseSeason({}, wrapped, day), `wrapped ${day}`).toEqual(done('2025-10-01', '2026-04-30'));
+    }
+    const narrowed = { seasonStartMonth: 4, seasonStartDay: 15, seasonEndMonth: 11, seasonEndDay: 15 };
+    for (const day of ['2026-11-15', '2026-11-16', '2026-12-24', '2027-01-01', '2027-04-15']) {
+      expect(resolveResponseSeason({}, narrowed, day), `narrowed ${day}`).toEqual(done('2026-04-15', '2026-11-15'));
+    }
+    const cal = { seasonStartMonth: 1, seasonStartDay: 1, seasonEndMonth: 12, seasonEndDay: 31 };
+    expect(resolveResponseSeason({}, cal, '2026-12-24')).toEqual(done('2025-01-01', '2025-12-31'));
+    expect(resolveResponseSeason({}, cal, '2026-12-31')).toEqual(done('2026-01-01', '2026-12-31'));
+    expect(resolveResponseSeason({}, cal, '2027-01-01')).toEqual(done('2026-01-01', '2026-12-31'));
+  });
+
+  it('B1: connector paddock_fertility_response default season for a wrapped farm season in the gap (as_of 2026-07-01)', async () => {
+    const ctx = makeBaseCtx();
+    ctx.farmSettings = { ...ctx.farmSettings, seasonStartMonth: 10, seasonStartDay: 1, seasonEndMonth: 4, seasonEndDay: 30 };
+    const db = makeConnectorDb(ctx, { tz: 'America/New_York' });
+    const out = await runToolCall({
+      name: 'paddock_fertility_response',
+      args: { intent: 'default season in gap', as_of: '2026-07-01' },
+      db,
+    });
+    expect(out.envelope.error).toBeUndefined();
+    expect(out.isError).toBe(false);
+    expect(out.envelope.result.season).toEqual({
+      start: '2025-10-01',
+      end: '2026-04-30',
+      in_progress: false,
+      source: 'last_completed',
+    });
+  });
+
   it('T1: first_graze vs season_start anchor includes Feb bale grazing in lag window', () => {
     const ctx = makeBaseCtx();
     // Feb 2027 bale grazing (flagged-only)

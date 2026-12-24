@@ -194,7 +194,7 @@ registerCalc({
   ruling: 'session_briefs/MAP_HEAT_526_2026-12-01.md (Tim t1806s7168: W1 + pick, N1, X1, L1, P1)',
   specRef: 'V2_CALCULATION_SPEC.md §4.13',
   screens: ['map', 'locations'],
-  connector: { tools: ['paddock_nutrient_deposition'] },
+  connector: { tools: ['paddock_nutrient_deposition', 'paddock_fertility_response'] },
   notes: 'Wraps computeLocationMetrics (F1 / OI-0258 / OI-0285 hay rules, Unknown never 0); no second formula. Default window: today and 12 calendar months earlier, inclusive. Unknown (grey) = eligible with no counted days or no acreage; a known 0 is a real value. Eligible = isManagementLocation (pasture or mixed_use land).',
   inputs: [
     { name: 'locations', type: 'object[]', unit: 'non-archived locations' },

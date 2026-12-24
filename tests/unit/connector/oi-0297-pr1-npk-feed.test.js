@@ -185,8 +185,8 @@ function buildWorld({ fam = 1, timezone = 'America/New_York', unitSystem = 'impe
 
 describe('OI-0297 P2–P4 PR-1: tool list, version, and onboarding isolation', () => {
   it('bumps TOOL_VERSION to 13, exposes 11 named reads on gtho-mcp, and leaves onboarding unchanged', () => {
-    expect(TOOL_VERSION).toBe('14');
-    expect(NAMED_READ_NAMES).toHaveLength(14);
+    expect(TOOL_VERSION).toBe('15');
+    expect(NAMED_READ_NAMES).toHaveLength(15);
     for (const name of ['paddock_nutrient_deposition', 'herd_intake', 'stored_feed_budget']) {
       expect(NAMED_READ_NAMES).toContain(name);
       expect(TOOL_NAMES).toContain(name);

@@ -183,7 +183,7 @@ registerCalc({
   ruling: 'session_briefs/ANIMALS_FILTER_BALE_GRAZING_532_533_2026-12-01.md (Tim t1824s7244: Tr3 + Lb1); V2_CALCULATION_SPEC.md §4.13',
   specRef: 'V2_CALCULATION_SPEC.md §4.13',
   screens: ['map', 'locations'],
-  connector: { tools: ['paddock_nutrient_deposition'] },
+  connector: { tools: ['paddock_nutrient_deposition', 'paddock_fertility_response'] },
   notes: 'Wraps the #541 event-wide F1 allocation (span-fallback for no_pasture-only days) via the same eventAllocationForMetrics Locations uses (#569); no hay allocation of its own and no per-span eventSpans loop. Unknown hay, no-demand and mixed days are left out and counted in hayLeftOutDays, never 0. baleDays is always known (0 when none). Eligible = isManagementLocation.',
   inputs: [
     { name: 'locations', type: 'object[]', unit: 'locations' },

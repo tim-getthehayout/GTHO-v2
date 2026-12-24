@@ -319,7 +319,7 @@ describe('rename and connector pins', () => {
     expect(enLocale.map.imported.heading).toBe('Net Nutrient Flow:');
     expect(getCalcByName('MAP-4').title).toBe('Net Nutrient Flow by Paddock');
     expect(getCalcByName('MAP-4').description.startsWith('Net Nutrient Flow net balance')).toBe(true);
-    expect(read('src/features/connector/server/config.js')).toMatch(/export const TOOL_VERSION = '14'/);
+    expect(read('src/features/connector/server/config.js')).toMatch(/export const TOOL_VERSION = '15'/);
     const named = read('src/features/connector/server/named-reads.js');
     expect(named).toContain('Nutrient Flow net balance');
     expect(named).not.toContain('Net Nutrient Flow');

@@ -162,7 +162,7 @@ const ARGS = {
 
 describe('T11 the six named reads: shape', () => {
   it('registers exactly the six farm reads, then calc_catalog (OI-0297, no farm rows: see calc-catalog-tool.test.js)', () => {
-    expect([...NAMED_READ_NAMES]).toEqual([...Object.keys(ARGS), 'calc_catalog', 'paddock_imported_fertility', 'paddock_nutrient_deposition', 'herd_intake', 'stored_feed_budget', 'group_metrics', 'farm_costs', 'milk_summary']);
+    expect([...NAMED_READ_NAMES]).toEqual([...Object.keys(ARGS), 'calc_catalog', 'paddock_imported_fertility', 'paddock_nutrient_deposition', 'herd_intake', 'stored_feed_budget', 'group_metrics', 'farm_costs', 'milk_summary', 'paddock_fertility_response']);
   });
 
   it.each(Object.keys(ARGS))('%s carries as_of, calc_ids, unknown, unit_system and display; the envelope names the farm', async (name) => {
@@ -599,7 +599,7 @@ describe('feed_inventory places', () => {
   });
 
   it('tool version 9 and READ_TABLES carries the balances and profiles tables', () => {
-    expect(TOOL_VERSION).toBe('14');
+    expect(TOOL_VERSION).toBe('15');
     expect(READ_TABLES.batchLocationBalances).toBe('batch_location_balances');
     expect(READ_TABLES.batchNutritionalProfiles).toBe('batch_nutritional_profiles');
   });

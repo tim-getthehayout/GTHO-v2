@@ -239,7 +239,7 @@ describe('MAP-2 wiring', () => {
       nKg: 12.952200000000001, pKg: 2.7097600000000006, kKg: 10.418959999999998, npkKnown: true, npkPartial: false,
       residualNpkSkippedNoPct: 0, residualNpkSkippedNoWeightDm: 0, residualNpkDefaultKinds: [], avgScore: null, scoreKnown: false,
       eventHayOverNeedKg: 0, stripPastureDmiKg: 0, stripDmiPartial: false,
-      dmiBasisNote: null, eventCount: 1, countedDays: 0, dmiPerHa: 0, audsPerHa: 0, nPerHa: 3.2380500000000003, pPerHa: 0.6774400000000002,
+      dmiBasisNote: null, eventCount: 1, countedDays: 0, dmiPerHa: 0, audsPerHa: 0, pastureAuds: 0, pastureAudsPerHa: 0, nPerHa: 3.2380500000000003, pPerHa: 0.6774400000000002,
       kPerHa: 2.6047399999999996,
     });
     expect(stored1).toBeCloseTo(eventStored1, 9);
@@ -252,7 +252,7 @@ describe('MAP-2 wiring', () => {
       nKg: 3.2885999999999997, pKg: 0.92988, kKg: 3.08448, npkKnown: true, npkPartial: false,
       residualNpkSkippedNoPct: 0, residualNpkSkippedNoWeightDm: 0, residualNpkDefaultKinds: [], avgScore: null, scoreKnown: false,
       storedFeedDmiKg: 0, eventStoredFeedDmiKg: 0, eventHayOverNeedKg: 0, stripPastureDmiKg: 567, stripDmiPartial: false,
-      dmiBasisNote: null, eventCount: 1, countedDays: 6, dmiPerHa: 141.75, audsPerHa: 12.5, nPerHa: 0.8221499999999999, pPerHa: 0.23247,
+      dmiBasisNote: null, eventCount: 1, countedDays: 6, dmiPerHa: 141.75, audsPerHa: 12.5, pastureAuds: 50, pastureAudsPerHa: 12.5, nPerHa: 0.8221499999999999, pPerHa: 0.23247,
       kPerHa: 0.77112,
     });
   });

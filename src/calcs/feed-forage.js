@@ -347,7 +347,7 @@ registerCalc({
   ruling: 'V2_CALCULATION_SPEC.md §4.3 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.3',
   screens: ['dashboard', 'locations'],
-  connector: { tools: ['paddock_readiness'] },
+  connector: { tools: ['paddock_readiness', 'paddock_fertility_response'] },
   notes: 'v2 fix: per-forage-type utilization_pct (not global). Strip grazing: use area_ha × area_pct/100.',
   inputs: [
     { name: 'forageHeightCm', type: 'number', unit: 'cm' },

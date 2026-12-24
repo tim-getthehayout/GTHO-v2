@@ -627,6 +627,9 @@ export function computeLocationMetrics(location, ctx) {
     // OI-0278: per-area metrics are canonical per hectare; display converts.
     dmiPerHa: null,
     audsPerHa: null,
+    // OI-0300 phase A (additive): presence AU-days on pasture days only (not reduced by 1 - s).
+    pastureAuds: 0,
+    pastureAudsPerHa: null,
     nPerHa: null,
     pPerHa: null,
     kPerHa: null,
@@ -649,6 +652,12 @@ export function computeLocationMetrics(location, ctx) {
   let audExcludedSlices = 0;
   let audPendingExcluded = false;
   let audPendingEstimated = false;
+  // OI-0300 phase A (additive): presence AU-days on pasture days (same share & unknown rules as DMI).
+  let pastureAuds = 0;
+  let pastureAudsKnownSlices = 0;
+  let pastureAudsUnknownSlices = 0;
+  let pastureAudsHayUnknownDays = 0;
+  const slicesByEventDate = new Map();
   let nKg = 0;
   let pKg = 0;
   let kKg = 0;
@@ -784,6 +793,7 @@ export function computeLocationMetrics(location, ctx) {
         event, date, today, crossKeep, closeTime,
         ctx: { groupWindows, paddockWindows, memberships, animals, animalClasses, animalWeightRecords },
       });
+      slicesByEventDate.set(`${eventId}|${date}`, slices);
       // OI-0343 (Tim t2396s9529): forage AUDs = AU × presence × (1 − s) × paddock share,
       // s = the event-day stored share (one value for every slice of the event-day).
       const audDay = audShare > 0
@@ -885,7 +895,10 @@ export function computeLocationMetrics(location, ctx) {
         dmiHayVoidedKnownSlices += knownSlicesByEventDate.get(eventId)?.get(date) || 0;
         // #569 / Mt1: an unknown-hay flagged-only day adds nothing to stored
         // or to strip pasture (the grazing unknown path would add full need).
-        if (!day.noPastureOnly) stripPastureDmiKg += day.need * share;
+        if (!day.noPastureOnly) {
+          stripPastureDmiKg += day.need * share;
+          pastureAudsHayUnknownDays += 1;
+        }
         continue;
       }
       if (day.kind === 'unknown') dmiFeedCheckNeededDays += 1;
@@ -897,6 +910,28 @@ export function computeLocationMetrics(location, ctx) {
         dmiDays += 1;
         // MAP-1 countedDays is grazing days only (no_pasture excluded).
         if (!day.noPastureOnly) countedDates.add(date);
+      }
+      // OI-0300 phase A: presence AU-days on pasture days only (no 1 - s factor),
+      // using the same hour-then-area share (day.shareByPw) and Zp unknown rules as DMI.
+      if (!day.noPastureOnly) {
+        let daySlices = slicesByEventDate.get(`${eventId}|${date}`);
+        if (!daySlices) {
+          const isCloseDate = !!(event.dateOut && date === event.dateOut);
+          const closeTime = isCloseDate
+            ? resolveEventCloseTime(event.id, event.dateOut, event.timeOut ?? null, { paddockWindows, groupWindows })
+            : undefined;
+          daySlices = eventDaySlices({
+            event, date, today, crossKeep, closeTime,
+            ctx: { groupWindows, paddockWindows, memberships, animals, animalClasses, animalWeightRecords },
+          });
+        }
+        for (const slice of daySlices) {
+          if (!(slice.headCount > 0)) continue;
+          if (!slice.known) { pastureAudsUnknownSlices += 1; continue; }
+          const au = animalUnits(slice.headCount, slice.avgWeightKg);
+          pastureAuds += animalUnitDays(au, slice.frac) * share;
+          if (au > 0) pastureAudsKnownSlices += 1;
+        }
       }
     }
     // #466 Dl1 / #541 R4: event-wide constants (the event's measured hay once).
@@ -974,6 +1009,10 @@ export function computeLocationMetrics(location, ctx) {
   const audsKnown = !(audExcludedSlices > 0 && audKnownSlices === 0);
   const audsPartial = audExcludedSlices > 0 && audKnownSlices > 0;
   const finalAuds = audsKnown ? auds : null;
+  const pastureAudsHasKnown = pastureAudsKnownSlices > 0;
+  const pastureAudsHasUnknown = pastureAudsUnknownSlices > 0 || pastureAudsHayUnknownDays > 0;
+  const pastureAudsUnknown = pastureAudsHasUnknown && !pastureAudsHasKnown;
+  const finalPastureAuds = pastureAudsUnknown ? null : pastureAuds;
 
   return {
     locationId: location.id,
@@ -1019,6 +1058,8 @@ export function computeLocationMetrics(location, ctx) {
     countedDays,
     dmiPerHa: ha != null && finalDmi != null ? finalDmi / ha : null,
     audsPerHa: ha != null && finalAuds != null ? finalAuds / ha : null,
+    pastureAuds: finalPastureAuds,
+    pastureAudsPerHa: ha != null && finalPastureAuds != null ? finalPastureAuds / ha : null,
     nPerHa: ha != null && npkKnown ? nKg / ha : null,
     pPerHa: ha != null && npkKnown ? pKg / ha : null,
     kPerHa: ha != null && npkKnown ? kKg / ha : null,

@@ -129,8 +129,8 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `ANI-2` | animal | animal-days | `group_metrics` |
 | `ANI-3` | animal | ISO date | `group_metrics` |
 | `ANI-ADA` | animal | AU-days/ac | `group_metrics` |
-| `ANI-AU` | animal | AU | `group_metrics` |
-| `ANI-AUD` | animal | AU-days | `group_metrics` |
+| `ANI-AU` | animal | AU | `group_metrics`, `paddock_fertility_response` |
+| `ANI-AUD` | animal | AU-days | `group_metrics`, `paddock_fertility_response` |
 | `ANI-LAC` | animal | status | `group_metrics` |
 | `MLK-1` | animal | kg + grazing blocks | `milk_summary` |
 | `REP-1` | animal | reproduction windows | `group_metrics` |
@@ -177,21 +177,23 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `FED-26` | feed | kg DM summary | `stored_feed_budget` |
 | `FED-27` | feed | kg DM by day/paddock | `herd_intake` |
 | `WHT-1` | feed | kg DM by date | `stored_feed_budget` |
-| `FOR-1` | forage | kg | `paddock_readiness` |
+| `FOR-1` | forage | kg | `paddock_readiness`, `paddock_fertility_response` |
 | `FOR-2` | forage | AUDs | `paddock_readiness` |
 | `FOR-3` | forage | days | `paddock_readiness` |
 | `FOR-4` | forage | days | `event_feed_outlook` |
 | `FOR-5` | forage | % | `herd_intake` |
 | `FOR-6` | forage | kg / enum | `paddock_readiness` |
-| `MAP-1` | map | kg DM/ha (canonical) | `paddock_nutrient_deposition` |
-| `MAP-2` | map | days; kg DM; kg DM/ha (canonical) | `paddock_nutrient_deposition` |
-| `MAP-3` | map | days; kg elemental; kg/ha (canonical) | `paddock_nutrient_deposition` |
+| `FOR-7` | forage | kg DM/ha | `paddock_fertility_response` |
+| `FOR-8` | forage | ratio | `paddock_fertility_response` |
+| `MAP-1` | map | kg DM/ha (canonical) | `paddock_nutrient_deposition`, `paddock_fertility_response` |
+| `MAP-2` | map | days; kg DM; kg DM/ha (canonical) | `paddock_nutrient_deposition`, `paddock_fertility_response` |
+| `MAP-3` | map | days; kg elemental; kg/ha (canonical) | `paddock_nutrient_deposition`, `paddock_fertility_response` |
 | `MAP-4` | map | kg elemental; kg/ha (canonical); %; kg DM; days | `paddock_imported_fertility` |
 | `MAP-5` | map | kg elemental; animal-days | folded |
 | `MAP-6` | map | kg elemental | folded |
-| `LOC-1` | npk | paddock metrics | `paddock_nutrient_deposition` |
+| `LOC-1` | npk | paddock metrics | `paddock_nutrient_deposition`, `paddock_fertility_response` |
 | `LOC-2` | npk | farm period totals | `paddock_nutrient_deposition` |
-| `NPK-1` | npk | kg | `paddock_nutrient_deposition` |
+| `NPK-1` | npk | kg | `paddock_nutrient_deposition`, `paddock_fertility_response` |
 | `NPK-2` | npk | $ | `farm_costs` |
 | `NPK-3` | npk | kg | `paddock_nutrient_deposition` |
 | `NPK-4` | npk | kg | `paddock_nutrient_deposition` |
@@ -445,7 +447,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 **DMI-10: Event DMI Actual and Measured Run-out**
 - Computes: Measured consumption on stored-only event days and the measured-rate run-out line (OI-0280, #655 Part 2).
 
-### 4.3 Forage Domain (6 formulas)
+### 4.3 Forage Domain (8 formulas)
 
 **FOR-1: Standing Forage DM**
 - Computes: Harvestable dry matter available for grazing
@@ -488,6 +490,17 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 - **Rule:** `target_date < observed_at` is invalid — this formula is forecast-only. For present DM use FOR-1.
 - **Strip grazing:** Same rule as FOR-1 — each strip has its own close observation and its own forecast curve. The whole-paddock forecast = sum of strip forecasts at `target_date`.
 - **Used by:** rotation calendar Estimated Status View (gradient rendering) and CAP-1 (demand-side coverage).
+
+**FOR-7: Pasture DM Utilised (production proxy)**
+- Computes: Season pasture dry matter eaten per eligible paddock (stored feed already subtracted), normalised by area and pasture AU-days (OI-0300 phase A; Tim t2125u / t2126u Dec 10, 2026; anchor Design default A).
+- Inputs: pasture_dm_eaten_kg (from computeLocationMetrics over the season window), area_hectares, pasture_auds (presence AU-days on pasture days only, not reduced by 1 − s; flagged-only bale days excluded), hay_on_grazing_days_kg (flagged-only bale days excluded from both hay and denominator).
+- Output: `{ pasture_dm_eaten_kg, pasture_dm_eaten_per_ha, pasture_auds, pasture_auds_per_ha, dm_per_aud_kg, first_visit_dm_per_ha, grazing_visits, pasture_days, rest_days_mean, stored_feed_share_pct }`.
+- **Label rule:** Always called pasture DM eaten / utilised (a proxy), never true forage harvest.
+
+**FOR-8: Lagged NPK vs Pasture DM Eaten (fertility response)**
+- Computes: One row per eligible paddock per season pairing prior-window animal-deposited NPK (manure + leftover hay via `residualCredit`, plus bale-grazed subset `MAP-3` / `baleDays`) against season `FOR-7` pasture DM eaten per area, relative `production_index` against the median of valid paddocks (needs ≥3 valid), validity flags/status, optional pre/post `FOR-1` readings check, and `farm_summary` with within-season Pearson correlations `r` (N/ha), `r_p`, `r_k` (shown only when ≥5 valid paddocks, labelled "One season, not proof.").
+- Lag window: `[anchor − lag_months, anchor − 1 day]` (month subtraction clamped to month end); anchor defaults to `first_graze` (first counted pasture day in season) or `season_start`; `lag_months` 6–24 (default 12).
+- **Used by:** Reports → Response tab and connector read `paddock_fertility_response`.
 
 ### 4.4 Animal Metrics Domain (7 formulas)
 

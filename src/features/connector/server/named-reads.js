@@ -43,6 +43,7 @@ import { handleStoredFeedBudget } from './stored-feed-budget.js';
 import { handleGroupMetrics } from './group-metrics.js';
 import { handleFarmCosts } from './farm-costs.js';
 import { handleMilkSummary } from './milk-summary.js';
+import { handlePaddockFertilityResponse } from './paddock-fertility-response.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -51,7 +52,7 @@ export const NAMED_READ_NAMES = Object.freeze([
   'animal_reproductive_evidence', 'open_animal_set', 'paddock_grazing_evidence',
   'paddock_readiness', 'feed_inventory', 'event_feed_outlook', 'calc_catalog', 'paddock_imported_fertility',
   'paddock_nutrient_deposition', 'herd_intake', 'stored_feed_budget',
-  'group_metrics', 'farm_costs', 'milk_summary',
+  'group_metrics', 'farm_costs', 'milk_summary', 'paddock_fertility_response',
 ]);
 
 /**
@@ -75,6 +76,7 @@ export const CALC_IDS = Object.freeze({
   group_metrics: Object.freeze(['ANI-1', 'ANI-2', 'ANI-3', 'ANI-AU', 'ANI-AUD', 'ANI-ADA', 'ANI-LAC', 'REP-1']),
   farm_costs: Object.freeze(['CST-1', 'CST-2', 'CST-3', 'NPK-2']),
   milk_summary: Object.freeze(['MLK-1']),
+  paddock_fertility_response: Object.freeze(['FOR-7', 'FOR-8', 'NPK-1', 'MAP-1', 'MAP-2', 'MAP-3', 'LOC-1', 'ANI-AU', 'ANI-AUD', 'FOR-1']),
 });
 
 const CATALOG_PAGE_MAX = 25;
@@ -210,6 +212,20 @@ export const NAMED_READ_DEFS = Object.freeze([
       window_start: { type: 'string', description: 'Optional window start, YYYY-MM-DD (requires window_end).' },
       window_end: { type: 'string', description: 'Optional window end, YYYY-MM-DD (requires window_start).' },
       as_of: { type: 'string', description: 'Optional date, YYYY-MM-DD. Default: farm local today.' },
+    }, []), annotations: readOnly,
+  },
+  {
+    name: 'paddock_fertility_response', title: 'Paddock lagged NPK vs pasture DM eaten (production proxy)',
+    description: 'Calculated within-season comparison of each paddock’s prior-window animal-deposited NPK (manure + leftover hay, including bale-grazed subset) against its season pasture DM eaten (a production proxy — never call the figure true forage harvest or crop output), pasture AU-days, relative index against the farm median, validity flags, optional pre/post readings check, and within-season N/P/K correlation (FOR-7 / FOR-8). Always state the assumption that moves are forage-driven and that comparisons are within one season. Values are calculated, not stored.' + COMMON,
+    inputSchema: schema({
+      season_start: { type: 'string', description: 'Optional explicit season start date, YYYY-MM-DD. Must be paired with season_end.' },
+      season_end: { type: 'string', description: 'Optional explicit season end date, YYYY-MM-DD. Must be paired with season_start.' },
+      year: { type: 'integer', description: 'Optional integer year; selects the farm season whose start falls in that calendar year.' },
+      season: { type: 'string', enum: ['current', 'last_completed'], description: 'Optional season selector: "last_completed" (default) or "current" (marks season_in_progress).' },
+      anchor: { type: 'string', enum: ['first_graze', 'season_start'], description: 'Optional lag anchor: "first_graze" (default, first counted pasture day in season) or "season_start".' },
+      lag_months: { type: 'integer', description: 'Optional prior-window length in months (integer 6–24, default 12).' },
+      location_ids: { type: 'array', items: { type: 'string' }, description: 'Optional list of location UUIDs to inspect. Default: every eligible pasture / mixed-use paddock.' },
+      as_of: { type: 'string', description: "Optional date, YYYY-MM-DD. Default: the farm's local today." },
     }, []), annotations: readOnly,
   },
 ]);
@@ -1009,4 +1025,5 @@ export const NAMED_READ_HANDLERS = Object.freeze({
   group_metrics: (args, ctx) => handleGroupMetrics(args, ctx, siblingHelpers('group_metrics')),
   farm_costs: (args, ctx) => handleFarmCosts(args, ctx, siblingHelpers('farm_costs')),
   milk_summary: (args, ctx) => handleMilkSummary(args, ctx, siblingHelpers('milk_summary')),
+  paddock_fertility_response: (args, ctx) => handlePaddockFertilityResponse(args, ctx, siblingHelpers('paddock_fertility_response')),
 });

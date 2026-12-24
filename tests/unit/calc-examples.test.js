@@ -11,8 +11,8 @@ import { runExample, plain, exampleMismatches } from './helpers/calc-example-ada
 const calcs = [...getAllCalcs()].sort((a, b) => a.name.localeCompare(b.name));
 
 describe('calc registry examples', () => {
-  it('registers 80 calcs, every one with an example', () => {
-    expect(calcs).toHaveLength(80);
+  it('registers 82 calcs, every one with an example', () => {
+    expect(calcs).toHaveLength(82);
     expect(calcs.filter((c) => !c.example?.inputs || !('output' in c.example)).map((c) => c.name)).toEqual([]);
   });
 

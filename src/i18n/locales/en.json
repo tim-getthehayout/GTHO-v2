@@ -2479,6 +2479,7 @@
     "storedFeedEmpty": "Add a stored-feed plan on the Feed screen to see this report.",
     "tabNpk": "NPK Fertility",
     "tabFarmNutrientBalance": "Farm nutrient balance",
+    "tabResponse": "Response",
     "farmHeading": "Hay from your own fields",
     "farmHarvested": "Harvested in this window (removed from fields)",
     "farmStorageStart": "In storage at window start (harvested earlier)",

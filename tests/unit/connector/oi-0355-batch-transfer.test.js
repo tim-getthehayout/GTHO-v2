@@ -299,7 +299,7 @@ describe('commit routing (§7 item 6)', () => {
 
 describe('tool version (§7 item 7)', () => {
   it('is 12, and insert tells the assistant that one batch_moves row moves both amounts', () => {
-    expect(TOOL_VERSION).toBe('14');
+    expect(TOOL_VERSION).toBe('15');
     const insert = TOOL_DEFS.find((tool) => tool.name === 'insert');
     expect(insert.description).toContain('To move stored feed from one place to another, insert one batch_moves row with from_location_id, to_location_id and quantity; GTHO updates the amounts at both places.');
   });

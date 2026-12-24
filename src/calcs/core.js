@@ -18,7 +18,7 @@ registerCalc({
   source: 'USDA NRCS Nutrient Management Standard',
   specRef: 'V2_CALCULATION_SPEC.md §4.1',
   screens: ['dashboard', 'event', 'locations', 'reports'],
-  connector: { tools: ['paddock_nutrient_deposition'] },
+  connector: { tools: ['paddock_nutrient_deposition', 'paddock_fertility_response'] },
   inputs: [
     { name: 'headCount', type: 'integer', unit: 'head' },
     { name: 'avgWeightKg', type: 'number', unit: 'kg' },
@@ -194,7 +194,7 @@ registerCalc({
   source: '1 AU = 1000 lb base cow = 453.6 kg (USDA NRCS standard)',
   specRef: 'V2_CALCULATION_SPEC.md §4.4',
   screens: ['dashboard', 'event', 'locations'],
-  connector: { tools: ['group_metrics'] },
+  connector: { tools: ['group_metrics', 'paddock_fertility_response'] },
   inputs: [
     { name: 'headCount', type: 'integer', unit: 'head' },
     { name: 'avgWeightKg', type: 'number', unit: 'kg' },
@@ -222,7 +222,7 @@ registerCalc({
   source: 'Standard livestock accounting',
   specRef: 'V2_CALCULATION_SPEC.md §4.4',
   screens: ['dashboard', 'locations'],
-  connector: { tools: ['group_metrics'] },
+  connector: { tools: ['group_metrics', 'paddock_fertility_response'] },
   inputs: [
     { name: 'au', type: 'number', unit: 'AU' },
     { name: 'days', type: 'number', unit: 'days' },

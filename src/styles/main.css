@@ -1047,9 +1047,13 @@ body.field-mode .auth-overlay .header-build-stamp {
   gap: 0;
   border-bottom: 1px solid var(--border);
   margin-bottom: var(--space-5);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .tab-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: var(--space-3) var(--space-5);
   border: none;
   background: transparent;

@@ -44,6 +44,7 @@ import { handleGroupMetrics } from './group-metrics.js';
 import { handleFarmCosts } from './farm-costs.js';
 import { handleMilkSummary } from './milk-summary.js';
 import { handlePaddockFertilityResponse } from './paddock-fertility-response.js';
+import { handleHayHarvestedByField } from './hay-harvested-by-field.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -52,7 +53,7 @@ export const NAMED_READ_NAMES = Object.freeze([
   'animal_reproductive_evidence', 'open_animal_set', 'paddock_grazing_evidence',
   'paddock_readiness', 'feed_inventory', 'event_feed_outlook', 'calc_catalog', 'paddock_imported_fertility',
   'paddock_nutrient_deposition', 'herd_intake', 'stored_feed_budget',
-  'group_metrics', 'farm_costs', 'milk_summary', 'paddock_fertility_response',
+  'group_metrics', 'farm_costs', 'milk_summary', 'paddock_fertility_response', 'hay_harvested_by_field',
 ]);
 
 /**
@@ -77,6 +78,7 @@ export const CALC_IDS = Object.freeze({
   farm_costs: Object.freeze(['CST-1', 'CST-2', 'CST-3', 'NPK-2']),
   milk_summary: Object.freeze(['MLK-1']),
   paddock_fertility_response: Object.freeze(['FOR-7', 'FOR-8', 'NPK-1', 'MAP-1', 'MAP-2', 'MAP-3', 'LOC-1', 'ANI-AU', 'ANI-AUD', 'FOR-1']),
+  hay_harvested_by_field: Object.freeze(['FOR-9']),
 });
 
 const CATALOG_PAGE_MAX = 25;
@@ -225,6 +227,15 @@ export const NAMED_READ_DEFS = Object.freeze([
       anchor: { type: 'string', enum: ['first_graze', 'season_start'], description: 'Optional lag anchor: "first_graze" (default, first counted pasture day in season) or "season_start".' },
       lag_months: { type: 'integer', description: 'Optional prior-window length in months (integer 6–24, default 12).' },
       location_ids: { type: 'array', items: { type: 'string' }, description: 'Optional list of location UUIDs to inspect. Default: every eligible pasture / mixed-use paddock.' },
+      as_of: { type: 'string', description: "Optional date, YYYY-MM-DD. Default: the farm's local today." },
+    }, []), annotations: readOnly,
+  },
+  {
+    name: 'hay_harvested_by_field', title: 'Hay harvested by field',
+    description: 'Hay harvested, per field per farm season, with each cutting listed: as harvested (count and unit, and weight when known) with dry matter beside it, and DM per acre when the field has an area. Missing weight or DM % stays unknown and is never filled in. This is hay harvested only, not pasture DM eaten.' + COMMON,
+    inputSchema: schema({
+      location_id: { type: 'string', description: 'Optional location id (a UUID). Default: all fields with a harvest in the season.' },
+      season_on: { type: 'string', description: 'Optional date inside the wanted farm season, YYYY-MM-DD. Default: as_of.' },
       as_of: { type: 'string', description: "Optional date, YYYY-MM-DD. Default: the farm's local today." },
     }, []), annotations: readOnly,
   },
@@ -1026,4 +1037,5 @@ export const NAMED_READ_HANDLERS = Object.freeze({
   farm_costs: (args, ctx) => handleFarmCosts(args, ctx, siblingHelpers('farm_costs')),
   milk_summary: (args, ctx) => handleMilkSummary(args, ctx, siblingHelpers('milk_summary')),
   paddock_fertility_response: (args, ctx) => handlePaddockFertilityResponse(args, ctx, siblingHelpers('paddock_fertility_response')),
+  hay_harvested_by_field: (args, ctx) => handleHayHarvestedByField(args, ctx, siblingHelpers('hay_harvested_by_field')),
 });

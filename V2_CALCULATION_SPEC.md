@@ -185,6 +185,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `FOR-6` | forage | kg / enum | `paddock_readiness` |
 | `FOR-7` | forage | kg DM/ha | `paddock_fertility_response` |
 | `FOR-8` | forage | ratio | `paddock_fertility_response` |
+| `FOR-9` | forage | kg DM | `hay_harvested_by_field` |
 | `MAP-1` | map | kg DM/ha (canonical) | `paddock_nutrient_deposition`, `paddock_fertility_response` |
 | `MAP-2` | map | days; kg DM; kg DM/ha (canonical) | `paddock_nutrient_deposition`, `paddock_fertility_response` |
 | `MAP-3` | map | days; kg elemental; kg/ha (canonical) | `paddock_nutrient_deposition`, `paddock_fertility_response` |
@@ -447,7 +448,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 **DMI-10: Event DMI Actual and Measured Run-out**
 - Computes: Measured consumption on stored-only event days and the measured-rate run-out line (OI-0280, #655 Part 2).
 
-### 4.3 Forage Domain (8 formulas)
+### 4.3 Forage Domain (9 formulas)
 
 **FOR-1: Standing Forage DM**
 - Computes: Harvestable dry matter available for grazing
@@ -501,6 +502,12 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 - Computes: One row per eligible paddock per season pairing prior-window animal-deposited NPK (manure + leftover hay via `residualCredit`, plus bale-grazed subset `MAP-3` / `baleDays`) against season `FOR-7` pasture DM eaten per area, relative `production_index` against the median of valid paddocks (needs ≥3 valid), validity flags/status, optional pre/post `FOR-1` readings check, and `farm_summary` with within-season Pearson correlations `r` (N/ha), `r_p`, `r_k` (shown only when ≥5 valid paddocks, labelled "One season, not proof.").
 - Lag window: `[anchor − lag_months, anchor − 1 day]` (month subtraction clamped to month end); anchor defaults to `first_graze` (first counted pasture day in season) or `season_start`; `lag_months` 6–24 (default 12).
 - **Used by:** Reports → Response tab and connector read `paddock_fertility_response`.
+
+**FOR-9: Hay harvested per field**
+- Computes: Hay harvested per field per farm season (farm season default, calendar year Jan 1 – Dec 31 when unset), with cuttings listed in order (numbered ascending, unrecorded last): as harvested (count by unit and weight when known) with dry matter beside it, and DM per area when the field has an area (`OI-0299`, Tim card t2641s10410 Dec 23, 2026).
+- Valuation: Reuses `valueHarvestRow` unchanged (weight = row, else batch; DM % = row, else batch, else feed type; feed type `defaultWeightKg` never used). Missing weight or DM % stays unknown (`null` + reason, never `0`); mixed units are never combined; partial totals are flagged.
+- **Label & pairing rule:** Stands on its own as hay harvested and DM. Never added to pasture DM eaten, never combined into a "DM removed" total, and never labelled "production", "growth" or "yield".
+- **Used by:** Reports → Hay harvested tab and connector read `hay_harvested_by_field`.
 
 ### 4.4 Animal Metrics Domain (7 formulas)
 

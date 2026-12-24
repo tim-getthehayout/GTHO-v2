@@ -83,7 +83,7 @@ describe('OI-0359 connector wording', () => {
 
 describe('OI-0359 guide, tool version and template', () => {
   it('is tool version 12 and guide version 2, and the guide tells the assistant to end the turn', () => {
-    expect(TOOL_VERSION).toBe('15');
+    expect(TOOL_VERSION).toBe('16');
     expect(FARM_ASSISTANT_GUIDE_VERSION).toBe('2');
     expect(FARM_ASSISTANT_GUIDE).toContain('GTHO Farm Assistant guide (version 2)');
     expect(FARM_ASSISTANT_GUIDE).toContain('A preview always ends your turn.');

@@ -16,6 +16,7 @@ import { deriveBullExposureIntervals, damsDueWithin } from '../../calcs/bull-exp
 import { renderStoredFeedReportTab } from './stored-feed-report.js';
 import { renderFarmNutrientBalanceTab } from './farm-nutrient-balance.js';
 import { renderResponseTab } from './fertility-response-report.js';
+import { renderHayHarvestedTab } from './hay-harvested-report.js';
 import { formatShortDate } from '../../utils/date-format.js';
 import { poolMovementWord } from '../feed/pool-movement-label.js';
 import { openPregWorksheet } from '../animals/preg-worksheet.js';
@@ -32,6 +33,7 @@ const TABS = [
   { key: 'npk',       labelKey: 'reports.tabNpk' },
   { key: 'farmBalance', labelKey: 'reports.tabFarmNutrientBalance' },
   { key: 'response',  labelKey: 'reports.tabResponse' },
+  { key: 'hayHarvested', labelKey: 'reports.tabHayHarvested' },
   { key: 'animals',   labelKey: 'reports.tabAnimals' },
   { key: 'season',    labelKey: 'reports.tabSeason' },
   { key: 'surveys',   labelKey: 'reports.tabSurveys' },
@@ -69,6 +71,7 @@ export function renderReportsScreen(container) {
       case 'npk':       contentEl.appendChild(renderNpkTab()); break;
       case 'farmBalance': contentEl.appendChild(renderFarmNutrientBalanceTab()); break;
       case 'response':  contentEl.appendChild(renderResponseTab()); break;
+      case 'hayHarvested': contentEl.appendChild(renderHayHarvestedTab()); break;
       case 'animals':   contentEl.appendChild(renderAnimalsTab()); break;
       case 'season':    contentEl.appendChild(renderSeasonTab()); break;
       case 'surveys':   contentEl.appendChild(renderPlaceholderTab('Pasture Surveys')); break;

@@ -116,7 +116,7 @@ function buildWorld({ withManure = true } = {}) {
 
 describe('C20 Connector Phase 3 fields, farm_balance, TOOL_VERSION 11, and #760 follow-ups', () => {
   it('sets TOOL_VERSION to 11, loads manureBatches & batchAdjustments, and updates location_id description', () => {
-    expect(TOOL_VERSION).toBe('15');
+    expect(TOOL_VERSION).toBe('16');
     expect(READ_TABLES).toHaveProperty('manureBatches');
     expect(READ_TABLES).toHaveProperty('batchAdjustments');
     const def = NAMED_READ_DEFS.find((d) => d.name === 'paddock_imported_fertility');

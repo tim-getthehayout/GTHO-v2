@@ -48,7 +48,7 @@ export const ONBOARDING_ONLY_TOOL_NAMES = Object.freeze(['bulk_insert', 'preview
  * prompt change and a gtho-onboarding redeploy that P1 does not call for (open question for Design).
  */
 // OI-0306: paddock_imported_fertility (MAP-4) is connector-only for the same reason.
-export const CONNECTOR_ONLY_TOOL_NAMES = Object.freeze(['calc_catalog', 'paddock_imported_fertility', 'paddock_nutrient_deposition', 'herd_intake', 'stored_feed_budget', 'group_metrics', 'farm_costs', 'milk_summary', 'paddock_fertility_response']);
+export const CONNECTOR_ONLY_TOOL_NAMES = Object.freeze(['calc_catalog', 'paddock_imported_fertility', 'paddock_nutrient_deposition', 'herd_intake', 'stored_feed_budget', 'group_metrics', 'farm_costs', 'milk_summary', 'paddock_fertility_response', 'hay_harvested_by_field']);
 /**
  * #437 PR D Phase 2 D3a (brief §4.14, Design §14 ruling 6): the onboarding upload tools. They are
  * defined and run in gtho-onboarding's server/upload-tools.js (owner db, owner storage, the

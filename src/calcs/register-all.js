@@ -22,6 +22,7 @@ import './feed-forage.js';
 import './feed-run-rate.js';
 import './fertility-response.js';
 import './fertilizer-equivalents.js';
+import './hay-harvested.js';
 import './imported-fertility.js';
 import './lactation.js';
 import './location-metrics-reg.js';

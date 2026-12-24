@@ -301,8 +301,8 @@ function buildFixture({
 
 describe('OI-0297 P2–P4 PR-2: tool list, version, counts, schemas, and onboarding isolation', () => {
   it('bumps TOOL_VERSION to 14, exposes 14 named reads on gtho-mcp, zero planned calcs, and leaves onboarding unchanged', () => {
-    expect(TOOL_VERSION).toBe('15');
-    expect(NAMED_READ_NAMES).toHaveLength(15);
+    expect(TOOL_VERSION).toBe('16');
+    expect(NAMED_READ_NAMES).toHaveLength(16);
     for (const name of ['group_metrics', 'farm_costs', 'milk_summary']) {
       expect(NAMED_READ_NAMES).toContain(name);
       expect(TOOL_NAMES).toContain(name);
@@ -314,8 +314,8 @@ describe('OI-0297 P2–P4 PR-2: tool list, version, counts, schemas, and onboard
     const counts = catalogCounts(getAllCalcs());
     expect(counts.planned).toBe(0);
     expect(counts.missing).toBe(0);
-    expect(counts.total).toBe(82);
-    expect(counts.readable).toBe(75);
+    expect(counts.total).toBe(83);
+    expect(counts.readable).toBe(76);
     expect(counts.folded).toBe(7);
 
     // Every new tool schema has intent first and additionalProperties: false

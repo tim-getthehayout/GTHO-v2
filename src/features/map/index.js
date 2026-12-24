@@ -131,6 +131,12 @@ export async function renderFarmMapScreen(container) {
   unmountFarmMap();
   const map = L.map(canvas, { zoomControl: true }).setView(defaultCenter(), 15);
   mapInstance = map;
+  // Leaflet's keyboard handler focuses the map container on mousedown without preventScroll.
+  // When the expanded controls push the map down a scrolling page, that focus scrolls the page
+  // between mousedown and mouseup, so the click lands beside the paddock: no popup, and the
+  // view-mode map click tucks the drawer away. Keep the focus, but do not scroll the page.
+  const focusMapContainer = canvas.focus.bind(canvas);
+  canvas.focus = (options) => focusMapContainer({ ...options, preventScroll: true });
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
     attribution: 'Tiles © Esri',
     maxZoom: 19,

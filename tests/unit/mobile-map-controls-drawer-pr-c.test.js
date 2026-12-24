@@ -243,6 +243,24 @@ describe('PR C drawer CSS', () => {
     expect(css).toMatch(/\.bottom-nav\s*\{[^}]*position:\s*relative/);
   });
 
+  it('focuses the map container without scrolling the page', async () => {
+    const calls = [];
+    const original = HTMLElement.prototype.focus;
+    // Installed before the map renders, because the map keeps a bound copy of the native focus.
+    HTMLElement.prototype.focus = function (options) { calls.push([this.id, options]); };
+    let c;
+    try {
+      c = await mount();
+      const canvas = c.querySelector('.farm-map-canvas');
+      calls.length = 0;
+      canvas.focus();
+      canvas.focus({ preventScroll: false });
+    } finally {
+      HTMLElement.prototype.focus = original;
+    }
+    expect(calls).toEqual([['farm-map-canvas', { preventScroll: true }], ['farm-map-canvas', { preventScroll: true }]]);
+  });
+
   it('keeps the 16px mobile input floor as the last rule', () => {
     const tail = css.slice(css.lastIndexOf('@media'));
     expect(tail).toContain('font-size: 16px !important');

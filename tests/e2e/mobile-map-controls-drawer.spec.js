@@ -204,6 +204,126 @@ test.describe('PR C mobile Map controls drawer', () => {
     });
   }
 
+
+  test.describe('paddock tap with the drawer expanded at 390x844', () => {
+    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+    /** A point on a paddock that is actually the paddock: its centre when filled, otherwise a point on its stroke. */
+    async function paddockPoint(page) {
+      return page.evaluate(() => {
+        const nav = document.querySelector('.bottom-nav').getBoundingClientRect();
+        const canvas = document.querySelector('.farm-map-canvas').getBoundingClientRect();
+        const visible = (x, y) => y > canvas.top + 4 && y < Math.min(nav.top, canvas.bottom) - 4 && x > canvas.left + 4 && x < canvas.right - 4;
+        const paths = [...document.querySelectorAll('.leaflet-overlay-pane path.leaflet-interactive')];
+        for (const path of paths) {
+          const b = path.getBoundingClientRect();
+          const cx = b.left + b.width / 2;
+          const cy = b.top + b.height / 2;
+          if (visible(cx, cy) && document.elementFromPoint(cx, cy) === path) {
+            return { x: cx, y: cy, how: 'filled centre', fill: path.getAttribute('fill') };
+          }
+        }
+        for (const path of paths) {
+          const len = path.getTotalLength();
+          const ctm = path.getScreenCTM();
+          for (let k = 0; k < 80; k += 1) {
+            const pt = path.getPointAtLength((len * k) / 80).matrixTransform(ctm);
+            if (visible(pt.x, pt.y) && document.elementFromPoint(pt.x, pt.y) === path) {
+              return { x: pt.x, y: pt.y, how: 'stroke', fill: path.getAttribute('fill') };
+            }
+          }
+        }
+        return null;
+      });
+    }
+
+    /** An empty map spot: inside the visible canvas, not on a paddock, label, control or popup. */
+    async function backgroundPoint(page) {
+      return page.evaluate(() => {
+        const nav = document.querySelector('.bottom-nav').getBoundingClientRect();
+        const canvas = document.querySelector('.farm-map-canvas').getBoundingClientRect();
+        // Search from the right edge: the zoom buttons sit at the top left, and a touch tap
+        // lands on them from a few px outside their box.
+        for (let y = canvas.top + 8; y < Math.min(nav.top, canvas.bottom) - 8; y += 6) {
+          for (let x = canvas.right - 8; x > canvas.left + 8; x -= 6) {
+            const e = document.elementFromPoint(x, y);
+            if (e && e.closest('.farm-map-canvas') && !e.closest('.leaflet-interactive, .leaflet-marker-icon, .leaflet-control, .leaflet-popup')) {
+              return { x, y, tag: e.tagName };
+            }
+          }
+        }
+        return null;
+      });
+    }
+
+    function scrollTop(page) {
+      return page.evaluate(() => document.querySelector('main.app-content').scrollTop);
+    }
+
+    for (const how of ['mouse', 'touch']) {
+      test(how + ': tapping a paddock opens its popup and keeps the drawer open on all 5 modes', async ({ page }) => {
+        await seedSignedIn(page);
+        await openMap(page);
+        for (const mode of ['normal', 'heat', 'bale', 'imported', 'bale_fed']) {
+          if ((await page.getAttribute('[data-testid="map-controls-toggle"]', 'aria-expanded')) === 'false') {
+            await page.click('[data-testid="map-controls-toggle"]');
+            await page.waitForTimeout(300);
+          }
+          await page.click('[data-testid="map-layer-' + mode + '"]');
+          await page.waitForTimeout(600);
+          await page.evaluate(() => {
+            const c = document.querySelector('main.app-content');
+            c.scrollTop = 0;
+            window.__scrollAtClick = null;
+            window.__clickTarget = null;
+            document.addEventListener('click', (e) => {
+              if (window.__scrollAtClick === null && e.target.closest && e.target.closest('.farm-map-canvas')) {
+                window.__scrollAtClick = c.scrollTop;
+                window.__clickTarget = e.target.tagName.toLowerCase();
+              }
+            }, true);
+          });
+          await page.waitForTimeout(100);
+          expect(await scrollTop(page), mode + ': starts at scrollTop 0').toBe(0);
+          expect(await page.getAttribute('[data-testid="map-controls-toggle"]', 'aria-expanded')).toBe('true');
+          const pt = await paddockPoint(page);
+          expect(pt, mode + ': found a visible paddock point').not.toBeNull();
+          if (how === 'touch') await page.touchscreen.tap(pt.x, pt.y);
+          else await page.mouse.click(pt.x, pt.y);
+          await page.waitForTimeout(600);
+          const seen = await page.evaluate(() => ({
+            scrollAtClick: window.__scrollAtClick,
+            clickTarget: window.__clickTarget,
+            scrollTop: document.querySelector('main.app-content').scrollTop,
+            expanded: document.querySelector('[data-testid="map-controls-toggle"]').getAttribute('aria-expanded'),
+            popupVisible: (() => { const p = document.querySelector('.leaflet-popup'); return !!p && p.getBoundingClientRect().height > 0; })(),
+            label: document.querySelector('[data-testid="map-controls-toggle"]').textContent.trim(),
+          }));
+          console.log(how, mode, pt.how, 'fill=' + pt.fill, JSON.stringify(seen));
+          expect(seen.clickTarget, mode + ' ' + how + ': click lands on the paddock').toBe('path');
+          expect(seen.scrollAtClick, mode + ' ' + how + ': page did not scroll before click').toBe(0);
+          expect(seen.popupVisible, mode + ' ' + how + ': popup opens (' + pt.how + ')').toBe(true);
+          expect(seen.expanded, mode + ' ' + how + ': drawer stays open').toBe('true');
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(300);
+        }
+
+        // An empty background tap still tucks the drawer away.
+        await page.evaluate(() => { document.querySelector('main.app-content').scrollTop = 0; });
+        if ((await page.getAttribute('[data-testid="map-controls-toggle"]', 'aria-expanded')) === 'false') {
+          await page.click('[data-testid="map-controls-toggle"]');
+          await page.waitForTimeout(300);
+        }
+        const bg = await backgroundPoint(page);
+        expect(bg, 'found an empty map spot').not.toBeNull();
+        if (how === 'touch') await page.touchscreen.tap(bg.x, bg.y);
+        else await page.mouse.click(bg.x, bg.y);
+        await page.waitForTimeout(600);
+        expect(await page.getAttribute('[data-testid="map-controls-toggle"]', 'aria-expanded'), how + ': background tap collapses the drawer').toBe('false');
+      });
+    }
+  });
+
   test.describe('desktop', () => {
     test.use({ viewport: { width: 1280, height: 800 } });
 

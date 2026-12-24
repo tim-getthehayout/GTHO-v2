@@ -1,0 +1,100 @@
+/** @file PR A: narrow-phone header (Field pill, full build stamp), 2026-12-24 release notes, SW updateViaCache. */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { RELEASE_NOTES, latestReleaseId } from '../../src/data/release-notes.js';
+
+const css = readFileSync('src/styles/main.css', 'utf8');
+const headerSrc = readFileSync('src/ui/header.js', 'utf8');
+const updateSrc = readFileSync('src/pwa/update.js', 'utf8');
+
+/** Body of the block that starts at the first `open` match, by brace counting. */
+function blockAfter(src, open) {
+  const start = src.search(open);
+  expect(start).toBeGreaterThanOrEqual(0);
+  const brace = src.indexOf('{', start);
+  let depth = 0;
+  for (let i = brace; i < src.length; i += 1) {
+    if (src[i] === '{') depth += 1;
+    if (src[i] === '}') {
+      depth -= 1;
+      if (depth === 0) return src.slice(brace + 1, i);
+    }
+  }
+  throw new Error('unbalanced block');
+}
+
+describe('narrow-phone header', () => {
+  it('keeps the Field pill on one line and unshrunk', () => {
+    expect(headerSrc).toMatch(/className: `\$\{pillClass\} header-field-pill`/);
+    expect(headerSrc).toContain("'data-testid': 'header-field-mode-toggle'");
+    const rule = css.match(/\[data-testid="header-field-mode-toggle"\],\s*\n\.header-field-pill\s*\{([^}]*)\}/);
+    expect(rule).toBeTruthy();
+    expect(rule[1]).toMatch(/white-space:\s*nowrap/);
+    expect(rule[1]).toMatch(/flex-shrink:\s*0/);
+  });
+
+  it('puts the full build stamp on its own line under 480px with no ellipsis', () => {
+    const narrow = blockAfter(css, /@media \(max-width: 479px\)\s*\{/);
+    const stamp = narrow.match(/\.header-build-stamp\s*\{([^}]*)\}/);
+    expect(stamp).toBeTruthy();
+    expect(stamp[1]).toMatch(/flex:\s*1 0 100%/);
+    expect(stamp[1]).toMatch(/overflow:\s*visible/);
+    expect(stamp[1]).toMatch(/text-overflow:\s*clip/);
+    expect(stamp[1]).toMatch(/white-space:\s*nowrap/);
+    expect(stamp[1]).not.toMatch(/ellipsis/);
+    const right = narrow.match(/\.header-right\s*\{([^}]*)\}/);
+    expect(right[1]).toMatch(/flex-wrap:\s*wrap/);
+    expect(right[1]).toMatch(/justify-content:\s*flex-end/);
+  });
+
+  it('leaves the 480px to 899px stamp rule unchanged', () => {
+    const phone = blockAfter(css, /\/\* Mobile polish: DEV MODE and the view name stay on one line\. \*\/\s*@media \(max-width: 899px\)\s*\{/);
+    const stamp = phone.match(/\n  \.header-build-stamp\s*\{([^}]*)\}/);
+    expect(stamp[1]).toMatch(/text-overflow:\s*ellipsis/);
+  });
+
+  it('does not touch bottom nav, app header shell, dvh or map rules', () => {
+    // Guard only: PR A adds no rule for these (they belong to PR B).
+    expect(css).not.toMatch(/\/\* Field pill stays one word[\s\S]{0,400}(bottom-nav|100dvh)/);
+  });
+
+  it('keeps the mobile 16px input floor as the last rule in main.css', () => {
+    const tail = css.trimEnd();
+    const idx = tail.lastIndexOf('/* Mobile polish: iOS Safari zooms the page');
+    expect(idx).toBeGreaterThan(0);
+    const last = tail.slice(idx);
+    expect(last).toMatch(/@media \(max-width: 899px\)/);
+    expect(last).toMatch(/font-size: 16px !important;/);
+    expect(last.trimEnd().endsWith('}')).toBe(true);
+    expect(last.split('{').length - 1).toBe(2);
+  });
+});
+
+describe('2026-12-24 release notes', () => {
+  it('is the newest entry, newest first, with the release-notes schema', () => {
+    const first = RELEASE_NOTES[0];
+    expect(first.id).toBe('2026-12-24');
+    expect(first.date).toBe('2026-12-24');
+    expect(latestReleaseId()).toBe('2026-12-24');
+    expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
+    expect(first.highlights).toHaveLength(5);
+    for (let i = 1; i < RELEASE_NOTES.length; i += 1) {
+      expect(RELEASE_NOTES[i - 1].date > RELEASE_NOTES[i].date).toBe(true);
+    }
+    const text = [first.title, ...first.highlights].join('\n');
+    expect(text).toMatch(/Farm time zone/);
+    expect(text).toMatch(/plural/);
+    expect(text).toMatch(/Response/);
+    expect(text).toMatch(/Hay harvested/);
+    expect(text).toMatch(/More/);
+    expect(text).not.toMatch(/OI-\d|#\d{2,}|\bPR\b|gtho-mcp|src\//);
+  });
+});
+
+describe('service worker registration', () => {
+  it("passes updateViaCache: 'none' to navigator.serviceWorker.register", () => {
+    const calls = updateSrc.match(/navigator\.serviceWorker\.register\([^)]*\)/g) || [];
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toBe("navigator.serviceWorker.register(base + 'sw.js', { scope: base, updateViaCache: 'none' })");
+  });
+});

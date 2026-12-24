@@ -4,6 +4,18 @@
 
 export const RELEASE_NOTES = [
   {
+    id: '2026-12-24',
+    date: '2026-12-24',
+    title: 'Farm time zone, feed counts and reports',
+    highlights: [
+      'Settings → Farm settings has a Farm time zone picker. Changing it recalculates past day counts and what counts as today.',
+      'Feed counts now use plural unit names when there is more than one (for example bales, lbs.).',
+      'Reports has a Response view comparing earlier nitrogen, phosphorus and potassium with pasture dry matter eaten.',
+      'Reports has a Hay harvested report: cuttings for each field in each season, with as-harvested weight beside dry matter.',
+      'Reports is now a menu of report cards, each opening its own page. On a phone, tap More in the bottom bar to reach Reports and Settings.',
+    ],
+  },
+  {
     id: '2026-12-23',
     date: '2026-12-23',
     title: 'Invite links open Create your account',

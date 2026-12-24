@@ -902,7 +902,7 @@ function renderFieldModePill() {
   }
 
   return el('button', {
-    className: pillClass,
+    className: `${pillClass} header-field-pill`,
     'data-testid': 'header-field-mode-toggle',
     onClick: pillHandler,
   }, [pillText]);

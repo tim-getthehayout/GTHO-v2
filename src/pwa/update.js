@@ -353,7 +353,7 @@ export function initPwa() {
   });
 
   const base = import.meta.env.BASE_URL;
-  navigator.serviceWorker.register(base + 'sw.js', { scope: base })
+  navigator.serviceWorker.register(base + 'sw.js', { scope: base, updateViaCache: 'none' })
     .then((reg) => {
       registration = reg;
       reg.addEventListener('updatefound', () => {

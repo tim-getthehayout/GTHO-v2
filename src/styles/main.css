@@ -1895,6 +1895,13 @@ body.field-mode .sheet-handle { display: none; }
   .header-right { gap: var(--space-2); }
 }
 
+/* Field pill stays one word on a narrow phone. */
+[data-testid="header-field-mode-toggle"],
+.header-field-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 /* Mobile polish: DEV MODE and the view name stay on one line. */
 @media (max-width: 899px) {
   .header-dev-mode-chip,
@@ -1919,10 +1926,23 @@ body.field-mode .sheet-handle { display: none; }
       flex-wrap: wrap;
       row-gap: var(--space-1);
     }
+    /* Full build stamp on its own line. The other right-side controls wrap
+       onto the next line and stay aligned to the right. */
+    .header-build-stamp {
+      order: -1;
+      flex: 1 0 100%;
+      text-align: right;
+      overflow: visible;
+      text-overflow: clip;
+      white-space: nowrap;
+    }
     .header-right {
       margin-left: auto;
       max-width: 100%;
       min-width: 0;
+      flex: 1 0 100%;
+      flex-wrap: wrap;
+      justify-content: flex-end;
     }
   }
   @media (min-width: 480px) and (max-width: 899px) {

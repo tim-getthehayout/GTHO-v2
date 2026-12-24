@@ -235,10 +235,14 @@ export async function handleFarmCosts(args, ctx, { onlyArgs, uuidArg, farmFacts,
       let missingCostCount = 0;
 
       for (const fe of evEntries) {
+        // B6: pool carries / removals have no batch by constraint; Reports costs them at 0.
+        if (fe.kind === 'pool_carry' || fe.kind === 'pool_removal') continue;
         const b = batchesById.get(fe.batchId);
         const unitCost = b?.costPerUnit != null && Number.isFinite(Number(b.costPerUnit)) ? Number(b.costPerUnit) : null;
         if (unitCost != null) {
-          knownEntries.push({ qtyUnits: Number(fe.quantity) || 0, costPerUnit: unitCost });
+          // Legacy entry_type 'removal' rows subtract, as the event card does (dashboard/index.js).
+          const qty = Number(fe.quantity) || 0;
+          knownEntries.push({ qtyUnits: fe.entryType === 'removal' ? -qty : qty, costPerUnit: unitCost });
         } else {
           missingCostCount += 1;
         }

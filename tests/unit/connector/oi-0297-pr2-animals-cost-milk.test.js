@@ -24,7 +24,7 @@ import { groupDayDmi } from '../../../src/calcs/window-helpers.js';
 import { getLiveWindowHeadCount } from '../../../src/calcs/primitives/animal-days.js';
 import { lactationStatusOn } from '../../../src/calcs/lactation.js';
 import {
-  deriveBullExposureIntervals, dueBandForFemale, isPregnancyCheckMember,
+  deriveBullExposureIntervals, dueBandForFemale, isPregnancyCheckMember, includedIntervalsForFemale,
 } from '../../../src/calcs/bull-exposure.js';
 import {
   perPickupTotals, spreadDailyTotals, milkingGrazingOn, summarizeGrazingBlocks,
@@ -165,19 +165,19 @@ function buildFixture({
     animal_classes: [
       toSb('animal_classes', {
         id: CLS_COW, operationId: OP, name: 'Beef Cow', species: 'beef_cattle', role: 'cow',
-        defaultWeightKg: 550, dmiPctDry: 2.0, dmiPctLactating: 2.8, weaningAgeDays: 205,
+        defaultWeightKg: 550, dmiPct: 2.0, dmiPctLactating: 2.8, weaningAgeDays: 205,
       }),
       toSb('animal_classes', {
         id: CLS_CALF, operationId: OP, name: 'Beef Calf', species: 'beef_cattle', role: 'calf',
-        defaultWeightKg: 120, dmiPctDry: 2.5, dmiPctLactating: 2.5, weaningAgeDays: 180,
+        defaultWeightKg: 120, dmiPct: 2.5, dmiPctLactating: 2.5, weaningAgeDays: 180,
       }),
       toSb('animal_classes', {
         id: CLS_BULL, operationId: OP, name: 'Beef Bull', species: 'beef_cattle', role: 'bull',
-        defaultWeightKg: 800, dmiPctDry: 2.0, dmiPctLactating: 2.0,
+        defaultWeightKg: 800, dmiPct: 2.0, dmiPctLactating: 2.0,
       }),
       toSb('animal_classes', {
         id: CLS_DAIRY, operationId: OP, name: 'Dairy Cow', species: 'dairy_cattle', role: 'cow',
-        defaultWeightKg: 600, dmiPctDry: 2.2, dmiPctLactating: 3.2,
+        defaultWeightKg: 600, dmiPct: 2.2, dmiPctLactating: 3.2,
       }),
     ],
     groups: [toSb('groups', {
@@ -185,21 +185,21 @@ function buildFixture({
     })],
     animals: [
       toSb('animals', {
-        id: COW1, operationId: OP, name: 'Bessie', tagNumber: '101',
+        id: COW1, operationId: OP, name: 'Bessie', tagNum: '101',
         classId: dairyMode === 'off' ? CLS_COW : CLS_DAIRY,
         sex: 'female', active: true, isBulk: false,
       }),
       toSb('animals', {
-        id: LOT1, operationId: OP, name: 'Dry Cow Lot', tagNumber: 'LOT-1',
+        id: LOT1, operationId: OP, name: 'Dry Cow Lot', tagNum: 'LOT-1',
         classId: CLS_COW, sex: 'female', active: true, isBulk: true, bulkHeadCount: 12,
       }),
       toSb('animals', {
-        id: CALF1, operationId: OP, name: 'Calf 101A', tagNumber: '101A',
+        id: CALF1, operationId: OP, name: 'Calf 101A', tagNum: '101A',
         classId: CLS_CALF, sex: 'female', active: true, isBulk: false,
         birthDate: '2026-04-01', weaned: false,
       }),
       toSb('animals', {
-        id: BULL1, operationId: OP, name: 'Brutus', tagNumber: 'B1',
+        id: BULL1, operationId: OP, name: 'Brutus', tagNum: 'B1',
         classId: CLS_BULL, sex: 'male', active: true, isBulk: false,
       }),
     ],
@@ -280,11 +280,11 @@ function buildFixture({
     calf_milk_feedings: [
       toSb('calf_milk_feedings', {
         id: FEEDING1, operationId: OP, farmId: FARM,
-        fedAt: `${dateOpen}T16:00:00Z`, quantityKg: 12,
+        fedAt: `${dateOpen}T16:00:00Z`, volumeL: 12, kgPerLSnapshot: 1.03,
       }),
       toSb('calf_milk_feedings', {
         id: FEEDING2, operationId: OP, farmId: FARM,
-        fedAt: `${dateClose}T18:00:00Z`, quantityKg: 10,
+        fedAt: `${dateClose}T18:00:00Z`, volumeL: 10, kgPerLSnapshot: 1.03,
       }),
     ],
   };
@@ -497,7 +497,6 @@ describe('group_metrics parity, bulk/lactation groupDayDmi, forage-only AUDs, an
     });
     expect(nfAnimal.isError).toBe(true);
     expect(nfAnimal.envelope.error.code).toBe('not_found');
-
     // Unknown arg rejected
     const badArg = await runToolCall({
       name: 'group_metrics',
@@ -795,5 +794,232 @@ describe('S5 store-free import walk and zero rate/factor literals in PR-2 handle
       const text = readFileSync(resolve(rel), 'utf8');
       expect(text, rel).not.toMatch(/\b(453\.6|2\.20462|2\.47105|0\.35|0\.08|0\.25)\b/);
     }
+  });
+});
+
+/** Clone a fixture table set and append camelCase records through the real entity mapper. */
+function addRows(tables, table, recs) {
+  const next = { ...tables, [table]: [...(tables[table] || [])] };
+  for (const rec of recs) next[table].push(ENTITY_MODULES[table].toSupabaseShape(rec));
+  return next;
+}
+function appRows(tables, table) {
+  return (tables[table] || []).map((r) => ENTITY_MODULES[table].fromSupabaseShape(r));
+}
+
+describe('Design BLOCK #4875 regressions B1-B6 (real entity mappers)', () => {
+  const OP = uid(1, 1);
+  const CALL = (db, name, args) => runToolCall({ name, args: { intent: 'regression', ...args }, db });
+
+  it('fixtures round-trip real field names (tagNum, dmiPct, volumeL x kgPerLSnapshot)', () => {
+    const fx = buildFixture();
+    expect(fx.app.animals.find((a) => a.id === fx.COW1).tagNum).toBe('101');
+    expect(fx.app.animal_classes.find((c) => c.role === 'cow' && c.species === 'beef_cattle').dmiPct).toBe(2.0);
+    const calfKg = fx.app.calf_milk_feedings.map((f) => f.volumeL * f.kgPerLSnapshot);
+    expect(calfKg).toEqual([12 * 1.03, 10 * 1.03]);
+  });
+
+  it('non-zero calf milk: pickup totals include calf feedings (volumeL x kgPerLSnapshot)', async () => {
+    const fx = buildFixture({ dairyMode: 'on' });
+    const { db } = makeFakeDb({ opId: fx.OP, tables: fx.tables });
+    const out = await CALL(db, 'milk_summary', { section: 'pickups', window_start: fx.dateOpen, window_end: fx.dateClose, as_of: fx.asOf });
+    expect(out.isError).toBe(false);
+    const items = out.envelope.result.items;
+    expect(items).toHaveLength(2);
+    // Newest first: pickup 2 (840 kg, 2026-06-05) has feeding 1 (12 L x 1.03) since pickup 1.
+    expect(items[0].pickup_kg).toBe(840);
+    expect(items[0].calf_kg).toBe(12 * 1.03);
+    expect(items[0].total_kg).toBe(840 + 12 * 1.03);
+    expect(items[1].calf_kg).toBe(0);
+    expect(out.envelope.result.since_last[0].calf_kg).toBe(10 * 1.03);
+    const ref = perPickupTotals(fx.app.milk_pickups, fx.app.calf_milk_feedings);
+    expect(items[0].total_kg).toBe(ref.rows[0].totalKg);
+  });
+
+  it('B1: bulk lot weight record is the lot total in animal scope; class default stays per head', async () => {
+    const fx = buildFixture();
+    const CLS = uid(3, 11);
+    const LOT = uid(5, 11);
+    const LOT_DEF = uid(5, 12);
+    let tables = addRows(fx.tables, 'animal_classes', [
+      { id: CLS, operationId: OP, name: 'Lot Cows', species: 'beef_cattle', role: 'cow', defaultWeightKg: 500, dmiPct: 2.2 },
+    ]);
+    tables = addRows(tables, 'animals', [
+      { id: LOT, operationId: OP, name: 'Ten Head Lot', classId: CLS, sex: 'female', active: true, isBulk: true, bulkHeadCount: 10 },
+      { id: LOT_DEF, operationId: OP, name: 'Default Lot', classId: CLS, sex: 'female', active: true, isBulk: true, bulkHeadCount: 10 },
+    ]);
+    tables = addRows(tables, 'animal_weight_records', [
+      { id: uid(5, 51), operationId: OP, animalId: LOT, weightKg: 5000, recordedAt: '2026-06-01T12:00:00Z' },
+    ]);
+    const { db } = makeFakeDb({ opId: fx.OP, tables });
+
+    const out = await CALL(db, 'group_metrics', { scope: 'animal', animal_id: LOT, as_of: fx.asOf });
+    expect(out.isError).toBe(false);
+    const row = out.envelope.result.items[0];
+    expect(row.head_count).toBe(10);
+    expect(row.weight_kg).toBe(500);
+    expect(row.total_weight_kg).toBe(5000);
+    expect(row.au).toBe(getCalcByName('ANI-AU').fn({ headCount: 10, avgWeightKg: 500 }));
+    expect(Number(row.au.toFixed(2))).toBe(11.02);
+    expect(row.daily_dmi_target_kg).toBe(getCalcByName('ANI-1').fn({ entries: [{ headCount: 10, avgWeightKg: 500, dmiPct: 2.2 }] }).totalDmiKgPerDay);
+    expect(row.daily_dmi_target_kg).toBeCloseTo(110, 9);
+
+    const def = await CALL(db, 'group_metrics', { scope: 'animal', animal_id: LOT_DEF, as_of: fx.asOf });
+    const drow = def.envelope.result.items[0];
+    expect(drow.weight_kg).toBe(500);
+    expect(drow.total_weight_kg).toBe(5000);
+    expect(Number(drow.au.toFixed(2))).toBe(11.02);
+    expect(drow.daily_dmi_target_kg).toBeCloseTo(110, 9);
+  });
+
+  it('B2: unknown weight is null plus a reason code, never 0 (animal and group scope)', async () => {
+    const fx = buildFixture();
+    const CLS = uid(3, 12);
+    const A = uid(5, 13);
+    const G = uid(4, 12);
+    let tables = addRows(fx.tables, 'animal_classes', [
+      { id: CLS, operationId: OP, name: 'No Default', species: 'beef_cattle', role: 'cow', defaultWeightKg: null, dmiPct: 2.0 },
+    ]);
+    tables = addRows(tables, 'groups', [{ id: G, operationId: OP, name: 'Unweighed Herd', archived: false }]);
+    tables = addRows(tables, 'animals', [
+      { id: A, operationId: OP, name: 'Unweighed', classId: CLS, sex: 'female', active: true, isBulk: false },
+    ]);
+    tables = addRows(tables, 'animal_group_memberships', [
+      { id: uid(5, 61), operationId: OP, groupId: G, animalId: A, dateJoined: '2026-01-01', dateLeft: null },
+    ]);
+    expect(appRows(tables, 'animal_classes').find((c) => c.id === CLS).defaultWeightKg).toBeNull();
+    const { db } = makeFakeDb({ opId: fx.OP, tables });
+
+    const aOut = await CALL(db, 'group_metrics', { scope: 'animal', animal_id: A, as_of: fx.asOf });
+    expect(aOut.isError).toBe(false);
+    const arow = aOut.envelope.result.items[0];
+    expect(arow.weight_kg).toBeNull();
+    expect(arow.total_weight_kg).toBeNull();
+    expect(arow.au).toBeNull();
+    expect(arow.daily_dmi_target_kg).toBeNull();
+    expect(aOut.envelope.result.unknown).toContain('animal-weight-unknown');
+
+    const gOut = await CALL(db, 'group_metrics', { scope: 'group', group_id: G, as_of: fx.asOf });
+    expect(gOut.isError).toBe(false);
+    const grow = gOut.envelope.result.items[0];
+    expect(grow.head_count).toBe(1);
+    expect(grow.avg_weight_kg).toBeNull();
+    expect(grow.total_weight_kg).toBeNull();
+    expect(grow.au).toBeNull();
+    expect(grow.daily_dmi_target_kg).toBeNull();
+    expect(gOut.envelope.result.unknown).toContain('group-weight-unknown');
+  });
+
+  it('B3: dateLeft is exclusive, so a move day counts once and group days sum to animal days', async () => {
+    const fx = buildFixture();
+    const H1 = uid(4, 21);
+    const H2 = uid(4, 22);
+    const M = uid(5, 21 + 100);
+    let tables = addRows(fx.tables, 'groups', [
+      { id: H1, operationId: OP, name: 'Herd 1', archived: false },
+      { id: H2, operationId: OP, name: 'Herd 2', archived: false },
+    ]);
+    tables = addRows(tables, 'animals', [
+      { id: M, operationId: OP, name: 'Mover', classId: uid(3, 1), sex: 'female', active: true, isBulk: false },
+    ]);
+    tables = addRows(tables, 'animal_group_memberships', [
+      { id: uid(5, 71), operationId: OP, groupId: H1, animalId: M, dateJoined: '2026-06-01', dateLeft: '2026-06-06' },
+      { id: uid(5, 72), operationId: OP, groupId: H2, animalId: M, dateJoined: '2026-06-06', dateLeft: null },
+    ]);
+    const { db } = makeFakeDb({ opId: fx.OP, tables });
+    const win = { window_start: '2026-06-01', window_end: '2026-06-10', as_of: '2026-06-15' };
+
+    const g1 = await CALL(db, 'group_metrics', { scope: 'group', group_id: H1, ...win });
+    const g2 = await CALL(db, 'group_metrics', { scope: 'group', group_id: H2, ...win });
+    const an = await CALL(db, 'group_metrics', { scope: 'animal', animal_id: M, ...win });
+    expect(g1.envelope.result.items[0].animal_days).toBe(5);
+    expect(g2.envelope.result.items[0].animal_days).toBe(5);
+    expect(an.envelope.result.items[0].animal_days).toBe(10);
+    expect(g1.envelope.result.items[0].animal_days + g2.envelope.result.items[0].animal_days)
+      .toBe(an.envelope.result.items[0].animal_days);
+  });
+
+  it('B4: REP-1 exposure_intervals carry real exposureStart, exposureEnd and bullId', async () => {
+    const fx = buildFixture();
+    const { db } = makeFakeDb({ opId: fx.OP, tables: fx.tables });
+    const out = await CALL(db, 'group_metrics', { scope: 'group', group_id: fx.GRP1, as_of: fx.asOf });
+    expect(out.isError).toBe(false);
+    const intervals = withZone('America/New_York', () => deriveBullExposureIntervals({
+      animals: fx.app.animals,
+      animalClasses: fx.app.animal_classes,
+      memberships: fx.app.animal_group_memberships,
+      eventGroupWindows: fx.app.event_group_windows,
+    }));
+    const real = includedIntervalsForFemale(intervals, fx.COW1);
+    expect(real.length).toBeGreaterThan(0);
+    expect(real[0].exposureStart).toBeTruthy();
+    expect(real[0].bullId).toBe(fx.BULL1);
+    const cow = out.envelope.result.items[0].reproduction.females.find((f) => f.animal_id === fx.COW1);
+    expect(cow.exposure_intervals).toHaveLength(real.length);
+    cow.exposure_intervals.forEach((iv, i) => {
+      expect(iv.start).toBe(real[i].exposureStart);
+      expect(iv.end).toBe(real[i].exposureEnd ?? null);
+      expect(iv.male_id).toBe(real[i].bullId);
+      expect(iv.start).not.toBeNull();
+      expect(iv.male_id).not.toBeNull();
+    });
+  });
+
+  it('B5: unnamed tagged animal returns its tagNum, not null', async () => {
+    const fx = buildFixture();
+    const A = uid(5, 31 + 100);
+    const tables = addRows(fx.tables, 'animals', [
+      { id: A, operationId: OP, name: null, tagNum: 'T-101', classId: uid(3, 1), sex: 'female', active: true, isBulk: false },
+    ]);
+    expect(appRows(tables, 'animals').find((a) => a.id === A).tagNum).toBe('T-101');
+    const { db } = makeFakeDb({ opId: fx.OP, tables });
+    const out = await CALL(db, 'group_metrics', { scope: 'animal', animal_id: A, as_of: fx.asOf });
+    expect(out.isError).toBe(false);
+    expect(out.envelope.result.items[0].name).toBe('T-101');
+  });
+
+  it('B6: pool carry/removal cost 0 (not missing); legacy removal subtracts', async () => {
+    const fx = buildFixture();
+    const EV_POOL = uid(6, 11);
+    const EV_REM = uid(6, 12);
+    let tables = addRows(fx.tables, 'events', [
+      { id: EV_POOL, operationId: OP, farmId: fx.FARM, dateIn: fx.dateOpen, dateOut: fx.dateClose },
+      { id: EV_REM, operationId: OP, farmId: fx.FARM, dateIn: fx.dateOpen, dateOut: fx.dateClose },
+    ]);
+    tables = addRows(tables, 'event_feed_entries', [
+      {
+        id: uid(7, 41), operationId: OP, eventId: EV_POOL, batchId: null, locationId: fx.LOC1,
+        date: fx.dateOpen, quantity: 2, kind: 'pool_carry', entryType: 'delivery', feedTypeId: uid(7, 1),
+        transferId: uid(7, 51), unitSnapshot: 'round_bale', weightPerUnitKgSnapshot: 400, dmPctSnapshot: 85,
+      },
+      {
+        id: uid(7, 42), operationId: OP, eventId: EV_POOL, batchId: null, locationId: fx.LOC1,
+        date: fx.dateClose, quantity: 1, kind: 'pool_removal', entryType: 'removal', feedTypeId: uid(7, 1),
+        transferId: uid(7, 52), unitSnapshot: 'round_bale', weightPerUnitKgSnapshot: 400, dmPctSnapshot: 85,
+        destinationType: 'batch', returnBatchId: fx.BATCH1, returnStorageLocationId: fx.LOC1,
+      },
+      { id: uid(7, 43), operationId: OP, eventId: EV_REM, batchId: fx.BATCH1, locationId: fx.LOC1, date: fx.dateOpen, quantity: 4, entryType: 'delivery' },
+      {
+        id: uid(7, 44), operationId: OP, eventId: EV_REM, batchId: fx.BATCH1, locationId: fx.LOC1,
+        date: fx.dateClose, quantity: 1, entryType: 'removal', destinationType: 'batch',
+      },
+    ]);
+    const poolRows = appRows(tables, 'event_feed_entries').filter((e) => e.eventId === EV_POOL);
+    expect(poolRows.map((e) => e.kind).sort()).toEqual(['pool_carry', 'pool_removal']);
+    const remRows = appRows(tables, 'event_feed_entries').filter((e) => e.eventId === EV_REM);
+    expect(remRows.map((e) => e.entryType).sort()).toEqual(['delivery', 'removal']);
+    const { db } = makeFakeDb({ opId: fx.OP, tables });
+
+    const pool = await CALL(db, 'farm_costs', { section: 'feed', event_id: EV_POOL, window_start: fx.dateOpen, window_end: fx.dateClose, as_of: fx.asOf });
+    expect(pool.isError, JSON.stringify(pool.envelope)).toBe(false);
+    const prow = pool.envelope.result.items[0];
+    expect(prow.cost_usd).toBe(0);
+    expect(prow.missing_cost_entries).toBe(0);
+    expect(prow.partial).toBe(false);
+    expect(pool.envelope.result.unknown).not.toContain('feed-batch-cost-missing');
+
+    const rem = await CALL(db, 'farm_costs', { section: 'feed', event_id: EV_REM, window_start: fx.dateOpen, window_end: fx.dateClose, as_of: fx.asOf });
+    expect(rem.isError).toBe(false);
+    expect(rem.envelope.result.items[0].cost_usd).toBe(195);
   });
 });

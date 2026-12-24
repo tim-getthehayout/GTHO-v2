@@ -9,7 +9,7 @@
 import { getCalcByName } from '../../../utils/calc-registry.js';
 import { convert, formatMeasure, formatPerArea } from '../../../utils/units-core.js';
 import { isLactationPeriodsReleased, LACTATION_PERIODS_SCHEMA_VERSION } from '../../../data/schema-release.js';
-import { withZone, calendarDaysBetween } from '../../../calcs/primitives/time.js';
+import { withZone, calendarDaysBetween, addDays } from '../../../calcs/primitives/time.js';
 import { inMetricsPass } from '../../../calcs/metrics-memo.js';
 import { groupDayDmi } from '../../../calcs/window-helpers.js';
 import {
@@ -37,6 +37,20 @@ const OFFSPRING_ROLES = Object.freeze(new Set(['calf', 'lamb', 'kid']));
 
 const fmtWeight = (kg, unitSystem) => (kg == null ? null : formatMeasure(kg, 'weight', { unitSystem, decimals: 1 }));
 const fmtAudPerArea = (perHa, unitSystem) => (perHa == null ? null : formatPerArea(perHa, 'count', { unitSystem, decimals: 1 }));
+
+/** Animal label: name, then tag (tagNum), then EID (animal-label.js uses tagNum || name || eid). */
+const animalLabel = (a) => a?.name ?? a?.tagNum ?? a?.eid ?? null;
+
+/** A class default weight counts only when it is a positive finite number (null is not 0). */
+const classDefaultWeight = (cls) => (typeof cls?.defaultWeightKg === 'number' && Number.isFinite(cls.defaultWeightKg) && cls.defaultWeightKg > 0
+  ? cls.defaultWeightKg
+  : null);
+
+/**
+ * Inclusive last day of a membership / group window: dateLeft is exclusive
+ * (live only while dateLeft > now, animal-days.js), so the last counted day is the day before.
+ */
+const inclusiveEnd = (dateLeft, fallback) => (dateLeft ? addDays(String(dateLeft).slice(0, 10), -1) : fallback);
 
 /** Inclusive calendar days an interval [start, end] overlaps [winStart, winEnd]. */
 function overlapDays(start, end, winStart, winEnd) {
@@ -191,7 +205,7 @@ export async function handleGroupMetrics(args, ctx, { onlyArgs, uuidArg, farmFac
       if (!Number.isFinite(days) || days <= 0) return null;
       return {
         animal_id: animal.id,
-        name: animal.name ?? animal.tagNumber ?? null,
+        name: animalLabel(animal),
         birth_date: String(animal.birthDate).slice(0, 10),
         weaning_age_days: days,
         target_weaning_date: ani3Fn({ birthDate: animal.birthDate, weaningAgeDays: days }),
@@ -212,14 +226,15 @@ export async function handleGroupMetrics(args, ctx, { onlyArgs, uuidArg, farmFac
       });
       return {
         animal_id: animal.id,
-        name: animal.name ?? animal.tagNumber ?? null,
+        name: animalLabel(animal),
         species: cls.species,
         protocol,
         exposure_intervals: femaleIntervals.map((iv) => ({
-          start: iv.startDate ?? iv.start ?? null,
-          end: iv.endDate ?? iv.end ?? null,
-          male_id: iv.maleId ?? null,
+          start: iv.exposureStart ?? null,
+          end: iv.exposureEnd ?? null,
+          male_id: iv.bullId ?? null,
           source: iv.source ?? null,
+          ambiguity_flag: iv.ambiguity_flag ?? null,
         })),
         preg_check_due: pregCheckDue,
         due_window: {
@@ -248,7 +263,15 @@ export async function handleGroupMetrics(args, ctx, { onlyArgs, uuidArg, farmFac
         const cls = classesById[a.classId] ?? null;
         const head = animalHeadCount(a);
         const latestW = latestWeightForAnimal(animalWeightRecords, a.id, win.countedThrough);
-        const weightKg = latestW?.weightKg ?? (Number.isFinite(Number(cls?.defaultWeightKg)) ? Number(cls.defaultWeightKg) : null);
+        // B1: a bulk lot's weight record is the lot total (animal-days.js); the class default is per head.
+        const recorded = typeof latestW?.weightKg === 'number' && Number.isFinite(latestW.weightKg) ? latestW.weightKg : null;
+        let weightKg;
+        if (recorded != null) {
+          weightKg = a.isBulk === true ? (head > 0 ? recorded / head : null) : recorded;
+        } else {
+          weightKg = classDefaultWeight(cls);
+        }
+        const totalWeightKg = recorded != null && a.isBulk === true ? recorded : (weightKg != null ? head * weightKg : null);
         const au = head > 0 && weightKg != null && weightKg > 0 ? aniAuFn({ headCount: head, avgWeightKg: weightKg }) : null;
         if (weightKg == null) unknown.push('animal-weight-unknown');
 
@@ -275,7 +298,7 @@ export async function handleGroupMetrics(args, ctx, { onlyArgs, uuidArg, farmFac
             headCount: head,
             daysInWindow: overlapDays(
               m.dateJoined ? String(m.dateJoined).slice(0, 10) : win.start,
-              m.dateLeft ? String(m.dateLeft).slice(0, 10) : win.countedThrough,
+              inclusiveEnd(m.dateLeft, win.countedThrough),
               win.start,
               win.countedThrough,
             ),
@@ -285,13 +308,13 @@ export async function handleGroupMetrics(args, ctx, { onlyArgs, uuidArg, farmFac
 
         return {
           animal_id: a.id,
-          name: a.name ?? a.tagNumber ?? null,
+          name: animalLabel(a),
           class_id: a.classId ?? null,
           class_name: cls?.name ?? null,
           is_bulk: Boolean(a.isBulk),
           head_count: head,
           weight_kg: weightKg,
-          total_weight_kg: weightKg != null ? head * weightKg : null,
+          total_weight_kg: totalWeightKg,
           au,
           daily_dmi_target_kg: totals ? totals.totalDmiKgPerDay : null,
           animal_days: animalDays,
@@ -300,7 +323,7 @@ export async function handleGroupMetrics(args, ctx, { onlyArgs, uuidArg, farmFac
           reproduction: reproForFemale(a),
           display: {
             weight: fmtWeight(weightKg, unitSystem),
-            total_weight: fmtWeight(weightKg != null ? head * weightKg : null, unitSystem),
+            total_weight: fmtWeight(totalWeightKg, unitSystem),
             daily_dmi_target: fmtWeight(totals ? totals.totalDmiKgPerDay : null, unitSystem),
           },
         };
@@ -327,12 +350,14 @@ export async function handleGroupMetrics(args, ctx, { onlyArgs, uuidArg, farmFac
       });
 
       const headCount = d.head ?? liveHead ?? 0;
-      const avgWeightKg = d.avgWeightKg ?? null;
-      const totalWeightKg = headCount > 0 && avgWeightKg != null ? headCount * avgWeightKg : 0;
-      const dailyDmiTargetKg = headCount > 0 && avgWeightKg != null && avgWeightKg > 0 ? d.kg : null;
-      const au = headCount > 0 && avgWeightKg != null && avgWeightKg > 0
-        ? aniAuFn({ headCount, avgWeightKg })
-        : 0;
+      const rawAvgWeightKg = d.avgWeightKg ?? null;
+      // B2: groupDayDmi returns avgWeightKg 0 when no live member has a weight or class default: unknown, not 0.
+      const weightKnown = headCount === 0 || (rawAvgWeightKg != null && rawAvgWeightKg > 0);
+      const avgWeightKg = weightKnown ? rawAvgWeightKg : null;
+      const totalWeightKg = headCount === 0 ? 0 : (weightKnown ? headCount * avgWeightKg : null);
+      const dailyDmiTargetKg = headCount > 0 && weightKnown ? d.kg : null;
+      const au = headCount === 0 ? 0 : (weightKnown ? aniAuFn({ headCount, avgWeightKg }) : null);
+      if (!weightKnown) unknown.push('group-weight-unknown');
       if (headCount > 0 && dailyDmiTargetKg == null) unknown.push('group-demand-unknown');
 
       // ANI-2: membership-weighted animal-days over [win.start, win.countedThrough]
@@ -343,7 +368,7 @@ export async function handleGroupMetrics(args, ctx, { onlyArgs, uuidArg, farmFac
           .map((m) => {
             const a = animalsById.get(m.animalId);
             const start = m.dateJoined ? String(m.dateJoined).slice(0, 10) : win.start;
-            const end = m.dateLeft ? String(m.dateLeft).slice(0, 10) : win.countedThrough;
+            const end = inclusiveEnd(m.dateLeft, win.countedThrough);
             return { headCount: animalHeadCount(a), daysInWindow: overlapDays(start, end, win.start, win.countedThrough) };
           })
           .filter((w) => w.daysInWindow > 0);
@@ -352,7 +377,7 @@ export async function handleGroupMetrics(args, ctx, { onlyArgs, uuidArg, farmFac
           .filter((gw) => gw.groupId === g.id)
           .map((gw) => {
             const start = gw.dateJoined ? String(gw.dateJoined).slice(0, 10) : win.start;
-            const end = gw.dateLeft ? String(gw.dateLeft).slice(0, 10) : win.countedThrough;
+            const end = inclusiveEnd(gw.dateLeft, win.countedThrough);
             return { headCount: gw.headCount ?? 0, daysInWindow: overlapDays(start, end, win.start, win.countedThrough) };
           })
           .filter((w) => w.daysInWindow > 0);

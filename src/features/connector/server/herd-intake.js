@@ -14,10 +14,11 @@ import { computeEventDmiActual, projectMeasuredRunout } from '../../../calcs/eve
 import { projectEventFeedDays, formatFeedRemainingLabel } from '../../../calcs/event-feed-days.js';
 import { f1HaySpans } from '../../../calcs/f1-close-allocation.js';
 import { computeFeedRunRate, DEFAULT_RUN_RATE_DAYS } from '../../../calcs/feed-run-rate.js';
-import { checkFeedPlausibility } from '../../../calcs/feed-check-plausibility.js';
+import { feedCheckPlausibility } from '../../../calcs/feed-check-plausibility.js';
 import { getCalcByName } from '../../../utils/calc-registry.js';
 import { formatMeasure, formatPerArea } from '../../../utils/units-core.js';
 import { withZone } from '../../../calcs/primitives/time.js';
+import { rowInstant } from '../../../utils/date-utils.js';
 import { inMetricsPass } from '../../../calcs/metrics-memo.js';
 import { isLactationPeriodsReleased, LACTATION_PERIODS_SCHEMA_VERSION } from '../../../data/schema-release.js';
 import { ToolError } from './tools-errors.js';
@@ -351,7 +352,9 @@ export async function handleHerdIntake(args, ctx, helpers) {
         : null;
 
       // Latest check remaining + entries since check for DMI-1a (startedUnits) and DMI-1
-      const sortedChecks = [...evChecks].sort((a, b) => String(b.checkedAt || '').localeCompare(String(a.checkedAt || '')));
+      // event_feed_checks rows carry date + time (no checkedAt), so order by the check instant.
+      const checkInstant = (c) => rowInstant(c.date, c.time);
+      const sortedChecks = [...evChecks].sort((a, b) => checkInstant(b).localeCompare(checkInstant(a)));
       const latestCheck = sortedChecks[0] ?? null;
       const latestItems = latestCheck ? evCheckItems.filter((ci) => ci.feedCheckId === latestCheck.id) : [];
       const lastCheckRemaining = latestItems.reduce((s, ci) => s + (Number(ci.remainingQty) || 0), 0);
@@ -373,11 +376,12 @@ export async function handleHerdIntake(args, ctx, helpers) {
       let plausibility = null;
       if (latestCheck && latestItems.length > 0) {
         try {
-          plausibility = checkFeedPlausibility({
-            poolInput: { entries: evEntries, checks: evChecks, items: evCheckItems, batches: batchesById, feedTypes: feedTypesById },
-            proposedCheck: { checkedAt: latestCheck.checkedAt, items: latestItems },
+          plausibility = feedCheckPlausibility({
+            poolInput: { eventId: ev.id, entries: evEntries, checks: evChecks, items: evCheckItems, batches: batchesById, feedTypes: feedTypesById },
+            proposedCheck: { id: latestCheck.id, checkedAt: latestCheck.checkedAt, items: latestItems },
             event: evWithStart, paddockWindows: evPws, locations: locationsById,
             groupWindows: evGws, memberships, animals, animalClasses: classesById, animalWeightRecords,
+            calvingRecords, animalLactationPeriods: lactation.rows,
           });
         } catch {
           plausibility = [];

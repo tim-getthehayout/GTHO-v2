@@ -278,7 +278,7 @@ registerCalc({
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['Feed Budget', 'Dashboard — Feed tile'],
   primitives: ['time.calendar', 'windows.span'],
-  example: { inputs: { plan: null, rows: [], today: '2026-01-15' }, output: { hasPlan: false } },
+  example: { inputs: { plan: null, rows: [], today: '2026-01-15' }, output: { period: null, seasonToDate: { plannedKg: 0, eatenKg: 0, savingsKg: 0, countedDays: 0, tone: 'none' }, months: [] } },
   connector: { tools: ['stored_feed_budget'] },
   fn: ({ plan, rows = [], eatenByDate = new Map(), today, needForDate, wasteKg = null }) => summarizeStoredFeedPlan({ plan, rows, eatenByDate, today, needForDate, wasteKg }),
 });

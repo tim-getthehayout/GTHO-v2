@@ -782,7 +782,7 @@ registerCalc({
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['Locations', 'Dashboard — Event detail', 'Feed Budget'],
   primitives: ['time.presence', 'windows.span', 'feed.dmKg', 'area.effectiveHa'],
-  example: { inputs: { args: {} }, output: { spans: [] } },
+  example: { inputs: {"eventId": "ev", "openDate": "2026-11-01", "feedEntries": [{"id": "fe", "eventId": "ev", "locationId": "C", "date": "2026-11-01", "time": "00:00", "quantity": 4, "weightPerUnitKgSnapshot": 500, "dmPctSnapshot": 85, "kind": "inventory_feeding", "feedTypeId": "hay"}], "feedChecks": [{"id": "fc0", "eventId": "ev", "date": "2026-11-05", "time": "00:00", "isCloseReading": false}], "feedCheckItems": [{"id": "fci0", "feedCheckId": "fc0", "locationId": "C", "feedTypeId": "hay", "remainingQuantity": 3, "weightPerUnitKgSnapshot": 500, "dmPctSnapshot": 85}]}, output: { poolSpans: [{ key: 'ev|C|hay', startDate: '2026-11-01', endDate: '2026-11-05', dm: 425, unknown: false }], eventSpans: [{ startDate: '2026-11-01', endDate: '2026-11-05', dm: 425, unknown: false }], closed: false } },
   connector: { tools: ['herd_intake'] },
   fn: (args) => f1HaySpans(args),
 });

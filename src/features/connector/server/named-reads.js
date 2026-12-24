@@ -22,7 +22,7 @@ import { projectEventFeedDays, formatFeedRemainingLabel, FEED_REMAINING_ESTIMATE
 import { computeFeedRunRate, DEFAULT_RUN_RATE_DAYS } from '../../../calcs/feed-run-rate.js';
 import { getCalcByName } from '../../../utils/calc-registry.js';
 import { calcMetadata, filterCalcs, sortedCalcs } from '../../../utils/calc-catalog.js';
-import { formatMeasure, formatPerArea } from '../../../utils/units-core.js';
+import { convert, formatMeasure, formatPerArea } from '../../../utils/units-core.js';
 import { computeImportedFertilityMap } from '../../../calcs/imported-fertility.js';
 import { computeFarmNutrientBalance, stampStillInStorage } from '../../../calcs/farm-nutrient-balance.js';
 import { importedConnectorLines, importedPerAreaDisplays } from '../../map/imported-format.js';
@@ -415,7 +415,7 @@ async function paddockReadiness(args, ctx) {
         : null;
       let quality = null; if (latest?.forageQuality) { try { quality = sur1Fn({ forageQuality: latest.forageQuality }); } catch { quality = null; } }
       const baleRing = (Number(latest?.ringCount) > 0 && Number(latest?.ringDiameterFt) > 0 && hasArea)
-        ? brc1Fn({ ringCount: Number(latest.ringCount), ringDiameterFt: Number(latest.ringDiameterFt), paddockAcres: areaHa * 2.4710538147 })
+        ? brc1Fn({ ringCount: Number(latest.ringCount), ringDiameterFt: Number(latest.ringDiameterFt), paddockAcres: areaHa / convert(1, 'area', 'toMetric') })
         : null;
       if (standingDmKg == null) unk.push('forage-observation-missing');
 

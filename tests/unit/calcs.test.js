@@ -16,10 +16,10 @@ import '../../src/calcs/bale-grazed.js';
 import '../../src/calcs/bale-npk.js';
 
 describe('calculation engine', () => {
-  it('registers 49 formulas', () => {
-    // OI-0157-B1: ANI-AU / ANI-AUD / ANI-ADA bumped the count from 39 → 42; FED-6 (feed run rate) → 43; DMI-9 (implied pasture) → 44; FED-7 → 45; MAP-1 (#526) → 46; MAP-2 (#533) → 47; MAP-3 (#533 Part D) → 48; Lactation status (#612) → 49.
+  it('registers 50 formulas', () => {
+    // OI-0157-B1: ANI-AU / ANI-AUD / ANI-ADA bumped the count from 39 → 42; FED-6 (feed run rate) → 43; DMI-9 (implied pasture) → 44; FED-7 → 45; MAP-1 (#526) → 46; MAP-2 (#533) → 47; MAP-3 (#533 Part D) → 48; Lactation status (#612) → 49; FED-27 (hay prorated by demand at close) → 50.
     const calcs = getAllCalcs();
-    expect(calcs.length).toBe(49);
+    expect(calcs.length).toBe(50);
   });
 
   it('has formulas in all expected categories', () => {

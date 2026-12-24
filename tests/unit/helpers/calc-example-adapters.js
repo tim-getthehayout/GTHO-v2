@@ -5,6 +5,8 @@
  * into JSON so it can be compared with `example.output` (a subset of the result: toMatchObject).
  */
 
+import { getCalcByName } from '../../../src/utils/calc-registry.js';
+
 const asMap = (obj) => new Map(Object.entries(obj ?? {}));
 const constant = (kg) => () => kg;
 
@@ -25,6 +27,8 @@ export const ADAPTERS = {
   'FED-16': (fn, i) => fn({ ...i, needForDate: constant(i.needKgPerDay) }),
   'FED-18': (fn, i) => fn({ ...i, needForDate: constant(i.needKgPerDay) }),
   'FED-22': (fn, i) => fn({ ...i, receipts: asMap(i.receipts) }),
+  // FED-25 takes the DMI-8 and FOR-4 functions, which JSON example inputs cannot carry.
+  'FED-25': (fn, i) => fn({ ...i, dmi8Fn: getCalcByName('DMI-8').fn, for4Fn: getCalcByName('FOR-4').fn }),
 };
 
 /** Call the calc's function the way its example describes. */

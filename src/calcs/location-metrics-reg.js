@@ -49,8 +49,8 @@ registerCalc({
   specRef: 'V2_CALCULATION_SPEC.md §4.1',
   screens: ['Locations'],
   example: {
-    inputs: { rows: [] },
-    output: { npkKnown: true, nKg: 0, pKg: 0, kKg: 0, dmiKnown: true, dmiKg: 0 },
+    inputs: {"rows": [{"locationId": "p1", "locationName": "", "areaHectares": 4, "hasArea": true, "dmiKg": 0, "dmiKnown": true, "dmiPartial": false, "auds": 0, "audsKnown": true, "nKg": 0, "pKg": 0, "kKg": 0, "npkKnown": true, "npkPartial": false, "storedFeedDmiKg": 0, "stripPastureDmiKg": 0, "stripDmiPartial": false, "eventCount": 0, "countedDays": 0}]},
+    output: { npkKnown: true, nKg: 0, pKg: 0, kKg: 0, pastureDmiKg: 0, storedFeedDmiKg: 0, totalDmiKg: 0 },
   },
   connector: { tools: ['paddock_nutrient_deposition'] },
   fn: ({ rows }) => aggregatePeriodTotals(rows),

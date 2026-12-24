@@ -221,7 +221,7 @@ registerCalc({
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['Feed Budget', 'Locations'],
   primitives: ['time.calendar', 'feed.dmKg'],
-  example: { inputs: { basisRows: [], feedingRows: [] }, output: { dmByDate: {}, totalDmKg: 0 } },
+  example: { inputs: {"basisRows": [{"id": "b-2026-01-01-beef_cattle", "headCount": 10, "avgWeightKg": 500, "dmiPctSnapshot": 2.5, "species": "beef_cattle", "periodStart": "2026-01-01", "periodEnd": "2026-01-10"}], "feedingRows": [{"id": "f1", "quantity": 2, "unitSnapshot": "bale", "weightPerUnitKgSnapshot": 400, "dmPctSnapshot": 85, "species": "beef_cattle", "date": "2026-01-03"}, {"id": "f2", "quantity": 1, "unitSnapshot": "bale", "weightPerUnitKgSnapshot": 400, "dmPctSnapshot": 85, "species": "beef_cattle", "date": "2026-01-08"}]}, output: { cattle: { needByDate: { '2026-01-01': 125, '2026-01-10': 125 }, hayByDate: { '2026-01-01': 102, '2026-01-10': 102 }, clippedDays: 0 } } },
   connector: { tools: ['stored_feed_budget'] },
   fn: ({ basisRows = [], feedingRows = [], isClipped }) => computeWinterHistory({ basisRows, feedingRows, isClipped }),
 });

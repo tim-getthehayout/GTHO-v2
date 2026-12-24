@@ -327,7 +327,7 @@ describe('Farm Assistant guide and connection-details CORS', () => {
     const farmCall = await run(farm, post({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'context', arguments: { intent: 'who am I connected to' } } }));
     const farmEnv = farmCall.body.result.structuredContent;
     expect(farmCall.response.headers.get('access-control-allow-origin')).toBeNull();
-    expect(farmEnv.tool_version).toBe('12');
+    expect(farmEnv.tool_version).toBe('13');
     expect(farmEnv.result.assistant_guide).toEqual({ version: '2', text: FARM_ASSISTANT_GUIDE });
 
     const onboarding = createFakeSupabase({
@@ -337,8 +337,8 @@ describe('Farm Assistant guide and connection-details CORS', () => {
     const onboardingEnv = onboardingCall.body.result.structuredContent;
     expect(onboardingEnv.connection.kind).toBe('onboarding');
     expect(onboardingEnv.result).not.toHaveProperty('assistant_guide');
-    expect(onboardingEnv.tool_version).toBe('12');
-    expect(TOOL_VERSION).toBe('12');
+    expect(onboardingEnv.tool_version).toBe('13');
+    expect(TOOL_VERSION).toBe('13');
   });
 
   it('sends Access-Control-Allow-Origin: * on metadata GET and OPTIONS only', async () => {

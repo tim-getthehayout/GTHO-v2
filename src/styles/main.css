@@ -1047,13 +1047,9 @@ body.field-mode .auth-overlay .header-build-stamp {
   gap: 0;
   border-bottom: 1px solid var(--border);
   margin-bottom: var(--space-5);
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
 }
 
 .tab-btn {
-  flex-shrink: 0;
-  white-space: nowrap;
   padding: var(--space-3) var(--space-5);
   border: none;
   background: transparent;
@@ -5424,6 +5420,81 @@ body.field-mode.setup-chat-docked #app { margin-right: 0; }
 .guided-rowcard-rows {
   padding-left: 1.25rem;
   margin: 0.25rem 0;
+}
+
+/* Reports hub Phase 0: hub landing cards by category, per-report back link, mobile More sheet */
+
+.reports-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.reports-hub-card {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 14px 16px;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.reports-hub-card:hover,
+.reports-hub-card:focus-visible {
+  border-color: var(--color-green-base);
+}
+
+.reports-back-link {
+  display: inline-block;
+  margin-bottom: var(--space-2);
+  color: var(--color-green-base);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+button.bnav-item {
+  border: none;
+  background: transparent;
+  font-family: var(--font-family);
+}
+
+.more-sheet-wrap {
+  z-index: 220;
+}
+
+/* Dock to the bottom edge: outranks .sheet-wrap.open (centered). */
+.more-sheet-wrap.open {
+  align-items: flex-end;
+}
+
+.more-sheet-panel {
+  width: 100%;
+  max-width: 480px;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+}
+
+.more-sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.more-sheet-item {
+  display: block;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.more-sheet-item.active {
+  color: var(--green-d);
+  background: var(--bg2);
 }
 
 /* Mobile polish: iOS Safari zooms the page when a focused control is under 16px. */

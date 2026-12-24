@@ -115,21 +115,21 @@ test.describe('CP-54: Rotation Calendar', () => {
     await expect(page.locator('[data-testid="mobile-events-screen"]')).toBeVisible();
   });
 
-  test('Reports has 7 tabs, no Rotation Calendar', async ({ page }) => {
+  test('Reports hub has the report cards, no Rotation Calendar', async ({ page }) => {
     await page.click('[data-testid="nav-reports"]');
-    await page.waitForSelector('[data-testid="reports-tab-strip"]');
+    await page.waitForSelector('[data-testid="reports-hub"]');
 
-    // Check expected tabs exist
-    await expect(page.locator('[data-testid="reports-tab-feed"]')).toBeVisible();
-    await expect(page.locator('[data-testid="reports-tab-npk"]')).toBeVisible();
-    await expect(page.locator('[data-testid="reports-tab-animals"]')).toBeVisible();
-    await expect(page.locator('[data-testid="reports-tab-season"]')).toBeVisible();
-    await expect(page.locator('[data-testid="reports-tab-surveys"]')).toBeVisible();
-    await expect(page.locator('[data-testid="reports-tab-weaning"]')).toBeVisible();
+    // Check expected cards exist (Reports hub Phase 0 replaced the tab strip)
+    await expect(page.locator('[data-testid="reports-card-feed"]')).toBeVisible();
+    await expect(page.locator('[data-testid="reports-card-npk"]')).toBeVisible();
+    await expect(page.locator('[data-testid="reports-card-animals"]')).toBeVisible();
+    await expect(page.locator('[data-testid="reports-card-season"]')).toBeVisible();
+    await expect(page.locator('[data-testid="reports-card-surveys"]')).toBeVisible();
+    await expect(page.locator('[data-testid="reports-card-weaning"]')).toBeVisible();
     await expect(page.locator('[data-testid="reports-tab-reference"]')).toHaveCount(0); // OI-0297 P1: moved to Settings
 
-    // No rotation calendar tab
-    const allTabs = await page.locator('[data-testid^="reports-tab-"]').count();
-    expect(allTabs).toBe(6);
+    // No rotation calendar card
+    const allCards = await page.locator('[data-testid^="reports-card-"]').count();
+    expect(allCards).toBe(10);
   });
 });

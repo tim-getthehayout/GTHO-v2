@@ -166,6 +166,7 @@
     "todos": "Todos",
     "reports": "Reports",
     "settings": "Settings",
+    "more": "More",
     "feedback": "Feedback"
   },
   "feedback": {
@@ -2516,6 +2517,11 @@
     "tabSeason": "Season Summary",
     "tabSurveys": "Pasture Surveys",
     "tabWeaning": "Weaning",
+    "backToReports": "\u2039 Reports",
+    "categoryFeedIntake": "Feed & intake",
+    "categoryStoredFeedHarvest": "Stored feed & harvest",
+    "categoryLandNutrients": "Land & nutrients",
+    "categoryAnimals": "Animals",
     "totals": "Totals",
     "totalFeedDelivered": "Total Feed Delivered",
     "deliveries": "deliveries",

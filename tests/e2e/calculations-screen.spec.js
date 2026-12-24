@@ -37,7 +37,7 @@ test.describe('OI-0297 P1 — Settings → Tools → Calculations', () => {
     await expect(page.locator('[data-testid="calc-exposure-FED-8"]')).toContainText('feed_inventory');
 
     await page.evaluate(() => { window.location.hash = '#/reports'; });
-    await page.waitForSelector('[data-testid="reports-tab-strip"]');
+    await page.waitForSelector('[data-testid="reports-hub"]');
     await expect(page.locator('[data-testid="reports-tab-reference"]')).toHaveCount(0);
   });
 });

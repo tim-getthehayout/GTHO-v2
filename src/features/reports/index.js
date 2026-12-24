@@ -2,7 +2,7 @@ import { feedSnapshot, isStampedFeedRow, dmKg } from '../../calcs/primitives/fee
 import { isResidualRow } from '../../calcs/feed-residual.js';
 import { npkPriceRow, npkValue } from '../../calcs/primitives/prices.js';
 /** @file Reports screen — CP-48 through CP-51, CP-54. Report tabs (the calculation reference moved to Settings → Tools → Calculations, OI-0297). */
-import { el, clear } from '../../ui/dom.js';
+import { el } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { getAll, getById } from '../../data/store.js';
 import { getCalcByName } from '../../utils/calc-registry.js';
@@ -11,7 +11,7 @@ import { fertilizerHover, ELEMENTAL_SUFFIX } from '../../calcs/fertilizer-equiva
 import { getUnitSystem } from '../../utils/preferences.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi } from '../../calcs/window-helpers.js';
-import { getReportsTab, setReportsTab } from './report-tab-state.js';
+import { consumePendingReportsTab } from './report-tab-state.js';
 import { deriveBullExposureIntervals, damsDueWithin } from '../../calcs/bull-exposure.js';
 import { renderStoredFeedReportTab } from './stored-feed-report.js';
 import { renderFarmNutrientBalanceTab } from './farm-nutrient-balance.js';
@@ -44,55 +44,118 @@ const TABS = [
 // Main render
 // ---------------------------------------------------------------------------
 
+/** Reports hub categories (Phase 0). Keys are the existing tab keys, so old links map 1:1. */
+const HUB_CATEGORIES = [
+  { key: 'feedIntake', labelKey: 'reports.categoryFeedIntake', cards: ['feed'] },
+  { key: 'storedFeedHarvest', labelKey: 'reports.categoryStoredFeedHarvest', cards: ['storedFeed', 'hayHarvested'] },
+  { key: 'landNutrients', labelKey: 'reports.categoryLandNutrients', cards: ['npk', 'farmBalance', 'response'] },
+  { key: 'animals', labelKey: 'reports.categoryAnimals', cards: ['animals', 'season', 'surveys', 'weaning'] },
+];
+
+/** Every report key that has its own `#/reports/<key>` route. */
+export const REPORT_ROUTE_KEYS = TABS.map(tab => tab.key);
+
+function isReportKey(key) {
+  return typeof key === 'string' && REPORT_ROUTE_KEYS.includes(key);
+}
+
+export function reportRouteHash(key) {
+  return `#/reports/${key}`;
+}
+
+/** `?tab=<key>` from the current hash query (the router strips it before matching). */
+function tabFromHashQuery() {
+  const raw = window.location.hash || '';
+  const q = raw.indexOf('?');
+  if (q < 0) return null;
+  return new URLSearchParams(raw.slice(q + 1)).get('tab');
+}
+
+/** Existing per-tab content, unchanged from the tabbed Reports screen. */
+function renderReportContent(key) {
+  switch (key) {
+    case 'feed':      return renderFeedDmiTab();
+    case 'storedFeed': return renderStoredFeedReportTab();
+    case 'npk':       return renderNpkTab();
+    case 'farmBalance': return renderFarmNutrientBalanceTab();
+    case 'response':  return renderResponseTab();
+    case 'hayHarvested': return renderHayHarvestedTab();
+    case 'animals':   return renderAnimalsTab();
+    case 'season':    return renderSeasonTab();
+    case 'surveys':   return renderPlaceholderTab('Pasture Surveys');
+    case 'weaning':   return renderPlaceholderTab('Weaning');
+    default:          return null;
+  }
+}
+
+/**
+ * Route for `#/reports`: the Reports hub. Old links still land on their report:
+ * a pending tab set by `setReportsTab` since the last hub render (one shot), or
+ * a `#/reports?tab=<key>` bookmark, opens `#/reports/<key>` via replaceState.
+ */
 export function renderReportsScreen(container) {
+  const pending = consumePendingReportsTab();
+  const queryTab = tabFromHashQuery();
+  const target = isReportKey(pending) ? pending : (isReportKey(queryTab) ? queryTab : null);
+  if (target) {
+    window.history.replaceState(window.history.state, '', reportRouteHash(target));
+    renderReportPage(container, target);
+    return;
+  }
+  renderReportsHub(container);
+}
+
+function renderReportsHub(container) {
   container.appendChild(el('h1', { className: 'screen-heading' }, [t('nav.reports')]));
+  const hub = el('div', { className: 'reports-hub', 'data-testid': 'reports-hub' });
+  for (const cat of HUB_CATEGORIES) {
+    const section = el('section', {
+      className: 'reports-hub-category',
+      'data-testid': `reports-hub-category-${cat.key}`,
+    }, [
+      el('h2', { className: 'species-header reports-hub-category-title' }, [t(cat.labelKey)]),
+    ]);
+    const grid = el('div', { className: 'reports-hub-grid' });
+    for (const key of cat.cards) {
+      const tab = TABS.find(x => x.key === key);
+      grid.appendChild(el('a', {
+        href: reportRouteHash(key),
+        className: 'card reports-hub-card',
+        'data-testid': `reports-card-${key}`,
+        'data-report-key': key,
+      }, [t(tab.labelKey)]));
+    }
+    section.appendChild(grid);
+    hub.appendChild(section);
+  }
+  container.appendChild(hub);
+}
 
-  // Tab strip
-  const tabStrip = el('div', {
-    className: 'tab-strip',
-    'data-testid': 'reports-tab-strip',
-  });
-
+/** One report page: `‹ Reports` back link, the Reports heading, then the unchanged report content. */
+export function renderReportPage(container, key) {
+  container.appendChild(el('a', {
+    href: '#/reports',
+    className: 'reports-back-link',
+    'data-testid': 'reports-back-link',
+  }, [t('reports.backToReports')]))
+  container.appendChild(el('h1', { className: 'screen-heading' }, [t('nav.reports')]));
   const contentEl = el('div', {
     'data-testid': 'reports-tab-content',
+    'data-report-key': key,
     style: { minHeight: '200px' },
   });
-
-  const renderTab = (key) => {
-    setReportsTab(key);
-    // Update button active states
-    tabStrip.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.tab === key);
-    });
-    clear(contentEl);
-    switch (key) {
-      case 'feed':      contentEl.appendChild(renderFeedDmiTab()); break;
-      case 'storedFeed': contentEl.appendChild(renderStoredFeedReportTab()); break;
-      case 'npk':       contentEl.appendChild(renderNpkTab()); break;
-      case 'farmBalance': contentEl.appendChild(renderFarmNutrientBalanceTab()); break;
-      case 'response':  contentEl.appendChild(renderResponseTab()); break;
-      case 'hayHarvested': contentEl.appendChild(renderHayHarvestedTab()); break;
-      case 'animals':   contentEl.appendChild(renderAnimalsTab()); break;
-      case 'season':    contentEl.appendChild(renderSeasonTab()); break;
-      case 'surveys':   contentEl.appendChild(renderPlaceholderTab('Pasture Surveys')); break;
-      case 'weaning':   contentEl.appendChild(renderPlaceholderTab('Weaning')); break;
-    }
-  };
-
-  for (const { key, labelKey } of TABS) {
-    tabStrip.appendChild(el('button', {
-      className: `tab-btn${getReportsTab() === key ? ' active' : ''}`,
-      'data-testid': `reports-tab-${key}`,
-      'data-tab': key,
-      onClick: () => renderTab(key),
-    }, [t(labelKey)]));
-  }
-
-  container.appendChild(tabStrip);
+  const content = renderReportContent(key);
+  if (content) contentEl.appendChild(content);
   container.appendChild(contentEl);
+}
 
-  // Render initial tab
-  renderTab(TABS.some(tab => tab.key === getReportsTab()) ? getReportsTab() : 'feed');
+/** Render function for the exact route `#/reports/<key>`. */
+export function renderReportRoute(key) {
+  return function renderReportRouteForKey(container) {
+    // A direct report route supersedes any pending tab left by an old-link caller.
+    consumePendingReportsTab();
+    renderReportPage(container, key);
+  };
 }
 
 // ---------------------------------------------------------------------------

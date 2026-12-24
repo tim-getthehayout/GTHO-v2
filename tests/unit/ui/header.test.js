@@ -329,14 +329,13 @@ describe('OI-0154 — sidebar + bottom-nav active-class follows hashchange', () 
       expect(item.getAttribute('data-href'), `sidebar item ${testid} should have data-href`).toBe(href);
     }
 
-    // Bottom nav — covers the 7 mobile-bar routes.
+    // Bottom nav — covers the 5 mobile-bar route links + bnav-more (Reports hub Phase 0: More replaces Settings).
     const bnav = {
       'bnav-home': '#/',
       'bnav-animals': '#/animals',
       'bnav-todos': '#/todos',
       'bnav-events': '#/events',
       'bnav-feed': '#/feed',
-      'bnav-settings': '#/settings',
     };
     for (const [testid, href] of Object.entries(bnav)) {
       const item = app.querySelector(`[data-testid="${testid}"]`);

@@ -143,7 +143,7 @@ function setupMocks() {
   vi.doMock('../../src/features/feed/index.js', () => ({ renderFeedScreen: rendererStub, renderFeedBudgetScreen: rendererStub }));
   vi.doMock('../../src/features/milk/index.js', () => ({ renderMilkScreen: rendererStub })); // #449
   vi.doMock('../../src/features/animals/index.js', () => ({ renderAnimalsScreen: rendererStub }));
-  vi.doMock('../../src/features/reports/index.js', () => ({ renderReportsScreen: rendererStub }));
+  vi.doMock('../../src/features/reports/index.js', () => ({ renderReportsScreen: rendererStub, renderReportRoute: () => rendererStub, REPORT_ROUTE_KEYS: [] }));
   vi.doMock('../../src/features/settings/index.js', () => ({ renderSettingsScreen: rendererStub }));
   vi.doMock('../../src/features/todos/index.js', () => ({ renderTodosScreen: rendererStub }));
   vi.doMock('../../src/features/surveys/index.js', () => ({ renderSurveysScreen: rendererStub }));

@@ -49,7 +49,9 @@ function handleRoute(e) {
   }
   const rawHash = window.location.hash || '#/';
   const hash = rawHash.split('?')[0];
-  const renderFn = routes[hash] || routes['#/'];
+  // Reports hub Phase 0: an unregistered `#/reports/<key>` shows the hub, not the dashboard.
+  const unknownReport = !routes[hash] && hash.startsWith('#/reports/') && routes['#/reports'];
+  const renderFn = routes[hash] || (unknownReport ? routes['#/reports'] : routes['#/']);
 
   if (appContainer && renderFn) {
     clear(appContainer);

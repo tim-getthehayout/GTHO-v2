@@ -342,7 +342,7 @@ describe('#377 "Stored feed by month" in Reports', () => {
     const card = renderCard();
     q(card, 'feed-plan-report-open').click();
     expect(getReportsTab()).toBe('storedFeed');
-    expect(globalThis.location.hash).toBe('#/reports');
+    expect(globalThis.location.hash).toBe('#/reports/storedFeed');
   });
 
   it('the Reports tab renders the same table for the active farm plan', () => {
@@ -355,7 +355,8 @@ describe('#377 "Stored feed by month" in Reports', () => {
     const table = q(screen, 'reports-stored-feed-table');
     expect(table).not.toBeNull();
     expect(table.querySelectorAll('[data-testid="feed-plan-month-row"]').length).toBe(12);
-    expect(q(screen, 'reports-tab-storedFeed').classList.contains('active')).toBe(true);
+    expect(window.location.hash).toBe('#/reports/storedFeed'); // Reports hub Phase 0: pending tab opens the report route
+    expect(q(screen, 'reports-back-link')).not.toBeNull();
   });
 
   it('shows an empty state with no plan', () => {

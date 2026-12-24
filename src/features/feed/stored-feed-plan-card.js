@@ -253,7 +253,7 @@ export function renderStoredFeedPlanCard() {
       el('div', { className: 'feed-plan-stat-label' }, [t('feed.reportTitle')]),
       el('button', {
         type: 'button', className: 'btn btn-outline btn-xs', 'data-testid': 'feed-plan-report-open',
-        onClick: () => { setReportsTab('storedFeed'); globalThis.location.hash = '#/reports'; },
+        onClick: () => { setReportsTab('storedFeed'); globalThis.location.hash = '#/reports/storedFeed'; },
       }, [t('feed.reportOpen')]),
     ]),
     renderStoredFeedByMonth({ summary: s, cost, lastWinter }, unitSys),

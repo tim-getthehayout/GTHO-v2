@@ -49,7 +49,7 @@ import { renderEventsScreen } from './features/events/index.js';
 import { renderFeedScreen, renderFeedBudgetScreen } from './features/feed/index.js';
 import { renderMilkScreen } from './features/milk/index.js';
 import { renderAnimalsScreen } from './features/animals/index.js';
-import { renderReportsScreen } from './features/reports/index.js';
+import { renderReportsScreen, renderReportRoute, REPORT_ROUTE_KEYS } from './features/reports/index.js';
 import { renderSettingsScreen } from './features/settings/index.js';
 import { renderCalculationsScreen, CALCULATIONS_ROUTE } from './features/settings/calculations.js';
 import { renderAssistantActivityScreen, ASSISTANT_ACTIVITY_ROUTE } from './features/connector/activity-list.js';
@@ -469,6 +469,8 @@ function registerAppRoutes() {
   route('#/milk', renderMilkScreen); // #449: the page shows its own off-state when dairy is hidden
   route('#/animals', renderAnimalsScreen);
   route('#/reports', renderReportsScreen);
+  // Reports hub Phase 0: one exact route per report key (`#/reports/<key>`).
+  for (const key of REPORT_ROUTE_KEYS) route(`#/reports/${key}`, renderReportRoute(key));
   route('#/settings', renderSettingsScreen);
   route(CALCULATIONS_ROUTE, renderCalculationsScreen); // OI-0297 P1: every farm member, registry only
   route(ASSISTANT_ACTIVITY_ROUTE, (c) => renderAssistantActivityScreen(c)); // OI-0307: the Assistant activity list on its own screen

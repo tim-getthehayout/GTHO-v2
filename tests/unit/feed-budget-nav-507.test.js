@@ -160,7 +160,7 @@ describe('#507 desktop nav and route', () => {
     expect(app.querySelector('[data-testid="bnav-feed-budget"]')).toBeNull();
     expect(q(app, 'bnav-feed')).toBeTruthy();
     const hrefs = [...q(app, 'bottom-nav').querySelectorAll('[data-href]')].map(el => el.getAttribute('data-href'));
-    expect(hrefs).toEqual(['#/', '#/animals', '#/todos', '#/events', '#/feed', '#/settings']);
+    expect(hrefs).toEqual(['#/', '#/animals', '#/todos', '#/events', '#/feed']); // Reports hub Phase 0: More is a button, not a route link
   });
 
   it('highlights Feed Budget on #/feed-budget and does not highlight Feed', async () => {
@@ -286,7 +286,7 @@ describe('#507 Feed Budget page and Feed screen', () => {
     document.body.appendChild(budget);
     renderFeedBudgetScreen(budget);
     q(budget, 'feed-plan-report-open').click();
-    expect(window.location.hash).toBe('#/reports');
+    expect(window.location.hash).toBe('#/reports/storedFeed');
     setReportsTab('storedFeed');
     const reports = document.createElement('div');
     document.body.appendChild(reports);

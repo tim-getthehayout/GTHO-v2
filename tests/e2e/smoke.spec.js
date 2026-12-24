@@ -295,23 +295,27 @@ test.describe('Phase 3.2 + 3.3 Integration Smoke Test', () => {
     // Reports: verify all tabs render without error
     // ---------------------------------------------------------------
     await page.goto('/#/reports');
-    await expect(page.locator('[data-testid="reports-tab-strip"]')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('[data-testid="reports-hub"]')).toBeVisible({ timeout: 10000 });
 
-    // Feed & DMI tab (default)
-    await expect(page.locator('[data-testid="reports-tab-feed"]')).toBeVisible();
+    // Feed & DMI card
+    await page.locator('[data-testid="reports-card-feed"]').click();
     await expect(page.locator('[data-testid="reports-feed-dmi"]')).toBeVisible();
+    await page.locator('[data-testid="reports-back-link"]').click();
 
-    // NPK tab
-    await page.locator('[data-testid="reports-tab-npk"]').click();
+    // NPK card
+    await page.locator('[data-testid="reports-card-npk"]').click();
     await expect(page.locator('[data-testid="reports-npk"]')).toBeVisible();
+    await page.locator('[data-testid="reports-back-link"]').click();
 
-    // Animals tab
-    await page.locator('[data-testid="reports-tab-animals"]').click();
+    // Animals card
+    await page.locator('[data-testid="reports-card-animals"]').click();
     await expect(page.locator('[data-testid="reports-animals"]')).toBeVisible();
+    await page.locator('[data-testid="reports-back-link"]').click();
 
-    // Season Summary tab
-    await page.locator('[data-testid="reports-tab-season"]').click();
+    // Season Summary card
+    await page.locator('[data-testid="reports-card-season"]').click();
     await expect(page.locator('[data-testid="reports-season"]')).toBeVisible();
+    await page.locator('[data-testid="reports-back-link"]').click();
 
     // OI-0297 P1: the calculation reference left Reports; it lives in Settings → Tools → Calculations.
     await expect(page.locator('[data-testid="reports-tab-reference"]')).toHaveCount(0);

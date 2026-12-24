@@ -11,9 +11,9 @@ import * as HarvestEvent from '../../src/entities/harvest-event.js';
 import * as HarvestField from '../../src/entities/harvest-event-field.js';
 import { computeFarmNutrientBalance } from '../../src/calcs/farm-nutrient-balance.js';
 import { computeImportedFertilityMap } from '../../src/calcs/imported-fertility.js';
-import { renderReportsScreen } from '../../src/features/reports/index.js';
+import { renderReportsScreen, renderReportPage } from '../../src/features/reports/index.js';
 import { resetFarmNutrientWindow } from '../../src/features/reports/farm-nutrient-balance.js';
-import { setReportsTab } from '../../src/features/reports/report-tab-state.js';
+import { setReportsTab, consumePendingReportsTab } from '../../src/features/reports/report-tab-state.js';
 import { importedPopupLines, importedLegendModel } from '../../src/features/map/imported-layer.js';
 const LOCATIONS_WINDOW_KEY = 'gtho_v2_locations_metric_window';
 const readLocationsWindow = () => JSON.parse(localStorage.getItem(LOCATIONS_WINDOW_KEY) ?? 'null');
@@ -243,16 +243,20 @@ describe('C17 C18 Reports UI: tab order, window isolation, source-unknown footer
     localStorage.setItem(LOCATIONS_WINDOW_KEY, JSON.stringify(locWin));
     const container = document.createElement('div');
     document.body.appendChild(container);
+    consumePendingReportsTab(); // beforeEach pre-selects Feed; open the hub itself
     renderReportsScreen(container);
 
-    const tabs = [...container.querySelectorAll('button')].map((b) => b.textContent.trim());
-    const npkIdx = tabs.indexOf('NPK Fertility');
-    const farmIdx = tabs.indexOf('Farm nutrient balance');
+    // Reports hub Phase 0: the hub lists report cards; Farm nutrient balance follows NPK Fertility.
+    const cards = [...container.querySelectorAll('[data-testid^="reports-card-"]')];
+    const npkIdx = cards.findIndex((c) => c.getAttribute('data-testid') === 'reports-card-npk');
+    const farmIdx = cards.findIndex((c) => c.getAttribute('data-testid') === 'reports-card-farmBalance');
     expect(npkIdx).toBeGreaterThanOrEqual(0);
     expect(farmIdx).toBe(npkIdx + 1);
+    expect(cards[farmIdx].getAttribute('href')).toBe('#/reports/farmBalance');
+    expect(cards[farmIdx].textContent.trim()).toBe('Farm nutrient balance');
 
-    const farmBtn = [...container.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Farm nutrient balance');
-    farmBtn.click();
+    container.replaceChildren();
+    renderReportPage(container, 'farmBalance');
     const startInput = container.querySelector('[data-testid="reports-farm-start"]');
     const endInput = container.querySelector('[data-testid="reports-farm-end"]');
     expect(startInput).toBeTruthy();

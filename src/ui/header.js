@@ -696,6 +696,10 @@ function updateActiveBottomNavItem(container) {
     const itemHash = item.getAttribute('data-href') || '';
     item.classList.toggle('active', navHrefIsActive(hash, itemHash));
   }
+  // Reports hub Phase 0: the More item owns the Reports and Settings routes.
+  const more = container.querySelector('[data-testid="bnav-more"]');
+  if (more) more.classList.toggle('active', moreOwnsHash(hash));
+  updateMoreSheetActive(hash);
 }
 
 function renderSyncIndicator() {
@@ -761,7 +765,6 @@ function renderBottomNav(todoCount) {
     { hash: '#/todos', label: t('nav.todos'), testId: 'bnav-todos', badge: todoCount },
     { hash: '#/events', label: t('nav.events'), testId: 'bnav-events' },
     { hash: '#/feed', label: t('nav.feed'), testId: 'bnav-feed' },
-    { hash: '#/settings', label: t('nav.settings'), testId: 'bnav-settings' },
   ];
 
   const nav = el('nav', { className: 'bottom-nav', 'data-testid': 'bottom-nav' });
@@ -782,7 +785,84 @@ function renderBottomNav(todoCount) {
     }
     nav.appendChild(btn);
   }
+  // Reports hub Phase 0 (Nav B): Settings moves under More; Reports and Settings
+  // are each one tap from the More sheet.
+  nav.appendChild(el('button', {
+    type: 'button',
+    className: `bnav-item${moreOwnsHash(window.location.hash || '#/') ? ' active' : ''}`,
+    'data-testid': 'bnav-more',
+    'aria-haspopup': 'dialog',
+    onClick: () => openMoreSheet(),
+  }, [
+    el('span', { className: 'bnav-label' }, [t('nav.more')]),
+  ]));
   return nav;
+}
+
+/** Reports hub Phase 0: More is active on #/reports, #/reports/..., and #/settings (incl. sub-routes). */
+function moreOwnsHash(hash) {
+  const h = hash || '#/';
+  return navHrefIsActive(h, '#/reports') || navHrefIsActive(h, '#/settings');
+}
+
+let moreSheet = null;
+
+function ensureMoreSheetDOM() {
+  if (document.getElementById('more-sheet-wrap')) return;
+  document.body.appendChild(el('div', {
+    className: 'sheet-wrap more-sheet-wrap',
+    id: 'more-sheet-wrap',
+    'data-testid': 'more-sheet',
+  }, [
+    el('div', { className: 'sheet-backdrop', 'data-testid': 'more-sheet-backdrop', onClick: () => moreSheet?.close() }),
+    el('div', {
+      className: 'sheet-panel more-sheet-panel',
+      id: 'more-sheet-panel',
+      role: 'dialog',
+      'aria-label': t('nav.more'),
+    }),
+  ]));
+}
+
+function moreSheetRow(href, label, testId) {
+  return el('a', {
+    href,
+    className: 'more-sheet-item',
+    'data-testid': testId,
+    'data-href': href,
+    onClick: (e) => {
+      e.preventDefault();
+      moreSheet?.close();
+      navigate(href);
+    },
+  }, [label]);
+}
+
+function updateMoreSheetActive(hash) {
+  const panel = document.getElementById('more-sheet-panel');
+  if (!panel) return;
+  for (const row of panel.querySelectorAll('.more-sheet-item[data-href]')) {
+    const active = navHrefIsActive(hash || '#/', row.getAttribute('data-href') || '');
+    row.classList.toggle('active', active);
+    if (active) row.setAttribute('aria-current', 'page');
+    else row.removeAttribute('aria-current');
+  }
+}
+
+/** Opens the mobile More bottom sheet (Reports, Settings). */
+export function openMoreSheet() {
+  ensureMoreSheetDOM();
+  if (!moreSheet) moreSheet = new Sheet('more-sheet-wrap');
+  const panel = document.getElementById('more-sheet-panel');
+  if (!panel) return;
+  clear(panel);
+  panel.appendChild(el('div', { className: 'sheet-handle' }));
+  panel.appendChild(el('nav', { className: 'more-sheet-list', 'data-testid': 'more-sheet-list' }, [
+    moreSheetRow('#/reports', t('nav.reports'), 'more-sheet-reports'),
+    moreSheetRow('#/settings', t('nav.settings'), 'more-sheet-settings'),
+  ]));
+  updateMoreSheetActive(window.location.hash || '#/');
+  moreSheet.open();
 }
 
 // ---------------------------------------------------------------------------
@@ -933,6 +1013,8 @@ function ensureFeedbackSheetDOM() {
 
 function getScreenFromHash() {
   const hash = window.location.hash || '#/';
+  // Reports hub Phase 0: `#/reports/<key>` is still the Reports screen.
+  if (hash.split('?')[0].startsWith('#/reports/')) return 'reports';
   const map = { '#/': 'dashboard', '#/animals': 'animals', '#/events': 'rotation-calendar', '#/locations': 'locations', '#/feed': 'feed', '#/feed-budget': 'feed-budget', '#/todos': 'todos', '#/reports': 'reports', '#/settings': 'settings', '#/field': 'field-mode' };
   return map[hash.split('?')[0]] || 'other';
 }

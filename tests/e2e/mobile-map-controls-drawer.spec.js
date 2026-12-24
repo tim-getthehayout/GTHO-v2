@@ -1,0 +1,158 @@
+/** @file PR C: mobile (< 480px) collapsible Farm Map controls drawer (collapsed default, toggle, no auto-close, clearance above the bottom menu). */
+
+import { test, expect } from '@playwright/test';
+
+const OP = 'op-demo';
+const FARM = 'farm-demo';
+
+// Optional: point Playwright at a system Chromium (e.g. /usr/bin/chromium) when its bundled browser is not installed.
+test.use({ launchOptions: process.env.GTHO_CHROMIUM_EXECUTABLE ? { executablePath: process.env.GTHO_CHROMIUM_EXECUTABLE } : {} });
+
+function polygon(x, y) {
+  return { type: 'Polygon', coordinates: [[[x, y], [x + 0.004, y], [x + 0.004, y + 0.003], [x, y + 0.003], [x, y]]] };
+}
+
+function seedData() {
+  const locations = [];
+  for (let i = 0; i < 14; i += 1) {
+    locations.push({
+      id: 'loc-' + i, operationId: OP, farmId: FARM, name: 'Paddock ' + (i + 1), type: 'land', landUse: 'pasture',
+      acres: 5 + i, geojson: polygon(-78.5 + (i % 4) * 0.0045, 38.0 + Math.floor(i / 4) * 0.0035), mapSource: 'drawn',
+    });
+  }
+  return {
+    operations: [{ id: OP, name: 'Demo Pasture Co', unitSystem: 'imperial', timezone: 'America/New_York', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }],
+    farms: [{ id: FARM, operationId: OP, name: 'Demo Farm' }],
+    farmSettings: [{ id: 'fs-demo', farmId: FARM, operationId: OP }],
+    userPreferences: [{ id: 'pref-demo', operationId: OP, userId: 'demo-user-0001' }],
+    operationMembers: [{ id: 'm-demo', operationId: OP, userId: 'demo-user-0001', role: 'owner', status: 'accepted', isDev: true }],
+    locations,
+  };
+}
+
+const SESSION = {
+  access_token: 'fake-access-token', token_type: 'bearer', expires_in: 3600,
+  expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'fake-refresh-token',
+  user: { id: 'demo-user-0001', aud: 'authenticated', role: 'authenticated', email: 'farmer@example.com', app_metadata: { provider: 'email' }, user_metadata: { full_name: 'Demo Farmer' }, created_at: '2026-01-01T00:00:00Z' },
+};
+
+/** Seed a local demo session. Needs the dev server started with VITE_SUPABASE_URL=http://127.0.0.1:5999 (mocked here). */
+async function seedSignedIn(page) {
+  await page.route('http://127.0.0.1:5999/**', async (route) => {
+    const url = route.request().url();
+    if (url.includes('/auth/v1/user')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SESSION.user) });
+    if (url.includes('/rest/v1/user_profiles')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ user_id: 'demo-user-0001', full_name: 'Demo Farmer', country: 'US', completed_at: '2026-01-01T00:00:00Z' }]) });
+    if (url.includes('/rest/v1/operation_members')) {
+      const rows = [{ id: 'm-demo', operation_id: OP, user_id: 'demo-user-0001', role: 'owner', status: 'accepted', is_dev: true }];
+      const single = String(route.request().headers()['accept'] || '').includes('pgrst.object');
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(single ? rows[0] : rows) });
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+  });
+  await page.addInitScript(({ session, data }) => {
+    for (const [k, v] of Object.entries(data)) localStorage.setItem('gtho_v2_' + k, JSON.stringify(v));
+    localStorage.setItem('gtho_v2_cache_scope', JSON.stringify({ userId: session.user.id, operationId: 'op-demo' }));
+    localStorage.setItem('sb-127-auth-token', JSON.stringify(session));
+  }, { session: SESSION, data: seedData() });
+}
+
+async function openMap(page) {
+  await page.goto('/#/events?view=map', { waitUntil: 'networkidle' });
+  await page.waitForSelector('.app-header', { timeout: 15000 });
+  const later = page.getByRole('button', { name: 'Later' });
+  if (await later.isVisible().catch(() => false)) await later.click();
+  await page.waitForSelector('.leaflet-control-attribution', { timeout: 20000 });
+  await page.waitForTimeout(800);
+}
+
+function mapMetrics(page) {
+  return page.evaluate(() => {
+    const rect = (sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, height: b.height }; };
+    const toggle = document.querySelector('[data-testid="map-controls-toggle"]');
+    const panel = document.querySelector('[data-testid="map-controls-panel"]');
+    return {
+      viewportHeight: window.innerHeight,
+      nav: rect('.bottom-nav'),
+      canvas: rect('.farm-map-canvas'),
+      attribution: rect('.leaflet-control-attribution'),
+      toggleVisible: !!toggle && toggle.getBoundingClientRect().width > 0,
+      toggleText: toggle ? toggle.textContent.trim() : null,
+      expanded: toggle ? toggle.getAttribute('aria-expanded') : null,
+      panelShown: !!panel && panel.getBoundingClientRect().height > 0,
+      toolbarShown: (() => { const e = document.querySelector('.farm-map-toolbar'); return !!e && e.getBoundingClientRect().height > 0; })(),
+      docScrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    };
+  });
+}
+
+test.describe('PR C mobile Map controls drawer', () => {
+  test.describe('narrow portrait phone', () => {
+    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+    test.beforeEach(async ({ page }) => {
+      await seedSignedIn(page);
+    });
+
+    test('opens collapsed with most of the screen given to the map, and the toggle expands and collapses', async ({ page }) => {
+      await openMap(page);
+      const closed = await mapMetrics(page);
+      expect(closed.toggleVisible).toBe(true);
+      expect(closed.expanded).toBe('false');
+      expect(closed.panelShown).toBe(false);
+      expect(closed.toggleText).toContain('Controls');
+      expect(closed.canvas.height / closed.viewportHeight).toBeGreaterThanOrEqual(0.6);
+      expect(closed.canvas.bottom).toBeLessThanOrEqual(closed.nav.top);
+      expect(closed.attribution.bottom).toBeLessThanOrEqual(closed.nav.top);
+
+      await page.click('[data-testid="map-controls-toggle"]');
+      await page.waitForTimeout(500);
+      const open = await mapMetrics(page);
+      expect(open.expanded).toBe('true');
+      expect(open.panelShown).toBe(true);
+      expect(open.toolbarShown).toBe(true);
+      await expect(page.locator('[data-testid="map-layer-normal"]')).toBeVisible();
+
+      // A layer tap does not close the drawer, and the toggle names the new layer.
+      await page.click('[data-testid="map-layer-bale"]');
+      await page.waitForTimeout(500);
+      const layered = await mapMetrics(page);
+      expect(layered.expanded).toBe('true');
+      expect(layered.panelShown).toBe(true);
+      expect(layered.toggleText).toContain('Top 10 bale');
+
+      await page.click('[data-testid="map-controls-toggle"]');
+      await page.waitForTimeout(500);
+      const again = await mapMetrics(page);
+      expect(again.expanded).toBe('false');
+      expect(again.panelShown).toBe(false);
+      expect(again.canvas.bottom).toBeLessThanOrEqual(again.nav.top);
+      expect(again.canvas.height / again.viewportHeight).toBeGreaterThanOrEqual(0.6);
+    });
+
+    test('draw mode keeps the controls open and hides the toggle', async ({ page }) => {
+      await openMap(page);
+      await page.click('[data-testid="map-controls-toggle"]');
+      await page.getByRole('button', { name: 'Draw perimeter' }).click();
+      await page.waitForTimeout(1200);
+      const m = await mapMetrics(page);
+      expect(m.toggleVisible).toBe(false);
+      expect(m.toolbarShown).toBe(true);
+      await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Save perimeter' })).toBeVisible();
+    });
+  });
+
+  test.describe('desktop', () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+
+    test('keeps the controls inline and hides the toggle', async ({ page }) => {
+      await seedSignedIn(page);
+      await openMap(page);
+      const m = await mapMetrics(page);
+      expect(m.toggleVisible).toBe(false);
+      expect(m.toolbarShown).toBe(true);
+      await expect(page.locator('[data-testid="map-layer-normal"]')).toBeVisible();
+    });
+  });
+});

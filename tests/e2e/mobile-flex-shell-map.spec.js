@@ -106,6 +106,13 @@ test.describe('PR B mobile flex shell', () => {
   for (const mode of ['normal', 'heat', 'bale', 'bale_fed', 'imported']) {
     test('Map mode ' + mode + ': the whole map frame sits above the bottom nav when scrolled to the bottom', async ({ page }) => {
       await open(page, '#/events?view=map');
+      await page.waitForSelector('[data-testid="map-controls-toggle"]', { state: 'attached', timeout: 20000 });
+      // PR C: on a narrow phone the layer tabs start tucked in the collapsed controls drawer.
+      const toggle = page.locator('[data-testid="map-controls-toggle"]');
+      if (await toggle.isVisible() && (await toggle.getAttribute('aria-expanded')) === 'false') {
+        await toggle.click();
+        await page.waitForTimeout(300);
+      }
       await page.waitForSelector('[data-testid="map-layer-' + mode + '"]', { timeout: 20000 });
       await page.click('[data-testid="map-layer-' + mode + '"]');
       await page.waitForSelector('.leaflet-control-attribution', { timeout: 20000 });
@@ -132,4 +139,3 @@ test.describe('PR B mobile flex shell', () => {
     expect(m.contentScrollTop).toBe(0);
   });
 });
-

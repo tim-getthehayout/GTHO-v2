@@ -51,14 +51,48 @@ function defaultCenter() {
   return [35.2271, -80.8431];
 }
 
+function layerBadge(layer) {
+  if (layer === 'heat') return t('map.heat.pasture');
+  if (layer === 'bale') return t('map.heat.baleShort');
+  if (layer === 'bale_fed') return t('map.heat.baleFedShort');
+  if (layer === 'imported') return t('map.controlsNnf');
+  return t('map.heat.normal');
+}
+
 export async function renderFarmMapScreen(container) {
   clear(container);
   const intent = mapIntent || { mode: 'view' };
-  const wrap = el('div', { className: 'farm-map-screen', 'data-testid': 'farm-map-screen' });
+  const viewing = intent.mode === 'view';
+  const wrap = el('div', {
+    className: viewing ? 'farm-map-screen' : 'farm-map-screen farm-map-screen--editing',
+    'data-testid': 'farm-map-screen',
+  });
   const toolbar = el('div', { className: 'farm-map-toolbar' });
   const hint = el('div', { className: 'farm-map-hint' });
   const canvas = el('div', { className: 'farm-map-canvas', id: 'farm-map-canvas' });
+  // Fresh view entry starts collapsed. In-memory only: a new render resets it, and a resize
+  // must not keep the controls hidden, so the collapsed state is a class, not the hidden attribute.
+  let controlsCollapsed = viewing;
+  let activeLayer = viewing ? getMapLayer() : 'normal';
   // OI-0263 Ex1: always-visible Back/Close (PWA standalone has no browser back).
+  const toggleLabel = el('span', { className: 'farm-map-controls-toggle-label' });
+  const toggle = el('button', {
+    type: 'button',
+    className: 'farm-map-controls-toggle',
+    'data-testid': 'map-controls-toggle',
+    'aria-expanded': 'false',
+    'aria-controls': 'farm-map-controls-panel',
+    onClick: () => {
+      controlsCollapsed = !controlsCollapsed;
+      syncControlsToggle();
+      requestAnimationFrame(() => {
+        if (mapInstance && canvas.isConnected) mapInstance.invalidateSize();
+      });
+    },
+  }, [
+    toggleLabel,
+    el('span', { className: 'farm-map-controls-chevron', 'aria-hidden': 'true' }),
+  ]);
   const header = el('div', { className: 'farm-map-header', 'data-testid': 'farm-map-header' }, [
     el('button', {
       type: 'button',
@@ -69,9 +103,25 @@ export async function renderFarmMapScreen(container) {
     }, ['\u2190 Back']),
     el('h1', { className: 'screen-heading farm-map-title' }, [t('map.title')]),
   ]);
+  header.appendChild(toggle);
+  const panel = el('div', {
+    className: 'farm-map-controls-panel',
+    id: 'farm-map-controls-panel',
+    'data-testid': 'map-controls-panel',
+  });
+  panel.appendChild(toolbar);
+  panel.appendChild(hint);
+
+  function syncControlsToggle() {
+    panel.classList.toggle('farm-map-controls-collapsed', controlsCollapsed);
+    toggle.setAttribute('aria-expanded', controlsCollapsed ? 'false' : 'true');
+    // Badge stays in both states so the line still names the view after a layer tap.
+    toggleLabel.textContent = t('map.controls') + ' \u00B7 ' + layerBadge(activeLayer);
+  }
+  syncControlsToggle();
+
   wrap.appendChild(header);
-  wrap.appendChild(toolbar);
-  wrap.appendChild(hint);
+  wrap.appendChild(panel);
   wrap.appendChild(canvas);
   container.appendChild(wrap);
 
@@ -93,7 +143,6 @@ export async function renderFarmMapScreen(container) {
   let nameMarkers = [];
   // #526 L1: the picker is for the plain view; draw / pin modes stay Normal.
   const heatEnabled = intent.mode === 'view';
-  let activeLayer = heatEnabled ? getMapLayer() : 'normal';
   let heatControls = null;
 
   /** Paint every paddock for the active layer (Normal = today's style, untouched). */
@@ -150,6 +199,8 @@ export async function renderFarmMapScreen(container) {
       }
     }
     if (heatControls) heatControls.update({ layer: activeLayer, range, heat, unitSystem });
+    // The collapsed toggle names the active layer.
+    syncControlsToggle();
   }
 
   if (heatEnabled) {
@@ -159,7 +210,8 @@ export async function renderFarmMapScreen(container) {
       onRange: (start, end) => { if (start && end) { setCustomMapRange(start, end); paintLocations(); } },
       onReset: () => { resetMapRange(); paintLocations(); },
     });
-    wrap.insertBefore(heatControls.root, canvas);
+    // Inside the controls panel, so the narrow-phone drawer can tuck it away with the toolbar and hint.
+    panel.appendChild(heatControls.root);
   }
   paintLocations();
   if (drawn.length) {
@@ -281,6 +333,16 @@ export async function renderFarmMapScreen(container) {
     });
   } else {
     setHint(t('map.viewHint'));
+    // Tapping the map tucks an open controls drawer away. View mode only: draw / pin clicks place corners or the pin.
+    map.on('click', () => {
+      if (!controlsCollapsed) {
+        controlsCollapsed = true;
+        syncControlsToggle();
+        requestAnimationFrame(() => {
+          if (mapInstance && canvas.isConnected) mapInstance.invalidateSize();
+        });
+      }
+    });
   }
 
   renderToolbar();

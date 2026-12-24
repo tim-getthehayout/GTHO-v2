@@ -755,6 +755,8 @@
   },
   "map": {
     "title": "Farm map",
+    "controls": "Controls",
+    "controlsNnf": "NNF",
     "import": "Import boundaries",
     "whereIAm": "Where am I?",
     "draw": "Draw perimeter",

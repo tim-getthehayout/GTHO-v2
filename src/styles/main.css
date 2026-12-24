@@ -4677,6 +4677,10 @@ body:has(.auth-overlay) .pwa-update-banner {
 .farm-map-screen { display: flex; flex-direction: column; }
 .farm-map-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .farm-map-header .farm-map-title { margin: 0; }
+/* Invisible to layout except on a narrow portrait phone in view mode, so the toolbar,
+   hint and heat bar stay direct children of the screen for desktop and phone landscape. */
+.farm-map-controls-panel { display: contents; }
+.farm-map-controls-toggle { display: none; }
 /* #456: canvas stays edge to edge; overlay / chrome controls take side insets.
    Scoped to .farm-map-screen so the picker overlay (already padded as a
    full-screen sheet) does not get a second set of insets. */
@@ -5550,6 +5554,75 @@ button.bnav-item {
 .more-sheet-item.active {
   color: var(--green-d);
   background: var(--bg2);
+}
+
+/* Mobile Map controls drawer (PR C): on a narrow portrait phone in view mode, the toolbar, hint and
+   heat bar sit in one panel that starts collapsed, so the map gets most of the screen. Everywhere
+   else (tablet, desktop, phone landscape, draw / pin modes) the panel is display: contents and the
+   toggle is hidden, so the layout is unchanged. */
+.farm-map-controls-toggle {
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 6px 10px;
+  border: 1px solid var(--border2);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-family);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.farm-map-controls-chevron::before {
+  content: "\25BE";
+  display: inline-block;
+  font-size: 12px;
+}
+.farm-map-controls-toggle[aria-expanded="true"] .farm-map-controls-chevron::before {
+  content: "\25B4";
+}
+@media (max-width: 479px) and (min-height: 501px) {
+  .farm-map-screen:not(.farm-map-screen--editing) .farm-map-controls-toggle {
+    display: inline-flex;
+  }
+  /* A long badge ("Controls . Pasture heat") must not push the title onto a second line. */
+  .farm-map-screen:not(.farm-map-screen--editing) .farm-map-header .farm-map-title {
+    white-space: nowrap;
+  }
+  .farm-map-screen:not(.farm-map-screen--editing) .farm-map-controls-toggle {
+    flex-shrink: 1;
+    min-width: 0;
+    padding: 6px 8px;
+  }
+  .farm-map-screen:not(.farm-map-screen--editing) .farm-map-header .farm-map-back {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .farm-map-screen:not(.farm-map-screen--editing) .farm-map-controls-panel {
+    display: block;
+  }
+  .farm-map-screen:not(.farm-map-screen--editing) .farm-map-controls-panel.farm-map-controls-collapsed {
+    display: none;
+  }
+  /* Collapsed: the Map section fills the scrolling content area instead of growing past it,
+     and the canvas takes whatever height is left above the bottom menu. */
+  .app-content:has(.loc-mgmt-map .farm-map-controls-panel.farm-map-controls-collapsed) .events-screen,
+  .app-content:has(.loc-mgmt-map .farm-map-controls-panel.farm-map-controls-collapsed) .calendar-container,
+  .app-content:has(.loc-mgmt-map .farm-map-controls-panel.farm-map-controls-collapsed) .loc-mgmt-map,
+  .app-content:has(.loc-mgmt-map .farm-map-controls-panel.farm-map-controls-collapsed) .farm-map-screen {
+    flex: 1 1 auto;
+    flex-shrink: 1;
+    height: auto;
+    min-height: 0;
+  }
+  .app-content:has(.loc-mgmt-map .farm-map-controls-panel.farm-map-controls-collapsed) .farm-map-canvas {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 260px;
+  }
 }
 
 /* Mobile polish: iOS Safari zooms the page when a focused control is under 16px. */

@@ -21,7 +21,8 @@ import {
   formatAsHarvestedList,
 } from '../../utils/hay-harvested-format.js';
 import { feedUnitLabel } from '../../utils/feed-units.js';
-import { convert, unitLabel } from '../../utils/units-core.js';
+import { unitLabel } from '../../utils/units-core.js';
+import { toDisplayValue } from '../settings/unit-convert.js';
 import { csvFilename } from '../../utils/csv.js';
 import { csvExportButton } from './report-table.js';
 
@@ -63,7 +64,7 @@ function buildTotalsSummaryText(agg, unitSystem) {
 function csvWeight(kg, unitSystem) {
   if (kg == null || !Number.isFinite(Number(kg))) return null;
   const n = Number(kg);
-  return unitSystem === 'imperial' ? convert(n, 'weight', 'toImperial') : n;
+  return toDisplayValue(n, { measureType: 'weight' }, unitSystem);
 }
 
 /** Flat CSV rows from the same hay-harvested result the screen draws. Unknown weight and DM stay empty. */

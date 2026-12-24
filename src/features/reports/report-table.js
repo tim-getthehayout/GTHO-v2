@@ -5,7 +5,8 @@
 import { el } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { toCsv, downloadCsv } from '../../utils/csv.js';
-import { convert, formatMeasure, formatPerArea } from '../../utils/units-core.js';
+import { formatMeasure, formatPerArea } from '../../utils/units-core.js';
+import { toDisplayValue } from '../settings/unit-convert.js';
 
 const MARKS = {
   known: { icon: '\u2713', labelKey: 'reports.statusKnown' },
@@ -129,9 +130,11 @@ export function metricNumber(value, unitSystem, family = 'weight') {
   if (value == null || !Number.isFinite(Number(value))) return null;
   const n = Number(value);
   if (unitSystem !== 'imperial') return n;
-  if (family === 'area') return convert(n, 'area', 'toImperial');
-  if (family === 'perArea') return convert(n, 'weight', 'toImperial') / convert(1, 'area', 'toImperial');
-  return convert(n, 'weight', 'toImperial');
+  if (family === 'area') return toDisplayValue(n, { measureType: 'area' }, unitSystem);
+  if (family === 'perArea') {
+    return toDisplayValue(n, { measureType: 'weight' }, unitSystem) / toDisplayValue(1, { measureType: 'area' }, unitSystem);
+  }
+  return toDisplayValue(n, { measureType: 'weight' }, unitSystem);
 }
 
 /** Screen number. The column header carries the unit. Unknown is an em dash. */

@@ -76,7 +76,8 @@ export function computeDmiByGroup({
     if (animalLactationPeriods !== undefined) dmiCtx.animalLactationPeriods = animalLactationPeriods;
     else if (metricCtx.animalLactationPeriods !== undefined) dmiCtx.animalLactationPeriods = metricCtx.animalLactationPeriods;
 
-    const demand = groupDayDmi(liveGw, countedThrough, dmiCtx);
+    // calvingRecords ride in dmiCtx (set above), matching herd intake group scope.
+    const demand = groupDayDmi(liveGw, countedThrough, { ...dmiCtx, calvingRecords: dmiCtx.calvingRecords });
     const intake = allocatedIntake({
       events: intakeCtx.events,
       metricCtx: intakeCtx,

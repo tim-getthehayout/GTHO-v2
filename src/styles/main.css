@@ -5308,6 +5308,7 @@ body.field-mode.setup-chat-docked #app { margin-right: 0; }
 .reports-flag-unknown,
 .reports-flag-noAcreage,
 .reports-flag-notEligible,
+.reports-flag-archived,
 .reports-flag-no { color: var(--text2); }
 
 .reports-flag-row {

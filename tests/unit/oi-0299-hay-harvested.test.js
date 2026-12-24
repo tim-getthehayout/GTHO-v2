@@ -458,7 +458,7 @@ describe('OI-0299 hay harvested per field (FOR-9)', () => {
     expect(CONNECTOR_ONLY_TOOL_NAMES).toContain('hay_harvested_by_field');
     expect(ONBOARDING_TOOL_NAMES).not.toContain('hay_harvested_by_field');
     expect(ONBOARDING_LOOP_TOOL_NAMES).not.toContain('hay_harvested_by_field');
-    expect(getAllCalcs()).toHaveLength(86);
+    expect(getAllCalcs()).toHaveLength(88);
     expect(getCalcByName('FOR-9')?.connector).toEqual({ tools: ['hay_harvested_by_field'] });
   });
 

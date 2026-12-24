@@ -178,6 +178,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `FED-26` | feed | kg DM summary | `stored_feed_budget` |
 | `FED-27` | feed | kg DM by day/paddock | `herd_intake` |
 | `FED-28` | feed | kg DM | folded |
+| `FED-29` | feed | rows | folded |
 | `WHT-1` | feed | kg DM by date | `stored_feed_budget` |
 | `FOR-1` | forage | kg | `paddock_readiness`, `paddock_fertility_response` |
 | `FOR-2` | forage | AUDs | `paddock_readiness` |
@@ -195,6 +196,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `MAP-5` | map | kg elemental; animal-days | folded |
 | `MAP-6` | map | kg elemental | folded |
 | `MAP-7` | map | rows | folded |
+| `REP-4` | map | rows | folded |
 | `LOC-1` | npk | paddock metrics | `paddock_nutrient_deposition`, `paddock_fertility_response` |
 | `LOC-2` | npk | farm period totals | `paddock_nutrient_deposition` |
 | `NPK-1` | npk | kg | `paddock_nutrient_deposition`, `paddock_fertility_response` |
@@ -794,6 +796,10 @@ The sheet uses one farm: the caller's farm, else the plan's farm, else `resolveP
 - Computes: one row per batch and storage location. On-hand dry matter is quantity times weight per unit times DM percent. A batch with no location balance still shows its remaining amount. Supplier is omitted unless the caller asks for it.
 - Output: `{ supplierReleased, emptyRange, mode, groups }` with groups Harvested, Purchased and Other.
 
+**FED-29: Stored feed trace**
+- Computes: each stored batch and the exact deliveries of that batch (date, time, event, delivery location, the storage place it came from, amount, and the groups there). Removals, pool carry and pool removal are not given to a batch. A picked range filters deliveries by date. Supplier is omitted unless the caller asks for it.
+- Output: `{ supplierReleased, emptyRange, mode, poolNote, batches }`.
+
 #### `getLiveRemainingForMove(eventId)` — canonical helper for live remaining feed per (batchId, locationId)
 
 **Lives in:** `src/calcs/feed-state.js`. **Consumed by:** the feed-check sheet (`src/features/feed/check.js`), move-wizard Step 3 (`src/features/events/move-wizard.js`), and the sub-move close hint (`src/features/events/submove.js`).
@@ -1058,6 +1064,10 @@ EST-1 is parked in §4.P (OI-0297 R12; OI-0070 stays open).
 **MAP-7: Map Data Table**
 - Computes: the map's five layers as a table (normal, pasture heat, bale-grazing top 10, bale-grazed days, net nutrient flow) over the report's own date range. Archived locations are left out. The caller passes today. The window end is clipped to today.
 - Output: `{ layer, emptyRange, rows }`.
+
+**REP-4: Location report**
+- Computes: one row per location for a date window. Pasture dry matter is the map figure. Hay harvested keeps mixed units apart. Manure and product applications are split by the product's category. Grazing nitrogen, phosphorus and potassium come from the location metrics, leftover hay included. Archived locations appear only when they had activity. Amendment dates use the UTC date part. Unknown nutrients stay unknown. The caller passes today.
+- Output: `{ emptyRange, categories, rows }`.
 
 ---
 

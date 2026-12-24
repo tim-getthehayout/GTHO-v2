@@ -25,6 +25,7 @@ import { unitLabel } from '../../utils/units-core.js';
 import { toDisplayValue } from '../settings/unit-convert.js';
 import { csvFilename } from '../../utils/csv.js';
 import { csvExportButton } from './report-table.js';
+import { readReportFarm } from './report-period.js';
 
 // Visit-only season anchor (not persisted to device storage).
 let activeSeasonOn = null;
@@ -275,11 +276,10 @@ export function renderHayHarvestedTab() {
     stepper.appendChild(nextBtn);
     root.appendChild(stepper);
 
-    const farms = getAll('farms') || [];
     const model = hayHarvestedCsvModel(result, unitSystem);
     root.appendChild(csvExportButton({
       filename: csvFilename({
-        farmName: farms[0]?.name || '',
+        farmName: readReportFarm().farmName,
         reportKey: 'hayHarvested',
         start: result.season.start,
         end: result.season.end,

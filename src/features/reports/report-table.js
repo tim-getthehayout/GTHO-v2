@@ -13,6 +13,7 @@ const MARKS = {
   noData: { icon: '\u2013', labelKey: 'reports.statusNoData' },
   noAcreage: { icon: '\u25A1', labelKey: 'reports.statusNoAcreage' },
   notEligible: { icon: '\u25B3', labelKey: 'reports.statusNotEligible' },
+  archived: { icon: '\u25A0', labelKey: 'reports.statusArchived' },
   partial: { icon: '\u00BD', labelKey: 'reports.flagPartial' },
   hayUnknown: { icon: '?', labelKey: 'reports.flagHayUnknown' },
   feedCheckNeeded: { icon: '!', labelKey: 'reports.flagFeedCheck' },

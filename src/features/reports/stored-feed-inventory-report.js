@@ -9,7 +9,7 @@ import { computeStoredFeedInventory } from '../../calcs/stored-feed-inventory-re
 import { feedQuantityLabel, feedUnitLabel } from '../../utils/feed-units.js';
 import { unitLabel } from '../../utils/units-core.js';
 import { csvFilename } from '../../utils/csv.js';
-import { csvExportButton, metricNumber, metricText, renderSortableTable, toggleSort } from './report-table.js';
+import { csvExportButton, metricNumber, metricText, renderSortableTable, sortRows, toggleSort } from './report-table.js';
 import { formatFarmDate, mountReportPeriod, readReportFarm, resolveReportPeriod } from './report-period.js';
 
 const SOURCE_KEY = {
@@ -225,7 +225,12 @@ export function renderStoredFeedInventoryReport({ supplierReleased = false } = {
         supplierReleased,
       });
 
-    const model = storedFeedInventoryCsvModel(result, farm.unitSystem);
+    const columns = columnsFor(farm.unitSystem, result.supplierReleased);
+    const shownGroups = (result.groups || []).map((group) => ({
+      ...group,
+      rows: sortRows(group.rows || [], columns, sort),
+    }));
+    const model = storedFeedInventoryCsvModel({ ...result, groups: shownGroups }, farm.unitSystem);
     const filename = period.mode === 'all'
       ? csvFilename({ farmName: farm.farmName, reportKey: 'storedFeedInventory', today: farm.today })
       : csvFilename({
@@ -239,8 +244,7 @@ export function renderStoredFeedInventoryReport({ supplierReleased = false } = {
       content.appendChild(el('p', { className: 'reports-note' }, [t('reports.periodEmpty')]));
     }
 
-    const columns = columnsFor(farm.unitSystem, result.supplierReleased);
-    for (const group of result.groups) {
+    for (const group of shownGroups) {
       content.appendChild(el('h3', {
         className: 'reports-group-heading',
         'data-testid': `reports-stored-inv-group-${group.key}`,

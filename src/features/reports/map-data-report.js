@@ -12,7 +12,7 @@ import { unitLabel } from '../../utils/units-core.js';
 import { landUseLabel } from '../locations/land-use-label.js';
 import { csvFilename } from '../../utils/csv.js';
 import {
-  csvExportButton, metricNumber, metricText, renderSortableTable, statusBadge, toggleSort, yesNoBadge,
+  csvExportButton, metricNumber, metricText, renderSortableTable, sortRows, statusBadge, toggleSort, yesNoBadge,
 } from './report-table.js';
 import { mountReportPeriod, readReportFarm, resolveReportPeriod } from './report-period.js';
 
@@ -23,6 +23,20 @@ const LAYER_LABEL = {
   bale_fed: 'map.heat.baleFed',
   imported: 'map.heat.imported',
 };
+
+function perAreaScreen(kind, unitSystem, per) {
+  const imperial = unitSystem === 'imperial';
+  const key = kind === 'hay'
+    ? (imperial ? 'reports.colHayDmPerArea' : 'reports.colHayDmPerHa')
+    : kind === 'net'
+      ? (imperial ? 'reports.colNetPerArea' : 'reports.colNetPerHa')
+      : (imperial ? 'reports.colPastureDmPerArea' : 'reports.colPastureDmPerHa');
+  return t(key, { unit: per });
+}
+
+function perAreaCsv(label, unitSystem, per) {
+  return `${label} ${unitSystem === 'imperial' ? 'per acre' : 'per ha'} (${per})`;
+}
 
 function locationTypeLabel(row) {
   if (row.type === 'land') return landUseLabel(row.landUse);
@@ -99,7 +113,7 @@ function columnsFor(layer, unitSystem) {
       },
       {
         key: 'pastureDmPerArea',
-        header: t('reports.colPastureDmPerArea', { unit: per }),
+        header: perAreaScreen('pasture', unitSystem, per),
         sortValue: (row) => row.pastureDmPerHa,
         cell: (row) => metricText(row.pastureDmPerHa, unitSystem, 'perArea'),
       },
@@ -146,7 +160,7 @@ function columnsFor(layer, unitSystem) {
       nameCol,
       {
         key: 'pastureDmPerArea',
-        header: t('reports.colPastureDmPerArea', { unit: per }),
+        header: perAreaScreen('pasture', unitSystem, per),
         sortValue: (row) => row.pastureDmPerHa,
         cell: (row) => metricText(row.pastureDmPerHa, unitSystem, 'perArea'),
       },
@@ -181,7 +195,7 @@ function columnsFor(layer, unitSystem) {
       },
       {
         key: 'hayDmPerArea',
-        header: t('reports.colHayDmPerArea', { unit: per }),
+        header: perAreaScreen('hay', unitSystem, per),
         sortValue: (row) => row.hayDmPerHa,
         cell: (row) => metricText(row.hayDmPerHa, unitSystem, 'perArea'),
       },
@@ -210,7 +224,7 @@ function columnsFor(layer, unitSystem) {
     npk('net', t('reports.colNet', { unit: weight }), 'netNKg', 'netPKg', 'netKKg'),
     {
       key: 'netPerArea',
-      header: t('reports.colNetPerArea', { unit: per }),
+      header: perAreaScreen('net', unitSystem, per),
       sortValue: (row) => row.netNpkPerHa,
       cell: (row) => metricText(row.netNpkPerHa, unitSystem, 'perArea'),
     },
@@ -257,7 +271,7 @@ export function mapDataCsvModel(result, unitSystem) {
       columns: [
         { key: 'name', header: 'Location', type: 'text' },
         { key: 'pastureDm', header: `Pasture DM (${weight})`, type: 'number' },
-        { key: 'pastureDmPerArea', header: `Pasture DM per acre (${per})`, type: 'number' },
+        { key: 'pastureDmPerArea', header: perAreaCsv('Pasture DM', unitSystem, per), type: 'number' },
         { key: 'countedDays', header: 'Counted days', type: 'number' },
         { key: 'bin', header: 'Quintile bin', type: 'number' },
         { key: 'status', header: 'Status', type: 'text' },
@@ -281,7 +295,7 @@ export function mapDataCsvModel(result, unitSystem) {
       columns: [
         { key: 'rank', header: 'Rank', type: 'number' },
         { key: 'name', header: 'Location', type: 'text' },
-        { key: 'pastureDmPerArea', header: `Pasture DM per acre (${per})`, type: 'number' },
+        { key: 'pastureDmPerArea', header: perAreaCsv('Pasture DM', unitSystem, per), type: 'number' },
       ],
       rows: rows.map((row) => ({
         rank: row.rank,
@@ -298,7 +312,7 @@ export function mapDataCsvModel(result, unitSystem) {
         { key: 'hayDays', header: 'Hay days', type: 'number' },
         { key: 'hayLeftOutDays', header: 'Hay left out days', type: 'number' },
         { key: 'hayDm', header: `Hay DM (${weight})`, type: 'number' },
-        { key: 'hayDmPerArea', header: `Hay DM per acre (${per})`, type: 'number' },
+        { key: 'hayDmPerArea', header: perAreaCsv('Hay DM', unitSystem, per), type: 'number' },
         { key: 'feedCheckNeeded', header: 'Feed check needed', type: 'text' },
       ],
       rows: rows.map((row) => ({
@@ -327,7 +341,7 @@ export function mapDataCsvModel(result, unitSystem) {
       ...split('transferredOut', 'Transferred out'),
       ...split('harvestedOut', 'Harvested out'),
       ...split('net', 'Net'),
-      { key: 'netPerArea', header: `Net per acre (${per})`, type: 'number' },
+      { key: 'netPerArea', header: perAreaCsv('Net', unitSystem, per), type: 'number' },
       { key: 'status', header: 'Status', type: 'text' },
     ],
     rows: rows.map((row) => {
@@ -395,7 +409,8 @@ export function renderMapDataReport() {
       tz: farm.tz,
     }));
     const columns = columnsFor(layer, farm.unitSystem);
-    const model = mapDataCsvModel(result, farm.unitSystem);
+    const shown = period.invalid ? [] : sortRows(result.rows, columns, sort);
+    const model = mapDataCsvModel({ ...result, rows: shown }, farm.unitSystem);
     content.appendChild(csvExportButton({
       filename: csvFilename({
         farmName: farm.farmName,
@@ -404,7 +419,7 @@ export function renderMapDataReport() {
         end: period.end,
       }),
       columns: model.columns,
-      rows: period.invalid ? [] : model.rows,
+      rows: model.rows,
     }));
     if (period.invalid || result.emptyRange) {
       content.appendChild(el('p', { className: 'reports-note', 'data-testid': 'reports-map-empty' }, [
@@ -413,7 +428,7 @@ export function renderMapDataReport() {
     }
     renderSortableTable(content, {
       columns,
-      rows: period.invalid ? [] : result.rows,
+      rows: shown,
       sort,
       onSort: (key) => {
         sort = toggleSort(sort, key);

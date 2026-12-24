@@ -4,7 +4,7 @@
  */
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
-import { getAll, getOperation } from '../../data/store.js';
+import { getAll, getActiveFarmId, getOperation } from '../../data/store.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { farmZone, farmToday } from '../../calcs/primitives/time.js';
 import { farmSeasonWindow } from '../../calcs/farm-season.js';
@@ -33,7 +33,9 @@ export function readReportFarm() {
   const today = farmToday(tz);
   const farmSettings = (getAll('farmSettings') || [])[0] ?? null;
   const farms = getAll('farms') || [];
-  const farmName = farms[0]?.name || '';
+  const activeId = getActiveFarmId();
+  const active = activeId ? farms.find((farm) => farm.id === activeId) : null;
+  const farmName = (active || farms[0])?.name || '';
   const unitSystem = getUnitSystem();
   return { operation, tz, today, farmSettings, farmName, unitSystem };
 }

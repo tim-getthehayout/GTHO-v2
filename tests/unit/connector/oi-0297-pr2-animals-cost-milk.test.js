@@ -314,9 +314,9 @@ describe('OI-0297 P2–P4 PR-2: tool list, version, counts, schemas, and onboard
     const counts = catalogCounts(getAllCalcs());
     expect(counts.planned).toBe(0);
     expect(counts.missing).toBe(0);
-    expect(counts.total).toBe(86);
+    expect(counts.total).toBe(88);
     expect(counts.readable).toBe(76);
-    expect(counts.folded).toBe(10);
+    expect(counts.folded).toBe(12);
 
     // Every new tool schema has intent first and additionalProperties: false
     for (const name of ['group_metrics', 'farm_costs', 'milk_summary']) {

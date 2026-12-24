@@ -10,7 +10,7 @@ import { withZone } from '../../calcs/primitives/time.js';
 import { unitLabel } from '../../utils/units-core.js';
 import { csvFilename } from '../../utils/csv.js';
 import {
-  csvExportButton, metricNumber, metricText, renderSortableTable, statusBadge, toggleSort,
+  csvExportButton, metricNumber, metricText, renderSortableTable, sortRows, statusBadge, toggleSort,
 } from './report-table.js';
 import { mountReportPeriod, readReportFarm, resolveReportPeriod } from './report-period.js';
 
@@ -169,7 +169,9 @@ export function renderDmiByGroupReport() {
         animalLactationPeriods: ctx.metricCtx.animalLactationPeriods,
       });
     });
-    const model = dmiByGroupCsvModel(rows, farm.unitSystem);
+    const columns = columnsFor(farm.unitSystem);
+    const shown = period.invalid ? [] : sortRows(rows, columns, sort);
+    const model = dmiByGroupCsvModel(shown, farm.unitSystem);
     content.appendChild(csvExportButton({
       filename: csvFilename({
         farmName: farm.farmName,
@@ -186,8 +188,8 @@ export function renderDmiByGroupReport() {
       content.appendChild(el('p', { className: 'reports-note', 'data-testid': 'reports-dmi-empty' }, [t('reports.dmiEmpty')]));
     }
     renderSortableTable(content, {
-      columns: columnsFor(farm.unitSystem),
-      rows,
+      columns,
+      rows: shown,
       sort,
       onSort: (key) => {
         sort = toggleSort(sort, key);

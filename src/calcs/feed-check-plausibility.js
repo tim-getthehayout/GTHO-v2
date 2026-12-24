@@ -220,7 +220,7 @@ registerCalc({
   ruling: 'session_briefs/FEED_CHECK_PLAUSIBILITY_2026-11-17.md §3.1',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['herd_intake'] },
   notes: 'Pure helper. Ledger preview builds the same proposed state as a pool-check write and calls this before commit. Does not change daily bar allocation.',
   inputs: [
     { name: 'poolInput', type: 'object', unit: 'eventId, entries, checks, items, batches, feedTypes' },

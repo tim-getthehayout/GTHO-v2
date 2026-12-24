@@ -162,7 +162,7 @@ const ARGS = {
 
 describe('T11 the six named reads: shape', () => {
   it('registers exactly the six farm reads, then calc_catalog (OI-0297, no farm rows: see calc-catalog-tool.test.js)', () => {
-    expect([...NAMED_READ_NAMES]).toEqual([...Object.keys(ARGS), 'calc_catalog', 'paddock_imported_fertility']);
+    expect([...NAMED_READ_NAMES]).toEqual([...Object.keys(ARGS), 'calc_catalog', 'paddock_imported_fertility', 'paddock_nutrient_deposition', 'herd_intake', 'stored_feed_budget']);
   });
 
   it.each(Object.keys(ARGS))('%s carries as_of, calc_ids, unknown, unit_system and display; the envelope names the farm', async (name) => {
@@ -340,7 +340,7 @@ describe('T11 agrees with the calc called directly on the same rows', () => {
     expect(r.events[0]).toMatchObject({ event_id: A.openEvent.id, visible: true, days: direct.days, is_pure_confinement: true, reason: direct.reason });
     expect(r.events[0].display.label).toMatch(/^Est\. feed remaining: ~\d/);
     expect(r.events[0].caption).toBe('end-of-today daily-model estimate');
-    expect(r.calc_ids).toEqual(['DMI-8', 'FOR-4', 'FED-6']);
+    expect(r.calc_ids).toEqual(['DMI-8', 'FOR-4', 'FED-6', 'NPK-5']);
     expect(r.run_rate).toMatchObject({ window_days: 30, measured_days: 0 });
     expect(r.unknown).toContain('no-measured-feed-days');
     expect(r.unknown).not.toContain('lactation-periods-not-included');
@@ -599,7 +599,7 @@ describe('feed_inventory places', () => {
   });
 
   it('tool version 9 and READ_TABLES carries the balances and profiles tables', () => {
-    expect(TOOL_VERSION).toBe('12');
+    expect(TOOL_VERSION).toBe('13');
     expect(READ_TABLES.batchLocationBalances).toBe('batch_location_balances');
     expect(READ_TABLES.batchNutritionalProfiles).toBe('batch_nutritional_profiles');
   });

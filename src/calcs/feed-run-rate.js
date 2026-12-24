@@ -331,7 +331,7 @@ registerCalc({
   ruling: 'session_briefs/IMPLIED_PASTURE_DMI_2026-11-17.md §1',
   specRef: 'V2_CALCULATION_SPEC.md §4.2',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['herd_intake'] },
   notes: 'Window lane; computed in the same day loop as FED-6 (field impliedPasture). Unknown, never 0. The period lane (fed basis, 045 history) waits for the budget view. #518 Zd1: a zero-demand day with hay still counts (hay over need); countedDays, measuredDays and noHayDays are the herd-level set the Dd1 caption shows, so noHayDays counts only no-hay days that had demand. All counted days dropped for zero demand gives status no_animals.',
   inputs: [{ name: 'FED-6 inputs', type: 'object', unit: 'plus paddockWindows / locations for the confinement rule' }],
   output: { type: 'object', shape: '{ status, reason, countedDays, windowDays, measuredDays, noHayDays, dropped, demandDmKg, storedDmKg, signedDmKgPerDay, signedPct, pastureDmKgPerDay, pasturePct, overDemandDmKgPerDay, overDemandPct, bySpecies (each species adds avgHead, pasturePerHeadKg, hayPerHeadKg, totalPerHeadKg, hayOverNeed) }', unit: 'kg DM' },

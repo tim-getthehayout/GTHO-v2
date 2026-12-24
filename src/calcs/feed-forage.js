@@ -119,7 +119,7 @@ registerCalc({
   ruling: 'V2_CALCULATION_SPEC.md §4.2 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.2',
   screens: ['dashboard'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['herd_intake'] },
   notes: 'v2 fix: residual applied by check date, not array index. event_feed_check_items are time-filtered.',
   inputs: [
     { name: 'entries', type: 'array', unit: '{ qtyKg, dmPct }' },
@@ -146,7 +146,7 @@ registerCalc({
   source: 'GTHO rule',
   ruling: 'V2_CALCULATION_SPEC.md §4.2 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.2',
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['herd_intake'] },
   notes: 'v2 fix: was all-time cumulative. Display with .toFixed(1). Both main sheet AND move wizard must implement.',
   inputs: [
     { name: 'lastCheckRemaining', type: 'number', unit: 'units' },
@@ -173,7 +173,7 @@ registerCalc({
   ruling: 'V2_CALCULATION_SPEC.md §4.2 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.2',
   screens: ['dashboard', 'event', 'feed', 'reports'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['herd_intake'] },
   notes: 'v2 fix: no lactation adjustment in v1. isLactating comes from lactationStatusOn (calving and weaning records, compute-on-read).',
   inputs: [
     { name: 'headCount', type: 'integer', unit: 'head' },
@@ -203,7 +203,7 @@ registerCalc({
   source: 'GTHO rule',
   ruling: 'V2_CALCULATION_SPEC.md §4.2 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.2',
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['herd_intake'] },
   inputs: [
     { name: 'groupDmiTargets', type: 'array', unit: '{ groupDmiKgPerDay }' },
   ],
@@ -228,7 +228,7 @@ registerCalc({
   ruling: 'V2_CALCULATION_SPEC.md §4.2 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.2',
   screens: ['dashboard'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['herd_intake'] },
   notes: 'Pasture never goes negative. When availablePastureDmKg is passed, pasture also cannot exceed that FOR-1 estimate; demand beyond it stays with stored feed. storedDmiKg remains the stored-consumed input.',
   inputs: [
     { name: 'totalDmiKg', type: 'number', unit: 'kg' },
@@ -263,7 +263,7 @@ registerCalc({
   source: 'GTHO rule',
   ruling: 'session_briefs/FEED_CHECK_PLAUSIBILITY_2026-11-17.md §3.3',
   specRef: 'V2_CALCULATION_SPEC.md §4.2',
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['herd_intake'] },
   notes: 'Shared split elapsedDayShares (feed-pools.js) for the pool path and the older non-pool path. Days are local calendar dates; hours are real elapsed hours (23 h / 25 h on DST days); a missing clock is local midnight, so time-less checks split by whole days. A day is measured only when a check dated on or before it and one dated after it exist. On the first check\'s date, hours before that check take the first interval\'s rate. This registry fn is the one-interval rate with daysBetweenChecks = elapsed hours ÷ 24.',
   inputs: [
     { name: 'prevCheckRemainingKg', type: 'number', unit: 'kg' },
@@ -291,7 +291,7 @@ registerCalc({
   source: 'GTHO rule',
   ruling: 'V2_CALCULATION_SPEC.md §4.2 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.2',
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['herd_intake'] },
   inputs: [
     { name: 'actualConsumedKg', type: 'number', unit: 'kg' },
     { name: 'expectedDmiKg', type: 'number', unit: 'kg' },
@@ -320,7 +320,7 @@ registerCalc({
   source: 'GTHO rule',
   ruling: 'V2_CALCULATION_SPEC.md §4.2 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.2',
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['herd_intake'] },
   inputs: [
     { name: 'windowDmiKg', type: 'number', unit: 'kg' },
     { name: 'storedFeedInWindowKg', type: 'number', unit: 'kg' },
@@ -347,7 +347,7 @@ registerCalc({
   ruling: 'V2_CALCULATION_SPEC.md §4.3 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.3',
   screens: ['dashboard', 'locations'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['paddock_readiness'] },
   notes: 'v2 fix: per-forage-type utilization_pct (not global). Strip grazing: use area_ha × area_pct/100.',
   inputs: [
     { name: 'forageHeightCm', type: 'number', unit: 'cm' },
@@ -380,7 +380,7 @@ registerCalc({
   ruling: 'V2_CALCULATION_SPEC.md §4.3 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.3',
   screens: ['dashboard'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['paddock_readiness'] },
   inputs: [
     { name: 'availableDmKg', type: 'number', unit: 'kg' },
     { name: 'dmPerAudKg', type: 'number', unit: 'kg/AUD' },
@@ -407,7 +407,7 @@ registerCalc({
   ruling: 'V2_CALCULATION_SPEC.md §4.3 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.3',
   screens: ['dashboard'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['paddock_readiness'] },
   inputs: [
     { name: 'availableDmKg', type: 'number', unit: 'kg' },
     { name: 'groupDmiKgPerDay', type: 'number', unit: 'kg/day' },
@@ -461,7 +461,7 @@ registerCalc({
   source: 'GTHO rule',
   ruling: 'V2_CALCULATION_SPEC.md §4.3 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.3',
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['herd_intake'] },
   inputs: [
     { name: 'actualAuds', type: 'number', unit: 'AUDs', notes: 'forage AUDs (OI-0343)' },
     { name: 'estimatedAuds', type: 'number', unit: 'AUDs' },
@@ -538,7 +538,7 @@ registerCalc({
   source: 'GTHO rule',
   ruling: 'V2_CALCULATION_SPEC.md §4.6 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   inputs: [
     { name: 'remainingQuantity', type: 'number', unit: 'units' },
     { name: 'totalDelivered', type: 'number', unit: 'units' },
@@ -565,7 +565,7 @@ registerCalc({
   source: 'GTHO rule',
   ruling: 'V2_CALCULATION_SPEC.md §4.6 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Time-filtering is critical — do not count future deliveries when computing past checks.',
   inputs: [
     { name: 'entries', type: 'array', unit: '{ qtyKg, dmPct, entryDate }' },
@@ -600,7 +600,7 @@ registerCalc({
   source: 'GTHO rule',
   ruling: 'V2_CALCULATION_SPEC.md §4.6 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   inputs: [
     { name: 'remainingDmKg', type: 'number', unit: 'kg' },
   ],
@@ -621,11 +621,11 @@ registerCalc({
   title: 'Forecast Standing DM at Date',
   category: 'forage',
   description: 'Projected standing dry matter for a paddock at a future date, used by rotation calendar future forecast blocks',
-  formula: 'forecast_dm_kg = (growth_cm_per_day × days_since_close × effective_area × cover_pct/100 × dm_kg_per_cm_per_ha) + residual_dm_kg',
+  formula: "forecast_dm_kg = (residual_height_cm + growth_cm_per_day × days_since_close) × effective_area_ha × cover_pct/100 × dm_kg_per_cm_per_ha, where effective_area_ha = area_hectares × area_pct/100 and days_since_close = calendar days from observed_at to target_date; target_date < observed_at → forecast_dm_kg = 0, confidence = 'min'",
   source: 'GTHO rule',
   ruling: 'V2_CALCULATION_SPEC.md §4.3 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.3',
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['paddock_readiness'] },
   notes: 'Forecast-only: target_date < observed_at is invalid. Strip grazing: each strip has its own close observation and forecast curve; whole-paddock forecast = sum of strip forecasts.',
   inputs: [
     { name: 'observedAt', type: 'date', unit: 'ISO date', notes: 'Close observation date' },
@@ -682,7 +682,7 @@ registerCalc({
   source: 'GTHO rule',
   ruling: 'V2_CALCULATION_SPEC.md §4.6 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   inputs: [
     { name: 'totalKg', type: 'number', unit: 'kg' },
     { name: 'transactions', type: 'array', unit: '{ appliedKg }' },
@@ -708,7 +708,7 @@ registerCalc({
   source: 'GTHO rule',
   ruling: 'V2_CALCULATION_SPEC.md §4.6 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   inputs: [
     { name: 'totalNKg', type: 'number', unit: 'kg' },
     { name: 'totalPKg', type: 'number', unit: 'kg' },

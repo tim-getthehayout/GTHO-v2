@@ -227,7 +227,7 @@ registerCalc({
   ruling: 'session_briefs/ANIMALS_FILTER_BALE_GRAZING_532_533_2026-12-01.md Part D (Tim t1871s7479, Np0); V2_CALCULATION_SPEC.md §4.13 MAP-3',
   specRef: 'V2_CALCULATION_SPEC.md §4.13',
   screens: ['map', 'locations', 'calendar', 'event'],
-  connector: { planned: 'OI-0297 P2' },
+  connector: { tools: ['paddock_nutrient_deposition'] },
   notes: 'Wraps the Locations NPK primitives; no new rates, allocation or price. Mixed days count by area share. MAP-1, MAP-2 and computeLocationMetrics are unchanged.',
   inputs: [
     { name: 'locations', type: 'object[]', unit: 'locations' },

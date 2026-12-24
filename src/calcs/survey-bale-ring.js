@@ -12,7 +12,7 @@ registerCalc({
   ruling: 'SP-9 bale-ring residue helper',
   specRef: 'V2_CALCULATION_SPEC.md §4.9',
   screens: ['survey'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['paddock_readiness'] },
   inputs: [
     { name: 'ringCount', type: 'integer', unit: 'rings' },
     { name: 'ringDiameterFt', type: 'number', unit: 'ft', notes: 'Default 12 ft (= 365.76 cm). Callers convert farm_settings.bale_ring_residue_diameter_cm → ft inline; BRC-1 stays imperial-native.' },

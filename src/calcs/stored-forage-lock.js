@@ -276,7 +276,7 @@ registerCalc({
   ruling: 'session_briefs/STORED_FORAGE_LOCK_377_SLICE3_2026-11-28.md (Le1; LOCK t1766s6967)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Pure. A re-lock supersedes the old lock and adds a new one; no lock is ever deleted by the app. Savings, forecast and variance measure against the current lock. Recast guard: with a lock every line is locked outside Change plan; inside Change plan a line whose end date is before today stays locked.',
   inputs: [
     { name: 'locks / planId', type: 'array / string', unit: 'stored_feed_plan_locks rows' },
@@ -326,7 +326,7 @@ registerCalc({
   ruling: 'session_briefs/STORED_FORAGE_LOCK_377_SLICE3_2026-11-28.md (Os1, M; LOCK t1766s6967)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Pure. Both the computed and the confirmed figure are stored with the lock. Hidden = no_batches, never_counted, stale (> 60 days), unknown_weight_dm or location_mismatch, the same gate as FED-8.',
   inputs: [
     { name: 'batches / feedTypes / adjustments / balances', type: 'array', unit: 'live feed stock and counts' },
@@ -372,7 +372,7 @@ registerCalc({
   ruling: 'session_briefs/STORED_FORAGE_LOCK_377_SLICE3_2026-11-28.md (Design defaults: Received)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Pure. Excluded (not budgeted) batches are not receipts. A batch already on hand when the lock counted it is in the starting figure, not a receipt.',
   inputs: [
     { name: 'lock', type: 'object', unit: '{ lockDate, lockedAt }' },
@@ -446,7 +446,7 @@ registerCalc({
   ruling: 'session_briefs/STORED_FORAGE_LOCK_377_SLICE3_2026-11-28.md (Os1; Budgeted on-hand)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Pure. Planned DM uses the locked snapshot lines and #436 need(d): actual herd on past days, today\'s herd flat for future days.',
   inputs: [
     { name: 'lock', type: 'object', unit: '{ lockDate, openingOnHandKgDm, planSnapshot }' },
@@ -511,7 +511,7 @@ registerCalc({
   ruling: 'session_briefs/STORED_FORAGE_LOCK_377_SLICE3_2026-11-28.md (Os1; variance explained)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Pure. Hidden when FED-8 is hidden (no actual); null feeding/other when a fed row has an unknown weight or DM%. Receipts raise budgeted and actual alike, so they never appear as variance. Excluded batches are out of actual, fed and shrink.',
   inputs: [
     { name: 'lock / rows', type: 'object / array', unit: 'current lock and its snapshot lines' },

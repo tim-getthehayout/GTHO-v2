@@ -18,7 +18,7 @@ registerCalc({
   source: 'USDA NRCS Nutrient Management Standard',
   specRef: 'V2_CALCULATION_SPEC.md §4.1',
   screens: ['dashboard', 'event', 'locations', 'reports'],
-  connector: { planned: 'OI-0297 P2' },
+  connector: { tools: ['paddock_nutrient_deposition'] },
   inputs: [
     { name: 'headCount', type: 'integer', unit: 'head' },
     { name: 'avgWeightKg', type: 'number', unit: 'kg' },
@@ -54,7 +54,7 @@ registerCalc({
   formula: 'attributedN = totalN × (duration × effectiveArea) / sumOf(duration × effectiveArea)',
   source: 'NRCS allocation standard',
   specRef: 'V2_CALCULATION_SPEC.md §4.1',
-  connector: { planned: 'OI-0297 P2' },
+  connector: { tools: ['paddock_nutrient_deposition'] },
   inputs: [
     { name: 'windows', type: 'array', unit: '{ durationHours, areaHectares, areaPct }' },
     { name: 'totalNKg', type: 'number', unit: 'kg' },

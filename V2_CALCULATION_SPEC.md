@@ -132,63 +132,72 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `ANI-AU` | animal | AU | planned (OI-0297 P4) |
 | `ANI-AUD` | animal | AU-days | planned (OI-0297 P4) |
 | `ANI-LAC` | animal | status | planned (OI-0297 P4) |
-| `CAP-1` | capacity | kg / fraction / hours / kg | planned (OI-0297 P3) |
+| `CAP-1` | capacity | kg / fraction / hours / kg | `paddock_readiness` |
 | `CST-1` | cost | $ | planned (OI-0297 P4) |
 | `CST-2` | cost | $/unit | planned (OI-0297 P4) |
 | `CST-3` | cost | $ | planned (OI-0297 P4) |
-| `DMI-1` | dmi | kg | planned (OI-0297 P3) |
-| `DMI-1a` | dmi | units (display .toFixed(1)) | planned (OI-0297 P3) |
-| `DMI-2` | dmi | kg/day | planned (OI-0297 P3) |
-| `DMI-3` | dmi | kg/day | planned (OI-0297 P3) |
-| `DMI-4` | dmi | kg / % | planned (OI-0297 P3) |
-| `DMI-5` | dmi | kg/day | planned (OI-0297 P3) |
-| `DMI-6` | dmi | kg / % | planned (OI-0297 P3) |
-| `DMI-7` | dmi | kg | planned (OI-0297 P3) |
+| `DMI-1` | dmi | kg | `herd_intake` |
+| `DMI-1a` | dmi | units (display .toFixed(1)) | `herd_intake` |
+| `DMI-2` | dmi | kg/day | `herd_intake` |
+| `DMI-3` | dmi | kg/day | `herd_intake` |
+| `DMI-4` | dmi | kg / % | `herd_intake` |
+| `DMI-5` | dmi | kg/day | `herd_intake` |
+| `DMI-6` | dmi | kg / % | `herd_intake` |
+| `DMI-7` | dmi | kg | `herd_intake` |
 | `DMI-8` | dmi | kg | `event_feed_outlook` |
-| `DMI-9` | dmi | kg DM | planned (OI-0297 P3) |
-| `FED-1` | feed | % | planned (OI-0297 P3) |
-| `FED-2` | feed | kg | planned (OI-0297 P3) |
-| `FED-3` | feed | kg | planned (OI-0297 P3) |
-| `FED-4` | feed | kg | planned (OI-0297 P3) |
-| `FED-5` | feed | kg | planned (OI-0297 P3) |
+| `DMI-9` | dmi | kg DM | `herd_intake` |
+| `DMI-10` | dmi | kg DM/day + days | `herd_intake` |
+| `FED-1` | feed | % | `stored_feed_budget` |
+| `FED-2` | feed | kg | `stored_feed_budget` |
+| `FED-3` | feed | kg | `stored_feed_budget` |
+| `FED-4` | feed | kg | `stored_feed_budget` |
+| `FED-5` | feed | kg | `stored_feed_budget` |
 | `FED-6` | feed | kg DM / units / $ | `event_feed_outlook` |
-| `FED-7` | feed | kg DM/day | planned (OI-0297 P3) |
+| `FED-7` | feed | kg DM/day | `herd_intake` |
 | `FED-8` | feed | kg DM | `feed_inventory` |
-| `FED-9` | feed | $ | planned (OI-0297 P3) |
-| `FED-10` | feed | kg DM / $ | planned (OI-0297 P3) |
-| `FED-11` | feed | kg DM/day, % | planned (OI-0297 P3) |
-| `FED-12` | feed | kg DM / $ | planned (OI-0297 P3) |
-| `FED-13` | feed | count / $ / % | planned (OI-0297 P3) |
-| `FED-14` | feed | % | planned (OI-0297 P3) |
-| `FED-15` | feed | kg DM/day | planned (OI-0297 P3) |
-| `FED-16` | feed | kg DM / days | planned (OI-0297 P3) |
-| `FED-17` | feed | batch unit | planned (OI-0297 P3) |
-| `FED-18` | feed | kg DM/day | planned (OI-0297 P3) |
-| `FED-19` | feed | kg DM/day, % | planned (OI-0297 P3) |
-| `FED-20` | feed | kg DM | planned (OI-0297 P3) |
-| `FED-21` | feed | kg DM | planned (OI-0297 P3) |
-| `FED-22` | feed | kg DM | planned (OI-0297 P3) |
-| `FED-23` | feed | kg DM, $ | planned (OI-0297 P3) |
-| `FED-24` | feed | flag | planned (OI-0297 P3) |
-| `FOR-1` | forage | kg | planned (OI-0297 P3) |
-| `FOR-2` | forage | AUDs | planned (OI-0297 P3) |
-| `FOR-3` | forage | days | planned (OI-0297 P3) |
+| `FED-9` | feed | $ | `stored_feed_budget` |
+| `FED-10` | feed | kg DM / $ | `stored_feed_budget` |
+| `FED-11` | feed | kg DM/day, % | `stored_feed_budget` |
+| `FED-12` | feed | kg DM / $ | `stored_feed_budget` |
+| `FED-13` | feed | count / $ / % | `stored_feed_budget` |
+| `FED-14` | feed | % | `stored_feed_budget` |
+| `FED-15` | feed | kg DM/day | `stored_feed_budget` |
+| `FED-16` | feed | kg DM / days | `stored_feed_budget` |
+| `FED-17` | feed | batch unit | `stored_feed_budget` |
+| `FED-18` | feed | kg DM/day | `stored_feed_budget` |
+| `FED-19` | feed | kg DM/day, % | `stored_feed_budget` |
+| `FED-20` | feed | kg DM | `stored_feed_budget` |
+| `FED-21` | feed | kg DM | `stored_feed_budget` |
+| `FED-22` | feed | kg DM | `stored_feed_budget` |
+| `FED-23` | feed | kg DM, $ | `stored_feed_budget` |
+| `FED-24` | feed | flag | `stored_feed_budget` |
+| `FED-25` | feed | days | `herd_intake` |
+| `FED-26` | feed | kg DM summary | `stored_feed_budget` |
+| `FED-27` | feed | kg DM by day/paddock | `herd_intake` |
+| `WHT-1` | feed | kg DM by date | `stored_feed_budget` |
+| `FOR-1` | forage | kg | `paddock_readiness` |
+| `FOR-2` | forage | AUDs | `paddock_readiness` |
+| `FOR-3` | forage | days | `paddock_readiness` |
 | `FOR-4` | forage | days | `event_feed_outlook` |
-| `FOR-5` | forage | % | planned (OI-0297 P3) |
-| `FOR-6` | forage | kg / enum | planned (OI-0297 P3) |
-| `MAP-1` | map | kg DM/ha (canonical) | planned (OI-0297 P2) |
-| `MAP-2` | map | days; kg DM; kg DM/ha (canonical) | planned (OI-0297 P2) |
-| `MAP-3` | map | days; kg elemental; kg/ha (canonical) | planned (OI-0297 P2) |
+| `FOR-5` | forage | % | `herd_intake` |
+| `FOR-6` | forage | kg / enum | `paddock_readiness` |
+| `MAP-1` | map | kg DM/ha (canonical) | `paddock_nutrient_deposition` |
+| `MAP-2` | map | days; kg DM; kg DM/ha (canonical) | `paddock_nutrient_deposition` |
+| `MAP-3` | map | days; kg elemental; kg/ha (canonical) | `paddock_nutrient_deposition` |
 | `MAP-4` | map | kg elemental; kg/ha (canonical); %; kg DM; days | `paddock_imported_fertility` |
 | `MAP-5` | map | kg elemental; animal-days | folded |
 | `MAP-6` | map | kg elemental | folded |
-| `NPK-1` | npk | kg | planned (OI-0297 P2) |
+| `LOC-1` | npk | paddock metrics | `paddock_nutrient_deposition` |
+| `LOC-2` | npk | farm period totals | `paddock_nutrient_deposition` |
+| `NPK-1` | npk | kg | `paddock_nutrient_deposition` |
 | `NPK-2` | npk | $ | planned (OI-0297 P4) |
-| `NPK-3` | npk | kg | planned (OI-0297 P2) |
-| `NPK-4` | npk | kg | planned (OI-0297 P2) |
+| `NPK-3` | npk | kg | `paddock_nutrient_deposition` |
+| `NPK-4` | npk | kg | `paddock_nutrient_deposition` |
+| `NPK-5` | npk | kg N/P/K + USD | `event_feed_outlook` |
+| `NPK-6` | npk | kg (or kg/ha) oxide | `paddock_nutrient_deposition` |
 | `REC-1` | recovery | ISO date | `paddock_readiness` |
-| `BRC-1` | survey | sq ft / % | planned (OI-0297 P3) |
-| `SUR-1` | survey | classification | planned (OI-0297 P3) |
+| `BRC-1` | survey | sq ft / % | `paddock_readiness` |
+| `SUR-1` | survey | classification | `paddock_readiness` |
 | `TIM-1` | time | days | folded |
 | `TIM-2` | time | days | folded |
 | `TIM-3` | time | hours | folded |
@@ -229,6 +238,18 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 - Inputs: quantity, product NPK%, or manure volume & composition
 - Output: { n_kg, p_kg, k_kg }
 - v1 bugs: Bag weight hardcoded (make configurable per product); manure density hardcoded as water 8.34 lbs/gal (should be ~8.7 for slurry, make configurable).
+
+**LOC-1: Locations Paddock Metrics**
+- Computes: Per paddock over the Locations window: pasture DM eaten, stored feed, AUD, N / P / K (elemental), bale-grazed days; area-weighted share among open paddock windows each day; open and closed events; leftover hay per OI-0276 (`computeLocationMetrics`).
+
+**LOC-2: Locations Period Totals**
+- Computes: Farm totals row over the Locations paddock set (`aggregatePeriodTotals`); winter hay history adds to the DM side only.
+
+**NPK-5: Event NPK to Date**
+- Computes: Event-level N / P / K to date over every group window of the event (`computeEventNpkToDate`); close-day and DST basis can differ from Locations (OI-0305 §3.3).
+
+**NPK-6: Fertilizer-Bag Equivalents**
+- Computes: Elemental P → P₂O₅ (× 2.291) and K → K₂O (× 1.205) for the "As fertilizer" hover.
 
 ### 4.2 DMI Domain (10 formulas)
 
@@ -418,6 +439,9 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 - **Species rows and day basis (#515 Sp1 + Dd1, Tim t1783s7050, 2026-11-28):** each species row reads `<Species> · T DM/head/day · H hay + P pasture · N% from pasture`. avgHead = Σ head ÷ |D|; H = species stored DM/day (after the demand-share split) ÷ avgHead; P = `pasturePerHead`; T = H + P (H and P rounded to 1 decimal first so the row adds up on screen). When species stored > species demand, P = 0, T = H and the row adds "hay over need" (reported, not netted). N% = species pasture ÷ species own demand (not a share of the herd total, so rows do not sum to 100). Unknown when avgHead is 0. A line under stored eaten reads "Averaged over |D| counted days: M with hay measured, K with no hay" (zero clauses dropped), and the run-rate line carries "over M measured hay days", because the run rate averages over measured days only while DMI-9 averages over all counted days. Output adds per species `avgHead, hayPerHeadKg, totalPerHeadKg, hayOverNeed` (derived; the math is unchanged).
 - **Zero-demand no-hay days dropped (#518 Zd1, Tim t1789s7081, 2026-11-28; ruling https://git.sarnford.com/Homelab/GTHO-v2/issues/518#issuecomment-2109):** a day leaves a species' counted days |D| when that species' DM demand is 0 **and** no stored feed was eaten or measured for it that day. The herd total uses the same rule at herd level (zero total demand and no hay). A zero-demand day with hay still counts and reports as hay over need. avgHead, H, P, T, N% and the Dd1 counts (K = no-hay days with demand) use the reduced set. The run-rate "over M measured hay days" caption is unchanged.
 - Example (illustrative, 17c, period lane, cattle): Dec 2025 demand 47,548 lb DM, fed 67,094 → signed −19,546 → pasture 0 lb/day, 0%; stored over demand 630.5 lb/day (41.1%). Oct 2025: 47,548 − 31,897 = 15,651 → 504.9 lb DM/day, 6.39 lb/head/day (79 head), 32.9%.
+
+**DMI-10: Event DMI Actual and Measured Run-out**
+- Computes: Measured consumption on stored-only event days and the measured-rate run-out line (OI-0280, #655 Part 2).
 
 ### 4.3 Forage Domain (6 formulas)
 
@@ -719,6 +743,18 @@ Report: one shared "Stored feed by month" renderer: Month | Planned | Eaten | Fe
 
 The sheet uses one farm: the caller's farm, else the plan's farm, else `resolvePlanFarmId()` (#511 Sf1). Previews are compute-on-read with no writes. CP-55/CP-56 impact: none.
 
+**FED-25: Event Feed Days Left**
+- Computes: End-of-today estimate of feed days remaining for an event (`projectEventFeedDays`).
+
+**FED-26: Stored-Feed Plan Summary**
+- Computes: Planned stored DM by date and plan summary (`plannedStoredDmKg`, `summarizeStoredFeedPlan`).
+
+**FED-27: Hay Prorated by Demand at Close**
+- Computes: Hay allocated across paddocks / days by demand at event close (`f1-close-allocation.js`).
+
+**WHT-1: Winter Hay History**
+- Computes: Winter hay history from historical basis and feeding rows (#451).
+
 #### `getLiveRemainingForMove(eventId)` — canonical helper for live remaining feed per (batchId, locationId)
 
 **Lives in:** `src/calcs/feed-state.js`. **Consumed by:** the feed-check sheet (`src/features/feed/check.js`), move-wizard Step 3 (`src/features/events/move-wizard.js`), and the sub-move close hint (`src/features/events/submove.js`).
@@ -810,6 +846,8 @@ FED-8 adds residual-row DM, and count units when the row's unit is a count unit,
 Reports total DM delivered skips residual rows (the hay was delivered to the paddock). The pool-movement list labels them "Left as residual".
 
 A later close or move-out does not credit that hay again. The close and move-out residual inputs show a non-blocking hint when an earlier residual row exists for that pool.
+
+
 
 ### 4.7 Time Domain (3 formulas)
 
@@ -1059,15 +1097,6 @@ Parked 2026-12-10 (OI-0297 R12, Design ruling): designed and kept intact, not re
 
 | Proposed id | Module / function | Shown on | Phase |
 |---|---|---|---|
-| `LOC-1` | `features/events/rotation-calendar/location-metrics.js` `computeLocationMetrics` | Locations | P2 |
-| `LOC-2` | same file, `aggregatePeriodTotals` | Locations totals | P2 |
-| `NPK-5` | `calcs/event-npk.js` `computeEventNpkToDate` | event card, calendar | P2 |
-| `NPK-6` | `calcs/fertilizer-equivalents.js` | NPK hovers | P2 |
-| `DMI-10` | `calcs/event-dmi-actual.js` (OI-0280) | dashboard event card | P3 |
-| `FED-25` | `calcs/event-feed-days.js` | event card feed remaining | P3 |
-| `FED-26` | `calcs/stored-feed-plan.js` | Feed budget | P3 |
-| `FED-27` | `calcs/f1-close-allocation.js` | event close totals | P3 |
-| `WHT-1` | `calcs/winter-history.js` (#451) | winter hay history | P3 |
 | `MLK-1` | `features/milk/milk-calcs.js` | Milk | P4 |
 | `REP-1` | `calcs/bull-exposure.js` (OI-0243–0245) | pregnancy check | P4 |
 

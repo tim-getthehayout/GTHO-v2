@@ -210,7 +210,7 @@ registerCalc({
   ruling: 'session_briefs/FULL_FEED_FILL_GRAZING_GAP_506_2026-11-28.md (FF1; LOCK t1767s6975); #516 Rc1 (t1786s7064)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Pure proposal that replaces the draft lines; nothing saves until Save. The amount follows the herd only through Recast (FED-18), not live. Unknown need leaves the amount null (blank). Invalid period gives no lines.',
   inputs: [
     { name: 'periodStart / periodEnd', type: 'string', unit: 'YYYY-MM-DD (the draft period)' },
@@ -240,7 +240,7 @@ registerCalc({
   ruling: 'session_briefs/FULL_FEED_FILL_GRAZING_GAP_506_2026-11-28.md (GT1; LOCK t1767s6975)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Pure. No gap (null) when planned ≥ need, need is 0 or unknown, the line amount is blank/invalid, or round(share × 100) < 1. Need uses #436 needOnDate: actual herd on past days, today\'s herd held flat for future days. A line spanning several months uses its own span as "days".',
   inputs: [
     { name: 'line', type: 'object', unit: '{ startDate, endDate, kind: pct | amount, plannedPct | plannedKgDmPerDay (kg) }' },
@@ -273,7 +273,7 @@ registerCalc({
   ruling: 'session_briefs/FULL_FEED_FILL_GRAZING_GAP_506_2026-11-28.md (FF1; Bf1 batch flag in slice 3)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Pure. Unknown weight or DM% means no known DM, so that batch is never main; no main batch means the units line is omitted. Until the slice 3 batch flag (055) is released, "included" means every live batch.',
   inputs: [
     { name: 'batches / feedTypes', type: 'array', unit: 'live batches and feed-type defaults' },
@@ -300,7 +300,7 @@ registerCalc({
   ruling: '#516 Rc1 (Tim t1786s7064; ruling issue #516 comment 2082)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Pure; nothing writes until the sheet saves. Lines count as herd when amount_source is herd or the line is a legacy planned_pct line; until 055 is released every line counts as herd. The locked-month rule is a hook (slice 3 Le1 + Os1); nothing is locked yet.',
   inputs: [
     { name: 'lines', type: 'array', unit: '{ startDate, endDate, plannedPct | plannedKgDmPerDay (kg), amountSource }' },

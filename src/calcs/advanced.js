@@ -54,7 +54,7 @@ registerCalc({
   source: 'GTHO rule',
   ruling: 'V2_CALCULATION_SPEC.md §4.1 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.1',
-  connector: { planned: 'OI-0297 P2' },
+  connector: { tools: ['paddock_nutrient_deposition'] },
   notes: 'v2 fix: bag weight configurable per product (not hardcoded 50 lbs). Manure density configurable (default 8.7 lbs/gal for slurry).',
   inputs: [
     { name: 'qtyKg', type: 'number', unit: 'kg' },
@@ -151,7 +151,7 @@ registerCalc({
   source: 'GTHO rule',
   ruling: 'V2_CALCULATION_SPEC.md §4.9 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.9',
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['paddock_readiness'] },
   notes: 'Thresholds hardcoded for initial release — standard pasture assessment breakpoints. Post-launch: configurable per farm on farm_settings.',
   inputs: [
     { name: 'forageQuality', type: 'number', unit: '1-100 score' },

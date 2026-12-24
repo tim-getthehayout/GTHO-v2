@@ -7,7 +7,8 @@
  * N has no conversion. Ratios are unit-free (same for kg and lb).
  * Every surface must import these constants rather than repeating the numbers.
  */
-import { formatMeasure, formatPerArea } from '../utils/units.js';
+import { formatMeasure, formatPerArea } from '../utils/units-core.js';
+import { registerCalc } from '../utils/calc-registry.js';
 
 /** Elemental P × 2.291 = P₂O₅. */
 export const P_TO_P2O5 = 2.291;
@@ -84,3 +85,22 @@ export function appendFertilizerHover(title, hover) {
   if (!hover) return title || '';
   return title ? `${title}. ${hover}` : hover;
 }
+
+registerCalc({
+  name: 'NPK-6',
+  title: 'Fertilizer-Bag Equivalents',
+  category: 'npk',
+  formula: 'P2O5 = elemental_p * 2.291; K2O = elemental_k * 1.205 (N unchanged)',
+  description: 'Converts elemental phosphorus (P) and potassium (K) to fertilizer-bag oxide equivalents (P2O5 and K2O) for the "As fertilizer" hover.',
+  inputs: [
+    { name: 'p', type: 'number', unit: 'kg (or kg/ha)' },
+    { name: 'k', type: 'number', unit: 'kg (or kg/ha)' },
+  ],
+  output: { type: 'object', unit: 'kg (or kg/ha) oxide' },
+  source: 'Stoichiometric oxide mass ratios (P2O5/2P = 2.291, K2O/2K = 1.205)',
+  specRef: 'V2_CALCULATION_SPEC.md §4.1',
+  screens: ['Locations', 'Reports — NPK', 'Dashboard — Event detail'],
+  example: { inputs: { p: 10, k: 20 }, output: { p2o5: 22.91, k2o: 24.1 } },
+  connector: { tools: ['paddock_nutrient_deposition'] },
+  fn: ({ p, k }) => fertilizerEquivalents({ p, k }),
+});

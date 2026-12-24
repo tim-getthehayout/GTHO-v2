@@ -44,6 +44,14 @@ export const READ_TABLES = Object.freeze({
   batchAdjustments: 'batch_adjustments',
   paddockObservations: 'paddock_observations',
   farmSettings: 'farm_settings',
+  farms: 'farms',
+  storedFeedPlans: 'stored_feed_plans',
+  storedFeedPlanRows: 'stored_feed_plan_rows',
+  storedFeedPlanLocks: 'stored_feed_plan_locks',
+  historicalFeedings: 'historical_feedings',
+  historicalAnimalBasis: 'historical_animal_basis',
+  manureBatchTransactions: 'manure_batch_transactions',
+  npkPriceHistory: 'npk_price_history',
   operations: 'operations',
 });
 

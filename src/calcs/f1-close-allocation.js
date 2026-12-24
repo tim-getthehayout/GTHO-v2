@@ -9,6 +9,7 @@
  * Cv1 counts opening carryover once and ignores synthetic Move-wizard /
  * `sourceEventId` / `pool_carry` deliveries as net-new intake.
  */
+import { registerCalc } from '../utils/calc-registry.js';
 import { untimedClock } from './primitives/time.js';
 import { feedSnapshot, poolKey, poolHistory, replayFeedPools, elapsedDayShares, localInstantMs } from './feed-pools.js';
 import { rowInstant } from '../utils/date-utils.js';
@@ -765,3 +766,23 @@ export function al1EventDayAllocation({
   // Mt1: no_pasture-only days hold no pasture.
   return { kind: 'measured', storedDmiKg: day.hay, pastureDmiKg: day.noPastureOnly ? 0 : day.pasture };
 }
+
+registerCalc({
+  name: 'FED-27',
+  title: 'Hay Prorated by Demand at Close',
+  category: 'feed',
+  formula: 'hay_allocated(paddock, day) = delivered_minus_residual_dm_kg × (day_demand_share / total_span_demand)',
+  description: 'Prorates delivered stored feed (minus residual at close) across event days and paddocks by daily herd demand.',
+  inputs: [
+    { name: 'args', type: 'object', unit: 'event feed allocation context' },
+  ],
+  output: { type: 'object', unit: 'kg DM by day/paddock' },
+  source: 'GTHO rule',
+  ruling: 'F1 close allocation (f1-close-allocation.js) — closing count is final; carried hay moves, not eaten.',
+  specRef: 'V2_CALCULATION_SPEC.md §4.6',
+  screens: ['Locations', 'Dashboard — Event detail', 'Feed Budget'],
+  primitives: ['time.presence', 'windows.span', 'feed.dmKg', 'area.effectiveHa'],
+  example: { inputs: { args: {} }, output: { spans: [] } },
+  connector: { tools: ['herd_intake'] },
+  fn: (args) => f1HaySpans(args),
+});

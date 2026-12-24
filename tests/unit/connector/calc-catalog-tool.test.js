@@ -84,7 +84,7 @@ describe('calc_catalog', () => {
       cursor = r.next_cursor;
       pages += 1;
     } while (cursor && pages < 10);
-    expect(pages).toBe(3);
+    expect(pages).toBe(4);
     expect([...seen].sort()).toEqual(getAllCalcs().map((c) => c.name).sort());
     expect(new Set(seen).size).toBe(seen.length);
   });

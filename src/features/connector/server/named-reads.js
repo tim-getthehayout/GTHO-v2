@@ -35,6 +35,11 @@ import { withZone, farmZone } from '../../../calcs/primitives/time.js';
 import { inMetricsPass } from '../../../calcs/metrics-memo.js';
 import { ToolError } from './tools-errors.js';
 import { createRowLoader } from './read-rows.js';
+import { computeEventNpkToDateCore } from '../../../calcs/event-npk-core.js';
+import { fertilizerHover } from '../../../calcs/fertilizer-equivalents.js';
+import { handlePaddockNutrientDeposition } from './paddock-nutrient-deposition.js';
+import { handleHerdIntake } from './herd-intake.js';
+import { handleStoredFeedBudget } from './stored-feed-budget.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -42,6 +47,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const NAMED_READ_NAMES = Object.freeze([
   'animal_reproductive_evidence', 'open_animal_set', 'paddock_grazing_evidence',
   'paddock_readiness', 'feed_inventory', 'event_feed_outlook', 'calc_catalog', 'paddock_imported_fertility',
+  'paddock_nutrient_deposition', 'herd_intake', 'stored_feed_budget',
 ]);
 
 /**
@@ -53,12 +59,15 @@ export const CALC_IDS = Object.freeze({
   animal_reproductive_evidence: Object.freeze([]),
   open_animal_set: Object.freeze([]),
   paddock_grazing_evidence: Object.freeze([]),
-  paddock_readiness: Object.freeze(['REC-1']),
+  paddock_readiness: Object.freeze(['REC-1', 'FOR-1', 'FOR-2', 'FOR-3', 'FOR-6', 'CAP-1', 'SUR-1', 'BRC-1']),
   feed_inventory: Object.freeze(['FED-8']),
-  event_feed_outlook: Object.freeze(['DMI-8', 'FOR-4', 'FED-6']),
+  event_feed_outlook: Object.freeze(['DMI-8', 'FOR-4', 'FED-6', 'NPK-5']),
   // calc_catalog describes calcs; it computes none.
   calc_catalog: Object.freeze([]),
   paddock_imported_fertility: Object.freeze(['MAP-4']),
+  paddock_nutrient_deposition: Object.freeze(['NPK-1', 'NPK-3', 'NPK-4', 'MAP-1', 'MAP-2', 'MAP-3', 'LOC-1', 'LOC-2', 'NPK-6']),
+  herd_intake: Object.freeze(['DMI-1', 'DMI-1a', 'DMI-2', 'DMI-3', 'DMI-4', 'DMI-5', 'DMI-6', 'DMI-7', 'DMI-9', 'DMI-10', 'FOR-5', 'FED-7', 'FED-25', 'FED-27']),
+  stored_feed_budget: Object.freeze(['FED-1', 'FED-2', 'FED-3', 'FED-4', 'FED-5', 'FED-9', 'FED-10', 'FED-11', 'FED-12', 'FED-13', 'FED-14', 'FED-15', 'FED-16', 'FED-17', 'FED-18', 'FED-19', 'FED-20', 'FED-21', 'FED-22', 'FED-23', 'FED-24', 'FED-26', 'WHT-1']),
 });
 
 const CATALOG_PAGE_MAX = 25;
@@ -96,6 +105,8 @@ export const NAMED_READ_DEFS = Object.freeze([
     inputSchema: schema({
       location_id: { type: 'string', description: 'Optional location id (a UUID). Default: every active paddock.' },
       as_of: { type: 'string', description: 'Optional date, YYYY-MM-DD. Default: the farm\'s local today.' },
+      include: { type: 'array', items: { type: 'string', enum: ['forage'] }, description: 'Optional extra blocks. Pass [forage] for standing DM, AUDs, graze days, forecast, capacity, quality and bale-ring cover (FOR-1/2/3/6, CAP-1, SUR-1, BRC-1).' },
+      forecast_date: { type: 'string', description: 'Optional target date (YYYY-MM-DD) for FOR-6 forecast when include contains forage. Defaults to as_of.' },
     }, []), annotations: readOnly,
   },
   {
@@ -126,6 +137,39 @@ export const NAMED_READ_DEFS = Object.freeze([
       location_id: { type: 'string', description: 'Optional location id (a UUID). Default: every pasture and mixed-use paddock, plus crop fields with a harvest, fertilizer or manure row in the range.' },
       start: { type: 'string', description: 'Optional first day, YYYY-MM-DD. Default: one year before end.' },
       end: { type: 'string', description: 'Optional last day, YYYY-MM-DD. Default: the farm\'s local today.' },
+    }, []), annotations: readOnly,
+  },
+  {
+    name: 'paddock_nutrient_deposition', title: 'Paddock nutrient deposition (N, P, K)',
+    description: 'Calculated elemental N, P, K deposited per paddock by grazing animals and leftover hay at close (Locations screen figure, NPK-1 / LOC-1 / LOC-2 / NPK-6), plus implied pasture DM eaten (MAP-1; never growth or yield), bale-grazed subset (MAP-2 / MAP-3; never add to npk), and optional farmer-applied amendments (NPK-4, include_amendments: true; never add to npk). Values are calculated, not stored.' + COMMON,
+    inputSchema: schema({
+      location_id: { type: 'string', description: 'Optional location id (a UUID). Default: every pasture / mixed-use paddock.' },
+      window_start: { type: 'string', description: 'Optional window start date, YYYY-MM-DD. Must be paired with window_end.' },
+      window_end: { type: 'string', description: 'Optional window end date, YYYY-MM-DD. Must be paired with window_start.' },
+      as_of: { type: 'string', description: "Optional date, YYYY-MM-DD. Default: the farm's local today." },
+      include_amendments: { type: 'boolean', description: 'Optional flag (default false). When true, returns farmer-applied fertilizer/manure NPK (NPK-4) in amendments_applied.' },
+    }, []), annotations: readOnly,
+  },
+  {
+    name: 'herd_intake', title: 'Herd intake and pasture DM eaten',
+    description: 'Calculated herd demand, stored DM fed, implied pasture DM eaten (never growth or yield), pasture/stored split, actual vs target DMI, feed days left, started units, plausibility checks and stocking efficiency (DMI-1..DMI-10, FOR-5, FED-7, FED-25, FED-27) by event, group or paddock scope. Values are calculated, not stored.' + COMMON,
+    inputSchema: schema({
+      scope: { type: 'string', enum: ['event', 'group', 'paddock'], description: 'Optional scope: "event" (default), "group", or "paddock".' },
+      event_id: { type: 'string', description: 'Optional event id (a UUID) for scope "event".' },
+      group_id: { type: 'string', description: 'Optional group id (a UUID) for scope "group".' },
+      location_id: { type: 'string', description: 'Optional location id (a UUID) for scope "paddock".' },
+      window_start: { type: 'string', description: 'Optional window start date, YYYY-MM-DD. Must be paired with window_end.' },
+      window_end: { type: 'string', description: 'Optional window end date, YYYY-MM-DD. Must be paired with window_start.' },
+      as_of: { type: 'string', description: "Optional date, YYYY-MM-DD. Default: the farm's local today." },
+    }, []), annotations: readOnly,
+  },
+  {
+    name: 'stored_feed_budget', title: 'Stored feed budget and winter history',
+    description: 'Calculated stored-feed plan summary, plan lines, lock snapshot and variance, scorecard, last winter by month, winter hay history, residuals, manure remaining and on-hand DM (FED-1..FED-5, FED-9..FED-24, FED-26, WHT-1) matching the Feed budget screen. Values are calculated, not stored.' + COMMON,
+    inputSchema: schema({
+      section: { type: 'string', enum: ['summary', 'plan', 'lock', 'scorecard', 'last_winter', 'on_hand'], description: 'Optional section: "summary" (default), "plan", "lock", "scorecard", "last_winter", or "on_hand".' },
+      farm_id: { type: 'string', description: "Optional farm id (a UUID). Default: the operation's single farm; required if multiple farms exist." },
+      as_of: { type: 'string', description: "Optional date, YYYY-MM-DD. Default: the farm's local today." },
     }, []), annotations: readOnly,
   },
 ]);
@@ -268,12 +312,23 @@ async function paddockGrazingEvidence(args, ctx) {
 // ---------------------------------------------------------------- paddock_readiness
 
 async function paddockReadiness(args, ctx) {
-  onlyArgs(args, ['location_id', 'as_of']);
+  onlyArgs(args, ['location_id', 'as_of', 'include', 'forecast_date']);
   const wanted = uuidArg(args, 'location_id', { optional: true });
+  let includeForage = false;
+  if (args?.include !== undefined) {
+    if (!Array.isArray(args.include) || args.include.some((x) => x !== 'forage')) {
+      throw new ToolError('validation', 'include must be an array containing only "forage".');
+    }
+    includeForage = args.include.includes('forage');
+  }
+  if (args?.forecast_date !== undefined && !validDate(args.forecast_date)) {
+    throw new ToolError('validation', 'forecast_date must be a date, YYYY-MM-DD.');
+  }
   const rows = createRowLoader({ ...ctx, tool: 'paddock_readiness' });
   const facts = await farmFacts({ rows, now: ctx.now, args });
-  const [locations, events, paddockWindows, observations, settings] = await Promise.all([
+  const [locations, events, paddockWindows, observations, settings, forageTypes] = await Promise.all([
     rows('locations'), rows('events'), rows('eventPaddockWindows'), rows('paddockObservations'), rows('farmSettings'),
+    includeForage ? rows('forageTypes') : Promise.resolve([]),
   ]);
   const requested = wanted ? locations.find((l) => l.id === wanted) : null;
   if (wanted && !requested) throw new ToolError('not_found', 'No such location on this farm.');
@@ -281,31 +336,111 @@ async function paddockReadiness(args, ctx) {
   const list = requested && !active.some((l) => l.id === requested.id) ? [...active, requested] : active;
   const farmSettings = settings[0] ?? {};
   const minRest = farmSettings.defaultRecoveryMinDays ?? 21;
-  const attached = withZone(facts.tz, () => attachReadiness(list, {
-    today: facts.asOf, paddockWindows, events, observations,
-    defaultRecoveryMinDays: minRest,
-    defaultRecoveryMaxDays: farmSettings.defaultRecoveryMaxDays ?? 35,
-  }));
-  const byId = new Map(list.map((l) => [l.id, l]));
-  const picked = wanted ? attached.filter((a) => a.locationId === wanted) : attached;
-  const unknown = [];
-  const paddocks = picked.map(({ locationId, readiness }) => {
-    if (readiness.mode === 'never') unknown.push('never-grazed');
-    if (readiness.mode === 'relative') unknown.push('no-recovery-window');
-    const kind = readyChipKind(readiness, { today: facts.asOf, minRestDays: minRest, isActive: readiness.mode === 'active' });
-    return snake({
-      locationId, name: byId.get(locationId)?.name ?? null,
-      readiness: {
-        mode: readiness.mode, label: readiness.label, confidence: readiness.confidence,
-        earliestReturn: readiness.earliestReturn, windowCloses: readiness.windowCloses,
-        daysSinceLastGraze: readiness.daysSinceLastGraze,
-        relativeRank: readiness.relativeRank, peerCount: readiness.peerCount,
-      },
-      readyChip: kind ? READY_CHIP_TEXT[kind] : null,
-      display: { label: readiness.label, readyChip: kind ? READY_CHIP_TEXT[kind] : null },
+  const maxRest = farmSettings.defaultRecoveryMaxDays ?? 35;
+  const forecastDate = args?.forecast_date ?? facts.asOf;
+  const forageById = new Map(forageTypes.map((ft) => [ft.id, ft]));
+  const for1Fn = includeForage ? getCalcByName('FOR-1').fn : null;
+  const for2Fn = includeForage ? getCalcByName('FOR-2').fn : null;
+  const for3Fn = includeForage ? getCalcByName('FOR-3').fn : null;
+  const for6Fn = includeForage ? getCalcByName('FOR-6').fn : null;
+  const cap1Fn = includeForage ? getCalcByName('CAP-1').fn : null;
+  const sur1Fn = includeForage ? getCalcByName('SUR-1').fn : null;
+  const brc1Fn = includeForage ? getCalcByName('BRC-1').fn : null;
+
+  const { paddocks, unknown } = withZone(facts.tz, () => inMetricsPass(() => {
+    const attached = attachReadiness(list, {
+      today: facts.asOf, paddockWindows, events, observations,
+      defaultRecoveryMinDays: minRest,
+      defaultRecoveryMaxDays: maxRest,
     });
+    const byId = new Map(list.map((l) => [l.id, l]));
+    const picked = wanted ? attached.filter((a) => a.locationId === wanted) : attached;
+    const unk = [];
+    const fmt = (kg) => formatMeasure(kg, 'weight', { unitSystem: facts.unitSystem });
+
+    const out = picked.map(({ locationId, readiness }) => {
+      if (readiness.mode === 'never') unk.push('never-grazed');
+      if (readiness.mode === 'relative') unk.push('no-recovery-window');
+      const kind = readyChipKind(readiness, { today: facts.asOf, minRestDays: minRest, isActive: readiness.mode === 'active' });
+      const base = snake({
+        locationId, name: byId.get(locationId)?.name ?? null,
+        readiness: {
+          mode: readiness.mode, label: readiness.label, confidence: readiness.confidence,
+          earliestReturn: readiness.earliestReturn, windowCloses: readiness.windowCloses,
+          daysSinceLastGraze: readiness.daysSinceLastGraze,
+          relativeRank: readiness.relativeRank, peerCount: readiness.peerCount,
+        },
+        readyChip: kind ? READY_CHIP_TEXT[kind] : null,
+        display: { label: readiness.label, readyChip: kind ? READY_CHIP_TEXT[kind] : null },
+      });
+      if (!includeForage) return base;
+
+      const loc = byId.get(locationId);
+      const locObs = observations
+        .filter((o) => o.locationId === locationId && (!o.observedAt || String(o.observedAt).slice(0, 10) <= facts.asOf))
+        .sort((a, b) => String(b.observedAt || '').localeCompare(String(a.observedAt || '')));
+      const latest = locObs[0] ?? null;
+      const ft = (loc?.forageTypeId && forageById.get(loc.forageTypeId)) || forageTypes[0] || null;
+      const areaHa = Number(loc?.areaHectares);
+      const hasArea = Number.isFinite(areaHa) && areaHa > 0;
+      const dmPerCm = Number(ft?.dmKgPerCmPerHa);
+      const growthCm = Number(ft?.growthCmPerDay ?? ft?.growthRateCmPerDay ?? farmSettings.defaultGrowthCmPerDay ?? 0.5);
+      const residualCm = Number(latest?.residualHeightCm ?? ft?.minResidualHeightCm ?? 0);
+      const heightCm = Number(latest?.forageHeightCm);
+      const coverPct = Number(latest?.coverPct ?? 100);
+      const areaPct = Number(latest?.areaPct ?? 100);
+
+      let standingDmKg = null;
+      if (latest && hasArea && Number.isFinite(heightCm) && Number.isFinite(dmPerCm) && dmPerCm > 0) {
+        standingDmKg = for1Fn({
+          forageHeightCm: heightCm, residualHeightCm: residualCm,
+          areaHectares: areaHa, areaPct, coverPct, dmKgPerCmPerHa: dmPerCm,
+        });
+      }
+      const dmPerAudKg = Number(farmSettings.dmPerAudKg) > 0 ? Number(farmSettings.dmPerAudKg) : 12;
+      const availableAuds = standingDmKg != null ? for2Fn({ availableDmKg: standingDmKg, dmPerAudKg }) : null;
+      const estGrazeDays = standingDmKg != null ? for3Fn({ availableDmKg: standingDmKg, groupDmiKgPerDay: dmPerAudKg }) : null;
+      const obsDate = latest?.observedAt ? String(latest.observedAt).slice(0, 10) : null;
+      let forecast = null;
+      if (obsDate && hasArea && Number.isFinite(dmPerCm) && dmPerCm > 0 && Number.isFinite(growthCm)) {
+        forecast = for6Fn({
+          observedAt: obsDate, residualHeightCm: Number.isFinite(heightCm) ? heightCm : residualCm,
+          targetDate: forecastDate, areaHectares: areaHa, areaPct, coverPct,
+          dmKgPerCmPerHa: dmPerCm, growthCmPerDay: growthCm,
+          recoveryMinDays: minRest, recoveryMaxDays: maxRest,
+        });
+      }
+      const capacity = forecast?.forecastDmKg != null
+        ? cap1Fn({ forecastDmKg: forecast.forecastDmKg, groupDmiKgPerDay: [{ dmiKgPerDay: dmPerAudKg }], periodDays: 1 })
+        : null;
+      let quality = null; if (latest?.forageQuality) { try { quality = sur1Fn({ forageQuality: latest.forageQuality }); } catch { quality = null; } }
+      const baleRing = (Number(latest?.ringCount) > 0 && Number(latest?.ringDiameterFt) > 0 && hasArea)
+        ? brc1Fn({ ringCount: Number(latest.ringCount), ringDiameterFt: Number(latest.ringDiameterFt), paddockAcres: areaHa * 2.4710538147 })
+        : null;
+      if (standingDmKg == null) unk.push('forage-observation-missing');
+
+      return {
+        ...base,
+        forage: {
+          forecast_date: forecastDate,
+          observed_at: obsDate,
+          standing_dm_kg: standingDmKg,
+          available_auds: availableAuds,
+          estimated_graze_days: estGrazeDays,
+          forecast: forecast ? { forecast_dm_kg: forecast.forecastDmKg, confidence: forecast.confidence, display: fmt(forecast.forecastDmKg) } : null,
+          capacity: capacity ? snake(capacity) : null,
+          quality: quality ? snake(quality) : null,
+          bale_ring_cover: baleRing ? snake(baleRing) : null,
+          display: { standing_dm: standingDmKg == null ? null : fmt(standingDmKg) },
+        },
+      };
+    });
+    return { paddocks: out, unknown: unk };
+  }));
+  return finish(facts, {
+    calcIds: includeForage ? CALC_IDS.paddock_readiness : ['REC-1'],
+    unknown, rows: paddocks.length, table: 'locations', paddocks,
   });
-  return finish(facts, { calcIds: CALC_IDS.paddock_readiness, unknown, rows: paddocks.length, table: 'locations', paddocks });
 }
 
 // ---------------------------------------------------------------- feed_inventory
@@ -432,7 +567,7 @@ async function loadOutlookLactationPeriods(rowsOf, stamp) {
 const OUTLOOK_ENTITIES = [
   'events', 'eventPaddockWindows', 'eventGroupWindows', 'eventFeedEntries', 'eventFeedChecks', 'eventFeedCheckItems',
   'batches', 'feedTypes', 'forageTypes', 'locations', 'animals', 'animalClasses', 'animalWeightRecords',
-  'animalCalvingRecords', 'animalGroupMemberships', 'paddockObservations', 'groups',
+  'animalCalvingRecords', 'animalGroupMemberships', 'paddockObservations', 'groups', 'npkPriceHistory',
 ];
 
 async function eventFeedOutlook(args, ctx) {
@@ -454,9 +589,22 @@ async function eventFeedOutlook(args, ctx) {
   const open = wanted ? [requested] : r.events.filter((e) => !e.dateOut);
   const fmt = (kg) => formatMeasure(kg, 'weight', { unitSystem: facts.unitSystem });
   const unknown = [];
+  const fmtNpk = (kg) => formatMeasure(kg, 'npk', { unitSystem: facts.unitSystem });
   const events = open.map((event) => {
     const ctxRows = buildEventOutlookContext(event, r);
-    const p = withZone(facts.tz, () => projectEventFeedDays({ dmi8Fn: dmi8.fn, for4Fn: for4.fn, ctx: ctxRows, today: facts.asOf }));
+    const { p, npk } = withZone(facts.tz, () => inMetricsPass(() => ({
+      p: projectEventFeedDays({ dmi8Fn: dmi8.fn, for4Fn: for4.fn, ctx: ctxRows, today: facts.asOf }),
+      npk: computeEventNpkToDateCore(event, {
+        events: r.events,
+        groupWindows: r.eventGroupWindows,
+        paddockWindows: r.eventPaddockWindows,
+        memberships: r.animalGroupMemberships,
+        animals: r.animals,
+        animalClasses: r.animalClasses,
+        animalWeightRecords: r.animalWeightRecords,
+        npkPriceHistory: r.npkPriceHistory,
+      }, { today: facts.asOf }),
+    })));
     if (!p.visible) unknown.push(p.reason);
     return {
       event_id: event.id, visible: p.visible, reason: p.reason, is_pure_confinement: p.isPureConfinement,
@@ -467,6 +615,19 @@ async function eventFeedOutlook(args, ctx) {
         label: formatFeedRemainingLabel(p.days),
         remaining_stored_dm: fmt(p.remainingStoredDmKg), remaining_pasture_dm: fmt(p.remainingPastureDmKg), demand_per_day: fmt(p.demandKg),
       } : null,
+      npk_to_date: {
+        label: 'Event total (all paddocks of this event)',
+        n_kg: npk.nKg,
+        p_kg: npk.pKg,
+        k_kg: npk.kKg,
+        value: npk.value,
+        display: {
+          n: fmtNpk(npk.nKg),
+          p: fmtNpk(npk.pKg),
+          k: fmtNpk(npk.kKg),
+          as_fertilizer: fertilizerHover(npk.pKg, npk.kKg, { unitSystem: facts.unitSystem }),
+        },
+      },
     };
   });
 
@@ -770,6 +931,14 @@ async function paddockImportedFertility(args, ctx) {
   });
 }
 
+const siblingHelpers = (toolName) => ({
+  onlyArgs,
+  uuidArg,
+  farmFacts,
+  finish,
+  calcIds: CALC_IDS[toolName],
+});
+
 export const NAMED_READ_HANDLERS = Object.freeze({
   animal_reproductive_evidence: animalReproductiveEvidence,
   open_animal_set: openAnimalSet,
@@ -779,4 +948,7 @@ export const NAMED_READ_HANDLERS = Object.freeze({
   event_feed_outlook: eventFeedOutlook,
   calc_catalog: calcCatalog,
   paddock_imported_fertility: paddockImportedFertility,
+  paddock_nutrient_deposition: (args, ctx) => handlePaddockNutrientDeposition(args, ctx, siblingHelpers('paddock_nutrient_deposition')),
+  herd_intake: (args, ctx) => handleHerdIntake(args, ctx, siblingHelpers('herd_intake')),
+  stored_feed_budget: (args, ctx) => handleStoredFeedBudget(args, ctx, siblingHelpers('stored_feed_budget')),
 });

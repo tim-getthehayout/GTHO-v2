@@ -16,6 +16,7 @@
  * Hidden (Nc2, remaining cases): no feed check yet, no stored feed on the
  * event, or no measured day in the window (e.g. a check missing its unit).
  */
+import { registerCalc } from '../utils/calc-registry.js';
 import { addPresenceDays, presenceDaysBetween } from './primitives/time.js';
 import {
   f1HaySpans, eventDmiAllocation, eventAllocationSlice, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
@@ -273,3 +274,24 @@ export function projectMeasuredRunout(actual, ctx, { now = Date.now() } = {}) {
     overPct: ((rate - target) / target) * 100,
   };
 }
+
+registerCalc({
+  name: 'DMI-10',
+  title: 'Event DMI Actual and Measured Run-out',
+  category: 'dmi',
+  formula: 'actual_dm_kg_per_day = measured_consumed_dm_kg / measured_stored_only_days; runout_days = remaining_dm_kg / actual_dm_kg_per_day',
+  description: 'Measured stored-feed consumption on stored-only event days and the measured-rate run-out projection.',
+  inputs: [
+    { name: 'ctx', type: 'object', unit: 'event feed rows' },
+    { name: 'today', type: 'date', unit: 'YYYY-MM-DD' },
+  ],
+  output: { type: 'object', unit: 'kg DM/day + days' },
+  source: 'GTHO rule',
+  ruling: 'OI-0280 / #655 Part 2 — measured consumption on stored-only event days and measured-rate run-out line.',
+  specRef: 'V2_CALCULATION_SPEC.md §4.2',
+  screens: ['Dashboard — Event detail', 'Events — Active events'],
+  primitives: ['time.presence', 'windows.span', 'feed.dmKg'],
+  example: { inputs: { ctx: { events: [], entries: [], checks: [], items: [], paddockWindows: [], locations: [] }, today: '2026-01-15' }, output: { measuredDays: 0, rateKgPerDay: null } },
+  connector: { tools: ['herd_intake'] },
+  fn: ({ ctx, today }) => computeEventDmiActual(ctx, { today }),
+});

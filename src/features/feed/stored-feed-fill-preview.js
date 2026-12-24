@@ -13,52 +13,11 @@ import { FEED_UNIT_LABEL_KEYS } from '../../utils/feed-units.js';
 import { needOnDate, planDates } from '../../calcs/stored-feed-plan.js';
 import { groupWindowsDailyDemand, farmDemandWindowsOn, animalHeadCount } from '../../calcs/window-helpers.js';
 import { groupDayMembers } from '../../calcs/primitives/animal-days.js';
-import { deriveEventStartDate } from '../events/rotation-calendar/location-metrics.js';
 import { previewPlanLine, mainIncludedBatch, unitsForDm, herdNeedForSpan, lineAmountKgPerDay } from '../../calcs/stored-forage-fill.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const startDecorated = new WeakSet();
-
-/**
- * #543: events carry no `dateIn` (dropped in migration 028), so `eventOpenOn` never sees them open and
- * the herd need comes out 0. Decorate each event with its derived start (earliest paddock or group
- * window, `deriveEventStartDate`) once; an array this returns is not decorated again.
- */
-export function eventsWithStart(ctx) {
-  const events = ctx?.events || [];
-  if (startDecorated.has(events)) return events;
-  const byEvent = (rows) => {
-    const map = new Map();
-    for (const row of rows || []) {
-      if (!map.has(row.eventId)) map.set(row.eventId, []);
-      map.get(row.eventId).push(row);
-    }
-    return map;
-  };
-  const paddocks = byEvent(ctx?.paddockWindows);
-  const groups = byEvent(ctx?.groupWindows);
-  const out = events.map(event => {
-    const dateIn = deriveEventStartDate(event.id, {
-      paddockWindows: paddocks.get(event.id) || [],
-      groupWindows: groups.get(event.id) || [],
-      event,
-    }) || event.dateIn;
-    return dateIn && dateIn !== event.dateIn ? { ...event, dateIn } : event;
-  });
-  startDecorated.add(out);
-  return out;
-}
-
-/** #436 need(d) inputs from a farm context (same shape the plan summary uses). */
-export function demandOptsFromCtx(ctx) {
-  return {
-    groupWindows: ctx.groupWindows, memberships: ctx.memberships, animals: ctx.animals,
-    animalClasses: ctx.animalClasses, animalWeightRecords: ctx.animalWeightRecords,
-    calvingRecords: ctx.calvingRecords,
-    animalLactationPeriods: ctx.animalLactationPeriods,
-    events: eventsWithStart(ctx), groups: ctx.groups,
-  };
-}
+import { eventsWithStart, demandOptsFromCtx } from '../../calcs/stored-feed-summary.js';
+export { eventsWithStart, demandOptsFromCtx };
 
 const WEIGHT = 'weight';
 /** True when the line runs from the 1st to the last day of one calendar month. */

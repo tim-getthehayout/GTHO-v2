@@ -31,7 +31,7 @@ registerCalc({
   ruling: 'session_briefs/STORED_FORAGE_LOCK_377_SLICE3_2026-11-28.md (Bf1; Tim t1767s6975)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Pure. A lock records the excluded batch ids in plan_snapshot; changing the flag never rewrites a lock. While 055 is held every batch is included.',
   inputs: [
     { name: 'batch', type: 'object', unit: '{ includeInBudget }' },

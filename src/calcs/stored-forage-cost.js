@@ -346,7 +346,7 @@ registerCalc({
   ruling: 'session_briefs/STORED_FORAGE_REST_377_2026-11-28.md (D5, Fh1; LOCK t1752s6901)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Pure. Unknown weight or DM% gives no $ (never a stand-in). On-hand price is unknown when any stocked batch is unpriced. Fed $ with some unpriced DM reports the priced part plus the unpriced DM.',
   inputs: [
     { name: 'summary', type: 'object', unit: '#436 summarizeStoredFeedPlan() output' },
@@ -408,7 +408,7 @@ registerCalc({
   ruling: 'session_briefs/STORED_FORAGE_REST_377_2026-11-28.md (Bu3; LOCK t1752s6901)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Pure. A row with unknown weight or DM makes the range\'s fed DM unknown (never a stand-in). Shown beside eaten; the #436 savings stays on eaten.',
   inputs: [
     { name: 'entries', type: 'array', unit: 'event_feed_entries (farm events)' },
@@ -477,7 +477,7 @@ registerCalc({
   ruling: 'session_briefs/STORED_FORAGE_REST_377_2026-11-28.md (Bu3, N–S pace; LOCK t1752s6901)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Pure. Window ends today (or the period end) and starts no earlier than the period start. No measured days → no badge ("no feed checks"); planned 0 on the measured days → no %.',
   inputs: [
     { name: 'plan / rows', type: 'object', unit: '#436 plan and lines' },

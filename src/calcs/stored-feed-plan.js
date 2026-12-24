@@ -9,6 +9,7 @@
  * counted days only. Savings = planned − eaten (green under plan, amber over,
  * never red).
  */
+import { registerCalc } from '../utils/calc-registry.js';
 import { validatePeriod, periodMonthRows, periodsOverlap } from './budget-period.js';
 import { groupWindowsDailyDmiKg } from './window-helpers.js';
 import { al1EventDayAllocation } from './f1-close-allocation.js';
@@ -259,3 +260,25 @@ export function planForFarm(plans, farmId, today) {
   const list = containing.length ? containing : mine;
   return [...list].sort((a, b) => (a.periodStart < b.periodStart ? 1 : -1))[0];
 }
+
+registerCalc({
+  name: 'FED-26',
+  title: 'Stored-Feed Plan Summary',
+  category: 'feed',
+  formula: 'planned_dm_kg(date) = pct_of_need ? herd_need_dm_kg(date) × pct/100 : fixed_kg_per_day; season summary aggregates planned, eaten, variance, and remaining over plan dates',
+  description: 'Planned stored dry matter by date and season/month plan summary for a farm stored-feed plan.',
+  inputs: [
+    { name: 'plan', type: 'object', unit: 'stored_feed_plan' },
+    { name: 'rows', type: 'array', unit: 'stored_feed_plan_rows' },
+    { name: 'today', type: 'date', unit: 'YYYY-MM-DD' },
+  ],
+  output: { type: 'object', unit: 'kg DM summary' },
+  source: 'GTHO rule',
+  ruling: '#436 / OI-0281 — planned stored DM by date (plannedStoredDmKg) and period summary (summarizeStoredFeedPlan).',
+  specRef: 'V2_CALCULATION_SPEC.md §4.6',
+  screens: ['Feed Budget', 'Dashboard — Feed tile'],
+  primitives: ['time.calendar', 'windows.span'],
+  example: { inputs: { plan: null, rows: [], today: '2026-01-15' }, output: { hasPlan: false } },
+  connector: { tools: ['stored_feed_budget'] },
+  fn: ({ plan, rows = [], eatenByDate = new Map(), today, needForDate, wasteKg = null }) => summarizeStoredFeedPlan({ plan, rows, eatenByDate, today, needForDate, wasteKg }),
+});

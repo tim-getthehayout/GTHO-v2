@@ -16,6 +16,7 @@
  *   in proportion to each day's counted need: `spreadWinterHistoryHay`.
  * Pure: no store access.
  */
+import { registerCalc } from '../utils/calc-registry.js';
 import { dmKg } from './primitives/feed-dm.js';
 import { addDays, eachDate } from './primitives/time.js';
 // Same buckets as FED-6's pastureSpeciesGroup (feed-run-rate.js), kept local so
@@ -203,3 +204,24 @@ export function winterHistoryBlocks(history) {
   }
   return blocks.sort((a, c) => (a.start < c.start ? -1 : a.start > c.start ? 1 : String(a.label).localeCompare(String(c.label))));
 }
+
+registerCalc({
+  name: 'WHT-1',
+  title: 'Winter Hay History',
+  category: 'feed',
+  formula: 'daily_history_dm_kg = sum of historical_feedings DM spread proportionally by historical_animal_basis daily need across covered dates',
+  description: 'Computes winter hay history daily DM totals from historical animal basis and historical feeding rows.',
+  inputs: [
+    { name: 'basisRows', type: 'array', unit: 'historical_animal_basis' },
+    { name: 'feedingRows', type: 'array', unit: 'historical_feedings' },
+  ],
+  output: { type: 'object', unit: 'kg DM by date' },
+  source: 'GTHO rule',
+  ruling: '#451 — winter hay history from historical_animal_basis and historical_feedings (DM side only; never NPK).',
+  specRef: 'V2_CALCULATION_SPEC.md §4.6',
+  screens: ['Feed Budget', 'Locations'],
+  primitives: ['time.calendar', 'feed.dmKg'],
+  example: { inputs: { basisRows: [], feedingRows: [] }, output: { dmByDate: {}, totalDmKg: 0 } },
+  connector: { tools: ['stored_feed_budget'] },
+  fn: ({ basisRows = [], feedingRows = [], isClipped }) => computeWinterHistory({ basisRows, feedingRows, isClipped }),
+});

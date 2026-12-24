@@ -6,6 +6,7 @@
  * Feed-screen days or the dashboard feed-mass fallback.
  */
 
+import { registerCalc } from '../utils/calc-registry.js';
 import { isPureConfinementOnDate, hasInvalidFeedConversion } from './location-type.js';
 import { hasUnknownLiveWindowWeights } from './primitives/animal-days.js';
 
@@ -131,3 +132,24 @@ export function formatFeedRemainingLabel(days) {
 }
 
 export const FEED_REMAINING_ESTIMATE_CAPTION = 'end-of-today daily-model estimate';
+
+registerCalc({
+  name: 'FED-25',
+  title: 'Event Feed Days Left',
+  category: 'feed',
+  formula: 'days_left = remaining_event_feed_dm_kg / event_daily_stored_dm_demand_kg (end-of-today estimate)',
+  description: 'End-of-today estimate of stored feed days remaining for an active event.',
+  inputs: [
+    { name: 'ctx', type: 'object', unit: 'event feed context' },
+    { name: 'today', type: 'date', unit: 'YYYY-MM-DD' },
+  ],
+  output: { type: 'object', unit: 'days' },
+  source: 'GTHO rule',
+  ruling: 'Event feed days remaining estimate shown on Dashboard event cards and Feed screen (projectEventFeedDays).',
+  specRef: 'V2_CALCULATION_SPEC.md §4.6',
+  screens: ['Dashboard — Active events', 'Feed'],
+  primitives: ['time.calendar', 'animal.headWeight'],
+  example: { inputs: { ctx: {}, today: '2026-01-15' }, output: { daysLeft: null } },
+  connector: { tools: ['herd_intake'] },
+  fn: ({ dmi8Fn, for4Fn, ctx, today }) => projectEventFeedDays({ dmi8Fn, for4Fn, ctx, today }),
+});

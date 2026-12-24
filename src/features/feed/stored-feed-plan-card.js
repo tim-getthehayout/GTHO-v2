@@ -17,143 +17,68 @@ import { formatMeasure, shortUnit } from '../../utils/units.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { toDisplayValue, toStoredValue } from '../settings/unit-descriptor.js';
 import { farmSeasonWindow } from '../../calcs/farm-season.js';
-import { computeFeedRunRate } from '../../calcs/feed-run-rate.js';
-import { deriveEventStartDate } from '../events/rotation-calendar/location-metrics.js';
 import { isStoredFeedPlanReleased, isAmountSourceReleased, RELEASED_SCHEMA_VERSION } from '../../data/schema-release.js';
 import * as Plan from '../../entities/stored-feed-plan.js';
 import * as PlanRow from '../../entities/stored-feed-plan-row.js';
-import { computeFarmForecast, renderForecastBlock } from './stored-forage-forecast-block.js';
+import { renderForecastBlock } from './stored-forage-forecast-block.js';
+import { buildFarmPlanCtx, computeFarmPlanSummaryCore } from '../../calcs/stored-feed-summary.js';
 import { renderPriceNote, fedText, dollarsSuffix } from './stored-forage-cost-block.js';
 import { renderScorecard, computeLastWinter } from './stored-forage-scorecard.js';
 import { renderStoredFeedByMonth } from './stored-feed-by-month.js';
 import { proposePlanFromLastSeason } from '../../calcs/stored-forage-scorecard.js';
 import { setReportsTab } from '../reports/report-tab-state.js';
-import { createPlanLinePreviewer, demandOptsFromCtx, eventsWithStart } from './stored-feed-fill-preview.js';
+import { createPlanLinePreviewer } from './stored-feed-fill-preview.js';
 import { proposeFullFeedPlan, recastPlanLines } from '../../calcs/stored-forage-fill.js';
 import { isPlanLineLocked, setPlanLineLockCheck } from './plan-line-lock.js';
-import {
-  lockHistory, effectivePlanRows, snapshotRows, computeLockVariance, isLineLocked, unconvertedPlanLines,
+import { snapshotRows, isLineLocked, unconvertedPlanLines,
 } from '../../calcs/stored-forage-lock.js';
 import { currentLockFor, openPlanLockSheet, closePlanLockSheet, buildLockForm, createPlanLock, lockErrorText } from './stored-feed-lock.js';
 import { renderVarianceBlock } from './stored-feed-variance-block.js';
 import { isPlanLockReleased } from '../../data/schema-release.js';
-import { storedFedByDate, onHandDmPrice, computeStoredForageCost } from '../../calcs/stored-forage-cost.js';
 import {
-  planForFarm, farmStoredDmiByDate, summarizeStoredFeedPlan, validatePlanLines, lineKind, planDates,
+  planForFarm, validatePlanLines, lineKind,
 } from '../../calcs/stored-feed-plan.js';
 
 const WEIGHT = { measureType: 'weight' };
 
-export function farmCtx(farmId) {
-  const today = getLocalTodayStr();
-  const farmEvents = getAll('events').filter(e => e.farmId === farmId);
-  const eventIds = new Set(farmEvents.map(e => e.id));
-  const sameEvent = row => eventIds.has(row.eventId);
-  const groupWindows = getAll('eventGroupWindows').filter(sameEvent);
-  const paddockWindows = getAll('eventPaddockWindows').filter(sameEvent);
-  // #543: events have no dateIn; carry the derived start so every need(d) reader sees them open.
-  const events = eventsWithStart({ events: farmEvents, paddockWindows, groupWindows });
+function storeRowsForSummary() {
   return {
-    today, farmId,
-    events,
-    groupWindows,
-    paddockWindows,
-    memberships: getAll('animalGroupMemberships'),
+    events: getAll('events'),
+    eventGroupWindows: getAll('eventGroupWindows'),
+    eventPaddockWindows: getAll('eventPaddockWindows'),
+    animalGroupMemberships: getAll('animalGroupMemberships'),
     animals: getAll('animals'),
     animalClasses: getAll('animalClasses'),
     animalWeightRecords: getAll('animalWeightRecords'),
-    calvingRecords: getAll('animalCalvingRecords'),
+    animalCalvingRecords: getAll('animalCalvingRecords'),
     animalLactationPeriods: getAll('animalLactationPeriods'),
     locations: getAll('locations'),
     groups: getAll('groups'),
-    feedEntries: getAll('eventFeedEntries').filter(sameEvent),
-    feedChecks: getAll('eventFeedChecks').filter(sameEvent),
-    feedCheckItems: getAll('eventFeedCheckItems'),
+    eventFeedEntries: getAll('eventFeedEntries'),
+    eventFeedChecks: getAll('eventFeedChecks'),
+    eventFeedCheckItems: getAll('eventFeedCheckItems'),
     batches: getAll('batches'),
     feedTypes: getAll('feedTypes'),
+    storedFeedPlans: getAll('storedFeedPlans'),
+    storedFeedPlanRows: getAll('storedFeedPlanRows'),
+    storedFeedPlanLocks: getAll('storedFeedPlanLocks'),
+    batchAdjustments: getAll('batchAdjustments'),
+    batchLocationBalances: getAll('batchLocationBalances'),
   };
 }
 
-/** OI-0224 residual at close over the period to date: `{ dmKg, eventsClosed }`, or null on error. */
-function wasteFor(ctx, periodStart, periodEnd) {
-  const today = ctx.today && ctx.today < periodEnd ? ctx.today : periodEnd;
-  const days = Math.max(planDates(periodStart, today).length, 1);
-  const events = ctx.events.map(event => ({
-    id: event.id,
-    dateIn: deriveEventStartDate(event.id, {
-      paddockWindows: ctx.paddockWindows.filter(w => w.eventId === event.id),
-      groupWindows: ctx.groupWindows.filter(w => w.eventId === event.id),
-      event,
-    }) || event.dateIn,
-    dateOut: event.dateOut ?? null,
-  }));
-  try {
-    const result = computeFeedRunRate({
-      today,
-      days,
-      periodStart,
-      events,
-      entries: ctx.feedEntries,
-      checks: ctx.feedChecks,
-      items: ctx.feedCheckItems,
-      batches: Object.fromEntries(ctx.batches.map(b => [b.id, b])),
-      feedTypes: Object.fromEntries(ctx.feedTypes.map(ft => [ft.id, ft])),
-      groupWindows: ctx.groupWindows,
-      memberships: ctx.memberships,
-      animals: ctx.animals,
-      animalWeightRecords: ctx.animalWeightRecords,
-      calvingRecords: ctx.calvingRecords,
-    animalLactationPeriods: ctx.animalLactationPeriods,
-      animalClasses: Object.fromEntries(ctx.animalClasses.map(c => [c.id, c])),
-      groups: ctx.groups,
-      paddockWindows: ctx.paddockWindows,
-      locations: Object.fromEntries(ctx.locations.map(l => [l.id, l])),
-    });
-    const kg = result?.residual?.dmKg;
-    return { dmKg: kg == null || !Number.isFinite(kg) ? null : kg, eventsClosed: result?.residual?.eventsClosed ?? 0 };
-  } catch {
-    return null;
-  }
+export function farmCtx(farmId, today = getLocalTodayStr()) {
+  return buildFarmPlanCtx(farmId, storeRowsForSummary(), today);
 }
 
 export function computeFarmPlanSummary(farmId, today = getLocalTodayStr()) {
   if (!isStoredFeedPlanReleased() || !farmId) return null;
-  const plan = planForFarm(getAll('storedFeedPlans'), farmId, today);
-  if (!plan) return { plan: null, rows: [], summary: summarizeStoredFeedPlan({ plan: null }) };
-  const liveRows = getAll('storedFeedPlanRows').filter(r => r.planId === plan.id);
-  // #377 slice 3 (Le1): a locked plan plans from its current lock's snapshot lines.
-  const lock = currentLockFor(plan.id);
-  const rows = effectivePlanRows({ lock, rows: liveRows });
-  const ctx = farmCtx(farmId);
-  const waste = wasteFor(ctx, plan.periodStart, plan.periodEnd);
-  const eatenByDate = farmStoredDmiByDate({
-    ...ctx, from: plan.periodStart, to: plan.periodEnd, today,
+  return computeFarmPlanSummaryCore({
+    farmId,
+    rows: storeRowsForSummary(),
+    today,
+    planLockReleased: isPlanLockReleased(),
   });
-  const demandOpts = demandOptsFromCtx(ctx);
-  const summary = summarizeStoredFeedPlan({
-    plan, rows, eatenByDate, today,
-    needForDate: { today, demandOpts },
-    wasteKg: waste ? waste.dmKg : null,
-  });
-  // #377 slice 1: season forecast (FED-8) from the same plan, rows and need(d) inputs.
-  const forecast = computeFarmForecast({ plan, rows, today, demandOpts });
-  // #377 slice 2a: fed (FED-10) by feeding date and $ (FED-9) beside the same summary.
-  const fedByDate = storedFedByDate({
-    entries: ctx.feedEntries, batches: ctx.batches, from: plan.periodStart, to: plan.periodEnd, today,
-  });
-  const cost = computeStoredForageCost({
-    summary, fedByDate, today, forecast,
-    onHandPrice: onHandDmPrice({ batches: ctx.batches, feedTypes: ctx.feedTypes }),
-  });
-  // #377 slice 3: budgeted vs actual on-hand against the current lock (Os1), and the Bf1 "mixed pool" note.
-  const variance = lock ? computeLockVariance({
-    lock, rows, today, batches: ctx.batches, feedTypes: ctx.feedTypes,
-    adjustments: getAll('batchAdjustments'), balances: getAll('batchLocationBalances'),
-    entries: ctx.feedEntries, needForDate: { today, demandOpts },
-  }) : null;
-  const eatenMixed = [...eatenByDate.values()].some(v => v.mixed);
-  const locks = isPlanLockReleased() ? lockHistory(getAll('storedFeedPlanLocks'), plan.id) : [];
-  return { plan, rows, liveRows, lock, locks, variance, eatenMixed, summary, forecast, cost, ctx, waste, pace: { plan, rows, eatenByDate, fedByDate, today } };
 }
 
 /**

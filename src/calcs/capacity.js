@@ -13,7 +13,7 @@ registerCalc({
   ruling: 'V2_CALCULATION_SPEC.md §4.11 (APPROVED spec; no separate ruling recorded)',
   specRef: 'V2_CALCULATION_SPEC.md §4.11',
   screens: ['calendar'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['paddock_readiness'] },
   notes: 'v2-only. No v1 equivalent. Never-grazed paddocks: forecastDmKg=0 → 100% shortfall. Multi-group: sums DMI across all selected groups. Strip grazing: dm_available sums across strips via FOR-6.',
   inputs: [
     { name: 'forecastDmKg', type: 'number', unit: 'kg', notes: 'From FOR-6 at start_date + period_days' },

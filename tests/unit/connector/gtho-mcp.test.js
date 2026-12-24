@@ -100,7 +100,7 @@ describe('tools/list', () => {
     const names = body.result.tools.map((t) => t.name);
     expect(names).toEqual(['context', 'list_tables', 'describe', 'list', 'get', 'insert', 'update', 'archive', 'commit', 'report_gap', 'file_feedback',
       'animal_reproductive_evidence', 'open_animal_set', 'paddock_grazing_evidence', 'paddock_readiness', 'feed_inventory', 'event_feed_outlook', 'calc_catalog',
-      'paddock_imported_fertility']);
+      'paddock_imported_fertility', 'paddock_nutrient_deposition', 'herd_intake', 'stored_feed_budget']);
     expect(TOOL_NAMES).toEqual(names);
     for (const tool of TOOL_DEFS) {
       expect(tool.inputSchema.required[0]).toBe('intent');

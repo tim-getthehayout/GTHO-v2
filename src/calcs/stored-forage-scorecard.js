@@ -185,7 +185,7 @@ registerCalc({
   ruling: 'session_briefs/STORED_FORAGE_REST_377_2026-11-28.md (Bu3 last winter, C, D, D5; LOCK t1752s6901)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Pure. Unknown weight/DM on any row in a month makes that month\'s fed unknown. Eaten is never 0 when there were no feed checks.',
   inputs: [
     { name: 'months', type: 'array', unit: 'plan periodMonthRows' },
@@ -247,7 +247,7 @@ registerCalc({
   ruling: 'session_briefs/STORED_FORAGE_REST_377_2026-11-28.md (D8, N–S, C, D; LOCK t1752s6901)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Pure. Open (current) month is not judged; closed months with no measured day are reported as no feed checks. Waste % unknown with no closes or unknown/zero fed. No streaks.',
   inputs: [
     { name: 'summary', type: 'object', unit: '#436 summary' },
@@ -341,7 +341,7 @@ registerCalc({
   ruling: 'session_briefs/STORED_FORAGE_REST_377_2026-11-28.md (Pf1; LOCK t1752s6901)',
   specRef: 'V2_CALCULATION_SPEC.md §4.6',
   screens: ['feed'],
-  connector: { planned: 'OI-0297 P3' },
+  connector: { tools: ['stored_feed_budget'] },
   notes: 'Pure proposal; nothing is saved until Save. Months over 100% are capped and listed.',
   inputs: [
     { name: 'periodStart / periodEnd', type: 'string', unit: 'YYYY-MM-DD (the draft period)' },

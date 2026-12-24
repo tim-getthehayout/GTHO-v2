@@ -137,7 +137,7 @@ describe('PR C mobile Map controls drawer', () => {
       heat: 'Controls \u00B7 Pasture heat',
       bale: 'Controls \u00B7 Top 10 bale',
       bale_fed: 'Controls \u00B7 Bale days',
-      imported: 'Controls \u00B7 NNF',
+      imported: 'Controls \u00B7 Nutrient Flow',
     };
     const c = await mount();
     expect(toggle(c).textContent.trim()).toBe(expected.normal);
@@ -158,7 +158,7 @@ describe('PR C mobile Map controls drawer', () => {
   it('shows the saved layer badge on a fresh collapsed entry', async () => {
     setMapLayer('imported');
     const c = await mount();
-    expect(toggle(c).textContent.trim()).toBe('Controls \u00B7 NNF');
+    expect(toggle(c).textContent.trim()).toBe('Controls \u00B7 Nutrient Flow');
     expect(collapsed(c)).toBe(true);
   });
 

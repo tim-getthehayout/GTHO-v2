@@ -756,7 +756,7 @@
   "map": {
     "title": "Farm map",
     "controls": "Controls",
-    "controlsNnf": "NNF",
+    "controlsNutrientFlow": "Nutrient Flow",
     "import": "Import boundaries",
     "whereIAm": "Where am I?",
     "draw": "Draw perimeter",

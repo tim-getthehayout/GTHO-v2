@@ -55,7 +55,7 @@ function layerBadge(layer) {
   if (layer === 'heat') return t('map.heat.pasture');
   if (layer === 'bale') return t('map.heat.baleShort');
   if (layer === 'bale_fed') return t('map.heat.baleFedShort');
-  if (layer === 'imported') return t('map.controlsNnf');
+  if (layer === 'imported') return t('map.controlsNutrientFlow');
   return t('map.heat.normal');
 }
 

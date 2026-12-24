@@ -56,6 +56,7 @@ function handleRoute(e) {
   if (appContainer && renderFn) {
     clear(appContainer);
     renderFn(appContainer);
+    if (typeof appContainer.scrollTop === 'number') appContainer.scrollTop = 0;
   }
 }
 

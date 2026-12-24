@@ -80,7 +80,7 @@ describe('#456 chrome insets', () => {
     expect(body).toMatch(/padding:\s*var\(--space-3\) var\(--space-4\)/);
     expect(body).not.toMatch(/safe-area-inset-bottom/);
     expect(body).not.toMatch(/--safe-bottom/);
-    expect(css).toMatch(/body:has\(\.bottom-nav\) \.pwa-update-banner\s*\{[^}]*bottom:\s*calc\(28px \+ var\(--safe-bottom\)\)/);
+    expect(css).toMatch(/body:has\(\.bottom-nav\) \.pwa-update-banner\s*\{[^}]*bottom:\s*calc\(43px \+ var\(--safe-bottom\)\)/);
   });
 
   it('calendar rail keeps the JS nav offset and adds left/right only', () => {
@@ -119,8 +119,9 @@ describe('#456 Map canvas and overlay controls', () => {
     expect(body).toMatch(/min-height:\s*260px/);
   });
 
-  it('phone Map view keeps the existing safe-bottom column padding', () => {
-    expect(css).toMatch(/\.app-content:has\(\.loc-mgmt-map\)\s*\{[^}]*padding-bottom:\s*calc\(72px \+ var\(--safe-bottom\)\)/);
+  it('phone Map view uses a 12px gap; safe-bottom stays on the in-flow bottom menu', () => {
+    expect(css).toMatch(/\.app-content:has\(\.loc-mgmt-map\)\s*\{[^}]*padding-bottom:\s*12px/);
+    expect(css).not.toMatch(/padding-bottom:\s*calc\(72px \+ var\(--safe-bottom\)\)/);
   });
 
   it('Map overlay controls get left/right insets; Leaflet corners use safe-left/right', () => {
@@ -150,12 +151,13 @@ describe('#456 Map canvas and overlay controls', () => {
     expect(block).toMatch(/\.farm-map-actions\s*\{[^}]*flex-wrap:\s*nowrap/);
   });
 
-  it('phone landscape Map amendment 2: nav-height padding, 4px top, toolbar merged into the chrome row', () => {
+  it('phone landscape Map amendment 2: 4px bottom padding, 4px top, toolbar merged into the chrome row', () => {
     const block = landscapeMapBlock();
     const content = block.match(/\.app-content:has\(\.loc-mgmt-map\)\s*\{([^}]*)\}/);
     expect(content, 'missing landscape .app-content:has(.loc-mgmt-map) rule').toBeTruthy();
     expect(content[1]).toMatch(/padding-top:\s*4px/);
-    expect(content[1]).toMatch(/padding-bottom:\s*calc\(43px \+ var\(--safe-bottom\)\)/);
+    expect(content[1]).toMatch(/padding-bottom:\s*4px/);
+    expect(content[1]).toMatch(/overflow:\s*hidden/);
     expect(block).toMatch(/\.farm-map-toolbar\s*\{[^}]*grid-row:\s*1/);
     expect(block).toMatch(/\.farm-map-toolbar\s*\{[^}]*overflow-x:\s*auto/);
     expect(block).toMatch(/\.farm-map-canvas\s*\{[^}]*grid-row:\s*2/);

@@ -27,8 +27,8 @@ function mediaBlock(preludeRe) {
 }
 
 describe('mobile polish map scroll', () => {
-  it('adds the portrait scroll block after the phone Map lock and before phone landscape', () => {
-    const phoneStart = css.search(/@media \(max-width: 899px\) \{\s*#app:has\(\.loc-mgmt-map\)/);
+  it('lets the portrait Map grow in the shell, after the phone Map rules and before phone landscape', () => {
+    const phoneStart = css.search(/@media \(max-width: 899px\) \{\s*\.app-content:has\(\.loc-mgmt-map\)/);
     const scrollStart = css.search(/@media \(max-width: 899px\) and \(min-height: 501px\)\s*\{/);
     const landStart = css.search(/@media \(orientation: landscape\) and \(max-height: 500px\)\s*\{/);
     expect(phoneStart).toBeGreaterThan(-1);
@@ -36,21 +36,22 @@ describe('mobile polish map scroll', () => {
     expect(landStart).toBeGreaterThan(scrollStart);
 
     const phone = mediaBlockAt(phoneStart);
-    expect(phone).toMatch(/height:\s*100dvh/);
-    expect(phone).toMatch(/overflow:\s*hidden/);
-    expect(phone).toMatch(/padding-bottom:\s*calc\(72px \+ var\(--safe-bottom\)\)/);
-    expect(phone).toMatch(/\.farm-map-canvas\s*\{[^}]*min-height:\s*260px/);
+    expect(phone).not.toMatch(/#app:has\(\.loc-mgmt-map\)/);
+    expect(phone).not.toMatch(/overflow:\s*hidden/);
     expect(phone).not.toMatch(/overflow-y:\s*auto/);
+    expect(phone).toMatch(/display:\s*flex/);
+    expect(phone).toMatch(/flex-direction:\s*column/);
+    expect(phone).toMatch(/padding-bottom:\s*12px/);
+    expect(phone).toMatch(/\.farm-map-canvas\s*\{[^}]*min-height:\s*260px/);
 
     const block = mediaBlock(/@media \(max-width: 899px\) and \(min-height: 501px\)\s*\{/);
     expect(block.startsWith('@media (max-width: 899px) and (min-height: 501px)')).toBe(true);
-    expect(block).toMatch(/\.app-content:has\(\.loc-mgmt-map\)\s*\{[^}]*overflow-y:\s*auto/);
-    expect(block).toMatch(/-webkit-overflow-scrolling:\s*touch/);
+    expect(block).not.toMatch(/overflow-y:\s*auto/);
+    expect(block).not.toMatch(/min-height:\s*100%/);
     expect(block).toMatch(/\.app-content:has\(\.loc-mgmt-map\) \.events-screen\s*\{[^}]*height:\s*auto/);
     expect(block).toMatch(/\.app-content:has\(\.loc-mgmt-map\) \.events-screen\s*\{[^}]*flex-shrink:\s*0/);
-    expect(block).toMatch(/\.app-content:has\(\.loc-mgmt-map\) \.events-screen\s*\{[^}]*min-height:\s*100%/);
     expect(block).toMatch(/\.app-content:has\(\.loc-mgmt-map\) \.calendar-container\s*\{[^}]*flex-shrink:\s*0/);
-    expect(block).toMatch(/\.app-content:has\(\.loc-mgmt-map\) \.calendar-container\s*\{[^}]*min-height:\s*100%/);
+    expect(block).toMatch(/\.app-content:has\(\.loc-mgmt-map\) \.calendar-container\s*\{[^}]*height:\s*auto/);
     expect(block).toMatch(/\.app-content:has\(\.loc-mgmt-map\) \.loc-mgmt-map,/);
     expect(block).toMatch(/\.app-content:has\(\.loc-mgmt-map\) \.farm-map-screen\s*\{[^}]*flex-shrink:\s*0/);
     expect(block).toMatch(/\.app-content:has\(\.loc-mgmt-map\) \.farm-map-screen\s*\{[^}]*min-height:\s*auto/);
@@ -59,9 +60,12 @@ describe('mobile polish map scroll', () => {
     expect(block).not.toMatch(/min-height:\s*260px/);
   });
 
-  it('leaves phone landscape and desktop Map rules unchanged', () => {
+  it('keeps phone landscape compact and non-scrolling, and leaves the desktop Map height unchanged', () => {
     const landscape = mediaBlock(/@media \(orientation: landscape\) and \(max-height: 500px\)\s*\{/);
-    expect(landscape).toMatch(/padding-bottom:\s*calc\(43px \+ var\(--safe-bottom\)\)/);
+    expect(landscape).toMatch(/padding-bottom:\s*4px/);
+    expect(landscape).toMatch(/\.app-content:has\(\.loc-mgmt-map\)\s*\{[^}]*overflow:\s*hidden/);
+    expect(landscape).toMatch(/\.calendar-container\s*\{[^}]*flex:\s*1 1 auto/);
+    expect(landscape).toMatch(/\.calendar-container\s*\{[^}]*min-height:\s*0/);
     expect(landscape).toMatch(/\.farm-map-canvas\s*\{[^}]*min-height:\s*0/);
     expect(landscape).not.toMatch(/overflow-y:\s*auto/);
     expect(landscape).not.toMatch(/\.events-screen/);

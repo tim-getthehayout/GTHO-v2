@@ -1846,6 +1846,40 @@ body.field-mode .sheet-handle { display: none; }
   color: var(--text2);
 }
 
+/* Tappable stamp: meta text, same 32px hit area as the theme button, so the row stays the same height. */
+.header-build-stamp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  background: none;
+  border: none;
+  margin: 0;
+  padding: 0 2px;
+  min-height: 32px;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--text2);
+  white-space: nowrap;
+  text-align: right;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.header-build-stamp-btn:hover,
+.header-build-stamp-btn:focus-visible {
+  text-decoration: underline;
+}
+
+.header-build-stamp-btn:focus-visible {
+  outline: 2px solid var(--color-green-base);
+  outline-offset: 2px;
+}
+
+.header-build-stamp-btn .header-build-stamp-short {
+  display: none;
+}
+
 /* What's new sits left of the stamp. Hidden below 900 px and in field mode. */
 .header-whats-new {
   display: none;
@@ -1888,6 +1922,7 @@ body.field-mode .sheet-handle { display: none; }
 
 @media (max-width: 359px) {
   .header-build-stamp { display: none; }
+  .header-build-stamp.header-build-stamp-btn { display: inline-flex; }
 }
 
 /* Phone fit with the theme button: a tighter right cluster below the desktop breakpoint */
@@ -1926,16 +1961,15 @@ body.field-mode .sheet-handle { display: none; }
       flex-wrap: wrap;
       row-gap: var(--space-1);
     }
-    /* Full build stamp on its own line. The other right-side controls wrap
-       onto the next line and stay aligned to the right. */
+    /* Short stamp sits inline in the right cluster, right-aligned. */
     .header-build-stamp {
-      order: -1;
-      flex: 1 0 100%;
       text-align: right;
-      overflow: visible;
-      text-overflow: clip;
       white-space: nowrap;
+      min-width: 0;
+      flex-shrink: 1;
     }
+    .header-build-stamp-btn .header-build-stamp-full { display: none; }
+    .header-build-stamp-btn .header-build-stamp-short { display: inline; }
     .header-right {
       margin-left: auto;
       max-width: 100%;
@@ -2308,10 +2342,10 @@ body.field-mode .sheet-handle { display: none; }
     overflow: hidden;
     overscroll-behavior: none;
   }
+  /* Match the html/body box. On an iPhone home-screen app, 100dvh can be taller than that box and cuts off the bottom menu. */
   #app {
-    height: 100vh;
-    height: 100dvh;
-    max-height: 100dvh;
+    height: 100%;
+    max-height: 100%;
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -5554,6 +5588,59 @@ button.bnav-item {
 .more-sheet-item.active {
   color: var(--green-d);
   background: var(--bg2);
+}
+
+/* App version sheet: same bottom dock as More, readable in light and dark. */
+.version-sheet-wrap {
+  z-index: 220;
+}
+
+.version-sheet-wrap.open {
+  align-items: flex-end;
+}
+
+.version-sheet-panel {
+  width: 100%;
+  max-width: 480px;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.version-sheet-title {
+  margin: 0 0 12px;
+  font-size: 18px;
+  color: var(--text);
+}
+
+.version-sheet-stamp {
+  margin: 0 0 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text);
+  user-select: text;
+  -webkit-user-select: text;
+  overflow-wrap: anywhere;
+}
+
+.version-sheet-app-version {
+  margin: 0 0 12px;
+  color: var(--text);
+}
+
+.version-sheet-copy-status {
+  min-height: 1.2em;
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--text2);
+}
+
+.version-sheet-diagnostics {
+  margin: 12px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text2);
 }
 
 /* Mobile Map controls drawer (PR C): on a narrow portrait phone in view mode, the toolbar, hint and

@@ -115,7 +115,14 @@
     "themeLight": "Light",
     "themeDark": "Dark",
     "themeSystem": "Match device",
-    "themeButtonLabel": "Theme: {choice}"
+    "themeButtonLabel": "Theme: {choice}",
+    "versionTitle": "App version",
+    "versionStampLabel": "App version {stamp}. Show version details",
+    "versionAppVersion": "App version: {version}",
+    "versionCopy": "Copy",
+    "versionCopied": "Copied",
+    "versionCopyFailed": "Copy not available. Select the version above to copy it.",
+    "versionClose": "Close"
   },
   "dashboard": {
     "title": "Dashboard",

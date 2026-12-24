@@ -1,4 +1,4 @@
-/** @file PR A: narrow-phone header (Field pill, full build stamp), 2026-12-24 release notes, SW updateViaCache. */
+/** @file PR A: narrow-phone header (Field pill, inline build stamp), 2026-12-24 release notes, SW updateViaCache. */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { RELEASE_NOTES, latestReleaseId } from '../../src/data/release-notes.js';
@@ -33,15 +33,18 @@ describe('narrow-phone header', () => {
     expect(rule[1]).toMatch(/flex-shrink:\s*0/);
   });
 
-  it('puts the full build stamp on its own line under 480px with no ellipsis', () => {
+  it('keeps the build stamp inline and right aligned under 480px, and shows the short tail', () => {
     const narrow = blockAfter(css, /@media \(max-width: 479px\)\s*\{/);
     const stamp = narrow.match(/\.header-build-stamp\s*\{([^}]*)\}/);
     expect(stamp).toBeTruthy();
-    expect(stamp[1]).toMatch(/flex:\s*1 0 100%/);
-    expect(stamp[1]).toMatch(/overflow:\s*visible/);
-    expect(stamp[1]).toMatch(/text-overflow:\s*clip/);
+    expect(stamp[1]).not.toMatch(/flex:\s*1 0 100%/);
+    expect(stamp[1]).not.toMatch(/order:\s*-1/);
+    expect(stamp[1]).toMatch(/text-align:\s*right/);
     expect(stamp[1]).toMatch(/white-space:\s*nowrap/);
-    expect(stamp[1]).not.toMatch(/ellipsis/);
+    expect(stamp[1]).toMatch(/min-width:\s*0/);
+    expect(stamp[1]).toMatch(/flex-shrink:\s*1/);
+    expect(narrow).toMatch(/\.header-build-stamp-btn \.header-build-stamp-full\s*\{[^}]*display:\s*none/);
+    expect(narrow).toMatch(/\.header-build-stamp-btn \.header-build-stamp-short\s*\{[^}]*display:\s*inline/);
     const right = narrow.match(/\.header-right\s*\{([^}]*)\}/);
     expect(right[1]).toMatch(/flex-wrap:\s*wrap/);
     expect(right[1]).toMatch(/justify-content:\s*flex-end/);

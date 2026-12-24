@@ -1,4 +1,4 @@
-/** @file PR B: phone 100dvh flex shell, in-flow bottom menu, Map portrait clearance, route scroll reset. */
+/** @file PR B: phone flex shell at 100% page height, in-flow bottom menu, Map portrait clearance, route scroll reset. */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { initRouter, route } from '../../src/ui/router.js';
@@ -25,7 +25,7 @@ function shellBlock() {
 }
 
 describe('mobile flex shell', () => {
-  it('locks html and body, and lays the phone app out as a 100dvh column under 900px', () => {
+  it('locks html and body, and lays the phone app out as a 100% column under 900px', () => {
     const block = shellBlock();
     expect(block.startsWith('@media (max-width: 899px)')).toBe(true);
     expect(block).not.toMatch(/min-width:\s*900px/);
@@ -38,11 +38,10 @@ describe('mobile flex shell', () => {
 
     const app = block.match(/#app\s*\{([^}]*)\}/);
     expect(app, 'missing #app shell').toBeTruthy();
-    const vh = app[1].search(/height:\s*100vh/);
-    const dvh = app[1].search(/height:\s*100dvh/);
-    expect(vh).toBeGreaterThan(-1);
-    expect(dvh).toBeGreaterThan(vh);
-    expect(app[1]).toMatch(/max-height:\s*100dvh/);
+    expect(app[1]).toMatch(/(?:^|[^-])height:\s*100%/);
+    expect(app[1]).toMatch(/max-height:\s*100%/);
+    expect(app[1]).not.toMatch(/dvh/);
+    expect(app[1]).not.toMatch(/vh/);
     expect(app[1]).toMatch(/overflow:\s*hidden/);
     expect(app[1]).toMatch(/display:\s*flex/);
     expect(app[1]).toMatch(/flex-direction:\s*column/);

@@ -14,7 +14,7 @@ import * as SubmissionEntity from '../entities/submission.js';
 import { getFeedbackBadgeCount } from '../features/feedback/index.js';
 import { pullAllRemote, getLastPulledAt } from '../data/pull-remote.js';
 import { isFirstLoadGateActive } from '../features/auth/first-load-state.js';
-import { buildStampLabel } from './build-stamp.js';
+import { buildStampLabel, buildStampShortLabel } from './build-stamp.js';
 import { openWhatsNew } from '../pwa/whats-new.js';
 import { MAP_VIEW_HASH, isMapViewHash } from '../features/events/calendar-state.js';
 import { isDairyVisibleNow } from '../features/milk/visibility.js';
@@ -138,7 +138,17 @@ export function renderHeader(container) {
           'data-testid': 'header-whats-new',
           onClick: (e) => openWhatsNew({ trigger: e.currentTarget }),
         }, [t('whatsNew.button')]),
-        el('span', { className: 'header-build-stamp', 'data-testid': 'header-build-stamp' }, [buildVersion]),
+        el('button', {
+          type: 'button',
+          className: 'header-build-stamp header-build-stamp-btn',
+          'data-testid': 'header-build-stamp',
+          'aria-label': t('header.versionStampLabel', { stamp: buildVersion }),
+          'aria-haspopup': 'dialog',
+          onClick: () => openVersionSheet(),
+        }, [
+          el('span', { className: 'header-build-stamp-full' }, [buildVersion]),
+          el('span', { className: 'header-build-stamp-short', 'aria-hidden': 'true' }, [buildStampShortLabel(buildVersion)]),
+        ]),
         renderFieldModePill(),
         renderThemeButton(),
         el('button', {
@@ -863,6 +873,134 @@ export function openMoreSheet() {
   ]));
   updateMoreSheetActive(window.location.hash || '#/');
   moreSheet.open();
+}
+
+let versionSheet = null;
+
+function ensureVersionSheetDOM() {
+  if (document.getElementById('version-sheet-wrap')) return;
+  const title = t('header.versionTitle');
+  document.body.appendChild(el('div', {
+    className: 'sheet-wrap version-sheet-wrap',
+    id: 'version-sheet-wrap',
+    'data-testid': 'version-sheet',
+  }, [
+    el('div', {
+      className: 'sheet-backdrop',
+      'data-testid': 'version-sheet-backdrop',
+      onClick: () => versionSheet?.close(),
+    }),
+    el('div', {
+      className: 'sheet-panel version-sheet-panel',
+      id: 'version-sheet-panel',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': title,
+    }),
+  ]));
+}
+
+function roundedPx(value) {
+  const n = parseFloat(value);
+  return Number.isFinite(n) ? Math.round(n) : 0;
+}
+
+/** Safe-area insets from computed padding. A custom property that does not resolve stays 0. */
+function readSafeInsetsPx() {
+  const probe = document.createElement('div');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.position = 'absolute';
+  probe.style.visibility = 'hidden';
+  probe.style.pointerEvents = 'none';
+  probe.style.paddingTop = 'var(--safe-top)';
+  probe.style.paddingBottom = 'var(--safe-bottom)';
+  document.body.appendChild(probe);
+  const computed = window.getComputedStyle(probe);
+  const top = roundedPx(computed.paddingTop);
+  const bottom = roundedPx(computed.paddingBottom);
+  probe.remove();
+  return { top, bottom };
+}
+
+function versionDiagnosticsLine() {
+  const standalone = (typeof window.matchMedia === 'function'
+    && window.matchMedia('(display-mode: standalone)').matches)
+    || navigator.standalone === true;
+  const mode = standalone ? 'standalone' : 'browser';
+  const vv = window.visualViewport;
+  const vvText = vv && Number.isFinite(vv.height) ? String(Math.round(vv.height)) : '-';
+  const screenH = window.screen && window.screen.height;
+  const screenText = Number.isFinite(screenH) ? String(Math.round(screenH)) : '0';
+  const safe = readSafeInsetsPx();
+  return `${mode} \u00b7 inner ${window.innerHeight} \u00b7 vv ${vvText} \u00b7 screen ${screenText} \u00b7 safe ${safe.top}/${safe.bottom}`;
+}
+
+function appVersionText() {
+  const version = document.querySelector('meta[name="app-version"]')?.content || '';
+  return t('header.versionAppVersion', { version });
+}
+
+async function copyVersionStamp(full, statusEl) {
+  const writeText = navigator.clipboard && navigator.clipboard.writeText;
+  const fail = () => {
+    if (statusEl.isConnected) statusEl.textContent = t('header.versionCopyFailed');
+  };
+  if (typeof writeText !== 'function') {
+    fail();
+    return;
+  }
+  try {
+    await writeText.call(navigator.clipboard, full);
+  } catch {
+    fail();
+    return;
+  }
+  if (statusEl.isConnected) statusEl.textContent = t('header.versionCopied');
+}
+
+/** Opens the App version sheet: full stamp, app version, copy, and screen diagnostics. */
+export function openVersionSheet() {
+  ensureVersionSheetDOM();
+  if (!versionSheet) versionSheet = new Sheet('version-sheet-wrap');
+  const panel = document.getElementById('version-sheet-panel');
+  if (!panel) return;
+  const title = t('header.versionTitle');
+  const full = buildStampLabel();
+  panel.setAttribute('aria-label', title);
+  clear(panel);
+  const status = el('div', {
+    className: 'version-sheet-copy-status',
+    'data-testid': 'version-sheet-copy-status',
+    'aria-live': 'polite',
+  });
+  panel.appendChild(el('div', { className: 'sheet-handle' }));
+  panel.appendChild(el('h2', { className: 'version-sheet-title' }, [title]));
+  panel.appendChild(el('div', {
+    className: 'version-sheet-stamp',
+    'data-testid': 'version-sheet-stamp',
+  }, [full]));
+  panel.appendChild(el('p', {
+    className: 'version-sheet-app-version',
+    'data-testid': 'version-sheet-app-version',
+  }, [appVersionText()]));
+  panel.appendChild(el('button', {
+    type: 'button',
+    className: 'btn btn-green',
+    'data-testid': 'version-sheet-copy',
+    onClick: () => { copyVersionStamp(full, status); },
+  }, [t('header.versionCopy')]));
+  panel.appendChild(status);
+  panel.appendChild(el('button', {
+    type: 'button',
+    className: 'btn btn-outline',
+    'data-testid': 'version-sheet-close',
+    onClick: () => versionSheet?.close(),
+  }, [t('header.versionClose')]));
+  panel.appendChild(el('p', {
+    className: 'version-sheet-diagnostics',
+    'data-testid': 'version-sheet-diagnostics',
+  }, [versionDiagnosticsLine()]));
+  versionSheet.open();
 }
 
 // ---------------------------------------------------------------------------

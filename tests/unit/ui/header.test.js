@@ -183,8 +183,9 @@ describe('header build stamp', () => {
     const stamp = app.querySelector('[data-testid="header-build-stamp"]');
     expect(stamp).toBeTruthy();
     expect(stamp.classList.contains('header-build-stamp')).toBe(true);
-    expect(stamp.textContent).toBe(buildStampLabel());
-    expect(stamp.textContent).toMatch(/^b\d{4}-\d{2}-\d{2}\.\d{4}-[0-9a-f]+$/);
+    const full = stamp.querySelector('.header-build-stamp-full');
+    expect(full.textContent).toBe(buildStampLabel());
+    expect(full.textContent).toMatch(/^b\d{4}-\d{2}-\d{2}\.\d{4}-[0-9a-f]+$/);
   });
 });
 

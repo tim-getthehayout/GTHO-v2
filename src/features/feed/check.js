@@ -206,7 +206,7 @@ export function openFeedCheckSheet(evt, operationId) {
       const d = new Date(lastCheck.date || lastCheck.createdAt);
       const dayName = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
       const time = lastCheck.time || d.toTimeString().slice(0, 5);
-      infoLine += ` \u00B7 Last check: ${item.lastCheckUnits.toFixed(2)} ${units} (${dayName} ${time})`;
+      infoLine += ` \u00B7 Last check: ${feedQuantityLabel(item.lastCheckUnits.toFixed(2), item.unit)} (${dayName} ${time})`;
     } else {
       infoLine += ` \u00B7 ${t('feed.feedCheckNoPrior')}`;
     }

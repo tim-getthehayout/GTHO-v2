@@ -10,7 +10,7 @@ import { setLocale } from '../../src/i18n/i18n.js';
 import en from '../../src/i18n/locales/en.json';
 import { feedUnitLabel, feedQuantityLabel } from '../../src/utils/feed-units.js';
 import { countLabel, pluralUnit } from '../../src/features/feed/feed-by-location.js';
-import { _reset, add } from '../../src/data/store.js';
+import { _reset, add, getAll, update } from '../../src/data/store.js';
 import * as OperationEntity from '../../src/entities/operation.js';
 import * as FarmEntity from '../../src/entities/farm.js';
 import * as FeedTypeEntity from '../../src/entities/feed-type.js';
@@ -19,6 +19,18 @@ import { renderFeedScreen } from '../../src/features/feed/index.js';
 import { buildFeedTypeRow } from '../../src/features/feed/feed-types-sheet.js';
 import { openFeedCheckSheet } from '../../src/features/feed/check.js';
 import { readFileSync } from 'node:fs';
+import * as EventEntity from '../../src/entities/event.js';
+import * as LocationEntity from '../../src/entities/location.js';
+import * as FeedEntryEntity from '../../src/entities/event-feed-entry.js';
+import * as FeedCheckEntity from '../../src/entities/event-feed-check.js';
+import * as FeedCheckItemEntity from '../../src/entities/event-feed-check-item.js';
+
+// B1 regression: render the legacy feed check card (schema 74 opens the pool
+// check form instead), so pool writes are switched off for this file only.
+vi.mock('../../src/features/feed/pool-ledger.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, poolWritesEnabled: () => false };
+});
 
 beforeAll(() => setLocale('en', en));
 
@@ -165,5 +177,57 @@ describe('display-site groups render a stored "Bale" as the standard label', () 
       expect(src).not.toContain('toLowerCase()');
     }
     expect(feedUnitLabel('bale', null, { form: 'plural' })).toBe('Round bales');
+  });
+});
+
+const EVT = '00000000-0000-4000-8000-0000000000e1';
+const LOC = '00000000-0000-4000-8000-0000000000a1';
+const CHECK = '00000000-0000-4000-8000-0000000000d1';
+
+function seedLegacyCheck({ unit, delivered, lastCheck }) {
+  seed();
+  update('feedTypes', FT, { unit }, FeedTypeEntity.validate, FeedTypeEntity.toSupabaseShape, 'feed_types');
+  update('batches', B1, { unit }, BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
+  const put = (type, Entity, data, table) => add(type, Entity.create({ operationId: OP, ...data }), Entity.validate, Entity.toSupabaseShape, table);
+  put('events', EventEntity, { id: EVT, farmId: FARM, dateIn: '2026-12-01' }, 'events');
+  put('locations', LocationEntity, { id: LOC, farmId: FARM, name: 'North', type: 'land', landUse: 'pasture' }, 'locations');
+  put('eventFeedEntries', FeedEntryEntity, { id: '00000000-0000-4000-8000-000000000f01', eventId: EVT, batchId: B1, locationId: LOC, date: '2026-12-02', time: '08:00', quantity: delivered }, 'event_feed_entries');
+  put('eventFeedChecks', FeedCheckEntity, { id: CHECK, eventId: EVT, date: '2026-12-03', time: '09:00' }, 'event_feed_checks');
+  put('eventFeedCheckItems', FeedCheckItemEntity, { id: '00000000-0000-4000-8000-000000000f02', feedCheckId: CHECK, batchId: B1, locationId: LOC, remainingQuantity: lastCheck }, 'event_feed_check_items');
+}
+
+function legacyCardText() {
+  openFeedCheckSheet(getAll('events').find(e => e.id === EVT), OP);
+  return document.getElementById('feed-check-sheet-panel').textContent;
+}
+
+describe('feed check card: Last check label follows the last-check count (B1)', () => {
+  it('started 5.0 (plural) and last check 1.00 reads "Last check: 1.00 Round bale"', () => {
+    seedLegacyCheck({ unit: 'Bale', delivered: 5, lastCheck: 1 });
+    const text = legacyCardText();
+    expect(text).toContain('Started: 5.0 Round bales');
+    expect(text).toContain('Last check: 1.00 Round bale (');
+    expect(text).not.toContain('1.00 Round bales');
+  });
+
+  it('started 1.0 (singular) and last check 3.50 reads "Last check: 3.50 Round bales"', () => {
+    seedLegacyCheck({ unit: 'Bale', delivered: 1, lastCheck: 3.5 });
+    const text = legacyCardText();
+    expect(text).toContain('Started: 1.0 Round bale');
+    expect(text).toContain('Last check: 3.50 Round bales (');
+    expect(text).not.toMatch(/3\.50 Round bale\b(?!s)/);
+  });
+
+  it('lb / lbs follow the same rule in both directions', () => {
+    seedLegacyCheck({ unit: 'lb', delivered: 5, lastCheck: 1 });
+    let text = legacyCardText();
+    expect(text).toContain('Started: 5.0 lbs');
+    expect(text).toContain('Last check: 1.00 lb (');
+    document.body.innerHTML = '';
+    _reset();
+    seedLegacyCheck({ unit: 'lb', delivered: 1, lastCheck: 3.5 });
+    text = legacyCardText();
+    expect(text).toContain('Started: 1.0 lb');
+    expect(text).toContain('Last check: 3.50 lbs (');
   });
 });

@@ -14,6 +14,11 @@ import { RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS, STAGED_COLUMNS } from '.
 const modules = import.meta.glob('../../../src/entities/*.js', { eager: true });
 const FILE = resolve(process.cwd(), 'src/features/connector/entity-fields.js');
 
+// Connector read/write of batches.supplier (migration 075) is explicitly out of scope
+// (MIGRATION_075_SUPPLIER_NAMES_LOCKED_2026-12-23.md §4, Tim card t2643s10422 Source B), so the
+// connector catalog never lists it, even though 075 is released and HELD_SCHEMA_VERSIONS is [].
+const OUT_OF_SCOPE_COLUMNS = { batches: ['supplier'] };
+
 function generate() {
   const lines = [];
   for (const table of Object.keys(TABLE_COLUMNS)) {
@@ -23,7 +28,7 @@ function generate() {
     // Held staged columns stay out of the connector catalog until that schema is released.
     const heldCols = new Set(HELD_SCHEMA_VERSIONS.flatMap((version) => STAGED_COLUMNS[version]?.[table] || []));
     const fields = Object.entries(m.FIELDS)
-      .filter(([, v]) => !heldCols.has(v.sbColumn))
+      .filter(([, v]) => !heldCols.has(v.sbColumn) && !(OUT_OF_SCOPE_COLUMNS[table] || []).includes(v.sbColumn))
       .map(([k, v]) => [k, v.sbColumn, v.type, Boolean(v.required)]);
     const entity = path.split('/').pop().replace(/\.js$/, '');
     lines.push(`  ${table}: { entity: ${JSON.stringify(entity)}, pushed: ${pushed}, fields: [\n${fields.map((x) => `    ${JSON.stringify(x)},`).join('\n')}\n  ] },`);
@@ -62,8 +67,9 @@ describe('connector entity fields', () => {
     // 063 added animal_lactation_periods; 064 changed no offered table or column, so it is 63, not 64.
     // The 061 PGlite harness generates the catalog from migrations 001–063 and pins 63.
     expect(CATALOG_SCHEMA_VERSION).toBe(63);
-    expect(RELEASED_SCHEMA_VERSION).toBe(74);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([75]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(75);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(OUT_OF_SCOPE_COLUMNS).toEqual({ batches: ['supplier'] });
     expect(TABLE_COLUMNS).toHaveProperty('animal_lactation_periods');
     expect(TABLE_COLUMNS.animal_lactation_periods.map(([c]) => c)).toEqual([
       'id', 'operation_id', 'animal_id', 'head_count', 'start_date', 'end_date', 'calved_on', 'notes', 'created_at', 'updated_at',

@@ -20,14 +20,14 @@
  * hardening, user_profiles), schema 70 (signup alert,
  * signup_alerts), schema 71 (guided-setup 60-day window), schema 72
  * (Farm Assistant location-to-location batch transfers), schema 73
- * (Farm Assistant stored-feed atomics) and schema 74 (invite
- * landing, #630)
+ * (Farm Assistant stored-feed atomics), schema 74 (invite
+ * landing, #630) and schema 75 (supplier names on
+ * stored-feed batches)
  * are released after verified apply.
- * Schema 74 (invite landing) is released by its release PR.
- * RELEASED_SCHEMA_VERSION is 74. HELD_SCHEMA_VERSIONS is [75]
- * (supplier names on stored-feed batches, file only until the verified apply).
+ * Schema 75 (supplier names on stored-feed batches) is released by its release PR.
+ * RELEASED_SCHEMA_VERSION is 75; HELD_SCHEMA_VERSIONS is [].
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 74;
+export const RELEASED_SCHEMA_VERSION = 75;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -203,14 +203,24 @@ export const CONNECTOR_BATCH_ATOMICS_SCHEMA_VERSION = 73;
 // ceiling only after both are redeployed together (Tim card t2601s10255). Edge functions were
 // untouched at apply: gtho-mcp v29, gtho-onboarding v24.
 export const INVITE_LANDING_SCHEMA_VERSION = 74;
-// Migration 075 (supplier names on stored-feed batches, batches.supplier), held until the verified apply and the release PR.
+// Migration 075 (supplier names on stored-feed batches, batches.supplier).
+// RELEASED by this release PR, which raises the ceiling to 75 and clears the held set
+// (067 / 068 / 069 / 070 / 071 / 072 / 073 / 074 pattern). Tim approved the apply and go-live
+// on card t2679s10590 (Dec 25, 2026, 6:13 AM ET) after the verified pre-075 backup
+// gtho-v2-prod-2026-12-24-pre-075 (104 tables, 19,510 rows, 0 count diffs, 0 content diffs,
+// SHA256SUMS 242/242 OK). GTHO Design applies 075 on prod in parallel with this PR.
+// STAGED_COLUMNS[75] stays as the restore proof for batches.supplier. The batch sheet Supplier
+// field, the batch entity supplier payload, and the Reports #6/#7 Supplier column turn on once
+// the ceiling reaches 75 and 75 is not held (isBatchSupplierReleased). The web app uses that once
+// this release is live. gtho-mcp and gtho-onboarding read the ceiling only after both are
+// redeployed together (Tim card t2679s10590).
 export const BATCH_SUPPLIER_SCHEMA_VERSION = 75;
-export const HELD_SCHEMA_VERSIONS = [75];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 075 (supplier names on stored-feed batches, held): batches.supplier.
+  // 075 (supplier names on stored-feed batches, released): batches.supplier.
   75: {
     batches: ['supplier'],
   },

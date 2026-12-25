@@ -29,16 +29,16 @@ describe('released gate', () => {
     expect(isConnectorBatchAtomicsReleased(72, [])).toBe(false);
   });
 
-  it('the compiled release is 74 with nothing held, a first placement succeeds, and a feeding preview carries a delivery block', async () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(74);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([75]);
+  it('the compiled release is 75 with nothing held, a first placement succeeds, and a feeding preview carries a delivery block', async () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(75);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(CONNECTOR_BATCH_ATOMICS_SCHEMA_VERSION).toBe(73);
     expect(STAGED_COLUMNS[73]).toEqual({});
     expect(isConnectorBatchAtomicsReleased()).toBe(true);
     expect(isConnectorBatchAtomicsReleased(73, [])).toBe(true);
     expect(isConnectorBatchAtomicsReleased(72, [])).toBe(false);
     const fake = createFakeSupabase({
-      begin: () => writeBegin({ schema_version: 74 }),
+      begin: () => writeBegin({ schema_version: 75 }),
       tables: {
         batches: [{ id: BATCH, operation_id: OP_A, name: 'Orchard squares', unit: 'bales', remaining: 16, archived: false }],
         locations: [

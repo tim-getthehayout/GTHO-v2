@@ -32,7 +32,7 @@ function makeFakeDb({ opId, tables }) {
           call_id: uid(9, 11), allowed: true, refusal: null,
           farm: { operation_id: opId, operation_name: 'Test Farm', farms: [] },
           connection: { id: uid(9, 2), kind: 'farm_assistant', label: 'FA', client: 'grok_bot', access_level: 'look_only' },
-          onboarding_session: null, schema_version: 74,
+          onboarding_session: null, schema_version: 75,
         };
       }
       return null;

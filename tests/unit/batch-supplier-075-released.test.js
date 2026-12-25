@@ -1,15 +1,12 @@
 /**
- * Migration 075 once the supplier gate is released. The live module stays held;
- * this file forces the gate on so the sheet and Reports #6 and #7 can be checked.
+ * Migration 075 released. The live module is released by default (ceiling 75, held []),
+ * so the default gate shows the Supplier field, sends supplier, and adds the Supplier column
+ * on Reports #6 and #7. No mock forces the gate.
  */
-import { vi } from 'vitest';
-
-vi.mock('../../src/data/schema-release.js', async (orig) => {
-  const actual = await orig();
-  return { ...actual, isBatchSupplierReleased: () => true };
-});
-
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+import {
+  RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS, isBatchSupplierReleased,
+} from '../../src/data/schema-release.js';
 import { resetForms, seed, fill, OP, FARM } from './manual-entry-helpers.js';
 import { _reset, add, getAll, getById } from '../../src/data/store.js';
 import * as Location from '../../src/entities/location.js';
@@ -34,6 +31,14 @@ const BARN = 'loc-barn';
 const P1 = 'loc-p1';
 
 beforeAll(() => setLocale('en', en));
+
+describe('migration 075 released default gate', () => {
+  it('is released by default at ceiling 75 with nothing held', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(75);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(isBatchSupplierReleased()).toBe(true);
+  });
+});
 
 describe('migration 075 released entity', () => {
   it('sends a trimmed supplier, and blank text becomes null', () => {

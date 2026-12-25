@@ -82,8 +82,8 @@ afterEach(() => { setSyncAdapter(null); vi.restoreAllMocks(); });
 
 describe('released 56: the wire and the flags', () => {
   it('runs at the real ceiling 66 with the lock table and the batch flag released', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(74);
-    expect(CURRENT_SCHEMA_VERSION).toBe(74);
+    expect(RELEASED_SCHEMA_VERSION).toBe(75);
+    expect(CURRENT_SCHEMA_VERSION).toBe(75);
     expect(isPlanLockReleased()).toBe(true);
     expect(isBatchBudgetFlagReleased()).toBe(true);
     expect(isTableReleased('stored_feed_plan_locks', RELEASED_SCHEMA_VERSION)).toBe(true);
@@ -665,7 +665,10 @@ describe('CP-55 export → CP-56 restore round trip at 59', () => {
     // The zero-row column proof covers the new table and the batch flag.
     const proven = Object.fromEntries(db.proofs.map(p => [p.table, p.columns]));
     expect(proven.stored_feed_plan_locks).toMatch(/plan_snapshot/);
-    expect(proven.batches).toMatch(/include_in_budget/);
+    // batches is proven once per staged version that names it (055 include_in_budget, 075 supplier), so check every batches proof.
+    const batchProofs = db.proofs.filter(p => p.table === 'batches').map(p => p.columns);
+    expect(batchProofs.some(columns => /include_in_budget/.test(columns))).toBe(true);
+    expect(batchProofs.some(columns => /supplier/.test(columns))).toBe(true);
   });
 
   it('a 52 backup restores through 52 → 66: no locks, every batch included', () => {
@@ -674,10 +677,10 @@ describe('CP-55 export → CP-56 restore round trip at 59', () => {
       tables: { operations: [{ id: OP, schema_version: 52 }], batches: [{ id: 'b1', name: 'Old' }], stored_feed_plan_rows: [{ id: 'r' }] },
     };
     expect(validateBackup(backup).valid).toBe(true);
-    expect(migrateBackupForward(backup)).toMatchObject({ migrated: true, from: 52, to: 74 });
+    expect(migrateBackupForward(backup)).toMatchObject({ migrated: true, from: 52, to: 75 });
     expect(backup.tables.stored_feed_plan_locks).toEqual([]);
     expect(backup.tables.batches[0].include_in_budget).toBe(true);
     expect(backup.tables.stored_feed_plan_rows[0].amount_source).toBe('herd');
-    expect(backup.tables.operations[0].schema_version).toBe(74);
+    expect(backup.tables.operations[0].schema_version).toBe(75);
   });
 });

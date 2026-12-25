@@ -367,7 +367,7 @@ describe('Stored feed trace', () => {
     expect(traceLines(result)[0].noDeliveries).toBe(true);
   });
 
-  it('hides archived batches until Show archived, and shows the pool note and no Supplier column', () => {
+  it('hides archived batches until Show archived, and shows the pool note and the Supplier column', () => {
     add('batches', BatchEntity.create({
       id: 'b-live', operationId: OP, feedTypeId: FARM, name: 'Bought hay', source: 'purchase',
       quantity: 10, remaining: 4, unit: 'bale', weightPerUnitKg: 20, dmPct: 50, purchaseDate: '2026-03-01',
@@ -382,7 +382,8 @@ describe('Stored feed trace', () => {
     expect(FEED_TRACE_POOL_NOTE).toBe('Feed carried between events is tracked by feed type, not by batch.');
     expect(root.textContent).toContain('Bought hay');
     expect(root.textContent).not.toContain('Old hay');
-    expect(root.textContent).not.toContain('Supplier');
+    // Schema 75 is released, so the default Report #7 shows the Supplier column.
+    expect(root.textContent).toContain('Supplier');
     expect(q(root, 'reports-csv-export')).not.toBeNull();
     const box = q(root, 'reports-feed-trace-show-archived');
     box.checked = true;

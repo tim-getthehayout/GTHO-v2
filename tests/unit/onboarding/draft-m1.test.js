@@ -106,9 +106,9 @@ const ctxOf = (db) => ({ ownerDb: db, operationId: OP, row: SESSION, caller: { u
 beforeEach(() => { commits.length = 0; actions.turns = []; });
 
 describe('D3-M1 release (§4.9)', () => {
-  it('068 is released, the ceiling is 74 with nothing held, the draft is on', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(74);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([75]);
+  it('068 is released, the ceiling is 75 with nothing held, the draft is on', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(75);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(STAGED_COLUMNS[68]).toEqual({});
     expect(isOnboardingDraftReleased()).toBe(true);
     expect(isOnboardingDraftReleased(67, [])).toBe(false);

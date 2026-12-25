@@ -1,8 +1,21 @@
 /**
- * Migration 075 held. The live ceiling is 74 and 75 is held, so Supplier stays
- * off the batch sheet, the sync payload, and Reports #6 and #7.
+ * Migration 075 explicit held proof. Schema 75 is released by default (ceiling 75, held []).
+ * This file forces the supplier gate to an EXPLICIT held pair (ceiling 75, held [75]) and checks
+ * that Supplier stays off the batch sheet, the sync payload, and Reports #6 and #7.
+ * Default arguments of isBatchSupplierReleased() read the module's own bindings, which a vi.mock
+ * spread does not change, so the mocked gate evaluates the real function with the explicit pair.
  */
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+
+vi.mock('../../src/data/schema-release.js', async (orig) => {
+  const actual = await orig();
+  return {
+    ...actual,
+    isBatchSupplierReleased: (...args) => (args.length === 0
+      ? actual.isBatchSupplierReleased(75, [75])
+      : actual.isBatchSupplierReleased(...args)),
+  };
+});
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -35,18 +48,21 @@ const BARN = 'loc-barn';
 
 beforeAll(() => setLocale('en', en));
 
-describe('migration 075 held gate', () => {
+describe('migration 075 explicit held [75] gate', () => {
   it('is released only when the ceiling is at least 75 and 75 is not held', () => {
+    // Default compiled state: released.
+    expect(RELEASED_SCHEMA_VERSION).toBe(75);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(isBatchSupplierReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS)).toBe(true);
+    expect(isBatchSupplierReleased(75, [])).toBe(true);
+    // Explicit held pair: not released (the gate this file forces on the sheet, payload, and reports).
     expect(isBatchSupplierReleased()).toBe(false);
     expect(isBatchSupplierReleased(74, [75])).toBe(false);
-    expect(isBatchSupplierReleased(75, [])).toBe(true);
     expect(isBatchSupplierReleased(75, [75])).toBe(false);
-    expect(RELEASED_SCHEMA_VERSION).toBe(74);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([75]);
     expect(STAGED_COLUMNS[75]).toEqual({ batches: ['supplier'] });
   });
 
-  it('does not send supplier while held, and reads a missing column as null', () => {
+  it('does not send supplier with an explicit held [75], and reads a missing column as null', () => {
     const record = create({
       name: 'Batch 1', operationId: OP_ID, feedTypeId: FT_ID,
       quantity: 10, remaining: 10, unit: 'bale', supplier: 'Acme',
@@ -59,7 +75,7 @@ describe('migration 075 held gate', () => {
   });
 });
 
-describe('migration 075 held batch sheet', () => {
+describe('migration 075 explicit held [75] batch sheet', () => {
   beforeEach(() => {
     resetForms('metric');
     seed('locations', Location, { id: BARN, farmId: FARM, name: 'Hay barn', type: 'storage' });
@@ -101,7 +117,7 @@ describe('migration 075 held batch sheet', () => {
   });
 });
 
-describe('migration 075 held reports', () => {
+describe('migration 075 explicit held [75] reports', () => {
   beforeEach(() => {
     _reset();
     localStorage.clear();

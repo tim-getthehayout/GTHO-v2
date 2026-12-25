@@ -526,7 +526,8 @@ describe('Report #6 stored feed inventory', () => {
     expect(q(root, 'reports-stored-inv-group-harvested')).not.toBeNull();
     expect(q(root, 'reports-stored-inv-group-purchased')).not.toBeNull();
     expect(q(root, 'reports-stored-inv-group-other')).not.toBeNull();
-    expect(root.textContent).not.toContain('Supplier');
+    // Schema 75 is released, so the default Report #6 shows the Supplier column.
+    expect(root.textContent).toContain('Supplier');
     expect(q(root, 'reports-stored-inv-row-b2')).toBeNull();
     expect(q(root, 'reports-stored-inv-moves-b1')).not.toBeNull();
     expect(q(root, 'reports-csv-export')).not.toBeNull();

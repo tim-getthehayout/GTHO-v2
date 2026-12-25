@@ -39,9 +39,9 @@ function appendixBlock(heading) {
 
 describe('066 released markers', () => {
   it('the compiled ceiling is 66 and the held set is empty; the staged proof is empty; the lifecycle is released', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(74);
-    expect(CURRENT_SCHEMA_VERSION).toBe(74);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([75]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(75);
+    expect(CURRENT_SCHEMA_VERSION).toBe(75);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(SETUP_LIFECYCLE_SCHEMA_VERSION).toBe(66);
     expect(STAGED_COLUMNS[66]).toEqual({});
     expect(isSetupLifecycleReleased()).toBe(true);
@@ -84,13 +84,13 @@ describe('066 released markers', () => {
   it('a 65 backup migrates forward to 66; a 66 stamp is accepted, 67 is not', () => {
     const b65 = { format: 'gtho-v2-backup', format_version: 1, schema_version: 65, operation_id: OP, tables: { operations: [{ schema_version: 65 }] } };
     expect(validateBackup(b65).valid).toBe(true);
-    expect(migrateBackupForward(structuredClone(b65))).toMatchObject({ migrated: true, from: 65, to: 74 });
+    expect(migrateBackupForward(structuredClone(b65))).toMatchObject({ migrated: true, from: 65, to: 75 });
     expect(validateBackup({ ...b65, schema_version: 66, tables: { operations: [{ schema_version: 66 }] } }).valid).toBe(true);
     expect(validateBackup({ ...b65, schema_version: 67, tables: { operations: [{ schema_version: 67 }] } }).valid).toBe(true);
     expect(validateBackup({ ...b65, schema_version: 68, tables: { operations: [{ schema_version: 68 }] } }).valid).toBe(true);
     expect(validateBackup({ ...b65, schema_version: 69, tables: { operations: [{ schema_version: 69 }] } }).valid).toBe(true);
     expect(validateBackup({ ...b65, schema_version: 73, tables: { operations: [{ schema_version: 73 }] } }).valid).toBe(true);
-    expect(validateBackup({ ...b65, schema_version: 74, tables: { operations: [{ schema_version: 74 }] } }).valid).toBe(true);
-    expect(validateBackup({ ...b65, schema_version: 75, tables: { operations: [{ schema_version: 75 }] } }).valid).toBe(false);
+    expect(validateBackup({ ...b65, schema_version: 75, tables: { operations: [{ schema_version: 75 }] } }).valid).toBe(true);
+    expect(validateBackup({ ...b65, schema_version: 76, tables: { operations: [{ schema_version: 76 }] } }).valid).toBe(false);
   });
 });

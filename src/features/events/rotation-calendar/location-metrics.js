@@ -248,8 +248,13 @@ function eventDayDemandRowsFn(eventId, ctx = {}) {
   const openDate = deriveEventStartDate(eventId, { paddockWindows, groupWindows, event }) || event.dateIn || null;
   const dateOut = event.dateOut ?? null;
   const evGws = (groupWindows || []).filter(gw => gw.eventId === eventId);
+  // One class object per class-list identity inside a metrics pass (same pattern
+  // as lmClassMap). classesKey is by identity, so a fresh object each call never
+  // hits the group-day memo. Outside a pass the key is null and a new object is
+  // built, as before.
   const classes = Array.isArray(animalClasses)
-    ? Object.fromEntries(animalClasses.map(c => [c.id, c]))
+    ? passMemo('eventDayDemandClassMap', metricsPassActive() ? String(ref(animalClasses)) : null,
+      () => Object.fromEntries(animalClasses.map(c => [c.id, c])))
     : (animalClasses || {});
   // Part B (rulings 2-3): each group's day amount inside the event open
   // instant → S6 close (no close-day dateLeft shift, no second event fraction).

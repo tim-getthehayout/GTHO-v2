@@ -6,6 +6,18 @@
  */
 import { eventAllocationForMetrics, eventDayDemandRows } from '../features/events/rotation-calendar/location-metrics.js';
 
+/** One locations map per locations-array identity. baseAllocKey includes that map. */
+const locationsByIdByLocations = new WeakMap();
+
+function locationsByIdFor(locations) {
+  if (locations == null || typeof locations !== 'object') return new Map([]);
+  const cached = locationsByIdByLocations.get(locations);
+  if (cached) return cached;
+  const map = new Map(locations.map((l) => [l.id, l]));
+  locationsByIdByLocations.set(locations, map);
+  return map;
+}
+
 /**
  * Event / group pasture DM eaten and stored DM fed over [windowStart, countedThrough].
  * A day counts when the event's paddock share pool is non-empty and the day has
@@ -15,7 +27,7 @@ import { eventAllocationForMetrics, eventDayDemandRows } from '../features/event
  * @param {{ events: object[], metricCtx: object, windowStart: string, countedThrough: string, groupId?: string|null }} args
  */
 export function allocatedIntake({ events, metricCtx, windowStart, countedThrough, groupId = null }) {
-  const locationsById = new Map((metricCtx.locations || []).map((l) => [l.id, l]));
+  const locationsById = locationsByIdFor(metricCtx.locations);
   const allocCtx = { ...metricCtx, locationsById, linkEvents: metricCtx.events };
   const through = countedThrough;
   let pasture = 0;

@@ -5,7 +5,7 @@
  */
 import { registerCalc } from '../utils/calc-registry.js';
 import { addDays } from '../utils/date-utils.js';
-import { calendarDaysBetween, localDateOf } from './primitives/time.js';
+import { activeZone, calendarDaysBetween, localDateOf } from './primitives/time.js';
 import { passMemo, ref, metricsPassActive } from './metrics-memo.js';
 
 /**
@@ -25,14 +25,35 @@ const OFFSPRING_ROLE_BY_SPECIES = {
 const DRY = Object.freeze({ lactating: false, since: null, record: null });
 
 /** Farm-local calendar date (YYYY-MM-DD) of a date or timestamptz value (S1/S8). */
+const CALENDAR_DATE_CACHE_MAX = 5000;
+const calendarDateCache = new Map();
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
 export function calendarDateOf(stamp) {
   if (stamp == null || stamp === '') return null;
+  // Date objects, numbers and date-only strings stay uncached. A Date's
+  // String() form is not the stamp, and withZone changes the farm zone per request.
+  if (typeof stamp === 'string' && !DATE_ONLY.test(stamp)) {
+    const key = `${activeZone()}\0${stamp}`;
+    if (calendarDateCache.has(key)) return calendarDateCache.get(key);
+    const value = calendarDateOfUncached(stamp);
+    calendarDateCache.set(key, value);
+    if (calendarDateCache.size > CALENDAR_DATE_CACHE_MAX) {
+      calendarDateCache.clear();
+      calendarDateCache.set(key, value);
+    }
+    return value;
+  }
+  return calendarDateOfUncached(stamp);
+}
+
+function calendarDateOfUncached(stamp) {
   const s = String(stamp);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if (DATE_ONLY.test(s)) return s;
   const ms = Date.parse(s);
   if (Number.isNaN(ms)) {
     const slice = s.slice(0, 10);
-    return /^\d{4}-\d{2}-\d{2}$/.test(slice) ? slice : null;
+    return DATE_ONLY.test(slice) ? slice : null;
   }
   return localDateOf(ms);
 }

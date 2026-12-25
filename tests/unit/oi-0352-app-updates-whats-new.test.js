@@ -272,6 +272,15 @@ describe('GET_STAMP', () => {
 describe('release notes', () => {
   const expected = [
     {
+      id: '2026-12-25',
+      date: '2026-12-25',
+      title: 'Feed checks list hay that is left',
+      highlights: [
+        'A new feed pool check lists only the feed pools that still have hay at the date and time you choose. Pools already at 0 are left off. If you change the date or time, the list updates.',
+        'If no pool has hay left at that time, the check says so and Save is turned off. You can still edit or delete a saved check that recorded 0.',
+      ],
+    },
+    {
       id: '2026-12-24',
       date: '2026-12-24',
       title: 'Farm time zone, feed counts and reports',
@@ -352,9 +361,9 @@ describe('release notes', () => {
     },
   ];
 
-  it('ships the six entries newest first, with the latest id', () => {
+  it('ships the seven entries newest first, with the latest id', () => {
     expect(RELEASE_NOTES).toEqual(expected);
-    expect(latestReleaseId()).toBe('2026-12-24');
+    expect(latestReleaseId()).toBe('2026-12-25');
     const ids = RELEASE_NOTES.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (let i = 1; i < RELEASE_NOTES.length; i += 1) {
@@ -391,46 +400,46 @@ describe('last-seen decision', () => {
   it('brand-new with no key stores quietly', () => {
     expect(decideReleaseNotice({
       releases, lastSeen: null, brandNewDevice: true, storageError: false,
-    })).toEqual({ action: 'silent-store', storeId: '2026-12-24' });
+    })).toEqual({ action: 'silent-store', storeId: '2026-12-25' });
   });
 
   it('returning with no key shows the notice and stores', () => {
     expect(decideReleaseNotice({
       releases, lastSeen: null, brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-24' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-25' });
   });
 
   it('the same key does nothing', () => {
     expect(decideReleaseNotice({
-      releases, lastSeen: '2026-12-24', brandNewDevice: false, storageError: false,
+      releases, lastSeen: '2026-12-25', brandNewDevice: false, storageError: false,
     })).toEqual({ action: 'none', storeId: null });
   });
 
   it('an older listed key shows the notice and stores', () => {
     expect(decideReleaseNotice({
       releases, lastSeen: '2026-12-14', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-24' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-25' });
   });
 
   it('an unknown stored key shows the notice and stores', () => {
     expect(decideReleaseNotice({
       releases, lastSeen: 'retired-entry', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-24' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-25' });
     expect(decideReleaseNotice({
       releases, lastSeen: '', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-24' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-25' });
   });
 
   it('a newer date-shaped key stores the current latest quietly', () => {
     expect(decideReleaseNotice({
-      releases, lastSeen: '2026-12-25', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'silent-store', storeId: '2026-12-24' });
+      releases, lastSeen: '2026-12-26', brandNewDevice: false, storageError: false,
+    })).toEqual({ action: 'silent-store', storeId: '2026-12-25' });
     expect(decideReleaseNotice({
-      releases, lastSeen: '2026-12-24b', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'silent-store', storeId: '2026-12-24' });
+      releases, lastSeen: '2026-12-25b', brandNewDevice: false, storageError: false,
+    })).toEqual({ action: 'silent-store', storeId: '2026-12-25' });
     expect(decideReleaseNotice({
       releases, lastSeen: '2026-12-19', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-24' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-25' });
   });
 
   it('an empty list or a storage error does nothing', () => {
@@ -445,9 +454,9 @@ describe('last-seen decision', () => {
   it('runAppUpdateNotice writes on a brand-new device and does not toast', () => {
     const shown = vi.fn();
     expect(runAppUpdateNotice({ brandNewDevice: true, showNotice: shown })).toEqual({
-      action: 'silent-store', storeId: '2026-12-24',
+      action: 'silent-store', storeId: '2026-12-25',
     });
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-24');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-25');
     expect(shown).not.toHaveBeenCalled();
   });
 
@@ -455,7 +464,7 @@ describe('last-seen decision', () => {
     const shown = vi.fn();
     expect(runAppUpdateNotice({ brandNewDevice: false, showNotice: shown }).action).toBe('notice');
     expect(shown).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-24');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-25');
     shown.mockClear();
     expect(runAppUpdateNotice({ brandNewDevice: false, showNotice: shown })).toEqual({
       action: 'none', storeId: null,
@@ -578,20 +587,18 @@ describe("What's new dialog", () => {
 
     const latest = dialog.querySelector('[data-testid="whats-new-latest"]');
     expect(latest.querySelector('details')).toBeNull();
-    expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-24"]')).toBeTruthy();
-    expect(latest.textContent).toContain('December 24, 2026');
-    expect(latest.textContent).toContain('Farm time zone, feed counts and reports');
-    expect(latest.textContent).toContain('Settings → Farm settings has a Farm time zone picker. Changing it recalculates past day counts and what counts as today.');
-    expect(latest.querySelectorAll('li').length).toBe(8);
-    expect(latest.textContent).toContain('Feed counts now use plural unit names when there is more than one (for example bales, lbs.).');
-    expect(latest.textContent).toContain('Reports has a Response view comparing earlier nitrogen, phosphorus and potassium with pasture dry matter eaten.');
-    expect(latest.textContent).toContain('Reports has a Hay harvested report: cuttings for each field in each season, with as-harvested weight beside dry matter.');
-    expect(latest.textContent).toContain('Reports is now a menu of report cards, each opening its own page. On a phone, tap More in the bottom bar to reach Reports and Settings.');
+    expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-25"]')).toBeTruthy();
+    expect(latest.textContent).toContain('December 25, 2026');
+    expect(latest.textContent).toContain('Feed checks list hay that is left');
+    expect(latest.querySelectorAll('li').length).toBe(2);
+    expect(latest.textContent).toContain('A new feed pool check lists only the feed pools that still have hay at the date and time you choose. Pools already at 0 are left off. If you change the date or time, the list updates.');
+    expect(latest.textContent).toContain('If no pool has hay left at that time, the check says so and Save is turned off. You can still edit or delete a saved check that recorded 0.');
 
     const earlier = dialog.querySelector('[data-testid="whats-new-earlier"]');
     expect(earlier.querySelector('h3').textContent).toBe('Earlier updates');
     const details = [...earlier.querySelectorAll('details')];
     expect(details.map((node) => node.getAttribute('data-testid'))).toEqual([
+      'whats-new-entry-2026-12-24',
       'whats-new-entry-2026-12-23',
       'whats-new-entry-2026-12-20',
       'whats-new-entry-2026-12-14',
@@ -599,8 +606,17 @@ describe("What's new dialog", () => {
       'whats-new-entry-2026-12-12',
     ]);
     for (const node of details) expect(node.open).toBe(false);
+    const dec24 = earlier.querySelector('[data-testid="whats-new-entry-2026-12-24"]');
+    expect(dec24.textContent).toContain('December 24, 2026');
+    expect(dec24.textContent).toContain('Farm time zone, feed counts and reports');
+    expect(dec24.textContent).toContain('Settings → Farm settings has a Farm time zone picker. Changing it recalculates past day counts and what counts as today.');
+    expect(dec24.querySelectorAll('li').length).toBe(8);
+    expect(dec24.textContent).toContain('Feed counts now use plural unit names when there is more than one (for example bales, lbs.).');
+    expect(dec24.textContent).toContain('Reports has a Response view comparing earlier nitrogen, phosphorus and potassium with pasture dry matter eaten.');
+    expect(dec24.textContent).toContain('Reports has a Hay harvested report: cuttings for each field in each season, with as-harvested weight beside dry matter.');
+    expect(dec24.textContent).toContain('Reports is now a menu of report cards, each opening its own page. On a phone, tap More in the bottom bar to reach Reports and Settings.');
     expect(dialog.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-24');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-25');
 
     closeBtn.click();
     expect(document.getElementById('whats-new-wrap').classList.contains('open')).toBe(false);
@@ -648,7 +664,8 @@ describe("What's new dialog", () => {
     one.appendChild(renderWhatsNewBody([RELEASE_NOTES[0]]));
     expect(one.querySelector('[data-testid="whats-new-latest"]')).toBeTruthy();
     expect(one.querySelector('[data-testid="whats-new-earlier"]')).toBeNull();
-    expect(one.textContent).toContain('December 24, 2026');
+    expect(one.textContent).toContain('December 25, 2026');
+    expect(one.textContent).toContain('Feed checks list hay that is left');
   });
 
   it('opening marks the latest id seen, so the notice does not follow', () => {
@@ -683,7 +700,7 @@ describe('App updated toast', () => {
     document.querySelector('[data-testid="whats-new-updated-toast"] button').click();
     expect(document.querySelector('[data-testid="whats-new-updated-toast"]')).toBeNull();
     expect(document.querySelector('[data-testid="whats-new-dialog"]')).toBeTruthy();
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-24');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-25');
   });
 });
 

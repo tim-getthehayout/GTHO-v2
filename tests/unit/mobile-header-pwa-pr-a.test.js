@@ -73,24 +73,29 @@ describe('narrow-phone header', () => {
   });
 });
 
-describe('2026-12-24 release notes', () => {
+describe('2026-12-25 release notes', () => {
   it('is the newest entry, newest first, with the release-notes schema', () => {
     const first = RELEASE_NOTES[0];
-    expect(first.id).toBe('2026-12-24');
-    expect(first.date).toBe('2026-12-24');
-    expect(latestReleaseId()).toBe('2026-12-24');
+    expect(first.id).toBe('2026-12-25');
+    expect(first.date).toBe('2026-12-25');
+    expect(latestReleaseId()).toBe('2026-12-25');
     expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
-    expect(first.highlights).toHaveLength(8);
+    expect(first.highlights).toHaveLength(2);
     for (let i = 1; i < RELEASE_NOTES.length; i += 1) {
       expect(RELEASE_NOTES[i - 1].date > RELEASE_NOTES[i].date).toBe(true);
     }
-    const text = [first.title, ...first.highlights].join('\n');
+    const prior = RELEASE_NOTES.find((entry) => entry.id === '2026-12-24');
+    expect(prior.date).toBe('2026-12-24');
+    expect(prior.highlights).toHaveLength(8);
+    const text = [prior.title, ...prior.highlights].join('\n');
     expect(text).toMatch(/Farm time zone/);
     expect(text).toMatch(/plural/);
     expect(text).toMatch(/Response/);
     expect(text).toMatch(/Hay harvested/);
     expect(text).toMatch(/More/);
     expect(text).not.toMatch(/OI-\d|#\d{2,}|\bPR\b|gtho-mcp|src\//);
+    const newest = [first.title, ...first.highlights].join('\n');
+    expect(newest).not.toMatch(/OI-\d|#\d{2,}|\bPR\b|gtho-mcp|src\//);
   });
 });
 

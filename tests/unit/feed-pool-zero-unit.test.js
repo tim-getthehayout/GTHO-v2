@@ -159,29 +159,41 @@ describe('feed pool check and edit screens', () => {
 
   it.each(['imperial', 'metric'])('shows an emptied count pool as Round bales and leaves a stocked pool unchanged (%s)', (units) => {
     const event = world(units);
-    writePoolCheck({ operationId: OP, eventId: 'e', date: '2026-11-06', time: '09:00', readings: [{ locationId: F5, feedTypeId: HAY, remainingQuantity: 0, unit: 'bale' }] });
+    const id = writePoolCheck({ operationId: OP, eventId: 'e', date: '2026-11-06', time: '09:00', readings: [{ locationId: F5, feedTypeId: HAY, remainingQuantity: 0, unit: 'bale' }] });
     openFeedCheckSheet(event, OP);
     const panel = document.querySelector('#feed-check-sheet-panel');
     expect(panel.querySelector('h3').textContent).toBe('Feed pool check');
     const stockedCard = cardBits(panel, F1);
-    const emptyCard = cardBits(panel, F5);
+    expect(panel.querySelector(`[data-testid="pool-remaining-${HAY}-${F5}"]`)).toBeNull();
     expect(stockedCard.hint.textContent).toBe('1 Round bale');
     expect(stockedCard.span.textContent).toBe('Round bale');
     expect(stockedCard.span.dataset.unit).toBe('bale');
     expect(stockedCard.input.value).toBe('1');
+    expect(panel.textContent).not.toContain('0 kg');
+    const header = getById('eventFeedChecks', id);
+    const row = getAll('eventFeedCheckItems').find(itemRow => itemRow.feedCheckId === id);
+    openEditFeedCheckDialog(header, row, event, OP);
+    const edit = document.querySelector('#edit-fc-panel');
+    const emptyCard = cardBits(edit, F5);
     expect(emptyCard.hint.textContent).toBe('0 Round bales');
     expect(emptyCard.span.textContent).toBe('Round bale');
     expect(emptyCard.span.dataset.unit).toBe('bale');
     expect(emptyCard.input.value).toBe('0');
-    expect(panel.textContent).not.toContain('0 kg');
+    expect(edit.textContent).not.toContain('0 kg');
   });
 
   it.each(['imperial', 'metric'])('shows an emptied mass pool in the farm weight unit (%s)', (units) => {
     const event = world(units, { mass: true, second: false });
-    writePoolCheck({ operationId: OP, eventId: 'e', date: '2026-11-06', time: '09:00', readings: [{ locationId: F1, feedTypeId: HAY, remainingQuantity: 0, unit: 'kg' }] });
+    const id = writePoolCheck({ operationId: OP, eventId: 'e', date: '2026-11-06', time: '09:00', readings: [{ locationId: F1, feedTypeId: HAY, remainingQuantity: 0, unit: 'kg' }] });
     openFeedCheckSheet(event, OP);
     const panel = document.querySelector('#feed-check-sheet-panel');
-    const emptyCard = cardBits(panel, F1);
+    expect(panel.textContent).toContain('No feed pools have hay left at this time.');
+    expect(button(panel, 'Save').disabled).toBe(true);
+    expect(panel.querySelector(`[data-testid="pool-remaining-${HAY}-${F1}"]`)).toBeNull();
+    const header = getById('eventFeedChecks', id);
+    const row = getAll('eventFeedCheckItems').find(itemRow => itemRow.feedCheckId === id);
+    openEditFeedCheckDialog(header, row, event, OP);
+    const emptyCard = cardBits(document.querySelector('#edit-fc-panel'), F1);
     expect(emptyCard.hint.textContent).toBe(units === 'imperial' ? '0 lb' : '0 kg');
     expect(emptyCard.span.textContent).toBe(units === 'imperial' ? 'lb' : 'kg');
     expect(emptyCard.span.dataset.unit).toBe('kg');
@@ -602,20 +614,23 @@ describe('imperial mass-mode inputs use the farm weight unit', () => {
 
   it('keeps an emptied mass pool at 0 lb and stores a zero reading as kg', () => {
     const event = world('imperial', { mass: true, second: false });
-    writePoolCheck({ operationId: OP, eventId: 'e', date: '2026-11-06', time: '09:00', readings: [{ locationId: F1, feedTypeId: HAY, remainingQuantity: 0, unit: 'kg' }] });
+    const id = writePoolCheck({ operationId: OP, eventId: 'e', date: '2026-11-06', time: '09:00', readings: [{ locationId: F1, feedTypeId: HAY, remainingQuantity: 0, unit: 'kg' }] });
     openFeedCheckSheet(event, OP);
     const panel = document.querySelector('#feed-check-sheet-panel');
-    const bits = cardBits(panel, F1);
+    expect(panel.textContent).toContain('No feed pools have hay left at this time.');
+    expect(button(panel, 'Save').disabled).toBe(true);
+    expect(panel.querySelector(`[data-testid="pool-remaining-${HAY}-${F1}"]`)).toBeNull();
+    const zero = getAll('eventFeedCheckItems').filter(row => row.remainingQuantity === 0 && row.locationId === F1);
+    expect(zero).toHaveLength(1);
+    expect(zero[0]).toMatchObject({ unitSnapshot: 'kg', weightPerUnitKgSnapshot: null, dmPctSnapshot: null });
+    const header = getById('eventFeedChecks', id);
+    const row = getAll('eventFeedCheckItems').find(itemRow => itemRow.feedCheckId === id);
+    openEditFeedCheckDialog(header, row, event, OP);
+    const bits = cardBits(document.querySelector('#edit-fc-panel'), F1);
     expect(bits.input.value).toBe('0');
     expect(bits.hint.textContent).toBe('0 lb');
     expect(bits.span.textContent).toBe('lb');
     expect(bits.span.dataset.unit).toBe('kg');
-    fill(panel, '[data-testid="pool-date"]', '2026-11-07', 'change');
-    fill(panel, '[data-testid="pool-time"]', '09:00');
-    button(panel, 'Save').click();
-    const zero = getAll('eventFeedCheckItems').filter(row => row.remainingQuantity === 0 && row.locationId === F1);
-    expect(zero.length).toBeGreaterThan(0);
-    expect(zero.at(-1)).toMatchObject({ unitSnapshot: 'kg', weightPerUnitKgSnapshot: null, dmPctSnapshot: null });
   });
 });
 
@@ -695,8 +710,7 @@ describe('count pool labels', () => {
     writePoolCheck({ operationId: OP, eventId: 'e', date: '2026-11-06', time: '09:00', readings: [{ locationId: F5, feedTypeId: HAY, remainingQuantity: 0, unit: 'bale' }] });
     openFeedCheckSheet(event, OP);
     const check = document.querySelector('#feed-check-sheet-panel');
-    expect(hintOf(check, F5)).toBe('0 Round bales');
-    expect(hintOf(check, F5)).not.toContain('·');
+    expect(check.querySelector(`[data-testid="pool-remaining-${HAY}-${F5}"]`)).toBeNull();
     expect(hintOf(check, F1)).toBe('1 Round bale');
     document.body.replaceChildren();
     const move = document.createElement('div');

@@ -4,6 +4,15 @@
 
 export const RELEASE_NOTES = [
   {
+    id: '2026-12-25',
+    date: '2026-12-25',
+    title: 'Feed checks list hay that is left',
+    highlights: [
+      'A new feed pool check lists only the feed pools that still have hay at the date and time you choose. Pools already at 0 are left off. If you change the date or time, the list updates.',
+      'If no pool has hay left at that time, the check says so and Save is turned off. You can still edit or delete a saved check that recorded 0.',
+    ],
+  },
+  {
     id: '2026-12-24',
     date: '2026-12-24',
     title: 'Farm time zone, feed counts and reports',

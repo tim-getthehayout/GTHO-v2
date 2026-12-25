@@ -656,6 +656,9 @@ body.field-mode .auth-overlay .header-build-stamp {
   padding: 14px 16px;
 }
 
+/* A class that sets display would override the browser [hidden] rule. */
+.card[hidden] { display: none; }
+
 .card-inset {
   background: var(--bg2);
   border-radius: var(--radius-md);

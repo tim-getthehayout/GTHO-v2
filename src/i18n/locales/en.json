@@ -39,6 +39,7 @@
     "blended": "Blended feed",
     "edit": "Edit feed pool observation",
     "check": "Feed pool check",
+    "noneLeft": "No feed pools have hay left at this time.",
     "notes": "Notes",
     "remaining": "Remaining",
     "markResidual": "Mark as residual",

@@ -55,7 +55,8 @@ vi.mock('../../src/ui/router.js', () => ({
 }));
 
 vi.mock('../../src/ui/sheet.js', () => ({
-  Sheet: class { open() {} close() {} },
+  Sheet: class { open() {} close() {} isOpen() { return false; } },
+  ensureSheetDOM: () => false,
 }));
 
 vi.mock('../../src/entities/submission.js', () => ({

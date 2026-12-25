@@ -14,7 +14,11 @@ import { FARM_FIELD_DESCRIPTORS } from './farm-field-descriptors.js';
 import { canExport, exportOperationBackup, downloadBackup } from '../../data/backup-export.js';
 import { validateBackup, getBackupPreview, importOperationBackup, saveSafetyBackup } from '../../data/backup-import.js';
 import { withResyncLock, planResync, applyResync, resyncSkippedExport } from '../../data/push-all.js';
-import { pullAllRemote } from '../../data/pull-remote.js';
+import { pullAllRemote, getLastPulledAt } from '../../data/pull-remote.js';
+import { isFirstLoadGateActive } from '../auth/first-load-state.js';
+import {
+  getSyncHealthSafe, renderSyncIcon, downloadFailedWrites, presentSyncState, runSyncRecovery,
+} from '../../ui/sync-indicator.js';
 import { logger } from '../../utils/logger.js';
 import { validate as validateFarmSetting, toSupabaseShape as fsToSb } from '../../entities/farm-setting.js';
 import {
@@ -657,22 +661,49 @@ function renderAccountSection() {
   ]);
 }
 
-function renderSyncSection() {
-  const adapter = getSyncAdapter();
-  let status;
-  try {
-    status = adapter ? adapter.getStatus() : 'offline';
-  } catch {
-    status = 'offline';
-  }
+function settingsSyncNote(message, muted) {
+  return el('p', {
+    className: `sync-action-note${muted ? ' is-muted' : ''}`,
+    'data-testid': 'settings-sync-action-note',
+    'aria-live': 'polite',
+  }, [message || '']);
+}
 
-  const statusLabels = {
-    idle: t('settings.syncIdle'),
-    syncing: t('settings.syncSyncing'),
-    error: t('settings.syncError'),
-    offline: t('settings.syncOffline'),
-    signedOut: t('settings.syncSignedOut'),
+async function handleRetryFailedWrites(button) {
+  if (!button || button.disabled) return;
+  button.disabled = true;
+  const card = button.closest('.settings-card');
+  const note = card?.querySelector('[data-testid="settings-sync-action-note"]');
+  const show = (message) => {
+    if (note?.isConnected) note.textContent = message;
   };
+  const result = await runSyncRecovery(getSyncAdapter(), { onStatus: show });
+  const next = renderSyncSection(result.outcome);
+  if (card?.isConnected) card.replaceWith(next);
+}
+
+function handleExportFailedWrites(button) {
+  const card = button?.closest('.settings-card');
+  const note = card?.querySelector('[data-testid="settings-sync-action-note"]');
+  const payload = downloadFailedWrites(getSyncAdapter(), { buildStamp: buildStampLabel() });
+  const message = t('sync.savedFailedWrites', { count: payload.count });
+  if (note) {
+    note.classList.remove('is-muted');
+    note.textContent = message;
+  }
+}
+
+export function renderSyncSection(notice = '') {
+  const adapter = getSyncAdapter();
+  const health = getSyncHealthSafe(adapter);
+  const view = presentSyncState(health, {
+    lastPulledAt: getLastPulledAt(),
+    firstLoadActive: isFirstLoadGateActive(),
+  });
+  const queueNote = !notice && health.deadLetterCount === 0 && health.queueLength > 0
+    ? t('settings.queueCount', { count: health.queueLength })
+    : '';
+  const noteText = notice || queueNote;
 
   const operation = getOperation();
   const opName = operation ? operation.name : '';
@@ -710,22 +741,44 @@ function renderSyncSection() {
   const sheetMount = el('div', { id: 'export-sheet-mount' });
   const v1ImportBtn = renderV1ImportButton(sheetMount, operation);
 
-  return el('div', { className: 'card settings-card' }, [
+  const children = [
     el('h3', { className: 'settings-section-title' }, [t('settings.syncAndData')]),
-    el('div', { className: 'sync-status', 'data-testid': 'settings-sync-status' }, [
-      el('span', { className: `sync-dot sync-${status}` }),
-      el('span', {}, [statusLabels[status] || status]),
+    el('div', {
+      className: 'sync-status',
+      'data-testid': 'settings-sync-status',
+      'data-sync-state': view.dotClass,
+    }, [
+      renderSyncIcon(view.dotClass),
+      el('span', { className: 'sync-status-label' }, [view.label]),
     ]),
-    el('div', { className: 'btn-row', style: { marginTop: 'var(--space-4)' } }, [exportBtn, importBtn, fileInput, v1ImportBtn]),
-    el('button', {
-      className: 'btn btn-outline btn-sm',
-      style: { marginTop: 'var(--space-3)' },
-      'data-testid': 'settings-resync-btn',
-      onClick: (e) => handleResyncClick(e.currentTarget || e.target),
-    }, [t('settings.resync')]),
-    // Export/import sheets mount here
-    sheetMount,
-  ]);
+    settingsSyncNote(noteText, !notice && !!queueNote),
+  ];
+  if (health.deadLetterCount > 0) {
+    children.push(el('div', { className: 'btn-row sync-recovery-row' }, [
+      el('button', {
+        type: 'button',
+        className: 'btn btn-outline btn-sm',
+        'data-testid': 'settings-retry-failed-writes-btn',
+        onClick: (e) => { handleRetryFailedWrites(e.currentTarget); },
+      }, [t('sync.retryFailedWrites')]),
+      el('button', {
+        type: 'button',
+        className: 'btn btn-outline btn-sm',
+        'data-testid': 'settings-export-failed-writes-btn',
+        onClick: (e) => { handleExportFailedWrites(e.currentTarget); },
+      }, [t('sync.exportFailedWrites')]),
+    ]));
+  }
+  children.push(el('div', { className: 'btn-row', style: { marginTop: 'var(--space-4)' } }, [exportBtn, importBtn, fileInput, v1ImportBtn]));
+  children.push(el('button', {
+    type: 'button',
+    className: 'btn btn-outline btn-sm',
+    style: { marginTop: 'var(--space-3)' },
+    'data-testid': 'settings-resync-btn',
+    onClick: (e) => handleResyncClick(e.currentTarget || e.target),
+  }, [t('settings.resync')]));
+  children.push(sheetMount);
+  return el('div', { className: 'card settings-card' }, children);
 }
 
 /**

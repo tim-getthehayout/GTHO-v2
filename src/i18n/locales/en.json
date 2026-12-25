@@ -2746,7 +2746,18 @@
     "refreshFailed": "Refresh failed",
     "failed": "Sync failed · {count} pending",
     "signedOut": "Signed out · {count} changes waiting",
-    "retryingFailed": "Retrying failed syncs…"
+    "retryingFailed": "Retrying failed syncs…",
+    "statusTitle": "Sync status",
+    "retryRefreshNow": "Retry / Refresh now",
+    "retryFailedWrites": "Retry failed writes",
+    "exportFailedWrites": "Export failed writes",
+    "savedFailedWrites": "Saved {count} failed write(s)",
+    "writesStillFailed": "{count} write(s) still failed",
+    "syncedAt": "Synced at {time}",
+    "queuedChanges": "Queued changes: {count}",
+    "failedWrites": "Failed writes: {count}",
+    "lastRefreshLine": "Last refresh {time}",
+    "close": "Close"
   },
   "error": {
     "generic": "Something went wrong. Please try again."

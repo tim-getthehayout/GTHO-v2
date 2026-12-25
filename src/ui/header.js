@@ -9,10 +9,14 @@ import { getAll, add, subscribe, getSyncAdapter, getActiveFarmId, setActiveFarm,
 import { renderDevModeBadge } from '../features/dev-mode/index.js';
 import { getOpenTodoCount } from '../features/todos/index.js';
 import { getUser, logout } from '../features/auth/session.js';
-import { Sheet } from './sheet.js';
+import { Sheet, ensureSheetDOM } from './sheet.js';
 import * as SubmissionEntity from '../entities/submission.js';
 import { getFeedbackBadgeCount } from '../features/feedback/index.js';
-import { pullAllRemote, getLastPulledAt } from '../data/pull-remote.js';
+import { getLastPulledAt } from '../data/pull-remote.js';
+import {
+  getSyncHealthSafe, renderSyncIcon, updateSyncIcon, downloadFailedWrites, presentSyncState,
+  runSyncRecovery, formatSyncClock,
+} from './sync-indicator.js';
 import { isFirstLoadGateActive } from '../features/auth/first-load-state.js';
 import { buildStampLabel, buildStampShortLabel } from './build-stamp.js';
 import { openWhatsNew } from '../pwa/whats-new.js';
@@ -21,8 +25,6 @@ import { isDairyVisibleNow } from '../features/milk/visibility.js';
 import { rerenderApp } from '../utils/farm-scope.js';
 import { createSetupMenuItem } from '../features/onboarding/client/setup-menu-item.js';
 import { getThemeChoice, setThemeChoice, subscribeTheme } from '../utils/theme.js';
-
-const STALE_THRESHOLD_MS = 15 * 60 * 1000;
 
 /** Unsubscribe functions */
 let unsubs = [];
@@ -179,6 +181,12 @@ export function renderHeader(container) {
       renderAssistantControl(operations[0]?.id),
     ].filter(Boolean)),
     nav,
+    el('div', {
+      className: 'sync-live-region',
+      'data-testid': 'header-sync-live',
+      role: 'status',
+      'aria-live': 'polite',
+    }),
   ]);
 
   container.appendChild(sidebar);
@@ -501,91 +509,53 @@ function closeThemeMenu({ focusButton = false } = {}) {
 // Sync indicator
 // ---------------------------------------------------------------------------
 
-function formatPullTime(epochMs) {
-  if (!epochMs) return '';
-  return new Date(epochMs).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-}
-
 /** Header sync indicator state (exported for tests). */
 export function getSyncState() {
-  const adapter = getSyncAdapter();
   // OI-0184: consume the combined health snapshot rather than `getStatus()`
-  // alone — a non-empty DLQ forces `sync-failed` (red) regardless of the
-  // transient status flag, so a single later success cannot repaint green
-  // over a real backlog.
-  let health;
-  try {
-    health = adapter && adapter.getSyncHealth
-      ? adapter.getSyncHealth()
-      : { status: adapter ? adapter.getStatus() : 'offline', queueLength: 0, deadLetterCount: 0 };
-  } catch { health = { status: 'offline', queueLength: 0, deadLetterCount: 0 }; }
-
-  if (health.deadLetterCount > 0) {
-    return {
-      status: 'failed',
-      dotClass: 'sync-failed',
-      label: t('sync.failed', { count: health.deadLetterCount }),
-    };
-  }
-
-  // No session: saves wait in the queue (never dead-lettered) until sign-in.
-  if (health.status === 'signedOut') {
-    return {
-      status: 'signedOut',
-      dotClass: 'sync-off',
-      label: t('sync.signedOut', { count: health.queueLength }),
-    };
-  }
-
-  if (health.status !== 'idle') {
-    const dotClass = { syncing: 'sync-pending', error: 'sync-err', offline: 'sync-off' }[health.status] || 'sync-off';
-    const label = { syncing: 'Syncing...', error: 'Sync error', offline: 'Offline' }[health.status] || 'Offline';
-    return { status: health.status, dotClass, label };
-  }
-
-  // #648: the first-load gate must not look "Stale" while the first pull is
-  // running or waiting on Retry. last-pulled is still unset then.
-  if (isFirstLoadGateActive()) {
-    return { status: 'syncing', dotClass: 'sync-pending', label: t('sync.refreshing') };
-  }
-
-  const lastPulled = getLastPulledAt();
-  const isStale = !lastPulled || (Date.now() - lastPulled > STALE_THRESHOLD_MS);
-  if (isStale) {
-    return { status: 'idle', dotClass: 'sync-stale', label: t('sync.stale') };
-  }
-  return { status: 'idle', dotClass: 'sync-ok', label: t('sync.lastRefreshAt', { time: formatPullTime(lastPulled) }) };
+  // alone — a non-empty DLQ forces `sync-failed` regardless of the transient
+  // status flag, so a single later success cannot repaint the ok icon over a
+  // real backlog.
+  return presentSyncState(getSyncHealthSafe(getSyncAdapter()), {
+    lastPulledAt: getLastPulledAt(),
+    firstLoadActive: isFirstLoadGateActive(),
+  });
 }
 
-async function triggerManualPull(container) {
-  // OI-0184: when the indicator is red because of a non-empty DLQ, the user's
-  // tap means "retry my failed writes," not "re-pull remote state." Run the
-  // DLQ recovery first so a successful tap empties the queue and the indicator
-  // returns to green.
-  const adapter = getSyncAdapter();
-  let hasDeadLetters = false;
-  try {
-    const health = adapter && adapter.getSyncHealth ? adapter.getSyncHealth() : null;
-    hasDeadLetters = !!(health && health.deadLetterCount > 0);
-  } catch { /* defensive — adapter missing or threw, fall through with hasDeadLetters=false */ }
+function headerSyncLive() {
+  let region = document.querySelector('[data-testid="header-sync-live"]');
+  if (!region) {
+    region = el('div', {
+      className: 'sync-live-region',
+      'data-testid': 'header-sync-live',
+      role: 'status',
+      'aria-live': 'polite',
+    });
+    (document.querySelector('[data-testid="app-header"]') || document.body).appendChild(region);
+  }
+  return region;
+}
 
-  const dot = container.querySelector('.sync-dot');
-  const labelEl = container.querySelector('.sync-label');
-  if (dot) { dot.className = 'sync-dot sync-pending'; }
-  if (labelEl) { labelEl.textContent = hasDeadLetters ? t('sync.retryingFailed') : t('sync.refreshing'); }
+/** Announce sync progress and outcomes. A tap must never stay silent. */
+function announceHeaderSync(message) {
+  const region = headerSyncLive();
+  region.textContent = '';
+  region.textContent = message == null ? '' : String(message);
+}
 
-  try {
-    if (hasDeadLetters && adapter) {
-      adapter.retryDeadLetters();
-      if (adapter.flush) await adapter.flush();
+function syncFailedBadge(btn, count) {
+  let badge = btn.querySelector('[data-testid="header-sync-failed-count"]');
+  if (count > 0) {
+    if (!badge) {
+      badge = el('span', {
+        className: 'sync-count-badge',
+        'data-testid': 'header-sync-failed-count',
+        'aria-hidden': 'true',
+      });
+      btn.appendChild(badge);
     }
-    await pullAllRemote();
-    const state = getSyncState();
-    if (dot) { dot.className = `sync-dot ${state.dotClass}`; }
-    if (labelEl) { labelEl.textContent = state.label; }
-  } catch {
-    if (dot) { dot.className = 'sync-dot sync-err'; }
-    if (labelEl) { labelEl.textContent = t('sync.refreshFailed'); }
+    badge.textContent = String(count);
+  } else if (badge) {
+    badge.remove();
   }
 }
 
@@ -714,29 +684,44 @@ function updateActiveBottomNavItem(container) {
 
 function renderSyncIndicator() {
   const state = getSyncState();
+  const health = getSyncHealthSafe(getSyncAdapter());
+  const children = [renderSyncIcon(state.dotClass)];
+  if (health.deadLetterCount > 0) {
+    children.push(el('span', {
+      className: 'sync-count-badge',
+      'data-testid': 'header-sync-failed-count',
+      'aria-hidden': 'true',
+    }, [String(health.deadLetterCount)]));
+  }
 
-  const btn = el('button', {
+  return el('button', {
+    type: 'button',
     className: 'header-sync-btn',
     'data-testid': 'header-sync-status',
+    'aria-label': state.label,
     title: state.label,
-    onClick: () => triggerManualPull(btn),
-  }, [el('span', { className: `sync-dot ${state.dotClass}` })]);
-  return btn;
+    'data-sync-state': state.dotClass,
+    'aria-haspopup': 'dialog',
+    onClick: (e) => openSyncStatusSheet(e.currentTarget),
+  }, children);
 }
 
 /** Refresh the header sync button and the desktop sync strip after first-load gate state changes. */
 export function refreshSyncIndicator() {
   const state = getSyncState();
+  const health = getSyncHealthSafe(getSyncAdapter());
   const btn = document.querySelector('[data-testid="header-sync-status"]');
   if (btn) {
     btn.title = state.label;
-    const dot = btn.querySelector('.sync-dot');
-    if (dot) dot.className = `sync-dot ${state.dotClass}`;
+    btn.setAttribute('aria-label', state.label);
+    btn.setAttribute('data-sync-state', state.dotClass);
+    updateSyncIcon(btn, state.dotClass);
+    syncFailedBadge(btn, health.deadLetterCount);
   }
   const strip = document.querySelector('[data-testid="dsk-sync-strip"]');
   if (strip) {
-    const dot = strip.querySelector('.sync-dot');
-    if (dot) dot.className = `sync-dot ${state.dotClass}`;
+    strip.setAttribute('data-sync-state', state.dotClass);
+    updateSyncIcon(strip, state.dotClass);
     const label = strip.querySelector('.sync-label');
     if (label) label.textContent = state.label;
   }
@@ -1004,6 +989,142 @@ export function openVersionSheet() {
 }
 
 // ---------------------------------------------------------------------------
+// Sync status sheet — tap feedback for the header dot and the desktop strip
+// ---------------------------------------------------------------------------
+
+let syncStatusSheet = null;
+let syncStatusTrigger = null;
+
+function closeSyncStatusSheet() {
+  document.removeEventListener('keydown', onSyncSheetKeydown);
+  window.removeEventListener('keydown', onSyncSheetKeydown);
+  const wasOpen = !!syncStatusSheet?.isOpen();
+  syncStatusSheet?.close();
+  const trigger = syncStatusTrigger;
+  if (wasOpen && trigger?.isConnected && typeof trigger.focus === 'function') trigger.focus();
+}
+
+function onSyncSheetKeydown(event) {
+  if (event.key !== 'Escape' || !syncStatusSheet?.isOpen()) return;
+  event.preventDefault();
+  event.stopPropagation();
+  closeSyncStatusSheet();
+}
+
+function bindSyncSheetKeys() {
+  document.removeEventListener('keydown', onSyncSheetKeydown);
+  window.removeEventListener('keydown', onSyncSheetKeydown);
+  document.addEventListener('keydown', onSyncSheetKeydown);
+  window.addEventListener('keydown', onSyncSheetKeydown);
+}
+
+function ensureSyncStatusSheetDOM() {
+  ensureSheetDOM({
+    wrapId: 'sync-status-sheet-wrap',
+    panelId: 'sync-status-sheet-panel',
+    zIndex: 220,
+    wrapTestId: 'sync-status-sheet',
+    backdropTestId: 'sync-status-sheet-backdrop',
+    panelTestId: 'sync-status-sheet-panel',
+    onBackdropClick: () => closeSyncStatusSheet(),
+  });
+  const wrap = document.getElementById('sync-status-sheet-wrap');
+  if (wrap) wrap.classList.add('sync-sheet-wrap');
+  const panel = document.getElementById('sync-status-sheet-panel');
+  if (panel) {
+    panel.classList.add('sync-sheet-panel');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+  }
+}
+
+function showSyncSheetStatus(message) {
+  const status = document.querySelector('#sync-status-sheet-panel [data-testid="sync-sheet-status"]');
+  if (status) status.textContent = message;
+  announceHeaderSync(message);
+}
+
+function renderSyncStatusPanel(panel) {
+  const state = getSyncState();
+  const health = getSyncHealthSafe(getSyncAdapter());
+  const lastPulled = getLastPulledAt();
+  const title = t('sync.statusTitle');
+  panel.setAttribute('aria-label', title);
+  clear(panel);
+  panel.appendChild(el('div', { className: 'sheet-handle' }));
+  panel.appendChild(el('p', { className: 'sync-sheet-kicker' }, [title]));
+  panel.appendChild(el('div', { className: 'sync-sheet-headline' }, [
+    renderSyncIcon(state.dotClass),
+    el('h2', { className: 'sync-sheet-title', 'data-testid': 'sync-sheet-headline' }, [state.label]),
+  ]));
+  if (lastPulled) {
+    panel.appendChild(el('p', { className: 'sync-sheet-meta', 'data-testid': 'sync-sheet-last-refresh' }, [
+      t('sync.lastRefreshLine', { time: formatSyncClock(lastPulled) }),
+    ]));
+  }
+  panel.appendChild(el('p', { className: 'sync-sheet-meta', 'data-testid': 'sync-sheet-queue' }, [
+    t('sync.queuedChanges', { count: health.queueLength }),
+  ]));
+  panel.appendChild(el('p', { className: 'sync-sheet-meta', 'data-testid': 'sync-sheet-failed' }, [
+    t('sync.failedWrites', { count: health.deadLetterCount }),
+  ]));
+  panel.appendChild(el('div', {
+    className: 'sync-sheet-status',
+    'data-testid': 'sync-sheet-status',
+    'aria-live': 'polite',
+  }));
+  const hasDead = health.deadLetterCount > 0;
+  panel.appendChild(el('button', {
+    type: 'button',
+    className: 'btn btn-green',
+    'data-testid': 'sync-sheet-primary',
+    onClick: (e) => { runSyncSheetAction(e.currentTarget); },
+  }, [hasDead ? t('sync.retryFailedWrites') : t('sync.retryRefreshNow')]));
+  if (hasDead) {
+    panel.appendChild(el('button', {
+      type: 'button',
+      className: 'btn btn-outline',
+      'data-testid': 'sync-export-failed-btn',
+      onClick: () => {
+        const payload = downloadFailedWrites(getSyncAdapter(), { buildStamp: buildStampLabel() });
+        showSyncSheetStatus(t('sync.savedFailedWrites', { count: payload.count }));
+      },
+    }, [t('sync.exportFailedWrites')]));
+  }
+  panel.appendChild(el('button', {
+    type: 'button',
+    className: 'btn btn-outline',
+    'data-testid': 'sync-sheet-close',
+    onClick: () => closeSyncStatusSheet(),
+  }, [t('sync.close')]));
+}
+
+async function runSyncSheetAction(button) {
+  if (button) button.disabled = true;
+  const result = await runSyncRecovery(getSyncAdapter(), { onStatus: showSyncSheetStatus });
+  refreshSyncIndicator();
+  const panel = document.getElementById('sync-status-sheet-panel');
+  if (panel && syncStatusSheet?.isOpen()) {
+    renderSyncStatusPanel(panel);
+    showSyncSheetStatus(result.outcome);
+  }
+}
+
+/** Opens the Sync status sheet and returns focus to `triggerEl` on close. */
+export function openSyncStatusSheet(triggerEl) {
+  ensureSyncStatusSheetDOM();
+  if (!syncStatusSheet) syncStatusSheet = new Sheet('sync-status-sheet-wrap');
+  syncStatusTrigger = triggerEl || null;
+  const panel = document.getElementById('sync-status-sheet-panel');
+  if (!panel) return;
+  renderSyncStatusPanel(panel);
+  bindSyncSheetKeys();
+  syncStatusSheet.open();
+  announceHeaderSync(getSyncState().label);
+  panel.querySelector('[data-testid="sync-sheet-primary"]')?.focus();
+}
+
+// ---------------------------------------------------------------------------
 // Field mode pill (SP-8)
 // ---------------------------------------------------------------------------
 
@@ -1093,11 +1214,23 @@ function sidebarNavItemBadge(href, label, count, currentHash, testId) {
 function renderSyncStrip() {
   const state = getSyncState();
 
-  const strip = el('div', { className: 'dsk-sync-strip', 'data-testid': 'dsk-sync-strip', onClick: () => triggerManualPull(strip) }, [
-    el('span', { className: `sync-dot ${state.dotClass}` }),
+  return el('div', {
+    className: 'dsk-sync-strip',
+    'data-testid': 'dsk-sync-strip',
+    'data-sync-state': state.dotClass,
+    role: 'button',
+    tabIndex: '0',
+    onClick: (e) => openSyncStatusSheet(e.currentTarget),
+    onKeyDown: (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openSyncStatusSheet(e.currentTarget);
+      }
+    },
+  }, [
+    renderSyncIcon(state.dotClass),
     el('span', { className: 'sync-label' }, [state.label]),
   ]);
-  return strip;
 }
 
 function updateBadges() {

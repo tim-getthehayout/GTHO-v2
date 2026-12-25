@@ -1,12 +1,13 @@
 /**
  * @file Connector named read: herd_intake (OI-0297 P3, PR-1).
  * Scope: 'event' (default) | 'group' | 'paddock'.
- * Computes DMI-1, DMI-1a, DMI-2..DMI-7, DMI-9, DMI-10, FOR-5, FED-7, FED-25, FED-27
+ * Computes DMI-1, DMI-1a, DMI-2..DMI-7, DMI-9, DMI-10, FED-7, FED-25, FED-27
  * strictly through the shared calc modules and registry functions.
+ * Event-scope stocking efficiency has no event-level source and stays null.
  * Always says "pasture DM eaten" (never production, growth, or yield).
  */
 import {
-  buildLocationMetricRows, computeLocationMetrics, deriveEventStartDate, isManagementLocation,
+  buildLocationMetricRows, computeLocationMetrics, deriveEventStartDate, deriveEventStartTime, isManagementLocation,
 } from '../../events/rotation-calendar/location-metrics.js';
 import { groupDayDmi } from '../../../calcs/window-helpers.js';
 import { allocatedIntake } from '../../../calcs/allocated-intake.js';
@@ -18,7 +19,7 @@ import { feedCheckPlausibility } from '../../../calcs/feed-check-plausibility.js
 import { replayFeedPools } from '../../../calcs/feed-pools.js';
 import { getCalcByName } from '../../../utils/calc-registry.js';
 import { formatMeasure, formatPerArea } from '../../../utils/units-core.js';
-import { withZone } from '../../../calcs/primitives/time.js';
+import { presenceDaysBetween, withZone } from '../../../calcs/primitives/time.js';
 import { rowInstant } from '../../../utils/date-utils.js';
 import { inMetricsPass } from '../../../calcs/metrics-memo.js';
 import { isLactationPeriodsReleased, LACTATION_PERIODS_SCHEMA_VERSION } from '../../../data/schema-release.js';
@@ -46,7 +47,7 @@ function intakeFields(intake, unitSystem, dmi4Fn) {
     },
     split_pct: split ? {
       pasture_pct: split.pasturePct ?? null,
-      stored_pct: split.storedPct ?? null,
+      stored_pct: split.pasturePct == null ? null : 100 - split.pasturePct,
     } : null,
   };
 }
@@ -89,14 +90,14 @@ export async function handleHerdIntake(args, ctx, helpers) {
     locations, events, groups, paddockWindows, groupWindows, memberships, animals,
     animalClasses, animalWeightRecords, calvingRecords, lactation,
     feedEntries, feedChecks, feedCheckItems, batches, feedTypes,
-    forageTypes, batchNutritionalProfiles, settings,
+    forageTypes, paddockObservations, batchNutritionalProfiles, settings,
   ] = await Promise.all([
     rows('locations'), rows('events'), rows('groups'), rows('eventPaddockWindows'), rows('eventGroupWindows'),
     rows('animalGroupMemberships'), rows('animals'), rows('animalClasses'), rows('animalWeightRecords'),
     rows('animalCalvingRecords'), loadLactation(),
     rows('eventFeedEntries'), rows('eventFeedChecks'), rows('eventFeedCheckItems'),
-    rows('batches'), rows('feedTypes'), rows('forageTypes'), rows('batchNutritionalProfiles'),
-    rows('farmSettings'),
+    rows('batches'), rows('feedTypes'), rows('forageTypes'), rows('paddockObservations'),
+    rows('batchNutritionalProfiles'), rows('farmSettings'),
   ]);
 
   if (eventId && !events.some((e) => e.id === eventId)) throw new ToolError('not_found', 'No such event on this farm.');
@@ -121,12 +122,28 @@ export async function handleHerdIntake(args, ctx, helpers) {
   const dmi3Fn = getCalcByName('DMI-3').fn;
   const dmi4Fn = getCalcByName('DMI-4').fn;
   const dmi6Fn = getCalcByName('DMI-6').fn;
-  const for5Fn = getCalcByName('FOR-5').fn;
 
   const batchesById = Object.fromEntries(batches.map((b) => [b.id, b]));
   const feedTypesById = Object.fromEntries(feedTypes.map((ft) => [ft.id, ft]));
   const classesById = Object.fromEntries(animalClasses.map((c) => [c.id, c]));
   const locationsById = Object.fromEntries(locations.map((l) => [l.id, l]));
+  // projectEventFeedDays reads loc.areaHa and forage keyed by location id.
+  // Keep locationsById for allocatedIntake, computeEventDmiActual, and plausibility.
+  const forageById = Object.fromEntries(forageTypes.map((ft) => [ft.id, ft]));
+  const outlookLocations = {};
+  const outlookForageTypes = {};
+  for (const loc of locations) {
+    outlookLocations[loc.id] = { ...loc, areaHa: loc.areaHectares ?? loc.areaHa };
+    const ft = loc.forageTypeId ? forageById[loc.forageTypeId] : null;
+    if (ft) {
+      outlookForageTypes[loc.id] = {
+        dmKgPerCmPerHa: ft.dmKgPerCmPerHa,
+        minResidualHeightCm: ft.minResidualHeightCm,
+        utilizationPct: ft.utilizationPct,
+      };
+    }
+  }
+  const outlookObservations = paddockObservations.filter((o) => o.type === 'open' && o.source === 'event');
 
   const computed = withZone(facts.tz, () => inMetricsPass(() => {
     const unknown = [];
@@ -171,7 +188,7 @@ export async function handleHerdIntake(args, ctx, helpers) {
           },
           split_pct: split ? {
             pasture_pct: split.pasturePct ?? null,
-            stored_pct: split.storedPct ?? null,
+            stored_pct: split.pasturePct == null ? null : 100 - split.pasturePct,
           } : null,
           stocking_efficiency: m.audsKnown && m.auds != null ? {
             actual_auds: m.auds,
@@ -221,7 +238,8 @@ export async function handleHerdIntake(args, ctx, helpers) {
       return { rows: outRows, unknown };
     }
 
-    // Default scope: 'event'
+    // Default scope: 'event'. No event-level AUD source exists, so the null is stated once.
+    unknown.push('event-stocking-efficiency-unavailable');
     const candidateEvents = eventId
       ? events.filter((e) => e.id === eventId)
       : events.filter((e) => {
@@ -247,9 +265,9 @@ export async function handleHerdIntake(args, ctx, helpers) {
         dmi8Fn, for4Fn, today: facts.asOf,
         ctx: {
           event: evWithStart,
-          entries: evEntries,
-          checks: evChecks,
-          items: evCheckItems,
+          feedEntries: evEntries,
+          feedChecks: evChecks,
+          feedCheckItems: evCheckItems,
           batches: batchesById,
           feedTypes: feedTypesById,
           groupWindows: evGws,
@@ -258,27 +276,39 @@ export async function handleHerdIntake(args, ctx, helpers) {
           calvingRecords,
           animalLactationPeriods: lactation.rows,
           paddockWindows: evPws,
-          locations: locationsById,
+          observations: outlookObservations,
+          forageTypes: outlookForageTypes,
+          locations: outlookLocations,
           groups,
         },
       }) : null;
 
       const actual = computeEventDmiActual({
-        events: [evWithStart],
-        entries: evEntries,
-        checks: evChecks,
-        items: evCheckItems,
+        event: evWithStart,
+        feedEntries: evEntries,
+        feedChecks: evChecks,
+        feedCheckItems: evCheckItems,
         paddockWindows: evPws,
+        groupWindows: evGws,
+        memberships, animals, animalWeightRecords,
+        animalClasses: classesById,
+        calvingRecords,
+        animalLactationPeriods: lactation.rows,
         locations: locationsById,
         batches: batchesById,
         feedTypes: feedTypesById,
       }, { today: facts.asOf });
 
-      const runout = actual?.measuredDays > 0
+      const nowMs = actual?.show ? ctx.now() : null;
+      const runout = actual?.show
         ? projectMeasuredRunout(actual, {
-            entries: evEntries, checks: evChecks, items: evCheckItems,
-            batches: batchesById, feedTypes: feedTypesById,
-          })
+            event: evWithStart,
+            feedEntries: evEntries,
+            feedChecks: evChecks,
+            feedCheckItems: evCheckItems,
+            batches: batchesById,
+            feedTypes: feedTypesById,
+          }, { now: nowMs })
         : null;
 
       // Latest check by rowInstant for FED-7. event_feed_checks rows carry date + time (no checkedAt).
@@ -306,13 +336,17 @@ export async function handleHerdIntake(args, ctx, helpers) {
         startedUnits += pool.q;
       }
 
-      // F1 close allocation (FED-27)
+      // F1 close allocation (FED-27). Spans key on eventId and the derived open clock.
       const f1 = f1HaySpans({
-        event: evWithStart, entries: evEntries, checks: evChecks, items: evCheckItems,
-        paddockWindows: evPws, groupWindows: evGws, memberships, animals,
-        animalClasses: classesById, animalWeightRecords, calvingRecords,
-        animalLactationPeriods: lactation.rows, batches: batchesById, feedTypes: feedTypesById,
-        locations: locationsById, today: facts.asOf,
+        eventId: ev.id,
+        openDate: dateIn,
+        openTime: deriveEventStartTime(ev.id, dateIn, { paddockWindows: evPws, groupWindows: evGws }),
+        feedEntries: evEntries,
+        feedChecks: evChecks,
+        feedCheckItems: evCheckItems,
+        batches: batchesById,
+        feedTypes: feedTypesById,
+        dateOut: ev.dateOut ?? null,
       });
 
       // Plausibility check (FED-7) on latest check if present
@@ -331,16 +365,14 @@ export async function handleHerdIntake(args, ctx, helpers) {
         }
       }
 
-      const targetPerDay = feedDays?.dailyDemandKg ?? null;
-      const variance = (actual?.rateKgPerDay != null && targetPerDay != null && targetPerDay > 0)
-        ? dmi6Fn({ actualConsumedKg: actual.rateKgPerDay, expectedDmiKg: targetPerDay })
+      const targetPerDay = feedDays?.demandKg ?? null;
+      const actualPerDay = actual?.show ? actual.hayKgPerDay : null;
+      const variance = (actual?.show && actual.hayKgPerDay != null && targetPerDay != null && targetPerDay > 0)
+        ? dmi6Fn({ actualConsumedKg: actual.hayKgPerDay, expectedDmiKg: targetPerDay })
         : null;
 
-      // Also expose DMI-3 and FOR-5 shapes when available
-      const eventDailyDmi = targetPerDay != null ? dmi3Fn({ groupDmiTargets: [targetPerDay] }) : null;
-      const stockingEff = (feedDays?.actualAuds != null && feedDays?.estimatedAuds != null && feedDays.estimatedAuds > 0)
-        ? for5Fn({ actualAuds: feedDays.actualAuds, estimatedAuds: feedDays.estimatedAuds })
-        : null;
+      // DMI-3 is the declared calc for this field. A bare number is not a group target.
+      const eventDailyDmi = targetPerDay != null ? dmi3Fn({ groupDmiTargets: [{ groupDmiKgPerDay: targetPerDay }] }) : null;
 
       return {
         event_id: ev.id,
@@ -366,24 +398,28 @@ export async function handleHerdIntake(args, ctx, helpers) {
           };
         })(),
         actual_vs_target: {
-          measured_days: actual?.measuredDays ?? 0,
-          actual_dm_kg_per_day: actual?.rateKgPerDay ?? null,
+          measured_days: actual?.show ? actual.days : 0,
+          actual_dm_kg_per_day: actualPerDay,
           target_dm_kg_per_day: targetPerDay,
           variance,
-          measured_runout_days: runout?.daysLeft ?? null,
+          measured_runout_days: !runout?.show
+            ? null
+            : runout.alreadyPast
+              ? 0
+              : Math.round(presenceDaysBetween(nowMs, runout.runOutAt.getTime()) * 100) / 100,
           display: {
-            actual_per_day: fmtKg(actual?.rateKgPerDay ?? null, unitSystem),
+            actual_per_day: fmtKg(actualPerDay, unitSystem),
             target_per_day: fmtKg(targetPerDay, unitSystem),
           },
         },
         feed_days_left: feedDays ? {
-          days: feedDays.daysLeft ?? null,
+          days: feedDays.days ?? null,
           reason: feedDays.reason ?? null,
-          display: feedDays.daysLeft != null ? formatFeedRemainingLabel(feedDays.daysLeft) : null,
+          display: feedDays.days != null ? formatFeedRemainingLabel(feedDays.days) : null,
         } : null,
         started_units: startedUnits,
         plausibility: plausibility ?? [],
-        stocking_efficiency: stockingEff,
+        stocking_efficiency: null,
       };
     });
 

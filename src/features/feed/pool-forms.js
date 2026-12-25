@@ -23,7 +23,7 @@ function clocks(panel,check){
 function poolLabel(pool){return `${getById('feedTypes',pool.feedTypeId)?.name||'?'} → ${getById('locations',pool.locationId)?.name||'?'}`;}
 // OI-0278 S3 row 37: a mass-based pool (canonical kg) reads in the farm unit; entered units stay (Pa).
 // Emptied pools use the remembered display mode. The tag still follows arithmetic flags.
-function describe(pool){const mode=poolDisplayMode(pool);const qty=pool.massBased&&pool.q!=null?formatMeasure(pool.q,'weight'):(mode.massBased&&pool.q!=null?formatMeasure(pool.q,'weight'):(mode.unit?feedQuantityLabel(pool.q??'?',mode.unit):String(pool.q??'?')));return `${qty} · ${pool.massBased?t('pool.mass'):pool.estimate?t('pool.estimate'):t('pool.blended')}`;}
+function describe(pool){const mode=poolDisplayMode(pool);const qty=pool.massBased&&pool.q!=null?formatMeasure(pool.q,'weight'):(mode.massBased&&pool.q!=null?formatMeasure(pool.q,'weight'):(mode.unit?feedQuantityLabel(pool.q??'?',mode.unit):String(pool.q??'?')));if(pool.massBased)return `${qty} · ${t('pool.mass')}`;if(pool.estimate)return `${qty} · ${t('pool.estimate')}`;return qty;}
 function readingPool(live,seen,residual){
  if(!seen)return live;
  const next={...seen,q:residual?residual.quantity:seen.q};

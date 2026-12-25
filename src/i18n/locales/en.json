@@ -2530,6 +2530,8 @@
     "tabSurveys": "Pasture Surveys",
     "tabWeaning": "Weaning",
     "backToReports": "‹ Reports",
+    "tableScrollHint": "Scroll sideways to see all columns →",
+    "tableScrollLabel": "Report table, scrolls sideways",
     "categoryFeedIntake": "Feed & intake",
     "categoryStoredFeedHarvest": "Stored feed & harvest",
     "categoryLandNutrients": "Land & nutrients",

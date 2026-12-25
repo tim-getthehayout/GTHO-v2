@@ -79,13 +79,81 @@ export function toggleSort(sort, key) {
   return { key, dir: 'asc' };
 }
 
+/** Show a text hint while the report table is wider than its scroller, and drop listeners when it leaves the page. */
+function watchTableScroll(wrap) {
+  let hint = null;
+  let ro = null;
+  let mo = null;
+  let wasConnected = wrap.isConnected;
+  const overflows = () => wrap.scrollWidth > wrap.clientWidth + 1;
+  const place = () => {
+    if (wrap.isConnected) wasConnected = true;
+    const show = wrap.isConnected && overflows();
+    if (show && !hint) {
+      hint = el('p', {
+        className: 'reports-note reports-table-scroll-hint',
+        'data-testid': 'reports-table-scroll-hint',
+      }, [t('reports.tableScrollHint')]);
+      wrap.parentNode.insertBefore(hint, wrap);
+    } else if (!show && hint) {
+      hint.remove();
+      hint = null;
+    }
+  };
+  const detach = () => {
+    window.removeEventListener('resize', onResize);
+    if (ro) ro.disconnect();
+    if (mo) mo.disconnect();
+    ro = null;
+    mo = null;
+  };
+  function onResize() {
+    if (wrap.isConnected) {
+      wasConnected = true;
+      place();
+      return;
+    }
+    if (wasConnected) detach();
+  }
+  window.addEventListener('resize', onResize);
+  const RO = globalThis.ResizeObserver;
+  if (typeof RO === 'function') {
+    ro = new RO(() => onResize());
+    ro.observe(wrap);
+  }
+  const MO = globalThis.MutationObserver;
+  if (typeof MO === 'function' && wrap.parentNode) {
+    mo = new MO(() => {
+      if (wrap.isConnected) wasConnected = true;
+      else if (wasConnected) detach();
+    });
+    mo.observe(wrap.parentNode, { childList: true });
+  }
+  const fontsReady = document.fonts && document.fonts.ready;
+  if (fontsReady && typeof fontsReady.then === 'function') {
+    fontsReady.then(() => {
+      if (wrap.isConnected) place();
+    });
+  }
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      if (wrap.isConnected) place();
+    });
+  }
+  place();
+}
+
 /**
  * @param {HTMLElement} parent
  * @param {{ columns: object[], rows: object[], sort: {key: string, dir: string}, onSort: Function }} spec
  */
 export function renderSortableTable(parent, { columns, rows, sort, onSort }) {
   const sorted = sortRows(rows, columns, sort);
-  const wrap = el('div', { className: 'reports-table-scroll' });
+  const wrap = el('div', {
+    className: 'reports-table-scroll',
+    tabindex: '0',
+    'aria-label': t('reports.tableScrollLabel'),
+  });
   const table = el('table', { className: 'reports-table' });
   const headRow = el('tr');
   for (const col of columns) {
@@ -124,6 +192,7 @@ export function renderSortableTable(parent, { columns, rows, sort, onSort }) {
   table.appendChild(body);
   wrap.appendChild(table);
   parent.appendChild(wrap);
+  watchTableScroll(wrap);
   return sorted;
 }
 

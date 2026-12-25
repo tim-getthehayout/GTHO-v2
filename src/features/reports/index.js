@@ -11,7 +11,7 @@ import { fertilizerHover, ELEMENTAL_SUFFIX } from '../../calcs/fertilizer-equiva
 import { getUnitSystem } from '../../utils/preferences.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { getLiveWindowHeadCount, getLiveWindowAvgWeight, groupDayDmi } from '../../calcs/window-helpers.js';
-import { consumePendingReportsTab } from './report-tab-state.js';
+import { consumePendingReportsTab, registerReportRouteKeys } from './report-tab-state.js';
 import { deriveBullExposureIntervals, damsDueWithin } from '../../calcs/bull-exposure.js';
 import { renderStoredFeedReportTab } from './stored-feed-report.js';
 import { renderFarmNutrientBalanceTab } from './farm-nutrient-balance.js';
@@ -66,6 +66,7 @@ const HUB_CATEGORIES = [
 
 /** Every report key that has its own `#/reports/<key>` route. */
 export const REPORT_ROUTE_KEYS = TABS.map(tab => tab.key);
+registerReportRouteKeys(REPORT_ROUTE_KEYS);
 
 function isReportKey(key) {
   return typeof key === 'string' && REPORT_ROUTE_KEYS.includes(key);
@@ -155,7 +156,18 @@ export function renderReportPage(container, key) {
     href: '#/reports',
     className: 'reports-back-link',
     'data-testid': 'reports-back-link',
-  }, [t('reports.backToReports')]))
+    onClick: (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      const oldURL = window.location.href;
+      window.history.replaceState(window.history.state, '', '#/reports');
+      const HashChange = globalThis.HashChangeEvent;
+      const event = typeof HashChange === 'function'
+        ? new HashChange('hashchange', { oldURL, newURL: window.location.href })
+        : new Event('hashchange');
+      window.dispatchEvent(event);
+    },
+  }, [t('reports.backToReports')]));
   container.appendChild(el('h1', { className: 'screen-heading' }, [t('nav.reports')]));
   const contentEl = el('div', {
     className: 'reports-page',

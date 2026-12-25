@@ -165,11 +165,11 @@ describe('feed pool check and edit screens', () => {
     expect(panel.querySelector('h3').textContent).toBe('Feed pool check');
     const stockedCard = cardBits(panel, F1);
     const emptyCard = cardBits(panel, F5);
-    expect(stockedCard.hint.textContent).toBe('1 Round bale · Blended feed');
+    expect(stockedCard.hint.textContent).toBe('1 Round bale');
     expect(stockedCard.span.textContent).toBe('Round bale');
     expect(stockedCard.span.dataset.unit).toBe('bale');
     expect(stockedCard.input.value).toBe('1');
-    expect(emptyCard.hint.textContent).toBe('0 Round bales · Blended feed');
+    expect(emptyCard.hint.textContent).toBe('0 Round bales');
     expect(emptyCard.span.textContent).toBe('Round bale');
     expect(emptyCard.span.dataset.unit).toBe('bale');
     expect(emptyCard.input.value).toBe('0');
@@ -182,7 +182,7 @@ describe('feed pool check and edit screens', () => {
     openFeedCheckSheet(event, OP);
     const panel = document.querySelector('#feed-check-sheet-panel');
     const emptyCard = cardBits(panel, F1);
-    expect(emptyCard.hint.textContent).toBe(units === 'imperial' ? '0 lb · Blended feed' : '0 kg · Blended feed');
+    expect(emptyCard.hint.textContent).toBe(units === 'imperial' ? '0 lb' : '0 kg');
     expect(emptyCard.span.textContent).toBe(units === 'imperial' ? 'lb' : 'kg');
     expect(emptyCard.span.dataset.unit).toBe('kg');
     expect(emptyCard.span.textContent).not.toBe('Round bale');
@@ -201,7 +201,7 @@ describe('feed pool check and edit screens', () => {
     expect(panel.querySelector('h3').textContent).toBe('Edit feed pool observation');
     const bits = cardBits(panel, F1);
     expect(bits.input.value).toBe('0');
-    expect(bits.hint.textContent).toBe('0 Round bales · Blended feed');
+    expect(bits.hint.textContent).toBe('0 Round bales');
     expect(bits.span.textContent).toBe('Round bale');
     expect(bits.span.dataset.unit).toBe('bale');
     expect(panel.textContent).not.toContain('3 Round bales');
@@ -223,7 +223,7 @@ describe('feed pool check and edit screens', () => {
     openEditFeedCheckDialog(header, row, event, OP);
     const bits = cardBits(document.querySelector('#edit-fc-panel'), F1);
     expect(bits.input.value).toBe('0');
-    expect(bits.hint.textContent).toBe('0 Round bales · Blended feed');
+    expect(bits.hint.textContent).toBe('0 Round bales');
     expect(bits.span.dataset.unit).toBe('bale');
     expect(bits.hint.textContent).not.toContain('3 Round bales');
   });
@@ -607,7 +607,7 @@ describe('imperial mass-mode inputs use the farm weight unit', () => {
     const panel = document.querySelector('#feed-check-sheet-panel');
     const bits = cardBits(panel, F1);
     expect(bits.input.value).toBe('0');
-    expect(bits.hint.textContent).toBe('0 lb · Blended feed');
+    expect(bits.hint.textContent).toBe('0 lb');
     expect(bits.span.textContent).toBe('lb');
     expect(bits.span.dataset.unit).toBe('kg');
     fill(panel, '[data-testid="pool-date"]', '2026-11-07', 'change');
@@ -616,5 +616,93 @@ describe('imperial mass-mode inputs use the farm weight unit', () => {
     const zero = getAll('eventFeedCheckItems').filter(row => row.remainingQuantity === 0 && row.locationId === F1);
     expect(zero.length).toBeGreaterThan(0);
     expect(zero.at(-1)).toMatchObject({ unitSnapshot: 'kg', weightPerUnitKgSnapshot: null, dmPctSnapshot: null });
+  });
+});
+
+describe('count pool labels', () => {
+  beforeEach(() => { document.body.replaceChildren(); });
+
+  function hintOf(root, loc) {
+    return cardBits(root, loc).hint.textContent;
+  }
+
+  it('keeps the labelled-batch, mass, and estimate copy', () => {
+    const copy = JSON.parse(readFileSync('src/i18n/locales/en.json', 'utf8'));
+    expect(copy.pool.return).toBe('Return as labelled blended batch');
+    expect(copy.pool.mass).toBe('Mixed/unverified units — as-fed mass only until empty');
+    expect(copy.pool.estimate).toBe('Blended count estimate');
+  });
+
+  it('shows one delivery and several same-weight deliveries as a count only', () => {
+    const event = world('metric', { second: false });
+    openFeedCheckSheet(event, OP);
+    expect(hintOf(document.querySelector('#feed-check-sheet-panel'), F1)).toBe('1 Round bale');
+    document.body.replaceChildren();
+    const move = document.createElement('div');
+    document.body.appendChild(move);
+    renderPoolTransferForm(move, event, OP, {});
+    expect(hintOf(move, F1)).toBe('1 Round bale');
+    expect(hintOf(move, F1)).not.toContain('·');
+
+    const snap = inventoryPoolSnapshot(getById('batches', 'b'));
+    seed('eventFeedEntries', Entry, { id: 'fed-same', eventId: 'e', locationId: F1, batchId: 'b', date: '2026-11-05', time: '10:00', quantity: 2, ...snap });
+    document.body.replaceChildren();
+    openFeedCheckSheet(event, OP);
+    expect(hintOf(document.querySelector('#feed-check-sheet-panel'), F1)).toBe('3 Round bales');
+    document.body.replaceChildren();
+    const moveMore = document.createElement('div');
+    document.body.appendChild(moveMore);
+    renderPoolTransferForm(moveMore, event, OP, {});
+    expect(hintOf(moveMore, F1)).toBe('3 Round bales');
+    expect(hintOf(moveMore, F1)).not.toContain('Blended');
+  });
+
+  it('keeps the mass tag on a weight-based pool on the check and on Move feed', () => {
+    const event = world('imperial', { mass: true, second: false });
+    openFeedCheckSheet(event, OP);
+    const checked = hintOf(document.querySelector('#feed-check-sheet-panel'), F1);
+    expect(checked).toContain(' · ');
+    expect(checked).toContain('Mixed/unverified units — as-fed mass only until empty');
+    expect(checked).not.toContain('Blended feed');
+    document.body.replaceChildren();
+    const move = document.createElement('div');
+    document.body.appendChild(move);
+    renderPoolTransferForm(move, event, OP, {});
+    const moved = hintOf(move, F1);
+    expect(moved).toContain(' · ');
+    expect(moved).toContain('Mixed/unverified units — as-fed mass only until empty');
+  });
+
+  it('keeps the estimate tag when deliveries have different weights', () => {
+    const event = world('metric', { second: false });
+    const snap = inventoryPoolSnapshot(getById('batches', 'b'));
+    seed('eventFeedEntries', Entry, {
+      id: 'fed-mix', eventId: 'e', locationId: F1, batchId: 'b', date: '2026-11-05', time: '10:00', quantity: 1,
+      ...snap, weightPerUnitKgSnapshot: 300,
+    });
+    openFeedCheckSheet(event, OP);
+    expect(hintOf(document.querySelector('#feed-check-sheet-panel'), F1)).toBe('2 Round bales · Blended count estimate');
+    document.body.replaceChildren();
+    const move = document.createElement('div');
+    document.body.appendChild(move);
+    renderPoolTransferForm(move, event, OP, {});
+    expect(hintOf(move, F1)).toBe('2 Round bales · Blended count estimate');
+    expect(hintOf(move, F1)).not.toContain('Blended feed');
+  });
+
+  it('shows an emptied count pool with no tag, and leaves it off Move feed', () => {
+    const event = world('imperial');
+    writePoolCheck({ operationId: OP, eventId: 'e', date: '2026-11-06', time: '09:00', readings: [{ locationId: F5, feedTypeId: HAY, remainingQuantity: 0, unit: 'bale' }] });
+    openFeedCheckSheet(event, OP);
+    const check = document.querySelector('#feed-check-sheet-panel');
+    expect(hintOf(check, F5)).toBe('0 Round bales');
+    expect(hintOf(check, F5)).not.toContain('·');
+    expect(hintOf(check, F1)).toBe('1 Round bale');
+    document.body.replaceChildren();
+    const move = document.createElement('div');
+    document.body.appendChild(move);
+    renderPoolTransferForm(move, event, OP, {});
+    expect(move.querySelector(`[data-testid="pool-remaining-${HAY}-${F5}"]`)).toBeNull();
+    expect(hintOf(move, F1)).toBe('1 Round bale');
   });
 });

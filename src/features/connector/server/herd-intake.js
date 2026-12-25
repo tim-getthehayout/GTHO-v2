@@ -321,7 +321,7 @@ export async function handleHerdIntake(args, ctx, helpers) {
         try {
           plausibility = feedCheckPlausibility({
             poolInput: { eventId: ev.id, entries: evEntries, checks: evChecks, items: evCheckItems, batches: batchesById, feedTypes: feedTypesById },
-            proposedCheck: { id: latestCheck.id, checkedAt: latestCheck.checkedAt, items: latestItems },
+            proposedCheck: { id: latestCheck.id, items: latestItems },
             event: evWithStart, paddockWindows: evPws, locations: locationsById,
             groupWindows: evGws, memberships, animals, animalClasses: classesById, animalWeightRecords,
             calvingRecords, animalLactationPeriods: lactation.rows,

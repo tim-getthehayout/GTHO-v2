@@ -1078,32 +1078,6 @@ body.field-mode .auth-overlay .header-build-stamp {
   margin-top: 0;
 }
 
-/* Tab strip */
-.tab-strip {
-  display: flex;
-  gap: 0;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: var(--space-5);
-}
-
-.tab-btn {
-  padding: var(--space-3) var(--space-5);
-  border: none;
-  background: transparent;
-  font-size: 13px;
-  font-weight: 600;
-  font-family: var(--font-family);
-  color: var(--text2);
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-}
-
-.tab-btn.active {
-  color: var(--color-green-base);
-  border-bottom-color: var(--color-green-base);
-}
-
 /* Animal table */
 .animal-table-wrap {
   overflow-x: auto;
@@ -5648,6 +5622,9 @@ body.field-mode.setup-chat-docked #app { margin-right: 0; }
 .reports-table-scroll {
   overflow-x: auto;
   max-width: 100%;
+}
+.reports-table-scroll-hint {
+  margin: 0 0 var(--space-2);
 }
 @media (max-width: 767px) {
   /* The Feed card's by-month report is a desktop surface (Reports has it too). */

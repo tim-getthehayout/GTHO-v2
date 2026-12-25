@@ -787,6 +787,8 @@ function renderBottomNav(todoCount) {
     className: `bnav-item${moreOwnsHash(window.location.hash || '#/') ? ' active' : ''}`,
     'data-testid': 'bnav-more',
     'aria-haspopup': 'dialog',
+    'aria-controls': 'more-sheet-wrap',
+    'aria-expanded': moreSheet?.isOpen() ? 'true' : 'false',
     onClick: () => openMoreSheet(),
   }, [
     el('span', { className: 'bnav-label' }, [t('nav.more')]),
@@ -801,6 +803,45 @@ function moreOwnsHash(hash) {
 }
 
 let moreSheet = null;
+let moreSheetTrigger = null;
+
+function setMoreExpanded(open) {
+  const value = open ? 'true' : 'false';
+  for (const node of document.querySelectorAll('[data-testid="bnav-more"]')) {
+    node.setAttribute('aria-expanded', value);
+  }
+}
+
+function connectedMoreButton() {
+  for (const node of document.querySelectorAll('[data-testid="bnav-more"]')) {
+    if (node.isConnected) return node;
+  }
+  return null;
+}
+
+function closeMoreSheet() {
+  document.removeEventListener('keydown', onMoreSheetKeydown);
+  window.removeEventListener('keydown', onMoreSheetKeydown);
+  const wasOpen = !!moreSheet?.isOpen();
+  moreSheet?.close();
+  setMoreExpanded(false);
+  const trigger = moreSheetTrigger?.isConnected ? moreSheetTrigger : connectedMoreButton();
+  if (wasOpen && trigger?.isConnected && typeof trigger.focus === 'function') trigger.focus();
+}
+
+function onMoreSheetKeydown(event) {
+  if (event.key !== 'Escape' || !moreSheet?.isOpen()) return;
+  event.preventDefault();
+  event.stopPropagation();
+  closeMoreSheet();
+}
+
+function bindMoreSheetKeys() {
+  document.removeEventListener('keydown', onMoreSheetKeydown);
+  window.removeEventListener('keydown', onMoreSheetKeydown);
+  document.addEventListener('keydown', onMoreSheetKeydown);
+  window.addEventListener('keydown', onMoreSheetKeydown);
+}
 
 function ensureMoreSheetDOM() {
   if (document.getElementById('more-sheet-wrap')) return;
@@ -809,11 +850,12 @@ function ensureMoreSheetDOM() {
     id: 'more-sheet-wrap',
     'data-testid': 'more-sheet',
   }, [
-    el('div', { className: 'sheet-backdrop', 'data-testid': 'more-sheet-backdrop', onClick: () => moreSheet?.close() }),
+    el('div', { className: 'sheet-backdrop', 'data-testid': 'more-sheet-backdrop', onClick: () => closeMoreSheet() }),
     el('div', {
       className: 'sheet-panel more-sheet-panel',
       id: 'more-sheet-panel',
       role: 'dialog',
+      'aria-modal': 'true',
       'aria-label': t('nav.more'),
     }),
   ]));
@@ -827,7 +869,7 @@ function moreSheetRow(href, label, testId) {
     'data-href': href,
     onClick: (e) => {
       e.preventDefault();
-      moreSheet?.close();
+      closeMoreSheet();
       navigate(href);
     },
   }, [label]);
@@ -857,7 +899,12 @@ export function openMoreSheet() {
     moreSheetRow('#/settings', t('nav.settings'), 'more-sheet-settings'),
   ]));
   updateMoreSheetActive(window.location.hash || '#/');
+  moreSheetTrigger = connectedMoreButton();
   moreSheet.open();
+  setMoreExpanded(true);
+  bindMoreSheetKeys();
+  const first = panel.querySelector('[data-testid="more-sheet-reports"]');
+  if (first && typeof first.focus === 'function') first.focus();
 }
 
 let versionSheet = null;

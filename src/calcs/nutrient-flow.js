@@ -157,6 +157,8 @@ export function valueHarvestRow(row, { batch = null, feedType = null, batchNutri
   if (!Number.isFinite(qty) || !(qty > 0)) return { dm: null, n: null, p: null, k: null, qtyKnown: false, dmKnown: false };
   const weight = positive(row.weightPerUnitKg) ?? positive(batch?.weightPerUnitKg);
   const dmPct = positive(row.dmPct) ?? positive(batch?.dmPct) ?? positive(feedType?.dmPct);
+  // A missing DM % is unknown. Do not call dmKg: Number(null) is 0, which would book 0 DM as known.
+  if (dmPct == null) return { dm: null, n: null, p: null, k: null, qtyKnown: true, dmKnown: false };
   const dm = dmKg(qty, { weight, dmPct });
   if (dm == null) return { dm: null, n: null, p: null, k: null, qtyKnown: true, dmKnown: false };
   const pct = resolveFeedNpkPercents({

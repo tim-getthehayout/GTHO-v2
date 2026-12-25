@@ -283,6 +283,7 @@ describe('release notes', () => {
         'Reports is now a menu of report cards, each opening its own page. On a phone, tap More in the bottom bar to reach Reports and Settings.',
         'Reports adds Map data, DMI by group, and Stored feed inventory. Hay harvested can be saved as a spreadsheet.',
         'Reports adds a Location report for each field, and a Stored feed trace that shows where each batch was fed and which groups were there.',
+        'Reports adds DMI by animal, splitting pasture and stored feed dry matter to each animal and bulk lot in the period.',
       ],
     },
     {
@@ -581,7 +582,7 @@ describe("What's new dialog", () => {
     expect(latest.textContent).toContain('December 24, 2026');
     expect(latest.textContent).toContain('Farm time zone, feed counts and reports');
     expect(latest.textContent).toContain('Settings → Farm settings has a Farm time zone picker. Changing it recalculates past day counts and what counts as today.');
-    expect(latest.querySelectorAll('li').length).toBe(7);
+    expect(latest.querySelectorAll('li').length).toBe(8);
     expect(latest.textContent).toContain('Feed counts now use plural unit names when there is more than one (for example bales, lbs.).');
     expect(latest.textContent).toContain('Reports has a Response view comparing earlier nitrogen, phosphorus and potassium with pasture dry matter eaten.');
     expect(latest.textContent).toContain('Reports has a Hay harvested report: cuttings for each field in each season, with as-harvested weight beside dry matter.');

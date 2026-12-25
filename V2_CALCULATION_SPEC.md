@@ -150,6 +150,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `DMI-9` | dmi | kg DM | `herd_intake` |
 | `DMI-10` | dmi | kg DM/day + days | `herd_intake` |
 | `REP-2` | dmi | kg DM | folded |
+| `REP-3` | dmi | kg DM | folded |
 | `FED-1` | feed | % | `stored_feed_budget` |
 | `FED-2` | feed | kg | `stored_feed_budget` |
 | `FED-3` | feed | kg | `stored_feed_budget` |
@@ -456,6 +457,10 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 **REP-2: DMI by Group**
 - Computes: pasture DM eaten and stored DM fed per group over a date range, the same allocation herd intake uses for a group. Head is the live head count on the last counted day. Historical winter rows are not included.
 - Output: one row per group `{ groupId, name, headCount, pastureKg, storedKg, totalKg, countedDays, known, partial, hayUnknown, feedCheckNeeded }`.
+
+**REP-3: DMI by Animal**
+- Computes: pasture DM eaten and stored DM fed per animal over a date range by splitting each event-day F1 allocation across live groups by `groupDayDmi` demand, then across live group members by member demand (`weightKg × classDmiPctFor(cls, lactating) / 100`), with head-weighted fallback (`estimatedWeight`) when weight is missing. Composite lots report lot total and per-head average; 045 historical rows stay group-only; unallocated intake is reported separately.
+- Output: `{ rows, unallocated, historicalGroups, groupAllocated }`.
 
 ### 4.3 Forage Domain (9 formulas)
 

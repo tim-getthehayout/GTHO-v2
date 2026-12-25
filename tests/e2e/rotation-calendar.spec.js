@@ -130,6 +130,6 @@ test.describe('CP-54: Rotation Calendar', () => {
 
     // No rotation calendar card
     const allCards = await page.locator('[data-testid^="reports-card-"]').count();
-    expect(allCards).toBe(15);
+    expect(allCards).toBe(16);
   });
 });

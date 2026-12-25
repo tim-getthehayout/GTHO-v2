@@ -42,3 +42,4 @@ import './stored-forage-lock.js';
 import './stored-forage-scorecard.js';
 import './survey-bale-ring.js';
 import './winter-history.js';
+import './dmi-by-animal-report.js';

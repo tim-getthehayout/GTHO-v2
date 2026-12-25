@@ -5318,6 +5318,7 @@ body.field-mode.setup-chat-docked #app { margin-right: 0; }
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 6px;
 }
 
 .reports-group-heading {

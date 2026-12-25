@@ -15,6 +15,7 @@ export const RELEASE_NOTES = [
       'Reports is now a menu of report cards, each opening its own page. On a phone, tap More in the bottom bar to reach Reports and Settings.',
       'Reports adds Map data, DMI by group, and Stored feed inventory. Hay harvested can be saved as a spreadsheet.',
       'Reports adds a Location report for each field, and a Stored feed trace that shows where each batch was fed and which groups were there.',
+      'Reports adds DMI by animal, splitting pasture and stored feed dry matter to each animal and bulk lot in the period.',
     ],
   },
   {

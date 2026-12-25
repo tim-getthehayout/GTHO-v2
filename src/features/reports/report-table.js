@@ -17,6 +17,7 @@ const MARKS = {
   partial: { icon: '\u00BD', labelKey: 'reports.flagPartial' },
   hayUnknown: { icon: '?', labelKey: 'reports.flagHayUnknown' },
   feedCheckNeeded: { icon: '!', labelKey: 'reports.flagFeedCheck' },
+  estimatedWeight: { icon: '\u2248', labelKey: 'reports.flagEstimatedWeight' },
   unknown: { icon: '\u2013', labelKey: 'reports.statusUnknown' },
 };
 

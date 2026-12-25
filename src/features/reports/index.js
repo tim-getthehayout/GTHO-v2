@@ -19,6 +19,7 @@ import { renderResponseTab } from './fertility-response-report.js';
 import { renderHayHarvestedTab } from './hay-harvested-report.js';
 import { renderMapDataReport } from './map-data-report.js';
 import { renderDmiByGroupReport } from './dmi-by-group-report.js';
+import { renderDmiByAnimalReport } from './dmi-by-animal-report.js';
 import { renderStoredFeedInventoryReport } from './stored-feed-inventory-report.js';
 import { renderLocationReport } from './location-report.js';
 import { renderStoredFeedTraceReport } from './stored-feed-trace-report.js';
@@ -35,6 +36,7 @@ import { feedQuantityLabel } from '../../utils/feed-units.js';
 const TABS = [
   { key: 'feed',      labelKey: 'reports.tabFeed' },
   { key: 'dmiByGroup', labelKey: 'reports.tabDmiByGroup' },
+  { key: 'dmiByAnimal', labelKey: 'reports.tabDmiByAnimal' },
   { key: 'storedFeed', labelKey: 'reports.tabStoredFeed' },
   { key: 'npk',       labelKey: 'reports.tabNpk' },
   { key: 'farmBalance', labelKey: 'reports.tabFarmNutrientBalance' },
@@ -56,7 +58,7 @@ const TABS = [
 
 /** Reports hub categories (Phase 0). Keys are the existing tab keys, so old links map 1:1. */
 const HUB_CATEGORIES = [
-  { key: 'feedIntake', labelKey: 'reports.categoryFeedIntake', cards: ['feed', 'dmiByGroup'] },
+  { key: 'feedIntake', labelKey: 'reports.categoryFeedIntake', cards: ['feed', 'dmiByGroup', 'dmiByAnimal'] },
   { key: 'storedFeedHarvest', labelKey: 'reports.categoryStoredFeedHarvest', cards: ['storedFeed', 'hayHarvested', 'storedFeedInventory', 'storedFeedTrace'] },
   { key: 'landNutrients', labelKey: 'reports.categoryLandNutrients', cards: ['npk', 'farmBalance', 'response', 'mapData', 'locationReport'] },
   { key: 'animals', labelKey: 'reports.categoryAnimals', cards: ['animals', 'season', 'surveys', 'weaning'] },
@@ -93,6 +95,7 @@ function renderReportContent(key) {
     case 'mapData': return renderMapDataReport();
     case 'locationReport': return renderLocationReport();
     case 'dmiByGroup': return renderDmiByGroupReport();
+    case 'dmiByAnimal': return renderDmiByAnimalReport();
     case 'storedFeedInventory': return renderStoredFeedInventoryReport();
     case 'storedFeedTrace': return renderStoredFeedTraceReport();
     case 'animals':   return renderAnimalsTab();

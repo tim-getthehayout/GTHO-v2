@@ -445,4 +445,3 @@ describe('Reports Hub Phase 3 — REP-3 DMI by animal', () => {
     expect(css).toMatch(/\.reports-flag-row\s*\{[^}]*gap:\s*6px;/s);
   });
 });
-

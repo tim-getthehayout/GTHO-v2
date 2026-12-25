@@ -318,4 +318,3 @@ export function renderDmiByAnimalReport() {
   draw();
   return root;
 }
-

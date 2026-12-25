@@ -460,4 +460,3 @@ registerCalc({
   },
   fn: computeDmiByAnimal,
 });
-

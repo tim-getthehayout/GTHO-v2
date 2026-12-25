@@ -2,7 +2,7 @@
  * (e.g. the Feed card's "Open in Reports", #377) can pick a tab before routing. */
 let activeTab = 'feed';
 /** Reports hub Phase 0: set by setReportsTab, consumed once by the next Reports render.
- * A known report key while the hub is already showing is applied immediately and does not stay pending. */
+ * A known report key while the hub is already showing is applied immediately; the pending key is left for the reports render to consume. */
 let pendingTab = null;
 const reportRouteKeys = new Set();
 
@@ -41,7 +41,9 @@ function applyHubTabNow(key) {
   if (!reportRouteKeys.has(key)) return;
   if (typeof window === 'undefined' || !window.location || typeof window.history?.replaceState !== 'function') return;
   if (!reportsHubHash(window.location.hash || '')) return;
-  pendingTab = null;
+  // Leave pendingTab for the reports render: renderReportRoute consumes it when the
+  // router handles the synchronous hashchange, and renderReportsScreen consumes it
+  // for direct callers that have no mounted router.
   replaceHash(`#/reports/${key}`);
 }
 

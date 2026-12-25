@@ -72,9 +72,7 @@ export function poolInputDisplayValue(canonical, massBased) {
   const n = Number(canonical);
   if (!Number.isFinite(n)) return String(canonical);
   if (!massBased) return String(canonical);
-  const shown = imperialMass(true) ? convert(n, 'weight', 'toImperial') : n;
-  const dp = Math.abs(shown) > 0 && Math.abs(shown) < 10 ? 1 : 0;
-  return shown.toFixed(dp);
+  return formatMeasure(n, 'weight', { unitInHeader: true }).replace(/,/g, '');
 }
 
 /** Show a canonical quantity in the input and remember it so an unedited save keeps the exact stored kg. */

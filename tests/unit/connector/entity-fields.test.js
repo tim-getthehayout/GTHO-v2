@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 import { SYNC_REGISTRY } from '../../../src/data/sync-registry.js';
 import { TABLE_COLUMNS, CATALOG_SCHEMA_VERSION } from '../../../src/features/connector/table-catalog.js';
 import { NEVER_OFFERED, isOfferedTable } from '../../../src/features/connector/table-rules.js';
-import { RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS } from '../../../src/data/schema-release.js';
+import { RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS, STAGED_COLUMNS } from '../../../src/data/schema-release.js';
 
 const modules = import.meta.glob('../../../src/entities/*.js', { eager: true });
 const FILE = resolve(process.cwd(), 'src/features/connector/entity-fields.js');
@@ -20,7 +20,11 @@ function generate() {
     const reg = Object.values(SYNC_REGISTRY).find((r) => r.table === table);
     const [path, m] = Object.entries(modules).find(([, mod]) => mod.fromSupabaseShape === reg.from);
     const pushed = Boolean(m.create && m.toSupabaseShape);
-    const fields = Object.entries(m.FIELDS).map(([k, v]) => [k, v.sbColumn, v.type, Boolean(v.required)]);
+    // Held staged columns stay out of the connector catalog until that schema is released.
+    const heldCols = new Set(HELD_SCHEMA_VERSIONS.flatMap((version) => STAGED_COLUMNS[version]?.[table] || []));
+    const fields = Object.entries(m.FIELDS)
+      .filter(([, v]) => !heldCols.has(v.sbColumn))
+      .map(([k, v]) => [k, v.sbColumn, v.type, Boolean(v.required)]);
     const entity = path.split('/').pop().replace(/\.js$/, '');
     lines.push(`  ${table}: { entity: ${JSON.stringify(entity)}, pushed: ${pushed}, fields: [\n${fields.map((x) => `    ${JSON.stringify(x)},`).join('\n')}\n  ] },`);
   }
@@ -59,7 +63,7 @@ describe('connector entity fields', () => {
     // The 061 PGlite harness generates the catalog from migrations 001–063 and pins 63.
     expect(CATALOG_SCHEMA_VERSION).toBe(63);
     expect(RELEASED_SCHEMA_VERSION).toBe(74);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([75]);
     expect(TABLE_COLUMNS).toHaveProperty('animal_lactation_periods');
     expect(TABLE_COLUMNS.animal_lactation_periods.map(([c]) => c)).toEqual([
       'id', 'operation_id', 'animal_id', 'head_count', 'start_date', 'end_date', 'calved_on', 'notes', 'created_at', 'updated_at',

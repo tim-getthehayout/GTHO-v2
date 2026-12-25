@@ -11,6 +11,7 @@ import { unitLabel } from '../../utils/units-core.js';
 import { csvFilename } from '../../utils/csv.js';
 import { csvExportButton, metricNumber, metricText, renderSortableTable, sortRows, toggleSort } from './report-table.js';
 import { formatFarmDate, mountReportPeriod, readReportFarm, resolveReportPeriod } from './report-period.js';
+import { isBatchSupplierReleased } from '../../data/schema-release.js';
 
 const SOURCE_KEY = {
   purchase: 'reports.sourcePurchase',
@@ -168,7 +169,7 @@ export function storedFeedInventoryCsvModel(result, unitSystem) {
   return { columns, rows };
 }
 
-export function renderStoredFeedInventoryReport({ supplierReleased = false } = {}) {
+export function renderStoredFeedInventoryReport({ supplierReleased = isBatchSupplierReleased() } = {}) {
   const root = el('div', {
     className: 'reports-stored-inventory',
     'data-testid': 'reports-stored-inventory',

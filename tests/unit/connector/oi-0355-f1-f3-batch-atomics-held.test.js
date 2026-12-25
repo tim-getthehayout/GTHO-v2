@@ -31,7 +31,7 @@ describe('released gate', () => {
 
   it('the compiled release is 74 with nothing held, a first placement succeeds, and a feeding preview carries a delivery block', async () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(74);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([75]);
     expect(CONNECTOR_BATCH_ATOMICS_SCHEMA_VERSION).toBe(73);
     expect(STAGED_COLUMNS[73]).toEqual({});
     expect(isConnectorBatchAtomicsReleased()).toBe(true);

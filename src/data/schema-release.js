@@ -24,7 +24,8 @@
  * landing, #630)
  * are released after verified apply.
  * Schema 74 (invite landing) is released by its release PR.
- * RELEASED_SCHEMA_VERSION is 74; HELD_SCHEMA_VERSIONS is [].
+ * RELEASED_SCHEMA_VERSION is 74. HELD_SCHEMA_VERSIONS is [75]
+ * (supplier names on stored-feed batches, file only until the verified apply).
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
 export const RELEASED_SCHEMA_VERSION = 74;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
@@ -202,11 +203,17 @@ export const CONNECTOR_BATCH_ATOMICS_SCHEMA_VERSION = 73;
 // ceiling only after both are redeployed together (Tim card t2601s10255). Edge functions were
 // untouched at apply: gtho-mcp v29, gtho-onboarding v24.
 export const INVITE_LANDING_SCHEMA_VERSION = 74;
-export const HELD_SCHEMA_VERSIONS = [];
+// Migration 075 (supplier names on stored-feed batches, batches.supplier), held until the verified apply and the release PR.
+export const BATCH_SUPPLIER_SCHEMA_VERSION = 75;
+export const HELD_SCHEMA_VERSIONS = [75];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 075 (supplier names on stored-feed batches, held): batches.supplier.
+  75: {
+    batches: ['supplier'],
+  },
   // 074 (invite landing, released): two functions. No backup column.
   // Empty proof so a ceiling of 74 can pass serverHasStagedColumns.
   74: {},
@@ -426,4 +433,12 @@ export function isConnectorBatchAtomicsReleased(ceiling = RELEASED_SCHEMA_VERSIO
  */
 export function isInviteLandingReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
   return Number.isInteger(ceiling) && ceiling >= INVITE_LANDING_SCHEMA_VERSION && !held.includes(INVITE_LANDING_SCHEMA_VERSION);
+}
+
+/**
+ * true only once the ceiling reaches 75 and 75 is not held. Until then the batch sheet hides Supplier,
+ * the batch entity does not send supplier, and Reports #6/#7 show no Supplier column.
+ */
+export function isBatchSupplierReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
+  return Number.isInteger(ceiling) && ceiling >= BATCH_SUPPLIER_SCHEMA_VERSION && !held.includes(BATCH_SUPPLIER_SCHEMA_VERSION);
 }

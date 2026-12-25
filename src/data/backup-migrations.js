@@ -558,4 +558,15 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 74;
     return b;
   },
+  // 074 → 075 (supplier names on stored-feed batches): batches.supplier = null
+  // only when absent (an existing supplier is kept). 75 is currently HELD until the
+  // verified apply and the release PR. The stamp moves to 75.
+  74: (b) => {
+    for (const row of b.tables.batches || []) {
+      if (!Object.hasOwn(row, 'supplier')) row.supplier = null;
+    }
+    b.schema_version = 75;
+    for (const op of b.tables?.operations || []) op.schema_version = 75;
+    return b;
+  },
 };

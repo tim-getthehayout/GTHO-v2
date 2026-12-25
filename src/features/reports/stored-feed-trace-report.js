@@ -20,6 +20,7 @@ import {
   csvExportButton, metricNumber, metricText, renderSortableTable, sortRows, toggleSort,
 } from './report-table.js';
 import { formatFarmDate, mountReportPeriod, readReportFarm, resolveReportPeriod } from './report-period.js';
+import { isBatchSupplierReleased } from '../../data/schema-release.js';
 
 const SOURCE_KEY = {
   purchase: 'reports.sourcePurchase',
@@ -245,7 +246,7 @@ export function storedFeedTraceCsvModel(result, unitSystem, lines) {
   return { columns, rows };
 }
 
-export function renderStoredFeedTraceReport({ supplierReleased = false } = {}) {
+export function renderStoredFeedTraceReport({ supplierReleased = isBatchSupplierReleased() } = {}) {
   const root = el('div', { className: 'reports-feed-trace', 'data-testid': 'reports-feed-trace' });
   const periodHost = el('div');
   const content = el('div');

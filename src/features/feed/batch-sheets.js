@@ -11,7 +11,7 @@ import { getUnitSystem } from '../../utils/preferences.js';
 import { logger } from '../../utils/logger.js';
 import { convert, unitLabel } from '../../utils/units.js';
 import * as BatchEntity from '../../entities/batch.js';
-import { isBatchBudgetFlagReleased, RELEASED_SCHEMA_VERSION } from '../../data/schema-release.js';
+import { isBatchBudgetFlagReleased, isBatchSupplierReleased, RELEASED_SCHEMA_VERSION } from '../../data/schema-release.js';
 import * as BatchAdjustmentEntity from '../../entities/batch-adjustment.js';
 import * as LocationEntity from '../../entities/location.js';
 import * as HarvestEventEntity from '../../entities/harvest-event.js';
@@ -387,6 +387,17 @@ export function openBatchMoveSheet(batchArg, operationId, { fromLocationId: pres
 // Batch sheet (create / edit)
 // ---------------------------------------------------------------------------
 
+/** Distinct trimmed supplier names already on batches, sorted without regard to case. */
+function supplierNameChoices() {
+  const names = new Set();
+  for (const row of getAll('batches') || []) {
+    if (typeof row?.supplier !== 'string') continue;
+    const name = row.supplier.trim();
+    if (name) names.add(name);
+  }
+  return [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+}
+
 /** #486: this module is the single owner of the batch, move and adjust Sheet instances. */
 let batchSheet = null;
 let batchMoveSheet = null;
@@ -455,6 +466,27 @@ export function openBatchSheet(existingBatch, operationId) {
   ]);
   if (existingBatch?.source) inputs.source.value = existingBatch.source;
   panel.appendChild(inputs.source);
+
+  // 075 is held: Supplier is shown on add and edit, for every source, only once schema 75 is released.
+  if (isBatchSupplierReleased()) {
+    panel.appendChild(el('label', { className: 'form-label' }, [
+      t('feed.batchSupplier'),
+      el('span', { className: 'form-hint' }, [` (${t('feed.batchSupplierHint')})`]),
+    ]));
+    inputs.supplier = el('input', {
+      type: 'text',
+      className: 'auth-input',
+      'data-testid': 'batch-sheet-supplier',
+      maxlength: '120',
+      autocomplete: 'off',
+      list: 'batch-sheet-supplier-list',
+      value: existingBatch?.supplier || '',
+    });
+    panel.appendChild(inputs.supplier);
+    panel.appendChild(el('datalist', { id: 'batch-sheet-supplier-list' },
+      supplierNameChoices().map((name) => el('option', { value: name })),
+    ));
+  }
 
   // OI-0344a H4 / H5: a Harvest batch names the field it came from. The link lives in
   // harvest_event_fields (batch_id → location_id); once set it can be moved to another field, never cleared.
@@ -674,6 +706,15 @@ function saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locati
     purchaseDate: inputs.purchaseDate.value || null,
     notes: inputs.notes.value.trim() || null,
   };
+  // 075 is held: the saved data has no supplier key until schema 75 is released.
+  if (isBatchSupplierReleased() && inputs.supplier) {
+    const supplierText = inputs.supplier.value.trim();
+    if (supplierText.length > 120) {
+      statusEl.appendChild(el('span', {}, [t('feed.batchSupplierTooLong')]));
+      return;
+    }
+    data.supplier = supplierText || null;
+  }
   // #377 Bf1: only written once 055 is released (the form hides the box until then).
   if (inputs.includeInBudget) data.includeInBudget = inputs.includeInBudget.checked;
 

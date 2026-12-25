@@ -18,7 +18,7 @@ const SQL = readFileSync(path.join(ROOT, 'supabase/migrations/070_signup_alerts.
 describe('070 signup_alerts released bookkeeping', () => {
   it('ceiling 74, nothing held, empty staged proof, gate on', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(74);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([75]);
     expect(SIGNUP_ALERTS_SCHEMA_VERSION).toBe(70);
     expect(STAGED_COLUMNS[70]).toEqual({});
     expect(isSignupAlertsReleased()).toBe(true);
@@ -39,7 +39,7 @@ describe('070 signup_alerts released bookkeeping', () => {
   it('070 keeps its SQL: pg_net, a server-only table, the guarded trigger, Vault-keyed calls, stamp 70; 074 is the newest file', () => {
     const files = readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
     expect(files).toContain('070_signup_alerts.sql');
-    expect(files.at(-1)).toBe('074_invite_landing_rpc.sql');
+    expect(files.at(-1)).toBe('075_batch_supplier.sql');
     expect(SQL).toContain('CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;');
     expect(SQL).toMatch(/user_id\s+uuid NOT NULL UNIQUE REFERENCES auth\.users\(id\) ON DELETE CASCADE/);
     expect(SQL).toMatch(/REVOKE ALL ON TABLE public\.signup_alerts FROM PUBLIC, anon, authenticated;/);

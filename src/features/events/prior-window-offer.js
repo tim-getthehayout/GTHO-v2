@@ -16,6 +16,7 @@ import { formatShortDate } from '../../utils/date-format.js';
 import { classifyPaddockWindowsForClose } from '../../calcs/window-close-rules.js';
 import { getLiveRemainingForMove } from '../../calcs/feed-state.js';
 import { poolWritesEnabled, liveFeedPools, writePoolCheck } from '../feed/pool-ledger.js';
+import { poolDisplayMode } from '../../calcs/feed-pools.js';
 import { eventDisplayName } from './window-integrity.js';
 import { createObservation } from './index.js';
 
@@ -92,7 +93,7 @@ function writeCloseReading(eventId, operationId, date, time) {
   if (!feedEntries.length) return;
   if (poolWritesEnabled()) {
     const readings = [...liveFeedPools(eventId, date, time)].map(([, pool]) => ({
-      feedTypeId: pool.feedTypeId, locationId: pool.locationId, unit: pool.unit || 'kg', remainingQuantity: pool.q ?? NaN,
+      feedTypeId: pool.feedTypeId, locationId: pool.locationId, unit: poolDisplayMode(pool).unit, remainingQuantity: pool.q ?? NaN,
     }));
     if (readings.length) writePoolCheck({ operationId, eventId, date, time, readings, isCloseReading: true });
     return;

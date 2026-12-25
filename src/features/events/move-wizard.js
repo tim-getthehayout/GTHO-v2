@@ -1,6 +1,6 @@
 import { poolWritesEnabled, liveFeedPools, writePoolCheck, writePoolTransfer, poolExecutionKey, afterObservation, previewPoolCheck } from '../feed/pool-ledger.js';
 import { renderPlausibilityWarnings, clearPlausibilityWarnings } from '../feed/plausibility-warning.js';
-import { poolConversion } from '../../calcs/feed-pools.js';
+import { poolConversion, poolDisplayMode } from '../../calcs/feed-pools.js';
 import { residualAlreadyLines } from '../feed/residual-hint.js';
 import { rowInstant } from '../../utils/date-utils.js';
 import { reviewSave, inputField, stateField, observationField } from '../assistant/entry-review.js';
@@ -49,7 +49,7 @@ import { findPriorWindowsToEnd, renderPriorWindowOffers, acceptedOfferGroupIds, 
 import {
   deriveMoveWizardMode, selfOwnedMoveLocationIds, moveDestinationPreflightError,
 } from './open-cohort.js';
-import { feedUnitLabel, feedQuantityLabel } from '../../utils/feed-units.js';
+import { groupAmountText, unitLabelForMode } from '../feed/pool-display.js';
 
 // ---------------------------------------------------------------------------
 // Move Wizard (CP-19)
@@ -139,7 +139,7 @@ export function openMoveWizard(sourceEvent, operationId, farmId, opts = {}) {
 }
 
 // Step 3: Close & Move
-function wizardPoolGroups(eventId,date,time){return Object.fromEntries([...liveFeedPools(eventId,date,time)].map(([,pool])=>[`${pool.feedTypeId}|${pool.locationId}`,{feedTypeId:pool.feedTypeId,locationId:pool.locationId,total:pool.q??NaN,unit:pool.unit||'kg'}]));}
+function wizardPoolGroups(eventId,date,time){return Object.fromEntries([...liveFeedPools(eventId,date,time)].map(([,pool])=>{const mode=poolDisplayMode(pool);return [`${pool.feedTypeId}|${pool.locationId}`,{feedTypeId:pool.feedTypeId,locationId:pool.locationId,total:pool.q??NaN,unit:mode.unit,massBased:mode.massBased}];}));}
 /** OI-0259: Step 3 remaining input is the close-check qty (no live prefill). */
 function enteredRemainingQty(toggle) {
   const v = toggle?.residualInput ? String(toggle.residualInput.value).trim() : '';
@@ -574,6 +574,8 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
       const batchName = group.feedTypeId ? getById('feedTypes',group.feedTypeId)?.name || '?' : batch ? batch.name : '?';
       const locName = loc ? loc.name : '?';
       const unit = group.unit || batch?.unit || '';
+      const unitWord = unitLabelForMode({ massBased: !!group.massBased, unit: unit || null });
+      const amountText = groupAmountText(group, batch?.unit);
       const safeKey = key.replace('|', '-');
       // OI-0259: remaining input is the close feed check for both Move and
       // Residual. No live/Σ prefill — Save reads this value. The wrapper stays
@@ -610,10 +612,10 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
           className: 'form-hint',
           'data-testid': `move-wizard-remaining-hint-${safeKey}`,
         }, [
-          `${t('feed.feedCheckStarted')}: ${unit ? feedQuantityLabel(group.total, unit) : group.total}`,
+          `${t('feed.feedCheckStarted')}: ${amountText}`,
         ]),
         el('label', { className: 'form-label', style: { fontSize: '12px' } }, [
-          `${t('event.feedTransferResidualAmountLabel', { loc: locName })}${unit ? ` (${feedUnitLabel(unit, null, { form: 'singular' })})` : ''}`,
+          `${t('event.feedTransferResidualAmountLabel', { loc: locName })}${unitWord ? ` (${unitWord})` : ''}`,
         ]),
         residualInput,
         ...residualAlreadyLines(sourceEvent.id, group.locationId, group.feedTypeId),

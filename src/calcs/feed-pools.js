@@ -20,7 +20,18 @@ function mass(quantity, snap) {
   const m = validWeight(snap.weight) ? quantity * snap.weight : null;
   return { m, d: m != null && validDm(snap.dmPct) ? m * snap.dmPct / 100 : null };
 }
-function empty(identity) { return { ...identity, q: 0, m: 0, d: 0, unit: null, massBased: false, estimate: false, lastCheck: null }; }
+function typeUnitOf(identity, feedTypes) {
+  return foldFeedUnit(feedTypes?.[identity?.feedTypeId]?.unit) || null;
+}
+function empty(identity, feedTypes) {
+  return { ...identity, q: 0, m: 0, d: 0, unit: null, massBased: false, estimate: false, lastCheck: null, displayUnit: null, displayMassBased: false, typeUnit: typeUnitOf(identity, feedTypes) };
+}
+// Display memory is not arithmetic. Emptying still clears unit, massBased, q, m, d
+// and estimate, so a later delivery starts a fresh mode (wasEmpty is q === 0 && m === 0).
+function rememberDisplay(pool) {
+  if (pool.massBased) { pool.displayMassBased = true; pool.displayUnit = 'kg'; }
+  else if (pool.unit) { pool.displayMassBased = false; pool.displayUnit = pool.unit; }
+}
 function add(pool, quantity, snap, feedTypes, sign = 1) {
   if (quantity === 0) return;
   const amount = mass(quantity, snap);
@@ -35,7 +46,22 @@ function add(pool, quantity, snap, feedTypes, sign = 1) {
   pool.d = pool.d == null || amount.d == null ? null : pool.d + sign * amount.d;
   pool.q = pool.massBased ? pool.m : q;
   if (pool.massBased) pool.unit = 'kg';
-  if (pool.m != null && Math.abs(pool.m) < 1e-8) Object.assign(pool, { q: 0, m: 0, d: 0, unit: null, massBased: false, estimate: false });
+  if (pool.m != null && Math.abs(pool.m) < 1e-8) { rememberDisplay(pool); Object.assign(pool, { q: 0, m: 0, d: 0, unit: null, massBased: false, estimate: false }); }
+}
+/** Unit mode for labels and zero-reading stamps. Non-empty pools report the live arithmetic unit. */
+export function poolDisplayMode(pool) {
+  if (!pool) return { massBased: false, unit: null };
+  const emptied = pool.q === 0 && pool.m === 0;
+  if (!emptied && (pool.massBased || pool.unit)) return { massBased: !!pool.massBased, unit: pool.massBased ? 'kg' : pool.unit };
+  if (pool.displayMassBased) return { massBased: true, unit: 'kg' };
+  if (pool.displayUnit) return { massBased: false, unit: pool.displayUnit };
+  return { massBased: false, unit: pool.typeUnit || null };
+}
+function carryDisplay(anchor, previous) {
+  if (!previous || anchor.q !== 0 || anchor.m !== 0 || anchor.displayMassBased || anchor.displayUnit) return;
+  if (previous.massBased || previous.displayMassBased) { anchor.displayMassBased = true; anchor.displayUnit = 'kg'; return; }
+  const unit = previous.unit || previous.displayUnit || null;
+  if (unit) { anchor.displayMassBased = false; anchor.displayUnit = unit; }
 }
 export function poolConversion(pool) {
   if (!pool || pool.q == null || pool.q <= 0 || pool.m == null || pool.d == null || pool.m <= 0) return null;
@@ -45,12 +71,14 @@ export function poolConversion(pool) {
 export function poolReading(pool, quantity, unit = pool?.unit) {
   if (!pool) throw new Error('The selected feed pool is unavailable.');
   if (!finite(quantity) || quantity < 0) throw new Error('Pool quantity must be finite and nonnegative.');
+  if (quantity === 0) return { feedTypeId: pool.feedTypeId, locationId: pool.locationId, batchId: null,
+    unitSnapshot: poolDisplayMode(pool).unit, weightPerUnitKgSnapshot: null, dmPctSnapshot: null, remainingQuantity: 0 };
   const conversion = poolConversion(pool);
-  if (quantity > 0 && (!conversion || foldFeedUnit(unit) !== conversion.unitSnapshot)) throw new Error('A positive pool reading needs verified conversion and the displayed unit.');
-  if (quantity > 0 && (pool.q == null || quantity > pool.q + 1e-8)) throw new Error('Pool quantity exceeds available feed.');
+  if (!conversion || foldFeedUnit(unit) !== conversion.unitSnapshot) throw new Error('A positive pool reading needs verified conversion and the displayed unit.');
+  if (pool.q == null || quantity > pool.q + 1e-8) throw new Error('Pool quantity exceeds available feed.');
   return { feedTypeId: pool.feedTypeId, locationId: pool.locationId, batchId: null,
-    unitSnapshot: conversion?.unitSnapshot ?? null, weightPerUnitKgSnapshot: conversion?.weightPerUnitKgSnapshot ?? null,
-    dmPctSnapshot: conversion?.dmPctSnapshot ?? null, remainingQuantity: quantity };
+    unitSnapshot: conversion.unitSnapshot, weightPerUnitKgSnapshot: conversion.weightPerUnitKgSnapshot,
+    dmPctSnapshot: conversion.dmPctSnapshot, remainingQuantity: quantity };
 }
 
 /** At an identical stamp, checks sort BEFORE entries (OI-0350, Tim t2511u #4); residual rows follow their check. */
@@ -95,7 +123,7 @@ export function poolHistory({ eventId, entries = [], checks = [], items = [], ba
   return { records, identities, feedTypes };
 }
 export function replayFeedPools(input, { through = '9999-12-31T23:59:59', excludeCheckId = null, beforeRecord = null } = {}) {
-  const history = poolHistory(input), pools = new Map([...history.identities].map(([key,id])=>[key,empty(id)]));
+  const history = poolHistory(input), pools = new Map([...history.identities].map(([key,id])=>[key,empty(id, history.feedTypes)]));
   for (const record of history.records) {
     if (beforeRecord && compareFeedRecords(record, beforeRecord) >= 0) break;
     if (record.stamp > through || (record.order === 1 && record.id === excludeCheckId)) continue;
@@ -107,10 +135,11 @@ export function replayFeedPools(input, { through = '9999-12-31T23:59:59', exclud
     } else {
       // A partial header replaces ONLY represented pools. Legacy batch children
       // are grouped for reading, never rewritten or deleted by replay.
-      const anchor = empty(record.identity);
+      const anchor = empty(record.identity, history.feedTypes);
       for (const child of record.children) add(anchor, child.quantity, child.snap, history.feedTypes);
       // Mixed/unverified unit mode is sticky until an explicit empty reading.
       if (pool.massBased && anchor.m !== 0) Object.assign(anchor, { massBased: true, unit: 'kg', q: anchor.m });
+      carryDisplay(anchor, pool);
       anchor.lastCheck = record.check;
       pools.set(record.key, anchor);
     }

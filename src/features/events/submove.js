@@ -1,6 +1,6 @@
 import { poolWritesEnabled, liveFeedPools, writePoolCheck, poolExecutionKey, previewPoolCheck } from '../feed/pool-ledger.js';
 import { renderPlausibilityWarnings, clearPlausibilityWarnings } from '../feed/plausibility-warning.js';
-import { poolKey } from '../../calcs/feed-pools.js';
+import { poolKey, poolDisplayMode } from '../../calcs/feed-pools.js';
 /** @file Sub-move open/close sheets and advance strip sheet — CP-18, OI-0006. */
 
 import { el, clear } from '../../ui/dom.js';
@@ -18,7 +18,7 @@ import { getLiveRemainingForMove } from '../../calcs/feed-state.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { isConfinementLocation, wrapInactiveForage } from './confinement-forage-ui.js';
 import { isNoPasturePw, renderStoredFeedOnlyCheckbox } from './no-pasture.js';
-import { feedQuantityLabel } from '../../utils/feed-units.js';
+import { groupAmountText } from '../feed/pool-display.js';
 
 // ---------------------------------------------------------------------------
 // Sub-move open sheet (CP-18)
@@ -260,7 +260,7 @@ export function openSubmoveCloseSheet(paddockWindow, _operationId) {
     // batch × location) so the "Delivered: N" line lines up with the value the
     // farmer is about to confirm, not the original delivery total.
     const liveRemaining = getLiveRemainingForMove(first.eventId);
-    const groups = poolWritesEnabled() ? Object.fromEntries([...liveFeedPools(first.eventId)].filter(([,pool])=>windows.some(window=>window.locationId===pool.locationId)).map(([,pool])=>[`${pool.feedTypeId}|${pool.locationId}`,{feedTypeId:pool.feedTypeId,locationId:pool.locationId,total:pool.q??'?',unit:pool.unit||'kg'}])) : {};
+    const groups = poolWritesEnabled() ? Object.fromEntries([...liveFeedPools(first.eventId)].filter(([,pool])=>windows.some(window=>window.locationId===pool.locationId)).map(([,pool])=>{const mode=poolDisplayMode(pool);return [`${pool.feedTypeId}|${pool.locationId}`,{feedTypeId:pool.feedTypeId,locationId:pool.locationId,total:pool.q??'?',unit:mode.unit,massBased:mode.massBased}];})) : {};
     for (const entry of poolWritesEnabled() ? [] : eventFeedEntries) {
       const key = `${entry.batchId}|${entry.locationId}`;
       if (!groups[key]) {
@@ -289,7 +289,7 @@ export function openSubmoveCloseSheet(paddockWindow, _operationId) {
       }, [
         el('div', { style: { fontWeight: '500', fontSize: '13px' } }, [`${batchName} \u2192 ${groupLocName}`]),
         el('div', { className: 'form-hint' }, [
-          `${t('feed.feedCheckStarted')}: ${(group.unit || batch?.unit) ? feedQuantityLabel(group.total, group.unit || batch?.unit) : group.total}`,
+          `${t('feed.feedCheckStarted')}: ${groupAmountText(group, batch?.unit)}`,
         ]),
         el('label', { className: 'form-label' }, [t('feed.feedCheckRemaining')]),
         remainingInput,

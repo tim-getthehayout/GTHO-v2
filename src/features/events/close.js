@@ -1,6 +1,6 @@
 import { poolWritesEnabled, liveFeedPools, writePoolCheck, poolExecutionKey, previewPoolCheck } from '../feed/pool-ledger.js';
 import { renderPlausibilityWarnings, clearPlausibilityWarnings } from '../feed/plausibility-warning.js';
-import { poolKey } from '../../calcs/feed-pools.js';
+import { poolKey, poolDisplayMode } from '../../calcs/feed-pools.js';
 import { residualAlreadyLines } from '../feed/residual-hint.js';
 /** @file Close event sheet — CP-20/CP-30. Full version with feed check + confinement NPK. */
 
@@ -25,7 +25,7 @@ import {
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { isConfinementLocation, wrapInactiveForage } from './confinement-forage-ui.js';
 import { isNoPasturePw } from './no-pasture.js';
-import { feedQuantityLabel } from '../../utils/feed-units.js';
+import { groupAmountText } from '../feed/pool-display.js';
 
 let closeEventSheet = null;
 
@@ -78,7 +78,7 @@ export function openCloseEventSheet(evt, operationId) {
     }, [t('feed.feedCheck')]));
 
     // Group by batch × location
-    const feedGroups = poolWritesEnabled() ? Object.fromEntries([...liveFeedPools(evt.id)].map(([,pool])=>[`${pool.feedTypeId}|${pool.locationId}`,{feedTypeId:pool.feedTypeId,locationId:pool.locationId,total:pool.q??'?',unit:pool.unit||'kg'}])) : {};
+    const feedGroups = poolWritesEnabled() ? Object.fromEntries([...liveFeedPools(evt.id)].map(([,pool])=>{const mode=poolDisplayMode(pool);return [`${pool.feedTypeId}|${pool.locationId}`,{feedTypeId:pool.feedTypeId,locationId:pool.locationId,total:pool.q??'?',unit:mode.unit,massBased:mode.massBased}];})) : {};
     for (const entry of poolWritesEnabled() ? [] : feedEntries) {
       const key = `${entry.batchId}|${entry.locationId}`;
       if (!feedGroups[key]) feedGroups[key] = { batchId: entry.batchId, locationId: entry.locationId, total: 0 };
@@ -106,7 +106,7 @@ export function openCloseEventSheet(evt, operationId) {
           `${batchName} → ${locName}`,
         ]),
         el('div', { className: 'form-hint' }, [
-          `${t('feed.feedCheckStarted')}: ${(group.unit || batch?.unit) ? feedQuantityLabel(group.total, group.unit || batch?.unit) : group.total}`,
+          `${t('feed.feedCheckStarted')}: ${groupAmountText(group, batch?.unit)}`,
         ]),
         el('label', { className: 'form-label' }, [t('feed.feedCheckRemaining')]),
         remainingInput,

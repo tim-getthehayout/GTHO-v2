@@ -45,6 +45,16 @@ export const poolExecutionKey=(operationId,target)=>JSON.stringify([operationId,
 function residualsOf(checkId, entries, checks) {
   return (entries || []).filter(row => isResidualRow(row, { checks, entries }) && row.transferId === checkId);
 }
+/** Entries still available before an edited check: drop that check's residual rows.
+ * `entries` is the full list so residual detection sees sibling rows. */
+export function entriesBeforeCheck(entries, checks, checkId) {
+  if (!checkId) return entries || [];
+  return (entries || []).filter(row => !(isResidualRow(row, { checks, entries }) && row.transferId === checkId));
+}
+/** The same before-cut writePoolCheck uses: this check, ordered before same-stamp deliveries. */
+export function feedCheckBeforeCut(check) {
+  return { stamp: rowInstant(check.date, check.time), order: 1, residual: false, createdAt: check.createdAt || '', id: check.id };
+}
 function residualOnPool(rows, reading, batches) {
   return rows.find(row => row.locationId === reading.locationId && feedSnapshot(row, batches).feedTypeId === reading.feedTypeId) || null;
 }
@@ -66,13 +76,18 @@ function proposePoolCheck({operationId,eventId,date,time,notes=null,readings,che
     if(row.residual)return !!residual && Number(row.remainingQuantity)===Number(residual.quantity) && (!row.unit || foldFeedUnit(row.unit)===foldFeedUnit(residual.unitSnapshot));
     if(residual)return false;
     const old=oldPools.get(poolKey({eventId,...row}));
-    return old && row.remainingQuantity===old.q && (!row.unit || foldFeedUnit(row.unit)===foldFeedUnit(old.unit));
+    if(!old || row.remainingQuantity!==old.q)return false;
+    if(!row.unit || foldFeedUnit(row.unit)===foldFeedUnit(old.unit))return true;
+    const snaps=oldChildren.filter(child=>{const snap=feedSnapshot(child,input.batches);return poolKey({eventId,locationId:child.locationId,feedTypeId:snap.feedTypeId})===poolKey({eventId,...row});}).map(child=>child.unitSnapshot);
+    if(snaps.some(unit=>unit && foldFeedUnit(unit)===foldFeedUnit(row.unit)))return true;
+    // A legacy zero stored unit_snapshot null. Matching the derived display unit is not a change.
+    return row.remainingQuantity===0 && snaps.length>0 && snaps.every(unit=>unit==null);
   };
   const unchanged=!!(existing && existing.date===date && (existing.time||'')===(time||'') && (existing.notes||'')===(notes||'') && normalized.every(sameReading));
   const check=validate(Check,Check.create({...existing,operationId,eventId,date,time,notes,isCloseReading:closeReading}));
   // An edit's own check and residual rows are not feed that is still available.
-  const availableEntries=existing?input.entries.filter(row=>!(isResidualRow(row,{checks:input.checks,entries:input.entries})&&row.transferId===existing.id)):input.entries;
-  const before=replayFeedPools({...input,entries:availableEntries},{beforeRecord:{stamp:rowInstant(date,time),order:1,residual:false,createdAt:check.createdAt||'',id:check.id},excludeCheckId:check.id});
+  const availableEntries=existing?entriesBeforeCheck(input.entries,input.checks,existing.id):input.entries;
+  const before=replayFeedPools({...input,entries:availableEntries},{beforeRecord:feedCheckBeforeCut(check),excludeCheckId:check.id});
   const children=normalized.map(row=>{
     const pool=before.get(poolKey({eventId,...row}));
     if(!pool)throw new Error('No feed is available in this pool.');

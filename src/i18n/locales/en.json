@@ -2753,6 +2753,7 @@
     "exportFailedWrites": "Export failed writes",
     "savedFailedWrites": "Saved {count} failed write(s)",
     "writesStillFailed": "{count} write(s) still failed",
+    "synced": "Synced",
     "syncedAt": "Synced at {time}",
     "queuedChanges": "Queued changes: {count}",
     "failedWrites": "Failed writes: {count}",

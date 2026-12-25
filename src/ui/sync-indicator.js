@@ -171,6 +171,21 @@ export function presentSyncState(health, opts = {}) {
 }
 
 /**
+ * pullAllRemote() resolves without throwing when the device is offline, when
+ * table pulls fail, or when a superseded pull is discarded. Those results are
+ * not a successful refresh.
+ * @param {{ offline?: boolean, discarded?: boolean, errors?: number|unknown[] }|null|undefined} result
+ * @returns {boolean}
+ */
+function pullDidNotSucceed(result) {
+  if (!result || typeof result !== 'object') return true;
+  if (result.offline || result.discarded) return true;
+  const errors = result.errors;
+  if (Array.isArray(errors)) return errors.length > 0;
+  return Number(errors) > 0;
+}
+
+/**
  * Retry dead letters (when any), flush, then pull. Otherwise pull only.
  * `onStatus` receives the progress line, then the outcome line.
  * @param {{ retryDeadLetters?: Function, flush?: Function, getSyncHealth?: Function, getStatus?: Function }|null} adapter
@@ -185,13 +200,22 @@ export async function runSyncRecovery(adapter, hooks = {}) {
       if (typeof adapter.retryDeadLetters === 'function') adapter.retryDeadLetters();
       if (typeof adapter.flush === 'function') await adapter.flush();
     }
-    await pullAllRemote();
+    const pullResult = await pullAllRemote();
     const after = getSyncHealthSafe(adapter);
-    const outcome = after.deadLetterCount > 0
-      ? t('sync.writesStillFailed', { count: after.deadLetterCount })
-      : t('sync.syncedAt', { time: formatSyncClock(getLastPulledAt() || Date.now()) });
+    let outcome;
+    let ok = true;
+    if (after.deadLetterCount > 0) {
+      outcome = t('sync.writesStillFailed', { count: after.deadLetterCount });
+    } else if (pullDidNotSucceed(pullResult)) {
+      outcome = t('sync.refreshFailed');
+      ok = false;
+    } else {
+      const lastPulled = getLastPulledAt();
+      const time = formatSyncClock(lastPulled);
+      outcome = time ? t('sync.syncedAt', { time }) : t('sync.synced');
+    }
     hooks.onStatus?.(outcome);
-    return { ok: true, outcome, health: after };
+    return { ok, outcome, health: after };
   } catch {
     const outcome = t('sync.refreshFailed');
     hooks.onStatus?.(outcome);

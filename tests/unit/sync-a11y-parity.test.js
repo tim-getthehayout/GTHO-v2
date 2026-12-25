@@ -20,7 +20,7 @@ vi.mock('../../src/data/pull-remote.js', async (importOriginal) => {
 });
 
 import {
-  SYNC_STATE_ICONS, renderSyncIcon, buildScrubbedFailedWritesPayload,
+  SYNC_STATE_ICONS, renderSyncIcon, buildScrubbedFailedWritesPayload, runSyncRecovery,
 } from '../../src/ui/sync-indicator.js';
 import { renderHeader, openSyncStatusSheet } from '../../src/ui/header.js';
 import { renderSyncSection } from '../../src/features/settings/index.js';
@@ -246,6 +246,7 @@ describe('Settings sync health parity', () => {
     document.body.appendChild(card);
     card.querySelector('[data-testid="settings-retry-failed-writes-btn"]').click();
     expect(card.querySelector('[data-testid="settings-sync-action-note"]').textContent).toBe(enLocale.sync.retryingFailed);
+    localStorage.setItem('gtho_last_pulled_at', String(Date.now()));
     release({ pulled: 0, errors: 0 });
     await gate;
     await settle();
@@ -440,5 +441,79 @@ describe('Sync status sheet', () => {
     app.querySelector('[data-testid="header-sync-status"]').click();
     document.querySelector('[data-testid="sync-sheet-close"]').click();
     expect(document.getElementById('sync-status-sheet-wrap').classList.contains('open')).toBe(false);
+  });
+});
+
+describe('runSyncRecovery pull result', () => {
+  function adapter() {
+    return install({ status: 'idle', queueLength: 0, deadLetterCount: 0 });
+  }
+
+  it('reports Refresh failed when pullAllRemote resolves offline', async () => {
+    const sync = adapter();
+    localStorage.removeItem('gtho_last_pulled_at');
+    pull.pullAllRemote.mockResolvedValueOnce({ pulled: 0, errors: 0, offline: true });
+    const seen = [];
+    const result = await runSyncRecovery(sync, { onStatus: (message) => seen.push(message) });
+    expect(result.ok).toBe(false);
+    expect(result.outcome).toBe(enLocale.sync.refreshFailed);
+    expect(result.outcome).not.toMatch(/^Synced at /);
+    expect(seen.at(-1)).toBe(enLocale.sync.refreshFailed);
+    expect(localStorage.getItem('gtho_last_pulled_at')).toBeNull();
+  });
+
+  it('reports Refresh failed when pullAllRemote resolves with table errors', async () => {
+    const sync = adapter();
+    localStorage.removeItem('gtho_last_pulled_at');
+    pull.pullAllRemote.mockResolvedValueOnce({ pulled: 0, errors: 1 });
+    const result = await runSyncRecovery(sync);
+    expect(result.ok).toBe(false);
+    expect(result.outcome).toBe(enLocale.sync.refreshFailed);
+    expect(result.outcome).not.toMatch(/^Synced at /);
+    expect(localStorage.getItem('gtho_last_pulled_at')).toBeNull();
+  });
+
+  it('reports Refresh failed when pullAllRemote resolves discarded', async () => {
+    const sync = adapter();
+    localStorage.removeItem('gtho_last_pulled_at');
+    pull.pullAllRemote.mockResolvedValueOnce({ pulled: 0, errors: 0, discarded: true });
+    const result = await runSyncRecovery(sync);
+    expect(result.ok).toBe(false);
+    expect(result.outcome).toBe(enLocale.sync.refreshFailed);
+    expect(result.outcome).not.toMatch(/^Synced at /);
+  });
+
+  it('does not invent a Date.now timestamp when a successful pull left no last-pull time', async () => {
+    const sync = adapter();
+    localStorage.removeItem('gtho_last_pulled_at');
+    pull.pullAllRemote.mockResolvedValueOnce({ pulled: 0, errors: 0 });
+    const result = await runSyncRecovery(sync);
+    expect(result.ok).toBe(true);
+    expect(result.outcome).toBe(enLocale.sync.synced);
+    expect(result.outcome).not.toMatch(/^Synced at /);
+    expect(localStorage.getItem('gtho_last_pulled_at')).toBeNull();
+  });
+
+  it('reports Synced at the recorded pull time after a successful pull', async () => {
+    const sync = adapter();
+    const stamp = Date.UTC(2026, 11, 24, 22, 0, 0);
+    pull.pullAllRemote.mockImplementationOnce(async () => {
+      localStorage.setItem('gtho_last_pulled_at', String(stamp));
+      return { pulled: 3, errors: 0 };
+    });
+    const result = await runSyncRecovery(sync);
+    const time = new Date(stamp).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    expect(result.ok).toBe(true);
+    expect(result.outcome).toBe(enLocale.sync.syncedAt.replace('{time}', time));
+  });
+
+  it('keeps the still-failed writes message when dead letters remain after retry', async () => {
+    const sync = install(
+      { status: 'failed', queueLength: 0, deadLetterCount: 2 },
+      { retryDeadLetters: vi.fn() },
+    );
+    pull.pullAllRemote.mockResolvedValueOnce({ pulled: 0, errors: 0, offline: true });
+    const result = await runSyncRecovery(sync);
+    expect(result.outcome).toBe(enLocale.sync.writesStillFailed.replace('{count}', '2'));
   });
 });

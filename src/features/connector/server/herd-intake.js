@@ -15,6 +15,7 @@ import { projectEventFeedDays, formatFeedRemainingLabel } from '../../../calcs/e
 import { f1HaySpans } from '../../../calcs/f1-close-allocation.js';
 import { computeFeedRunRate, DEFAULT_RUN_RATE_DAYS } from '../../../calcs/feed-run-rate.js';
 import { feedCheckPlausibility } from '../../../calcs/feed-check-plausibility.js';
+import { replayFeedPools } from '../../../calcs/feed-pools.js';
 import { getCalcByName } from '../../../utils/calc-registry.js';
 import { formatMeasure, formatPerArea } from '../../../utils/units-core.js';
 import { withZone } from '../../../calcs/primitives/time.js';
@@ -117,7 +118,6 @@ export async function handleHerdIntake(args, ctx, helpers) {
 
   const dmi8Fn = getCalcByName('DMI-8').fn;
   const for4Fn = getCalcByName('FOR-4').fn;
-  const dmi1aFn = getCalcByName('DMI-1a').fn;
   const dmi3Fn = getCalcByName('DMI-3').fn;
   const dmi4Fn = getCalcByName('DMI-4').fn;
   const dmi6Fn = getCalcByName('DMI-6').fn;
@@ -281,17 +281,30 @@ export async function handleHerdIntake(args, ctx, helpers) {
           })
         : null;
 
-      // Latest check remaining + entries since check for DMI-1a (startedUnits) and DMI-1
-      // event_feed_checks rows carry date + time (no checkedAt), so order by the check instant.
+      // Latest check by rowInstant for FED-7. event_feed_checks rows carry date + time (no checkedAt).
       const checkInstant = (c) => rowInstant(c.date, c.time);
       const sortedChecks = [...evChecks].sort((a, b) => checkInstant(b).localeCompare(checkInstant(a)));
       const latestCheck = sortedChecks[0] ?? null;
       const latestItems = latestCheck ? evCheckItems.filter((ci) => ci.feedCheckId === latestCheck.id) : [];
-      const lastCheckRemaining = latestItems.reduce((s, ci) => s + (Number(ci.remainingQty) || 0), 0);
-      const newEntriesSinceCheck = latestCheck
-        ? evEntries.filter((e) => String(e.fedAt || '') > String(latestCheck.checkedAt || '')).reduce((s, e) => s + (Number(e.quantity) || 0), 0)
-        : evEntries.reduce((s, e) => s + (Number(e.quantity) || 0), 0);
-      const startedUnits = dmi1aFn({ lastCheckRemaining, newEntriesSinceCheck });
+      // DMI-1a started units: each pool's live quantity, then one sum for the event.
+      // Replay applies the per-pool anchor (latest check that names that pool), signed
+      // entries at or after that anchor, and skips residual rows. Unknown mass stays null.
+      const pools = replayFeedPools({
+        eventId: ev.id,
+        entries: evEntries,
+        checks: evChecks,
+        items: evCheckItems,
+        batches: batchesById,
+        feedTypes: feedTypesById,
+      });
+      let startedUnits = 0;
+      for (const pool of pools.values()) {
+        if (pool.q == null) {
+          startedUnits = null;
+          break;
+        }
+        startedUnits += pool.q;
+      }
 
       // F1 close allocation (FED-27)
       const f1 = f1HaySpans({

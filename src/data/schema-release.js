@@ -208,12 +208,13 @@ export const INVITE_LANDING_SCHEMA_VERSION = 74;
 // (067 / 068 / 069 / 070 / 071 / 072 / 073 / 074 pattern). Tim approved the apply and go-live
 // on card t2679s10590 (Dec 25, 2026, 6:13 AM ET) after the verified pre-075 backup
 // gtho-v2-prod-2026-12-24-pre-075 (104 tables, 19,510 rows, 0 count diffs, 0 content diffs,
-// SHA256SUMS 242/242 OK). GTHO Design applies 075 on prod in parallel with this PR.
+// SHA256SUMS 242/242 OK). Migration 075 was applied on prod (ledger 20261225111412
+// batch_supplier). Schema 75 is released. After this release went live, gtho-mcp (v33) and
+// gtho-onboarding (v26) were redeployed and are live at ceiling 75.
 // STAGED_COLUMNS[75] stays as the restore proof for batches.supplier. The batch sheet Supplier
 // field, the batch entity supplier payload, and the Reports #6/#7 Supplier column turn on once
-// the ceiling reaches 75 and 75 is not held (isBatchSupplierReleased). The web app uses that once
-// this release is live. gtho-mcp and gtho-onboarding read the ceiling only after both are
-// redeployed together (Tim card t2679s10590).
+// the ceiling reaches 75 and 75 is not held (isBatchSupplierReleased). That gate is open:
+// the web app, gtho-mcp (v33) and gtho-onboarding (v26) are live at ceiling 75.
 export const BATCH_SUPPLIER_SCHEMA_VERSION = 75;
 export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every

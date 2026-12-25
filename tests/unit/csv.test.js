@@ -58,6 +58,52 @@ describe('toCsv', () => {
     expect(csv.slice(1)).toBe('Amount\r\n\r\n\r\n\r\n0\r\n');
   });
 
+  it('drops binary tails on numeric cells and keeps 15 significant digits', () => {
+    const csv = toCsv(
+      [
+        { key: 'weight', header: 'Weight', type: 'number' },
+        { key: 'other', header: 'Other', type: 'number' },
+      ],
+      [{ weight: 50596.028999999995, other: 26.455439999999996 }],
+    );
+    expect(csv.slice(1)).toBe('Weight,Other\r\n50596.029,26.45544');
+
+    const cell = (n) => {
+      const out = toCsv([{ key: 'n', header: 'N', type: 'number' }], [{ n }]);
+      return out.slice(1).split('\r\n')[1];
+    };
+    expect(cell(0.30000000000000004)).toBe('0.3');
+    expect(cell(4646.236649997795)).toBe('4646.2366499978');
+    expect(cell(1 / 3)).toBe('0.333333333333333');
+    expect(cell(3e-7)).toBe('3e-7');
+    expect(cell(0.000123456789123)).toBe('0.000123456789123');
+    expect(cell(0)).toBe('0');
+    expect(cell(12)).toBe('12');
+    expect(cell(1000)).toBe('1000');
+    expect(cell(null)).toBe('');
+    expect(cell(undefined)).toBe('');
+    expect(cell('')).toBe('');
+    expect(cell(Number.NaN)).toBe('');
+
+    const negative = toCsv(
+      [
+        { key: 'name', header: 'Name', type: 'text' },
+        { key: 'n', header: 'N', type: 'number' },
+      ],
+      [
+        { name: '=cmd', n: -50596.028999999995 },
+        { name: '-note', n: -0.30000000000000004 },
+        { name: 'plain', n: -12.5 },
+      ],
+    );
+    const lines = negative.slice(1).split('\r\n');
+    expect(lines[1]).toBe("'=cmd,-50596.029");
+    expect(lines[2]).toBe("'-note,-0.3");
+    expect(lines[3]).toBe('plain,-12.5');
+    expect(lines[1].split(',')[1].startsWith("'")).toBe(false);
+    expect(lines[1].split(',')[1].startsWith('"')).toBe(false);
+  });
+
   it('reads a column through an accessor', () => {
     const csv = toCsv(
       [{ header: 'Twice', type: 'number', accessor: (row) => row.n * 2 }],

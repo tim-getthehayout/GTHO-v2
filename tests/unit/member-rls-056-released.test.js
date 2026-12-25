@@ -63,7 +63,6 @@ describe('#536 migration 056 is released', () => {
     expect(validateBackup({ ...b55, schema_version: 69 }).valid).toBe(true);
     expect(validateBackup({ ...b55, schema_version: 73 }).valid).toBe(true);
     expect(validateBackup({ ...b55, schema_version: 75 }).valid).toBe(true);
-    expect(validateBackup({ ...b55, schema_version: 75 }).valid).toBe(true);
     expect(validateBackup({ ...b55, schema_version: 76 }).valid).toBe(false);
   });
 

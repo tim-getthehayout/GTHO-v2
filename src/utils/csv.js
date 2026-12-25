@@ -30,7 +30,8 @@ function cellText(value, type) {
   if (type === 'number') {
     const n = typeof value === 'number' ? value : Number(String(value).trim());
     if (!Number.isFinite(n)) return '';
-    return quoteField(String(n));
+    // 15 significant digits drops binary tails (0.30000000000000004) and keeps real precision.
+    return quoteField(String(Number(n.toPrecision(15))));
   }
   let text = String(value);
   if (firstNonSpace(text) && FORMULA_CHARS.has(firstNonSpace(text))) text = `'${text}`;

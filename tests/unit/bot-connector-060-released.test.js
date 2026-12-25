@@ -149,7 +149,6 @@ describe('060 released markers (§9)', () => {
     expect(validateBackup({ ...b59, schema_version: 69 }).valid).toBe(true);
     expect(validateBackup({ ...b59, schema_version: 73 }).valid).toBe(true);
     expect(validateBackup({ ...b59, schema_version: 75 }).valid).toBe(true);
-    expect(validateBackup({ ...b59, schema_version: 75 }).valid).toBe(true);
     expect(validateBackup({ ...b59, schema_version: 76 }).valid).toBe(false);
   });
 });

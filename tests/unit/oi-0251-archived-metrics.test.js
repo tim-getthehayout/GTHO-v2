@@ -256,7 +256,6 @@ describe('OI-0251 Ap: schema 50 released', () => {
     expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 69, operation_id: 'op', tables: {} }).valid).toBe(true);
     expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 73, operation_id: 'op', tables: {} }).valid).toBe(true);
     expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 75, operation_id: 'op', tables: {} }).valid).toBe(true);
-    expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 75, operation_id: 'op', tables: {} }).valid).toBe(true);
     expect(validateBackup({ format: 'gtho-v2-backup', format_version: 1, schema_version: 76, operation_id: 'op', tables: {} }).valid).toBe(false);
   });
 

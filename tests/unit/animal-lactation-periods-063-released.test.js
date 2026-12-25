@@ -112,7 +112,6 @@ describe('063 released markers', () => {
     expect(validateBackup({ ...base, schema_version: 72 }).valid).toBe(true);
     expect(validateBackup({ ...base, schema_version: 73 }).valid).toBe(true);
     expect(validateBackup({ ...base, schema_version: 75 }).valid).toBe(true);
-    expect(validateBackup({ ...base, schema_version: 75 }).valid).toBe(true);
     expect(validateBackup({ ...base, schema_version: 76 }).valid).toBe(false);
 
     const withTable = {

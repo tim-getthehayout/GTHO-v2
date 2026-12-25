@@ -11,7 +11,7 @@ import { poolInput, liveFeedPools, commitPoolCheck, deletePoolObservation, poolE
 import { renderPlausibilityWarnings, clearPlausibilityWarnings } from './plausibility-warning.js';
 import { eventDisplayName } from '../events/window-integrity.js';
 import { feedQuantityLabel } from '../../utils/feed-units.js';
-import { poolAmountText, poolCanonicalUnit, poolUnitLabel, readingSpan, unitLabelForMode } from './pool-display.js';
+import { poolAmountText, poolCanonicalUnit, poolUnitLabel, readingSpan, unitLabelForMode, bindPoolMassInput, clearPoolMassInput, poolInputCanonicalValue } from './pool-display.js';
 const checkGap={display:'flex',alignItems:'center',gap:'var(--space-2)'};
 function field(label,input){return el('div',{className:'field'},[el('label',{},[label]),input]);}
 function clocks(panel,check){
@@ -55,7 +55,9 @@ export function renderPoolCheckForm(panel,event,operationId,{check=null,item=nul
   const residual=marked.find(row=>row.locationId===pool.locationId&&row.feedTypeId===pool.feedTypeId);
   const selected=el('input',{type:'checkbox',checked:true,'data-testid':`pool-select-${pool.feedTypeId}-${pool.locationId}`});
   const shown=residual?residual.quantity:(seen?seen.q??'':pool.q??'');
-  const amount=el('input',{type:'number',min:'0',step:'any',value:shown,'data-testid':`pool-remaining-${pool.feedTypeId}-${pool.locationId}`});
+  const amount=el('input',{type:'number',min:'0',step:'any','data-testid':`pool-remaining-${pool.feedTypeId}-${pool.locationId}`});
+   const massBased=!!poolDisplayMode(readingPool(pool,seen,residual)).massBased;
+   bindPoolMassInput(amount,shown,massBased);
   // The span shows the standard label; the stored unit it stands for stays in data-unit, which refresh and the save payload read.
   const span=readingSpan(pool,{residualUnit:residual?.unitSnapshot||null,storedUnit:stored.get(key)||null});
   const unit=el('span',{'data-unit':span.dataUnit},[span.label]);
@@ -64,26 +66,26 @@ export function renderPoolCheckForm(panel,event,operationId,{check=null,item=nul
   const parts=[el('label',{style:checkGap},[selected,poolLabel(pool)]),hint,field(t('pool.remaining'),amount),unit];
   // The unit <span> is inline, so the checkbox label is on its own line below it (no overlap with the unit).
   if(box)parts.push(el('label',{style:{...checkGap,marginTop:'var(--space-3)'}},[box,t('pool.markResidual')]),el('p',{className:'form-hint'},[t('pool.markResidualHint')]));
-  const card=el('div',{className:'card','data-testid':'pool-card'},parts);panel.appendChild(card);cards.push({key,pool,selected,amount,unit,hint,residual:box});
+  const card=el('div',{className:'card','data-testid':'pool-card'},parts);panel.appendChild(card);cards.push({key,pool,selected,amount,unit,hint,residual:box,massBased});
  }
  panel.appendChild(field(t('pool.notes'),notes));
  const warning=el('div',{'data-testid':'pool-plausibility'});panel.appendChild(warning);
  const status=el('div',{className:'auth-error'});panel.appendChild(status);
- const refresh=()=>{const now=check?historyBefore(input,check,clock.date.value,clock.time.value):liveFeedPools(event.id,clock.date.value,clock.time.value);for(const card of cards){const pool=now.get(card.key);if(!pool)continue;const unit=poolCanonicalUnit(pool);if((card.unit.dataset.unit||'')!==unit){card.amount.value='';card.unit.dataset.unit=unit;card.unit.textContent=poolUnitLabel(pool);status.textContent=t('pool.unitChanged');}card.hint.textContent=describe(pool);}};
+ const refresh=()=>{const now=check?historyBefore(input,check,clock.date.value,clock.time.value):liveFeedPools(event.id,clock.date.value,clock.time.value);for(const card of cards){const pool=now.get(card.key);if(!pool)continue;const unit=poolCanonicalUnit(pool);if((card.unit.dataset.unit||'')!==unit){clearPoolMassInput(card.amount);card.massBased=!!poolDisplayMode(pool).massBased;card.unit.dataset.unit=unit;card.unit.textContent=poolUnitLabel(pool);status.textContent=t('pool.unitChanged');}card.hint.textContent=describe(pool);}};
  const key=poolExecutionKey(operationId,'pool-check'),deleteKey=poolExecutionKey(operationId,'pool-check-delete');let committed=false;
  const saveBtn=el('button',{className:'btn btn-green',onClick:()=>trySave(false)},[t('action.save')]);
  const dismissWarning=()=>{clearPlausibilityWarnings(warning);saveBtn.hidden=false;};
  clock.date.addEventListener('change',()=>{refresh();dismissWarning();});clock.time.addEventListener('input',()=>{refresh();dismissWarning();});
  notes.addEventListener('input',dismissWarning);
  for(const card of cards){card.amount.addEventListener('input',dismissWarning);card.selected.addEventListener('change',dismissWarning);}
- const payload=()=>({operationId,eventId:event.id,date:clock.date.value,time:clock.time.value,notes:notes.value.trim()||null,readings:cards.filter(card=>card.selected.checked).map(card=>({feedTypeId:card.pool.feedTypeId,locationId:card.pool.locationId,remainingQuantity:card.amount.value.trim()===''?NaN:Number(card.amount.value),unit:card.unit.dataset.unit??card.unit.textContent,residual:!!(card.residual&&card.residual.checked)})),checkId:check?.id,isCloseReading:!!check?.isCloseReading});
+ const payload=()=>({operationId,eventId:event.id,date:clock.date.value,time:clock.time.value,notes:notes.value.trim()||null,readings:cards.filter(card=>card.selected.checked).map(card=>({feedTypeId:card.pool.feedTypeId,locationId:card.pool.locationId,remainingQuantity:card.amount.value.trim()===''?NaN:poolInputCanonicalValue(card.amount,card.massBased),unit:card.unit.dataset.unit??card.unit.textContent,residual:!!(card.residual&&card.residual.checked)})),checkId:check?.id,isCloseReading:!!check?.isCloseReading});
  const trySave=(force=false)=>{clear(status);try{if(committed)return;clock.validate();const args=payload();if(!force){const warnings=previewPoolCheck(args);if(warnings.length){renderPlausibilityWarnings(warning,warnings,{onFix:()=>{const first=warnings[0];const card=cards.find(row=>row.key===first.poolKey)||cards.find(row=>poolKey({eventId:event.id,locationId:row.pool.locationId,feedTypeId:row.pool.feedTypeId})===first.poolKey);card?.amount.focus();},onSaveAnyway:()=>trySave(true)});saveBtn.hidden=true;return;}}commitPoolCheck(args,key);committed=true;close?.();}catch(error){status.textContent=error.message;}};
  panel.appendChild(el('div',{className:'btn-row'},[saveBtn,el('button',{className:'btn btn-outline',onClick:close},[t('action.cancel')])]));
  if(check && cards.length===1)panel.appendChild(el('button',{className:'btn btn-outline',onClick:()=>{if(!window.confirm(t('pool.deleteConfirm')))return;try{deletePoolObservation({operationId,checkId:check.id,feedTypeId:cards[0].pool.feedTypeId,locationId:cards[0].pool.locationId},deleteKey);close?.();}catch(error){status.textContent=error.message;}}},[t('action.delete')]));
 }
 export function renderPoolTransferForm(panel,event,operationId,{close,preselectFeedTypeId,preselectLocationId}={}){
  clear(panel);panel.appendChild(el('h3',{},[t('pool.move')]));const clock=clocks(panel),cards=[];
- for(const [key,pool] of liveFeedPools(event.id)){if(pool.q===0 && pool.m===0)continue;const selected=el('input',{type:'checkbox',checked:pool.feedTypeId===preselectFeedTypeId && pool.locationId===preselectLocationId,'data-testid':`pool-select-${pool.feedTypeId}-${pool.locationId}`});const remaining=el('input',{type:'number',min:'0',step:'any',value:pool.q??'','data-testid':`pool-remaining-${pool.feedTypeId}-${pool.locationId}`}),amount=el('input',{type:'number',min:'0',step:'any',value:'','data-testid':`pool-move-${pool.feedTypeId}-${pool.locationId}`});const word=unitLabelForMode(poolDisplayMode(pool));panel.appendChild(el('div',{className:'card','data-testid':'pool-card'},[el('label',{style:checkGap},[selected,poolLabel(pool)]),el('p',{className:'form-hint'},[describe(pool)]),field(t('pool.confirmRemaining'),remaining),field(word?`${t('pool.moveAmount')} (${word})`:t('pool.moveAmount'),amount)]));cards.push({key,pool,selected,remaining,amount});}
+ for(const [key,pool] of liveFeedPools(event.id)){if(pool.q===0 && pool.m===0)continue;const selected=el('input',{type:'checkbox',checked:pool.feedTypeId===preselectFeedTypeId && pool.locationId===preselectLocationId,'data-testid':`pool-select-${pool.feedTypeId}-${pool.locationId}`});const remaining=el('input',{type:'number',min:'0',step:'any','data-testid':`pool-remaining-${pool.feedTypeId}-${pool.locationId}`}),amount=el('input',{type:'number',min:'0',step:'any',value:'','data-testid':`pool-move-${pool.feedTypeId}-${pool.locationId}`});const massBased=!!poolDisplayMode(pool).massBased;bindPoolMassInput(remaining,pool.q??'',massBased);const word=unitLabelForMode(poolDisplayMode(pool));panel.appendChild(el('div',{className:'card','data-testid':'pool-card'},[el('label',{style:checkGap},[selected,poolLabel(pool)]),el('p',{className:'form-hint'},[describe(pool)]),field(t('pool.confirmRemaining'),remaining),field(word?`${t('pool.moveAmount')} (${word})`:t('pool.moveAmount'),amount)]));cards.push({key,pool,selected,remaining,amount,massBased});}
  const destination=el('select',{'data-testid':'pool-destination'},[el('option',{value:''},[t('pool.chooseDestination')])]);
  for(const storage of getAll('locations').filter(row=>row.operationId===operationId && row.type==='storage'))destination.appendChild(el('option',{value:`storage|${storage.id}`},[`${t('pool.return')} → ${storage.name}`]));
  const events=new Map(getAll('events').filter(row=>row.operationId===operationId && !row.dateOut).map(row=>[row.id,row]));
@@ -98,11 +100,11 @@ export function renderPoolTransferForm(panel,event,operationId,{close,preselectF
  destination.addEventListener('change',dismissWarning);
  for(const card of cards){card.remaining.addEventListener('input',dismissWarning);card.amount.addEventListener('input',dismissWarning);card.selected.addEventListener('change',dismissWarning);}
  const trySave=(force=false)=>{clear(status);try{if(committed)return;clock.validate();const selected=cards.filter(card=>card.selected.checked);if(!selected.length||!destination.value)throw new Error(t('pool.chooseDestination'));
-  if(!force){const readings=selected.map(card=>({feedTypeId:card.pool.feedTypeId,locationId:card.pool.locationId,remainingQuantity:card.remaining.value.trim()===''?NaN:Number(card.remaining.value),unit:card.pool.unit}));
+  if(!force){const readings=selected.map(card=>({feedTypeId:card.pool.feedTypeId,locationId:card.pool.locationId,remainingQuantity:card.remaining.value.trim()===''?NaN:poolInputCanonicalValue(card.remaining,card.massBased),unit:card.pool.unit}));
    if(readings.every(row=>Number.isFinite(row.remainingQuantity)&&row.remainingQuantity>=0)){const warnings=previewPoolCheck({operationId,eventId:event.id,date:clock.date.value,time:clock.time.value,readings});
     if(warnings.length){renderPlausibilityWarnings(warning,warnings,{onFix:()=>{const first=warnings[0];const card=cards.find(row=>row.key===first.poolKey)||cards.find(row=>poolKey({eventId:event.id,locationId:row.pool.locationId,feedTypeId:row.pool.feedTypeId})===first.poolKey);card?.remaining.focus();},onSaveAnyway:()=>trySave(true)});saveBtn.hidden=true;return;}}}
-  const [kind,id,location]=destination.value.split('|');const rows=selected.map(card=>({operationId,eventId:event.id,feedTypeId:card.pool.feedTypeId,locationId:card.pool.locationId,quantity:card.amount.value.trim()===''?NaN:Number(card.amount.value),confirmedRemaining:card.remaining.value.trim()===''?NaN:Number(card.remaining.value),unit:card.pool.unit,date:clock.date.value,time:clock.time.value,...(kind==='storage'?{storageLocationId:id}:{destinationEventId:id,destinationLocationId:location})}));
-  const summary=selected.map(card=>`${poolAmountText(card.amount.value.trim()===''?NaN:Number(card.amount.value),poolDisplayMode(card.pool))} ${getById('feedTypes',card.pool.feedTypeId)?.name}`).join(', ');
+  const [kind,id,location]=destination.value.split('|');const rows=selected.map(card=>({operationId,eventId:event.id,feedTypeId:card.pool.feedTypeId,locationId:card.pool.locationId,quantity:card.amount.value.trim()===''?NaN:poolInputCanonicalValue(card.amount,card.massBased),confirmedRemaining:card.remaining.value.trim()===''?NaN:poolInputCanonicalValue(card.remaining,card.massBased),unit:card.pool.unit,date:clock.date.value,time:clock.time.value,...(kind==='storage'?{storageLocationId:id}:{destinationEventId:id,destinationLocationId:location})}));
+  const summary=selected.map(card=>`${poolAmountText(card.amount.value.trim()===''?NaN:poolInputCanonicalValue(card.amount,card.massBased),poolDisplayMode(card.pool))} ${getById('feedTypes',card.pool.feedTypeId)?.name}`).join(', ');
   if(!window.confirm(`${t('pool.confirmMove')} ${clock.date.value} ${clock.time.value}: ${summary} → ${destination.selectedOptions[0].textContent}`))return;
   runDurableWrite(key,()=>{let result;for(const row of rows)result=writePoolTransfer(row);return result;});committed=true;close?.();}catch(error){status.textContent=error.message;}};
  panel.appendChild(el('div',{className:'btn-row'},[saveBtn,el('button',{className:'btn btn-outline',onClick:close},[t('action.cancel')])]));

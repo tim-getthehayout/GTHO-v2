@@ -1,6 +1,7 @@
 /** Farmer-facing pool amounts. Stored units stay canonical; this module only formats. */
 import { poolDisplayMode } from '../../calcs/feed-pools.js';
-import { formatMeasure } from '../../utils/units.js';
+import { convert, formatMeasure } from '../../utils/units.js';
+import { getUnitSystem } from '../../utils/preferences.js';
 import { feedUnitLabel, feedQuantityLabel, foldFeedUnit } from '../../utils/feed-units.js';
 
 function finiteQty(quantity) {
@@ -49,11 +50,62 @@ export function groupAmountText(group, batchUnit = null) {
  * A residual unit, then a stored snapshot, then the pool's display mode.
  */
 export function readingSpan(pool, { residualUnit = null, storedUnit = null } = {}) {
-  if (residualUnit) return { dataUnit: residualUnit, label: feedUnitLabel(residualUnit, null, { form: 'singular' }) };
   const mode = poolDisplayMode(pool);
+  if (residualUnit) {
+    if (mode.massBased && foldFeedUnit(residualUnit) === 'kg') return { dataUnit: residualUnit, label: weightUnitWord() };
+    return { dataUnit: residualUnit, label: feedUnitLabel(residualUnit, null, { form: 'singular' }) };
+  }
   if (storedUnit) {
     if (mode.massBased && foldFeedUnit(storedUnit) === 'kg') return { dataUnit: 'kg', label: weightUnitWord() };
     return { dataUnit: storedUnit, label: feedUnitLabel(storedUnit, null, { form: 'singular' }) };
   }
   return { dataUnit: mode.unit || '', label: unitLabelForMode(mode) };
+}
+
+function imperialMass(massBased) {
+  return !!massBased && getUnitSystem() === 'imperial';
+}
+
+/** Plain input text for a canonical quantity. Mass mode uses the farm weight unit and the same rounding as formatMeasure. */
+export function poolInputDisplayValue(canonical, massBased) {
+  if (canonical === '' || canonical == null) return '';
+  const n = Number(canonical);
+  if (!Number.isFinite(n)) return String(canonical);
+  if (!massBased) return String(canonical);
+  const shown = imperialMass(true) ? convert(n, 'weight', 'toImperial') : n;
+  const dp = Math.abs(shown) > 0 && Math.abs(shown) < 10 ? 1 : 0;
+  return shown.toFixed(dp);
+}
+
+/** Show a canonical quantity in the input and remember it so an unedited save keeps the exact stored kg. */
+export function bindPoolMassInput(input, canonical, massBased) {
+  const display = poolInputDisplayValue(canonical, massBased);
+  input.value = display;
+  if (massBased && canonical !== '' && canonical != null && Number.isFinite(Number(canonical))) {
+    input.dataset.canonicalKg = String(Number(canonical));
+    input.dataset.displayValue = display;
+  } else {
+    delete input.dataset.canonicalKg;
+    delete input.dataset.displayValue;
+  }
+}
+
+export function clearPoolMassInput(input) {
+  input.value = '';
+  delete input.dataset.canonicalKg;
+  delete input.dataset.displayValue;
+}
+
+/** Read an editable pool input back as the canonical quantity. Unedited mass prefill returns the exact stored kg. */
+export function poolInputCanonicalValue(input, massBased) {
+  const raw = String(input?.value ?? '').trim();
+  if (raw === '') return NaN;
+  const typed = Number(raw);
+  if (!Number.isFinite(typed)) return NaN;
+  if (!massBased) return typed;
+  const display = input.dataset.displayValue;
+  if (display != null && display !== '' && input.dataset.canonicalKg != null && input.dataset.canonicalKg !== '') {
+    if (raw === display || typed === Number(display)) return Number(input.dataset.canonicalKg);
+  }
+  return imperialMass(true) ? convert(typed, 'weight', 'toMetric') : typed;
 }

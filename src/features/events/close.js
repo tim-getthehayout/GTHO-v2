@@ -25,7 +25,7 @@ import {
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { isConfinementLocation, wrapInactiveForage } from './confinement-forage-ui.js';
 import { isNoPasturePw } from './no-pasture.js';
-import { groupAmountText } from '../feed/pool-display.js';
+import { groupAmountText, bindPoolMassInput, poolInputCanonicalValue } from '../feed/pool-display.js';
 
 let closeEventSheet = null;
 
@@ -96,7 +96,8 @@ export function openCloseEventSheet(evt, operationId) {
         value: '0', placeholder: '0',
         'data-testid': `close-event-feed-${key.replace('|', '-')}`,
       });
-      feedCheckInputs.push({ batchId: group.batchId, feedTypeId:group.feedTypeId, unit:group.unit, locationId: group.locationId, input: remainingInput });
+      bindPoolMassInput(remainingInput, 0, !!group.massBased);
+      feedCheckInputs.push({ batchId: group.batchId, feedTypeId:group.feedTypeId, unit:group.unit, massBased: !!group.massBased, locationId: group.locationId, input: remainingInput });
 
       panel.appendChild(el('div', {
         className: 'card-inset',
@@ -219,7 +220,7 @@ function executeClose(evt, operationId, inputs, feedCheckInputs, confinementPWs,
       const readings = feedCheckInputs.map(row => ({
         feedTypeId: row.feedTypeId,
         locationId: row.locationId,
-        remainingQuantity: row.input.value.trim() === '' ? NaN : Number(row.input.value),
+        remainingQuantity: row.input.value.trim() === '' ? NaN : poolInputCanonicalValue(row.input, row.massBased),
         unit: row.unit,
       }));
       if (readings.every(row => Number.isFinite(row.remainingQuantity) && row.remainingQuantity >= 0)) {
@@ -276,7 +277,7 @@ function executeClose(evt, operationId, inputs, feedCheckInputs, confinementPWs,
     beginBatch();
     try {
     // 1. Create feed check if feed was delivered
-    if(feedCheckInputs.length && poolWritesEnabled())writePoolCheck({operationId,eventId:evt.id,date:dateOut,time:timeOut,isCloseReading:true,readings:feedCheckInputs.map(row=>({feedTypeId:row.feedTypeId,locationId:row.locationId,remainingQuantity:row.input.value.trim()===''?NaN:Number(row.input.value),unit:row.unit}))});
+    if(feedCheckInputs.length && poolWritesEnabled())writePoolCheck({operationId,eventId:evt.id,date:dateOut,time:timeOut,isCloseReading:true,readings:feedCheckInputs.map(row=>({feedTypeId:row.feedTypeId,locationId:row.locationId,remainingQuantity:row.input.value.trim()===''?NaN:poolInputCanonicalValue(row.input,row.massBased),unit:row.unit}))});
     else if (feedCheckInputs.length) {
       const check = FeedCheckEntity.create({
         operationId,

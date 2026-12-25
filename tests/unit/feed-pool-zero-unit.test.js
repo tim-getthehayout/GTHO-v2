@@ -271,7 +271,7 @@ describe('feed pool check and edit screens', () => {
     openEditFeedCheckDialog(header, row, event, OP);
     const edit = document.querySelector('#edit-fc-panel');
     const edited = cardBits(edit, F1);
-    expect(edited.input.value).toBe('1');
+    expect(edited.input.value).toBe('2.2');
     expect(edited.span.dataset.unit).toBe('kg');
     fill(edit, '[data-testid="pool-date"]', '2026-11-04', 'change');
     expect(edited.input.value).toBe('');
@@ -446,5 +446,175 @@ describe('checkbox gap', () => {
     expect(moveLabel.style.display).toBe('flex');
     expect(moveLabel.style.alignItems).toBe('center');
     expect(moveLabel.style.gap).toBe('var(--space-2)');
+  });
+});
+
+describe('imperial mass-mode inputs use the farm weight unit', () => {
+  beforeEach(() => { document.body.replaceChildren(); });
+
+  const lbOf = kg => kg * 2.20462;
+  const displayLb = kg => {
+    const shown = lbOf(kg);
+    const dp = Math.abs(shown) > 0 && Math.abs(shown) < 10 ? 1 : 0;
+    return shown.toFixed(dp);
+  };
+
+  it.each(['imperial', 'metric'])('shows a stocked mass pool input in the farm weight unit on Feed pool check (%s)', (units) => {
+    const event = world(units, { mass: true, second: false });
+    openFeedCheckSheet(event, OP);
+    const panel = document.querySelector('#feed-check-sheet-panel');
+    const bits = cardBits(panel, F1);
+    const expected = units === 'imperial' ? displayLb(500) : '500';
+    expect(bits.input.value).toBe(expected);
+    expect(bits.span.dataset.unit).toBe('kg');
+    expect(bits.span.textContent).toBe(units === 'imperial' ? 'lb' : 'kg');
+    expect(bits.hint.textContent).toContain(units === 'imperial' ? 'lb' : 'kg');
+    fill(panel, '[data-testid="pool-date"]', '2026-11-06', 'change');
+    fill(panel, '[data-testid="pool-time"]', '09:00');
+    button(panel, 'Save').click();
+    expect(panel.querySelector('.auth-error')?.textContent || '').toBe('');
+    const item = getAll('eventFeedCheckItems').find(row => row.locationId === F1 && row.remainingQuantity > 0);
+    expect(item.remainingQuantity).toBe(500);
+    expect(item.unitSnapshot).toBe('kg');
+  });
+
+  it('converts a typed lb remaining on Feed pool check back to kg', () => {
+    const event = world('imperial', { mass: true, second: false });
+    openFeedCheckSheet(event, OP);
+    const panel = document.querySelector('#feed-check-sheet-panel');
+    fill(panel, '[data-testid="pool-date"]', '2026-11-06', 'change');
+    fill(panel, '[data-testid="pool-time"]', '09:00');
+    fill(panel, '[data-testid="pool-remaining-' + HAY + '-' + F1 + '"]', String(lbOf(100)));
+    button(panel, 'Save').click();
+    expect(panel.querySelector('.auth-error')?.textContent || '').toBe('');
+    const item = getAll('eventFeedCheckItems').find(row => row.locationId === F1);
+    expect(item.remainingQuantity).toBeCloseTo(100, 8);
+    expect(item.unitSnapshot).toBe('kg');
+  });
+
+  it.each(['imperial', 'metric'])('edits a stocked mass reading in the farm weight unit and keeps exact kg (%s)', (units) => {
+    const event = world(units, { mass: true, second: false });
+    writePoolCheck({ operationId: OP, eventId: 'e', date: '2026-11-06', time: '09:00', readings: [{ locationId: F1, feedTypeId: HAY, remainingQuantity: 400, unit: 'kg' }] });
+    const header = getAll('eventFeedChecks').find(row => row.date === '2026-11-06');
+    const row = getAll('eventFeedCheckItems').find(item => item.feedCheckId === header.id);
+    openEditFeedCheckDialog(header, row, event, OP);
+    const panel = document.querySelector('#edit-fc-panel');
+    const bits = cardBits(panel, F1);
+    expect(bits.input.value).toBe(units === 'imperial' ? displayLb(400) : '400');
+    expect(bits.span.dataset.unit).toBe('kg');
+    expect(bits.span.textContent).toBe(units === 'imperial' ? 'lb' : 'kg');
+    fill(panel, '[data-testid="pool-time"]', '09:00');
+    const confirm = [...panel.querySelectorAll('button')].find(node => node.textContent.includes('Confirm time'));
+    confirm?.click();
+    button(panel, 'Save').click();
+    expect(panel.querySelector('.auth-error')?.textContent || '').toBe('');
+    expect(getById('eventFeedCheckItems', row.id).remainingQuantity).toBe(400);
+  });
+
+  it.each(['imperial', 'metric'])('prefills Move feed pool remaining in the farm weight unit (%s)', (units) => {
+    const event = world(units, { mass: true, second: false });
+    openMoveFeedOutSheet(event, OP, FARM, { preselectFeedTypeId: HAY, preselectLocationId: F1 });
+    const panel = document.querySelector('#move-feed-out-panel');
+    const remaining = panel.querySelector('[data-testid="pool-remaining-' + HAY + '-' + F1 + '"]');
+    expect(remaining.value).toBe(units === 'imperial' ? displayLb(500) : '500');
+    expect(panel.textContent).toContain(units === 'imperial' ? 'Amount to move (lb)' : 'Amount to move (kg)');
+    expect(panel.textContent).toContain(units === 'imperial' ? 'lb' : 'kg');
+  });
+
+  it('converts typed lb move amounts and writes the confirm text from canonical kg', () => {
+    const event = world('imperial', { mass: true, second: false });
+    openMoveFeedOutSheet(event, OP, FARM, { preselectFeedTypeId: HAY, preselectLocationId: F1 });
+    const panel = document.querySelector('#move-feed-out-panel');
+    fill(panel, '[data-testid="pool-date"]', '2026-11-06', 'change');
+    fill(panel, '[data-testid="pool-time"]', '09:00');
+    fill(panel, '[data-testid="pool-remaining-' + HAY + '-' + F1 + '"]', displayLb(500));
+    fill(panel, '[data-testid="pool-move-' + HAY + '-' + F1 + '"]', String(lbOf(100)));
+    fill(panel, '[data-testid="pool-destination"]', 'storage|shed', 'change');
+    button(panel, 'Save').click();
+    expect(panel.querySelector('.auth-error')?.textContent || '').toBe('');
+    const confirmText = window.confirm.mock.calls.map(call => String(call[0])).join('\n');
+    expect(confirmText).toContain('220 lb');
+    expect(confirmText).not.toContain('486 lb');
+    const removal = getAll('eventFeedEntries').find(row => row.kind === 'pool_removal');
+    expect(removal.quantity).toBeCloseTo(100, 8);
+    expect(removal.unitSnapshot).toBe('kg');
+    const check = getAll('eventFeedCheckItems').find(row => row.locationId === F1);
+    expect(check.remainingQuantity).toBe(500);
+  });
+
+  it('saves a typed lb remaining on close and sub-move as kg', () => {
+    const event = world('imperial', { mass: true, second: false });
+    openCloseEventSheet(event, OP);
+    const closePanel = document.querySelector('#close-event-sheet-panel');
+    const closeInput = closePanel.querySelector('[data-testid="close-event-feed-' + HAY + '-' + F1 + '"]');
+    expect(closeInput.value).toBe('0');
+    expect(closePanel.textContent).toContain('lb');
+    fill(closePanel, '[data-testid="close-event-date-out"]', '2026-11-08', 'change');
+    fill(closePanel, '[data-testid="close-event-time-out"]', '09:00');
+    fill(closePanel, '[data-testid="close-event-feed-' + HAY + '-' + F1 + '"]', String(lbOf(100)));
+    closePanel.querySelector('[data-testid="close-event-save"]').click();
+    const closeStatus = closePanel.querySelector('[data-testid="close-event-status"]')?.textContent || '';
+    const closeItem = getAll('eventFeedCheckItems').find(row => row.locationId === F1 && getById('eventFeedChecks', row.feedCheckId)?.isCloseReading);
+    expect({ closeStatus, qty: closeItem?.remainingQuantity, unit: closeItem?.unitSnapshot }).toEqual({ closeStatus: '', qty: expect.closeTo(100, 8), unit: 'kg' });
+  });
+
+  it('saves a typed lb remaining on sub-move close as kg', () => {
+    world('imperial', { mass: true, second: false });
+    openSubmoveCloseSheet(getById('eventPaddockWindows', 'pw1'), OP);
+    const sub = document.querySelector('#submove-close-sheet-panel');
+    const input = sub.querySelector('[data-testid="submove-close-feed-' + HAY + '-' + F1 + '"]');
+    expect(input.value).toBe('0');
+    expect(sub.textContent).toContain('lb');
+    fill(sub, '[data-testid="submove-close-date"]', '2026-11-08', 'change');
+    fill(sub, '[data-testid="submove-close-time"]', '09:00');
+    fill(sub, '[data-testid="submove-close-feed-' + HAY + '-' + F1 + '"]', String(lbOf(100)));
+    sub.querySelector('[data-testid="submove-close-save"]').click();
+    const item = getAll('eventFeedCheckItems').find(row => row.locationId === F1);
+    expect(item.remainingQuantity).toBeCloseTo(100, 8);
+    expect(item.unitSnapshot).toBe('kg');
+  });
+
+  it('saves a typed lb remaining on Move wizard Step 3 as kg', () => {
+    const massEvent = world('imperial', { mass: true, second: false });
+    update('locations', F1, { type: 'confinement' }, Location.validate, Location.toSupabaseShape, 'locations');
+    seed('locations', Location, { id: 'p3', farmId: FARM, name: 'P3', type: 'confinement' });
+    seed('groups', Group, { id: 'g', farmId: FARM, name: 'Herd' });
+    seed('animals', Animal, { id: 'cow', tagNum: '1', sex: 'F', dateBorn: '2024-01-01', active: true });
+    seed('animalGroupMemberships', Membership, { animalId: 'cow', groupId: 'g', dateJoined: '2026-11-01' });
+    seed('eventGroupWindows', GW, { id: 'gw', eventId: massEvent.id, groupId: 'g', dateJoined: '2026-11-01', headCount: 1, avgWeightKg: 500 });
+    openMoveWizard(massEvent, OP, FARM);
+    document.querySelector('[data-testid="move-wizard-dest-new"]').click();
+    document.querySelector('[data-testid="move-wizard-step-1-next"]').click();
+    document.querySelector('[data-testid="location-picker-item-p3"]').click();
+    document.querySelector('[data-testid="move-wizard-step-2-next"]').click();
+    const panel = document.querySelector('#move-wizard-sheet-panel');
+    const input = panel.querySelector('[data-testid="move-wizard-residual-input-' + HAY + '-' + F1 + '"]');
+    expect(input.value).toBe('');
+    expect(panel.textContent).toContain('(lb)');
+    input.value = String(lbOf(100));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(panel.querySelector('[data-testid="move-wizard-remaining-hint-' + HAY + '-' + F1 + '"]').textContent).toContain('lb');
+    document.querySelector('[data-testid="move-wizard-save"]').click();
+    const item = getAll('eventFeedCheckItems').find(row => row.locationId === F1 && getById('eventFeedChecks', row.feedCheckId)?.isCloseReading);
+    expect(item.remainingQuantity).toBeCloseTo(100, 6);
+    expect(item.unitSnapshot).toBe('kg');
+  });
+
+  it('keeps an emptied mass pool at 0 lb and stores a zero reading as kg', () => {
+    const event = world('imperial', { mass: true, second: false });
+    writePoolCheck({ operationId: OP, eventId: 'e', date: '2026-11-06', time: '09:00', readings: [{ locationId: F1, feedTypeId: HAY, remainingQuantity: 0, unit: 'kg' }] });
+    openFeedCheckSheet(event, OP);
+    const panel = document.querySelector('#feed-check-sheet-panel');
+    const bits = cardBits(panel, F1);
+    expect(bits.input.value).toBe('0');
+    expect(bits.hint.textContent).toBe('0 lb · Blended feed');
+    expect(bits.span.textContent).toBe('lb');
+    expect(bits.span.dataset.unit).toBe('kg');
+    fill(panel, '[data-testid="pool-date"]', '2026-11-07', 'change');
+    fill(panel, '[data-testid="pool-time"]', '09:00');
+    button(panel, 'Save').click();
+    const zero = getAll('eventFeedCheckItems').filter(row => row.remainingQuantity === 0 && row.locationId === F1);
+    expect(zero.length).toBeGreaterThan(0);
+    expect(zero.at(-1)).toMatchObject({ unitSnapshot: 'kg', weightPerUnitKgSnapshot: null, dmPctSnapshot: null });
   });
 });

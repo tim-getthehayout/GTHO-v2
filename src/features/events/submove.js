@@ -18,7 +18,7 @@ import { getLiveRemainingForMove } from '../../calcs/feed-state.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { isConfinementLocation, wrapInactiveForage } from './confinement-forage-ui.js';
 import { isNoPasturePw, renderStoredFeedOnlyCheckbox } from './no-pasture.js';
-import { groupAmountText } from '../feed/pool-display.js';
+import { groupAmountText, bindPoolMassInput, poolInputCanonicalValue } from '../feed/pool-display.js';
 
 // ---------------------------------------------------------------------------
 // Sub-move open sheet (CP-18)
@@ -282,7 +282,8 @@ export function openSubmoveCloseSheet(paddockWindow, _operationId) {
         value: '0', placeholder: '0', min: '0',
         'data-testid': `submove-close-feed-${group.feedTypeId || group.batchId}-${group.locationId}`,
       });
-      feedCheckInputs.push({ batchId: group.batchId, feedTypeId:group.feedTypeId, unit:group.unit, locationId: group.locationId, input: remainingInput });
+      bindPoolMassInput(remainingInput, 0, !!group.massBased);
+      feedCheckInputs.push({ batchId: group.batchId, feedTypeId:group.feedTypeId, unit:group.unit, massBased: !!group.massBased, locationId: group.locationId, input: remainingInput });
       panel.appendChild(el('div', {
         className: 'card-inset',
         style: { marginTop: 'var(--space-2)', padding: 'var(--space-3)' },
@@ -337,7 +338,7 @@ export function openSubmoveCloseSheet(paddockWindow, _operationId) {
             const readings = feedCheckInputs.map(row => ({
               feedTypeId: row.feedTypeId,
               locationId: row.locationId,
-              remainingQuantity: Number(row.input.value),
+              remainingQuantity: poolInputCanonicalValue(row.input, row.massBased),
               unit: row.unit,
             }));
             if (readings.every(row => Number.isFinite(row.remainingQuantity) && row.remainingQuantity >= 0)) {
@@ -377,7 +378,7 @@ export function openSubmoveCloseSheet(paddockWindow, _operationId) {
 
           // OI-0119: write the feed check + items so DMI-8 converts the prior
           // interval's storedDmiKg from estimated → actual on re-read.
-          if(hasStoredFeed && feedCheckInputs.length && poolWritesEnabled())writePoolCheck({operationId:first.operationId,eventId:first.eventId,date:dateClosed,time:timeClosed,readings:feedCheckInputs.map(row=>({feedTypeId:row.feedTypeId,locationId:row.locationId,remainingQuantity:Number(row.input.value),unit:row.unit}))});
+          if(hasStoredFeed && feedCheckInputs.length && poolWritesEnabled())writePoolCheck({operationId:first.operationId,eventId:first.eventId,date:dateClosed,time:timeClosed,readings:feedCheckInputs.map(row=>({feedTypeId:row.feedTypeId,locationId:row.locationId,remainingQuantity:poolInputCanonicalValue(row.input,row.massBased),unit:row.unit}))});
           else if (hasStoredFeed && feedCheckInputs.length) {
             const check = FeedCheckEntity.create({
               operationId: first.operationId,

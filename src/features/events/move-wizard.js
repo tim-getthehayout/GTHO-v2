@@ -49,7 +49,7 @@ import { findPriorWindowsToEnd, renderPriorWindowOffers, acceptedOfferGroupIds, 
 import {
   deriveMoveWizardMode, selfOwnedMoveLocationIds, moveDestinationPreflightError,
 } from './open-cohort.js';
-import { groupAmountText, unitLabelForMode } from '../feed/pool-display.js';
+import { groupAmountText, unitLabelForMode, poolInputCanonicalValue } from '../feed/pool-display.js';
 
 // ---------------------------------------------------------------------------
 // Move Wizard (CP-19)
@@ -143,7 +143,8 @@ function wizardPoolGroups(eventId,date,time){return Object.fromEntries([...liveF
 /** OI-0259: Step 3 remaining input is the close-check qty (no live prefill). */
 function enteredRemainingQty(toggle) {
   const v = toggle?.residualInput ? String(toggle.residualInput.value).trim() : '';
-  return Number(v);
+  if (!toggle?.residualInput || v === '' || !toggle.massBased) return Number(v);
+  return poolInputCanonicalValue(toggle.residualInput, true);
 }
 
 // OI-0289 / #583: locked key and copy in en.json (`event.feedTransferNothingToCarry`).
@@ -590,6 +591,7 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
         batchId: group.batchId,
         feedTypeId: group.feedTypeId,
         unit,
+        massBased: !!group.massBased,
         locationId: group.locationId,
         total: group.total,
         choice: 'move',  // default
@@ -711,7 +713,7 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
       try {
         const groups=wizardPoolGroups(sourceEvent.id,dateOut,timeOut);
         const toggles=new Map((transferToggles||[]).map(row=>[row.key,row]));
-        const readings=Object.entries(groups).flatMap(([key,group])=>{const toggle=toggles.get(key);if(toggle?.choice!=='residual')return [];return [{feedTypeId:group.feedTypeId,locationId:group.locationId,unit:group.unit,remainingQuantity:Number(toggle.residualInput.value)}];});
+        const readings=Object.entries(groups).flatMap(([key,group])=>{const toggle=toggles.get(key);if(toggle?.choice!=='residual')return [];return [{feedTypeId:group.feedTypeId,locationId:group.locationId,unit:group.unit,remainingQuantity:enteredRemainingQty(toggle)}];});
         if(readings.length && readings.every(row=>Number.isFinite(row.remainingQuantity) && row.remainingQuantity>=0)){
           const warnings=previewPoolCheck({operationId,eventId:sourceEvent.id,date:dateOut,time:timeOut,readings,isCloseReading:true});
           if(warnings.length){

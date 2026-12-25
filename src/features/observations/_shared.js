@@ -306,13 +306,13 @@ export function renderConditionChips(initialValue) {
  */
 export function renderRecoveryWindow(initialMin, initialMax) {
   const minInput = el('input', {
-    type: 'number', className: 'obs-compact-input',
+    type: 'number', className: 'obs-compact-input obs-recovery-input',
     min: '0', step: '1',
     value: initialMin ?? '',
     'data-testid': 'obs-card-recovery-min',
   });
   const maxInput = el('input', {
-    type: 'number', className: 'obs-compact-input',
+    type: 'number', className: 'obs-compact-input obs-recovery-input',
     min: '0', step: '1',
     value: initialMax ?? '',
     'data-testid': 'obs-card-recovery-max',

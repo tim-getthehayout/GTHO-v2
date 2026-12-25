@@ -659,6 +659,10 @@ body.field-mode .auth-overlay .header-build-stamp {
 /* A class that sets display would override the browser [hidden] rule. */
 .card[hidden] { display: none; }
 
+/* A .btn sets display, which would otherwise override the hidden attribute
+   (Confirm time, Save while a plausibility warning shows, assistant Retry/End). */
+.btn[hidden] { display: none; }
+
 .card-inset {
   background: var(--bg2);
   border-radius: var(--radius-md);
@@ -1466,6 +1470,14 @@ body.field-mode .auth-overlay .header-build-stamp {
   outline: none;
   border-color: var(--color-teal-base, #0a7ea4);
   box-shadow: 0 0 0 3px rgba(10, 126, 164, 0.15);
+}
+/* Recovery Window: two default-size number inputs overflow the sheet on phones. */
+.obs-recovery-input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  max-width: 9rem;
+  box-sizing: border-box;
 }
 /* OI-0114 NC-5: unit suffix floats inside the input, right-aligned. */
 .input-suffix { position: relative; display: inline-block; }

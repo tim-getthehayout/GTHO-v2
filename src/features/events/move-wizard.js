@@ -24,6 +24,7 @@ import * as FeedCheckEntity from '../../entities/event-feed-check.js';
 import * as FeedCheckItemEntity from '../../entities/event-feed-check-item.js';
 import { renderPreGrazeCard } from '../observations/pre-graze-card.js';
 import { isNoPasturePw, renderStoredFeedOnlyCheckbox } from './no-pasture.js';
+import { isConfinementLocation } from './confinement-forage-ui.js';
 import { renderPostGrazeCard } from '../observations/post-graze-card.js';
 import { getLiveRemainingForMove } from '../../calcs/feed-state.js';
 import { showToast } from '../../ui/toast.js';
@@ -1073,9 +1074,9 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
       // the group-window batch above.
       for (const pw of paddockPlan.toClose) {
         closePaddockWindow(pw.locationId, sourceEvent.id, dateOut, timeOut);
-        // OI-0363: skip an empty close observation on a 100% stored window only.
+        // Skip an empty close observation on a 100% stored or confinement window.
         const values = postGraze ? postGraze.getValues() : {};
-        if (isNoPasturePw(pw) && observationPayloadEmpty(values)) continue;
+        if ((isNoPasturePw(pw) || isConfinementLocation(getById('locations', pw.locationId))) && observationPayloadEmpty(values)) continue;
         createObservation(operationId, pw.locationId, 'close', pw.id, new Date().toISOString(), values);
       }
 

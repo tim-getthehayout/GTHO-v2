@@ -19,6 +19,8 @@ import { poolWritesEnabled, liveFeedPools, writePoolCheck } from '../feed/pool-l
 import { poolDisplayMode } from '../../calcs/feed-pools.js';
 import { eventDisplayName } from './window-integrity.js';
 import { createObservation } from './index.js';
+import { isConfinementLocation } from './confinement-forage-ui.js';
+import { isNoPasturePw } from './no-pasture.js';
 
 /**
  * Prior stays to offer to end: windows of these groups in another event that
@@ -173,7 +175,9 @@ export function applyPriorWindowEnds(priors, date, time, { operationId } = {}) {
     const plan = classifyPaddockWindowsForClose(getAll('eventPaddockWindows').filter(w => w.eventId === eventId), date, time);
     for (const pw of plan.toClose) {
       closePaddockWindow(pw.locationId, eventId, date, time);
-      createObservation(opId, pw.locationId, 'close', pw.id, new Date().toISOString(), {});
+      if (!(isConfinementLocation(getById('locations', pw.locationId)) || isNoPasturePw(pw))) {
+        createObservation(opId, pw.locationId, 'close', pw.id, new Date().toISOString(), {});
+      }
     }
     for (const pw of plan.toClamp) {
       update('eventPaddockWindows', pw.id, { dateClosed: date, timeClosed: time },

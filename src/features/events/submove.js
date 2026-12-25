@@ -517,7 +517,7 @@ export function openAdvanceStripSheet(evt, operationId) {
             inputs.dateClosed.value,
             inputs.timeClosed.value || null,
           );
-          if (closedId) {
+          if (closedId && !(isConfinementLocation(getById('locations', openStrip.locationId)) || isNoPasturePw(openStrip))) {
             createObservation(operationId, openStrip.locationId, 'close', closedId, new Date().toISOString());
           }
 
@@ -554,7 +554,9 @@ export function openAdvanceStripSheet(evt, operationId) {
             inputs.dateClosed.value,
             inputs.timeClosed.value || null,
           );
-          createObservation(operationId, openStrip.locationId, 'close', openStrip.id, new Date().toISOString());
+          if (!(isConfinementLocation(getById('locations', openStrip.locationId)) || isNoPasturePw(openStrip))) {
+            createObservation(operationId, openStrip.locationId, 'close', openStrip.id, new Date().toISOString());
+          }
           advanceStripSheet.close();
         } catch (err) {
           statusEl.appendChild(el('span', {}, [err.message]));

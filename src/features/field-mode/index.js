@@ -24,6 +24,7 @@ import * as HeatRecordEntity from '../../entities/animal-heat-record.js';
 import { isDairyVisibleNow, openMilkPickupSheet, openCalfFeedingSheet } from '../milk/index.js';
 import { openAssignBabySheet } from '../animals/dam-assignment.js';
 import { openRecordBirthSheet } from '../animals/birth-flow.js';
+import { animalDisplayName } from '../animals/animal-label.js';
 
 let unsubs = [];
 let expandedEventId = null;
@@ -392,11 +393,12 @@ function renderHeatStep1(opId, eventFilter, groupFilter, query) {
     // Look up group memberships once for display
     const allMemberships = getAll('animalGroupMemberships').filter(m => !m.dateLeft);
     for (const animal of pool) {
-      const tag = animal.tagNum || `A-${animal.id.slice(0, 5)}`;
+      const title = animalDisplayName(animal);
       const membership = allMemberships.find(m => m.animalId === animal.id);
       const group = membership ? getById('groups', membership.groupId) : null;
       const groupName = group?.name || '';
-      const nameParts = [animal.name, groupName].filter(Boolean).join(' \u00B7 ');
+      const extraName = animal.name && title !== animal.name ? animal.name : '';
+      const nameParts = [extraName, groupName].filter(Boolean).join(' \u00B7 ');
       const lastHeat = getLastHeatDate(animal);
       const lastLabel = lastHeat ? `Last: ${formatShortDate(lastHeat.slice(0, 10))}` : '';
 
@@ -405,7 +407,7 @@ function renderHeatStep1(opId, eventFilter, groupFilter, query) {
         onClick: () => renderHeatStep2(opId, animal, eventFilter, groupFilter, query),
       }, [
         el('div', {}, [
-          el('div', { style: { fontSize: '15px', fontWeight: '600' } }, [tag]),
+          el('div', { style: { fontSize: '15px', fontWeight: '600' } }, [title]),
           nameParts ? el('div', { style: { fontSize: '12px', color: 'var(--text2)' } }, [nameParts]) : null,
         ].filter(Boolean)),
         lastLabel ? el('div', { style: { fontSize: '11px', color: 'var(--text3)' } }, [lastLabel]) : null,
@@ -426,7 +428,8 @@ function renderHeatStep2(opId, animal, eventFilter, groupFilter, query) {
   clear(panel);
   panel.appendChild(el('div', { className: 'sheet-handle' }));
 
-  const tag = animal.tagNum || `A-${animal.id.slice(0, 5)}`;
+  const label = animalDisplayName(animal);
+  const nameSuffix = animal.name && animal.name !== label ? ` \u2014 ${animal.name}` : '';
   const todayStr = getLocalTodayStr();
   const nowTime = new Date().toTimeString().slice(0, 5);
 
@@ -438,7 +441,7 @@ function renderHeatStep2(opId, animal, eventFilter, groupFilter, query) {
 
   // Animal label
   panel.appendChild(el('div', { style: { fontSize: '15px', fontWeight: '600', marginBottom: '12px' } }, [
-    `${tag}${animal.name ? ` \u2014 ${animal.name}` : ''}`,
+    `${label}${nameSuffix}`,
   ]));
 
   // Date + time
@@ -471,7 +474,7 @@ function renderHeatStep2(opId, animal, eventFilter, groupFilter, query) {
         const record = HeatRecordEntity.create({ operationId: opId, animalId: animal.id, observedAt, notes: notesInput.value.trim() || null });
         add('animalHeatRecords', record, HeatRecordEntity.validate, HeatRecordEntity.toSupabaseShape, 'animal_heat_records');
         // Toast
-        showToast(`Heat recorded \u2014 ${tag}`, null, { style: FIELD_TOAST_STYLE, duration: 2500, fadeAfter: 2000 });
+        showToast(`Heat recorded \u2014 ${label}`, null, { style: FIELD_TOAST_STYLE, duration: 2500, fadeAfter: 2000 });
         // Return to Step 1 (stays open for multi-record)
         renderHeatStep1(opId, eventFilter, groupFilter, query);
       } catch (err) { statusEl.appendChild(el('span', {}, [err.message])); }

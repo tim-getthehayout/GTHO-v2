@@ -10,6 +10,8 @@ export const RELEASE_NOTES = [
     highlights: [
       'A new feed pool check lists only the feed pools that still have hay at the date and time you choose. Pools already at 0 are left off. If you change the date or time, the list updates.',
       'If no pool has hay left at that time, the check says so and Save is turned off. You can still edit or delete a saved check that recorded 0.',
+      'Confirm time stays hidden once the time is confirmed, and Save stays hidden while a feed warning shows Fix and Save anyway.',
+      'Recovery Window days fit on a phone. Field Mode names an animal by its tag, name, or EID, and says Unnamed when none of those are set.',
     ],
   },
   {

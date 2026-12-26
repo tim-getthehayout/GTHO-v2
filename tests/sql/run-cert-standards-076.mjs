@@ -89,6 +89,7 @@ async function fixture() {
     INSERT INTO public.animal_treatments (id, operation_id, animal_id) VALUES (${sqlQuote(TREAT)}, ${sqlQuote(OP)}, ${sqlQuote(ANIMAL)});
     GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated, anon;
     GRANT USAGE ON SCHEMA public TO authenticated, anon, service_role;
+    GRANT USAGE ON SCHEMA auth TO authenticated, anon, service_role;
     GRANT EXECUTE ON FUNCTION public.is_bot() TO authenticated, anon;
     GRANT EXECUTE ON FUNCTION public.is_operation_admin(uuid) TO authenticated, anon;
     GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated, anon;

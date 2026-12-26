@@ -271,7 +271,7 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 BEGIN
-  IF current_user NOT IN ('authenticated', 'anon') THEN
+  IF COALESCE(NULLIF(current_setting('role', true), 'none'), session_user) NOT IN ('authenticated', 'anon') THEN
     RETURN OLD;
   END IF;
   IF EXISTS (

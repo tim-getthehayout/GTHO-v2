@@ -2,6 +2,7 @@
 
 import { isCertificationCaptureReleased } from '../../data/schema-release.js';
 import { normalizeStandardsArray } from '../../entities/operation.js';
+import { addDays } from '../../utils/date-utils.js';
 
 export const CERT_STANDARDS = ['aga', 'nop', 'opt'];
 
@@ -115,13 +116,7 @@ export function optNoticeDeadlineDate(disqualifiedAtIso, tz) {
   } catch {
     return null;
   }
-  const [yy, mm, dd] = localYmd.split('-').map(Number);
-  const utc = new Date(Date.UTC(yy, mm - 1, dd));
-  utc.setUTCDate(utc.getUTCDate() + 10);
-  const y = utc.getUTCFullYear();
-  const m = String(utc.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(utc.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return addDays(localYmd, 10);
 }
 
 export function formatTriState(val, { csv = false } = {}) {

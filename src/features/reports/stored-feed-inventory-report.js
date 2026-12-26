@@ -12,6 +12,7 @@ import { csvFilename } from '../../utils/csv.js';
 import { csvExportButton, metricNumber, metricText, renderSortableTable, sortRows, toggleSort } from './report-table.js';
 import { formatFarmDate, mountReportPeriod, readReportFarm, resolveReportPeriod } from './report-period.js';
 import { isBatchSupplierReleased } from '../../data/schema-release.js';
+import { batchNumberById } from './cert-phase1.js';
 
 const SOURCE_KEY = {
   purchase: 'reports.sourcePurchase',
@@ -49,8 +50,13 @@ function movesBlock(row) {
   return details;
 }
 
+function batchNumbers() {
+  return batchNumberById(getAll('batches') || []);
+}
+
 function columnsFor(unitSystem, supplierReleased) {
   const weight = unitLabel('weight', unitSystem);
+  const numbers = batchNumbers();
   const cols = [
     {
       key: 'name',
@@ -63,6 +69,12 @@ function columnsFor(unitSystem, supplierReleased) {
         if (moves) wrap.appendChild(moves);
         return wrap;
       },
+    },
+    {
+      key: 'batchNumber',
+      header: t('reports.colBatchNumber'),
+      sortValue: (row) => numbers.get(row.batchId) || '',
+      cell: (row) => numbers.get(row.batchId) || '\u2014',
     },
     {
       key: 'feedType',
@@ -130,8 +142,10 @@ function columnsFor(unitSystem, supplierReleased) {
 export function storedFeedInventoryCsvModel(result, unitSystem) {
   const weight = unitLabel('weight', unitSystem);
   const released = result?.supplierReleased === true;
+  const numbers = batchNumbers();
   const columns = [
     { key: 'name', header: 'Batch', type: 'text' },
+    { key: 'batchNumber', header: 'Batch #', type: 'text' },
     { key: 'feedType', header: 'Feed type', type: 'text' },
     { key: 'source', header: 'Source', type: 'text' },
   ];
@@ -151,6 +165,7 @@ export function storedFeedInventoryCsvModel(result, unitSystem) {
     for (const row of group.rows || []) {
       const out = {
         name: row.name || '',
+        batchNumber: numbers.get(row.batchId) || '',
         feedType: row.feedTypeName || '',
         source: sourceLabel(row.source),
         sourceField: row.source === 'harvest' ? (row.sourceFieldName || '') : '',

@@ -8,6 +8,7 @@ import { t } from '../../i18n/i18n.js';
 import { getAll } from '../../data/store.js';
 import { computeDmiByAnimal } from '../../calcs/dmi-by-animal-report.js';
 import { withZone } from '../../calcs/primitives/time.js';
+import { computePastureDayCounts, pastureDmiPct, pasturePctText } from './cert-phase1.js';
 import { unitLabel } from '../../utils/units-core.js';
 import { csvFilename } from '../../utils/csv.js';
 import {
@@ -37,6 +38,10 @@ function dmCell(totalKg, perHeadKg, isBulk, unitSystem) {
       t('reports.dmiAnimalPerHead', { amount: metricText(perHeadKg, unitSystem) }),
     ]),
   ]);
+}
+
+function certNote(testId, key) {
+  return el('p', { className: 'reports-note', 'data-testid': testId }, [t(key)]);
 }
 
 function animalCell(row) {
@@ -89,6 +94,24 @@ function columnsFor(unitSystem) {
       cell: (row) => dmCell(row.totalKg, row.perHeadTotalKg, row.isBulk, unitSystem),
     },
     {
+      key: 'pastureDmiPct',
+      header: t('reports.colPastureDmiPct'),
+      sortValue: (row) => row.pastureDmiPct,
+      cell: (row) => pasturePctText(row.pastureDmiPct),
+    },
+    {
+      key: 'pastureDays',
+      header: t('reports.colPastureDays'),
+      sortValue: (row) => row.pastureDays,
+      cell: (row) => String(row.pastureDays ?? 0),
+    },
+    {
+      key: 'storedOnlyDays',
+      header: t('reports.colStoredOnlyDays'),
+      sortValue: (row) => row.storedOnlyDays,
+      cell: (row) => String(row.storedOnlyDays ?? 0),
+    },
+    {
       key: 'flags',
       header: t('reports.colFlags'),
       sortValue: (row) => (row.estimatedWeight ? 2 : row.known ? 0 : 1),
@@ -132,6 +155,9 @@ export function dmiByAnimalCsvModel(rows, unitSystem) {
       { key: 'pastureDm', header: `Pasture DM (${weight})`, type: 'number' },
       { key: 'storedDm', header: `Stored feed DM (${weight})`, type: 'number' },
       { key: 'totalDm', header: `Total DM (${weight})`, type: 'number' },
+      { key: 'pastureDmiPct', header: '% DMI from pasture', type: 'number' },
+      { key: 'pastureDays', header: 'Pasture days', type: 'number' },
+      { key: 'storedOnlyDays', header: 'Stored-only days', type: 'number' },
       { key: 'bulkHeadCount', header: 'Lot head count', type: 'number' },
       { key: 'perHeadTotalDm', header: `Per-head total DM (${weight})`, type: 'number' },
       { key: 'flags', header: 'Flags', type: 'text' },
@@ -143,6 +169,9 @@ export function dmiByAnimalCsvModel(rows, unitSystem) {
       pastureDm: metricNumber(row.pastureKg, unitSystem),
       storedDm: metricNumber(row.storedKg, unitSystem),
       totalDm: metricNumber(row.totalKg, unitSystem),
+      pastureDmiPct: row.pastureDmiPct == null ? null : row.pastureDmiPct,
+      pastureDays: row.pastureDays ?? 0,
+      storedOnlyDays: row.storedOnlyDays ?? 0,
       bulkHeadCount: row.isBulk ? row.bulkHeadCount : null,
       perHeadTotalDm: row.isBulk ? metricNumber(row.perHeadTotalKg, unitSystem) : null,
       flags: flagCsvLabel(row),
@@ -254,7 +283,7 @@ export function renderDmiByAnimalReport() {
       ? { rows: [], unallocated: [], historicalGroups: [] }
       : withZone(farm.tz, () => {
           const ctx = animalIntakeContext(farm, period);
-          return computeDmiByAnimal({
+          const computed = computeDmiByAnimal({
             groups: getAll('groups') || [],
             groupWindows: ctx.metricCtx.groupWindows,
             events: ctx.events,
@@ -270,6 +299,28 @@ export function renderDmiByAnimalReport() {
             historicalAnimalBasis: ctx.metricCtx.historicalAnimalBasis,
             historicalFeedings: ctx.metricCtx.historicalFeedings,
           });
+          const counts = computePastureDayCounts({
+            events: ctx.events,
+            paddockWindows: ctx.metricCtx.paddockWindows,
+            groupWindows: ctx.metricCtx.groupWindows,
+            memberships: ctx.metricCtx.memberships,
+            animals: ctx.metricCtx.animals,
+            locations: ctx.metricCtx.locations,
+            windowStart: period.start,
+            countedThrough: period.countedThrough,
+          });
+          return {
+            ...computed,
+            rows: computed.rows.map((row) => {
+              const count = counts.byAnimal.get(row.animalId) || { pastureDays: 0, storedOnlyDays: 0 };
+              return {
+                ...row,
+                pastureDmiPct: pastureDmiPct(row.pastureKg, row.totalKg),
+                pastureDays: count.pastureDays,
+                storedOnlyDays: count.storedOnlyDays,
+              };
+            }),
+          };
         });
 
     const columns = columnsFor(farm.unitSystem);
@@ -285,6 +336,19 @@ export function renderDmiByAnimalReport() {
       columns: model.columns,
       rows: model.rows,
     }));
+
+    if (!period.invalid) {
+      content.appendChild(certNote('reports-dmi-animal-implied-note', 'reports.certImpliedNote'));
+      if (result.historicalGroups.length > 0) {
+        content.appendChild(certNote('reports-dmi-animal-history-coverage-note', 'reports.certAnimalHistoryNote'));
+      }
+      if (result.unallocated.length > 0) {
+        content.appendChild(certNote('reports-dmi-animal-unallocated-coverage-note', 'reports.certAnimalUnallocatedNote'));
+      }
+      if (shown.some((row) => row.isBulk === true)) {
+        content.appendChild(certNote('reports-dmi-animal-lot-note', 'reports.certAnimalLotNote'));
+      }
+    }
 
     if (period.invalid) {
       content.appendChild(el('p', { className: 'reports-note' }, [t('reports.periodEmpty')]));

@@ -2705,7 +2705,16 @@
     "dmiAnimalUnallocatedUnknownLine": "{reason} ({days} d not counted)",
     "dmiAnimalHistoryTitle": "Group-only history (not split by animal)",
     "dmiAnimalHistoryNote": "Historical winter records have no animal IDs and are not allocated to individual animals.",
-    "dmiAnimalHistoryLine": "{label} — Pasture: {pasture}, Stored: {stored}, Total: {total} ({days} d)"
+    "dmiAnimalHistoryLine": "{label} — Pasture: {pasture}, Stored: {stored}, Total: {total} ({days} d)",
+    "colPastureDmiPct": "% DMI from pasture",
+    "colPastureDays": "Pasture days",
+    "colStoredOnlyDays": "Stored-only days",
+    "colBatchNumber": "Batch #",
+    "certImpliedNote": "Pasture DM is implied pasture intake: the animals' demand minus the stored feed they ate. % DMI from pasture is that implied pasture DM divided by total DM.",
+    "certAnimalHistoryNote": "Group-only history in this period has no animal IDs, so it is left out of each animal's % DMI from pasture and day counts. It is listed under Group-only history below.",
+    "certAnimalUnallocatedNote": "Intake listed under Unallocated below could not be split to animals, so it is left out of each animal's % DMI from pasture.",
+    "certAnimalLotNote": "A lot row stands for every head in the lot, so its % DMI from pasture is a lot figure, not one animal's.",
+    "certGroupHistoryNote": "Group-only history in this period is not included in DMI by group. Home pasture % does include that history, so the two can differ for this period."
   },
   "todos": {
     "title": "Todos",

@@ -21,6 +21,7 @@ import {
 } from './report-table.js';
 import { formatFarmDate, mountReportPeriod, readReportFarm, resolveReportPeriod } from './report-period.js';
 import { isBatchSupplierReleased } from '../../data/schema-release.js';
+import { batchNumberById } from './cert-phase1.js';
 
 const SOURCE_KEY = {
   purchase: 'reports.sourcePurchase',
@@ -72,8 +73,13 @@ function presentLines(lines) {
   }));
 }
 
+function batchNumbers() {
+  return batchNumberById(getAll('batches') || []);
+}
+
 function columnsFor(unitSystem, supplierReleased) {
   const weight = unitLabel('weight', unitSystem);
+  const numbers = batchNumbers();
   const cols = [
     {
       key: 'batch',
@@ -82,6 +88,12 @@ function columnsFor(unitSystem, supplierReleased) {
       cell: (row) => el('span', {
         'data-testid': `reports-feed-trace-row-${row.deliveryId || row.batchId}`,
       }, [row.name || '\u2014']),
+    },
+    {
+      key: 'batchNumber',
+      header: t('reports.colBatchNumber'),
+      sortValue: (row) => numbers.get(row.batchId) || '',
+      cell: (row) => numbers.get(row.batchId) || '\u2014',
     },
     {
       key: 'feedType',
@@ -191,8 +203,10 @@ function columnsFor(unitSystem, supplierReleased) {
 export function storedFeedTraceCsvModel(result, unitSystem, lines) {
   const weight = unitLabel('weight', unitSystem);
   const released = result?.supplierReleased === true;
+  const numbers = batchNumbers();
   const columns = [
     { key: 'name', header: 'Batch', type: 'text' },
+    { key: 'batchNumber', header: 'Batch #', type: 'text' },
     { key: 'feedType', header: 'Feed type', type: 'text' },
     { key: 'source', header: 'Source', type: 'text' },
   ];
@@ -220,6 +234,7 @@ export function storedFeedTraceCsvModel(result, unitSystem, lines) {
   const rows = source.map((row) => {
     const out = {
       name: row.name || '',
+      batchNumber: numbers.get(row.batchId) || '',
       feedType: row.feedTypeName || '',
       source: sourceLabel(row.source),
       sourceField: row.source === 'harvest' ? (row.sourceFieldName || '') : '',

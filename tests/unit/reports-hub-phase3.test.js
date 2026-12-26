@@ -432,7 +432,10 @@ describe('Reports Hub Phase 3 — REP-3 DMI by animal', () => {
     expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(csv).toContain('Pasture DM (kg)');
     expect(csv).toContain('Per-head total DM (kg)');
-    expect(csv).toContain('Alpha Lot,Main Herd,3,100,20,120,4,30,Estimated weight');
+    expect(csv).toContain('Alpha Lot,Main Herd,3,100,20,120,');
+    const alphaLine = csv.replace(/^\uFEFF/, '').split('\r\n').find((row) => row.startsWith('Alpha Lot,'));
+    expect(alphaLine.endsWith(',4,30,Estimated weight')).toBe(true);
+    expect(csv).toContain('% DMI from pasture,Pasture days,Stored-only days');
   });
 
   it('guards against getLocalTodayStr() and verifies .reports-flag-row gap: 6px;', () => {

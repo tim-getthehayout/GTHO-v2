@@ -5386,6 +5386,31 @@ body.field-mode.setup-chat-docked #app { margin-right: 0; }
   font-size: 15px;
 }
 
+.reports-forecast { min-width: 0; max-width: 100%; }
+.reports-forecast-desktop { display: none; }
+.reports-forecast-mobile { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.reports-forecast-card,
+.reports-forecast-summary {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.reports-forecast-card.reports-forecast-attached { margin-left: 1.25rem; }
+.reports-forecast-table { width: 100%; min-width: 0; table-layout: fixed; }
+.reports-forecast-table th,
+.reports-forecast-table td { white-space: normal; overflow-wrap: anywhere; }
+.reports-forecast-table th { cursor: default; }
+tr.reports-forecast-attached td:first-child { padding-left: 1.75rem; }
+.reports-forecast-subtle { color: var(--text2); font-size: 13px; }
+.reports-forecast-line { margin: 2px 0; }
+.reports-forecast-summary-list { margin: 6px 0 0; padding-left: 1.2rem; }
+@media (min-width: 900px) {
+  .reports-forecast-mobile { display: none; }
+  .reports-forecast-desktop { display: block; min-width: 0; }
+}
+
 .reports-check {
   display: flex;
   align-items: center;

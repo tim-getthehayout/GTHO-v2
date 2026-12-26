@@ -27,7 +27,7 @@ vi.mock('../../src/features/auth/session.js', () => ({
 
 const OP = '00000000-0000-0000-0000-0000000000aa';
 const FARM = '00000000-0000-0000-0000-0000000000bb';
-const KEYS = ['feed', 'dmiByGroup', 'dmiByAnimal', 'storedFeed', 'npk', 'farmBalance', 'response', 'mapData', 'locationReport', 'hayHarvested', 'storedFeedInventory', 'storedFeedTrace', 'animals', 'season', 'surveys', 'weaning'];
+const KEYS = ['feed', 'dmiByGroup', 'dmiByAnimal', 'dmiForecast', 'storedFeed', 'npk', 'farmBalance', 'response', 'mapData', 'locationReport', 'hayHarvested', 'storedFeedInventory', 'storedFeedTrace', 'animals', 'season', 'surveys', 'weaning'];
 
 beforeAll(() => setLocale('en', en));
 
@@ -68,7 +68,7 @@ describe('Reports hub landing', () => {
     const categories = [...root.querySelectorAll('[data-testid^="reports-hub-category-"]')].map((s) => s.querySelector('h2').textContent);
     expect(categories).toEqual(['Feed & intake', 'Stored feed & harvest', 'Land & nutrients', 'Animals']);
     const inCat = (c) => [...q(root, 'reports-hub-category-' + c).querySelectorAll('[data-report-key]')].map((a) => a.dataset.reportKey);
-    expect(inCat('feedIntake')).toEqual(['feed', 'dmiByGroup', 'dmiByAnimal']);
+    expect(inCat('feedIntake')).toEqual(['feed', 'dmiByGroup', 'dmiByAnimal', 'dmiForecast']);
     expect(inCat('storedFeedHarvest')).toEqual(['storedFeed', 'hayHarvested', 'storedFeedInventory', 'storedFeedTrace']);
     expect(inCat('landNutrients')).toEqual(['npk', 'farmBalance', 'response', 'mapData', 'locationReport']);
     expect(inCat('animals')).toEqual(['animals', 'season', 'surveys', 'weaning']);

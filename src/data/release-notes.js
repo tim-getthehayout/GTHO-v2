@@ -11,6 +11,7 @@ export const RELEASE_NOTES = [
       'When you backdate a feed check or hay delivery, the time hint now asks you to enter a time, including AM/PM. Confirm time shows only when there is a time to confirm.',
       'The Feed & DMI report no longer lists feed that moved in, moved out, or was left as residual between the totals and DMI by group. Those lines still show on each event\'s detail.',
       'DMI by animal and DMI by group now show the percent of dry matter from pasture, plus days on pasture and days on stored feed only. Pasture dry matter is implied intake: demand minus stored feed eaten. Stored feed inventory and trace now show each batch number.',
+      'Reports has a Forecast DMI by group page. It lists each group, then each animal, with weight, the dry matter percent of body weight, pregnancy, and whether she is nursing a calf. Calves sit under their mothers, with birth date and age in months. You can pick an earlier day to see that day\'s forecast.',
     ],
   },
   {

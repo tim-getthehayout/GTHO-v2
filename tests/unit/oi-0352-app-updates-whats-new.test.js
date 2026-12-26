@@ -277,6 +277,7 @@ describe('release notes', () => {
       title: 'Backdated feed checks ask for a time',
       highlights: [
         'When you backdate a feed check or hay delivery, the time hint now asks you to enter a time, including AM/PM. Confirm time shows only when there is a time to confirm.',
+        'The Feed & DMI report no longer lists feed that moved in, moved out, or was left as residual between the totals and DMI by group. Those lines still show on each event\'s detail.',
       ],
     },
     {
@@ -601,7 +602,7 @@ describe("What's new dialog", () => {
     expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-26"]')).toBeTruthy();
     expect(latest.textContent).toContain('December 26, 2026');
     expect(latest.textContent).toContain('Backdated feed checks ask for a time');
-    expect(latest.querySelectorAll('li').length).toBe(1);
+    expect(latest.querySelectorAll('li').length).toBe(2);
     expect(latest.textContent).toContain('When you backdate a feed check or hay delivery, the time hint now asks you to enter a time, including AM/PM. Confirm time shows only when there is a time to confirm.');
 
     const earlier = dialog.querySelector('[data-testid="whats-new-earlier"]');

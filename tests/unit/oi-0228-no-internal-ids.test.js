@@ -2,14 +2,17 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { setLocale } from '../../src/i18n/i18n.js';
 import en from '../../src/i18n/locales/en.json';
-import { _reset, add, closeGroupWindow } from '../../src/data/store.js';
+import { _reset, add, closeGroupWindow, getAll } from '../../src/data/store.js';
 import { eventDisplayNameFrom } from '../../src/features/events/event-display-name.js';
 import { animalDisplayName, aiBullDisplayName } from '../../src/features/animals/animal-label.js';
 import { buildAnimalLabel, cullMention } from '../../src/features/animals/cull-sheet.js';
 import { poolMovementWord } from '../../src/features/feed/pool-movement-label.js';
+import { isResidualRow } from '../../src/calcs/feed-residual.js';
 import { moveDestinationPreflightError } from '../../src/features/events/open-cohort.js';
 import { openEventDetailSheet } from '../../src/features/events/detail.js';
-import { renderReportsScreen } from '../../src/features/reports/index.js';
+import { renderReportsScreen, reportFeedEntryTotals } from '../../src/features/reports/index.js';
+import { display } from '../../src/utils/units.js';
+import { getUnitSystem } from '../../src/utils/preferences.js';
 import { setReportsTab } from '../../src/features/reports/report-tab-state.js';
 import '../../src/calcs/core.js';
 import * as OperationEntity from '../../src/entities/operation.js';
@@ -21,6 +24,8 @@ import * as LocationEntity from '../../src/entities/location.js';
 import * as PaddockWindowEntity from '../../src/entities/event-paddock-window.js';
 import * as FeedTypeEntity from '../../src/entities/feed-type.js';
 import * as FeedEntryEntity from '../../src/entities/event-feed-entry.js';
+import * as BatchEntity from '../../src/entities/batch.js';
+import * as CheckEntity from '../../src/entities/event-feed-check.js';
 
 const OP = '11111111-1111-4111-8111-111111111111';
 const FARM = '22222222-2222-4222-8222-222222222222';
@@ -186,11 +191,76 @@ describe('OI-0228 farmer-facing names', () => {
     const root = document.createElement('main');
     document.body.append(root);
     renderReportsScreen(root);
-    const carry = root.querySelector('[data-testid="report-pool-movement-12121212-1212-4121-8121-121212121212"]')?.textContent || '';
-    const removal = root.querySelector('[data-testid="report-pool-movement-13131313-1313-4131-8131-131313131313"]')?.textContent || '';
-    expect(carry).toContain('moved in');
-    expect(removal).toContain('moved out');
-    expect(carry).not.toContain(TRANSFER);
-    expect(removal).not.toContain('aaaaaaaa-bbbb');
+    expect(root.querySelectorAll('[data-testid^="report-pool-movement-"]')).toHaveLength(0);
+    expect(root.textContent).not.toContain('moved in');
+    expect(root.textContent).not.toContain('moved out');
+    expect(root.textContent).not.toContain(TRANSFER);
+    expect(root.textContent).not.toContain('aaaaaaaa-bbbb');
+    expect(root.querySelector('[data-testid="reports-feed-total-deliveries"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="reports-feed-total-dm"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="reports-feed-total-cost"]')).not.toBeNull();
+    expect(root.textContent).toContain('DMI by Group');
+  });
+
+  it('Feed report totals count only inventory feedings and skip residual while subtracting a pool removal', () => {
+    const CHECK = '15151515-1515-4151-8151-151515151515';
+    const BATCH = '14141414-1414-4141-8141-141414141414';
+    const snap = { feedTypeId: 'ft-hay', unitSnapshot: 'bale', weightPerUnitKgSnapshot: 100, dmPctSnapshot: 80 };
+    put('operations', OperationEntity, { id: OP, name: 'Op', unitSystem: 'metric' }, 'operations');
+    put('farms', FarmEntity, { id: FARM, name: 'Farm' }, 'farms');
+    put('events', EventEntity, { id: EVENT_ID, farmId: FARM }, 'events');
+    put('events', EventEntity, { id: OTHER_EVENT, farmId: FARM }, 'events');
+    put('locations', LocationEntity, { id: LOC_ID, farmId: FARM, name: 'North Pasture', type: 'land' }, 'locations');
+    put('feedTypes', FeedTypeEntity, { id: 'ft-hay', name: 'Hay', category: 'forage', unit: 'bale' }, 'feed_types');
+    put('batches', BatchEntity, {
+      id: BATCH, feedTypeId: 'ft-hay', name: 'Hay lot', unit: 'bale', quantity: 10, remaining: 8,
+      weightPerUnitKg: 999, dmPct: 10, costPerUnit: 5,
+    }, 'batches');
+    put('eventFeedChecks', CheckEntity, { id: CHECK, eventId: EVENT_ID, date: '2026-04-04', time: '11:00' }, 'event_feed_checks');
+    put('eventFeedEntries', FeedEntryEntity, {
+      id: '16161616-1616-4161-8161-161616161616',
+      eventId: EVENT_ID, locationId: LOC_ID, date: '2026-04-02', time: '09:00', quantity: 2,
+      kind: 'inventory_feeding', entryType: 'delivery', batchId: BATCH, ...snap,
+    }, 'event_feed_entries');
+    put('eventFeedEntries', FeedEntryEntity, {
+      id: '17171717-1717-4171-8171-171717171717',
+      eventId: EVENT_ID, locationId: LOC_ID, date: '2026-04-03', time: '09:00', quantity: 1,
+      kind: 'pool_carry', entryType: 'delivery', batchId: null,
+      transferId: '18181818-1818-4181-8181-181818181818', ...snap,
+    }, 'event_feed_entries');
+    put('eventFeedEntries', FeedEntryEntity, {
+      id: '19191919-1919-4191-8191-191919191919',
+      eventId: EVENT_ID, locationId: LOC_ID, date: '2026-04-03', time: '10:00', quantity: 1,
+      kind: 'pool_removal', entryType: 'removal', destinationType: 'event', destinationEventId: OTHER_EVENT,
+      batchId: null, transferId: '20202020-2020-4202-8202-202020202020', ...snap,
+    }, 'event_feed_entries');
+    put('eventFeedEntries', FeedEntryEntity, {
+      id: '21212121-2121-4121-8121-212121212121',
+      eventId: EVENT_ID, locationId: LOC_ID, date: '2026-04-04', time: '11:00', quantity: 5,
+      kind: 'pool_removal', entryType: 'removal', destinationType: 'event', destinationEventId: EVENT_ID,
+      batchId: null, transferId: CHECK, ...snap,
+    }, 'event_feed_entries');
+
+    const entries = getAll('eventFeedEntries');
+    const checks = getAll('eventFeedChecks');
+    const batches = getAll('batches');
+    expect(entries.filter(row => row.kind === 'inventory_feeding')).toHaveLength(1);
+    expect(entries.filter(row => row.kind === 'pool_carry')).toHaveLength(1);
+    expect(entries.filter(row => isResidualRow(row, { checks, entries }))).toHaveLength(1);
+    expect(entries.filter(row => row.kind === 'pool_removal' && !isResidualRow(row, { checks, entries }))).toHaveLength(1);
+
+    const totals = reportFeedEntryTotals(entries, batches, checks);
+    // 2 bales delivered (160 kg DM) + 1 carried in (80) − 1 moved out (80). The 5-bale residual is excluded.
+    expect(totals.totalDmKg).toBe(160);
+    expect(totals.unknownPoolDm).toBe(false);
+
+    const root = document.createElement('main');
+    document.body.append(root);
+    renderReportsScreen(root);
+    expect(root.querySelectorAll('[data-testid^="report-pool-movement-"]')).toHaveLength(0);
+    expect(root.querySelector('[data-testid="reports-feed-total-deliveries"]').textContent).toContain('1 deliveries');
+    expect(root.querySelector('[data-testid="reports-feed-total-dm"]').textContent)
+      .toContain(`${display(totals.totalDmKg, 'weight', getUnitSystem(), 1)} DM`);
+    expect(root.textContent.indexOf('DMI by Group')).toBeGreaterThan(root.textContent.indexOf('Total Feed Cost'));
   });
 });

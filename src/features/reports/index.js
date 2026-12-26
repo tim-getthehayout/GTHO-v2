@@ -24,12 +24,10 @@ import { renderStoredFeedInventoryReport } from './stored-feed-inventory-report.
 import { renderLocationReport } from './location-report.js';
 import { renderStoredFeedTraceReport } from './stored-feed-trace-report.js';
 import { formatShortDate } from '../../utils/date-format.js';
-import { poolMovementWord } from '../feed/pool-movement-label.js';
 import { openPregWorksheet } from '../animals/preg-worksheet.js';
 import {
   buildLocationMetricRows, defaultMetricWindow, residualNpkNote,
 } from '../events/rotation-calendar/location-metrics.js';
-import { feedQuantityLabel } from '../../utils/feed-units.js';
 
 /** Active tab state lives in report-tab-state.js (#377: the Feed card can pre-select a tab). */
 
@@ -308,14 +306,6 @@ function renderFeedDmiTab() {
     `$${totalCost.toFixed(2)}`,
     'reports-feed-total-cost',
   ));
-
-  for (const row of feedEntries.filter(row => row.kind === 'pool_carry' || row.kind === 'pool_removal')) {
-    const name = getById('feedTypes', row.feedTypeId)?.name || '?';
-    const tail = isResidualRow(row, { checks: feedChecks, entries: feedEntries })
-      ? t('pool.leftAsResidual')
-      : poolMovementWord(row.kind);
-    wrap.appendChild(el('div', { 'data-testid': `report-pool-movement-${row.id}`, className: 'form-hint' }, [`${row.date} ${row.time || ''} · ${name} · ${row.unitSnapshot ? feedQuantityLabel(row.quantity, row.unitSnapshot) : row.quantity} · ${tail}`]));
-  }
 
   // Group-by-group DMI breakdown
   wrap.appendChild(sectionHeading(t('reports.dmiByGroup')));

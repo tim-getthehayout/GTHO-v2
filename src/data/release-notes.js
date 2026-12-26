@@ -9,6 +9,7 @@ export const RELEASE_NOTES = [
     title: 'Backdated feed checks ask for a time',
     highlights: [
       'When you backdate a feed check or hay delivery, the time hint now asks you to enter a time, including AM/PM. Confirm time shows only when there is a time to confirm.',
+      'The Feed & DMI report no longer lists feed that moved in, moved out, or was left as residual between the totals and DMI by group. Those lines still show on each event\'s detail.',
     ],
   },
   {

@@ -76,6 +76,7 @@
     "stockAssessment": "Existing stock totals differ. Assess the historical inventory before changing this entry.",
     "unsupportedFeed": "Use Move feed out for transferred or removed feed.",
     "time": "Time",
+    "enterTime": "Enter a time (including AM/PM) for this historical observation.",
     "explicitTime": "Enter or confirm the time for this historical observation.",
     "timeReadback": "Time: {time}",
     "confirmTime": "Confirm time {time}",

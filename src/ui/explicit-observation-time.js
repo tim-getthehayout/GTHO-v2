@@ -11,7 +11,9 @@ export function explicitObservationTime(state, dateInput, timeInput) {
   } });
   function refresh() {
     const historical = dateInput.value !== getLocalTodayStr();
-    hint.textContent = historical && state.explicitTimeDate !== dateInput.value ? t('manualEntry.explicitTime') : t('manualEntry.timeReadback', { time: timeInput.value || '00:00' });
+    if (historical && !timeInput.value) hint.textContent = t('manualEntry.enterTime');
+    else if (historical && state.explicitTimeDate !== dateInput.value) hint.textContent = t('manualEntry.explicitTime');
+    else hint.textContent = t('manualEntry.timeReadback', { time: timeInput.value || '00:00' });
     confirm.textContent = t('manualEntry.confirmTime', { time: timeInput.value || '—' });
     confirm.hidden = !historical || state.explicitTimeDate === dateInput.value || !timeInput.value;
   }
@@ -25,12 +27,18 @@ export function explicitObservationTime(state, dateInput, timeInput) {
   });
   const entered = () => {
     if (!timeInput.isConnected) return;
-    state.time = timeInput.value; state.explicitTimeDate = dateInput.value; refresh();
+    state.time = timeInput.value; state.explicitTimeDate = timeInput.value ? dateInput.value : null; refresh();
   };
   timeInput.addEventListener('input', entered); timeInput.addEventListener('change', entered);
+  timeInput.addEventListener('blur', () => {
+    if (timeInput.isConnected && timeInput.value && state.explicitTimeDate !== dateInput.value) {
+      state.time = timeInput.value; state.explicitTimeDate = dateInput.value; refresh();
+    }
+  });
   refresh(); return el('div', {}, [hint, confirm]);
 }
 export function validateObservationTime(state) {
-  if (state.date !== getLocalTodayStr() && (!state.time || state.explicitTimeDate !== state.date)) throw new Error(t('manualEntry.explicitTime'));
+  if (state.date !== getLocalTodayStr() && !state.time) throw new Error(t('manualEntry.enterTime'));
+  if (state.date !== getLocalTodayStr() && state.explicitTimeDate !== state.date) throw new Error(t('manualEntry.explicitTime'));
   localFormTimestamp(state.date, state.time);
 }

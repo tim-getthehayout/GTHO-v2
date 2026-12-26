@@ -73,27 +73,34 @@ describe('narrow-phone header', () => {
   });
 });
 
-describe('2026-12-25 release notes', () => {
+describe('2026-12-26 release notes', () => {
   it('is the newest entry, newest first, with the release-notes schema', () => {
     const first = RELEASE_NOTES[0];
-    expect(first.id).toBe('2026-12-25');
-    expect(first.date).toBe('2026-12-25');
-    expect(latestReleaseId()).toBe('2026-12-25');
+    expect(first.id).toBe('2026-12-26');
+    expect(first.date).toBe('2026-12-26');
+    expect(latestReleaseId()).toBe('2026-12-26');
     expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
-    expect(first.highlights).toHaveLength(5);
+    expect(first.highlights).toHaveLength(1);
+    expect(first.title).toBe('Backdated feed checks ask for a time');
+    expect(first.highlights[0]).toContain('enter a time, including AM/PM');
     for (let i = 1; i < RELEASE_NOTES.length; i += 1) {
       expect(RELEASE_NOTES[i - 1].date > RELEASE_NOTES[i].date).toBe(true);
     }
-    const prior = RELEASE_NOTES.find((entry) => entry.id === '2026-12-24');
-    expect(prior.date).toBe('2026-12-24');
-    expect(prior.highlights).toHaveLength(8);
-    const text = [prior.title, ...prior.highlights].join('\n');
+    const prior = RELEASE_NOTES.find((entry) => entry.id === '2026-12-25');
+    expect(prior.date).toBe('2026-12-25');
+    expect(prior.title).toBe('Feed checks list hay that is left');
+    expect(prior.highlights).toHaveLength(5);
+    const dec24 = RELEASE_NOTES.find((entry) => entry.id === '2026-12-24');
+    expect(dec24.date).toBe('2026-12-24');
+    expect(dec24.highlights).toHaveLength(8);
+    const text = [dec24.title, ...dec24.highlights].join('\n');
     expect(text).toMatch(/Farm time zone/);
     expect(text).toMatch(/plural/);
     expect(text).toMatch(/Response/);
     expect(text).toMatch(/Hay harvested/);
     expect(text).toMatch(/More/);
     expect(text).not.toMatch(/OI-\d|#\d{2,}|\bPR\b|gtho-mcp|src\//);
+    expect([prior.title, ...prior.highlights].join('\n')).not.toMatch(/OI-\d|#\d{2,}|\bPR\b|gtho-mcp|src\//);
     const newest = [first.title, ...first.highlights].join('\n');
     expect(newest).not.toMatch(/OI-\d|#\d{2,}|\bPR\b|gtho-mcp|src\//);
   });

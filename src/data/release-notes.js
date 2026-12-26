@@ -4,6 +4,14 @@
 
 export const RELEASE_NOTES = [
   {
+    id: '2026-12-26',
+    date: '2026-12-26',
+    title: 'Backdated feed checks ask for a time',
+    highlights: [
+      'When you backdate a feed check or hay delivery, the time hint now asks you to enter a time, including AM/PM. Confirm time shows only when there is a time to confirm.',
+    ],
+  },
+  {
     id: '2026-12-25',
     date: '2026-12-25',
     title: 'Feed checks list hay that is left',

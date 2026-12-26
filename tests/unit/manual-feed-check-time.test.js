@@ -33,7 +33,9 @@ function snapshot() { return JSON.stringify({ checks: getAll('eventFeedChecks'),
 it('real backdated Save clears the silent clock, requires explicit time, names it, and leaves a 12:59 check before a 13:00 feeding', async () => {
   const panel = addForm(); expect(panel.querySelector('input[type="time"]').value).not.toBe('');
   fill(panel, 'input[type="date"]', '2026-11-09', 'change');
-  expect(panel.querySelector('input[type="time"]').value).toBe(''); expect(panel.textContent).toContain('Enter or confirm');
+  expect(panel.querySelector('input[type="time"]').value).toBe('');
+  expect(panel.textContent).toContain('Enter a time (including AM/PM) for this historical observation.');
+  expect(panel.querySelector('[data-testid="explicit-time"]').textContent).not.toMatch(/confirm/i);
   fill(panel, 'input[type="number"]', '2'); const before = snapshot(); button(panel, 'Save feed check').click(); expect(snapshot()).toBe(before);
   fill(panel, 'input[type="time"]', '12:59'); expect(panel.querySelector('[data-testid="explicit-time"]').textContent).toContain('12:59');
   button(panel, 'Save feed check').click(); expect(getAll('eventFeedChecks')[0]).toMatchObject({ date: '2026-11-09', time: '12:59' });

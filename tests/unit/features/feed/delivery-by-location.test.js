@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { _reset, add, getAll, getById, setSyncAdapter } from '../../../../src/data/store.js';
 import { openDeliverFeedSheet } from '../../../../src/features/feed/delivery.js';
+import { commitEdit, commitDelete } from '../../../../src/features/events/feed-entry-inline-form.js';
 import { setLocale, t } from '../../../../src/i18n/i18n.js';
 import en from '../../../../src/i18n/locales/en.json';
 import * as OperationEntity from '../../../../src/entities/operation.js';
@@ -51,6 +52,16 @@ const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
 function bump(times) {
   const plus = [...panel().querySelectorAll('.qty-btn')].find(btn => btn.textContent === '+');
   for (let i = 0; i < times; i++) plus.click();
+}
+function row(locKey, batchId) {
+  return q('feed-delivery-row-' + locKey + '-' + batchId);
+}
+function bumpRow(locKey, batchId, times) {
+  const plus = [...row(locKey, batchId).parentElement.querySelectorAll('.qty-btn')].find(btn => btn.textContent === '+');
+  for (let i = 0; i < times; i++) plus.click();
+}
+function qtyText(locKey, batchId) {
+  return row(locKey, batchId).parentElement.querySelector('.qty-val').textContent;
 }
 const save = () => panel().querySelector('.btn-green').click();
 const bal = (b, l) => getAll('batchLocationBalances').find(r => r.batchId === b && r.locationId === l).quantity;
@@ -114,19 +125,19 @@ describe('Log feeding by storage location', () => {
     ]);
   });
 
-  it('B2: the source follows the section, and picking the batch under another place moves the line', async () => {
-    q('feed-delivery-row-' + PAD + '-' + B1).click();
-    q('feed-delivery-row-' + BARN + '-' + B1).click();
-    expect(panel().querySelectorAll('.batch-sel.on')).toHaveLength(1);
-    expect(q('feed-delivery-row-' + BARN + '-' + B1).className).toContain('on');
-    q('feed-delivery-row-' + PAD + '-' + B1).click();
-    expect(q('feed-delivery-row-' + BARN + '-' + B1).className).not.toContain('on');
-    bump(10); // 5
-    save();
-    await flush();
-    const [entry] = getAll('eventFeedEntries');
-    expect([entry.batchId, entry.sourceLocationId, entry.quantity, entry.locationId]).toEqual([B1, PAD, 5, PASTURE]);
-    expect([bal(B1, PAD), bal(B1, BARN), getById('batches', B1).remaining]).toEqual([35, 60, 95]);
+  it('B2: picking the same batch under another place adds a second line and keeps the first quantity', () => {
+    row(PAD, B1).click();
+    bumpRow(PAD, B1, 4); // 2
+    row(BARN, B1).click();
+    expect(panel().querySelectorAll('.batch-sel.on')).toHaveLength(2);
+    expect(row(PAD, B1).className).toContain('on');
+    expect(row(BARN, B1).className).toContain('on');
+    expect(qtyText(PAD, B1)).toBe('2');
+    expect(qtyText(BARN, B1)).toBe('0');
+    row(PAD, B1).click();
+    expect(row(PAD, B1).className).not.toContain('on');
+    expect(row(BARN, B1).className).toContain('on');
+    expect(qtyText(BARN, B1)).toBe('0');
   });
 
   it('B3: the cap is the quantity at that place', async () => {
@@ -156,5 +167,178 @@ describe('Log feeding by storage location', () => {
     expect(q('feed-delivery-row-' + BARN + '-' + B1).className).toContain('on');
     expect(q('feed-delivery-row-' + PAD + '-' + B1).className).not.toContain('on');
     expect(() => lines.set([{ batchId: B5, qty: 1, sourceLocationId: BARN }])).toThrow('invalid-feeding-lines');
+  });
+
+  it('1: the same batch under Barn and Field pad stays selected, each with its own quantity', () => {
+    row(BARN, B1).click();
+    row(PAD, B1).click();
+    expect(panel().querySelectorAll('.batch-sel.on')).toHaveLength(2);
+    expect(row(BARN, B1).querySelector('.chk polyline')).toBeTruthy();
+    expect(row(PAD, B1).querySelector('.chk polyline')).toBeTruthy();
+    expect(row(BARN, B1).parentElement.style.border).toContain('green');
+    expect(row(PAD, B1).parentElement.style.border).toContain('green');
+    bumpRow(BARN, B1, 6); // 3
+    bumpRow(PAD, B1, 4); // 2
+    expect(qtyText(BARN, B1)).toBe('3');
+    expect(qtyText(PAD, B1)).toBe('2');
+    expect(row(BARN, B1).parentElement.querySelector('.qty-btn')).toBeTruthy();
+    expect(row(PAD, B1).parentElement.querySelector('.qty-btn')).toBeTruthy();
+  });
+
+  it('2: save writes one row per place and drops each balance by its own quantity', async () => {
+    row(BARN, B1).click();
+    bumpRow(BARN, B1, 6); // 3
+    row(PAD, B1).click();
+    bumpRow(PAD, B1, 4); // 2
+    save();
+    await flush();
+    const entries = getAll('eventFeedEntries');
+    expect(entries.map(entry => [entry.batchId, entry.sourceLocationId, entry.quantity, entry.locationId])).toEqual([
+      [B1, BARN, 3, PASTURE],
+      [B1, PAD, 2, PASTURE],
+    ]);
+    expect([bal(B1, BARN), bal(B1, PAD), getById('batches', B1).remaining]).toEqual([57, 38, 95]);
+  });
+
+  it('3: deselecting one place removes only that line', () => {
+    row(BARN, B1).click();
+    bumpRow(BARN, B1, 6); // 3
+    row(PAD, B1).click();
+    bumpRow(PAD, B1, 4); // 2
+    row(BARN, B1).click();
+    expect(panel().querySelectorAll('.batch-sel.on')).toHaveLength(1);
+    expect(row(BARN, B1).className).not.toContain('on');
+    expect(row(PAD, B1).className).toContain('on');
+    expect(qtyText(PAD, B1)).toBe('2');
+  });
+
+  it('4: the first place keeps its quantity after the second place is picked', () => {
+    row(BARN, B1).click();
+    bumpRow(BARN, B1, 6); // 3
+    row(PAD, B1).click();
+    expect(qtyText(BARN, B1)).toBe('3');
+    expect(qtyText(PAD, B1)).toBe('0');
+    expect(panel().querySelectorAll('.batch-sel.on')).toHaveLength(2);
+  });
+
+  it('5: one place over its holding refuses the whole save', async () => {
+    binding.fields.lines.set([
+      { batchId: B1, qty: 2, sourceLocationId: BARN },
+      { batchId: B1, qty: 41, sourceLocationId: PAD },
+    ]);
+    save();
+    await flush();
+    expect(panel().textContent).toContain(t('feed.moveTooMuch'));
+    expect(getAll('eventFeedEntries')).toHaveLength(0);
+    expect([bal(B1, BARN), bal(B1, PAD), getById('batches', B1).remaining]).toEqual([60, 40, 100]);
+  });
+
+  it('6: different batches, and a placed batch plus unplaced stock, still both save', async () => {
+    row(BARN, B2).click();
+    bumpRow(BARN, B2, 4); // 2
+    row(PAD, B1).click();
+    bumpRow(PAD, B1, 6); // 3
+    row('none', B3).click();
+    bumpRow('none', B3, 2); // 1
+    save();
+    await flush();
+    expect(getAll('eventFeedEntries').map(entry => [entry.batchId, entry.sourceLocationId ?? null, entry.quantity, entry.locationId])).toEqual([
+      [B2, BARN, 2, PASTURE],
+      [B1, PAD, 3, PASTURE],
+      [B3, null, 1, PASTURE],
+    ]);
+    expect(bal(B2, BARN)).toBe(16);
+    expect([bal(B1, PAD), bal(B1, BARN)]).toEqual([37, 60]);
+    expect(getById('batches', B3).remaining).toBe(9);
+  });
+
+  it('7: a line left at quantity 0 is not saved', async () => {
+    row(BARN, B1).click();
+    row(PAD, B1).click();
+    bumpRow(BARN, B1, 4); // 2; Field pad stays 0
+    save();
+    await flush();
+    const entries = getAll('eventFeedEntries');
+    expect(entries).toHaveLength(1);
+    expect([entries[0].batchId, entries[0].sourceLocationId, entries[0].quantity]).toEqual([B1, BARN, 2]);
+    expect([bal(B1, BARN), bal(B1, PAD)]).toEqual([58, 40]);
+  });
+
+  it('8: edit and delete of one same-batch row changes only that source balance', async () => {
+    row(BARN, B1).click();
+    bumpRow(BARN, B1, 6); // 3
+    row(PAD, B1).click();
+    bumpRow(PAD, B1, 4); // 2
+    save();
+    await flush();
+    const barnEntry = getAll('eventFeedEntries').find(entry => entry.sourceLocationId === BARN);
+    const padEntry = getAll('eventFeedEntries').find(entry => entry.sourceLocationId === PAD);
+    commitEdit({ entry: barnEntry, newDate: barnEntry.date, newQty: 1 });
+    expect(getById('eventFeedEntries', barnEntry.id).quantity).toBe(1);
+    expect(getById('eventFeedEntries', padEntry.id).quantity).toBe(2);
+    expect([bal(B1, BARN), bal(B1, PAD), getById('batches', B1).remaining]).toEqual([59, 38, 97]);
+    commitDelete(getById('eventFeedEntries', padEntry.id));
+    expect(getAll('eventFeedEntries').map(entry => entry.id)).toEqual([barnEntry.id]);
+    expect(getById('eventFeedEntries', barnEntry.id).quantity).toBe(1);
+    expect([bal(B1, BARN), bal(B1, PAD), getById('batches', B1).remaining]).toEqual([59, 40, 99]);
+  });
+
+  it('9: assistant lines accept two sources, reject the same source twice, and refuse several paddocks', async () => {
+    const lines = binding.fields.lines;
+    lines.set([
+      { batchId: B1, qty: 2, sourceLocationId: BARN },
+      { batchId: B1, qty: 3, sourceLocationId: PAD },
+    ]);
+    expect(row(BARN, B1).className).toContain('on');
+    expect(row(PAD, B1).className).toContain('on');
+    expect(lines.get().map(({ batchId, qty, sourceLocationId }) => ({ batchId, qty, sourceLocationId }))).toEqual([
+      { batchId: B1, qty: 2, sourceLocationId: BARN },
+      { batchId: B1, qty: 3, sourceLocationId: PAD },
+    ]);
+    expect(() => lines.set([
+      { batchId: B1, qty: 1, sourceLocationId: BARN },
+      { batchId: B1, qty: 4, sourceLocationId: BARN },
+    ])).toThrow('invalid-feeding-lines');
+    expect(lines.get()).toHaveLength(2);
+
+    const SOUTH = '00000000-0000-0000-0000-00000000b0c4';
+    add('locations', LocationEntity.create({ id: SOUTH, name: 'South', type: 'land', landUse: 'pasture', operationId: OP, farmId: FARM }), LocationEntity.validate, LocationEntity.toSupabaseShape, 'locations');
+    add('eventPaddockWindows', PaddockWindowEntity.create({ operationId: OP, eventId: EVT, locationId: SOUTH, dateOpened: '2026-02-01' }), PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
+    document.body.replaceChildren();
+    openDeliverFeedSheet({ id: EVT }, OP, { review: { bind(value) { binding = value; }, requestConfirmation: run => run() } });
+    binding.fields.lines.set([
+      { batchId: B1, qty: 2, sourceLocationId: BARN },
+      { batchId: B1, qty: 3, sourceLocationId: PAD },
+    ]);
+    binding.fields.locationIds.set([PASTURE, SOUTH]);
+    save();
+    await flush();
+    expect(panel().textContent).toContain('Split this batch by location in separate feedings when feeding several paddocks.');
+    expect(panel().textContent).toContain(t('feed.splitBatchByLocation'));
+    expect(getAll('eventFeedEntries')).toHaveLength(0);
+    expect([bal(B1, BARN), bal(B1, PAD), getById('batches', B1).remaining]).toEqual([60, 40, 100]);
+  });
+
+  it('11: the selection summary lists each line, and Also stored elsewhere is only on a batch in more than one place', () => {
+    expect(q('feed-delivery-selection-summary')).toBeNull();
+    expect(panel().textContent).toContain('Tap a batch to add it, then set the quantity. You can pick the same batch from more than one location.');
+    expect(panel().querySelectorAll('[data-testid="feed-delivery-also-elsewhere"]')).toHaveLength(2);
+    expect(row(BARN, B1).textContent).toContain('Also stored elsewhere');
+    expect(row(PAD, B1).textContent).toContain('Also stored elsewhere');
+    expect(row(BARN, B2).textContent).not.toContain('Also stored elsewhere');
+    expect(row('none', B3).textContent).not.toContain('Also stored elsewhere');
+    row(BARN, B1).click();
+    expect(q('feed-delivery-selection-summary')).toBeNull();
+    bumpRow(BARN, B1, 6); // 3
+    row(PAD, B1).click();
+    bumpRow(PAD, B1, 4); // 2
+    row('none', B3).click();
+    bumpRow('none', B3, 2); // 1
+    expect([...q('feed-delivery-selection-summary').children].map(node => node.textContent)).toEqual([
+      'Barn · Orchard grass 2026 · 3 Round bales',
+      'Field pad · Orchard grass 2026 · 2 Round bales',
+      'No location · Corn silage · 1 Ton',
+    ]);
+    expect(panel().textContent).toContain(t('feed.feedDMI'));
   });
 });

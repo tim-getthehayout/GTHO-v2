@@ -6,6 +6,30 @@ export const QUANTITY_BASIS_PER_PADDOCK = 'per-paddock';
 
 const named = value => typeof value === 'string' && value.trim() !== '';
 
+const SPLIT_SOURCES_MESSAGE = 'Split this batch by location in separate feedings when feeding several paddocks.';
+
+/** True when one batch is drawn from two different storage locations. */
+export function sameBatchFromTwoSources(lines) {
+  const sources = new Map();
+  for (const line of lines || []) {
+    if (!line || line.batchId == null) continue;
+    if (!sources.has(line.batchId)) sources.set(line.batchId, new Set());
+    sources.get(line.batchId).add(line.sourceLocationId || null);
+  }
+  for (const places of sources.values()) {
+    if (places.size > 1) return true;
+  }
+  return false;
+}
+
+/** Several destination paddocks cannot share one batch drawn from two places. */
+function refuseSplitSources(lines, locationIds) {
+  if ((locationIds?.length ?? 0) > 1 && sameBatchFromTwoSources(lines)) {
+    return { status: 'rejected', question: SPLIT_SOURCES_MESSAGE };
+  }
+  return null;
+}
+
 /** Map a short reply onto total vs per-paddock. Unrecognized text is null. */
 export function parseQuantityBasis(value) {
   const text = String(value ?? '').trim().toLowerCase();
@@ -41,6 +65,8 @@ export function allocateFeedingLines(lines, locationIds, quantityBasis) {
   if (ids.length === 1) {
     return { status: 'allocated', allocations: ids.map(locationId => ({ locationId, lines: rows.map(line => ({ ...line })) })) };
   }
+  const refused = refuseSplitSources(rows, ids);
+  if (refused) return refused;
   const basis = parseQuantityBasis(quantityBasis);
   if (!basis) {
     return { status: 'question', field: 'quantityBasis', question: `Is the quantity a total across ${list(ids)}, or the same amount per paddock?` };
@@ -88,6 +114,8 @@ export function reconcileAllocatedLines(allocated, { lines, locationIds } = {}) 
   if (ids.length === 1) {
     return { status: 'allocated', allocations: [{ locationId: ids[0], lines: rows.map(line => ({ ...line })) }] };
   }
+  const refused = refuseSplitSources(rows, ids);
+  if (refused) return refused;
   const incoming = Array.isArray(allocated) ? allocated.filter(part => ids.includes(part.locationId)) : [];
   const locIds = incoming.map(part => part.locationId);
   if (new Set(locIds).size !== locIds.length) return { status: 'rejected', reason: 'duplicate-target' };

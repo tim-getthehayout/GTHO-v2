@@ -19,7 +19,7 @@ import {
   positiveBalances, deductDelivery,
   availableDeliveryStock, exceedsAvailableStock,
 } from './batch-balances.js';
-import { allocateFeedingLines, reconcileAllocatedLines } from '../assistant/feeding-clarification.js';
+import { allocateFeedingLines, reconcileAllocatedLines, sameBatchFromTwoSources } from '../assistant/feeding-clarification.js';
 import { groupFeedByLocation, groupRowsByFeedType, countLabel } from './feed-by-location.js';
 import * as FeedCheckEntity from '../../entities/event-feed-check.js';
 import * as FeedCheckItemEntity from '../../entities/event-feed-check-item.js';
@@ -114,11 +114,10 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
   const batchListEl = el('div');
   const summaryEl = el('div');
 
-  // One line per batch: picking the batch under another place moves the line there.
+  // One line per (batch, storage location). Tapping another place adds a second line and keeps the first quantity.
   function toggleRow(batchId, locationId) {
-    const idx = selectedLines.findIndex(l => l.batchId === batchId);
-    if (idx >= 0 && lineSource(selectedLines[idx]) === locationId) selectedLines.splice(idx, 1);
-    else if (idx >= 0) selectedLines[idx].sourceLocationId = locationId;
+    const idx = selectedLines.findIndex(l => l.batchId === batchId && lineSource(l) === locationId);
+    if (idx >= 0) selectedLines.splice(idx, 1);
     else selectedLines.push({ batchId, qty: 0, sourceLocationId: locationId });
     renderBatches();
     renderSummary();
@@ -146,7 +145,7 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
           'data-testid': `feed-delivery-type-${locKey}-${group.feedTypeId || 'other'}`,
           style: { fontSize: '12px', fontWeight: '600', color: 'var(--text)', margin: '6px 0 4px 4px' },
         }, [group.name || 'Other']));
-        for (const { batch, quantity, feedTypeName } of group.rows) {
+        for (const { batch, quantity, feedTypeName, alsoElsewhere } of group.rows) {
           const lineIdx = selectedLines.findIndex(l => l.batchId === batch.id && lineSource(l) === section.locationId);
           const isSelected = lineIdx >= 0;
           const line = isSelected ? selectedLines[lineIdx] : null;
@@ -166,6 +165,10 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
             el('div', {}, [
               el('div', { style: { fontSize: '13px', fontWeight: '600', color: 'var(--text)' } }, [batch.name]),
               el('div', { style: { fontSize: '11px', color: 'var(--text2)' } }, [detailParts.join(' \u00B7 ')]),
+              alsoElsewhere ? el('div', {
+                'data-testid': 'feed-delivery-also-elsewhere',
+                style: { fontSize: '11px', color: 'var(--text)', marginTop: '2px' },
+              }, [t('feed.alsoStoredElsewhere')]) : null,
             ]),
             el('div', { className: 'chk' }, isSelected ? [
               el('svg', { width: '12', height: '12', viewBox: '0 0 12 12', fill: 'none' }, [
@@ -216,16 +219,29 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
     }
   }
 
+  function storageLabel(locationId) {
+    if (!locationId) return t('feed.noLocation');
+    return getById('locations', locationId)?.name || '?';
+  }
+
   function renderSummary() {
     clear(summaryEl);
+    const chosen = [];
     let totalDmi = 0, totalCost = 0;
     for (const line of selectedLines) {
       if (line.qty <= 0) continue;
       const batch = getById('batches', line.batchId);
       if (!batch) continue;
+      chosen.push(`${storageLabel(lineSource(line))} \u00B7 ${batch.name} \u00B7 ${countLabel(line.qty, batch.unit)}`);
       // OI-0278 S3 row 39: canonical kg; a batch with no weight adds no mass.
       if (batch.weightPerUnitKg) totalDmi += line.qty * batch.weightPerUnitKg * ((batch.dmPct || 0) / 100);
       totalCost += line.qty * (batch.costPerUnit || 0);
+    }
+    if (chosen.length) {
+      summaryEl.appendChild(el('div', {
+        'data-testid': 'feed-delivery-selection-summary',
+        style: { marginTop: '10px', fontSize: '13px', color: 'var(--text)' },
+      }, chosen.map(text => el('div', {}, [text]))));
     }
     summaryEl.appendChild(el('div', { className: 'card-inset', style: { marginTop: '10px' } }, [
       el('div', { className: 'two' }, [
@@ -431,6 +447,10 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
         }
         try {
           const targets = selectedLocationIds.length ? selectedLocationIds : (selectedLocationId ? [selectedLocationId] : []);
+          if (targets.length > 1 && sameBatchFromTwoSources(linesToSave)) {
+            statusEl.appendChild(el('span', {}, [t('feed.splitBatchByLocation')]));
+            return;
+          }
           const plan = allocatedLines
             ? reconcileAllocatedLines(allocatedLines, { lines: linesToSave, locationIds: targets })
             : allocateFeedingLines(linesToSave, targets, quantityBasis);
@@ -636,7 +656,16 @@ export function openDeliverFeedSheet(evt, operationId, options = {}) {
     carryover: { get: () => carryover ?? undefined, set: value => { carryover = value ?? null; updateCarryover(); } },
     lines: { required: true,get: () => globalThis.structuredClone(selectedLines),set: value => {
       if (!Array.isArray(value) || value.some(line => !batches.some(batch => batch.id === line.batchId && batch.operationId === operationId) || !Number.isFinite(line.qty ?? line.quantity) || (line.qty ?? line.quantity) < 0)) throw new Error('invalid-feeding-lines');
-      selectedLines = value.map(({ batchId,qty,quantity,sourceLocationId,allocations }) => ({ batchId,qty: qty ?? quantity,sourceLocationId: sourceLocationId || null, allocations })); renderBatches();renderSummary();
+      const next = value.map(({ batchId, qty, quantity, sourceLocationId, allocations }) => ({ batchId, qty: qty ?? quantity, sourceLocationId: sourceLocationId || null, allocations }));
+      const seen = new Set();
+      for (const line of next) {
+        const key = `${line.batchId}\0${line.sourceLocationId ?? ''}`;
+        if (seen.has(key)) throw new Error('invalid-feeding-lines');
+        seen.add(key);
+      }
+      selectedLines = next;
+      renderBatches();
+      renderSummary();
     } },
   }) });
   deliverFeedSheet.open();

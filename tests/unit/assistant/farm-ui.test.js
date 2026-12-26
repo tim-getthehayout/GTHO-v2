@@ -199,10 +199,12 @@ describe('assistant uses populated normal entry UIs', () => {
     expect(getById('batches',batch.id).remaining).toBe(8);expect(getAll('eventFeedEntries')).toHaveLength(1);expect(review.saved().localSavedAt).toBeTruthy();
   });
   it('Feeding rolls back an earlier line if a later normal inventory preflight fails',async () => {
-    const batch = seedBatch(),review = await reviewEntry({ ui: 'feeding',id: EVT },{ date: '2026-11-08',time: '09:00',locationId: SRC_LOC,lines: [{ batchId: batch.id,qty: 2,sourceLocationId: SRC_LOC },{ batchId: batch.id,qty: 20,sourceLocationId: SRC_LOC }] });
+    const batch = seedBatch();
+    const other = seedBatch();
+    const review = await reviewEntry({ ui: 'feeding',id: EVT },{ date: '2026-11-08',time: '09:00',locationId: SRC_LOC,lines: [{ batchId: batch.id,qty: 2,sourceLocationId: SRC_LOC },{ batchId: other.id,qty: 20,sourceLocationId: SRC_LOC }] });
     document.querySelector('#deliver-feed-sheet-panel .btn-green').click();await vi.waitFor(() => expect(review.corrected() === 1 || document.querySelector('#deliver-feed-sheet-panel .auth-error').textContent !== '').toBe(true));
     document.querySelector('#deliver-feed-sheet-panel .btn-green').click();await vi.waitFor(() => expect(document.querySelector('#deliver-feed-sheet-panel .auth-error').textContent).not.toBe(''));
-    expect(review.saved()).toBeUndefined();expect(getById('batches',batch.id).remaining).toBe(10);expect(getAll('eventFeedEntries')).toHaveLength(0);
+    expect(review.saved()).toBeUndefined();expect(getById('batches',batch.id).remaining).toBe(10);expect(getById('batches',other.id).remaining).toBe(10);expect(getAll('eventFeedEntries')).toHaveLength(0);
   });
   it('Place rejects an already-placed group before farm writes',async () => {
     await expect(reviewEntry({ ui: 'place',id: GROUP_A,farmId: FARM },{ destType: 'new',locationId: DST_LOC })).rejects.toThrow('group-already-placed');

@@ -100,6 +100,21 @@ describe('reconcileAllocatedLines and duplicate allocations', () => {
     expect(result.allocations).toEqual([{ locationId: L1, lines: [expect.objectContaining({ batchId: 'b1', qty: 4 })] }]);
   });
 
+  it('refuses the same batch from two sources when several paddocks are fed', () => {
+    const split = [
+      { batchId: 'b1', qty: 2, sourceLocationId: 'barn' },
+      { batchId: 'b1', qty: 1, sourceLocationId: 'pad' },
+    ];
+    const message = 'Split this batch by location in separate feedings when feeding several paddocks.';
+    expect(allocateFeedingLines(split, [L1, L2], 'per-paddock')).toMatchObject({ status: 'rejected', question: message });
+    expect(reconcileAllocatedLines(
+      [{ locationId: L1, lines: [{ batchId: 'b1', qty: 2 }] }, { locationId: L2, lines: [{ batchId: 'b1', qty: 1 }] }],
+      { lines: split, locationIds: [L1, L2] },
+    )).toMatchObject({ status: 'rejected', question: message });
+    expect(allocateFeedingLines(split, [L1], null).status).toBe('allocated');
+    expect(allocateFeedingLines(split, [L1], null).allocations[0].lines).toHaveLength(2);
+  });
+
   it('rejects duplicate allocation locations instead of crashing', () => {
     const lines = [{ batchId: 'b1', qty: 4, allocations: [{ locationId: L1, qty: 2 }, { locationId: L1, qty: 2 }] }];
     const result = allocateFeedingLines(lines, [L1, L2], 'total');

@@ -551,7 +551,7 @@ function ungroupedLotMembers(animal, asOf, ctx) {
     ...ctx,
     memberships: [{ groupId, animalId: animal.id, dateJoined: '0001-01-01', dateLeft: null }],
   };
-  return groupDayMembers(gw, asOf, local);
+  return groupDayMembers(gw, asOf, { ...local, calvingRecords: local.calvingRecords });
 }
 
 function presentUngrouped(animal, asOf, liveIds) {
@@ -638,12 +638,12 @@ function computeForecast(input) {
     const live = memberships.some((membership) => isMembershipLive(membership, group.id, asOf));
     if (group.archivedAt && !live) continue;
     const gw = { id: `group:${group.id}`, groupId: group.id, dateLeft: null };
-    const members = groupDayMembers(gw, asOf, ctx);
+    const members = groupDayMembers(gw, asOf, { ...ctx, calvingRecords: ctx.calvingRecords });
     if (!members.length) {
       sections.push(blankSection(group, openIds));
       continue;
     }
-    const demand = groupDayDmi(gw, asOf, ctx);
+    const demand = groupDayDmi(gw, asOf, { ...ctx, calvingRecords: ctx.calvingRecords });
     const rows = rowsForMembers(members, asOf, today, ctx, animalsById, classById, byCalf);
     applyNotes(rows, openIds.has(group.id));
     const counts = countsOf(rows);

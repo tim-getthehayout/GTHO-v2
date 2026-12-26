@@ -1482,6 +1482,9 @@ body.field-mode .auth-overlay .header-build-stamp {
 /* OI-0114 NC-5: unit suffix floats inside the input, right-aligned. */
 .input-suffix { position: relative; display: inline-block; }
 .input-suffix .obs-compact-input { padding-right: 28px; }
+/* Residual Height: the default-size number input overflows the sheet at 320px. */
+.input-suffix { max-width: 100%; box-sizing: border-box; }
+.input-suffix > input { max-width: 100%; box-sizing: border-box; }
 .input-suffix-label {
   position: absolute;
   right: 11px;
@@ -4925,6 +4928,8 @@ body:has(.auth-overlay) .pwa-update-banner {
 .farm-map-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
 .map-mode-toggle { display: flex; gap: 6px; align-items: center; }
 .todo-pin-cue { display: flex; gap: 8px; align-items: center; margin: 6px 0 4px; font-size: 13px; color: var(--text2, #555); }
+/* display: flex would otherwise override the hidden attribute (empty cue with no pin). */
+.todo-pin-cue[hidden] { display: none; }
 
 
 /* #526 L1/W1/P1: map layer picker, date range and legend. Compact on the phone: the picker is one
@@ -5031,6 +5036,7 @@ body:has(.auth-overlay) .pwa-update-banner {
 .gtho-ptt-log { position: relative; min-width: 44px; height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid var(--border2, #ccc); background: var(--bg, #fff); color: var(--text); cursor: pointer; font-size: 13px; }
 .gtho-ptt-badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--red, #c62828); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
 .gtho-ptt-badge[hidden] { display: none; }
+.gtho-ptt-status[hidden] { display: none; }
 .gtho-ptt-status { max-width: min(90vw, 360px); padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--bg, #fff); color: var(--text); box-shadow: 0 2px 10px rgba(0,0,0,.2); font-size: 14px; display: flex; align-items: center; gap: 4px; }
 .gtho-ptt-status-text { flex: 1; min-width: 0; }
 .gtho-ptt-status-dismiss { flex: none; min-width: 44px; min-height: 44px; padding: 0; border: none; border-radius: 10px; background: transparent; color: var(--text); cursor: pointer; font-size: 18px; line-height: 1; }

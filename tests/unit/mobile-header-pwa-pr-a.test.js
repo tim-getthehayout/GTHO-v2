@@ -80,7 +80,7 @@ describe('2026-12-25 release notes', () => {
     expect(first.date).toBe('2026-12-25');
     expect(latestReleaseId()).toBe('2026-12-25');
     expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
-    expect(first.highlights).toHaveLength(4);
+    expect(first.highlights).toHaveLength(5);
     for (let i = 1; i < RELEASE_NOTES.length; i += 1) {
       expect(RELEASE_NOTES[i - 1].date > RELEASE_NOTES[i].date).toBe(true);
     }

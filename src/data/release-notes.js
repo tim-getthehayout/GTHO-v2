@@ -12,6 +12,7 @@ export const RELEASE_NOTES = [
       'If no pool has hay left at that time, the check says so and Save is turned off. You can still edit or delete a saved check that recorded 0.',
       'Confirm time stays hidden once the time is confirmed, and Save stays hidden while a feed warning shows Fix and Save anyway.',
       'Recovery Window days fit on a phone. Field Mode names an animal by its tag, name, or EID, and says Unnamed when none of those are set.',
+      'On a small phone, Residual Height stays on the card with its unit.',
     ],
   },
   {

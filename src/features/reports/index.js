@@ -25,6 +25,8 @@ import { renderLocationReport } from './location-report.js';
 import { renderStoredFeedTraceReport } from './stored-feed-trace-report.js';
 import { formatShortDate } from '../../utils/date-format.js';
 import { openPregWorksheet } from '../animals/preg-worksheet.js';
+import { isCertificationCaptureReleased } from '../../data/schema-release.js';
+import { renderTreatmentsCertSection } from './cert-columns.js';
 import {
   buildLocationMetricRows, defaultMetricWindow, residualNpkNote,
 } from '../events/rotation-calendar/location-metrics.js';
@@ -638,6 +640,10 @@ function renderAnimalsTab() {
         `reports-treatments-cat-${catId}`,
       ));
     }
+  }
+
+  if (isCertificationCaptureReleased() && treatments.length > 0) {
+    renderTreatmentsCertSection(wrap, treatments);
   }
 
   // Breeding status summary

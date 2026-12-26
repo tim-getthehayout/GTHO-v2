@@ -16,6 +16,7 @@ import { CALVING_ENTRY_FIELDS } from './calving-entry-fields.js';
 import { isCalendarDate, optionalFormNumber } from '../../utils/form-values.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { animalDisplayName, aiBullDisplayName } from '../animals/animal-label.js';
+import { isAnimalArchived } from '../cert/certification-helpers.js';
 import { deriveBullExposureIntervals } from '../../calcs/bull-exposure.js';
 import {
   newbornClassesFor, isAllowedNewbornClass, newbornNoun, damGroupDefault, defaultSireForCalving,
@@ -148,7 +149,7 @@ export function openCalvingSheet(dam, operationId, options = {}) {
   const allSireBulls = getAll('animals').filter(a => a.operationId === operationId && a.sex === 'male' && a.isBulk !== true);
   const sire = { kind: 'bull', sireAnimalId: null, sireAiBullId: null, edited: false };
   const sireBulls = () => {
-    const listed = allSireBulls.filter(a => a.active !== false);
+    const listed = allSireBulls.filter(a => a.active !== false && !isAnimalArchived(a));
     if (sire.sireAnimalId && !listed.some(b => b.id === sire.sireAnimalId)) {
       const extra = allSireBulls.find(b => b.id === sire.sireAnimalId);
       if (extra) listed.push(extra);

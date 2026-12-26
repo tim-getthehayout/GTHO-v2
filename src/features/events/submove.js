@@ -17,7 +17,10 @@ import { renderPostGrazeCard } from '../observations/post-graze-card.js';
 import { getLiveRemainingForMove } from '../../calcs/feed-state.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { isConfinementLocation, wrapInactiveForage } from './confinement-forage-ui.js';
-import { isNoPasturePw, renderStoredFeedOnlyCheckbox } from './no-pasture.js';
+import {
+  isNoPasturePw, renderStoredFeedOnlyCheckbox, renderConfinementReasonFields,
+  shouldOfferConfinementCapture, confinementCaptureVisible,
+} from './no-pasture.js';
 import { groupAmountText, bindPoolMassInput, poolInputCanonicalValue } from '../feed/pool-display.js';
 
 // ---------------------------------------------------------------------------
@@ -79,8 +82,14 @@ export function openSubmoveOpenSheet(evt, operationId) {
     onChange: (v) => {
       noPastureFlag = v;
       renderPreGrazeCards();
+      syncSubmoveConfinement();
     },
   });
+  let confinementFields = null;
+  function syncSubmoveConfinement() {
+    if (!confinementFields) return;
+    confinementFields.setVisible(confinementCaptureVisible(noPastureFlag, selectedIds(), null));
+  }
   const preGrazeWrap = el('div', { 'data-testid': 'submove-open-pregraze' }, [preGraze.container]);
   function selectedIds() {
     return selection.locationIds.length ? selection.locationIds : (selection.locationId ? [selection.locationId] : []);
@@ -112,10 +121,14 @@ export function openSubmoveOpenSheet(evt, operationId) {
   const locPickerEl = el('div', { 'data-testid': 'submove-open-location-picker' });
   renderLocationPicker(locPickerEl, locations, selection, {
     multi: true,
-    onSelect: () => { renderPreGrazeCards(); },
+    onSelect: () => { renderPreGrazeCards(); syncSubmoveConfinement(); },
   });
   panel.appendChild(locPickerEl);
   panel.appendChild(storedFeedOnly.container);
+  if (shouldOfferConfinementCapture(operationId, null)) {
+    confinementFields = renderConfinementReasonFields({ visible: false, testIdPrefix: 'submove-open' });
+    panel.appendChild(confinementFields.container);
+  }
   panel.appendChild(preGrazeWrap);
 
   const statusEl = el('div', { className: 'auth-error', 'data-testid': 'submove-open-status' });
@@ -141,6 +154,7 @@ export function openSubmoveOpenSheet(evt, operationId) {
         try {
           // Neighbors opened in this Save. Does not retitle the event,
           // move the group, or rewrite windows that are already open.
+          const confinement = confinementFields ? confinementFields.read() : { confinementReason: null, confinementNote: null };
           const windows = openPaddockWindows({
             operationId,
             eventId: evt.id,
@@ -148,6 +162,8 @@ export function openSubmoveOpenSheet(evt, operationId) {
             dateOpened: inputs.dateOpened.value,
             timeOpened: inputs.timeOpened.value || null,
             noPasture: noPastureFlag,
+            confinementReason: confinement.confinementReason,
+            confinementNote: confinement.confinementNote,
           });
           const observedAt = new Date().toISOString();
           const values = landIds().length ? preGraze.getValues() : null;
@@ -495,6 +511,20 @@ export function openAdvanceStripSheet(evt, operationId) {
     'data-testid': 'advance-strip-time-opened',
   });
   openSection.appendChild(inputs.timeOpened);
+  let advanceConfinementFields = null;
+  if (shouldOfferConfinementCapture(operationId, openStrip)) {
+    advanceConfinementFields = renderConfinementReasonFields({
+      reason: openStrip.confinementReason,
+      note: openStrip.confinementNote,
+      visible: confinementCaptureVisible(
+        isNoPasturePw(openStrip),
+        [openStrip.locationId],
+        openStrip,
+      ),
+      testIdPrefix: 'advance-strip',
+    });
+    openSection.appendChild(advanceConfinementFields.container);
+  }
   panel.appendChild(openSection);
 
   const statusEl = el('div', { className: 'auth-error', 'data-testid': 'advance-strip-status' });
@@ -522,6 +552,9 @@ export function openAdvanceStripSheet(evt, operationId) {
           }
 
           // Open next strip window
+          const advanceConfinement = advanceConfinementFields ? advanceConfinementFields.read() : { confinementReason: null, confinementNote: null };
+          const advanceLoc = getById('locations', openStrip.locationId);
+          const advanceApplies = isNoPasturePw(openStrip) || advanceLoc?.type === 'confinement';
           const nextPW = PaddockWindowEntity.create({
             operationId,
             eventId: evt.id,
@@ -531,6 +564,8 @@ export function openAdvanceStripSheet(evt, operationId) {
             isStripGraze: true,
             stripGroupId: openStrip.stripGroupId,
             areaPct: openStrip.areaPct,
+            confinementReason: advanceApplies ? advanceConfinement.confinementReason : null,
+            confinementNote: advanceApplies ? advanceConfinement.confinementNote : null,
           });
           add('eventPaddockWindows', nextPW, PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
           createObservation(operationId, openStrip.locationId, 'open', nextPW.id, new Date().toISOString());

@@ -4,7 +4,7 @@ import { FIELDS, create, validate, toSupabaseShape, fromSupabaseShape, toOnboard
 
 describe('entity: operation', () => {
   it('exports FIELDS with all columns', () => {
-    expect(Object.keys(FIELDS)).toEqual(['id', 'name', 'timezone', 'currency', 'unitSystem', 'schemaVersion', 'archived', 'createdAt', 'updatedAt']);
+    expect(Object.keys(FIELDS)).toEqual(['id', 'name', 'timezone', 'currency', 'unitSystem', 'schemaVersion', 'archived', 'certificationStandards', 'createdAt', 'updatedAt']);
   });
 
   it('every FIELDS entry has sbColumn', () => {

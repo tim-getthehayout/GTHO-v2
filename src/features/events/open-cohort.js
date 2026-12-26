@@ -144,6 +144,7 @@ export function moveDestinationPreflightError({ sourceEventId, mode, destFarmId,
 export function openPaddockWindows({
   operationId, eventId, locationIds, dateOpened, timeOpened, strip,
   noPasture = false, noPastureByLocationId = null,
+  confinementReason = null, confinementNote = null,
 }) {
   const ids = [...locationIds];
   assertLocationsFree(ids);
@@ -154,6 +155,8 @@ export function openPaddockWindows({
     const flagged = noPastureByLocationId && Object.prototype.hasOwnProperty.call(noPastureByLocationId, locationId)
       ? !!noPastureByLocationId[locationId]
       : !!noPasture;
+    const loc = getById('locations', locationId);
+    const confinementApplies = flagged || loc?.type === 'confinement';
     const pw = PaddockWindowEntity.create({
       operationId,
       eventId,
@@ -162,6 +165,8 @@ export function openPaddockWindows({
       timeOpened: timeOpened || null,
       openCohortId,
       noPasture: flagged,
+      confinementReason: confinementApplies ? (confinementReason || null) : null,
+      confinementNote: confinementApplies ? (confinementNote || null) : null,
       ...(useStrip ? {
         isStripGraze: true,
         stripGroupId: crypto.randomUUID(),

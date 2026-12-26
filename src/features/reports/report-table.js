@@ -147,12 +147,13 @@ function watchTableScroll(wrap) {
  * @param {HTMLElement} parent
  * @param {{ columns: object[], rows: object[], sort: {key: string, dir: string}, onSort: Function }} spec
  */
-export function renderSortableTable(parent, { columns, rows, sort, onSort }) {
+export function renderSortableTable(parent, { columns, rows, sort, onSort, testId }) {
   const sorted = sortRows(rows, columns, sort);
   const wrap = el('div', {
     className: 'reports-table-scroll',
     tabindex: '0',
     'aria-label': t('reports.tableScrollLabel'),
+    ...(testId ? { 'data-testid': testId } : {}),
   });
   const table = el('table', { className: 'reports-table' });
   const headRow = el('tr');

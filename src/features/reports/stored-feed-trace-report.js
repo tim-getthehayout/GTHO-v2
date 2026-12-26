@@ -20,8 +20,9 @@ import {
   csvExportButton, metricNumber, metricText, renderSortableTable, sortRows, toggleSort,
 } from './report-table.js';
 import { formatFarmDate, mountReportPeriod, readReportFarm, resolveReportPeriod } from './report-period.js';
-import { isBatchSupplierReleased } from '../../data/schema-release.js';
+import { isBatchSupplierReleased, isCertificationCaptureReleased } from '../../data/schema-release.js';
 import { batchNumberById } from './cert-phase1.js';
+import { appendBatchCertScreenColumns, batchCertCsvColumns, batchCertCsvValues } from './cert-columns.js';
 
 const SOURCE_KEY = {
   purchase: 'reports.sourcePurchase',
@@ -77,7 +78,7 @@ function batchNumbers() {
   return batchNumberById(getAll('batches') || []);
 }
 
-function columnsFor(unitSystem, supplierReleased) {
+function columnsFor(unitSystem, supplierReleased, certReleased) {
   const weight = unitLabel('weight', unitSystem);
   const numbers = batchNumbers();
   const cols = [
@@ -196,6 +197,7 @@ function columnsFor(unitSystem, supplierReleased) {
       cell: (row) => groupsCell(row),
     },
   );
+  if (certReleased) appendBatchCertScreenColumns(cols);
   return cols;
 }
 
@@ -203,6 +205,7 @@ function columnsFor(unitSystem, supplierReleased) {
 export function storedFeedTraceCsvModel(result, unitSystem, lines) {
   const weight = unitLabel('weight', unitSystem);
   const released = result?.supplierReleased === true;
+  const certReleased = result?.certReleased === true;
   const numbers = batchNumbers();
   const columns = [
     { key: 'name', header: 'Batch', type: 'text' },
@@ -230,6 +233,7 @@ export function storedFeedTraceCsvModel(result, unitSystem, lines) {
     { key: 'groups', header: 'Groups there', type: 'text' },
     { key: 'note', header: 'Note', type: 'text' },
   );
+  if (certReleased) columns.push(...batchCertCsvColumns());
   const source = lines || presentLines(traceLines(result));
   const rows = source.map((row) => {
     const out = {
@@ -256,12 +260,13 @@ export function storedFeedTraceCsvModel(result, unitSystem, lines) {
       note: row.noDeliveries ? t('reports.feedTraceNoDeliveries') : '',
     };
     if (released) out.supplier = row.supplier || '';
+    if (certReleased) Object.assign(out, batchCertCsvValues((getAll('batches') || []).find((batch) => batch.id === row.batchId)));
     return out;
   });
   return { columns, rows };
 }
 
-export function renderStoredFeedTraceReport({ supplierReleased = isBatchSupplierReleased() } = {}) {
+export function renderStoredFeedTraceReport({ supplierReleased = isBatchSupplierReleased(), certReleased = isCertificationCaptureReleased() } = {}) {
   const root = el('div', { className: 'reports-feed-trace', 'data-testid': 'reports-feed-trace' });
   const periodHost = el('div');
   const content = el('div');
@@ -325,9 +330,9 @@ export function renderStoredFeedTraceReport({ supplierReleased = isBatchSupplier
         tz: farm.tz,
       }));
 
-    const columns = columnsFor(farm.unitSystem, result.supplierReleased);
+    const columns = columnsFor(farm.unitSystem, result.supplierReleased, certReleased);
     const shown = sortRows(presentLines(traceLines(result)), columns, sort);
-    const model = storedFeedTraceCsvModel(result, farm.unitSystem, shown);
+    const model = storedFeedTraceCsvModel({ ...result, certReleased }, farm.unitSystem, shown);
     const filename = period.mode === 'all'
       ? csvFilename({ farmName: farm.farmName, reportKey: 'storedFeedTrace', today: farm.today })
       : csvFilename({

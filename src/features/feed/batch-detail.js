@@ -28,6 +28,10 @@ import {
   openBatchAdjustSheet,
 } from './batch-sheets.js';
 import { feedQuantityLabel } from '../../utils/feed-units.js';
+import { isCertificationCaptureReleased } from '../../data/schema-release.js';
+import {
+  FORAGE_CROP_STAGES, batchHasAttestation, formatLabel, formatText, formatTriState,
+} from '../cert/certification-helpers.js';
 
 /** Batch ids whose activity list is expanded past the first page. */
 const expandedActivity = new Set();
@@ -213,6 +217,17 @@ export function openBatchDetails(batchId, operationId) {
   panel.appendChild(detailField(t('feed.batchCostPerUnit'), batch.costPerUnit));
   panel.appendChild(detailField(t('feed.batchPurchaseDate'), batch.purchaseDate));
   panel.appendChild(detailField(t('feed.batchNotes'), batch.notes));
+  if (isCertificationCaptureReleased() && batchHasAttestation(batch)) {
+    const certBlock = el('div', { 'data-testid': 'batch-detail-cert-section' }, [
+      el('h3', { className: 'settings-section-title' }, [t('cert.batchSection')]),
+      detailField(t('cert.cropStage'), formatLabel(FORAGE_CROP_STAGES, batch.forageCropStage)),
+      detailField(t('cert.grainFree'), formatTriState(batch.grainFreeAttested)),
+      detailField(t('cert.organicCertified'), formatTriState(batch.organicCertified)),
+      detailField(t('cert.organicCertRef'), formatText(batch.organicCertificateRef)),
+      detailField(t('cert.supplierRef'), formatText(batch.supplierAttestationRef)),
+    ]);
+    panel.appendChild(certBlock);
+  }
 
   panel.appendChild(el('h3', {
     className: 'settings-section-title',
@@ -332,7 +347,7 @@ export function openBatchDetails(batchId, operationId) {
           }
         },
       }, [t('action.archive')]),
-    el('button', {
+    ...(isCertificationCaptureReleased() ? [] : [el('button', {
       className: 'btn btn-outline btn-sm',
       'data-testid': `feed-batch-detail-delete-${batch.id}`,
       onClick: () => {
@@ -341,7 +356,7 @@ export function openBatchDetails(batchId, operationId) {
           deleteBatchWithLocations(batch.id);
         }
       },
-    }, [t('action.delete')]),
+    }, [t('action.delete')])]),
     el('button', {
       className: 'btn btn-outline btn-sm',
       onClick: () => closeBatchDetails(),

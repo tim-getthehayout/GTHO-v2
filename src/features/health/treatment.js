@@ -2,6 +2,7 @@ import { unitsFor } from '../../data/unit-references.js';
 /** @file Treatment recording sheet — v1 parity. */
 
 import { el, clear } from '../../ui/dom.js';
+import { t } from '../../i18n/i18n.js';
 import { Sheet, ensureSheetDOM } from '../../ui/sheet.js';
 import { getAll, add } from '../../data/store.js';
 import * as TreatmentEntity from '../../entities/animal-treatment.js';
@@ -10,6 +11,20 @@ import { bindEntryFields } from '../assistant/entry-fields.js';
 import { TREATMENT_ENTRY_FIELDS } from './treatment-entry-fields.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { animalDisplayName } from '../animals/animal-label.js';
+import { isCertificationCaptureReleased } from '../../data/schema-release.js';
+import {
+  TREATMENT_CLASSES, getOperationStandards, hasAnyStandard, hasStandard,
+} from '../cert/certification-helpers.js';
+import { enumSelect, readEnum, readText, textInput, warningBanner } from '../cert/certification-fields.js';
+
+const CLASS_LABEL_KEYS = {
+  antibiotic: 'cert.classAntibiotic',
+  hormone: 'cert.classHormone',
+  synthetic_parasiticide: 'cert.classParasiticide',
+  vaccine: 'cert.classVaccine',
+  mineral_supplement: 'cert.classMineral',
+  other: 'cert.classOther',
+};
 
 let treatmentSheet = null;
 
@@ -72,6 +87,37 @@ export function openTreatmentSheet(animal, operationId, options = {}) {
   const notesInput = el('textarea', { rows: '2', placeholder: 'Additional notes…', style: { width: '100%', padding: '8px', border: '0.5px solid var(--border2)', borderRadius: 'var(--radius)', fontSize: '14px', background: 'var(--bg)', color: 'var(--text)', fontFamily: 'inherit', resize: 'vertical' } });
   panel.appendChild(el('div', { className: 'field' }, [el('label', {}, ['Notes ', el('span', { style: { fontSize: '10px', color: 'var(--text2)' } }, ['optional'])]), notesInput]));
 
+  let classSelect = null;
+  let receiptInput = null;
+  if (isCertificationCaptureReleased()) {
+    const standards = getOperationStandards(getAll('operations').find((row) => row.id === operationId));
+    if (hasAnyStandard(standards)) {
+      classSelect = enumSelect({
+        testId: 'treatment-class-select',
+        value: '',
+        blankLabel: t('cert.notClassified'),
+        options: Object.keys(TREATMENT_CLASSES).map((code) => [code, t(CLASS_LABEL_KEYS[code])]),
+      });
+      receiptInput = textInput({
+        testId: 'treatment-receipt-ref-input',
+        value: '',
+        maxLength: 120,
+        placeholder: t('cert.receiptPlaceholder'),
+      });
+      const warnSlot = el('div', { 'data-testid': 'treatment-cert-warning-slot' });
+      const refreshWarning = () => {
+        clear(warnSlot);
+        if (hasStandard(standards, 'aga') && classSelect.value === 'antibiotic') {
+          warnSlot.appendChild(warningBanner('treatment-aga-antibiotic-warning', t('cert.agaAntibiotic')));
+        }
+      };
+      classSelect.addEventListener('change', refreshWarning);
+      panel.appendChild(el('div', { className: 'field' }, [el('label', {}, [t('cert.treatmentClass')]), classSelect]));
+      panel.appendChild(el('div', { className: 'field' }, [el('label', {}, [t('cert.receiptRef')]), receiptInput]));
+      panel.appendChild(warnSlot);
+    }
+  }
+
   const statusEl = el('div', { className: 'auth-error' });
   panel.appendChild(statusEl);
 
@@ -80,7 +126,18 @@ export function openTreatmentSheet(animal, operationId, options = {}) {
       clear(statusEl);
       if (!typeSelect.value) { statusEl.appendChild(el('span', {}, ['Select a treatment type'])); return; }
       try {
-        const record = TreatmentEntity.create({ operationId, animalId: animal.id, treatmentTypeId: typeSelect.value, treatedAt: new Date(`${dateInput.value}T${timeInput.value || '12:00'}`).toISOString(), product: productInput.value.trim() || null, doseAmount: doseInput.value === '' ? null : Number(doseInput.value), doseUnitId: doseUnit.value || null, withdrawalDate: withdrawalInput.value || null, notes: notesInput.value.trim() || null });
+        const record = TreatmentEntity.create({
+          operationId,
+          animalId: animal.id,
+          treatmentTypeId: typeSelect.value,
+          treatedAt: new Date(`${dateInput.value}T${timeInput.value || '12:00'}`).toISOString(),
+          product: productInput.value.trim() || null,
+          doseAmount: doseInput.value === '' ? null : Number(doseInput.value),
+          doseUnitId: doseUnit.value || null,
+          withdrawalDate: withdrawalInput.value || null,
+          notes: notesInput.value.trim() || null,
+          ...(classSelect ? { treatmentClass: readEnum(classSelect), receiptRef: readText(receiptInput) } : {}),
+        });
         add('animalTreatments', record, TreatmentEntity.validate, TreatmentEntity.toSupabaseShape, 'animal_treatments');
         if (!options.review) treatmentSheet.close();
       } catch (err) { statusEl.appendChild(el('span', {}, [err.message])); }

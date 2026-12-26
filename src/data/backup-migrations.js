@@ -571,4 +571,41 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 75;
     return b;
   },
+  // 075 → 076 (certification standards capture, held file only; Tim cards t2703s10705 and
+  // t2706s10714). Absent-only defaults. Existing values are kept. The stamp moves to 76.
+  75: (b) => {
+    const fill = (row, key, value) => {
+      if (row && !Object.hasOwn(row, key)) row[key] = value;
+    };
+    const fillNulls = (row, keys) => {
+      for (const key of keys) fill(row, key, null);
+    };
+    for (const row of b.tables?.operations || []) {
+      fill(row, 'certification_standards', []);
+      row.schema_version = 76;
+    }
+    for (const row of b.tables?.batches || []) {
+      fillNulls(row, [
+        'forage_crop_stage', 'grain_free_attested', 'organic_certified',
+        'organic_certificate_ref', 'supplier_attestation_ref',
+      ]);
+    }
+    for (const row of b.tables?.animals || []) {
+      fillNulls(row, [
+        'origin_type', 'born_raised_usa', 'source_farm', 'source_program_status',
+        'acquired_date', 'aga_affidavit_received', 'aga_affidavit_ref',
+        'exit_type', 'exit_destination', 'disqualified_at', 'disqualification_reason',
+        'certifier_notified_at', 'archived_at',
+      ]);
+      fill(row, 'disqualified_standards', []);
+    }
+    for (const row of b.tables?.animal_treatments || []) {
+      fillNulls(row, ['treatment_class', 'receipt_ref', 'archived_at']);
+    }
+    for (const row of b.tables?.event_paddock_windows || []) {
+      fillNulls(row, ['confinement_reason', 'confinement_note']);
+    }
+    b.schema_version = 76;
+    return b;
+  },
 };

@@ -4,7 +4,7 @@ import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { Sheet } from '../../ui/sheet.js';
 import { isDairyVisibleNow } from '../milk/index.js';
-import { isDairySchemaReleased, RELEASED_SCHEMA_VERSION } from '../../data/schema-release.js';
+import { isDairySchemaReleased, RELEASED_SCHEMA_VERSION, isCertificationCaptureReleased } from '../../data/schema-release.js';
 import { getAll, getById, add, update, remove, subscribe, getActiveFarmId, maybeSplitForGroup, archiveGroup, reactivateGroup, resolveGroupCurrentPlacement, runDurableWrite } from '../../data/store.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { display, convert, unitLabel, formatMeasure, shortUnit } from '../../utils/units.js';
@@ -65,6 +65,9 @@ import { ANIMAL_CLASSES_BY_SPECIES } from '../onboarding/seed-data.js';
 import { DEFAULT_EXCRETION_RATES } from '../../calcs/excretion-defaults.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { localFormTimestamp, optionalFormNumber } from '../../utils/form-values.js';
+import { isAnimalArchived, formatStandardsList } from '../cert/certification-helpers.js';
+import { disqualifiedBadge, archivedBadge } from '../cert/certification-fields.js';
+import { mountAnimalCertSection, mountTreatmentHistory } from './cert-capture.js';
 
 // ─── State ──────────────────────────────────────────────────────────────
 let unsubs = [];
@@ -82,6 +85,8 @@ let selectedStatuses = new Set();
 let missingWeightFilter = false;
 let searchQuery = '';
 let showArchivedGroups = false;  // OI-0090 / SP-11 Part 4
+/** Session-only. Lists archived animals on the Animals screen once capture is released. */
+let showArchivedAnimals = false;
 let sortColumn = 'tag';
 let sortAsc = true;
 
@@ -136,9 +141,9 @@ export function renderAnimalsScreen(container) {
     const allAnimals = getAll('animals');
     const memberships = activeMemberships();
     if (cullsSelected) {
-      return allAnimals.filter(a => a.active === false);
+      return allAnimals.filter(a => a.active === false && (showArchivedAnimals || !isAnimalArchived(a)));
     }
-    let filtered = allAnimals.filter(a => a.active !== false);
+    let filtered = allAnimals.filter(a => a.active !== false && (showArchivedAnimals || !isAnimalArchived(a)));
     if (selectedGroupIds.size > 0) {
       const ids = new Set(
         memberships.filter(m => selectedGroupIds.has(m.groupId)).map(m => m.animalId),
@@ -165,8 +170,8 @@ export function renderAnimalsScreen(container) {
   /** Ac: All / live groups → active; Culls → culled. Farm-wide pool for Pf. */
   function viewPoolForMissingWeight() {
     const all = getAll('animals');
-    if (cullsSelected) return all.filter(a => a.active === false);
-    return all.filter(a => a.active !== false);
+    if (cullsSelected) return all.filter(a => a.active === false && (showArchivedAnimals || !isAnimalArchived(a)));
+    return all.filter(a => a.active !== false && (showArchivedAnimals || !isAnimalArchived(a)));
   }
 
   /** Mw: no recorded weight on or before today (class default does not count). */
@@ -228,7 +233,7 @@ export function renderAnimalsScreen(container) {
     const animals = getAll('animals');
     const memberships = activeMemberships();
     const groupAnimalIds = new Set(memberships.filter(m => m.groupId === g.id).map(m => m.animalId));
-    const groupAnimals = animals.filter(a => groupAnimalIds.has(a.id));
+    const groupAnimals = animals.filter(a => groupAnimalIds.has(a.id) && !isAnimalArchived(a));
     const headCount = groupAnimals.reduce((sum, a) => sum + animalHeadCount(a), 0);
 
     let females = 0;
@@ -344,7 +349,7 @@ export function renderAnimalsScreen(container) {
   function renderFilterHeader() {
     clear(filterWrap);
     const groups = getAll('groups').filter(g => !g.archivedAt);
-    const cullCount = getAll('animals').filter(a => a.active === false).length;
+    const cullCount = getAll('animals').filter(a => a.active === false && (showArchivedAnimals || !isAnimalArchived(a))).length;
     const allSelected = !cullsSelected && selectedGroupIds.size === 0;
 
     // Row 1 — Groups: large cards, horizontal scroll (R7). All → live groups → Culls.
@@ -826,6 +831,23 @@ export function renderAnimalsScreen(container) {
       }, [label + (isActive ? (sortAsc ? ' \u2191' : ' \u2193') : '')]);
     }
 
+    if (isCertificationCaptureReleased()) {
+      animalListWrap.appendChild(el('label', {
+        style: { display: 'flex', alignItems: 'center', gap: '8px', margin: '4px 0 8px', fontSize: '13px' },
+      }, [
+        el('input', {
+          type: 'checkbox',
+          'data-testid': 'animals-show-archived',
+          checked: showArchivedAnimals,
+          onChange: (event) => {
+            showArchivedAnimals = !!event.target.checked;
+            renderAll();
+          },
+        }),
+        t('cert.showArchived'),
+      ]));
+    }
+
     animalListWrap.appendChild(el('div', { style: { display: 'flex', gap: '10px', padding: '4px 0 6px', borderBottom: '0.5px solid var(--border)', fontSize: '11px' } }, [
       el('div', { style: { width: '22px', flexShrink: '0' } }),
       el('div', { style: { flex: '1' } }, [sortEl('Tag / ID', 'tag'), ' \u00B7 ', sortEl('Class', 'class'), ' \u00B7 ', sortEl('Group', 'group')]),
@@ -868,6 +890,10 @@ export function renderAnimalsScreen(container) {
               animalDisplayName(animal), ' ',
               el('span', { style: { fontSize: '11px', color: 'var(--text2)', fontWeight: '400' } }, [animal.sex === 'female' ? '\u2640' : '\u2642']),
               animal.isBulk ? el('span', { style: { fontSize: '11px', color: 'var(--text2)', fontWeight: '400' } }, [` ${animalHeadCount(animal)} head`]) : null,
+              (isCertificationCaptureReleased() && animal.disqualifiedStandards?.length)
+                ? disqualifiedBadge(formatStandardsList(animal.disqualifiedStandards), `animal-disqualified-badge-${animal.id}`)
+                : null,
+              isAnimalArchived(animal) ? archivedBadge(`animal-archived-badge-${animal.id}`) : null,
               locBadge ? [' ', locBadge] : null,
               renderLactationChip(animal, todayStr, lactCtx),
               renderLotLactationChip(animal, todayStr, lactCtx),
@@ -1083,7 +1109,7 @@ export function openGroupSheet(existingGroup, operationId) {
   const pickerEl = el('div', { style: { maxHeight: '220px', overflowY: 'auto', marginBottom: '10px' } });
   function renderAnimalPicker() {
     clear(pickerEl);
-    const allAnimals = getAll('animals').filter(a => a.active !== false);
+    const allAnimals = getAll('animals').filter(a => a.active !== false && !isAnimalArchived(a));
     const classes = getAll('animalClasses');
     const weightRecords = getAll('animalWeightRecords');
 
@@ -1324,7 +1350,7 @@ function openSplitGroupSheet(group, operationId) {
     clear(pickerEl);
     for (const m of memberships) {
       const a = allAnimals.find(x => x.id === m.animalId);
-      if (!a) continue;
+      if (!a || isAnimalArchived(a)) continue;
       const isPicked = splitAnimals.has(a.id);
       const cls = a.classId ? classes.find(c => c.id === a.classId) : null;
       const latestW = latestWeightForAnimal(weightRecords, a.id);
@@ -2077,7 +2103,7 @@ function openGroupWeightsSheet(group, operationId) {
   const memberships = getAll('animalGroupMemberships').filter(m => m.groupId === group.id && !m.dateLeft);
   const animals = getAll('animals');
   const weightRecords = getAll('animalWeightRecords');
-  const groupAnimals = animals.filter(a => memberships.some(m => m.animalId === a.id) && a.active !== false);
+  const groupAnimals = animals.filter(a => memberships.some(m => m.animalId === a.id) && a.active !== false && !isAnimalArchived(a));
 
   const todayStr = getLocalTodayStr();
   const dateInput = el('input', { type: 'date', value: todayStr });
@@ -2191,6 +2217,25 @@ function deleteAnimalFromEdit(animalId, statusEl) {
   animalSheet.close();
 }
 
+function archiveAnimalFromEdit(animalId) {
+  if (!confirm(t('cert.archiveAnimalConfirm'))) return;
+  update(
+    'animals', animalId,
+    { archivedAt: new Date().toISOString() },
+    AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals',
+  );
+  animalSheet.close();
+}
+
+function restoreAnimalFromEdit(animalId) {
+  update(
+    'animals', animalId,
+    { archivedAt: null },
+    AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals',
+  );
+  animalSheet.close();
+}
+
 // ─── Animal Sheet (Add/Edit) ────────────────────────────────────────────
 
 function ensureAnimalSheetDOM() {
@@ -2222,6 +2267,24 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
     el('div', { style: { fontSize: '16px', fontWeight: '600' } }, [isEdit ? 'Edit animal' : 'Add animal']),
     isEdit ? el('div', { style: { fontFamily: 'Menlo,monospace', fontSize: '11px', color: 'var(--text2)', background: 'var(--bg2)', padding: '3px 8px', borderRadius: 'var(--radius)' } }, [animalDisplayName(existingAnimal)]) : null,
   ].filter(Boolean)));
+
+  if (isEdit && isCertificationCaptureReleased()) {
+    const badgeRow = [];
+    if (existingAnimal.disqualifiedStandards?.length) {
+      badgeRow.push(disqualifiedBadge(
+        formatStandardsList(existingAnimal.disqualifiedStandards),
+        `animal-sheet-disqualified-${existingAnimal.id}`,
+      ));
+    }
+    if (isAnimalArchived(existingAnimal)) {
+      badgeRow.push(archivedBadge(`animal-sheet-archived-${existingAnimal.id}`));
+    }
+    if (badgeRow.length) {
+      panel.appendChild(el('div', {
+        style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' },
+      }, badgeRow));
+    }
+  }
 
   const inputs = {};
   const sexState = { value: existingAnimal?.sex || 'female' };
@@ -2438,7 +2501,11 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
 
   // Dam (v1 gap fix — OI-0099 Class A wires saveAnimal to read this).
   const allAnimals = getAll('animals');
-  const females = allAnimals.filter(a => a.sex === 'female' && a.isBulk !== true);
+  const females = allAnimals.filter(a => a.sex === 'female' && a.isBulk !== true && !isAnimalArchived(a));
+  if (existingAnimal?.damId && !females.some(a => a.id === existingAnimal.damId)) {
+    const currentDam = allAnimals.find(a => a.id === existingAnimal.damId);
+    if (currentDam) females.unshift(currentDam);
+  }
   inputs.damId = el('select', { 'data-testid': 'edit-animal-dam-select' }, [
     el('option', { value: '' }, ['\u2014 unknown \u2014']),
     ...females.map(a => el('option', { value: a.id, selected: existingAnimal?.damId === a.id }, [animalDisplayName(a)])),
@@ -2547,7 +2614,7 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
   });
 
   function listedSires() {
-    const list = allAnimals.filter(a => a.sex === 'male' && a.active !== false && a.isBulk !== true);
+    const list = allAnimals.filter(a => a.sex === 'male' && a.active !== false && a.isBulk !== true && !isAnimalArchived(a));
     if (sireSelection.sireAnimalId && !list.some(a => a.id === sireSelection.sireAnimalId)) {
       const extra = allAnimals.find(a => a.id === sireSelection.sireAnimalId);
       if (extra && extra.sex === 'male' && extra.isBulk !== true) list.push(extra);
@@ -2687,6 +2754,9 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
   // Notes
   inputs.notes = el('input', { type: 'text', value: existingAnimal?.notes || '' });
   panel.appendChild(el('div', { className: 'field' }, [el('label', {}, ['Notes']), inputs.notes]));
+  const certSlot = el('div', { 'data-testid': 'animal-cert-slot' });
+  panel.appendChild(certSlot);
+  inputs.certReady = mountAnimalCertSection(certSlot, { existingAnimal, operationId, inputs });
 
   // OI-0132 / SP-14: Birth date now lives in the Dam+Birth-date shared row
   // above. `inputs.birthDate` was created there; `inputs.name` is still stubbed
@@ -2851,23 +2921,7 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
     // ── Treatment history ──
     panel.appendChild(el('div', { className: 'div' }));
     panel.appendChild(el('div', { className: 'sec', style: { marginBottom: '6px' } }, ['Treatment history']));
-    const treatments = getAll('animalTreatments').filter(t2 => t2.animalId === existingAnimal.id).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    if (treatments.length) {
-      for (const tr of treatments.slice(0, 10)) {
-        const tt = tr.treatmentTypeId ? getAll('treatmentTypes').find(t2 => t2.id === tr.treatmentTypeId) : null;
-        panel.appendChild(el('div', { style: { display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '8px 0', borderBottom: '0.5px solid var(--border)' } }, [
-          el('span', { style: { fontSize: '16px', flexShrink: '0' } }, ['\uD83D\uDC89']),
-          el('div', { style: { flex: '1', minWidth: '0' } }, [
-            el('div', { style: { fontSize: '13px', fontWeight: '600' } }, [tt?.name || 'Treatment']),
-            el('div', { style: { fontSize: '11px', color: 'var(--text2)' } }, [
-              [tr.date, tr.product ? tr.product + (tr.dose ? ' @ ' + tr.dose : '') : null].filter(Boolean).join(' \u00B7 '),
-            ]),
-          ]),
-        ]));
-      }
-    } else {
-      panel.appendChild(el('div', { style: { fontSize: '13px', color: 'var(--text2)' } }, ['No treatments recorded']));
-    }
+    mountTreatmentHistory(panel, existingAnimal);
 
   }
 
@@ -2891,12 +2945,26 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
 
   panel.appendChild(el('div', { className: 'btn-row', style: { marginTop: '10px' } }, [
     el('button', { className: 'btn btn-green', onClick: () => saveAnimal(existingAnimal, sexState, inputs, operationId, farmId, previousGroupId, statusEl) }, ['Save']),
-    isEdit ? el('button', {
-      className: 'btn btn-red',
-      style: { width: 'auto', padding: '12px 16px' },
-      'data-testid': 'animal-delete-btn',
-      onClick: () => deleteAnimalFromEdit(existingAnimal.id, statusEl),
-    }, ['Delete']) : null,
+    isEdit && isCertificationCaptureReleased()
+      ? (isAnimalArchived(existingAnimal)
+        ? el('button', {
+          className: 'btn btn-outline',
+          style: { width: 'auto', padding: '12px 16px' },
+          'data-testid': `animal-restore-${existingAnimal.id}`,
+          onClick: () => restoreAnimalFromEdit(existingAnimal.id),
+        }, [t('cert.restore')])
+        : el('button', {
+          className: 'btn btn-outline',
+          style: { width: 'auto', padding: '12px 16px' },
+          'data-testid': `animal-archive-${existingAnimal.id}`,
+          onClick: () => archiveAnimalFromEdit(existingAnimal.id),
+        }, [t('cert.archive')]))
+      : (isEdit ? el('button', {
+        className: 'btn btn-red',
+        style: { width: 'auto', padding: '12px 16px' },
+        'data-testid': 'animal-delete-btn',
+        onClick: () => deleteAnimalFromEdit(existingAnimal.id, statusEl),
+      }, ['Delete']) : null),
     el('button', { className: 'btn btn-outline', onClick: () => animalSheet.close() }, ['Cancel']),
   ].filter(Boolean)));
 
@@ -3118,6 +3186,7 @@ function openAddAiBullSubDialog(operationId, onSelected) {
 
 async function saveAnimal(existingAnimal, sexState, inputs, operationId, farmId, previousGroupId, statusEl) {
   clear(statusEl);
+  if (inputs.certReady) await inputs.certReady;
   // #540 Sc1: a dam/class species mismatch introduced in this session blocks Save.
   const speciesCheck = inputs.classFilter?.check();
   if (speciesCheck?.error) {
@@ -3163,6 +3232,7 @@ async function saveAnimal(existingAnimal, sexState, inputs, operationId, farmId,
       ? (inputs.confirmedBredDate?.value || null)
       : null,
   };
+  if (typeof inputs.certRead === 'function') Object.assign(data, inputs.certRead());
 
   // OI-0232 (#387): no future date, none before a known birth date. Inline
   // error under the field; nothing is written.

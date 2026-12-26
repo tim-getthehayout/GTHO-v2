@@ -18,6 +18,7 @@ import {
 } from '../../calcs/window-helpers.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { logger } from '../../utils/logger.js';
+import { isCertificationCaptureReleased } from '../../data/schema-release.js';
 import * as AnimalEntity from '../../entities/animal.js';
 import * as MembershipEntity from '../../entities/animal-group-membership.js';
 import * as WeightRecordEntity from '../../entities/animal-weight-record.js';
@@ -448,7 +449,15 @@ export function undoCompositeSplit(snapshot = lastSplitUndo) {
       remove('animalWeightRecords', snapshot.newWeightRecordId, 'animal_weight_records');
     }
     if (snapshot.newAnimalId && getById('animals', snapshot.newAnimalId)) {
-      remove('animals', snapshot.newAnimalId, 'animals');
+      if (isCertificationCaptureReleased()) {
+        update(
+          'animals', snapshot.newAnimalId,
+          { archivedAt: new Date().toISOString() },
+          AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals',
+        );
+      } else {
+        remove('animals', snapshot.newAnimalId, 'animals');
+      }
     }
     if (snapshot.sourceWeightRecordId && getById('animalWeightRecords', snapshot.sourceWeightRecordId)) {
       remove('animalWeightRecords', snapshot.sourceWeightRecordId, 'animal_weight_records');

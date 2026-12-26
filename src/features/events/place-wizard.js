@@ -22,7 +22,10 @@ import { findPriorWindowsToEnd, renderPriorWindowOffers, acceptedOfferGroupIds, 
 import { getLiveWindowHeadCount, getLiveWindowAvgWeight } from '../../calcs/window-helpers.js';
 import { logger } from '../../utils/logger.js';
 import { renderPreGrazeCard } from '../observations/pre-graze-card.js';
-import { renderStoredFeedOnlyCheckbox } from './no-pasture.js';
+import {
+  renderStoredFeedOnlyCheckbox, renderConfinementReasonFields,
+  shouldOfferConfinementCapture, confinementCaptureVisible,
+} from './no-pasture.js';
 import { showToast } from '../../ui/toast.js';
 import {
   renderStep1, renderStep2, createDestinationEvent, joinExistingEvent,
@@ -183,6 +186,25 @@ function renderStep3(panel, state, group, operationId, farmId, parentRender, opt
     });
     openSection.appendChild(storedFeedOnly.container);
   }
+  if (state.destType === 'new' && shouldOfferConfinementCapture(operationId, null)) {
+    const fields = renderConfinementReasonFields({
+      reason: state.confinementReason,
+      note: state.confinementNote,
+      visible: confinementCaptureVisible(!!state.noPasture, destIds, null),
+      testIdPrefix: 'place-wizard',
+    });
+    const remember = () => {
+      const read = fields.read();
+      state.confinementReason = read.confinementReason;
+      state.confinementNote = read.confinementNote;
+    };
+    fields.reasonSelect.addEventListener('change', remember);
+    fields.noteInput.addEventListener('input', remember);
+    state.confinementFields = fields;
+    openSection.appendChild(fields.container);
+  } else if (state.destType === 'new') {
+    state.confinementFields = null;
+  }
 
   // Pre-graze card — only on new + land. Confinement destinations (no
   // residual-height meaning), join branch, and OI-0256 Sk1 no_pasture skip it.
@@ -323,6 +345,11 @@ function executePlaceWizard(state, inputs, group, operationId, farmId, statusEl,
       // and the open paddock observation when on land. The helper writes
       // the new event row with no parent link by default (we pass nothing
       // through; the seam is enforced by omission, not by null).
+      if (state.confinementFields) {
+        const read = state.confinementFields.read();
+        state.confinementReason = read.confinementReason;
+        state.confinementNote = read.confinementNote;
+      }
       createDestinationEvent({
         state,
         operationId,

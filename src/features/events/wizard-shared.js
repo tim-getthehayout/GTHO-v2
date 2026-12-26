@@ -373,6 +373,8 @@ export function createDestinationEvent({
     strip: { enabled: !!state.stripGraze, areaPct: state.stripSizePct },
     // OI-0256 Lv1: state.noPasture from place/move checkbox
     noPasture: !!state.noPasture,
+    confinementReason: state.confinementReason || null,
+    confinementNote: state.confinementNote || null,
   });
   const newPW = windows[0];
 

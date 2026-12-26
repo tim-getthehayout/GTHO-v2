@@ -1,5 +1,17 @@
-import { RELEASED_SCHEMA_VERSION } from '../data/schema-release.js';
+import { RELEASED_SCHEMA_VERSION, isCertificationCaptureReleased } from '../data/schema-release.js';
 /** @file Entity: operations — V2_SCHEMA_DESIGN.md §1.1, CP-55 schema_version */
+
+const CERT_STANDARD_CODES = ['aga', 'nop', 'opt'];
+
+/** Keep only aga/nop/opt, drop duplicates, sort alphabetically. */
+export function normalizeStandardsArray(val) {
+  if (!Array.isArray(val)) return [];
+  const seen = new Set();
+  for (const item of val) {
+    if (typeof item === 'string' && CERT_STANDARD_CODES.includes(item)) seen.add(item);
+  }
+  return [...seen].sort();
+}
 
 export const FIELDS = {
   id:            { type: 'uuid',        required: false, sbColumn: 'id' },
@@ -9,6 +21,7 @@ export const FIELDS = {
   unitSystem:    { type: 'text',        required: false, sbColumn: 'unit_system' },
   schemaVersion: { type: 'integer',     required: false, sbColumn: 'schema_version' },
   archived:      { type: 'boolean',     required: false, sbColumn: 'archived' },
+  certificationStandards: { type: 'text[]', required: false, sbColumn: 'certification_standards' },
   createdAt:     { type: 'timestamptz', required: false, sbColumn: 'created_at' },
   updatedAt:     { type: 'timestamptz', required: false, sbColumn: 'updated_at' },
 };
@@ -27,6 +40,7 @@ export function create(data = {}) {
     unitSystem: data.unitSystem ?? 'imperial',
     schemaVersion: data.schemaVersion ?? RELEASED_SCHEMA_VERSION,
     archived: data.archived ?? false,
+    certificationStandards: normalizeStandardsArray(data.certificationStandards),
     createdAt: data.createdAt ?? new Date().toISOString(),
     updatedAt: data.updatedAt ?? new Date().toISOString(),
   };
@@ -46,6 +60,12 @@ export function validate(record) {
   if (record.unitSystem && !validUnits.includes(record.unitSystem)) {
     errors.push(`unitSystem must be one of: ${validUnits.join(', ')}`);
   }
+  if (record.certificationStandards != null && !Array.isArray(record.certificationStandards)) {
+    errors.push('certificationStandards must be an array');
+  } else if (Array.isArray(record.certificationStandards)) {
+    const bad = record.certificationStandards.some((code) => !CERT_STANDARD_CODES.includes(code));
+    if (bad) errors.push('certificationStandards has an unrecognized value');
+  }
   return { valid: errors.length === 0, errors };
 }
 
@@ -62,6 +82,9 @@ export function toSupabaseShape(record) {
     currency: record.currency,
     unit_system: record.unitSystem,
     archived: record.archived,
+    ...(isCertificationCaptureReleased()
+      ? { certification_standards: normalizeStandardsArray(record.certificationStandards) }
+      : {}),
     created_at: record.createdAt,
     updated_at: record.updatedAt,
   };
@@ -81,6 +104,9 @@ export function fromSupabaseShape(row) {
     unitSystem: row.unit_system,
     schemaVersion: row.schema_version,
     archived: row.archived,
+    certificationStandards: Array.isArray(row.certification_standards)
+      ? normalizeStandardsArray(row.certification_standards)
+      : [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

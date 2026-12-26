@@ -9,6 +9,7 @@ import { getAll, update, subscribe } from '../../data/store.js';
 import '../../calcs/feed-forage.js';
 import * as BatchEntity from '../../entities/batch.js';
 import { deleteBatchWithLocations } from './batch-balances.js';
+import { isCertificationCaptureReleased } from '../../data/schema-release.js';
 import {
   indexBalancesByBatch, indexById, batchPlaceLines, groupFeedByLocation, readFeedView, writeFeedView, countLabel,
 } from './feed-by-location.js';
@@ -375,7 +376,7 @@ function renderBatchList(rootContainer, operationId) {
               }
             },
           }, [t('action.archive')]),
-        el('button', {
+        ...(isCertificationCaptureReleased() ? [] : [el('button', {
           className: 'btn btn-outline btn-xs',
           'data-testid': `feed-batch-delete-${batch.id}`,
           onClick: (e) => {
@@ -385,7 +386,7 @@ function renderBatchList(rootContainer, operationId) {
               deleteBatchWithLocations(batch.id);
             }
           },
-        }, [t('action.delete')]),
+        }, [t('action.delete')])]),
       ]),
     ]));
   }

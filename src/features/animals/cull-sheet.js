@@ -28,6 +28,9 @@ import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { display } from '../../utils/units.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { logger } from '../../utils/logger.js';
+import { isCertificationCaptureReleased } from '../../data/schema-release.js';
+import { getOperationStandards, hasAnyStandard, isAnimalArchived } from '../cert/certification-helpers.js';
+import { enumSelect, textInput, readEnum, readText } from '../cert/certification-fields.js';
 import * as AnimalEntity from '../../entities/animal.js';
 import * as MembershipEntity from '../../entities/animal-group-membership.js';
 import * as WeightRecordEntity from '../../entities/animal-weight-record.js';
@@ -170,7 +173,7 @@ export function livingCompositesInGroup(groupId) {
   for (const m of getAll('animalGroupMemberships')) {
     if (m.groupId !== groupId || m.dateLeft) continue;
     const a = animalsById.get(m.animalId);
-    if (!a || a.isBulk !== true || a.active === false) continue;
+    if (!a || a.isBulk !== true || a.active === false || isAnimalArchived(a)) continue;
     if (animalHeadCount(a) < 1) continue;
     out.push(a);
   }
@@ -241,10 +244,13 @@ function splitWindowsForGroups(groupIds) {
  * @param {object} args
  * @returns {{ closedMembershipIds: Array<string>, splitResults: Array<object>, kind: 'full' }}
  */
-export function confirmCull({ animal, cullDate, cullReason, cullNotes }) {
+export function confirmCull({ animal, cullDate, cullReason, cullNotes, exitType, exitDestination }) {
+  const changes = { active: false, cullDate, cullReason, cullNotes: cullNotes || null };
+  if (exitType !== undefined) changes.exitType = exitType;
+  if (exitDestination !== undefined) changes.exitDestination = exitDestination;
   update(
     'animals', animal.id,
-    { active: false, cullDate, cullReason, cullNotes: cullNotes || null },
+    changes,
     AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals',
   );
 
@@ -284,7 +290,7 @@ export function confirmCull({ animal, cullDate, cullReason, cullNotes }) {
  * @returns {{ kind: 'partial', culledLotId: string, undo: object, splitResults: Array<object> }}
  */
 export function confirmPartialBulkCull({
-  animal, cullDate, cullReason, cullNotes, headsToCull, operationId,
+  animal, cullDate, cullReason, cullNotes, headsToCull, operationId, exitType, exitDestination,
 }) {
   const headBefore = animalHeadCount(animal);
   const validated = validateHeadsToCull(headsToCull, headBefore);
@@ -341,6 +347,8 @@ export function confirmPartialBulkCull({
     cullDate,
     cullReason,
     cullNotes: cullNotes || null,
+    ...(exitType !== undefined ? { exitType } : {}),
+    ...(exitDestination !== undefined ? { exitDestination } : {}),
   });
   add('animals', culledLot, AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
 
@@ -396,18 +404,21 @@ export function confirmPartialBulkCull({
  * @returns {{ kind: 'partial'|'full', ... }}
  */
 export function confirmBulkCull({
-  animal, cullDate, cullReason, cullNotes, headsToCull, operationId,
+  animal, cullDate, cullReason, cullNotes, headsToCull, operationId, exitType, exitDestination,
 }) {
   const H = animalHeadCount(animal);
   const validated = validateHeadsToCull(headsToCull, H);
   if (!validated.ok) throw new Error(validated.error);
   const N = validated.heads;
+  const exit = {};
+  if (exitType !== undefined) exit.exitType = exitType;
+  if (exitDestination !== undefined) exit.exitDestination = exitDestination;
   if (N === H) {
     lastPartialCullUndo = null;
-    return confirmCull({ animal, cullDate, cullReason, cullNotes });
+    return confirmCull({ animal, cullDate, cullReason, cullNotes, ...exit });
   }
   return confirmPartialBulkCull({
-    animal, cullDate, cullReason, cullNotes, headsToCull: N, operationId,
+    animal, cullDate, cullReason, cullNotes, headsToCull: N, operationId, ...exit,
   });
 }
 
@@ -441,7 +452,15 @@ export function undoPartialBulkCull(snapshot = lastPartialCullUndo) {
     remove('animalWeightRecords', snapshot.culledLotWeightRecordId, 'animal_weight_records');
   }
   if (snapshot.culledLotId && getById('animals', snapshot.culledLotId)) {
-    remove('animals', snapshot.culledLotId, 'animals');
+    if (isCertificationCaptureReleased()) {
+      update(
+        'animals', snapshot.culledLotId,
+        { archivedAt: new Date().toISOString() },
+        AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals',
+      );
+    } else {
+      remove('animals', snapshot.culledLotId, 'animals');
+    }
   }
   if (snapshot.sourceWeightRecordId && getById('animalWeightRecords', snapshot.sourceWeightRecordId)) {
     remove('animalWeightRecords', snapshot.sourceWeightRecordId, 'animal_weight_records');
@@ -587,6 +606,33 @@ export function openCullSheet(animal, operationId, onCommitted) {
     notesInput,
   ]));
 
+  let exitTypeSelect = null;
+  let exitDestInput = null;
+  const operation = getAll('operations').find((row) => row.id === operationId) || null;
+  if (isCertificationCaptureReleased() && hasAnyStandard(getOperationStandards(operation))) {
+    exitTypeSelect = enumSelect({
+      testId: 'cull-exit-type',
+      value: '',
+      blankLabel: t('cert.notRecorded'),
+      options: [
+        ['sold', t('cert.exitSold')],
+        ['harvested', t('cert.exitHarvested')],
+        ['died', t('cert.exitDied')],
+        ['other', t('cert.exitOther')],
+      ],
+    });
+    exitDestInput = textInput({
+      testId: 'cull-exit-destination',
+      value: '',
+      maxLength: 120,
+      placeholder: t('cert.exitPlaceholder'),
+    });
+    panel.appendChild(el('div', { 'data-testid': 'cull-exit-section' }, [
+      el('div', { className: 'field' }, [el('label', {}, [t('cert.exitType')]), exitTypeSelect]),
+      el('div', { className: 'field' }, [el('label', {}, [t('cert.exitDestination')]), exitDestInput]),
+    ]));
+  }
+
   panel.appendChild(el('div', {
     style: { background: 'var(--amber-l)', borderLeft: '3px solid var(--amber)', borderRadius: '6px', padding: '10px 12px', marginBottom: '12px', fontSize: '12px', color: 'var(--amber-d)' },
   }, [isComposite ? t('animal.cullCompositeInfoBanner') : t('animal.cullInfoBanner')]));
@@ -603,6 +649,11 @@ export function openCullSheet(animal, operationId, onCommitted) {
         const cullDate = dateInput.value;
         const cullReason = reasonSelect.value;
         const cullNotes = notesInput.value.trim() || null;
+        const exit = {};
+        if (exitTypeSelect) {
+          exit.exitType = readEnum(exitTypeSelect);
+          exit.exitDestination = readText(exitDestInput);
+        }
         if (!cullDate) {
           statusEl.appendChild(el('span', {}, [t('animal.cullDateRequired')]));
           return;
@@ -612,7 +663,7 @@ export function openCullSheet(animal, operationId, onCommitted) {
             const headsRaw = headsInput ? headsInput.value : '1';
             const result = confirmBulkCull({
               animal, cullDate, cullReason, cullNotes,
-              headsToCull: headsRaw, operationId,
+              headsToCull: headsRaw, operationId, ...exit,
             });
             cullSheet.close();
             const idLabel = cullPlainLabel(animal);
@@ -630,7 +681,7 @@ export function openCullSheet(animal, operationId, onCommitted) {
             }
             if (onCommitted) onCommitted();
           } else {
-            confirmCull({ animal, cullDate, cullReason, cullNotes });
+            confirmCull({ animal, cullDate, cullReason, cullNotes, ...exit });
             cullSheet.close();
             showToast(`${cullMention(animal)} marked as culled (${cullReason}). Removed from group — DMI targets updated.`, 'cull-toast', CULL_TOAST);
             if (onCommitted) onCommitted();

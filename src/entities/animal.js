@@ -1,4 +1,33 @@
-import { releasedColumns } from '../data/schema-columns.js';
+import { nullableText, releasedColumns } from '../data/schema-columns.js';
+import { isCertificationCaptureReleased } from '../data/schema-release.js';
+import { normalizeStandardsArray } from './operation.js';
+
+const ORIGIN_TYPES = ['born_on_farm', 'purchased', 'unknown'];
+const SOURCE_PROGRAM_STATUSES = ['aga_certified', 'aga_stocker', 'nop_certified', 'opt_certified', 'none', 'unknown'];
+const EXIT_TYPES = ['sold', 'harvested', 'died', 'other'];
+
+function triState(value) {
+  return value === true || value === false ? value : null;
+}
+
+function enumOrKeep(value) {
+  if (value == null || value === '') return null;
+  return value;
+}
+
+function textError(value, max, label, errors) {
+  if (value == null) return;
+  if (typeof value !== 'string') {
+    errors.push(`${label} must be text`);
+    return;
+  }
+  if (value.trim().length > max) errors.push(`${label} must be ${max} characters or fewer`);
+}
+
+function enumError(value, allowed, label, errors) {
+  if (value == null || value === '') return;
+  if (!allowed.includes(value)) errors.push(`${label} is not a recognized value`);
+}
 
 /** @file Entity: animals — V2_SCHEMA_DESIGN.md §3.2 */
 
@@ -25,6 +54,20 @@ export const FIELDS = {
   cullDate:       { type: 'date',    required: false, sbColumn: 'cull_date' },
   cullReason:     { type: 'text',    required: false, sbColumn: 'cull_reason' },
   cullNotes:      { type: 'text',    required: false, sbColumn: 'cull_notes' },
+  originType:     { type: 'text',    required: false, sbColumn: 'origin_type' },
+  bornRaisedUsa:  { type: 'boolean', required: false, sbColumn: 'born_raised_usa' },
+  sourceFarm:     { type: 'text',    required: false, sbColumn: 'source_farm' },
+  sourceProgramStatus: { type: 'text', required: false, sbColumn: 'source_program_status' },
+  acquiredDate:   { type: 'date',    required: false, sbColumn: 'acquired_date' },
+  agaAffidavitReceived: { type: 'boolean', required: false, sbColumn: 'aga_affidavit_received' },
+  agaAffidavitRef: { type: 'text',   required: false, sbColumn: 'aga_affidavit_ref' },
+  exitType:       { type: 'text',    required: false, sbColumn: 'exit_type' },
+  exitDestination: { type: 'text',   required: false, sbColumn: 'exit_destination' },
+  disqualifiedStandards: { type: 'text[]', required: false, sbColumn: 'disqualified_standards' },
+  disqualifiedAt: { type: 'timestamptz', required: false, sbColumn: 'disqualified_at' },
+  disqualificationReason: { type: 'text', required: false, sbColumn: 'disqualification_reason' },
+  certifierNotifiedAt: { type: 'timestamptz', required: false, sbColumn: 'certifier_notified_at' },
+  archivedAt:     { type: 'timestamptz', required: false, sbColumn: 'archived_at' },
   createdAt:      { type: 'timestamptz', required: false, sbColumn: 'created_at' },
   updatedAt:      { type: 'timestamptz', required: false, sbColumn: 'updated_at' },
 };
@@ -96,6 +139,20 @@ export function create(data = {}) {
     cullDate: data.cullDate ?? null,
     cullReason: data.cullReason ?? null,
     cullNotes: data.cullNotes ?? null,
+    originType: enumOrKeep(data.originType),
+    bornRaisedUsa: triState(data.bornRaisedUsa),
+    sourceFarm: nullableText(data.sourceFarm),
+    sourceProgramStatus: enumOrKeep(data.sourceProgramStatus),
+    acquiredDate: data.acquiredDate ?? null,
+    agaAffidavitReceived: triState(data.agaAffidavitReceived),
+    agaAffidavitRef: nullableText(data.agaAffidavitRef),
+    exitType: enumOrKeep(data.exitType),
+    exitDestination: nullableText(data.exitDestination),
+    disqualifiedStandards: normalizeStandardsArray(data.disqualifiedStandards),
+    disqualifiedAt: data.disqualifiedAt ?? null,
+    disqualificationReason: nullableText(data.disqualificationReason),
+    certifierNotifiedAt: data.certifierNotifiedAt ?? null,
+    archivedAt: data.archivedAt ?? null,
     createdAt: data.createdAt ?? new Date().toISOString(),
     updatedAt: data.updatedAt ?? new Date().toISOString(),
   };
@@ -116,6 +173,25 @@ export function validate(record) {
     }
   } else if (record.bulkHeadCount != null) {
     errors.push('bulkHeadCount must be null when isBulk is false');
+  }
+  enumError(record.originType, ORIGIN_TYPES, 'originType', errors);
+  enumError(record.sourceProgramStatus, SOURCE_PROGRAM_STATUSES, 'sourceProgramStatus', errors);
+  enumError(record.exitType, EXIT_TYPES, 'exitType', errors);
+  if (record.bornRaisedUsa != null && typeof record.bornRaisedUsa !== 'boolean') {
+    errors.push('bornRaisedUsa must be yes, no, or not recorded');
+  }
+  if (record.agaAffidavitReceived != null && typeof record.agaAffidavitReceived !== 'boolean') {
+    errors.push('agaAffidavitReceived must be yes, no, or not recorded');
+  }
+  textError(record.sourceFarm, 120, 'sourceFarm', errors);
+  textError(record.agaAffidavitRef, 120, 'agaAffidavitRef', errors);
+  textError(record.exitDestination, 120, 'exitDestination', errors);
+  textError(record.disqualificationReason, 500, 'disqualificationReason', errors);
+  if (record.disqualifiedStandards != null && !Array.isArray(record.disqualifiedStandards)) {
+    errors.push('disqualifiedStandards must be an array');
+  } else if (Array.isArray(record.disqualifiedStandards)) {
+    const bad = record.disqualifiedStandards.some((code) => !['aga', 'nop', 'opt'].includes(code));
+    if (bad) errors.push('disqualifiedStandards has an unrecognized value');
   }
   return { valid: errors.length === 0, errors };
 }
@@ -144,6 +220,22 @@ export function toSupabaseShape(record) {
     cull_date: record.cullDate,
     cull_reason: record.cullReason,
     cull_notes: record.cullNotes,
+    ...(isCertificationCaptureReleased() ? {
+      origin_type: record.originType ?? null,
+      born_raised_usa: triState(record.bornRaisedUsa),
+      source_farm: nullableText(record.sourceFarm),
+      source_program_status: record.sourceProgramStatus ?? null,
+      acquired_date: record.acquiredDate ?? null,
+      aga_affidavit_received: triState(record.agaAffidavitReceived),
+      aga_affidavit_ref: nullableText(record.agaAffidavitRef),
+      exit_type: record.exitType ?? null,
+      exit_destination: nullableText(record.exitDestination),
+      disqualified_standards: normalizeStandardsArray(record.disqualifiedStandards),
+      disqualified_at: record.disqualifiedAt ?? null,
+      disqualification_reason: nullableText(record.disqualificationReason),
+      certifier_notified_at: record.certifierNotifiedAt ?? null,
+      archived_at: record.archivedAt ?? null,
+    } : {}),
     created_at: record.createdAt,
     updated_at: record.updatedAt,
   };
@@ -176,6 +268,22 @@ export function fromSupabaseShape(row) {
     cullDate: row.cull_date,
     cullReason: row.cull_reason,
     cullNotes: row.cull_notes,
+    originType: row.origin_type ?? null,
+    bornRaisedUsa: triState(row.born_raised_usa),
+    sourceFarm: typeof row.source_farm === 'string' ? (row.source_farm.trim() || null) : null,
+    sourceProgramStatus: row.source_program_status ?? null,
+    acquiredDate: row.acquired_date ?? null,
+    agaAffidavitReceived: triState(row.aga_affidavit_received),
+    agaAffidavitRef: typeof row.aga_affidavit_ref === 'string' ? (row.aga_affidavit_ref.trim() || null) : null,
+    exitType: row.exit_type ?? null,
+    exitDestination: typeof row.exit_destination === 'string' ? (row.exit_destination.trim() || null) : null,
+    disqualifiedStandards: Array.isArray(row.disqualified_standards)
+      ? normalizeStandardsArray(row.disqualified_standards)
+      : [],
+    disqualifiedAt: row.disqualified_at ?? null,
+    disqualificationReason: typeof row.disqualification_reason === 'string' ? (row.disqualification_reason.trim() || null) : null,
+    certifierNotifiedAt: row.certifier_notified_at ?? null,
+    archivedAt: row.archived_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

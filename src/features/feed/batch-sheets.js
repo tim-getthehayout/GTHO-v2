@@ -11,7 +11,11 @@ import { getUnitSystem } from '../../utils/preferences.js';
 import { logger } from '../../utils/logger.js';
 import { convert, unitLabel } from '../../utils/units.js';
 import * as BatchEntity from '../../entities/batch.js';
-import { isBatchBudgetFlagReleased, isBatchSupplierReleased, RELEASED_SCHEMA_VERSION } from '../../data/schema-release.js';
+import { isBatchBudgetFlagReleased, isBatchSupplierReleased, isCertificationCaptureReleased, RELEASED_SCHEMA_VERSION } from '../../data/schema-release.js';
+import {
+  FORAGE_CROP_STAGES, batchHasAttestation, getOperationStandards, hasAnyStandard, hasStandard,
+} from '../cert/certification-helpers.js';
+import { enumSelect, readEnum, readText, readTriState, textInput, triStateSelect } from '../cert/certification-fields.js';
 import * as BatchAdjustmentEntity from '../../entities/batch-adjustment.js';
 import * as LocationEntity from '../../entities/location.js';
 import * as HarvestEventEntity from '../../entities/harvest-event.js';
@@ -412,6 +416,71 @@ export function closeBatchMoveSheet() {
   if (batchMoveSheet) batchMoveSheet.close();
 }
 
+const STAGE_LABEL_KEYS = {
+  vegetative: 'cert.stageVegetative',
+  boot: 'cert.stageBoot',
+  late_boot: 'cert.stageLateBoot',
+  headed_pre_dough: 'cert.stageHeaded',
+  dough_or_later: 'cert.stageDough',
+  mature: 'cert.stageMature',
+  not_applicable: 'cert.stageNotApplicable',
+  unknown: 'cert.stageUnknown',
+};
+
+function appendBatchCertSection(panel, existingBatch, inputs, operationId) {
+  if (!isCertificationCaptureReleased()) return null;
+  const operation = getAll('operations').find((row) => row.id === operationId);
+  const standards = getOperationStandards(operation);
+  if (!hasAnyStandard(standards) && !batchHasAttestation(existingBatch)) return null;
+  const showOrganic = hasStandard(standards, 'nop') || hasStandard(standards, 'opt')
+    || existingBatch?.organicCertified != null
+    || (typeof existingBatch?.organicCertificateRef === 'string' && existingBatch.organicCertificateRef.trim() !== '');
+  const subtitle = el('p', { className: 'form-hint', 'data-testid': 'batch-cert-subtitle' }, [t('cert.batchSubtitle')]);
+  const section = el('div', { 'data-testid': 'batch-cert-section' }, [
+    el('h3', { className: 'settings-section-title' }, [t('cert.batchSection')]),
+    subtitle,
+  ]);
+  const addField = (label, control) => {
+    section.appendChild(el('label', { className: 'form-label' }, [label]));
+    section.appendChild(control);
+  };
+  inputs.forageCropStage = enumSelect({
+    testId: 'batch-crop-stage',
+    value: existingBatch?.forageCropStage || '',
+    blankLabel: t('cert.notRecorded'),
+    options: Object.keys(FORAGE_CROP_STAGES).map((code) => [code, t(STAGE_LABEL_KEYS[code])]),
+  });
+  addField(t('cert.cropStage'), inputs.forageCropStage);
+  inputs.grainFreeAttested = triStateSelect({
+    testId: 'batch-grain-free',
+    value: existingBatch?.grainFreeAttested,
+  });
+  addField(t('cert.grainFree'), inputs.grainFreeAttested);
+  if (showOrganic) {
+    inputs.organicCertified = triStateSelect({
+      testId: 'batch-organic-certified',
+      value: existingBatch?.organicCertified,
+    });
+    addField(t('cert.organicCertified'), inputs.organicCertified);
+    inputs.organicCertificateRef = textInput({
+      testId: 'batch-organic-cert-ref',
+      value: existingBatch?.organicCertificateRef || '',
+      maxLength: 120,
+      placeholder: t('cert.organicCertPlaceholder'),
+    });
+    addField(t('cert.organicCertRef'), inputs.organicCertificateRef);
+  }
+  inputs.supplierAttestationRef = textInput({
+    testId: 'batch-supplier-attestation-ref',
+    value: existingBatch?.supplierAttestationRef || '',
+    maxLength: 120,
+    placeholder: t('cert.supplierRefPlaceholder'),
+  });
+  addField(t('cert.supplierRef'), inputs.supplierAttestationRef);
+  panel.appendChild(section);
+  return { subtitle };
+}
+
 export function openBatchSheet(existingBatch, operationId) {
   if (!batchSheet) {
     batchSheet = new Sheet('batch-sheet-wrap');
@@ -486,6 +555,15 @@ export function openBatchSheet(existingBatch, operationId) {
     panel.appendChild(el('datalist', { id: 'batch-sheet-supplier-list' },
       supplierNameChoices().map((name) => el('option', { value: name })),
     ));
+  }
+
+  const certFields = appendBatchCertSection(panel, existingBatch, inputs, operationId);
+  if (certFields) {
+    const syncCertSubtitle = () => {
+      certFields.subtitle.style.display = inputs.source.value === 'purchase' ? '' : 'none';
+    };
+    inputs.source.addEventListener('change', syncCertSubtitle);
+    syncCertSubtitle();
   }
 
   // OI-0344a H4 / H5: a Harvest batch names the field it came from. The link lives in
@@ -715,6 +793,11 @@ function saveBatch(existingBatch, inputs, operationId, unitSys, statusEl, locati
     }
     data.supplier = supplierText || null;
   }
+  if (inputs.forageCropStage) data.forageCropStage = readEnum(inputs.forageCropStage);
+  if (inputs.grainFreeAttested) data.grainFreeAttested = readTriState(inputs.grainFreeAttested);
+  if (inputs.organicCertified) data.organicCertified = readTriState(inputs.organicCertified);
+  if (inputs.organicCertificateRef) data.organicCertificateRef = readText(inputs.organicCertificateRef);
+  if (inputs.supplierAttestationRef) data.supplierAttestationRef = readText(inputs.supplierAttestationRef);
   // #377 Bf1: only written once 055 is released (the form hides the box until then).
   if (inputs.includeInBudget) data.includeInBudget = inputs.includeInBudget.checked;
 

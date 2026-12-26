@@ -6,6 +6,8 @@
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { getAll } from '../../data/store.js';
+import { isCertificationCaptureReleased } from '../../data/schema-release.js';
+import { appendAnimalCertScreenColumns, animalCertCsvColumns, animalCertCsvValues } from './cert-columns.js';
 import { computeDmiByAnimal } from '../../calcs/dmi-by-animal-report.js';
 import { withZone } from '../../calcs/primitives/time.js';
 import { computePastureDayCounts, pastureDmiPct, pasturePctText } from './cert-phase1.js';
@@ -54,9 +56,9 @@ function animalCell(row) {
   ]);
 }
 
-function columnsFor(unitSystem) {
+function columnsFor(unitSystem, certReleased) {
   const weight = unitLabel('weight', unitSystem);
-  return [
+  const cols = [
     {
       key: 'name',
       header: t('reports.colAnimal'),
@@ -111,13 +113,15 @@ function columnsFor(unitSystem) {
       sortValue: (row) => row.storedOnlyDays,
       cell: (row) => String(row.storedOnlyDays ?? 0),
     },
-    {
-      key: 'flags',
-      header: t('reports.colFlags'),
-      sortValue: (row) => (row.estimatedWeight ? 2 : row.known ? 0 : 1),
-      cell: (row) => flagNodes(row),
-    },
   ];
+  if (certReleased) appendAnimalCertScreenColumns(cols);
+  cols.push({
+    key: 'flags',
+    header: t('reports.colFlags'),
+    sortValue: (row) => (row.estimatedWeight ? 2 : row.known ? 0 : 1),
+    cell: (row) => flagNodes(row),
+  });
+  return cols;
 }
 
 function reasonText(entry) {
@@ -145,37 +149,45 @@ function flagCsvLabel(row) {
 }
 
 /** CSV model matching the on-screen row order, with lot total and per-head average columns. */
-export function dmiByAnimalCsvModel(rows, unitSystem) {
+export function dmiByAnimalCsvModel(rows, unitSystem, certReleased = false) {
   const weight = unitLabel('weight', unitSystem);
+  const columns = [
+    { key: 'name', header: 'Animal', type: 'text' },
+    { key: 'groups', header: 'Group(s) in period', type: 'text' },
+    { key: 'daysInGroup', header: 'Days in group', type: 'number' },
+    { key: 'pastureDm', header: `Pasture DM (${weight})`, type: 'number' },
+    { key: 'storedDm', header: `Stored feed DM (${weight})`, type: 'number' },
+    { key: 'totalDm', header: `Total DM (${weight})`, type: 'number' },
+    { key: 'pastureDmiPct', header: '% DMI from pasture', type: 'number' },
+    { key: 'pastureDays', header: 'Pasture days', type: 'number' },
+    { key: 'storedOnlyDays', header: 'Stored-only days', type: 'number' },
+  ];
+  if (certReleased) columns.push(...animalCertCsvColumns());
+  columns.push(
+    { key: 'bulkHeadCount', header: 'Lot head count', type: 'number' },
+    { key: 'perHeadTotalDm', header: `Per-head total DM (${weight})`, type: 'number' },
+    { key: 'flags', header: 'Flags', type: 'text' },
+  );
   return {
-    columns: [
-      { key: 'name', header: 'Animal', type: 'text' },
-      { key: 'groups', header: 'Group(s) in period', type: 'text' },
-      { key: 'daysInGroup', header: 'Days in group', type: 'number' },
-      { key: 'pastureDm', header: `Pasture DM (${weight})`, type: 'number' },
-      { key: 'storedDm', header: `Stored feed DM (${weight})`, type: 'number' },
-      { key: 'totalDm', header: `Total DM (${weight})`, type: 'number' },
-      { key: 'pastureDmiPct', header: '% DMI from pasture', type: 'number' },
-      { key: 'pastureDays', header: 'Pasture days', type: 'number' },
-      { key: 'storedOnlyDays', header: 'Stored-only days', type: 'number' },
-      { key: 'bulkHeadCount', header: 'Lot head count', type: 'number' },
-      { key: 'perHeadTotalDm', header: `Per-head total DM (${weight})`, type: 'number' },
-      { key: 'flags', header: 'Flags', type: 'text' },
-    ],
-    rows: (rows || []).map((row) => ({
-      name: row.name || '',
-      groups: row.groupsLabel || '',
-      daysInGroup: row.daysInGroup ?? 0,
-      pastureDm: metricNumber(row.pastureKg, unitSystem),
-      storedDm: metricNumber(row.storedKg, unitSystem),
-      totalDm: metricNumber(row.totalKg, unitSystem),
-      pastureDmiPct: row.pastureDmiPct == null ? null : row.pastureDmiPct,
-      pastureDays: row.pastureDays ?? 0,
-      storedOnlyDays: row.storedOnlyDays ?? 0,
-      bulkHeadCount: row.isBulk ? row.bulkHeadCount : null,
-      perHeadTotalDm: row.isBulk ? metricNumber(row.perHeadTotalKg, unitSystem) : null,
-      flags: flagCsvLabel(row),
-    })),
+    columns,
+    rows: (rows || []).map((row) => {
+      const out = {
+        name: row.name || '',
+        groups: row.groupsLabel || '',
+        daysInGroup: row.daysInGroup ?? 0,
+        pastureDm: metricNumber(row.pastureKg, unitSystem),
+        storedDm: metricNumber(row.storedKg, unitSystem),
+        totalDm: metricNumber(row.totalKg, unitSystem),
+        pastureDmiPct: row.pastureDmiPct == null ? null : row.pastureDmiPct,
+        pastureDays: row.pastureDays ?? 0,
+        storedOnlyDays: row.storedOnlyDays ?? 0,
+        bulkHeadCount: row.isBulk ? row.bulkHeadCount : null,
+        perHeadTotalDm: row.isBulk ? metricNumber(row.perHeadTotalKg, unitSystem) : null,
+        flags: flagCsvLabel(row),
+      };
+      if (certReleased) Object.assign(out, animalCertCsvValues(getAll('animals').find((animal) => animal.id === row.animalId)));
+      return out;
+    }),
   };
 }
 
@@ -262,7 +274,7 @@ function renderHistoricalSection(container, historicalGroups, unitSystem) {
   container.appendChild(box);
 }
 
-export function renderDmiByAnimalReport() {
+export function renderDmiByAnimalReport({ certReleased = isCertificationCaptureReleased() } = {}) {
   const root = el('div', { className: 'reports-dmi-by-animal', 'data-testid': 'reports-dmi-by-animal' });
   const periodHost = el('div');
   const content = el('div');
@@ -323,9 +335,9 @@ export function renderDmiByAnimalReport() {
           };
         });
 
-    const columns = columnsFor(farm.unitSystem);
+    const columns = columnsFor(farm.unitSystem, certReleased);
     const shown = period.invalid ? [] : sortRows(result.rows, columns, sort);
-    const model = dmiByAnimalCsvModel(shown, farm.unitSystem);
+    const model = dmiByAnimalCsvModel(shown, farm.unitSystem, certReleased);
     content.appendChild(csvExportButton({
       filename: csvFilename({
         farmName: farm.farmName,

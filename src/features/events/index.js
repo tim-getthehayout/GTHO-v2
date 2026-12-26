@@ -17,7 +17,10 @@ import { openGroupAddSheet, openGroupRemoveSheet } from './group-windows.js';
 import { openCloseEventSheet } from './close.js';
 import { openLocationMapPicker } from '../map/picker.js';
 import { openPaddockWindows, openLocationNames } from './open-cohort.js';
-import { isNoPasturePw, renderStoredFeedOnlyCheckbox } from './no-pasture.js';
+import {
+  isNoPasturePw, renderStoredFeedOnlyCheckbox, renderConfinementReasonFields,
+  shouldOfferConfinementCapture, confinementCaptureVisible,
+} from './no-pasture.js';
 import { paddockFacts } from '../map/paddock-facts.js';
 import { openDeliverFeedSheet } from '../feed/delivery.js';
 import { openFeedCheckSheet } from '../feed/check.js';
@@ -602,16 +605,28 @@ function openCreateEventSheet(operationId, farmId) { // eslint-disable-line no-u
   // Location picker
   panel.appendChild(el('label', { className: 'form-label' }, [t('event.selectLocation')]));
   const locPickerEl = el('div', { 'data-testid': 'create-event-location-picker' });
-  renderLocationPicker(locPickerEl, locations, selection, { multi: true });
+  let confinementFields = null;
+  function syncCreateConfinement() {
+    if (!confinementFields) return;
+    const ids = selection.locationIds.length ? selection.locationIds : (selection.locationId ? [selection.locationId] : []);
+    confinementFields.setVisible(confinementCaptureVisible(storedFeedOnly.isChecked(), ids, null));
+  }
+  renderLocationPicker(locPickerEl, locations, selection, { multi: true, onSelect: syncCreateConfinement });
   panel.appendChild(locPickerEl);
 
   // OI-0256 Lv1: 100% stored feed (bale grazing) on create
   const storedFeedOnly = renderStoredFeedOnlyCheckbox({
     checked: false,
     testId: 'create-event-no-pasture',
+    onChange: syncCreateConfinement,
   });
   panel.appendChild(storedFeedOnly.container);
   inputs.noPasture = storedFeedOnly;
+  if (shouldOfferConfinementCapture(operationId, null)) {
+    confinementFields = renderConfinementReasonFields({ visible: false, testIdPrefix: 'create-event' });
+    panel.appendChild(confinementFields.container);
+    inputs.confinementFields = confinementFields;
+  }
 
   // Group picker
   panel.appendChild(el('label', { className: 'form-label' }, [t('event.selectGroup')]));
@@ -1069,6 +1084,7 @@ function saveEvent(selection, inputs, operationId, farmId, unitSys, statusEl) {
     // 2. One window, or N windows sharing one open_cohort_id (OI-0102).
     // This dialog has no forage card; each window still gets an open observation.
     const noPasture = !!(inputs.noPasture && inputs.noPasture.isChecked && inputs.noPasture.isChecked());
+    const confinement = inputs.confinementFields ? inputs.confinementFields.read() : { confinementReason: null, confinementNote: null };
     const windows = openPaddockWindows({
       operationId,
       eventId: event.id,
@@ -1076,6 +1092,8 @@ function saveEvent(selection, inputs, operationId, farmId, unitSys, statusEl) {
       dateOpened: dateIn,
       timeOpened: timeIn,
       noPasture,
+      confinementReason: confinement.confinementReason,
+      confinementNote: confinement.confinementNote,
     });
     const observedAt = new Date().toISOString();
     for (const paddockWindow of windows) {

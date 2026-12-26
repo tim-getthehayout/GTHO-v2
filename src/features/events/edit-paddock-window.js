@@ -13,7 +13,10 @@ import { windowOutlivesEvent, windowStartsBeforeEvent, findSamePaddockOverlaps }
 import { getEventStartFloorExcluding } from './event-start.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { isConfinementLocation, wrapInactiveForage } from './confinement-forage-ui.js';
-import { isNoPasturePw, renderStoredFeedOnlyCheckbox } from './no-pasture.js';
+import {
+  isNoPasturePw, renderStoredFeedOnlyCheckbox, renderConfinementReasonFields,
+  shouldOfferConfinementCapture, confinementCaptureVisible,
+} from './no-pasture.js';
 import { showToast } from '../../ui/toast.js';
 import { listUnacked } from '../../data/unacked.js';
 
@@ -137,6 +140,22 @@ export function openEditPaddockWindowDialog(pw, event, operationId) {
       testId: `edit-pw-no-pasture-${pw.id}`,
     });
     panel.appendChild(storedFeedCheck.container);
+  }
+  let confinementFields = null;
+  if (shouldOfferConfinementCapture(operationId, pw)) {
+    const noPastureNow = () => (storedFeedCheck ? storedFeedCheck.isChecked() : isNoPasturePw(pw));
+    confinementFields = renderConfinementReasonFields({
+      reason: pw.confinementReason,
+      note: pw.confinementNote,
+      visible: confinementCaptureVisible(noPastureNow(), [pw.locationId], pw),
+      testIdPrefix: `edit-pw-${pw.id}`,
+    });
+    panel.appendChild(confinementFields.container);
+    if (storedFeedCheck) {
+      storedFeedCheck.input.addEventListener('change', () => {
+        confinementFields.setVisible(confinementCaptureVisible(noPastureNow(), [pw.locationId], pw));
+      });
+    }
   }
   const residualSkipped = () => isConfinementLocation(loc)
     || (storedFeedCheck ? storedFeedCheck.isChecked() : isNoPasturePw(pw));
@@ -340,6 +359,7 @@ export function openEditPaddockWindowDialog(pw, event, operationId) {
         const stateChanged = (newAreaPct !== (pw.areaPct ?? 100))
           || (newIsStrip !== !!pw.isStripGraze)
           || (newNoPasture !== !!pw.noPasture);
+        let liveId = pw.id;
         if (stateChanged) {
           const todayStr = getLocalTodayStr();
           const newState = { areaPct: newAreaPct, isStripGraze: newIsStrip, noPasture: newNoPasture };
@@ -350,18 +370,28 @@ export function openEditPaddockWindowDialog(pw, event, operationId) {
             // Turning strip-graze off: clear stripGroupId, reset areaPct to 100 unless explicitly set
             newState.stripGroupId = null;
           }
-          splitPaddockWindow(pw.locationId, event.id, todayStr, null, newState);
+          const split = splitPaddockWindow(pw.locationId, event.id, todayStr, null, newState);
+          if (split?.newId) liveId = split.newId;
         }
         // Apply metadata-only changes (dateOpened/timeOpened) to the window the farmer
         // is editing. If a split fired, pw.id is the closed row now; the metadata edit
         // on the closed row is still legitimate (farmer may correct the dateOpened of
-        // the original window).
+        // the original window). The new window keeps the confinement reason the farmer
+        // just entered; splitPaddockWindow does not copy those columns.
         const metaChanges = {
           dateOpened: newDateOpened,
           timeOpened: timeOpenedInput.value || null,
         };
         if (metaChanges.dateOpened !== pw.dateOpened || metaChanges.timeOpened !== pw.timeOpened) {
           update('eventPaddockWindows', pw.id, metaChanges, PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
+        }
+        if (confinementFields) {
+          const read = confinementFields.read();
+          const current = liveId === pw.id ? pw : (getById('eventPaddockWindows', liveId) || {});
+          if ((read.confinementReason || null) !== (current.confinementReason || null)
+            || (read.confinementNote || null) !== (current.confinementNote || null)) {
+            update('eventPaddockWindows', liveId, read, PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
+          }
         }
       } else {
         const changes = {
@@ -373,6 +403,7 @@ export function openEditPaddockWindowDialog(pw, event, operationId) {
           dateClosed: newDateClosed,
           timeClosed: timeClosedInput?.value || null,
         };
+        if (confinementFields) Object.assign(changes, confinementFields.read());
         update('eventPaddockWindows', pw.id, changes, PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
       }
 

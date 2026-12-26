@@ -64,6 +64,7 @@ import { renderShareMemberNamesToggle } from '../connector/share-toggle.js';
 import { renderCaptureOptInSwitch } from '../connector/optin-switch.js';
 import { renderFarmTimezoneBlock } from './farm-timezone.js';
 import { isShareMemberNamesReleased } from '../connector/client/share-member-names.js';
+import { renderCertificationStandardsCard } from './certification-standards.js';
 
 /**
  * Render the settings screen.
@@ -97,6 +98,7 @@ export function renderSettingsScreen(container) {
     renderForageTypesSection(operationId),
     renderFieldModulesCard(container),
     renderMembersSection(operationId),
+    renderCertificationStandardsCard(operationId),
     // #437 PR D §3.3: Settings → Guided setup; null (no request) until schema 65 is released.
     renderGuidedSetupSection(operationId, () => getCurrentUserRole(operationId)),
     // #437 PR B P2c: owner/admin only; removes itself for everyone else.

@@ -23,7 +23,10 @@ import * as FeedEntryEntity from '../../entities/event-feed-entry.js';
 import * as FeedCheckEntity from '../../entities/event-feed-check.js';
 import * as FeedCheckItemEntity from '../../entities/event-feed-check-item.js';
 import { renderPreGrazeCard } from '../observations/pre-graze-card.js';
-import { isNoPasturePw, renderStoredFeedOnlyCheckbox } from './no-pasture.js';
+import {
+  isNoPasturePw, renderStoredFeedOnlyCheckbox, renderConfinementReasonFields,
+  shouldOfferConfinementCapture, confinementCaptureVisible,
+} from './no-pasture.js';
 import { isConfinementLocation } from './confinement-forage-ui.js';
 import { renderPostGrazeCard } from '../observations/post-graze-card.js';
 import { getLiveRemainingForMove } from '../../calcs/feed-state.js';
@@ -480,6 +483,25 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
         preGraze.container.setAttribute('data-testid', 'move-wizard-pre-graze-card');
         openSection.appendChild(preGraze.container);
       }
+    }
+    if (shouldOfferConfinementCapture(operationId, null)) {
+      const fields = renderConfinementReasonFields({
+        reason: state.confinementReason,
+        note: state.confinementNote,
+        visible: confinementCaptureVisible(!!state.noPasture, destIds, null),
+        testIdPrefix: 'move-wizard',
+      });
+      const remember = () => {
+        const read = fields.read();
+        state.confinementReason = read.confinementReason;
+        state.confinementNote = read.confinementNote;
+      };
+      fields.reasonSelect.addEventListener('change', remember);
+      fields.noteInput.addEventListener('input', remember);
+      state.confinementFields = fields;
+      openSection.appendChild(fields.container);
+    } else {
+      state.confinementFields = null;
     }
 
     panel.appendChild(openSection);
@@ -1105,6 +1127,11 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
       // event. OI-0091: live head/avg values are captured into
       // sourceGroupState above, so the destination GW writes use the
       // as-of-close-out snapshot.
+      if (state.confinementFields) {
+        const read = state.confinementFields.read();
+        state.confinementReason = read.confinementReason;
+        state.confinementNote = read.confinementNote;
+      }
       const { newEvent } = createDestinationEvent({
         state,
         operationId,

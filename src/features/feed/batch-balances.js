@@ -1,6 +1,7 @@
 /** @file Batch location balances — remaining stays the sum of balance rows. */
 
 import { getAll, getById, add, update, remove, runDurableWrite } from '../../data/store.js';
+import { isCertificationCaptureReleased } from '../../data/schema-release.js';
 import * as BatchEntity from '../../entities/batch.js';
 import * as BalanceEntity from '../../entities/batch-location-balance.js';
 import * as MoveEntity from '../../entities/batch-move.js';
@@ -344,6 +345,10 @@ export function commitInitialPlacement(args, key) {
 }
 
 export function deleteBatchWithLocations(batchId) {
+  if (isCertificationCaptureReleased()) {
+    update('batches', batchId, { archived: true }, BatchEntity.validate, BatchEntity.toSupabaseShape, 'batches');
+    return;
+  }
   const balanceIds = balancesFor(batchId).map(row => row.id);
   const moveIds = getAll('batchMoves').filter(row => row.batchId === batchId).map(row => row.id);
   for (const id of balanceIds) remove('batchLocationBalances', id, 'batch_location_balances');

@@ -19,6 +19,7 @@ import { formatShortDate } from '../../utils/date-format.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { calendarDaysBetween } from '../../calcs/primitives/time.js';
 import { animalDisplayName } from './animal-label.js';
+import { isAnimalArchived } from '../cert/certification-helpers.js';
 
 const NEWBORN_ROLES = new Set(['calf', 'lamb', 'kid', 'young']);
 const CATTLE = new Set(['beef_cattle', 'dairy_cattle']);
@@ -40,7 +41,7 @@ export function isUnassignedNewborn(animal, ctx = {}) {
   if (!animal) return false;
   if (ctx.operationId && animal.operationId !== ctx.operationId) return false;
   if (animal.isBulk === true) return false;
-  if (animal.active === false || animal.cullDate) return false;
+  if (animal.active === false || animal.cullDate || isAnimalArchived(animal)) return false;
   if (animal.damId) return false;
   const records = ctx.calvingRecords || [];
   if (records.some(r => r.calfId === animal.id)) return false;
@@ -60,7 +61,7 @@ export function isEligibleDam(dam, baby, ctx = {}, { showAll = false, speciesFil
   if (!dam || !baby || dam.id === baby.id) return false;
   if (ctx.operationId && dam.operationId !== ctx.operationId) return false;
   if (dam.sex !== 'female' || dam.isBulk === true) return false;
-  if (dam.active === false || dam.cullDate) return false;
+  if (dam.active === false || dam.cullDate || isAnimalArchived(dam)) return false;
   const classes = ctx.classes || ctx.animalClasses || [];
   const cls = dam.classId ? classes.find(c => c.id === dam.classId) : null;
   if (cls && NEWBORN_ROLES.has(cls.role)) return false;

@@ -35,7 +35,7 @@ beforeAll(() => setLocale('en', en));
 describe('migration 075 released default gate', () => {
   it('is released by default at ceiling 75 with nothing held', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(75);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([76]);
     expect(isBatchSupplierReleased()).toBe(true);
   });
 });

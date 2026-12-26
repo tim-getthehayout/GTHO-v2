@@ -6,7 +6,7 @@ const OP_ID = '550e8400-e29b-41d4-a716-446655440000';
 
 describe('entity: animal', () => {
   it('exports FIELDS with sbColumn for every field', () => {
-    expect(Object.keys(FIELDS)).toHaveLength(24);
+    expect(Object.keys(FIELDS)).toHaveLength(38);
     for (const [key, field] of Object.entries(FIELDS)) {
       expect(field.sbColumn, `${key} missing sbColumn`).toBeDefined();
     }

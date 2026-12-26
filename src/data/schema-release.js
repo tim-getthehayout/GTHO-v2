@@ -25,7 +25,8 @@
  * stored-feed batches)
  * are released after verified apply.
  * Schema 75 (supplier names on stored-feed batches) is released by its release PR.
- * RELEASED_SCHEMA_VERSION is 75; HELD_SCHEMA_VERSIONS is [].
+ * Schema 76 (certification standards capture) is held, file only, until Tim's apply card.
+ * RELEASED_SCHEMA_VERSION is 75; HELD_SCHEMA_VERSIONS is [76].
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
 export const RELEASED_SCHEMA_VERSION = 75;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
@@ -216,11 +217,33 @@ export const INVITE_LANDING_SCHEMA_VERSION = 74;
 // the ceiling reaches 75 and 75 is not held (isBatchSupplierReleased). That gate is open:
 // the web app, gtho-mcp (v33) and gtho-onboarding (v26) are live at ceiling 75.
 export const BATCH_SUPPLIER_SCHEMA_VERSION = 75;
-export const HELD_SCHEMA_VERSIONS = [];
+// Migration 076 (certification standards capture). FILE ONLY / HELD.
+// RELEASED_SCHEMA_VERSION stays 75 until the schema-76 release PR. Tim card t2703s10705,
+// D8 updated by t2706s10714. Brief: session_briefs/CERTIFICATION_STANDARDS_PR2A_2026-12-26.md.
+export const CERTIFICATION_CAPTURE_SCHEMA_VERSION = 76;
+export const HELD_SCHEMA_VERSIONS = [76];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 076 (certification standards capture, held): 25 additive columns. Proof until the
+  // schema-76 release PR. While 76 is held these columns stay out of the connector catalog.
+  76: {
+    operations: ['certification_standards'],
+    batches: [
+      'forage_crop_stage', 'grain_free_attested', 'organic_certified',
+      'organic_certificate_ref', 'supplier_attestation_ref',
+    ],
+    animals: [
+      'origin_type', 'born_raised_usa', 'source_farm', 'source_program_status',
+      'acquired_date', 'aga_affidavit_received', 'aga_affidavit_ref',
+      'exit_type', 'exit_destination',
+      'disqualified_standards', 'disqualified_at', 'disqualification_reason', 'certifier_notified_at',
+      'archived_at',
+    ],
+    animal_treatments: ['treatment_class', 'receipt_ref', 'archived_at'],
+    event_paddock_windows: ['confinement_reason', 'confinement_note'],
+  },
   // 075 (supplier names on stored-feed batches, released): batches.supplier.
   75: {
     batches: ['supplier'],
@@ -452,4 +475,12 @@ export function isInviteLandingReleased(ceiling = RELEASED_SCHEMA_VERSION, held 
  */
 export function isBatchSupplierReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
   return Number.isInteger(ceiling) && ceiling >= BATCH_SUPPLIER_SCHEMA_VERSION && !held.includes(BATCH_SUPPLIER_SCHEMA_VERSION);
+}
+
+/**
+ * Certification standards capture (076): true only once the ceiling reaches 76 and 76 is not held.
+ * Until then capture fields, archive-instead-of-delete, and the Reports Hub columns stay off.
+ */
+export function isCertificationCaptureReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
+  return Number.isInteger(ceiling) && ceiling >= CERTIFICATION_CAPTURE_SCHEMA_VERSION && !held.includes(CERTIFICATION_CAPTURE_SCHEMA_VERSION);
 }

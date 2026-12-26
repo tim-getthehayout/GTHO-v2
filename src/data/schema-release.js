@@ -21,14 +21,14 @@
  * signup_alerts), schema 71 (guided-setup 60-day window), schema 72
  * (Farm Assistant location-to-location batch transfers), schema 73
  * (Farm Assistant stored-feed atomics), schema 74 (invite
- * landing, #630) and schema 75 (supplier names on
- * stored-feed batches)
+ * landing, #630), schema 75 (supplier names on
+ * stored-feed batches) and schema 76 (certification
+ * standards capture)
  * are released after verified apply.
- * Schema 75 (supplier names on stored-feed batches) is released by its release PR.
- * Schema 76 (certification standards capture) is held, file only, until Tim's apply card.
- * RELEASED_SCHEMA_VERSION is 75; HELD_SCHEMA_VERSIONS is [76].
+ * Schema 76 (certification standards capture) is released by its release PR.
+ * RELEASED_SCHEMA_VERSION is 76; HELD_SCHEMA_VERSIONS is [].
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 75;
+export const RELEASED_SCHEMA_VERSION = 76;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -217,17 +217,23 @@ export const INVITE_LANDING_SCHEMA_VERSION = 74;
 // the ceiling reaches 75 and 75 is not held (isBatchSupplierReleased). That gate is open:
 // the web app, gtho-mcp (v33) and gtho-onboarding (v26) are live at ceiling 75.
 export const BATCH_SUPPLIER_SCHEMA_VERSION = 75;
-// Migration 076 (certification standards capture). FILE ONLY / HELD.
-// RELEASED_SCHEMA_VERSION stays 75 until the schema-76 release PR. Tim card t2703s10705,
-// D8 updated by t2706s10714. Brief: session_briefs/CERTIFICATION_STANDARDS_PR2A_2026-12-26.md.
+// Migration 076 (certification standards capture).
+// RELEASED by this release PR, which raises the ceiling to 76 and clears the held set
+// (067 / 068 / 069 / 070 / 071 / 072 / 073 / 074 / 075 pattern). Applied on v2 prod
+// Dec 26, 2026, 3:47:01 PM ET, ledger 20261226204701 certification_standards_capture,
+// all operations at schema 76. Brief: session_briefs/CERTIFICATION_STANDARDS_PR2A_2026-12-26.md.
+// STAGED_COLUMNS[76] stays as the restore proof for the 25 additive columns. Certification
+// standards capture, archive-instead-of-delete, and the Reports Hub columns turn on once
+// the ceiling reaches 76 and 76 is not held (isCertificationCaptureReleased). The web app
+// uses that once this release is live. gtho-mcp and gtho-onboarding read the ceiling only
+// after both are redeployed together by GTHO Design after this PR merges. TOOL_VERSION stays '16'.
 export const CERTIFICATION_CAPTURE_SCHEMA_VERSION = 76;
-export const HELD_SCHEMA_VERSIONS = [76];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 076 (certification standards capture, held): 25 additive columns. Proof until the
-  // schema-76 release PR. While 76 is held these columns stay out of the connector catalog.
+  // 076 (certification standards capture, released): 25 additive columns. Proof for restore.
   76: {
     operations: ['certification_standards'],
     batches: [

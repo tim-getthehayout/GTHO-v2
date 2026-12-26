@@ -1,6 +1,18 @@
 import { getLocalTodayStr } from '../../../../src/utils/date-utils.js';
 /** @file Batch locations: create, move, card summary, details, delivery source. */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+// Explicit held [76]: hard-delete of a batch (balances and moves removed) is the held path.
+vi.mock('../../../../src/data/schema-release.js', async (orig) => {
+  const actual = await orig();
+  return {
+    ...actual,
+    isCertificationCaptureReleased: (...args) => (args.length === 0
+      ? actual.isCertificationCaptureReleased(76, [76])
+      : actual.isCertificationCaptureReleased(...args)),
+  };
+});
+
 import { _reset, add, getAll, getById, setSyncAdapter } from '../../../../src/data/store.js';
 import { renderFeedScreen } from '../../../../src/features/feed/index.js';
 import { openDeliverFeedSheet } from '../../../../src/features/feed/delivery.js';

@@ -5,6 +5,17 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
+// Explicit held [76]: this file proves Delete is refused while certification capture is held.
+vi.mock('../../src/data/schema-release.js', async (orig) => {
+  const actual = await orig();
+  return {
+    ...actual,
+    isCertificationCaptureReleased: (...args) => (args.length === 0
+      ? actual.isCertificationCaptureReleased(76, [76])
+      : actual.isCertificationCaptureReleased(...args)),
+  };
+});
+
 const srv = vi.hoisted(() => ({
   deleteCalls: 0,
   deleteResult: { error: null, data: [] },

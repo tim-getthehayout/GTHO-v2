@@ -1,19 +1,9 @@
 /**
- * Migration 076 as released. The compiled module still holds schema 76, so this file wraps the
- * zero-arg gate to the explicit released pair (ceiling 76, held []). Passing a ceiling and held
- * list still calls the real function. Owner/admin role is stubbed for the capture screens.
+ * Migration 076 as released. The live module is released by default (ceiling 76, held []),
+ * so the default gate shows certification capture, archive-instead-of-delete, and the Reports
+ * Hub columns. No mock forces the gate. Owner/admin role is stubbed for the capture screens.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
-
-vi.mock('../../src/data/schema-release.js', async (orig) => {
-  const actual = await orig();
-  return {
-    ...actual,
-    isCertificationCaptureReleased: (...args) => (args.length === 0
-      ? actual.isCertificationCaptureReleased(76, [])
-      : actual.isCertificationCaptureReleased(...args)),
-  };
-});
 
 vi.mock('../../src/features/settings/member-management.js', async (orig) => {
   const actual = await orig();
@@ -23,7 +13,7 @@ vi.mock('../../src/features/settings/member-management.js', async (orig) => {
   };
 });
 
-import { isCertificationCaptureReleased } from '../../src/data/schema-release.js';
+import { RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS, isCertificationCaptureReleased } from '../../src/data/schema-release.js';
 import { BACKUP_MIGRATIONS } from '../../src/data/backup-migrations.js';
 import { add, getAll, getById, update } from '../../src/data/store.js';
 import * as OperationEntity from '../../src/entities/operation.js';
@@ -121,6 +111,14 @@ function mountAnimals() {
   return root;
 }
 
+describe('migration 076 released default gate', () => {
+  it('is released by default at ceiling 76 with nothing held', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(76);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(isCertificationCaptureReleased()).toBe(true);
+  });
+});
+
 describe('migration 076 released entity round trip', () => {
   it('keeps null distinct from false, sorts standards, and trims text', () => {
     expect(isCertificationCaptureReleased()).toBe(true);
@@ -135,7 +133,7 @@ describe('migration 076 released entity round trip', () => {
     expect(opShape.certification_standards).toEqual(['aga', 'opt']);
     expect(opShape.schema_version).toBeUndefined();
     expect(OperationEntity.fromSupabaseShape(opShape).certificationStandards).toEqual(['aga', 'opt']);
-    expect(OperationEntity.toOnboardingSupabaseShape(operation).schema_version).toBe(75);
+    expect(OperationEntity.toOnboardingSupabaseShape(operation).schema_version).toBe(76);
 
     const batch = Batch.create({
       name: 'Hay', operationId: OP, feedTypeId: 'ft', quantity: 1, remaining: 1, unit: 'bale',

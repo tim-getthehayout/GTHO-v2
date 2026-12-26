@@ -35,7 +35,8 @@ const BARN = { id: 'loc-barn', name: 'Barn', type: 'confinement', landUse: 'past
 
 const ANIMAL_HEADERS = [
   'Animal', 'Group(s) in period', 'Days in group', 'Pasture DM (kg)', 'Stored feed DM (kg)',
-  'Total DM (kg)', '% DMI from pasture', 'Pasture days', 'Stored-only days', 'Partial / unknown',
+  'Total DM (kg)', '% DMI from pasture', 'Pasture days', 'Stored-only days',
+  'Origin', 'USA', 'AGA affidavit', 'Exit', 'Disqualified', 'Partial / unknown',
 ];
 const GROUP_HEADERS = [
   'Group', 'Head (end of period)', 'Pasture DM (kg)', 'Stored feed DM (kg)', 'Total DM (kg)',
@@ -93,7 +94,7 @@ function expectPlain(tr, index) {
 }
 
 function expectNeutral(root) {
-  const text = root.textContent;
+  const text = root.textContent.replaceAll('AGA affidavit', '');
   for (const word of BANNED) expect(text).not.toContain(word);
 }
 

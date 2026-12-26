@@ -175,7 +175,7 @@ describe('bulk cull: partial Option B (C3) + undo (C6)', () => {
     expect(getById('groups', GROUP_A).archivedAt).toBeNull();
   });
 
-  it('one-tap undo restores heads, deletes culled lot, reverses windows', () => {
+  it('one-tap undo restores heads, archives the culled lot, and reverses windows', () => {
     seedGroupWithComposite({ heads: 10, weightKg: 5000, withWindow: true });
     const result = confirmPartialBulkCull({
       animal: getById('animals', COMPOSITE_ID),
@@ -192,7 +192,9 @@ describe('bulk cull: partial Option B (C3) + undo (C6)', () => {
     const undone = undoPartialBulkCull(result.undo);
     expect(undone).toBe(true);
     expect(getById('animals', COMPOSITE_ID).bulkHeadCount).toBe(10);
-    expect(getById('animals', result.culledLotId)).toBeUndefined();
+    const archivedLot = getById('animals', result.culledLotId);
+    expect(archivedLot).toBeTruthy();
+    expect(archivedLot.archivedAt).toEqual(expect.any(String));
     expect(getLastPartialCullUndo()).toBeNull();
 
     // Original open window restored (no leftover successor or closed stamp)

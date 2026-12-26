@@ -11,6 +11,18 @@
  *     the shared helper in utils/feed-units.js.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+// Explicit held [76]: the open-detail delete path exists only while certification capture is held.
+vi.mock('../../src/data/schema-release.js', async (orig) => {
+  const actual = await orig();
+  return {
+    ...actual,
+    isCertificationCaptureReleased: (...args) => (args.length === 0
+      ? actual.isCertificationCaptureReleased(76, [76])
+      : actual.isCertificationCaptureReleased(...args)),
+  };
+});
+
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { _reset, add, setSyncAdapter } from '../../src/data/store.js';

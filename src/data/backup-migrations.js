@@ -571,8 +571,9 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 75;
     return b;
   },
-  // 075 → 076 (certification standards capture, held file only; Tim cards t2703s10705 and
-  // t2706s10714). Absent-only defaults. Existing values are kept. The stamp moves to 76.
+  // 075 → 076 (certification standards capture, released; applied on prod Dec 26, 2026,
+  // 3:47:01 PM ET, ledger 20261226204701 certification_standards_capture, all operations
+  // at schema 76). Absent-only defaults. Existing values are kept. The stamp moves to 76.
   75: (b) => {
     const fill = (row, key, value) => {
       if (row && !Object.hasOwn(row, key)) row[key] = value;

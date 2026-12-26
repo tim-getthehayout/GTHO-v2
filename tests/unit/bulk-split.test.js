@@ -236,7 +236,7 @@ describe('bulk split: S1 destination new vs existing', () => {
 });
 
 describe('bulk split: undo reverse-write (S6/S7)', () => {
-  it('undoes N < H: restores source heads/weight, deletes new composite + membership', () => {
+  it('undoes N < H: restores source heads/weight, archives the new composite, and removes its membership', () => {
     seedSourceGroup({ heads: 10, weightKg: 5000 });
     seedDestGroup();
     const result = confirmPartialCompositeSplit({
@@ -254,7 +254,9 @@ describe('bulk split: undo reverse-write (S6/S7)', () => {
 
     expect(undoCompositeSplit(result.undo)).toBe(true);
     expect(getById('animals', COMPOSITE_ID).bulkHeadCount).toBe(10);
-    expect(getById('animals', result.newAnimalId)).toBeUndefined();
+    const archivedLot = getById('animals', result.newAnimalId);
+    expect(archivedLot).toBeTruthy();
+    expect(archivedLot.archivedAt).toEqual(expect.any(String));
     expect(getAll('animalGroupMemberships').filter(m => m.groupId === GROUP_B).length).toBe(0);
     // Reduction weight record removed; original remains
     expect(getAll('animalWeightRecords').filter(w => w.animalId === COMPOSITE_ID).map(w => w.id)).toEqual(['wt-comp']);

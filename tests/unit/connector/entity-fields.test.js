@@ -16,8 +16,27 @@ const FILE = resolve(process.cwd(), 'src/features/connector/entity-fields.js');
 
 // Connector read/write of batches.supplier (migration 075) is explicitly out of scope
 // (MIGRATION_075_SUPPLIER_NAMES_LOCKED_2026-12-23.md §4, Tim card t2643s10422 Source B), so the
-// connector catalog never lists it, even though 075 is released and HELD_SCHEMA_VERSIONS is [].
-const OUT_OF_SCOPE_COLUMNS = { batches: ['supplier'] };
+// connector catalog never lists it, even though 075 is released.
+// The 25 migration-076 certification columns are also out of scope (brief §8, D4), including
+// animals.archived_at and animal_treatments.archived_at, so the generated catalog stays unchanged
+// after schema 76 is released and HELD_SCHEMA_VERSIONS is [].
+const OUT_OF_SCOPE_COLUMNS = {
+  operations: ['certification_standards'],
+  batches: [
+    'supplier',
+    'forage_crop_stage', 'grain_free_attested', 'organic_certified',
+    'organic_certificate_ref', 'supplier_attestation_ref',
+  ],
+  animals: [
+    'origin_type', 'born_raised_usa', 'source_farm', 'source_program_status',
+    'acquired_date', 'aga_affidavit_received', 'aga_affidavit_ref',
+    'exit_type', 'exit_destination',
+    'disqualified_standards', 'disqualified_at', 'disqualification_reason', 'certifier_notified_at',
+    'archived_at',
+  ],
+  animal_treatments: ['treatment_class', 'receipt_ref', 'archived_at'],
+  event_paddock_windows: ['confinement_reason', 'confinement_note'],
+};
 
 function generate() {
   const lines = [];
@@ -67,9 +86,25 @@ describe('connector entity fields', () => {
     // 063 added animal_lactation_periods; 064 changed no offered table or column, so it is 63, not 64.
     // The 061 PGlite harness generates the catalog from migrations 001–063 and pins 63.
     expect(CATALOG_SCHEMA_VERSION).toBe(63);
-    expect(RELEASED_SCHEMA_VERSION).toBe(75);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([76]);
-    expect(OUT_OF_SCOPE_COLUMNS).toEqual({ batches: ['supplier'] });
+    expect(RELEASED_SCHEMA_VERSION).toBe(76);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(OUT_OF_SCOPE_COLUMNS).toEqual({
+      operations: ['certification_standards'],
+      batches: [
+        'supplier',
+        'forage_crop_stage', 'grain_free_attested', 'organic_certified',
+        'organic_certificate_ref', 'supplier_attestation_ref',
+      ],
+      animals: [
+        'origin_type', 'born_raised_usa', 'source_farm', 'source_program_status',
+        'acquired_date', 'aga_affidavit_received', 'aga_affidavit_ref',
+        'exit_type', 'exit_destination',
+        'disqualified_standards', 'disqualified_at', 'disqualification_reason', 'certifier_notified_at',
+        'archived_at',
+      ],
+      animal_treatments: ['treatment_class', 'receipt_ref', 'archived_at'],
+      event_paddock_windows: ['confinement_reason', 'confinement_note'],
+    });
     expect(TABLE_COLUMNS).toHaveProperty('animal_lactation_periods');
     expect(TABLE_COLUMNS.animal_lactation_periods.map(([c]) => c)).toEqual([
       'id', 'operation_id', 'animal_id', 'head_count', 'start_date', 'end_date', 'calved_on', 'notes', 'created_at', 'updated_at',

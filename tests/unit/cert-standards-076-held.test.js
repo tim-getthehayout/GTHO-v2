@@ -1,9 +1,22 @@
 /**
- * Migration 076 held. RELEASED_SCHEMA_VERSION stays 75 and HELD_SCHEMA_VERSIONS is [76],
- * so certification capture, archive-instead-of-delete, and the Reports Hub columns stay off.
- * This file uses the real gate. It does not mock isCertificationCaptureReleased.
+ * Migration 076 explicit held proof. Schema 76 is released by default (ceiling 76, held []).
+ * This file forces the certification gate to an EXPLICIT held pair (ceiling 76, held [76]) and
+ * checks that capture fields, archive-instead-of-delete, and the Reports Hub columns stay off.
+ * Default arguments of isCertificationCaptureReleased() read the module's own bindings, which a
+ * vi.mock spread does not change, so the mocked gate evaluates the real function with the explicit pair.
  */
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+
+vi.mock('../../src/data/schema-release.js', async (orig) => {
+  const actual = await orig();
+  return {
+    ...actual,
+    isCertificationCaptureReleased: (...args) => (args.length === 0
+      ? actual.isCertificationCaptureReleased(76, [76])
+      : actual.isCertificationCaptureReleased(...args)),
+  };
+});
+
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -68,28 +81,29 @@ function headersOf(root) {
   return [...root.querySelectorAll('th')].map((th) => th.firstChild.textContent);
 }
 
-describe('migration 076 held gate', () => {
-  it('keeps schema 76 held at ceiling 75', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(75);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([76]);
+describe('migration 076 explicit held [76] gate', () => {
+  it('is released by default and stays off for an explicit held [76]', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(76);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(isCertificationCaptureReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS)).toBe(true);
+    expect(isCertificationCaptureReleased(76, [])).toBe(true);
     expect(isCertificationCaptureReleased()).toBe(false);
     expect(isCertificationCaptureReleased(75, [76])).toBe(false);
     expect(isCertificationCaptureReleased(76, [76])).toBe(false);
-    expect(isCertificationCaptureReleased(76, [])).toBe(true);
     expect(STAGED_COLUMNS[76]).toEqual(COLUMNS);
     const names = Object.values(COLUMNS).flat();
     expect(names).toHaveLength(25);
     expect(new Set(names).size).toBe(24);
   });
 
-  it('omits every 076 column from the five entity payloads and stamps onboarding at 75', () => {
+  it('omits every 076 column from the five entity payloads and stamps onboarding at 76', () => {
     const operation = OperationEntity.create({
       name: 'Held farm', certificationStandards: ['opt', 'aga'],
     });
     const opShape = OperationEntity.toSupabaseShape(operation);
     expect(opShape).not.toHaveProperty('certification_standards');
     const onboard = OperationEntity.toOnboardingSupabaseShape(operation);
-    expect(onboard.schema_version).toBe(75);
+    expect(onboard.schema_version).toBe(76);
     expect(onboard).not.toHaveProperty('certification_standards');
 
     const batch = Batch.create({
@@ -163,7 +177,7 @@ describe('migration 076 SQL text contract', () => {
   });
 });
 
-describe('migration 076 held screens', () => {
+describe('migration 076 explicit held [76] screens', () => {
   beforeEach(() => {
     resetForms('metric');
     update('operations', OP, { certificationStandards: ['aga', 'opt'], timezone: 'America/New_York' },
@@ -268,7 +282,7 @@ describe('migration 076 held screens', () => {
   });
 });
 
-describe('migration 076 held deletes', () => {
+describe('migration 076 explicit held [76] deletes', () => {
   beforeEach(() => {
     resetForms('metric');
     vi.stubGlobal('confirm', () => true);

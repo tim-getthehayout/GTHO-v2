@@ -45,6 +45,8 @@ await db.exec(`
   LANGUAGE sql STABLE AS $$
     SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid
   $$;
+  GRANT USAGE ON SCHEMA auth TO authenticated;
+  GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
 
   CREATE TABLE public.operations (
     id uuid PRIMARY KEY,
@@ -59,7 +61,7 @@ await db.exec(`
   );
 
   CREATE OR REPLACE FUNCTION public.is_operation_admin(op uuid) RETURNS boolean
-  LANGUAGE sql STABLE AS $$
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
     SELECT EXISTS (
       SELECT 1 FROM public.operation_members m
       WHERE m.operation_id = op
@@ -82,6 +84,9 @@ await db.exec(`
     ('${OP}', '${OWNER}', 'owner', now()),
     ('${OP}', '${ADMIN}', 'admin', now()),
     ('${OP}', '${MEMBER}', 'team_member', now());
+  GRANT USAGE ON SCHEMA public TO authenticated;
+  GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+  GRANT EXECUTE ON FUNCTION public.is_operation_admin(uuid) TO authenticated;
 `);
 
 await db.exec(migration);

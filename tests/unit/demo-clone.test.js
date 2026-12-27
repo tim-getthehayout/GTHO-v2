@@ -37,7 +37,7 @@ describe('table set', () => {
     expect(releasedAt56).toHaveLength(71);
     const released = BROWSER_FK_ORDER.filter(t => isTableReleased(t));
     expect(released).toHaveLength(75);
-    expect(BROWSER_FK_ORDER).toHaveLength(75); // includes released 077 grazing_seasons, supplement_logs, certification_attachments
+    expect(BROWSER_FK_ORDER).toHaveLength(76); // includes released 077 tables and held 079 weight_refresh_runs
     expect(backup.tables.stored_feed_plan_locks).toEqual([]);
     expect(backup.tables.animal_lactation_periods).toEqual([]);
     expect(Object.keys(backup.tables).sort()).toEqual([...released].sort());

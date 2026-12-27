@@ -5371,10 +5371,11 @@ body:has(.auth-overlay) .pwa-update-banner {
 @media (min-width: 900px) {
   .animals-batch-weights-header,
   .animals-past-refresh-header {
-    /* A 0.5px border paints on a half pixel on desktop, so the bottom of a
-       scrolled row shows through just under the border. This 1px strip is the
-       header background and covers that hairline without moving Cancel. */
-    box-shadow: 0 1px 0 var(--bg);
+    /* On desktop the bottom of a scrolled row still shows as a faint clipped
+       line for about 5px under the sticky header border. This 5px strip is the
+       header background and covers that line. The subtitle under the header
+       starts 6px below the border, so it stays fully visible. */
+    box-shadow: 0 5px 0 var(--bg);
   }
 }
 .animals-refresh-past-weights-help {

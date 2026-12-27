@@ -182,7 +182,7 @@ describe('batch weights top Cancel', () => {
     expect(ruleAt).toBeLessThan(milkAt);
     expect(css.slice(ruleAt, setupAt)).toContain('position: sticky');
     expect(css.slice(ruleAt, setupAt)).toContain('min-height: 44px');
-    expect(css.slice(ruleAt, setupAt)).toContain('box-shadow: 0 1px 0 var(--bg)');
+    expect(css.slice(ruleAt, setupAt)).toContain('box-shadow: 0 5px 0 var(--bg)');
     const bottom = [...panel.querySelectorAll('button')].filter((node) => node.textContent.trim() === 'Cancel');
     expect(bottom.length).toBe(2);
     expect([...panel.querySelectorAll('button')].some((node) => node.textContent.trim() === 'Commit all changes')).toBe(true);

@@ -169,7 +169,7 @@ describe('#532 checkbox on every tile', () => {
     expect(allBox().checked).toBe(true);
   });
 
-  it('Edit, Split, Weights and Cull buttons inside a tile do not toggle it', () => {
+  it('Edit, Split and Cull buttons inside a tile do not toggle it', () => {
     seed(); mount();
     const buttons = tile(GA).querySelectorAll('button');
     expect(buttons.length).toBeGreaterThan(0);

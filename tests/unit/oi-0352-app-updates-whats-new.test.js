@@ -272,6 +272,14 @@ describe('GET_STAMP', () => {
 describe('release notes', () => {
   const expected = [
     {
+      id: '2026-12-27',
+      date: '2026-12-27',
+      title: 'Batch weights follows your filters',
+      highlights: [
+        'On Animals, Batch weights now opens a weight sheet for the active animals that match your current filters, whether that is one group, several groups, or a search. The Weights button on each group card is gone.',
+      ],
+    },
+    {
       id: '2026-12-26',
       date: '2026-12-26',
       title: 'Backdated feed checks ask for a time',
@@ -380,9 +388,9 @@ describe('release notes', () => {
     },
   ];
 
-  it('ships the eight entries newest first, with the latest id', () => {
+  it('ships the nine entries newest first, with the latest id', () => {
     expect(RELEASE_NOTES).toEqual(expected);
-    expect(latestReleaseId()).toBe('2026-12-26');
+    expect(latestReleaseId()).toBe('2026-12-27');
     const ids = RELEASE_NOTES.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (let i = 1; i < RELEASE_NOTES.length; i += 1) {
@@ -419,46 +427,46 @@ describe('last-seen decision', () => {
   it('brand-new with no key stores quietly', () => {
     expect(decideReleaseNotice({
       releases, lastSeen: null, brandNewDevice: true, storageError: false,
-    })).toEqual({ action: 'silent-store', storeId: '2026-12-26' });
+    })).toEqual({ action: 'silent-store', storeId: '2026-12-27' });
   });
 
   it('returning with no key shows the notice and stores', () => {
     expect(decideReleaseNotice({
       releases, lastSeen: null, brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-26' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-27' });
   });
 
   it('the same key does nothing', () => {
     expect(decideReleaseNotice({
-      releases, lastSeen: '2026-12-26', brandNewDevice: false, storageError: false,
+      releases, lastSeen: '2026-12-27', brandNewDevice: false, storageError: false,
     })).toEqual({ action: 'none', storeId: null });
   });
 
   it('an older listed key shows the notice and stores', () => {
     expect(decideReleaseNotice({
       releases, lastSeen: '2026-12-14', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-26' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-27' });
   });
 
   it('an unknown stored key shows the notice and stores', () => {
     expect(decideReleaseNotice({
       releases, lastSeen: 'retired-entry', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-26' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-27' });
     expect(decideReleaseNotice({
       releases, lastSeen: '', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-26' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-27' });
   });
 
   it('a newer date-shaped key stores the current latest quietly', () => {
     expect(decideReleaseNotice({
-      releases, lastSeen: '2026-12-27', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'silent-store', storeId: '2026-12-26' });
+      releases, lastSeen: '2026-12-28', brandNewDevice: false, storageError: false,
+    })).toEqual({ action: 'silent-store', storeId: '2026-12-27' });
     expect(decideReleaseNotice({
-      releases, lastSeen: '2026-12-26b', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'silent-store', storeId: '2026-12-26' });
+      releases, lastSeen: '2026-12-27b', brandNewDevice: false, storageError: false,
+    })).toEqual({ action: 'silent-store', storeId: '2026-12-27' });
     expect(decideReleaseNotice({
       releases, lastSeen: '2026-12-19', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-26' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-27' });
   });
 
   it('an empty list or a storage error does nothing', () => {
@@ -473,9 +481,9 @@ describe('last-seen decision', () => {
   it('runAppUpdateNotice writes on a brand-new device and does not toast', () => {
     const shown = vi.fn();
     expect(runAppUpdateNotice({ brandNewDevice: true, showNotice: shown })).toEqual({
-      action: 'silent-store', storeId: '2026-12-26',
+      action: 'silent-store', storeId: '2026-12-27',
     });
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-26');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-27');
     expect(shown).not.toHaveBeenCalled();
   });
 
@@ -483,7 +491,7 @@ describe('last-seen decision', () => {
     const shown = vi.fn();
     expect(runAppUpdateNotice({ brandNewDevice: false, showNotice: shown }).action).toBe('notice');
     expect(shown).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-26');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-27');
     shown.mockClear();
     expect(runAppUpdateNotice({ brandNewDevice: false, showNotice: shown })).toEqual({
       action: 'none', storeId: null,
@@ -606,25 +614,17 @@ describe("What's new dialog", () => {
 
     const latest = dialog.querySelector('[data-testid="whats-new-latest"]');
     expect(latest.querySelector('details')).toBeNull();
-    expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-26"]')).toBeTruthy();
-    expect(latest.textContent).toContain('December 26, 2026');
-    expect(latest.textContent).toContain('Backdated feed checks ask for a time');
-    expect(latest.querySelectorAll('li').length).toBe(9);
-    expect(latest.textContent).toContain('Certification standards can now be recorded in Settings, on batches, animals, treatments, and paddock windows.');
-    expect(latest.textContent).toContain('You can also record declared grazing seasons, a supplement log, and private certification attachments.');
-    expect(latest.textContent).toContain('attached files are archived, not deleted');
-    expect(latest.textContent).toContain('You can estimate unweaned offspring weights in bulk from daily gain.');
-    expect(latest.textContent).toContain('≈ ADG estimate');
-    expect(latest.textContent).toContain('When you log feeding, you can now pick the same feed batch from more than one storage location in one save, and each place keeps its own quantity.');
-    expect(latest.textContent).toContain('The Animals list now shows how many animals match your filters, and shows head and records when you keep animals in composite lots.');
-    expect(latest.textContent).toContain('You can now adjust the saved average weight on a past group stay, one at a time from the past event, or in a date range from Settings > Tools. Each change shows the saved and proposed weight before you save.');
-    expect(latest.textContent).toContain('When you backdate a feed check or hay delivery, the time hint now asks you to enter a time, including AM/PM. Confirm time shows only when there is a time to confirm.');
-    expect(latest.textContent).toContain('Reports has a Forecast DMI by group page.');
+    expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-27"]')).toBeTruthy();
+    expect(latest.textContent).toContain('December 27, 2026');
+    expect(latest.textContent).toContain('Batch weights follows your filters');
+    expect(latest.querySelectorAll('li').length).toBe(1);
+    expect(latest.textContent).toContain('On Animals, Batch weights now opens a weight sheet for the active animals that match your current filters, whether that is one group, several groups, or a search. The Weights button on each group card is gone.');
 
     const earlier = dialog.querySelector('[data-testid="whats-new-earlier"]');
     expect(earlier.querySelector('h3').textContent).toBe('Earlier updates');
     const details = [...earlier.querySelectorAll('details')];
     expect(details.map((node) => node.getAttribute('data-testid'))).toEqual([
+      'whats-new-entry-2026-12-26',
       'whats-new-entry-2026-12-25',
       'whats-new-entry-2026-12-24',
       'whats-new-entry-2026-12-23',
@@ -633,6 +633,20 @@ describe("What's new dialog", () => {
       'whats-new-entry-2026-12-13',
       'whats-new-entry-2026-12-12',
     ]);
+    const dec26 = earlier.querySelector('[data-testid="whats-new-entry-2026-12-26"]');
+    expect(dec26.textContent).toContain('December 26, 2026');
+    expect(dec26.textContent).toContain('Backdated feed checks ask for a time');
+    expect(dec26.querySelectorAll('li').length).toBe(9);
+    expect(dec26.textContent).toContain('Certification standards can now be recorded in Settings, on batches, animals, treatments, and paddock windows.');
+    expect(dec26.textContent).toContain('You can also record declared grazing seasons, a supplement log, and private certification attachments.');
+    expect(dec26.textContent).toContain('attached files are archived, not deleted');
+    expect(dec26.textContent).toContain('You can estimate unweaned offspring weights in bulk from daily gain.');
+    expect(dec26.textContent).toContain('≈ ADG estimate');
+    expect(dec26.textContent).toContain('When you log feeding, you can now pick the same feed batch from more than one storage location in one save, and each place keeps its own quantity.');
+    expect(dec26.textContent).toContain('The Animals list now shows how many animals match your filters, and shows head and records when you keep animals in composite lots.');
+    expect(dec26.textContent).toContain('You can now adjust the saved average weight on a past group stay, one at a time from the past event, or in a date range from Settings > Tools. Each change shows the saved and proposed weight before you save.');
+    expect(dec26.textContent).toContain('When you backdate a feed check or hay delivery, the time hint now asks you to enter a time, including AM/PM. Confirm time shows only when there is a time to confirm.');
+    expect(dec26.textContent).toContain('Reports has a Forecast DMI by group page.');
     for (const node of details) expect(node.open).toBe(false);
     const dec25 = earlier.querySelector('[data-testid="whats-new-entry-2026-12-25"]');
     expect(dec25.textContent).toContain('December 25, 2026');
@@ -650,7 +664,7 @@ describe("What's new dialog", () => {
     expect(dec24.textContent).toContain('Reports has a Hay harvested report: cuttings for each field in each season, with as-harvested weight beside dry matter.');
     expect(dec24.textContent).toContain('Reports is now a menu of report cards, each opening its own page. On a phone, tap More in the bottom bar to reach Reports and Settings.');
     expect(dialog.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-26');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-27');
 
     closeBtn.click();
     expect(document.getElementById('whats-new-wrap').classList.contains('open')).toBe(false);
@@ -698,8 +712,8 @@ describe("What's new dialog", () => {
     one.appendChild(renderWhatsNewBody([RELEASE_NOTES[0]]));
     expect(one.querySelector('[data-testid="whats-new-latest"]')).toBeTruthy();
     expect(one.querySelector('[data-testid="whats-new-earlier"]')).toBeNull();
-    expect(one.textContent).toContain('December 26, 2026');
-    expect(one.textContent).toContain('Backdated feed checks ask for a time');
+    expect(one.textContent).toContain('December 27, 2026');
+    expect(one.textContent).toContain('Batch weights follows your filters');
   });
 
   it('opening marks the latest id seen, so the notice does not follow', () => {
@@ -734,7 +748,7 @@ describe('App updated toast', () => {
     document.querySelector('[data-testid="whats-new-updated-toast"] button').click();
     expect(document.querySelector('[data-testid="whats-new-updated-toast"]')).toBeNull();
     expect(document.querySelector('[data-testid="whats-new-dialog"]')).toBeTruthy();
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-26');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-27');
   });
 });
 

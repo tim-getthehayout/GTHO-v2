@@ -20,7 +20,7 @@ function setup(units = 'metric') {
     seed('animalGroupMemberships', Membership, { animalId: id, groupId: 'herd', dateJoined: '2026-11-01' });
     seed('animalWeightRecords', Weight, { id: 'old-' + id, animalId: id, recordedAt: '2026-11-01T12:00:00', weightKg: kg, source: 'manual' });
   }
-  const mount = document.createElement('main'); document.body.append(mount); renderAnimalsScreen(mount); queued = queueSpy(); button(mount, 'Weights').click();
+  const mount = document.createElement('main'); document.body.append(mount); renderAnimalsScreen(mount); queued = queueSpy(); mount.querySelector('[data-testid="animals-batch-weights-open"]').click();
   return document.querySelector('#wt-sheet-panel');
 }
 const snapshot = () => JSON.stringify({ records: getAll('animalWeightRecords'), windows: getAll('eventGroupWindows'), queue: localStorage.getItem('_sync_queue') });

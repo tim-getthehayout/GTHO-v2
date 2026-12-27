@@ -151,11 +151,11 @@ describe('Animals filter cascade', () => {
     expect(kids[kids.length - 1].getAttribute('data-testid')).toBe('animals-chip-culls');
     // Lower grid removed
     expect(container.querySelector('[data-testid="groups-grid"]')).toBeFalsy();
-    // Edit / Split / Weights on live cards
+    // Edit / Split on live cards. Weights is no longer on the card.
     const tile = filterRow.querySelector(`[data-testid="group-tile-${GA}"]`);
     const btns = Array.from(tile.querySelectorAll('button')).map(b => b.textContent.trim());
     expect(btns).toContain('Edit');
-    expect(btns).toContain('Weights');
+    expect(btns).not.toContain('Weights');
   });
 
   it('Groups multi OR; All / Culls exclusivity', () => {

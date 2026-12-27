@@ -6153,6 +6153,21 @@ button.bnav-item {
   }
 }
 
+.animals-batch-weights-row {
+  display: flex;
+  justify-content: flex-start;
+  margin: 0 0 6px;
+}
+.animals-batch-weights-row button {
+  white-space: nowrap;
+}
+@media (max-width: 899px) {
+  .animals-batch-weights-row button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 /* Mobile polish: iOS Safari zooms the page when a focused control is under 16px. */
 @media (max-width: 899px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),

@@ -73,17 +73,22 @@ describe('narrow-phone header', () => {
   });
 });
 
-describe('2026-12-26 release notes', () => {
+describe('2026-12-27 release notes', () => {
   it('is the newest entry, newest first, with the release-notes schema', () => {
     const first = RELEASE_NOTES[0];
-    expect(first.id).toBe('2026-12-26');
-    expect(first.date).toBe('2026-12-26');
-    expect(latestReleaseId()).toBe('2026-12-26');
+    expect(first.id).toBe('2026-12-27');
+    expect(first.date).toBe('2026-12-27');
+    expect(latestReleaseId()).toBe('2026-12-27');
     expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
-    expect(first.highlights).toHaveLength(9);
-    expect(first.highlights[6]).toContain('how many animals match your filters');
-    expect(first.title).toBe('Backdated feed checks ask for a time');
-    expect(first.highlights[0]).toContain('enter a time, including AM/PM');
+    expect(first.highlights).toHaveLength(1);
+    expect(first.highlights[0]).toContain('Batch weights');
+    expect(first.title).toBe('Batch weights follows your filters');
+    const dec26 = RELEASE_NOTES.find((entry) => entry.id === '2026-12-26');
+    expect(dec26.date).toBe('2026-12-26');
+    expect(dec26.highlights).toHaveLength(9);
+    expect(dec26.highlights[6]).toContain('how many animals match your filters');
+    expect(dec26.title).toBe('Backdated feed checks ask for a time');
+    expect(dec26.highlights[0]).toContain('enter a time, including AM/PM');
     for (let i = 1; i < RELEASE_NOTES.length; i += 1) {
       expect(RELEASE_NOTES[i - 1].date > RELEASE_NOTES[i].date).toBe(true);
     }

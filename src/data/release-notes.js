@@ -4,6 +4,14 @@
 
 export const RELEASE_NOTES = [
   {
+    id: '2026-12-27',
+    date: '2026-12-27',
+    title: 'Batch weights follows your filters',
+    highlights: [
+      'On Animals, Batch weights now opens a weight sheet for the active animals that match your current filters, whether that is one group, several groups, or a search. The Weights button on each group card is gone.',
+    ],
+  },
+  {
     id: '2026-12-26',
     date: '2026-12-26',
     title: 'Backdated feed checks ask for a time',

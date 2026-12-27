@@ -341,7 +341,6 @@ export function renderAnimalsScreen(container) {
       }, [
         el('button', { className: 'btn btn-outline btn-xs', onClick: () => openGroupSheet(g, operationId) }, ['Edit']),
         stats.isPlaced ? el('button', { className: 'btn btn-outline btn-xs', onClick: () => openSplitGroupSheet(g, operationId) }, ['Split']) : null,
-        el('button', { className: 'btn btn-outline btn-xs', onClick: () => openGroupWeightsSheet(g, operationId) }, ['Weights']),
         livingCompositesInGroup(g.id).length
           ? el('button', {
             className: 'btn btn-outline btn-xs',
@@ -794,6 +793,34 @@ export function renderAnimalsScreen(container) {
     });
   }
 
+  // Group names only when the live group tiles are the only narrowing.
+  // Show archived animals is not a narrowing filter. Otherwise name the list.
+  function batchWeightsSubtitle(count) {
+    const otherNarrowing = selectedSpecies.size > 0
+      || selectedClassIds.size > 0
+      || selectedStatuses.size > 0
+      || missingWeightFilter
+      || searchQuery !== '';
+    const one = count === 1;
+    if (!cullsSelected && !otherNarrowing && selectedGroupIds.size > 0) {
+      const name = getAll('groups')
+        .filter(g => !g.archivedAt && selectedGroupIds.has(g.id))
+        .map(g => g.name)
+        .join(', ');
+      return one
+        ? t('animal.batchWeightsNamedOne', { name })
+        : t('animal.batchWeightsNamedMany', { name, count });
+    }
+    if (!cullsSelected && !otherNarrowing && selectedGroupIds.size === 0) {
+      return one
+        ? t('animal.batchWeightsAllOne')
+        : t('animal.batchWeightsAllMany', { count });
+    }
+    return one
+      ? t('animal.batchWeightsFilteredOne')
+      : t('animal.batchWeightsFilteredMany', { count });
+  }
+
   function renderAnimalList() {
     const scrollTop = animalListWrap.scrollTop;
     // Keep one status node so a list refresh announces only when the words change.
@@ -912,6 +939,34 @@ export function renderAnimalsScreen(container) {
     });
     if (countEl.textContent !== countText) countEl.textContent = countText;
     animalListWrap.appendChild(countEl);
+
+    const eligible = filtered.filter(a => a.active !== false && !isAnimalArchived(a));
+    const eligibleCount = eligible.length;
+    const batchName = eligibleCount === 0
+      ? t('animal.batchWeightsNone')
+      : eligibleCount === 1
+        ? t('animal.batchWeightsForOne')
+        : t('animal.batchWeightsForMany', { count: eligibleCount });
+    animalListWrap.appendChild(el('div', {
+      className: 'animals-batch-weights-row',
+      'data-testid': 'animals-batch-weights-row',
+    }, [
+      el('button', {
+        type: 'button',
+        className: 'btn btn-outline btn-sm',
+        'data-testid': 'animals-batch-weights-open',
+        'aria-label': batchName,
+        disabled: eligibleCount === 0,
+        title: eligibleCount === 0 ? batchName : undefined,
+        onClick: () => {
+          if (!eligibleCount) return;
+          openGroupWeightsSheet({
+            animals: eligible.slice(),
+            subtitle: batchWeightsSubtitle(eligibleCount),
+          }, operationId);
+        },
+      }, [t('animal.batchWeights')]),
+    ]));
 
     // Sort header
     function sortEl(label, col) {
@@ -2176,7 +2231,7 @@ function openAISiresManager(operationId) {
 
 // ─── Group Weights Sheet ───────────────────────────────────────────────
 
-function openGroupWeightsSheet(group, operationId) {
+function openGroupWeightsSheet({ animals, subtitle }, operationId) {
   const wrapId = 'wt-sheet-wrap';
   if (!document.getElementById(wrapId)) {
     document.body.appendChild(el('div', { className: 'sheet-wrap', id: wrapId, style: { zIndex: '210' } }, [
@@ -2191,23 +2246,30 @@ function openGroupWeightsSheet(group, operationId) {
   panel.appendChild(el('div', { className: 'sheet-handle' }));
 
   const unitSys = getUnitSystem();
-  const memberships = getAll('animalGroupMemberships').filter(m => m.groupId === group.id && !m.dateLeft);
-  const animals = getAll('animals');
   const weightRecords = getAll('animalWeightRecords');
-  const groupAnimals = animals.filter(a => memberships.some(m => m.animalId === a.id) && a.active !== false && !isAnimalArchived(a));
+  const sheetAnimals = animals.slice();
 
   const todayStr = getLocalTodayStr();
   const dateInput = el('input', { type: 'date', value: todayStr });
 
   panel.appendChild(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' } }, [
-    el('div', { style: { fontSize: '16px', fontWeight: '600' } }, ['Update group weights']),
+    el('div', { style: { fontSize: '16px', fontWeight: '600' } }, [t('animal.batchWeightsTitle')]),
   ]));
-  panel.appendChild(el('div', { style: { fontSize: '13px', color: 'var(--text2)', marginBottom: '4px' } }, [`${group.name} \u00B7 ${groupAnimals.length} animals`]));
+  panel.appendChild(el('div', {
+    'data-testid': 'animals-batch-weights-subtitle',
+    style: {
+      fontSize: '13px',
+      color: 'var(--text2)',
+      marginBottom: '4px',
+      whiteSpace: 'normal',
+      overflowWrap: 'break-word',
+    },
+  }, [subtitle]));
   panel.appendChild(el('div', { className: 'field' }, [el('label', {}, ['Weigh date']), dateInput]));
   panel.appendChild(el('div', { style: { fontSize: '12px', color: 'var(--text2)', marginBottom: '10px' } }, [t('manualEntry.groupWeightsHint')]));
 
   const weightInputs = [];
-  for (const a of groupAnimals) {
+  for (const a of sheetAnimals) {
     const latestW = latestWeightForAnimal(weightRecords, a.id);
     const heads = a.isBulk ? animalHeadCount(a) : 1;
     const perHeadKg = latestW?.weightKg > 0 && heads > 0 ? latestW.weightKg / heads : null;
@@ -2245,8 +2307,18 @@ function openGroupWeightsSheet(group, operationId) {
         });
         if (records.length) runDurableWrite(JSON.stringify([operationId, 'group-weights', crypto.randomUUID(), 1]), () => {
           for (const record of records) add('animalWeightRecords', record, WeightRecordEntity.validate, WeightRecordEntity.toSupabaseShape, 'animal_weight_records');
-          // Split only after the complete list passes, at today's effective window boundary.
-          maybeSplitForGroup(group.id, getLocalTodayStr());
+          // Each current group of an animal that received a weight, once, using today.
+          const memberships = getAll('animalGroupMemberships');
+          const seen = new Set();
+          const splitDay = getLocalTodayStr();
+          for (const record of records) {
+            for (const membership of memberships) {
+              if (membership.animalId !== record.animalId || membership.dateLeft || !membership.groupId) continue;
+              if (seen.has(membership.groupId)) continue;
+              seen.add(membership.groupId);
+              maybeSplitForGroup(membership.groupId, splitDay);
+            }
+          }
           return records[0].id;
         });
         wtSheet.close();

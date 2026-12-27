@@ -6,7 +6,8 @@
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { getAll } from '../../data/store.js';
-import { isCertificationCaptureReleased } from '../../data/schema-release.js';
+import { isCertificationCaptureReleased, isCertificationRecordsReleased } from '../../data/schema-release.js';
+import { attachmentCountCsvColumn, attachmentCountScreenColumn, attachmentCountValue } from './cert-records.js';
 import { appendAnimalCertScreenColumns, animalCertCsvColumns, animalCertCsvValues } from './cert-columns.js';
 import { computeDmiByAnimal } from '../../calcs/dmi-by-animal-report.js';
 import { withZone } from '../../calcs/primitives/time.js';
@@ -56,7 +57,7 @@ function animalCell(row) {
   ]);
 }
 
-function columnsFor(unitSystem, certReleased) {
+function columnsFor(unitSystem, certReleased, certRecordsReleased = false) {
   const weight = unitLabel('weight', unitSystem);
   const cols = [
     {
@@ -121,6 +122,7 @@ function columnsFor(unitSystem, certReleased) {
     sortValue: (row) => (row.estimatedWeight ? 2 : row.known ? 0 : 1),
     cell: (row) => flagNodes(row),
   });
+  if (certRecordsReleased) cols.push(attachmentCountScreenColumn('animal', (row) => row.animalId));
   return cols;
 }
 
@@ -149,7 +151,7 @@ function flagCsvLabel(row) {
 }
 
 /** CSV model matching the on-screen row order, with lot total and per-head average columns. */
-export function dmiByAnimalCsvModel(rows, unitSystem, certReleased = false) {
+export function dmiByAnimalCsvModel(rows, unitSystem, certReleased = false, certRecordsReleased = false) {
   const weight = unitLabel('weight', unitSystem);
   const columns = [
     { key: 'name', header: 'Animal', type: 'text' },
@@ -168,6 +170,7 @@ export function dmiByAnimalCsvModel(rows, unitSystem, certReleased = false) {
     { key: 'perHeadTotalDm', header: `Per-head total DM (${weight})`, type: 'number' },
     { key: 'flags', header: 'Flags', type: 'text' },
   );
+  if (certRecordsReleased) columns.push(attachmentCountCsvColumn());
   return {
     columns,
     rows: (rows || []).map((row) => {
@@ -186,6 +189,7 @@ export function dmiByAnimalCsvModel(rows, unitSystem, certReleased = false) {
         flags: flagCsvLabel(row),
       };
       if (certReleased) Object.assign(out, animalCertCsvValues(getAll('animals').find((animal) => animal.id === row.animalId)));
+      if (certRecordsReleased) out.attachments = attachmentCountValue('animal', row.animalId);
       return out;
     }),
   };
@@ -274,7 +278,10 @@ function renderHistoricalSection(container, historicalGroups, unitSystem) {
   container.appendChild(box);
 }
 
-export function renderDmiByAnimalReport({ certReleased = isCertificationCaptureReleased() } = {}) {
+export function renderDmiByAnimalReport({
+  certReleased = isCertificationCaptureReleased(),
+  certRecordsReleased = isCertificationRecordsReleased(),
+} = {}) {
   const root = el('div', { className: 'reports-dmi-by-animal', 'data-testid': 'reports-dmi-by-animal' });
   const periodHost = el('div');
   const content = el('div');
@@ -335,9 +342,9 @@ export function renderDmiByAnimalReport({ certReleased = isCertificationCaptureR
           };
         });
 
-    const columns = columnsFor(farm.unitSystem, certReleased);
+    const columns = columnsFor(farm.unitSystem, certReleased, certRecordsReleased);
     const shown = period.invalid ? [] : sortRows(result.rows, columns, sort);
-    const model = dmiByAnimalCsvModel(shown, farm.unitSystem, certReleased);
+    const model = dmiByAnimalCsvModel(shown, farm.unitSystem, certReleased, certRecordsReleased);
     content.appendChild(csvExportButton({
       filename: csvFilename({
         farmName: farm.farmName,

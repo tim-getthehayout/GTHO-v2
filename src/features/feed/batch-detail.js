@@ -28,7 +28,8 @@ import {
   openBatchAdjustSheet,
 } from './batch-sheets.js';
 import { feedQuantityLabel } from '../../utils/feed-units.js';
-import { isCertificationCaptureReleased } from '../../data/schema-release.js';
+import { isCertificationCaptureReleased, isCertificationRecordsReleased } from '../../data/schema-release.js';
+import { renderAttachmentsSection } from '../cert/attachments-section.js';
 import {
   FORAGE_CROP_STAGES, batchHasAttestation, formatLabel, formatText, formatTriState,
 } from '../cert/certification-helpers.js';
@@ -227,6 +228,15 @@ export function openBatchDetails(batchId, operationId) {
       detailField(t('cert.supplierRef'), formatText(batch.supplierAttestationRef)),
     ]);
     panel.appendChild(certBlock);
+  }
+  if (isCertificationRecordsReleased()) {
+    const attachments = renderAttachmentsSection({
+      operationId,
+      subjectType: 'batch',
+      subjectId: batch.id,
+      saved: true,
+    });
+    if (attachments) panel.appendChild(attachments);
   }
 
   panel.appendChild(el('h3', {

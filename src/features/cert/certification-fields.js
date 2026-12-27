@@ -6,6 +6,19 @@ import {
   triStateSelectValue, readTriStateSelect,
 } from './certification-helpers.js';
 
+/** Validation error: warning icon, text, and role=alert. Color is never the only signal. */
+export function alertBanner(testId, message) {
+  return el('p', {
+    'data-testid': testId,
+    role: 'alert',
+    className: 'cert-warning',
+  }, [
+    el('span', { 'aria-hidden': 'true' }, ['\u26A0']),
+    ' ',
+    el('span', {}, [message]),
+  ]);
+}
+
 export function warningBanner(testId, message) {
   return el('p', {
     'data-testid': testId,

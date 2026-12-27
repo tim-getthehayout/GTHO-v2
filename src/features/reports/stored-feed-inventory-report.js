@@ -11,7 +11,8 @@ import { unitLabel } from '../../utils/units-core.js';
 import { csvFilename } from '../../utils/csv.js';
 import { csvExportButton, metricNumber, metricText, renderSortableTable, sortRows, toggleSort } from './report-table.js';
 import { formatFarmDate, mountReportPeriod, readReportFarm, resolveReportPeriod } from './report-period.js';
-import { isBatchSupplierReleased, isCertificationCaptureReleased } from '../../data/schema-release.js';
+import { isBatchSupplierReleased, isCertificationCaptureReleased, isCertificationRecordsReleased } from '../../data/schema-release.js';
+import { attachmentCountCsvColumn, attachmentCountScreenColumn, attachmentCountValue } from './cert-records.js';
 import { batchNumberById } from './cert-phase1.js';
 import { appendBatchCertScreenColumns, batchCertCsvColumns, batchCertCsvValues } from './cert-columns.js';
 
@@ -55,7 +56,7 @@ function batchNumbers() {
   return batchNumberById(getAll('batches') || []);
 }
 
-function columnsFor(unitSystem, supplierReleased, certReleased) {
+function columnsFor(unitSystem, supplierReleased, certReleased, certRecordsReleased = false) {
   const weight = unitLabel('weight', unitSystem);
   const numbers = batchNumbers();
   const cols = [
@@ -137,6 +138,7 @@ function columnsFor(unitSystem, supplierReleased, certReleased) {
     },
   );
   if (certReleased) appendBatchCertScreenColumns(cols);
+  if (certRecordsReleased) cols.push(attachmentCountScreenColumn('batch', (row) => row.batchId));
   return cols;
 }
 
@@ -145,6 +147,7 @@ export function storedFeedInventoryCsvModel(result, unitSystem) {
   const weight = unitLabel('weight', unitSystem);
   const released = result?.supplierReleased === true;
   const certReleased = result?.certReleased === true;
+  const certRecordsReleased = result?.certRecordsReleased === true;
   const numbers = batchNumbers();
   const columns = [
     { key: 'name', header: 'Batch', type: 'text' },
@@ -164,6 +167,7 @@ export function storedFeedInventoryCsvModel(result, unitSystem) {
     { key: 'date', header: 'Date', type: 'date' },
   );
   if (certReleased) columns.push(...batchCertCsvColumns());
+  if (certRecordsReleased) columns.push(attachmentCountCsvColumn());
   const rows = [];
   for (const group of result?.groups || []) {
     for (const row of group.rows || []) {
@@ -183,13 +187,18 @@ export function storedFeedInventoryCsvModel(result, unitSystem) {
       };
       if (released) out.supplier = row.supplier || '';
       if (certReleased) Object.assign(out, batchCertCsvValues((getAll('batches') || []).find((batch) => batch.id === row.batchId)));
+      if (certRecordsReleased) out.attachments = attachmentCountValue('batch', row.batchId);
       rows.push(out);
     }
   }
   return { columns, rows };
 }
 
-export function renderStoredFeedInventoryReport({ supplierReleased = isBatchSupplierReleased(), certReleased = isCertificationCaptureReleased() } = {}) {
+export function renderStoredFeedInventoryReport({
+  supplierReleased = isBatchSupplierReleased(),
+  certReleased = isCertificationCaptureReleased(),
+  certRecordsReleased = isCertificationRecordsReleased(),
+} = {}) {
   const root = el('div', {
     className: 'reports-stored-inventory',
     'data-testid': 'reports-stored-inventory',
@@ -246,12 +255,12 @@ export function renderStoredFeedInventoryReport({ supplierReleased = isBatchSupp
         supplierReleased,
       });
 
-    const columns = columnsFor(farm.unitSystem, result.supplierReleased, certReleased);
+    const columns = columnsFor(farm.unitSystem, result.supplierReleased, certReleased, certRecordsReleased);
     const shownGroups = (result.groups || []).map((group) => ({
       ...group,
       rows: sortRows(group.rows || [], columns, sort),
     }));
-    const model = storedFeedInventoryCsvModel({ ...result, groups: shownGroups, certReleased }, farm.unitSystem);
+    const model = storedFeedInventoryCsvModel({ ...result, groups: shownGroups, certReleased, certRecordsReleased }, farm.unitSystem);
     const filename = period.mode === 'all'
       ? csvFilename({ farmName: farm.farmName, reportKey: 'storedFeedInventory', today: farm.today })
       : csvFilename({

@@ -34,6 +34,7 @@ import {
   closeBatchAdjustSheet,
 } from './batch-sheets.js';
 import { feedUnitLabel } from '../../utils/feed-units.js';
+import { renderSupplementLogSection } from './supplement-log.js';
 
 export { farmWideActiveDmiKg } from './feed-day-goal.js';
 export { buildFeedTypeRow, openFeedTypeSheet } from './feed-types-sheet.js';
@@ -127,6 +128,8 @@ export function renderFeedScreen(container) {
       ]),
       el('div', { 'data-testid': 'feed-type-list' }),
     ]),
+
+    renderSupplementLogSection(operationId),
 
     // Feed type sheet
     el('div', { className: 'sheet-wrap', id: 'feed-type-sheet-wrap' }, [

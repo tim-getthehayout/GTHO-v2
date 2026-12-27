@@ -3,6 +3,8 @@
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { getAll, getById } from '../../data/store.js';
+import { isCertificationRecordsReleased } from '../../data/schema-release.js';
+import { attachmentCountCsvColumn, attachmentCountScreenColumn, attachmentCountValue } from './cert-records.js';
 import { downloadCsv, toCsv } from '../../utils/csv.js';
 import { animalDisplayName } from '../animals/animal-label.js';
 import {
@@ -159,8 +161,8 @@ export function animalCertCsvValues(animal) {
   };
 }
 
-function treatmentColumns() {
-  return [
+function treatmentColumns(certRecordsReleased) {
+  const columns = [
     {
       key: 'treatedAt',
       header: t('reports.colDate'),
@@ -210,12 +212,16 @@ function treatmentColumns() {
       cell: (row) => (row.archivedAt ? t('cert.archived') : ''),
     },
   ];
+  if (certRecordsReleased) {
+    columns.splice(columns.length - 1, 0, attachmentCountScreenColumn('treatment', (row) => row.id));
+  }
+  return columns;
 }
 
-function treatmentCsvRows(rows) {
+function treatmentCsvRows(rows, certRecordsReleased) {
   return rows.map((row) => {
     const animal = getById('animals', row.animalId);
-    return {
+    const out = {
       treatedAt: row.treatedAt ? String(row.treatedAt).slice(0, 10) : '',
       animal: animal ? animalDisplayName(animal) : '',
       treatmentType: getById('treatmentTypes', row.treatmentTypeId)?.name || '',
@@ -224,17 +230,19 @@ function treatmentCsvRows(rows) {
       receiptRef: formatText(row.receiptRef, { csv: true }),
       archived: row.archivedAt ? 'Archived' : '',
     };
+    if (certRecordsReleased) out.attachments = attachmentCountValue('treatment', row.id);
+    return out;
   });
 }
 
 /** Animals report treatments table. Archived treatments stay, with an Archived column. */
-export function renderTreatmentsCertSection(parent, treatments) {
+export function renderTreatmentsCertSection(parent, treatments, { certRecordsReleased = isCertificationRecordsReleased() } = {}) {
   if (!treatments?.length) return;
   const box = el('section', { 'data-testid': 'reports-animals-treatments-cert' });
   box.appendChild(el('h3', { className: 'reports-sub-title' }, [t('reports.treatmentsCertTitle')]));
   const host = el('div');
   let sort = { key: 'treatedAt', dir: 'desc' };
-  const columns = treatmentColumns();
+  const columns = treatmentColumns(certRecordsReleased);
   const csvColumns = [
     { key: 'treatedAt', header: 'Date', type: 'date' },
     { key: 'animal', header: 'Animal', type: 'text' },
@@ -244,6 +252,7 @@ export function renderTreatmentsCertSection(parent, treatments) {
     { key: 'receiptRef', header: 'Receipt ref', type: 'text' },
     { key: 'archived', header: 'Archived', type: 'text' },
   ];
+  if (certRecordsReleased) csvColumns.splice(csvColumns.length - 1, 0, attachmentCountCsvColumn());
   const draw = () => {
     clear(host);
     const shown = sortRows(treatments, columns, sort);
@@ -251,7 +260,7 @@ export function renderTreatmentsCertSection(parent, treatments) {
       type: 'button',
       className: 'btn btn-secondary btn-sm',
       'data-testid': 'reports-animals-treatments-cert-csv',
-      onClick: () => downloadCsv('treatments-certification.csv', toCsv(csvColumns, treatmentCsvRows(shown))),
+      onClick: () => downloadCsv('treatments-certification.csv', toCsv(csvColumns, treatmentCsvRows(shown, certRecordsReleased))),
     }, [t('reports.treatmentsCertCsv')]));
     renderSortableTable(host, {
       columns,

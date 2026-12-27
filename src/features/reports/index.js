@@ -26,8 +26,9 @@ import { renderLocationReport } from './location-report.js';
 import { renderStoredFeedTraceReport } from './stored-feed-trace-report.js';
 import { formatShortDate } from '../../utils/date-format.js';
 import { openPregWorksheet } from '../animals/preg-worksheet.js';
-import { isCertificationCaptureReleased } from '../../data/schema-release.js';
+import { isCertificationCaptureReleased, isCertificationRecordsReleased } from '../../data/schema-release.js';
 import { renderTreatmentsCertSection } from './cert-columns.js';
+import { renderDeclaredGrazingSeasonsSection, renderSupplementLogReportSection } from './cert-records.js';
 import {
   buildLocationMetricRows, defaultMetricWindow, residualNpkNote,
 } from '../events/rotation-calendar/location-metrics.js';
@@ -283,6 +284,8 @@ function renderFeedDmiTab() {
 
   if (!feedEntries.length) {
     wrap.appendChild(emptyState('reports.noFeedData'));
+    const supplementEarly = renderSupplementLogReportSection({ certRecordsReleased: isCertificationRecordsReleased() });
+    if (supplementEarly) wrap.appendChild(supplementEarly);
     return wrap;
   }
 
@@ -352,6 +355,9 @@ function renderFeedDmiTab() {
       ));
     }
   }
+
+  const supplementSection = renderSupplementLogReportSection({ certRecordsReleased: isCertificationRecordsReleased() });
+  if (supplementSection) wrap.appendChild(supplementSection);
 
   return wrap;
 }
@@ -646,7 +652,7 @@ function renderAnimalsTab() {
   }
 
   if (isCertificationCaptureReleased() && treatments.length > 0) {
-    renderTreatmentsCertSection(wrap, treatments);
+    renderTreatmentsCertSection(wrap, treatments, { certRecordsReleased: isCertificationRecordsReleased() });
   }
 
   // Breeding status summary
@@ -810,6 +816,9 @@ function renderSeasonTab() {
       ].filter(Boolean)));
     }
   }
+
+  const grazingSection = renderDeclaredGrazingSeasonsSection({ certRecordsReleased: isCertificationRecordsReleased() });
+  if (grazingSection) wrap.appendChild(grazingSection);
 
   return wrap;
 }

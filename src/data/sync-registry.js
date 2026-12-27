@@ -59,6 +59,9 @@ import { fromSupabaseShape as fromAnimalCalvingRecord } from '../entities/animal
 import { fromSupabaseShape as fromAnimalWeightRecord } from '../entities/animal-weight-record.js';
 import { fromSupabaseShape as fromAnimalNote } from '../entities/animal-note.js';
 import { fromSupabaseShape as fromAnimalLactationPeriod } from '../entities/animal-lactation-period.js';
+import { fromSupabaseShape as fromGrazingSeason } from '../entities/grazing-season.js';
+import { fromSupabaseShape as fromSupplementLog } from '../entities/supplement-log.js';
+import { fromSupabaseShape as fromCertificationAttachment } from '../entities/certification-attachment.js';
 import { fromSupabaseShape as fromBatchNutritionalProfile } from '../entities/batch-nutritional-profile.js';
 import { fromSupabaseShape as fromSubmission } from '../entities/submission.js';
 import { fromSupabaseShape as fromTodo } from '../entities/todo.js';
@@ -132,6 +135,10 @@ export const SYNC_REGISTRY = {
   animalNotes:              { table: 'animal_notes',              from: fromAnimalNote },
   // #612 Part 2: 063 lactation periods. STAGED_TABLES[63]: the pull skips it until the ceiling is 63.
   animalLactationPeriods:   { table: 'animal_lactation_periods',  from: fromAnimalLactationPeriod },
+  // 077 certification records. STAGED_TABLES[77]: the pull skips them while the ceiling stays 76.
+  grazingSeasons:           { table: 'grazing_seasons',            from: fromGrazingSeason },
+  supplementLogs:           { table: 'supplement_logs',            from: fromSupplementLog },
+  certificationAttachments: { table: 'certification_attachments',  from: fromCertificationAttachment },
   batchNutritionalProfiles: { table: 'batch_nutritional_profiles', from: fromBatchNutritionalProfile },
   submissions:              { table: 'submissions',               from: fromSubmission },
   todos:                    { table: 'todos',                     from: fromTodo },

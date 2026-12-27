@@ -65,7 +65,9 @@ import { ANIMAL_CLASSES_BY_SPECIES } from '../onboarding/seed-data.js';
 import { DEFAULT_EXCRETION_RATES } from '../../calcs/excretion-defaults.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { localFormTimestamp, optionalFormNumber } from '../../utils/form-values.js';
+import { isCertificationRecordsReleased } from '../../data/schema-release.js';
 import { isAnimalArchived, formatStandardsList } from '../cert/certification-helpers.js';
+import { renderAttachmentsSection } from '../cert/attachments-section.js';
 import { disqualifiedBadge, archivedBadge } from '../cert/certification-fields.js';
 import { mountAnimalCertSection, mountTreatmentHistory } from './cert-capture.js';
 
@@ -2757,6 +2759,15 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
   const certSlot = el('div', { 'data-testid': 'animal-cert-slot' });
   panel.appendChild(certSlot);
   inputs.certReady = mountAnimalCertSection(certSlot, { existingAnimal, operationId, inputs });
+  if (isEdit && isCertificationRecordsReleased()) {
+    const animalAttachments = renderAttachmentsSection({
+      operationId,
+      subjectType: 'animal',
+      subjectId: existingAnimal.id,
+      saved: true,
+    });
+    if (animalAttachments) panel.appendChild(animalAttachments);
+  }
 
   // OI-0132 / SP-14: Birth date now lives in the Dam+Birth-date shared row
   // above. `inputs.birthDate` was created there; `inputs.name` is still stubbed

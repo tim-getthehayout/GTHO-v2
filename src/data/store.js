@@ -60,6 +60,8 @@ export const ENTITY_TYPES = [
   'animalNotes',
   // #612 Part 2 (063, held until the ceiling reaches 63).
   'animalLactationPeriods',
+  // 077 certification records (held until the ceiling reaches 77 and 77 is not held).
+  'grazingSeasons', 'supplementLogs', 'certificationAttachments',
   // D10: Feed Quality
   'batchNutritionalProfiles',
   // D11: App Infrastructure

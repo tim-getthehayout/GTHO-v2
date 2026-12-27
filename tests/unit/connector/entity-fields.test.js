@@ -10,6 +10,7 @@ import { SYNC_REGISTRY } from '../../../src/data/sync-registry.js';
 import { TABLE_COLUMNS, CATALOG_SCHEMA_VERSION } from '../../../src/features/connector/table-catalog.js';
 import { NEVER_OFFERED, isOfferedTable } from '../../../src/features/connector/table-rules.js';
 import { RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS, STAGED_COLUMNS } from '../../../src/data/schema-release.js';
+import { TOOL_VERSION } from '../../../src/features/connector/server/config.js';
 
 const modules = import.meta.glob('../../../src/entities/*.js', { eager: true });
 const FILE = resolve(process.cwd(), 'src/features/connector/entity-fields.js');
@@ -19,7 +20,8 @@ const FILE = resolve(process.cwd(), 'src/features/connector/entity-fields.js');
 // connector catalog never lists it, even though 075 is released.
 // The 25 migration-076 certification columns are also out of scope (brief §8, D4), including
 // animals.archived_at and animal_treatments.archived_at, so the generated catalog stays unchanged
-// after schema 76 is released and HELD_SCHEMA_VERSIONS is [].
+// after schema 76 is released. Migration 077 tables (grazing_seasons, supplement_logs,
+// certification_attachments) are held and are not in this generated catalog (D4).
 const OUT_OF_SCOPE_COLUMNS = {
   operations: ['certification_standards'],
   batches: [
@@ -87,7 +89,11 @@ describe('connector entity fields', () => {
     // The 061 PGlite harness generates the catalog from migrations 001–063 and pins 63.
     expect(CATALOG_SCHEMA_VERSION).toBe(63);
     expect(RELEASED_SCHEMA_VERSION).toBe(76);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([77]);
+    expect(TOOL_VERSION).toBe('16');
+    expect(TABLE_COLUMNS).not.toHaveProperty('grazing_seasons');
+    expect(TABLE_COLUMNS).not.toHaveProperty('supplement_logs');
+    expect(TABLE_COLUMNS).not.toHaveProperty('certification_attachments');
     expect(OUT_OF_SCOPE_COLUMNS).toEqual({
       operations: ['certification_standards'],
       batches: [

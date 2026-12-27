@@ -1,6 +1,6 @@
 /** @file Phase 2 PR 2A pure certification helpers. No DOM. Brief CERTIFICATION_STANDARDS_PR2A_2026-12-26.md §3. */
 
-import { isCertificationCaptureReleased } from '../../data/schema-release.js';
+import { isCertificationCaptureReleased, isCertificationRecordsReleased } from '../../data/schema-release.js';
 import { normalizeStandardsArray } from '../../entities/operation.js';
 import { addDays } from '../../utils/date-utils.js';
 
@@ -222,4 +222,109 @@ export function triStateSelectValue(value) {
   if (value === true) return 'true';
   if (value === false) return 'false';
   return '';
+}
+
+export const SUPPLEMENT_KINDS = {
+  energy_supplement: 'Energy supplement',
+  alfalfa_meal_pellets: 'Alfalfa meal / pellets',
+  sprouted_fodder: 'Sprouted fodder',
+  manufactured_feed_cubes_pellets: 'Manufactured feed cubes / pellets',
+  molasses: 'Molasses',
+  mineral_vitamin: 'Mineral / vitamin',
+  other: 'Other',
+};
+
+export const ATTACHMENT_KINDS = {
+  organic_certificate: 'Organic certificate',
+  supplier_attestation: 'Supplier attestation',
+  aga_appendix_d: 'Appendix D affidavit',
+  antibiotic_receipt: 'Antibiotic receipt',
+  tear_tag: 'Tear tag',
+  pasture_plan: 'Pasture plan',
+  other: 'Other',
+};
+
+export const SUPPLEMENT_UNITS = ['kg', 'lb', 'g', 'oz', 'bale', 'sq bale', 'ton', 'bag'];
+
+export const ATTACHMENT_MIME_TYPES = [
+  'application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif',
+];
+
+export const ATTACHMENT_MAX_BYTES = 10485760;
+
+const YMD = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** Inclusive day count from YYYY-MM-DD strings. UTC date arithmetic, stable across time zones. */
+export function inclusiveDays(startDate, endDate) {
+  const start = YMD.exec(startDate || '');
+  const end = YMD.exec(endDate || '');
+  if (!start || !end) return null;
+  const a = Date.UTC(Number(start[1]), Number(start[2]) - 1, Number(start[3]));
+  const b = Date.UTC(Number(end[1]), Number(end[2]) - 1, Number(end[3]));
+  return Math.round((b - a) / 86400000) + 1;
+}
+
+/** Ids of non-archived ranges that overlap another non-archived range, inclusive of both ends. */
+export function grazingSeasonOverlaps(rows) {
+  const active = (rows || []).filter((row) => row && row.archivedAt == null && row.startDate && row.endDate);
+  const ids = new Set();
+  for (let i = 0; i < active.length; i += 1) {
+    for (let j = i + 1; j < active.length; j += 1) {
+      const a = active[i];
+      const b = active[j];
+      if (a.startDate <= b.endDate && b.startDate <= a.endDate) {
+        ids.add(a.id);
+        ids.add(b.id);
+      }
+    }
+  }
+  return ids;
+}
+
+/**
+ * Amount per head. Uses the entered head count, else a bulk lot's head count.
+ * A group's current head count is not used.
+ */
+export function supplementPerHead(row, animal) {
+  const amount = Number(row?.amount);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  let heads = null;
+  if (row?.headCount != null && row.headCount !== '') {
+    const entered = Number(row.headCount);
+    if (Number.isInteger(entered) && entered > 0) heads = entered;
+  } else if (animal?.isBulk && Number(animal.bulkHeadCount) > 0) {
+    heads = Number(animal.bulkHeadCount);
+  }
+  if (!heads) return null;
+  return amount / heads;
+}
+
+/** Safe storage file name: letters, digits, dot, underscore, hyphen. Max 120. Fallback `file`. */
+export function sanitizeAttachmentFileName(name) {
+  const base = String(name || '').split(/[/\\]/).pop() || '';
+  let cleaned = base.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^[^A-Za-z0-9]+/, '');
+  if (!cleaned) return 'file';
+  const dot = cleaned.lastIndexOf('.');
+  const ext = dot > 0 ? cleaned.slice(dot).replace(/[^A-Za-z0-9._-]/g, '') : '';
+  const stem = dot > 0 ? cleaned.slice(0, dot) : cleaned;
+  if (cleaned.length <= 120 && /^[A-Za-z0-9]/.test(cleaned)) return cleaned;
+  const room = Math.max(1, 120 - ext.length);
+  const cut = (stem || 'file').replace(/^[^A-Za-z0-9]+/, '').slice(0, room) || 'file';
+  return `${cut}${ext}`.slice(0, 120);
+}
+
+export function attachmentStoragePath(operationId, id, fileName) {
+  return `${operationId}/${id}/${fileName}`;
+}
+
+export function isCertRecordArchived(row) {
+  if (!isCertificationRecordsReleased()) return false;
+  return row?.archivedAt != null;
+}
+
+export function countActiveAttachments(rows, subjectType, subjectId) {
+  return (rows || []).filter((row) => row
+    && row.subjectType === subjectType
+    && row.subjectId === subjectId
+    && row.archivedAt == null).length;
 }

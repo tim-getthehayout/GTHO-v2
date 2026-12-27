@@ -88,6 +88,10 @@ export const BACKUP_TABLES = {
   animal_notes:              { paginate: false },
   // #612 Part 2 (063, held): skipped by isTableReleased until the ceiling reaches 63.
   animal_lactation_periods:  { paginate: false },
+  // 077 certification records. isTableReleased skips these until the ceiling reaches 77.
+  grazing_seasons:           { paginate: false },
+  supplement_logs:           { paginate: false },
+  certification_attachments: { paginate: false },
   // D10
   batch_nutritional_profiles: { paginate: false },
   // D11

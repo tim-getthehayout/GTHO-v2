@@ -3,7 +3,8 @@
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { getAll, update } from '../../data/store.js';
-import { isCertificationCaptureReleased } from '../../data/schema-release.js';
+import { isCertificationCaptureReleased, isCertificationRecordsReleased } from '../../data/schema-release.js';
+import { renderAttachmentsSection } from '../cert/attachments-section.js';
 import { farmZone } from '../../calcs/primitives/time.js';
 import { getCurrentUserRole } from '../settings/member-management.js';
 import * as TreatmentEntity from '../../entities/animal-treatment.js';
@@ -23,6 +24,7 @@ import {
   noonUtcToDateInput,
   formatStandardsList,
   formatLabel,
+  countActiveAttachments,
 } from '../cert/certification-helpers.js';
 import {
   warningBanner, enumSelect, triStateSelect, textInput, archivedBadge,
@@ -373,6 +375,29 @@ export function mountTreatmentHistory(panel, animal) {
           el('div', { style: { fontSize: '11px', color: 'var(--text2)' } }, [
             meta.filter(Boolean).join(' \u00B7 '),
           ]),
+          isCertificationRecordsReleased() ? el('button', {
+            type: 'button',
+            className: 'btn btn-outline btn-sm',
+            style: { minHeight: '44px' },
+            'data-testid': `treatment-attachments-${tr.id}`,
+            onClick: (event) => {
+              const slot = event.currentTarget.nextElementSibling;
+              if (!slot) return;
+              const open = slot.childNodes.length > 0;
+              clear(slot);
+              if (open) return;
+              const section = renderAttachmentsSection({
+                operationId: animal.operationId,
+                subjectType: 'treatment',
+                subjectId: tr.id,
+                saved: true,
+              });
+              if (section) slot.appendChild(section);
+            },
+          }, [t('cert.treatmentAttachments', {
+            count: String(countActiveAttachments(getAll('certificationAttachments'), 'treatment', tr.id)),
+          })]) : null,
+          isCertificationRecordsReleased() ? el('div', { 'data-testid': `treatment-attachments-slot-${tr.id}` }) : null,
         ]),
         released ? el('button', {
           type: 'button',

@@ -25,8 +25,9 @@
  * stored-feed batches) and schema 76 (certification
  * standards capture)
  * are released after verified apply.
- * Schema 76 (certification standards capture) is released by its release PR.
- * RELEASED_SCHEMA_VERSION is 76; HELD_SCHEMA_VERSIONS is [].
+ * Schema 76 (certification standards capture) is released.
+ * Schema 77 (declared grazing seasons, supplement log, certification attachments) is held.
+ * RELEASED_SCHEMA_VERSION is 76; HELD_SCHEMA_VERSIONS is [77].
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
 export const RELEASED_SCHEMA_VERSION = 76;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
@@ -228,11 +229,19 @@ export const BATCH_SUPPLIER_SCHEMA_VERSION = 75;
 // uses that once this release is live. gtho-mcp and gtho-onboarding read the ceiling only
 // after both are redeployed together by GTHO Design after this PR merges. TOOL_VERSION stays '16'.
 export const CERTIFICATION_CAPTURE_SCHEMA_VERSION = 76;
-export const HELD_SCHEMA_VERSIONS = [];
+// Migration 077 (certification seasons, supplement log, attachments). HELD until its release PR.
+export const CERTIFICATION_RECORDS_SCHEMA_VERSION = 77;
+export const HELD_SCHEMA_VERSIONS = [77];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 077 (certification seasons, supplement log, attachments). Held. Proof for restore.
+  77: {
+    grazing_seasons: ['id', 'operation_id', 'season_year', 'start_date', 'end_date', 'notes', 'archived_at', 'created_at', 'updated_at'],
+    supplement_logs: ['id', 'operation_id', 'fed_on', 'fed_time', 'animal_id', 'group_id', 'batch_id', 'supplement_name', 'supplement_kind', 'amount', 'unit', 'head_count', 'receipt_ref', 'notes', 'archived_at', 'created_at', 'updated_at'],
+    certification_attachments: ['id', 'operation_id', 'subject_type', 'subject_id', 'kind', 'label', 'file_name', 'storage_path', 'mime_type', 'byte_size', 'uploaded_by', 'archived_at', 'created_at', 'updated_at'],
+  },
   // 076 (certification standards capture, released): 25 additive columns. Proof for restore.
   76: {
     operations: ['certification_standards'],
@@ -370,6 +379,7 @@ export const STAGED_TABLES = {
   52: ['stored_feed_plans', 'stored_feed_plan_rows'],
   55: ['stored_feed_plan_locks'],
   63: ['animal_lactation_periods'],
+  77: ['grazing_seasons', 'supplement_logs', 'certification_attachments'],
 };
 
 /** #449: true once the dairy schema (051) is released in this build. */
@@ -489,4 +499,14 @@ export function isBatchSupplierReleased(ceiling = RELEASED_SCHEMA_VERSION, held 
  */
 export function isCertificationCaptureReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
   return Number.isInteger(ceiling) && ceiling >= CERTIFICATION_CAPTURE_SCHEMA_VERSION && !held.includes(CERTIFICATION_CAPTURE_SCHEMA_VERSION);
+}
+
+/**
+ * Certification records (077): declared grazing seasons, the supplement log, and
+ * private attachments. True only once the ceiling reaches 77 and 77 is not held.
+ */
+export function isCertificationRecordsReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
+  return Number.isInteger(ceiling)
+    && ceiling >= CERTIFICATION_RECORDS_SCHEMA_VERSION
+    && !held.includes(CERTIFICATION_RECORDS_SCHEMA_VERSION);
 }

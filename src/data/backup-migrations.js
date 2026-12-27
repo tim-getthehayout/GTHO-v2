@@ -609,4 +609,15 @@ export const BACKUP_MIGRATIONS = {
     b.schema_version = 76;
     return b;
   },
+  // 076 → 077 (certification seasons, supplement log, attachments; held). Older backups get the
+  // three new tables empty. File bytes live in storage, not in the JSON backup. Stamp moves to 77.
+  76: (b) => {
+    b.tables ??= {};
+    b.tables.grazing_seasons ??= [];
+    b.tables.supplement_logs ??= [];
+    b.tables.certification_attachments ??= [];
+    b.schema_version = 77;
+    for (const op of b.tables.operations || []) op.schema_version = 77;
+    return b;
+  },
 };

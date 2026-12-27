@@ -114,7 +114,7 @@ function mountAnimals() {
 describe('migration 076 released default gate', () => {
   it('is released by default at ceiling 78 with nothing held', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(78);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([79]);
     expect(isCertificationCaptureReleased()).toBe(true);
   });
 });

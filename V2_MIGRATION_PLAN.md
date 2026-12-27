@@ -808,6 +808,7 @@ Supabase enforces foreign-key integrity at write time. A wholesale replace that 
 47. `animal_calving_records`
 48. `animal_notes`
 48a. `animal_lactation_periods` — migration 063 (#612 / OI-0293 Part 2, written and held until the ceiling reaches 63). Depends on `operations` and `animals`. File only — not applied. If `connector_can_save()` exists at apply time, 063 also adds the connector look-only policy trio.
+48b. `weight_refresh_runs` — migration 079 (Refresh past weights undo log). Depends only on `operations`. File only and held (`HELD_SCHEMA_VERSIONS` includes 79; `RELEASED_SCHEMA_VERSION` stays 78) until Tim's apply card. CP-55 exports it and CP-56 inserts it after `certification_attachments`. The app never deletes a row. If `connector_can_save()` exists at apply time, 079 also adds the connector look-only policy trio.
 49. `todos`
 50. `todo_assignments`
 51. `submissions`

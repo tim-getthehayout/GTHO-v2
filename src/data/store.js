@@ -62,6 +62,8 @@ export const ENTITY_TYPES = [
   'animalLactationPeriods',
   // 077 certification records (held until the ceiling reaches 77 and 77 is not held).
   'grazingSeasons', 'supplementLogs', 'certificationAttachments',
+  // 079 weight refresh runs (held until the ceiling reaches 79 and 79 is not held).
+  'weightRefreshRuns',
   // D10: Feed Quality
   'batchNutritionalProfiles',
   // D11: App Infrastructure

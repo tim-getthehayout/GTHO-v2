@@ -80,7 +80,7 @@ describe('2026-12-27 release notes', () => {
     expect(first.date).toBe('2026-12-27');
     expect(latestReleaseId()).toBe('2026-12-27');
     expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
-    expect(first.highlights).toHaveLength(7);
+    expect(first.highlights).toHaveLength(8);
     expect(first.highlights[0]).toContain('certification threshold callouts');
     expect(first.highlights[2]).toContain('Batch weights');
     expect(first.highlights[3]).toContain('On a phone, the Animals filters now scroll away with the list');

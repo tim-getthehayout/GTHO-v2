@@ -73,6 +73,7 @@ import { toSupabaseShape as lactationPeriodToSb } from '../entities/animal-lacta
 import { toSupabaseShape as grazingSeasonToSb } from '../entities/grazing-season.js';
 import { toSupabaseShape as supplementLogToSb } from '../entities/supplement-log.js';
 import { toSupabaseShape as certificationAttachmentToSb } from '../entities/certification-attachment.js';
+import { toSupabaseShape as weightRefreshRunToSb } from '../entities/weight-refresh-run.js';
 import { toSupabaseShape as batchProfileToSb } from '../entities/batch-nutritional-profile.js';
 import { toSupabaseShape as subToSb } from '../entities/submission.js';
 import { toSupabaseShape as todoToSb } from '../entities/todo.js';
@@ -107,6 +108,7 @@ const TO_SB_MAP = {
   grazingSeasons: grazingSeasonToSb,
   supplementLogs: supplementLogToSb,
   certificationAttachments: certificationAttachmentToSb,
+  weightRefreshRuns: weightRefreshRunToSb,
   batchNutritionalProfiles: batchProfileToSb, submissions: subToSb,
   todos: todoToSb, todoAssignments: todoAssignToSb,
 };

@@ -87,6 +87,8 @@ const FK_ORDER = [
   'grazing_seasons',
   'supplement_logs',
   'certification_attachments',
+  // 079: depends only on operations. After the 077 tables. isTableReleased skips it until ceiling 79.
+  'weight_refresh_runs',
   'todos',
   'todo_assignments',
   // Artifact metadata only: audio bytes have no backup/storage contract.

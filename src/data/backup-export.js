@@ -92,6 +92,8 @@ export const BACKUP_TABLES = {
   grazing_seasons:           { paginate: false },
   supplement_logs:           { paginate: false },
   certification_attachments: { paginate: false },
+  // 079 weight refresh runs. isTableReleased skips this until the ceiling reaches 79.
+  weight_refresh_runs:       { paginate: false },
   // D10
   batch_nutritional_profiles: { paginate: false },
   // D11

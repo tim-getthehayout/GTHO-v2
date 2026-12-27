@@ -64,7 +64,7 @@ function makeAnimal(overrides) {
 describe('migration 078 released default gate', () => {
   it('is released by default at ceiling 78 with nothing held', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(78);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([79]);
     expect(isUnweanedAdgReleased()).toBe(true);
   });
 });

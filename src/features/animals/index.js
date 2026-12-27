@@ -5,7 +5,7 @@ import { t } from '../../i18n/i18n.js';
 import { Sheet } from '../../ui/sheet.js';
 import { isDairyVisibleNow } from '../milk/index.js';
 import { isDairySchemaReleased, RELEASED_SCHEMA_VERSION, isCertificationCaptureReleased } from '../../data/schema-release.js';
-import { getAll, getById, add, update, remove, subscribe, getActiveFarmId, maybeSplitForGroup, archiveGroup, reactivateGroup, resolveGroupCurrentPlacement, runDurableWrite } from '../../data/store.js';
+import { getAll, getById, add, update, remove, subscribe, getActiveFarmId, maybeSplitForGroup, archiveGroup, reactivateGroup, resolveGroupCurrentPlacement, runDurableWrite, isCurrentUserOwnerOrAdmin } from '../../data/store.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { display, convert, unitLabel, formatMeasure, shortUnit } from '../../utils/units.js';
 import * as GroupEntity from '../../entities/group.js';
@@ -65,11 +65,12 @@ import { ANIMAL_CLASSES_BY_SPECIES } from '../onboarding/seed-data.js';
 import { DEFAULT_EXCRETION_RATES } from '../../calcs/excretion-defaults.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { localFormTimestamp, optionalFormNumber } from '../../utils/form-values.js';
-import { isCertificationRecordsReleased, isUnweanedAdgReleased } from '../../data/schema-release.js';
+import { isCertificationRecordsReleased, isUnweanedAdgReleased, isWeightRefreshRunsReleased } from '../../data/schema-release.js';
 import { isAnimalArchived, formatStandardsList } from '../cert/certification-helpers.js';
 import { renderAttachmentsSection } from '../cert/attachments-section.js';
 import { disqualifiedBadge, archivedBadge, shapeBadge } from '../cert/certification-fields.js';
 import { openUnweanedAdgSheet } from './unweaned-adg-sheet.js';
+import { openAnimalsPastRefreshSheet } from './refresh-past-weights-sheet.js';
 import { mountAnimalCertSection, mountTreatmentHistory } from './cert-capture.js';
 
 // ─── State ──────────────────────────────────────────────────────────────
@@ -664,6 +665,41 @@ export function renderAnimalsScreen(container) {
         style: { whiteSpace: 'nowrap' },
         onClick: () => openUnweanedAdgSheet({ operationId, confirmEl: adgConfirm }),
       }, [t('adg.open')]));
+    }
+    if (isWeightRefreshRunsReleased() && isCurrentUserOwnerOrAdmin(operationId)) {
+      const helpId = 'animals-refresh-past-weights-help';
+      let help = '';
+      if (cullsSelected) help = t('animal.pastRefresh.disabledCulls');
+      else if (selectedGroupIds.size === 0) help = t('animal.pastRefresh.disabledAll');
+      actionsBar.appendChild(el('button', {
+        type: 'button',
+        className: 'btn btn-outline btn-xs',
+        'data-testid': 'animals-refresh-past-weights-open',
+        style: { whiteSpace: 'nowrap' },
+        disabled: !!help,
+        title: help || undefined,
+        'aria-describedby': help ? helpId : undefined,
+        onClick: () => {
+          if (cullsSelected || selectedGroupIds.size === 0) return;
+          openAnimalsPastRefreshSheet(operationId, {
+            selectedGroupIds: new Set(selectedGroupIds),
+            cullsSelected,
+            selectedSpecies: new Set(selectedSpecies),
+            selectedClassIds: new Set(selectedClassIds),
+            selectedStatuses: new Set(selectedStatuses),
+            missingWeightFilter,
+            searchQuery,
+            showArchivedAnimals,
+          });
+        },
+      }, [t('animal.pastRefresh.open')]));
+      if (help) {
+        actionsBar.appendChild(el('div', {
+          id: helpId,
+          className: 'animals-refresh-past-weights-help',
+          'data-testid': helpId,
+        }, [help]));
+      }
     }
     if (showStatus) {
       actionsBar.appendChild(el('button', {
@@ -2279,8 +2315,14 @@ function openGroupWeightsSheet({ animals, subtitle }, operationId) {
   const todayStr = getLocalTodayStr();
   const dateInput = el('input', { type: 'date', value: todayStr });
 
-  panel.appendChild(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' } }, [
+  panel.appendChild(el('div', { className: 'animals-batch-weights-header' }, [
     el('div', { style: { fontSize: '16px', fontWeight: '600' } }, [t('animal.batchWeightsTitle')]),
+    el('button', {
+      type: 'button',
+      className: 'btn btn-outline',
+      'data-testid': 'animals-batch-weights-cancel-top',
+      onClick: () => wtSheet?.close(),
+    }, [t('action.cancel')]),
   ]));
   panel.appendChild(el('div', {
     'data-testid': 'animals-batch-weights-subtitle',

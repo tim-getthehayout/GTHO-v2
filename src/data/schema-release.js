@@ -29,7 +29,7 @@
  * are released after verified apply.
  * Schema 77 (declared grazing seasons, supplement log, certification attachments) is released.
  * Schema 78 (farm_settings unweaned ADG defaults) is released.
- * RELEASED_SCHEMA_VERSION is 78; HELD_SCHEMA_VERSIONS is [].
+ * RELEASED_SCHEMA_VERSION is 78; HELD_SCHEMA_VERSIONS is [79].
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
 export const RELEASED_SCHEMA_VERSION = 78;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
@@ -251,11 +251,23 @@ export const CERTIFICATION_RECORDS_SCHEMA_VERSION = 77;
 // reaches 78 and 78 is not held (isUnweanedAdgReleased). gtho-mcp and gtho-onboarding
 // are redeployed by GTHO Design after this PR merges. TOOL_VERSION stays '16'.
 export const UNWEANED_ADG_SCHEMA_VERSION = 78;
-export const HELD_SCHEMA_VERSIONS = [];
+// Migration 079 (weight refresh runs). FILE ONLY, not applied.
+// Animals Refresh past weights and Undo stay off until the ceiling reaches 79
+// and 79 is not held (isWeightRefreshRunsReleased). RELEASED_SCHEMA_VERSION stays 78.
+export const WEIGHT_REFRESH_RUNS_SCHEMA_VERSION = 79;
+export const HELD_SCHEMA_VERSIONS = [79];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 079 (weight refresh runs, held). Proof for restore. Not applied.
+  79: {
+    weight_refresh_runs: [
+      'id', 'operation_id', 'created_by', 'created_at', 'updated_at',
+      'date_from', 'date_to', 'filter_summary', 'affected_windows',
+      'undone_at', 'undone_by', 'undo_result',
+    ],
+  },
   // 078 (farm_settings unweaned ADG defaults, released). Proof for restore. No new table.
   78: {
     farm_settings: ['unweaned_adg_calf_kg_day', 'unweaned_adg_lamb_kg_day', 'unweaned_adg_kid_kg_day'],
@@ -405,6 +417,8 @@ export const STAGED_TABLES = {
   63: ['animal_lactation_periods'],
   // 077 (declared grazing seasons, supplement log, certification attachments, released). Proof for restore.
   77: ['grazing_seasons', 'supplement_logs', 'certification_attachments'],
+  // 079 (weight refresh runs, held). Proof for restore. isTableReleased skips it until the ceiling is 79.
+  79: ['weight_refresh_runs'],
 };
 
 /** #449: true once the dairy schema (051) is released in this build. */
@@ -545,4 +559,15 @@ export function isUnweanedAdgReleased(ceiling = RELEASED_SCHEMA_VERSION, held = 
   return Number.isInteger(ceiling)
     && ceiling >= UNWEANED_ADG_SCHEMA_VERSION
     && !held.includes(UNWEANED_ADG_SCHEMA_VERSION);
+}
+
+/**
+ * Weight refresh runs (079): true only once the ceiling reaches 79 and 79 is not held.
+ * Until then Animals hides Refresh past weights, the run entity refuses writes, and
+ * Settings → Tools keeps the older past-weight row.
+ */
+export function isWeightRefreshRunsReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
+  return Number.isInteger(ceiling)
+    && ceiling >= WEIGHT_REFRESH_RUNS_SCHEMA_VERSION
+    && !held.includes(WEIGHT_REFRESH_RUNS_SCHEMA_VERSION);
 }

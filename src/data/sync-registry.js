@@ -62,6 +62,7 @@ import { fromSupabaseShape as fromAnimalLactationPeriod } from '../entities/anim
 import { fromSupabaseShape as fromGrazingSeason } from '../entities/grazing-season.js';
 import { fromSupabaseShape as fromSupplementLog } from '../entities/supplement-log.js';
 import { fromSupabaseShape as fromCertificationAttachment } from '../entities/certification-attachment.js';
+import { fromSupabaseShape as fromWeightRefreshRun } from '../entities/weight-refresh-run.js';
 import { fromSupabaseShape as fromBatchNutritionalProfile } from '../entities/batch-nutritional-profile.js';
 import { fromSupabaseShape as fromSubmission } from '../entities/submission.js';
 import { fromSupabaseShape as fromTodo } from '../entities/todo.js';
@@ -139,6 +140,8 @@ export const SYNC_REGISTRY = {
   grazingSeasons:           { table: 'grazing_seasons',            from: fromGrazingSeason },
   supplementLogs:           { table: 'supplement_logs',            from: fromSupplementLog },
   certificationAttachments: { table: 'certification_attachments',  from: fromCertificationAttachment },
+  // 079 weight refresh runs. STAGED_TABLES[79]: the pull skips it while the ceiling stays 78.
+  weightRefreshRuns:        { table: 'weight_refresh_runs',         from: fromWeightRefreshRun },
   batchNutritionalProfiles: { table: 'batch_nutritional_profiles', from: fromBatchNutritionalProfile },
   submissions:              { table: 'submissions',               from: fromSubmission },
   todos:                    { table: 'todos',                     from: fromTodo },

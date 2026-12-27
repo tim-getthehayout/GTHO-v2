@@ -16,7 +16,7 @@ import fixture from '../fixtures/backup-v14.json';
 const EXPECTED_FIXTURE_TABLE_COUNT = 52;
 // Current export lists 51 tables: 54 entity types minus 3 excluded
 // (operation_members, app_logs, release_notes).
-const EXPECTED_EXPORT_TABLE_COUNT = 75; // includes released 077 grazing_seasons, supplement_logs, certification_attachments
+const EXPECTED_EXPORT_TABLE_COUNT = 76; // includes released 077 grazing_seasons, supplement_logs, certification_attachments, and held 079 weight_refresh_runs
 
 describe('backup round-trip (CP-55)', () => {
   describe('fixture structure', () => {

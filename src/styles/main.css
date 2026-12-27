@@ -5346,6 +5346,40 @@ body:has(.auth-overlay) .pwa-update-banner {
   }
 }
 
+.animals-batch-weights-header,
+.animals-past-refresh-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
+  border-bottom: 0.5px solid var(--border);
+  margin-left: calc(-16px - var(--safe-left));
+  margin-right: calc(-16px - var(--safe-right));
+  padding: 8px calc(16px + var(--safe-right)) 8px calc(16px + var(--safe-left));
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.animals-batch-weights-header .btn,
+.animals-past-refresh-header .btn {
+  width: auto;
+  min-height: 44px;
+  padding: 10px 16px;
+}
+.animals-refresh-past-weights-help {
+  flex: 1 0 100%;
+  font-size: 13px;
+  color: var(--text2);
+}
+.animals-past-refresh-warning {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  padding: 8px 10px;
+  margin: 8px 0;
+  font-size: 13px;
+}
+
 /* OI-0325: the setup chat as a menu item plus a side panel that stays open while navigating
    (brief SETUP_CHAT_MENU_ITEM_OI-0325_2026-12-13.md R2-R3). No new colour tokens: the item is white on
    the solid brand fill the dark-mode guard already allows. z-index 95: above the header (50) and the

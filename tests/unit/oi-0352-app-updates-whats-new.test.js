@@ -283,6 +283,7 @@ describe('release notes', () => {
         'Estimate unweaned weights, now called Calf Weight Adjust, accepts decimal daily gains such as 1.5 when you type them.',
         'On Animals, filters are together at the top and every action, including Add animal, Record a birth, Assign newborn to dam, Batch weights, Calf Weight Adjust, Print preg-check worksheet, Classes, Treatments and AI Sires, is together in one row below the filters.',
         'Reports has a Certifier audit packet page. It gathers herd traceability, pasture share and grazing days, off-pasture reasons, feed batches and attestations, the supplement log, treatments, and a list of attached documents for any date range, with declared grazing seasons as quick picks, and you can print it or save it as a PDF.',
+        'Update weights has Cancel at the top, so you can leave a long list without scrolling to the bottom.',
       ],
     },
     {
@@ -627,7 +628,7 @@ describe("What's new dialog", () => {
     expect(latest.textContent).toContain('December 27, 2026');
     expect(latest.textContent).toContain('Certification notes on the Season report');
     expect(latest.textContent).toContain('Batch weights follows your filters');
-    expect(latest.querySelectorAll('li').length).toBe(7);
+    expect(latest.querySelectorAll('li').length).toBe(8);
     expect(latest.textContent).toContain('The Season report now shows certification threshold callouts for the standards you turned on.');
     expect(latest.textContent).toContain('These notes are advisory only and are not a certification decision.');
     expect(latest.textContent).toContain('DMI by group and DMI by animal show a pasture-share note when the dates match a declared grazing season.');
@@ -636,6 +637,7 @@ describe("What's new dialog", () => {
     expect(latest.textContent).toContain('Estimate unweaned weights, now called Calf Weight Adjust, accepts decimal daily gains such as 1.5 when you type them.');
     expect(latest.textContent).toContain('On Animals, filters are together at the top and every action, including Add animal, Record a birth, Assign newborn to dam, Batch weights, Calf Weight Adjust, Print preg-check worksheet, Classes, Treatments and AI Sires, is together in one row below the filters.');
     expect(latest.textContent).toContain('Reports has a Certifier audit packet page.');
+    expect(latest.textContent).toContain('Update weights has Cancel at the top');
 
     const earlier = dialog.querySelector('[data-testid="whats-new-earlier"]');
     expect(earlier.querySelector('h3').textContent).toBe('Earlier updates');

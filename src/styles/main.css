@@ -5242,6 +5242,110 @@ body:has(.auth-overlay) .pwa-update-banner {
   border: 0;
 }
 
+/* Certifier audit packet. Screen tables scroll inside .reports-table-scroll.
+   The print root stays off the screen until Print / Save as PDF.
+   The phone filter rule and the iOS 16px input floor stay the last rules in this file. */
+#certifier-packet-print { display: none; }
+.certifier-packet {
+  max-width: 100%;
+  min-width: 0;
+}
+.certifier-packet-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  margin: 8px 0 12px;
+}
+.certifier-packet-presets button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.certifier-packet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  margin: 0 0 12px;
+}
+@media (max-width: 899px) {
+  .certifier-packet button {
+    min-height: 44px;
+  }
+  .certifier-packet input {
+    font-size: 16px;
+  }
+}
+
+@media print {
+  @page certifierPacket {
+    size: Letter landscape;
+    margin: 0.4in;
+  }
+  body.printing-certifier-packet #app,
+  body.printing-certifier-packet .app-header,
+  body.printing-certifier-packet .dsk-nav,
+  body.printing-certifier-packet .header-nav,
+  body.printing-certifier-packet .bottom-nav,
+  body.printing-certifier-packet .fab-wrap,
+  body.printing-certifier-packet .sheet-wrap,
+  body.printing-certifier-packet dialog,
+  body.printing-certifier-packet [data-testid="toast"],
+  body.printing-certifier-packet [data-testid="assign-dam-toast"] {
+    display: none !important;
+  }
+  body.printing-certifier-packet #certifier-packet-print {
+    page: certifierPacket;
+    display: block !important;
+    color: black;
+    background: white;
+    font-size: 10pt;
+  }
+  body.printing-certifier-packet #certifier-packet-print .reports-table-scroll {
+    overflow: visible;
+    max-width: none;
+  }
+  body.printing-certifier-packet #certifier-packet-print table,
+  body.printing-certifier-packet #certifier-packet-print .reports-table {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    border-collapse: collapse;
+    background: white;
+    color: black;
+    font-size: 9pt;
+  }
+  body.printing-certifier-packet #certifier-packet-print th,
+  body.printing-certifier-packet #certifier-packet-print td {
+    border: 1px solid black;
+    padding: 3pt;
+    color: black;
+    background: white;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    box-shadow: none;
+  }
+  body.printing-certifier-packet #certifier-packet-print thead {
+    display: table-header-group;
+  }
+  body.printing-certifier-packet #certifier-packet-print .certifier-packet-section {
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+  body.printing-certifier-packet #certifier-packet-print tr,
+  body.printing-certifier-packet #certifier-packet-print h3,
+  body.printing-certifier-packet #certifier-packet-print h4 {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  body.printing-certifier-packet #certifier-packet-print .cert-badge,
+  body.printing-certifier-packet #certifier-packet-print .reports-flag {
+    color: black;
+    background: transparent;
+  }
+}
+
 /* OI-0325: the setup chat as a menu item plus a side panel that stays open while navigating
    (brief SETUP_CHAT_MENU_ITEM_OI-0325_2026-12-13.md R2-R3). No new colour tokens: the item is white on
    the solid brand fill the dark-mode guard already allows. z-index 95: above the header (50) and the
@@ -6190,110 +6294,6 @@ button.bnav-item {
   .cert-callout-row {
     flex-direction: column;
     align-items: flex-start;
-  }
-}
-
-/* Certifier audit packet. Screen tables scroll inside .reports-table-scroll.
-   The print root stays off the screen until Print / Save as PDF.
-   The phone filter rule and the iOS 16px input floor stay the last rules in this file. */
-#certifier-packet-print { display: none; }
-.certifier-packet {
-  max-width: 100%;
-  min-width: 0;
-}
-.certifier-packet-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  max-width: 100%;
-  margin: 8px 0 12px;
-}
-.certifier-packet-presets button {
-  max-width: 100%;
-  white-space: normal;
-  text-align: left;
-}
-.certifier-packet-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  max-width: 100%;
-  margin: 0 0 12px;
-}
-@media (max-width: 899px) {
-  .certifier-packet button {
-    min-height: 44px;
-  }
-  .certifier-packet input {
-    font-size: 16px;
-  }
-}
-
-@media print {
-  @page certifierPacket {
-    size: Letter landscape;
-    margin: 0.4in;
-  }
-  body.printing-certifier-packet #app,
-  body.printing-certifier-packet .app-header,
-  body.printing-certifier-packet .dsk-nav,
-  body.printing-certifier-packet .header-nav,
-  body.printing-certifier-packet .bottom-nav,
-  body.printing-certifier-packet .fab-wrap,
-  body.printing-certifier-packet .sheet-wrap,
-  body.printing-certifier-packet dialog,
-  body.printing-certifier-packet [data-testid="toast"],
-  body.printing-certifier-packet [data-testid="assign-dam-toast"] {
-    display: none !important;
-  }
-  body.printing-certifier-packet #certifier-packet-print {
-    page: certifierPacket;
-    display: block !important;
-    color: #000;
-    background: #fff;
-    font-size: 10pt;
-  }
-  body.printing-certifier-packet #certifier-packet-print .reports-table-scroll {
-    overflow: visible;
-    max-width: none;
-  }
-  body.printing-certifier-packet #certifier-packet-print table,
-  body.printing-certifier-packet #certifier-packet-print .reports-table {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    border-collapse: collapse;
-    background: #fff;
-    color: #000;
-    font-size: 9pt;
-  }
-  body.printing-certifier-packet #certifier-packet-print th,
-  body.printing-certifier-packet #certifier-packet-print td {
-    border: 1px solid #000;
-    padding: 3pt;
-    color: #000;
-    background: #fff;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    box-shadow: none;
-  }
-  body.printing-certifier-packet #certifier-packet-print thead {
-    display: table-header-group;
-  }
-  body.printing-certifier-packet #certifier-packet-print .certifier-packet-section {
-    break-inside: auto;
-    page-break-inside: auto;
-  }
-  body.printing-certifier-packet #certifier-packet-print tr,
-  body.printing-certifier-packet #certifier-packet-print h3,
-  body.printing-certifier-packet #certifier-packet-print h4 {
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-  body.printing-certifier-packet #certifier-packet-print .cert-badge,
-  body.printing-certifier-packet #certifier-packet-print .reports-flag {
-    color: #000;
-    background: transparent;
   }
 }
 

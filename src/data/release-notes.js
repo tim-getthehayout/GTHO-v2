@@ -14,6 +14,7 @@ export const RELEASE_NOTES = [
       'Reports has a Forecast DMI by group page. It lists each group, then each animal, with weight, the dry matter percent of body weight, pregnancy, and whether she is nursing a calf. Calves sit under their mothers, with birth date and age in months. You can pick an earlier day to see that day\'s forecast.',
       'Certification standards can now be recorded in Settings, on batches, animals, treatments, and paddock windows. Deleting a batch, animal, or treatment now archives it, so 5-year certification records are never silently lost.',
       'When you log feeding, you can now pick the same feed batch from more than one storage location in one save, and each place keeps its own quantity.',
+      'The Animals list now shows how many animals match your filters, and shows head and records when you keep animals in composite lots.',
     ],
   },
   {

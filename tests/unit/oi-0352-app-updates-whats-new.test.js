@@ -282,6 +282,7 @@ describe('release notes', () => {
         'Reports has a Forecast DMI by group page. It lists each group, then each animal, with weight, the dry matter percent of body weight, pregnancy, and whether she is nursing a calf. Calves sit under their mothers, with birth date and age in months. You can pick an earlier day to see that day\'s forecast.',
         'Certification standards can now be recorded in Settings, on batches, animals, treatments, and paddock windows. Deleting a batch, animal, or treatment now archives it, so 5-year certification records are never silently lost.',
         'When you log feeding, you can now pick the same feed batch from more than one storage location in one save, and each place keeps its own quantity.',
+        'The Animals list now shows how many animals match your filters, and shows head and records when you keep animals in composite lots.',
       ],
     },
     {
@@ -606,9 +607,10 @@ describe("What's new dialog", () => {
     expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-26"]')).toBeTruthy();
     expect(latest.textContent).toContain('December 26, 2026');
     expect(latest.textContent).toContain('Backdated feed checks ask for a time');
-    expect(latest.querySelectorAll('li').length).toBe(6);
+    expect(latest.querySelectorAll('li').length).toBe(7);
     expect(latest.textContent).toContain('Certification standards can now be recorded in Settings, on batches, animals, treatments, and paddock windows.');
     expect(latest.textContent).toContain('When you log feeding, you can now pick the same feed batch from more than one storage location in one save, and each place keeps its own quantity.');
+    expect(latest.textContent).toContain('The Animals list now shows how many animals match your filters, and shows head and records when you keep animals in composite lots.');
     expect(latest.textContent).toContain('When you backdate a feed check or hay delivery, the time hint now asks you to enter a time, including AM/PM. Confirm time shows only when there is a time to confirm.');
     expect(latest.textContent).toContain('Reports has a Forecast DMI by group page.');
 

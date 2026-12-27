@@ -725,8 +725,65 @@ export function renderAnimalsScreen(container) {
     }
   }
 
+  function headAndRecords(animals) {
+    let head = 0;
+    for (const animal of animals) head += animalHeadCount(animal);
+    return { records: animals.length, head };
+  }
+
+  // Culls and Show archived animals change the view pool. They are not narrowing filters.
+  function narrowingFilterActive() {
+    return selectedGroupIds.size > 0
+      || selectedSpecies.size > 0
+      || selectedClassIds.size > 0
+      || selectedStatuses.size > 0
+      || missingWeightFilter
+      || searchQuery !== '';
+  }
+
+  function filteredCountLabel(shown, total) {
+    const bulk = total.some(animal => animal.isBulk === true);
+    const shownStats = headAndRecords(shown);
+    const totalStats = headAndRecords(total);
+    if (!bulk) {
+      if (!narrowingFilterActive()) {
+        return totalStats.records === 1
+          ? t('animal.listCountOne')
+          : t('animal.listCountMany', { total: totalStats.records });
+      }
+      return t('animal.listCountFiltered', {
+        shown: shownStats.records,
+        total: totalStats.records,
+      });
+    }
+    if (!narrowingFilterActive()) {
+      return totalStats.records === 1
+        ? t('animal.listCountHeadOneRecord', { head: totalStats.head })
+        : t('animal.listCountHeadRecords', {
+          head: totalStats.head,
+          records: totalStats.records,
+        });
+    }
+    if (shownStats.records === 1) {
+      return t('animal.listCountHeadFilteredOneRecord', {
+        shownHead: shownStats.head,
+        totalHead: totalStats.head,
+        totalRecords: totalStats.records,
+      });
+    }
+    return t('animal.listCountHeadFilteredRecords', {
+      shownHead: shownStats.head,
+      shownRecords: shownStats.records,
+      totalHead: totalStats.head,
+      totalRecords: totalStats.records,
+    });
+  }
+
   function renderAnimalList() {
     const scrollTop = animalListWrap.scrollTop;
+    // Keep one status node so a list refresh announces only when the words change.
+    const existingCount = animalListWrap.querySelector('[data-testid="animals-filtered-count"]');
+    if (existingCount) existingCount.remove();
     clear(animalListWrap);
 
     const memberships = getAll('animalGroupMemberships').filter(m => !m.dateLeft);
@@ -823,6 +880,23 @@ export function renderAnimalsScreen(container) {
       va = String(va).toLowerCase(); vb = String(vb).toLowerCase();
       return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
     });
+
+    const countText = filteredCountLabel(filtered, viewPoolForMissingWeight());
+    const countEl = existingCount || el('div', {
+      'data-testid': 'animals-filtered-count',
+      role: 'status',
+      'aria-live': 'polite',
+      style: {
+        fontSize: '13px',
+        color: 'var(--text2)',
+        margin: '0 0 6px',
+        fontWeight: 'normal',
+        whiteSpace: 'normal',
+        maxWidth: '100%',
+      },
+    });
+    if (countEl.textContent !== countText) countEl.textContent = countText;
+    animalListWrap.appendChild(countEl);
 
     // Sort header
     function sortEl(label, col) {

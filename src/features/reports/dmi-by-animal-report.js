@@ -18,6 +18,7 @@ import {
   csvExportButton, metricNumber, metricText, renderSortableTable, sortRows, statusBadge, toggleSort,
 } from './report-table.js';
 import { mountReportPeriod, readReportFarm, resolveReportPeriod } from './report-period.js';
+import { animalShareCell, animalShareStatus, calloutStatusWord, seasonMatchFor } from './cert-callouts.js';
 
 function flagNodes(row) {
   const wrap = el('span', { className: 'reports-flag-row' });
@@ -57,7 +58,7 @@ function animalCell(row) {
   ]);
 }
 
-function columnsFor(unitSystem, certReleased, certRecordsReleased = false) {
+function columnsFor(unitSystem, certReleased, certRecordsReleased = false, optMatch = null) {
   const weight = unitLabel('weight', unitSystem);
   const cols = [
     {
@@ -123,6 +124,15 @@ function columnsFor(unitSystem, certReleased, certRecordsReleased = false) {
     cell: (row) => flagNodes(row),
   });
   if (certRecordsReleased) cols.push(attachmentCountScreenColumn('animal', (row) => row.animalId));
+  if (optMatch) {
+    cols.push({
+      key: 'optPastureShare',
+      header: t('cert.callouts.colOptPastureShare'),
+      testId: 'reports-dmi-animal-opt-callout',
+      sortValue: (row) => row.pastureKg,
+      cell: (row) => animalShareCell(row, optMatch.seasonEnd),
+    });
+  }
   return cols;
 }
 
@@ -151,7 +161,7 @@ function flagCsvLabel(row) {
 }
 
 /** CSV model matching the on-screen row order, with lot total and per-head average columns. */
-export function dmiByAnimalCsvModel(rows, unitSystem, certReleased = false, certRecordsReleased = false) {
+export function dmiByAnimalCsvModel(rows, unitSystem, certReleased = false, certRecordsReleased = false, optSeasonEnd = null) {
   const weight = unitLabel('weight', unitSystem);
   const columns = [
     { key: 'name', header: 'Animal', type: 'text' },
@@ -171,6 +181,7 @@ export function dmiByAnimalCsvModel(rows, unitSystem, certReleased = false, cert
     { key: 'flags', header: 'Flags', type: 'text' },
   );
   if (certRecordsReleased) columns.push(attachmentCountCsvColumn());
+  if (optSeasonEnd) columns.push({ key: 'optPastureShareStatus', header: 'OPT pasture share status', type: 'text' });
   return {
     columns,
     rows: (rows || []).map((row) => {
@@ -190,6 +201,7 @@ export function dmiByAnimalCsvModel(rows, unitSystem, certReleased = false, cert
       };
       if (certReleased) Object.assign(out, animalCertCsvValues(getAll('animals').find((animal) => animal.id === row.animalId)));
       if (certRecordsReleased) out.attachments = attachmentCountValue('animal', row.animalId);
+      if (optSeasonEnd) out.optPastureShareStatus = calloutStatusWord(animalShareStatus(row, optSeasonEnd));
       return out;
     }),
   };
@@ -342,9 +354,10 @@ export function renderDmiByAnimalReport({
           };
         });
 
-    const columns = columnsFor(farm.unitSystem, certReleased, certRecordsReleased);
+    const optMatch = seasonMatchFor('opt', period, certRecordsReleased);
+    const columns = columnsFor(farm.unitSystem, certReleased, certRecordsReleased, optMatch);
     const shown = period.invalid ? [] : sortRows(result.rows, columns, sort);
-    const model = dmiByAnimalCsvModel(shown, farm.unitSystem, certReleased, certRecordsReleased);
+    const model = dmiByAnimalCsvModel(shown, farm.unitSystem, certReleased, certRecordsReleased, optMatch ? optMatch.seasonEnd : null);
     content.appendChild(csvExportButton({
       filename: csvFilename({
         farmName: farm.farmName,

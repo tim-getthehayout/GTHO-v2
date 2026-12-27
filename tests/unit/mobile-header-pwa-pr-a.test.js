@@ -80,9 +80,10 @@ describe('2026-12-27 release notes', () => {
     expect(first.date).toBe('2026-12-27');
     expect(latestReleaseId()).toBe('2026-12-27');
     expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
-    expect(first.highlights).toHaveLength(1);
-    expect(first.highlights[0]).toContain('Batch weights');
-    expect(first.title).toBe('Batch weights follows your filters');
+    expect(first.highlights).toHaveLength(3);
+    expect(first.highlights[0]).toContain('certification threshold callouts');
+    expect(first.highlights[2]).toContain('Batch weights');
+    expect(first.title).toBe('Certification notes on the Season report. Batch weights follows your filters');
     const dec26 = RELEASE_NOTES.find((entry) => entry.id === '2026-12-26');
     expect(dec26.date).toBe('2026-12-26');
     expect(dec26.highlights).toHaveLength(9);

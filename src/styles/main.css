@@ -6168,6 +6168,38 @@ button.bnav-item {
   }
 }
 
+.cert-callouts {
+  margin-top: 16px;
+}
+.cert-callouts-year {
+  min-height: 44px;
+  font-size: 16px;
+  max-width: 100%;
+}
+.cert-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+.cert-callout-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0.35rem 0;
+  color: var(--text);
+}
+.cert-callout-detail {
+  color: var(--text2);
+}
+@media (max-width: 480px) {
+  .cert-callout-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 /* Mobile polish: iOS Safari zooms the page when a focused control is under 16px. */
 @media (max-width: 899px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),

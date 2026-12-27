@@ -147,7 +147,7 @@ function watchTableScroll(wrap) {
  * @param {HTMLElement} parent
  * @param {{ columns: object[], rows: object[], sort: {key: string, dir: string}, onSort: Function }} spec
  */
-export function renderSortableTable(parent, { columns, rows, sort, onSort, testId }) {
+export function renderSortableTable(parent, { columns, rows, sort, onSort, testId, tableTestId }) {
   const sorted = sortRows(rows, columns, sort);
   const wrap = el('div', {
     className: 'reports-table-scroll',
@@ -155,7 +155,10 @@ export function renderSortableTable(parent, { columns, rows, sort, onSort, testI
     'aria-label': t('reports.tableScrollLabel'),
     ...(testId ? { 'data-testid': testId } : {}),
   });
-  const table = el('table', { className: 'reports-table' });
+  const table = el('table', {
+    className: 'reports-table',
+    ...(tableTestId ? { 'data-testid': tableTestId } : {}),
+  });
   const headRow = el('tr');
   for (const col of columns) {
     const active = sort?.key === col.key;
@@ -164,8 +167,9 @@ export function renderSortableTable(parent, { columns, rows, sort, onSort, testI
     headRow.appendChild(el('th', {
       scope: 'col',
       tabindex: '0',
-      'data-testid': `reports-sort-${col.key}`,
+      'data-testid': col.testId || `reports-sort-${col.key}`,
       'aria-sort': aria,
+      ...(col.title ? { title: col.title } : {}),
       onClick: () => onSort(col.key),
       onKeydown: (event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;

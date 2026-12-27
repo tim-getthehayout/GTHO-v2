@@ -6,12 +6,20 @@ import { add, getAll, update } from '../../data/store.js';
 import { isCertificationRecordsReleased } from '../../data/schema-release.js';
 import * as GrazingEntity from '../../entities/grazing-season.js';
 import { today } from '../../utils/date-utils.js';
-import { formatFarmDate } from '../reports/report-period.js';
+import { formatFarmDate, readReportFarm } from '../reports/report-period.js';
 import { getCurrentUserRole } from './member-management.js';
 import {
-  getOperationStandards, grazingSeasonOverlaps, hasAnyStandard, inclusiveDays,
+  getOperationStandards, grazingSeasonOverlaps, hasAnyStandard, hasStandard, inclusiveDays,
 } from '../cert/certification-helpers.js';
 import { alertBanner, archivedBadge, warningBanner } from '../cert/certification-fields.js';
+import {
+  declaredSeasonDays,
+  declaredSeasonRanges,
+  declaredSeasonYears,
+  seasonEvaluationWindow,
+  seasonLengthStatus,
+} from '../../calcs/certification-thresholds.js';
+import { calloutBadge } from '../reports/cert-callouts.js';
 import { renderAttachmentsSection } from '../cert/attachments-section.js';
 
 let showArchivedSeasons = false;
@@ -113,6 +121,34 @@ function paint(section, operationId, role) {
     }
     section.appendChild(seasonRow(section, operationId, row, admin, role));
   }
+  appendLengthSummary(section, operation);
+}
+
+function appendLengthSummary(section, operation) {
+  if (!operation) return;
+  const standards = getOperationStandards(operation);
+  if (!hasStandard(standards, 'nop') && !hasStandard(standards, 'opt')) return;
+  const seasons = getAll('grazingSeasons') || [];
+  const years = declaredSeasonYears(seasons, operation.id);
+  if (!years.length) return;
+  const todayYmd = readReportFarm().today;
+  const box = el('div', { 'data-testid': 'settings-grazing-seasons-length-summary' });
+  const dayStandards = ['nop', 'opt'].filter((code) => hasStandard(standards, code));
+  for (const year of years) {
+    const ranges = declaredSeasonRanges(seasons, operation.id, year);
+    const days = declaredSeasonDays(ranges);
+    const state = ranges.length ? seasonEvaluationWindow(ranges, todayYmd).state : 'not_configured';
+    const line = el('div', { className: 'cert-callout-row' });
+    line.appendChild(el('span', {}, [t('cert.callouts.settingsLength', { year: String(year), days: String(days ?? 0) })]));
+    for (const code of dayStandards) {
+      line.appendChild(calloutBadge(
+        `settings-grazing-season-length-${year}-${code}`,
+        seasonLengthStatus(code, days, state),
+      ));
+    }
+    box.appendChild(line);
+  }
+  section.appendChild(box);
 }
 
 function seasonRow(section, operationId, row, admin, role) {
@@ -278,8 +314,10 @@ function seasonForm(section, operation, existing, role) {
   return form;
 }
 
-export function renderGrazingSeasonsCard(operationId) {
-  if (!isCertificationRecordsReleased()) return null;
+export function renderGrazingSeasonsCard(operationId, {
+  certRecordsReleased = isCertificationRecordsReleased(),
+} = {}) {
+  if (!certRecordsReleased) return null;
   const operation = getAll('operations').find((row) => row.id === operationId);
   if (!operation) return null;
   const section = el('div', { className: 'card settings-card', 'data-testid': 'settings-grazing-seasons' }, [

@@ -6,10 +6,12 @@
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { getAll } from '../../data/store.js';
+import { isCertificationRecordsReleased } from '../../data/schema-release.js';
 import { computeDmiByAnimal } from '../../calcs/dmi-by-animal-report.js';
 import { computeDmiByGroup } from '../../calcs/dmi-by-group-report.js';
 import { withZone } from '../../calcs/primitives/time.js';
 import { computePastureDayCounts, pastureDmiPct, pasturePctText } from './cert-phase1.js';
+import { calloutStatusWord, groupShareCell, groupShareStatus, seasonMatchFor } from './cert-callouts.js';
 import { unitLabel } from '../../utils/units-core.js';
 import { csvFilename } from '../../utils/csv.js';
 import {
@@ -31,9 +33,9 @@ function flagNodes(row) {
   return wrap;
 }
 
-function columnsFor(unitSystem) {
+function columnsFor(unitSystem, nopMatch = null) {
   const weight = unitLabel('weight', unitSystem);
-  return [
+  const cols = [
     {
       key: 'name',
       header: t('reports.colGroup'),
@@ -95,13 +97,23 @@ function columnsFor(unitSystem) {
       cell: (row) => flagNodes(row),
     },
   ];
+  if (nopMatch) {
+    cols.push({
+      key: 'nopPastureShare',
+      header: t('cert.callouts.colNopPastureShare'),
+      testId: 'reports-dmi-group-nop-callout',
+      title: t('cert.callouts.groupNote'),
+      sortValue: (row) => row.pastureKg,
+      cell: (row) => groupShareCell(row),
+    });
+  }
+  return cols;
 }
 
 /** CSV for the current rows. Yes/No text sits beside the icon on screen. */
-export function dmiByGroupCsvModel(rows, unitSystem) {
+export function dmiByGroupCsvModel(rows, unitSystem, nopPastureShare = false) {
   const weight = unitLabel('weight', unitSystem);
-  return {
-    columns: [
+  const columns = [
       { key: 'name', header: 'Group', type: 'text' },
       { key: 'head', header: 'Head (end of period)', type: 'number' },
       { key: 'pastureDm', header: `Pasture DM (${weight})`, type: 'number' },
@@ -115,22 +127,31 @@ export function dmiByGroupCsvModel(rows, unitSystem) {
       { key: 'hayUnknown', header: 'Hay unknown', type: 'text' },
       { key: 'feedCheckNeeded', header: 'Feed check needed', type: 'text' },
       { key: 'known', header: 'Known', type: 'text' },
-    ],
-    rows: (rows || []).map((row) => ({
-      name: row.name || '',
-      head: row.headCount ?? 0,
-      pastureDm: metricNumber(row.pastureKg, unitSystem),
-      storedDm: metricNumber(row.storedKg, unitSystem),
-      totalDm: metricNumber(row.totalKg, unitSystem),
-      pastureDmiPct: row.pastureDmiPct == null ? null : row.pastureDmiPct,
-      countedDays: row.countedDays ?? 0,
-      pastureDays: row.pastureDays ?? 0,
-      storedOnlyDays: row.storedOnlyDays ?? 0,
-      partial: row.partial ? t('reports.flagYes') : t('reports.flagNo'),
-      hayUnknown: row.hayUnknown ? t('reports.flagYes') : t('reports.flagNo'),
-      feedCheckNeeded: row.feedCheckNeeded ? t('reports.flagYes') : t('reports.flagNo'),
-      known: row.known ? t('reports.flagYes') : t('reports.flagNo'),
-    })),
+    ];
+  if (nopPastureShare) {
+    columns.push({ key: 'nopPastureShareStatus', header: 'NOP pasture share status', type: 'text' });
+  }
+  return {
+    columns,
+    rows: (rows || []).map((row) => {
+      const out = {
+        name: row.name || '',
+        head: row.headCount ?? 0,
+        pastureDm: metricNumber(row.pastureKg, unitSystem),
+        storedDm: metricNumber(row.storedKg, unitSystem),
+        totalDm: metricNumber(row.totalKg, unitSystem),
+        pastureDmiPct: row.pastureDmiPct == null ? null : row.pastureDmiPct,
+        countedDays: row.countedDays ?? 0,
+        pastureDays: row.pastureDays ?? 0,
+        storedOnlyDays: row.storedOnlyDays ?? 0,
+        partial: row.partial ? t('reports.flagYes') : t('reports.flagNo'),
+        hayUnknown: row.hayUnknown ? t('reports.flagYes') : t('reports.flagNo'),
+        feedCheckNeeded: row.feedCheckNeeded ? t('reports.flagYes') : t('reports.flagNo'),
+        known: row.known ? t('reports.flagYes') : t('reports.flagNo'),
+      };
+      if (nopPastureShare) out.nopPastureShareStatus = calloutStatusWord(groupShareStatus(row));
+      return out;
+    }),
   };
 }
 
@@ -165,7 +186,9 @@ function intakeContext(farm, period) {
   };
 }
 
-export function renderDmiByGroupReport() {
+export function renderDmiByGroupReport({
+  certRecordsReleased = isCertificationRecordsReleased(),
+} = {}) {
   const root = el('div', { className: 'reports-dmi-by-group', 'data-testid': 'reports-dmi-by-group' });
   const periodHost = el('div');
   const content = el('div');
@@ -247,9 +270,10 @@ export function renderDmiByGroupReport() {
         };
       });
     const rows = computed.rows;
-    const columns = columnsFor(farm.unitSystem);
+    const nopMatch = seasonMatchFor('nop', period, certRecordsReleased);
+    const columns = columnsFor(farm.unitSystem, nopMatch);
     const shown = period.invalid ? [] : sortRows(rows, columns, sort);
-    const model = dmiByGroupCsvModel(shown, farm.unitSystem);
+    const model = dmiByGroupCsvModel(shown, farm.unitSystem, !!nopMatch);
     content.appendChild(csvExportButton({
       filename: csvFilename({
         farmName: farm.farmName,
@@ -264,6 +288,12 @@ export function renderDmiByGroupReport() {
       content.appendChild(certNote('reports-dmi-group-implied-note', 'reports.certImpliedNote'));
       if (computed.historyOverlaps) {
         content.appendChild(certNote('reports-dmi-group-history-note', 'reports.certGroupHistoryNote'));
+      }
+      if (nopMatch) {
+        content.appendChild(el('p', {
+          className: 'reports-note',
+          'data-testid': 'reports-dmi-group-nop-callout-note',
+        }, [t('cert.callouts.groupNote')]));
       }
     }
     if (period.invalid) {

@@ -29,6 +29,7 @@ import { openPregWorksheet } from '../animals/preg-worksheet.js';
 import { isCertificationCaptureReleased, isCertificationRecordsReleased } from '../../data/schema-release.js';
 import { renderTreatmentsCertSection } from './cert-columns.js';
 import { renderDeclaredGrazingSeasonsSection, renderSupplementLogReportSection } from './cert-records.js';
+import { renderCertificationCalloutsSection } from './cert-callouts.js';
 import {
   buildLocationMetricRows, defaultMetricWindow, residualNpkNote,
 } from '../events/rotation-calendar/location-metrics.js';
@@ -819,6 +820,8 @@ function renderSeasonTab() {
 
   const grazingSection = renderDeclaredGrazingSeasonsSection({ certRecordsReleased: isCertificationRecordsReleased() });
   if (grazingSection) wrap.appendChild(grazingSection);
+  const callouts = renderCertificationCalloutsSection({ certRecordsReleased: isCertificationRecordsReleased() });
+  if (callouts) wrap.appendChild(callouts);
 
   return wrap;
 }

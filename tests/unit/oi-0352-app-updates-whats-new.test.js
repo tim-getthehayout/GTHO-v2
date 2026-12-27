@@ -274,8 +274,10 @@ describe('release notes', () => {
     {
       id: '2026-12-27',
       date: '2026-12-27',
-      title: 'Batch weights follows your filters',
+      title: 'Certification notes on the Season report. Batch weights follows your filters',
       highlights: [
+        'The Season report now shows certification threshold callouts for the standards you turned on. These notes are advisory only and are not a certification decision.',
+        'DMI by group and DMI by animal show a pasture-share note when the dates match a declared grazing season. Settings shows how many days each declared grazing season covers.',
         'On Animals, Batch weights now opens a weight sheet for the active animals that match your current filters, whether that is one group, several groups, or a search. The Weights button on each group card is gone.',
       ],
     },
@@ -465,6 +467,9 @@ describe('last-seen decision', () => {
       releases, lastSeen: '2026-12-27b', brandNewDevice: false, storageError: false,
     })).toEqual({ action: 'silent-store', storeId: '2026-12-27' });
     expect(decideReleaseNotice({
+      releases, lastSeen: '2026-12-26b', brandNewDevice: false, storageError: false,
+    })).toEqual({ action: 'notice', storeId: '2026-12-27' });
+    expect(decideReleaseNotice({
       releases, lastSeen: '2026-12-19', brandNewDevice: false, storageError: false,
     })).toEqual({ action: 'notice', storeId: '2026-12-27' });
   });
@@ -616,8 +621,12 @@ describe("What's new dialog", () => {
     expect(latest.querySelector('details')).toBeNull();
     expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-27"]')).toBeTruthy();
     expect(latest.textContent).toContain('December 27, 2026');
+    expect(latest.textContent).toContain('Certification notes on the Season report');
     expect(latest.textContent).toContain('Batch weights follows your filters');
-    expect(latest.querySelectorAll('li').length).toBe(1);
+    expect(latest.querySelectorAll('li').length).toBe(3);
+    expect(latest.textContent).toContain('The Season report now shows certification threshold callouts for the standards you turned on.');
+    expect(latest.textContent).toContain('These notes are advisory only and are not a certification decision.');
+    expect(latest.textContent).toContain('DMI by group and DMI by animal show a pasture-share note when the dates match a declared grazing season.');
     expect(latest.textContent).toContain('On Animals, Batch weights now opens a weight sheet for the active animals that match your current filters, whether that is one group, several groups, or a search. The Weights button on each group card is gone.');
 
     const earlier = dialog.querySelector('[data-testid="whats-new-earlier"]');
@@ -713,6 +722,7 @@ describe("What's new dialog", () => {
     expect(one.querySelector('[data-testid="whats-new-latest"]')).toBeTruthy();
     expect(one.querySelector('[data-testid="whats-new-earlier"]')).toBeNull();
     expect(one.textContent).toContain('December 27, 2026');
+    expect(one.textContent).toContain('Certification notes on the Season report');
     expect(one.textContent).toContain('Batch weights follows your filters');
   });
 

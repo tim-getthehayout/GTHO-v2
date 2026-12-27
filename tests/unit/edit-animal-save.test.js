@@ -18,6 +18,13 @@ import * as AnimalEntity from '../../src/entities/animal.js';
 import * as AiBullEntity from '../../src/entities/ai-bull.js';
 import * as WeightEntity from '../../src/entities/animal-weight-record.js';
 
+/** Weaned and Confirmed bred sit after the certification attachment checkbox once schema 77 is released. */
+function checkboxByHeading(panel, heading) {
+  return Array.from(panel.querySelectorAll('label')).find((node) => {
+    return node.querySelector('div > div')?.textContent.trim() === heading;
+  })?.querySelector('input[type="checkbox"]');
+}
+
 const OP_ID = '00000000-0000-0000-0000-0000000000aa';
 const FARM_ID = '00000000-0000-0000-0000-0000000000bb';
 const HEIFER_ID = '00000000-0000-0000-0000-0000000000c1';
@@ -88,7 +95,8 @@ describe('Edit Animal dialog → saveAnimal round-trips the four inputs (OI-0099
     panel.querySelector(`[data-testid="sire-animal-${SIRE_ID}"]`).click();
 
     // Weaning — toggle on; weanedDate should default to today.
-    const weanedCheck = panel.querySelectorAll('input[type="checkbox"]')[0];
+    const weanedCheck = checkboxByHeading(panel, 'Weaned');
+    expect(weanedCheck).toBeTruthy();
     weanedCheck.checked = true;
     weanedCheck.dispatchEvent(new Event('change', { bubbles: true }));
     const weanedDate = panel.querySelector('[data-testid="edit-animal-weaned-date"]');
@@ -97,7 +105,8 @@ describe('Edit Animal dialog → saveAnimal round-trips the four inputs (OI-0099
     weanedDate.value = '2026-04-10';
 
     // Confirmed bred — toggle on (only visible for females).
-    const bredCheck = panel.querySelectorAll('input[type="checkbox"]')[1];
+    const bredCheck = checkboxByHeading(panel, 'Confirmed bred');
+    expect(bredCheck).toBeTruthy();
     bredCheck.checked = true;
 
     // Click Save.
@@ -171,7 +180,8 @@ describe('Edit Animal dialog → saveAnimal round-trips the four inputs (OI-0099
     openAnimalSheet(heifer, OP_ID, FARM_ID);
 
     const panel = document.getElementById('ae-sheet-panel');
-    const weanedCheck = panel.querySelectorAll('input[type="checkbox"]')[0];
+    const weanedCheck = checkboxByHeading(panel, 'Weaned');
+    expect(weanedCheck).toBeTruthy();
     weanedCheck.checked = false;
     weanedCheck.dispatchEvent(new Event('change', { bubbles: true }));
 

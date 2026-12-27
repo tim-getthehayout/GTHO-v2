@@ -61,7 +61,7 @@ function makeFakeDb(opId, tables) {
           call_id: uid(9002), allowed: true, refusal: null,
           farm: { operation_id: opId, operation_name: 'Parity Farm', farms: [] },
           connection: { id: uid(9003), kind: 'farm_assistant', label: 'FA', client: 'grok_bot', access_level: 'look_only' },
-          onboarding_session: null, schema_version: 76,
+          onboarding_session: null, schema_version: 78,
         };
       }
       return null;

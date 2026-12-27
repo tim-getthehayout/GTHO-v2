@@ -21,7 +21,7 @@ const FILE = resolve(process.cwd(), 'src/features/connector/entity-fields.js');
 // The 25 migration-076 certification columns are also out of scope (brief §8, D4), including
 // animals.archived_at and animal_treatments.archived_at, so the generated catalog stays unchanged
 // after schema 76 is released. Migration 077 tables (grazing_seasons, supplement_logs,
-// certification_attachments) are held and are not in this generated catalog (D4).
+// certification_attachments) are released and are not offered in this generated catalog (D4).
 const OUT_OF_SCOPE_COLUMNS = {
   operations: ['certification_standards'],
   batches: [
@@ -90,8 +90,8 @@ describe('connector entity fields', () => {
     // 063 added animal_lactation_periods; 064 changed no offered table or column, so it is 63, not 64.
     // The 061 PGlite harness generates the catalog from migrations 001–063 and pins 63.
     expect(CATALOG_SCHEMA_VERSION).toBe(63);
-    expect(RELEASED_SCHEMA_VERSION).toBe(76);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([77, 78]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(78);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(TOOL_VERSION).toBe('16');
     expect(TABLE_COLUMNS).not.toHaveProperty('grazing_seasons');
     expect(TABLE_COLUMNS).not.toHaveProperty('supplement_logs');

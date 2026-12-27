@@ -12,10 +12,11 @@ export const RELEASE_NOTES = [
       'The Feed & DMI report no longer lists feed that moved in, moved out, or was left as residual between the totals and DMI by group. Those lines still show on each event\'s detail.',
       'DMI by animal and DMI by group now show the percent of dry matter from pasture, plus days on pasture and days on stored feed only. Pasture dry matter is implied intake: demand minus stored feed eaten. Stored feed inventory and trace now show each batch number.',
       'Reports has a Forecast DMI by group page. It lists each group, then each animal, with weight, the dry matter percent of body weight, pregnancy, and whether she is nursing a calf. Calves sit under their mothers, with birth date and age in months. You can pick an earlier day to see that day\'s forecast.',
-      'Certification standards can now be recorded in Settings, on batches, animals, treatments, and paddock windows. Deleting a batch, animal, or treatment now archives it, so 5-year certification records are never silently lost.',
+      'Certification standards can now be recorded in Settings, on batches, animals, treatments, and paddock windows. You can also record declared grazing seasons, a supplement log, and private certification attachments. Deleting a batch, animal, or treatment archives it, and attached files are archived, not deleted, so 5-year certification records are never silently lost.',
       'When you log feeding, you can now pick the same feed batch from more than one storage location in one save, and each place keeps its own quantity.',
       'The Animals list now shows how many animals match your filters, and shows head and records when you keep animals in composite lots.',
       'You can now adjust the saved average weight on a past group stay, one at a time from the past event, or in a date range from Settings > Tools. Each change shows the saved and proposed weight before you save.',
+      'You can estimate unweaned offspring weights in bulk from daily gain. Weight history tags those weights ≈ ADG estimate.',
     ],
   },
   {

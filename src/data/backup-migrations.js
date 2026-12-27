@@ -609,8 +609,10 @@ export const BACKUP_MIGRATIONS = {
     b.schema_version = 76;
     return b;
   },
-  // 076 → 077 (certification seasons, supplement log, attachments; held). Older backups get the
-  // three new tables empty. File bytes live in storage, not in the JSON backup. Stamp moves to 77.
+  // 076 → 077 (certification seasons, supplement log, attachments; released; applied on prod
+  // Dec 27, 2026, ledger 20261227071034 certification_seasons_supplements_attachments).
+  // Older backups get the three new tables empty. File bytes live in storage, not in the JSON
+  // backup. Stamp moves to 77.
   76: (b) => {
     b.tables ??= {};
     b.tables.grazing_seasons ??= [];
@@ -620,7 +622,8 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 77;
     return b;
   },
-  // 077 → 078 (farm_settings unweaned ADG defaults; held). Absent-only nulls. Existing values kept.
+  // 077 → 078 (farm_settings unweaned ADG defaults; released; applied on prod Dec 27, 2026,
+  // ledger 20261227071041 farm_settings_unweaned_adg). Absent-only nulls. Existing values kept.
   77: (b) => {
     for (const row of b.tables?.farm_settings || []) {
       for (const key of ['unweaned_adg_calf_kg_day', 'unweaned_adg_lamb_kg_day', 'unweaned_adg_kid_kg_day']) {

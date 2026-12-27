@@ -1,13 +1,8 @@
 /**
- * Migration 077 released-state proof. The live build keeps 77 held; this file
- * forces the records gate on so entity, screen, and report behavior can be checked.
+ * Migration 077 released-state proof. The records gate is on by default at ceiling 78
+ * with nothing held. Entity, screen, and report behavior is checked against that gate.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-
-vi.mock('../../src/data/schema-release.js', async (orig) => {
-  const actual = await orig();
-  return { ...actual, isCertificationRecordsReleased: () => true };
-});
 
 vi.mock('../../src/features/settings/member-management.js', async (orig) => {
   const actual = await orig();
@@ -19,6 +14,11 @@ vi.mock('../../src/features/settings/member-management.js', async (orig) => {
 
 import { add, getAll, getById, update } from '../../src/data/store.js';
 import { BACKUP_MIGRATIONS } from '../../src/data/backup-migrations.js';
+import {
+  RELEASED_SCHEMA_VERSION,
+  HELD_SCHEMA_VERSIONS,
+  isCertificationRecordsReleased,
+} from '../../src/data/schema-release.js';
 import * as Grazing from '../../src/entities/grazing-season.js';
 import * as Supplement from '../../src/entities/supplement-log.js';
 import * as Attachment from '../../src/entities/certification-attachment.js';
@@ -156,6 +156,14 @@ function addBatch(data = {}) {
   add('batches', batch, Batch.validate, Batch.toSupabaseShape, 'batches');
   return batch;
 }
+
+describe('migration 077 released default gate', () => {
+  it('is released by default at ceiling 78 with nothing held', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(78);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(isCertificationRecordsReleased()).toBe(true);
+  });
+});
 
 describe('077 released entities and backup migration', () => {
   it('round-trips grazing seasons, supplement logs, and attachments, including numeric strings', () => {

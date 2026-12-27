@@ -56,6 +56,19 @@ function requiredInput(mod, table) {
     .filter(([, f]) => notNull[f.sbColumn] && !notNull[f.sbColumn].hasDefault)
     .map(([key, f]) => [key, DUMMY[f.type]()]));
 }
+/** Attachment rows reject generic dummies: kind, mime, file name, and storage path are constrained. */
+function attachmentInput(mod, table) {
+  const input = requiredInput(mod, table);
+  input.operationId = OP;
+  input.subjectType = 'animal';
+  input.subjectId = '00000000-0000-4000-8000-00000000048a';
+  input.kind = 'other';
+  input.fileName = 'cert.pdf';
+  input.mimeType = 'application/pdf';
+  input.byteSize = 1;
+  delete input.storagePath;
+  return input;
+}
 const nullNotNull = (payload, table) => Object.keys(tables[table]).filter(c => c in payload && payload[c] == null);
 const omittedWithoutDefault = (payload, table) => Object.entries(tables[table]).filter(([c, i]) => !(c in payload) && !i.hasDefault).map(([c]) => c);
 
@@ -84,11 +97,13 @@ describe('#488 toSupabaseShape(create(...)) never sends null for a NOT NULL colu
         return;
       }
       // Default-constructed (onboarding/seed shape): no NOT NULL DEFAULT column may be null.
-      const bare = mod.toSupabaseShape(mod.create({}));
+      // Attachment create({}) cannot pass validation, so that row uses a minimal valid file.
+      const seed = table === 'certification_attachments' ? attachmentInput(mod, table) : {};
+      const bare = mod.toSupabaseShape(mod.create(seed));
       const defaulted = Object.keys(tables[table]).filter(c => tables[table][c].hasDefault && c in bare && bare[c] == null);
       expect(defaulted, `${table} NOT NULL DEFAULT columns sent as null`).toEqual([]);
       // With the caller-supplied required values: no NOT NULL column null, none silently missing.
-      const full = mod.toSupabaseShape(mod.create(requiredInput(mod, table)));
+      const full = mod.toSupabaseShape(mod.create(table === 'certification_attachments' ? attachmentInput(mod, table) : requiredInput(mod, table)));
       expect(nullNotNull(full, table), `${table} NOT NULL columns sent as null`).toEqual([]);
       expect(omittedWithoutDefault(full, table), `${table} NOT NULL columns without DEFAULT omitted`).toEqual([]);
     });

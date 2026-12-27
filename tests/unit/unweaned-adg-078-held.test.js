@@ -1,8 +1,22 @@
 /**
- * Migration 078 held proof. Ceiling stays 76 and [77, 78] are held, so the three
- * farm_settings unweaned ADG columns and all UI controls/badges stay off.
+ * Migration 078 explicit held proof. Schema 78 is released by default (ceiling 78, held []).
+ * This file forces the unweaned ADG gate to an EXPLICIT held pair (ceiling 78, held [78]) and
+ * checks that Settings, Tools, Animals, and the weight-history tag stay off.
+ * Default arguments of isUnweanedAdgReleased() read the module's own bindings, which a
+ * vi.mock spread does not change, so the mocked gate evaluates the real function with the explicit pair.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+vi.mock('../../src/data/schema-release.js', async (orig) => {
+  const actual = await orig();
+  return {
+    ...actual,
+    isUnweanedAdgReleased: (...args) => (args.length === 0
+      ? actual.isUnweanedAdgReleased(78, [78])
+      : actual.isUnweanedAdgReleased(...args)),
+  };
+});
+
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -29,19 +43,20 @@ const ADG_COLS = [
   'unweaned_adg_kid_kg_day',
 ];
 
-describe('migration 078 held gate (unweaned ADG)', () => {
+describe('migration 078 explicit held [78] gate (unweaned ADG)', () => {
   beforeEach(() => {
     resetForms('imperial');
   });
 
-  it('keeps ceiling at 76, holds [77, 78], and registers STAGED_COLUMNS[78]', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(76);
+  it('is released by default and stays off for an explicit held [78]', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(78);
     expect(UNWEANED_ADG_SCHEMA_VERSION).toBe(78);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([77, 78]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(isUnweanedAdgReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS)).toBe(true);
+    expect(isUnweanedAdgReleased(78, [])).toBe(true);
     expect(isUnweanedAdgReleased()).toBe(false);
     expect(isUnweanedAdgReleased(78, [78])).toBe(false);
     expect(isUnweanedAdgReleased(78, [77])).toBe(true);
-    expect(isUnweanedAdgReleased(78, [])).toBe(true);
     expect(STAGED_COLUMNS[78]).toEqual({ farm_settings: ADG_COLS });
     expect(STAGED_TABLES[78]).toBeUndefined();
   });

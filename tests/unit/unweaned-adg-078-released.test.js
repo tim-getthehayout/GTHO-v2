@@ -1,15 +1,8 @@
 /**
- * Migration 078 released behavior tests (isUnweanedAdgReleased mocked true).
+ * Migration 078 released behavior tests. The unweaned ADG gate is on by default
+ * at ceiling 78 with nothing held.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-
-vi.mock('../../src/data/schema-release.js', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    isUnweanedAdgReleased: () => true,
-  };
-});
 
 import * as FarmSetting from '../../src/entities/farm-setting.js';
 import * as Animal from '../../src/entities/animal.js';
@@ -18,6 +11,11 @@ import * as WeightRecord from '../../src/entities/animal-weight-record.js';
 import * as Group from '../../src/entities/group.js';
 import * as GroupMembership from '../../src/entities/animal-group-membership.js';
 import { BACKUP_MIGRATIONS } from '../../src/data/backup-migrations.js';
+import {
+  RELEASED_SCHEMA_VERSION,
+  HELD_SCHEMA_VERSIONS,
+  isUnweanedAdgReleased,
+} from '../../src/data/schema-release.js';
 import * as store from '../../src/data/store.js';
 import { resetForms, OP, FARM } from './manual-entry-helpers.js';
 import { setUnitSystem } from '../../src/utils/preferences.js';
@@ -62,6 +60,14 @@ function makeAnimal(overrides) {
     ...overrides,
   });
 }
+
+describe('migration 078 released default gate', () => {
+  it('is released by default at ceiling 78 with nothing held', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(78);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(isUnweanedAdgReleased()).toBe(true);
+  });
+});
 
 describe('migration 078 released behavior (unweaned ADG)', () => {
   beforeEach(() => {

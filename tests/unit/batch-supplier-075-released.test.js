@@ -1,5 +1,5 @@
 /**
- * Migration 075 released. The live module is released by default (ceiling 76, held []),
+ * Migration 075 released. The live module is released by default (ceiling 78, held []),
  * so the default gate shows the Supplier field, sends supplier, and adds the Supplier column
  * on Reports #6 and #7. No mock forces the gate.
  */
@@ -33,9 +33,9 @@ const P1 = 'loc-p1';
 beforeAll(() => setLocale('en', en));
 
 describe('migration 075 released default gate', () => {
-  it('is released by default at ceiling 76 with nothing held', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(76);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([77, 78]);
+  it('is released by default at ceiling 78 with nothing held', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(78);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(isBatchSupplierReleased()).toBe(true);
   });
 });

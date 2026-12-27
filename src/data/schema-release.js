@@ -22,15 +22,16 @@
  * (Farm Assistant location-to-location batch transfers), schema 73
  * (Farm Assistant stored-feed atomics), schema 74 (invite
  * landing, #630), schema 75 (supplier names on
- * stored-feed batches) and schema 76 (certification
- * standards capture)
+ * stored-feed batches), schema 76 (certification
+ * standards capture), schema 77 (declared grazing seasons, supplement log,
+ * certification attachments) and schema 78 (farm_settings unweaned ADG
+ * defaults)
  * are released after verified apply.
- * Schema 76 (certification standards capture) is released.
- * Schema 77 (declared grazing seasons, supplement log, certification attachments) is held.
- * Schema 78 (farm_settings unweaned ADG defaults) is held.
- * RELEASED_SCHEMA_VERSION is 76; HELD_SCHEMA_VERSIONS is [77, 78].
+ * Schema 77 (declared grazing seasons, supplement log, certification attachments) is released.
+ * Schema 78 (farm_settings unweaned ADG defaults) is released.
+ * RELEASED_SCHEMA_VERSION is 78; HELD_SCHEMA_VERSIONS is [].
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 76;
+export const RELEASED_SCHEMA_VERSION = 78;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -230,20 +231,36 @@ export const BATCH_SUPPLIER_SCHEMA_VERSION = 75;
 // uses that once this release is live. gtho-mcp and gtho-onboarding read the ceiling only
 // after both are redeployed together by GTHO Design after this PR merges. TOOL_VERSION stays '16'.
 export const CERTIFICATION_CAPTURE_SCHEMA_VERSION = 76;
-// Migration 077 (certification seasons, supplement log, attachments). HELD until its release PR.
+// Migration 077 (declared grazing seasons, supplement log, certification attachments).
+// RELEASED by this release PR, which raises the ceiling to 78 and clears the held set
+// (067 / 068 / 069 / 070 / 071 / 072 / 073 / 074 / 075 / 076 pattern). Applied on v2 prod
+// Dec 27, 2026, ledger 20261227071034 certification_seasons_supplements_attachments,
+// together with 078 (ledger 20261227071041 farm_settings_unweaned_adg). Backup
+// gtho-v2-prod-2026-12-27-pre-077-078 verified first (0 PGlite mismatches). Ledger
+// has 68 rows. All 3 operations are at schema 78.
+// STAGED_COLUMNS[77] and STAGED_TABLES[77] stay as the restore proofs. Declared grazing
+// seasons, the supplement log, and private certification attachments turn on once the
+// ceiling reaches 77 and 77 is not held (isCertificationRecordsReleased). The web app
+// uses that once this release is live. gtho-mcp and gtho-onboarding read the ceiling only
+// after both are redeployed together by GTHO Design after this PR merges. TOOL_VERSION stays '16'.
 export const CERTIFICATION_RECORDS_SCHEMA_VERSION = 77;
-// Migration 078 (farm_settings unweaned ADG defaults). HELD until its release PR.
+// Migration 078 (farm_settings unweaned ADG defaults).
+// RELEASED by this same release PR. Applied on v2 prod Dec 27, 2026, ledger
+// 20261227071041 farm_settings_unweaned_adg. STAGED_COLUMNS[78] stays as the restore proof.
+// Settings, Tools, Animals, and the weight-history tag turn on once the ceiling
+// reaches 78 and 78 is not held (isUnweanedAdgReleased). gtho-mcp and gtho-onboarding
+// are redeployed by GTHO Design after this PR merges. TOOL_VERSION stays '16'.
 export const UNWEANED_ADG_SCHEMA_VERSION = 78;
-export const HELD_SCHEMA_VERSIONS = [77, 78];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 078 (farm_settings unweaned ADG defaults). Held. Proof for restore. No new table.
+  // 078 (farm_settings unweaned ADG defaults, released). Proof for restore. No new table.
   78: {
     farm_settings: ['unweaned_adg_calf_kg_day', 'unweaned_adg_lamb_kg_day', 'unweaned_adg_kid_kg_day'],
   },
-  // 077 (certification seasons, supplement log, attachments). Held. Proof for restore.
+  // 077 (certification seasons, supplement log, attachments, released). Proof for restore.
   77: {
     grazing_seasons: ['id', 'operation_id', 'season_year', 'start_date', 'end_date', 'notes', 'archived_at', 'created_at', 'updated_at'],
     supplement_logs: ['id', 'operation_id', 'fed_on', 'fed_time', 'animal_id', 'group_id', 'batch_id', 'supplement_name', 'supplement_kind', 'amount', 'unit', 'head_count', 'receipt_ref', 'notes', 'archived_at', 'created_at', 'updated_at'],
@@ -386,6 +403,7 @@ export const STAGED_TABLES = {
   52: ['stored_feed_plans', 'stored_feed_plan_rows'],
   55: ['stored_feed_plan_locks'],
   63: ['animal_lactation_periods'],
+  // 077 (declared grazing seasons, supplement log, certification attachments, released). Proof for restore.
   77: ['grazing_seasons', 'supplement_logs', 'certification_attachments'],
 };
 

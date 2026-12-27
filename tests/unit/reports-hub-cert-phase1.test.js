@@ -36,7 +36,7 @@ const BARN = { id: 'loc-barn', name: 'Barn', type: 'confinement', landUse: 'past
 const ANIMAL_HEADERS = [
   'Animal', 'Group(s) in period', 'Days in group', 'Pasture DM (kg)', 'Stored feed DM (kg)',
   'Total DM (kg)', '% DMI from pasture', 'Pasture days', 'Stored-only days',
-  'Origin', 'USA', 'AGA affidavit', 'Exit', 'Disqualified', 'Partial / unknown',
+  'Origin', 'USA', 'AGA affidavit', 'Exit', 'Disqualified', 'Partial / unknown', 'Attachments',
 ];
 const GROUP_HEADERS = [
   'Group', 'Head (end of period)', 'Pasture DM (kg)', 'Stored feed DM (kg)', 'Total DM (kg)',

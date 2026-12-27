@@ -29,20 +29,73 @@ describe('uuid v5 and time helpers', () => {
 });
 
 describe('table set', () => {
-  it('outputs the released 72-table browser restore set at schema 66', () => {
+  it('outputs the released browser restore set at schema 78', () => {
     const { backup } = clone();
-    expect(backup.schema_version).toBe(76);
-    expect(backup.tables.operations[0].schema_version).toBe(76);
+    expect(backup.schema_version).toBe(78);
+    expect(backup.tables.operations[0].schema_version).toBe(78);
     const releasedAt56 = BROWSER_FK_ORDER.filter(t => isTableReleased(t, 56));
     expect(releasedAt56).toHaveLength(71);
     const released = BROWSER_FK_ORDER.filter(t => isTableReleased(t));
-    expect(released).toHaveLength(72);
-    expect(BROWSER_FK_ORDER).toHaveLength(75); // released 72 plus held 077 grazing_seasons, supplement_logs, certification_attachments
+    expect(released).toHaveLength(75);
+    expect(BROWSER_FK_ORDER).toHaveLength(75); // includes released 077 grazing_seasons, supplement_logs, certification_attachments
     expect(backup.tables.stored_feed_plan_locks).toEqual([]);
     expect(backup.tables.animal_lactation_periods).toEqual([]);
     expect(Object.keys(backup.tables).sort()).toEqual([...released].sort());
     expect(backup.tables.stored_feed_plans).toEqual([]);
     expect(backup.tables.stored_feed_plan_rows).toEqual([]);
+  });
+  it('empties certification attachments and clones seasons and supplement logs', () => {
+    const source = syntheticSource();
+    const seasonId = fid('grazing_seasons:spring');
+    const supplementId = fid('supplement_logs:mineral');
+    const attachmentId = fid('certification_attachments:cert');
+    source.tables.grazing_seasons = [{
+      id: seasonId,
+      operation_id: REAL_OP,
+      season_year: 2026,
+      start_date: '2026-04-01',
+      end_date: '2026-10-31',
+      notes: 'Spring turnout',
+      archived_at: null,
+      created_at: '2026-04-01T12:00:00Z',
+      updated_at: '2026-04-01T12:00:00Z',
+    }];
+    source.tables.supplement_logs = [{
+      id: supplementId,
+      operation_id: REAL_OP,
+      fed_on: '2026-06-01',
+      supplement_name: 'Mineral',
+      amount: 2,
+      unit: 'kg',
+      created_at: '2026-06-01T12:00:00Z',
+      updated_at: '2026-06-01T12:00:00Z',
+    }];
+    source.tables.certification_attachments = [{
+      id: attachmentId,
+      operation_id: REAL_OP,
+      subject_type: 'operation',
+      subject_id: REAL_OP,
+      kind: 'other',
+      file_name: 'cert.pdf',
+      storage_path: `${REAL_OP}/${attachmentId}/cert.pdf`,
+      created_at: '2026-06-01T12:00:00Z',
+      updated_at: '2026-06-01T12:00:00Z',
+    }];
+    const t = clone({}, source).backup.tables;
+    expect(t.certification_attachments).toEqual([]);
+    expect(t.grazing_seasons).toEqual([expect.objectContaining({
+      id: map(seasonId),
+      operation_id: DEMO_OP,
+      season_year: 2026,
+      notes: null,
+    })]);
+    expect(t.supplement_logs).toEqual([expect.objectContaining({
+      id: map(supplementId),
+      operation_id: DEMO_OP,
+      supplement_name: 'Mineral',
+      fed_on: '2026-06-01',
+    })]);
+    expect(JSON.stringify(t)).not.toContain('cert.pdf');
   });
   it('drops members, logs, release notes and server assistant tables from a CP-56 snapshot', () => {
     const { backup } = clone({}, syntheticSource({ format: 'dir' }));

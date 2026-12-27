@@ -1,8 +1,22 @@
 /**
- * Migration 077 held proof. Ceiling stays 76 and 77 is held, so declared grazing
- * seasons, the supplement log, and attachments stay out of sync, backup, and the UI.
+ * Migration 077 explicit held proof. Schema 77 is released by default (ceiling 78, held []).
+ * This file forces the records gate to an EXPLICIT held pair (ceiling 76, held [77]) and
+ * checks that seasons, the supplement log, attachments, and report columns stay off.
+ * Default arguments of isCertificationRecordsReleased() read the module's own bindings, which a
+ * vi.mock spread does not change, so the mocked gate evaluates the real function with the explicit pair.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+vi.mock('../../src/data/schema-release.js', async (orig) => {
+  const actual = await orig();
+  return {
+    ...actual,
+    isCertificationRecordsReleased: (...args) => (args.length === 0
+      ? actual.isCertificationRecordsReleased(76, [77])
+      : actual.isCertificationRecordsReleased(...args)),
+  };
+});
+
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -64,23 +78,26 @@ function grazingRow() {
   });
 }
 
-describe('migration 077 held gate', () => {
-  it('keeps schema 77 held and hides the three tables', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(76);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([77, 78]);
-    expect(isCertificationRecordsReleased()).toBe(false);
-    expect(isCertificationRecordsReleased(77, [77])).toBe(false);
+describe('migration 077 explicit held [77] gate', () => {
+  it('is released by default and stays off for an explicit held [77]', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(78);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(isCertificationRecordsReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS)).toBe(true);
     expect(isCertificationRecordsReleased(77, [])).toBe(true);
+    expect(isCertificationRecordsReleased()).toBe(false);
+    expect(isCertificationRecordsReleased(76, [77])).toBe(false);
+    expect(isCertificationRecordsReleased(77, [77])).toBe(false);
     expect(STAGED_TABLES[77]).toEqual(TABLES);
     expect(STAGED_COLUMNS[77]).toEqual(COLUMNS);
     for (const table of TABLES) {
-      expect(isTableReleased(table)).toBe(false);
+      expect(isTableReleased(table)).toBe(true);
       expect(isTableReleased(table, 76)).toBe(false);
       expect(BACKUP_TABLES).toHaveProperty(table);
     }
   });
 
-  it('refuses a schema 77 backup and omits held rows from the sync payload', () => {
+  it('accepts schema 77 and 78 backups, refuses 79, and keeps held rows out of the sync payload', () => {
+    resetForms('metric');
     const backup = {
       format: 'gtho-v2-backup',
       format_version: 1,
@@ -88,13 +105,14 @@ describe('migration 077 held gate', () => {
       operation_id: OP,
       tables: {},
     };
-    expect(validateBackup(backup).valid).toBe(false);
-    expect(validateBackup({ ...backup, schema_version: 76 }).valid).toBe(true);
+    expect(validateBackup(backup).valid).toBe(true);
+    expect(validateBackup({ ...backup, schema_version: 78 }).valid).toBe(true);
+    expect(validateBackup({ ...backup, schema_version: 79 }).valid).toBe(false);
 
     const row = grazingRow();
     mergeRemote('grazingSeasons', [row]);
     expect(getById('grazingSeasons', row.id)?.id).toBe(row.id);
-    expect(localSupabaseRow('grazing_seasons', row.id)).toBeNull();
+    expect(() => localSupabaseRow('grazing_seasons', row.id)).toThrow(/migration 77/);
   });
 
   it('throws from each serializer and rolls the store back', () => {
@@ -177,7 +195,7 @@ describe('migration 077 SQL text contract', () => {
   });
 });
 
-describe('migration 077 held screens', () => {
+describe('migration 077 explicit held [77] screens', () => {
   beforeEach(() => {
     resetForms('metric');
     add('farmSettings', FarmSetting.create({ farmId: FARM, operationId: OP }), FarmSetting.validate, FarmSetting.toSupabaseShape, 'farm_settings');

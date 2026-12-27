@@ -80,7 +80,7 @@ describe('2026-12-26 release notes', () => {
     expect(first.date).toBe('2026-12-26');
     expect(latestReleaseId()).toBe('2026-12-26');
     expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
-    expect(first.highlights).toHaveLength(8);
+    expect(first.highlights).toHaveLength(9);
     expect(first.highlights[6]).toContain('how many animals match your filters');
     expect(first.title).toBe('Backdated feed checks ask for a time');
     expect(first.highlights[0]).toContain('enter a time, including AM/PM');

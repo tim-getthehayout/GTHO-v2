@@ -119,14 +119,20 @@ export function renderAnimalsScreen(container) {
   const adgConfirm = isUnweanedAdgReleased()
     ? el('div', { 'data-testid': 'adg-confirm', role: 'status' })
     : null;
-  const configRow = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '5px', marginBottom: '8px' } });
+  const actionsBar = el('div', {
+    className: 'animals-actions-bar',
+    'data-testid': 'animals-actions-bar',
+    role: 'group',
+    'aria-label': 'Animals actions',
+  });
   const groupsCard = el('div', { className: 'card', style: { marginBottom: '8px' } });
   const showingWrap = el('div', { 'data-testid': 'animals-showing-wrap' });
   const animalListWrap = el('div', { 'data-testid': 'animals-list' });
+  let latestBatchAnimals = [];
 
   container.appendChild(filterWrap);
   if (adgConfirm) container.appendChild(adgConfirm);
-  container.appendChild(configRow);
+  container.appendChild(actionsBar);
   container.appendChild(groupsCard);
   container.appendChild(showingWrap);
   container.appendChild(animalListWrap);
@@ -406,16 +412,6 @@ export function renderAnimalsScreen(container) {
       ]));
     }
     filterWrap.appendChild(groupsRow);
-    if (isUnweanedAdgReleased()) {
-      filterWrap.appendChild(el('div', { className: 'adg-open-row' }, [
-        el('button', {
-          type: 'button',
-          className: 'btn btn-outline btn-sm adg-hit',
-          'data-testid': 'animals-unweaned-adg-open',
-          onClick: () => openUnweanedAdgSheet({ operationId, confirmEl: adgConfirm }),
-        }, [t('adg.open')]),
-      ]));
-    }
 
     const groupPool = animalsAfterGroupsFilter();
     const speciesKeys = distinctSpeciesInPool(groupPool);
@@ -518,20 +514,9 @@ export function renderAnimalsScreen(container) {
           renderAll();
         },
       }, [t('animal.filterPregnancyCheck') || 'Pregnancy Check']));
-      const worksheetButton = () => el('button', {
-        type: 'button',
-        className: 'btn btn-outline btn-xs',
-        'data-testid': 'animals-preg-worksheet',
-        onClick: () => openPregWorksheet({
-          pregnancyCheckOn: selectedStatuses.has('pregnancy_check'),
-          species: new Set(selectedSpecies),
-          groupIds: new Set(selectedGroupIds),
-        }),
-      }, [t('animal.pregWorksheet')]);
-      if (!pregOn) statusChips.appendChild(worksheetButton());
       filterWrap.appendChild(statusChips);
 
-      // UxA0: protocol summary follows Species filter; Pb0 settings btn when Pg0 released
+      // Protocol summary stays with the filters. Preg check settings is on the actions bar.
       if (pregOn) {
         const farmSettingsRow = getAll('farmSettings')[0] || null;
         const summaryText = formatPregCheckProtocolSummaryForFilter(farmSettingsRow, selectedSpecies);
@@ -556,15 +541,6 @@ export function renderAnimalsScreen(container) {
             flex: '1 1 auto',
           },
         }, [summaryText]));
-        if (arePregCheckSettingsReleased() && farmSettingsRow?.id) {
-          protoRow.appendChild(el('button', {
-            type: 'button',
-            className: 'btn btn-outline btn-xs',
-            'data-testid': 'animals-preg-check-settings',
-            onClick: () => openPregCheckSettingsDialog(farmSettingsRow, () => renderAll()),
-          }, [t('animal.pregCheckSettings') || 'Preg check settings']));
-        }
-        protoRow.appendChild(worksheetButton());
         filterWrap.appendChild(protoRow);
       }
     }
@@ -620,34 +596,112 @@ export function renderAnimalsScreen(container) {
           onClick: () => { searchQuery = ''; renderAll(); },
         }, [t('animal.filterClearSearch') || 'Clear search']),
       ]),
-      el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' } }, [
-        el('button', {
-          type: 'button',
-          className: 'btn btn-outline btn-xs',
-          'data-testid': 'animals-assign-newborn',
-          style: { whiteSpace: 'nowrap' },
-          onClick: () => openAssignBabySheet({ operationId }),
-        }, [t('fieldMode.assignNewborn')]),
-        el('button', {
-          type: 'button',
-          className: 'btn btn-outline btn-xs',
-          'data-testid': 'animals-record-birth',
-          style: { whiteSpace: 'nowrap' },
-          onClick: () => openRecordBirthSheet({ operationId, farmId }),
-        }, [t('fieldMode.recordBirth')]),
-        el('button', {
-          className: 'btn btn-green btn-xs', style: { whiteSpace: 'nowrap' },
-          onClick: () => openAnimalSheet(null, operationId, farmId),
-        }, ['+ Add animal']),
-      ]),
     ]));
   }
 
-  function renderConfigRow() {
-    clear(configRow);
-    configRow.appendChild(el('button', { className: 'btn btn-outline btn-xs', onClick: () => openClassesManager(operationId) }, ['\uD83D\uDC04 Classes']));
-    configRow.appendChild(el('button', { className: 'btn btn-outline btn-xs', onClick: () => openTreatmentsManager(operationId) }, ['\uD83D\uDC89 Treatments']));
-    configRow.appendChild(el('button', { className: 'btn btn-outline btn-xs', onClick: () => openAISiresManager(operationId) }, ['\uD83D\uDC02 AI Sires']));
+  function refreshBatchWeightsButton(eligible) {
+    latestBatchAnimals = eligible;
+    const button = actionsBar.querySelector('[data-testid="animals-batch-weights-open"]');
+    if (!button) return;
+    const eligibleCount = eligible.length;
+    const batchName = eligibleCount === 0
+      ? t('animal.batchWeightsNone')
+      : eligibleCount === 1
+        ? t('animal.batchWeightsForOne')
+        : t('animal.batchWeightsForMany', { count: eligibleCount });
+    button.disabled = eligibleCount === 0;
+    button.setAttribute('aria-label', batchName);
+    if (eligibleCount === 0) button.setAttribute('title', batchName);
+    else button.removeAttribute('title');
+  }
+
+  function renderActionsBar() {
+    clear(actionsBar);
+    const showStatus = poolHasFemale(animalsAfterClassFilter(animalsAfterSpeciesFilter(animalsAfterGroupsFilter())));
+    const pregOn = selectedStatuses.has('pregnancy_check');
+    const farmSettingsRow = getAll('farmSettings')[0] || null;
+
+    actionsBar.appendChild(el('button', {
+      className: 'btn btn-green btn-xs',
+      style: { whiteSpace: 'nowrap' },
+      onClick: () => openAnimalSheet(null, operationId, farmId),
+    }, ['+ Add animal']));
+    actionsBar.appendChild(el('button', {
+      type: 'button',
+      className: 'btn btn-outline btn-xs',
+      'data-testid': 'animals-record-birth',
+      style: { whiteSpace: 'nowrap' },
+      onClick: () => openRecordBirthSheet({ operationId, farmId }),
+    }, [t('fieldMode.recordBirth')]));
+    actionsBar.appendChild(el('button', {
+      type: 'button',
+      className: 'btn btn-outline btn-xs',
+      'data-testid': 'animals-assign-newborn',
+      style: { whiteSpace: 'nowrap' },
+      onClick: () => openAssignBabySheet({ operationId }),
+    }, [t('fieldMode.assignNewborn')]));
+    actionsBar.appendChild(el('button', {
+      type: 'button',
+      className: 'btn btn-outline btn-xs',
+      'data-testid': 'animals-batch-weights-open',
+      style: { whiteSpace: 'nowrap' },
+      onClick: () => {
+        const animals = latestBatchAnimals.slice();
+        if (!animals.length) return;
+        openGroupWeightsSheet({
+          animals,
+          subtitle: batchWeightsSubtitle(animals.length),
+        }, operationId);
+      },
+    }, [t('animal.batchWeights')]));
+    refreshBatchWeightsButton(latestBatchAnimals);
+
+    if (isUnweanedAdgReleased()) {
+      actionsBar.appendChild(el('button', {
+        type: 'button',
+        className: 'btn btn-outline btn-xs',
+        'data-testid': 'animals-unweaned-adg-open',
+        style: { whiteSpace: 'nowrap' },
+        onClick: () => openUnweanedAdgSheet({ operationId, confirmEl: adgConfirm }),
+      }, [t('adg.open')]));
+    }
+    if (showStatus) {
+      actionsBar.appendChild(el('button', {
+        type: 'button',
+        className: 'btn btn-outline btn-xs',
+        'data-testid': 'animals-preg-worksheet',
+        style: { whiteSpace: 'nowrap' },
+        onClick: () => openPregWorksheet({
+          pregnancyCheckOn: selectedStatuses.has('pregnancy_check'),
+          species: new Set(selectedSpecies),
+          groupIds: new Set(selectedGroupIds),
+        }),
+      }, [t('animal.pregWorksheet')]));
+    }
+    if (showStatus && pregOn && arePregCheckSettingsReleased() && farmSettingsRow?.id) {
+      actionsBar.appendChild(el('button', {
+        type: 'button',
+        className: 'btn btn-outline btn-xs',
+        'data-testid': 'animals-preg-check-settings',
+        style: { whiteSpace: 'nowrap' },
+        onClick: () => openPregCheckSettingsDialog(farmSettingsRow, () => renderAll()),
+      }, [t('animal.pregCheckSettings') || 'Preg check settings']));
+    }
+    actionsBar.appendChild(el('button', {
+      className: 'btn btn-outline btn-xs',
+      style: { whiteSpace: 'nowrap' },
+      onClick: () => openClassesManager(operationId),
+    }, ['\uD83D\uDC04 Classes']));
+    actionsBar.appendChild(el('button', {
+      className: 'btn btn-outline btn-xs',
+      style: { whiteSpace: 'nowrap' },
+      onClick: () => openTreatmentsManager(operationId),
+    }, ['\uD83D\uDC89 Treatments']));
+    actionsBar.appendChild(el('button', {
+      className: 'btn btn-outline btn-xs',
+      style: { whiteSpace: 'nowrap' },
+      onClick: () => openAISiresManager(operationId),
+    }, ['\uD83D\uDC02 AI Sires']));
   }
 
   function renderGroupsList() {
@@ -939,34 +993,7 @@ export function renderAnimalsScreen(container) {
     });
     if (countEl.textContent !== countText) countEl.textContent = countText;
     animalListWrap.appendChild(countEl);
-
-    const eligible = filtered.filter(a => a.active !== false && !isAnimalArchived(a));
-    const eligibleCount = eligible.length;
-    const batchName = eligibleCount === 0
-      ? t('animal.batchWeightsNone')
-      : eligibleCount === 1
-        ? t('animal.batchWeightsForOne')
-        : t('animal.batchWeightsForMany', { count: eligibleCount });
-    animalListWrap.appendChild(el('div', {
-      className: 'animals-batch-weights-row',
-      'data-testid': 'animals-batch-weights-row',
-    }, [
-      el('button', {
-        type: 'button',
-        className: 'btn btn-outline btn-sm',
-        'data-testid': 'animals-batch-weights-open',
-        'aria-label': batchName,
-        disabled: eligibleCount === 0,
-        title: eligibleCount === 0 ? batchName : undefined,
-        onClick: () => {
-          if (!eligibleCount) return;
-          openGroupWeightsSheet({
-            animals: eligible.slice(),
-            subtitle: batchWeightsSubtitle(eligibleCount),
-          }, operationId);
-        },
-      }, [t('animal.batchWeights')]),
-    ]));
+    refreshBatchWeightsButton(filtered.filter(a => a.active !== false && !isAnimalArchived(a)));
 
     // Sort header
     function sortEl(label, col) {
@@ -1164,7 +1191,7 @@ export function renderAnimalsScreen(container) {
     dropStaleSelectedGroups();
     renderFilterHeader();
     renderShowingLine();
-    renderConfigRow();
+    renderActionsBar();
     renderGroupsList();
     renderAnimalList();
   }

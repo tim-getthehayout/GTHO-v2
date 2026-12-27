@@ -3300,7 +3300,7 @@
     }
   },
   "adg": {
-    "open": "Estimate unweaned weights",
+    "open": "Calf Weight Adjust",
     "badge": "ADG estimate",
     "heading": "Unweaned daily gain defaults",
     "hint": "Used to estimate weights for unweaned calves, lambs, and kids when you have no scale. You can change the rate on each run.",

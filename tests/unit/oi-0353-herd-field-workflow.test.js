@@ -569,11 +569,14 @@ describe('preg-check worksheet', () => {
     document.body.append(mount);
     renderAnimalsScreen(mount);
     const status = mount.querySelector('[data-testid="animals-status-chips"]');
-    expect(status?.querySelector('[data-testid="animals-preg-worksheet"]')).toBeTruthy();
+    const bar = mount.querySelector('[data-testid="animals-actions-bar"]');
+    expect(bar.querySelector('[data-testid="animals-preg-worksheet"]')).toBeTruthy();
+    expect(status?.querySelector('[data-testid="animals-preg-worksheet"]')).toBeNull();
     mount.querySelector('[data-testid="animals-chip-status-pregnancy-check"]').click();
     expect(mount.querySelector('[data-testid="animals-status-chips"] [data-testid="animals-preg-worksheet"]')).toBeNull();
     expect(mount.querySelector('[data-testid="animals-preg-check-protocol"]')
-      ?.parentElement.querySelector('[data-testid="animals-preg-worksheet"]')).toBeTruthy();
+      ?.parentElement.querySelector('[data-testid="animals-preg-worksheet"]')).toBeNull();
+    expect(mount.querySelector('[data-testid="animals-actions-bar"] [data-testid="animals-preg-worksheet"]')).toBeTruthy();
     mount.querySelector('[data-testid="animals-preg-worksheet"]').click();
     expect(document.querySelector('[data-testid="preg-worksheet-sheet"]')).toBeTruthy();
     expect(document.querySelector('[data-testid="preg-worksheet-set-open"].active, [data-testid="preg-worksheet-set-due"].active')).toBeTruthy();

@@ -244,41 +244,37 @@ describe('Animals filtered batch weights', () => {
     }
   });
 
-  it('2. Batch weights sits once under the count, and the count stays childless', () => {
+  it('2. Batch weights sits once in the actions bar, and the count stays childless', () => {
     seedHerd();
     const container = mount();
     const list = container.querySelector('[data-testid="animals-list"]');
     const count = list.querySelector('[data-testid="animals-filtered-count"]');
-    const row = list.querySelector('[data-testid="animals-batch-weights-row"]');
+    const bar = container.querySelector('[data-testid="animals-actions-bar"]');
     const button = batchButton(container);
-    expect(list.querySelectorAll('[data-testid="animals-batch-weights-open"]')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-testid="animals-batch-weights-open"]')).toHaveLength(1);
     expect(button.textContent).toBe('Batch weights');
-    expect(button.className).toBe('btn btn-outline btn-sm');
+    expect(button.className).toBe('btn btn-outline btn-xs');
     expect(button.getAttribute('type')).toBe('button');
-    expect(button.closest('[data-testid="animals-list"]')).toBe(list);
+    expect(button.closest('[data-testid="animals-actions-bar"]')).toBe(bar);
+    expect(button.closest('[data-testid="animals-list"]')).toBeNull();
+    expect(list.querySelector('[data-testid="animals-batch-weights-open"]')).toBeNull();
     expect(list.firstElementChild).toBe(count);
     expect(count.children.length).toBe(0);
     expect(count.querySelector('button')).toBeNull();
-    expect(count.nextElementSibling).toBe(row);
-    expect(row.querySelector('[data-testid="animals-batch-weights-open"]')).toBe(button);
     const archived = list.querySelector('[data-testid="animals-show-archived"]');
-    expect(row.nextElementSibling).toBe(archived.closest('label'));
+    expect(count.nextElementSibling).toBe(archived.closest('label'));
     expect(container.querySelector('[data-testid="animals-showing-line"]')).toBeNull();
     expect(button.closest('[data-testid="animals-filter-actions"]')).toBeNull();
     const css = readFileSync('src/styles/main.css', 'utf8');
-    expect(css).toContain(`.animals-batch-weights-row {
+    expect(css).toContain(`.animals-actions-bar {
   display: flex;
-  justify-content: flex-start;
-  margin: 0 0 6px;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
 }
-.animals-batch-weights-row button {
+.animals-actions-bar button {
   white-space: nowrap;
-}
-@media (max-width: 899px) {
-  .animals-batch-weights-row button {
-    min-width: 44px;
-    min-height: 44px;
-  }
 }`);
   });
 
@@ -288,8 +284,10 @@ describe('Animals filtered batch weights', () => {
     expect(batchButton(container)).toBeTruthy();
     const estimate = container.querySelector('[data-testid="animals-unweaned-adg-open"]');
     expect(estimate).toBeTruthy();
+    expect(estimate.textContent).toBe('Calf Weight Adjust');
+    expect(estimate.closest('[data-testid="animals-actions-bar"]')).toBeTruthy();
     expect(estimate.closest('[data-testid="animals-list"]')).toBeNull();
-    expect(estimate.closest('.adg-open-row')).toBeTruthy();
+    expect(estimate.closest('.adg-open-row')).toBeNull();
 
     document.body.innerHTML = '';
     holdAdg.on = true;

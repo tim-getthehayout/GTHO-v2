@@ -6067,10 +6067,7 @@ button.bnav-item {
   }
 }
 
-/* Estimate unweaned weights: table on a wide screen, stacked labeled cards on a phone. */
-.adg-open-row {
-  margin: 8px 0;
-}
+/* Calf Weight Adjust: table on a wide screen, stacked labeled cards on a phone. */
 .adg-sheet {
   overflow-x: hidden;
 }
@@ -6153,19 +6150,15 @@ button.bnav-item {
   }
 }
 
-.animals-batch-weights-row {
+.animals-actions-bar {
   display: flex;
-  justify-content: flex-start;
-  margin: 0 0 6px;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
 }
-.animals-batch-weights-row button {
+.animals-actions-bar button {
   white-space: nowrap;
-}
-@media (max-width: 899px) {
-  .animals-batch-weights-row button {
-    min-width: 44px;
-    min-height: 44px;
-  }
 }
 
 .cert-callouts {

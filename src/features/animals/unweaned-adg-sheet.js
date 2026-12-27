@@ -176,9 +176,37 @@ function statusParts(row) {
   return { icon: '\u2713', text: t('adg.ready') };
 }
 
-function renderBody() {
-  const panel = document.getElementById('adg-sheet-panel');
-  if (!panel || !session) return;
+/** A number input reports value "" while the typed text is unfinished, such as "1.". */
+function isIncompleteNumber(input) {
+  return !!(input && input.validity && input.validity.badInput);
+}
+
+function onDecimalInput(input, commit) {
+  input.addEventListener('input', () => {
+    if (isIncompleteNumber(input)) return;
+    commit(input.value);
+    syncLiveSheet();
+  });
+}
+
+function saveDefaultsField() {
+  const box = el('input', {
+    type: 'checkbox',
+    id: 'adg-save-defaults',
+    'data-testid': 'adg-save-defaults',
+    className: 'adg-hit',
+  });
+  box.checked = session.saveDefaults === true;
+  box.addEventListener('change', () => {
+    session.saveDefaults = box.checked;
+  });
+  return el('label', { className: 'form-label', style: { display: 'flex', alignItems: 'center', gap: '8px' } }, [
+    box,
+    t('adg.saveDefaults'),
+  ]);
+}
+
+function buildModel() {
   const unitSystem = getUnitSystem();
   const unit = adgRateUnit(unitSystem);
   const farm = store.getAll('farmSettings')[0] || null;
@@ -201,6 +229,85 @@ function renderBody() {
   const selected = rows.filter((row) => session.checked.has(row.animalId)).length;
   const defaultsDiffer = shown.some((species) => twoDecimals(session.rateText[species]) !== formatAdgRate(defaults[species], unitSystem));
   if (!defaultsDiffer) session.saveDefaults = false;
+  let alert = '';
+  if (!dateOk) alert = t('adg.futureDate');
+  else if (!ratesOk) alert = t('adg.invalidRate', { max: adgMaxRateDisplay(unitSystem), unit });
+  return { unitSystem, unit, candidates, shown, ratesOk, today, dateOk, rows, selected, defaultsDiffer, alert };
+}
+
+function syncRow(row, unitSystem) {
+  const id = row.animalId;
+  const box = document.querySelector(`[data-testid="adg-save-${id}"]`);
+  if (box) {
+    box.disabled = !row.selectable;
+    box.checked = session.checked.has(id);
+  }
+  const statusEl = document.querySelector(`[data-testid="adg-status-${id}"]`);
+  if (statusEl) {
+    const status = statusParts(row);
+    const icon = statusEl.querySelector('[aria-hidden="true"]');
+    const label = statusEl.querySelector('span:not([aria-hidden])');
+    if (icon) icon.textContent = status.icon;
+    if (label) label.textContent = status.text;
+  }
+  const daysEl = document.querySelector(`[data-testid="adg-days-${id}"]`);
+  if (daysEl) {
+    const next = row.days == null ? '\u2014' : String(row.days);
+    if (daysEl.textContent !== next) daysEl.textContent = next;
+  }
+  const proposal = document.querySelector(`[data-testid="adg-proposed-${id}"]`);
+  if (proposal) {
+    if (document.activeElement !== proposal) {
+      const next = row.overridden
+        ? (session.overrides.get(id) ?? '')
+        : (row.proposalKg != null ? weightInputText(row.proposalKg, unitSystem) : '');
+      if (proposal.value !== next) proposal.value = next;
+    }
+    proposal.disabled = row.status === 'skipped' || !row.selectable;
+  }
+  const reset = document.querySelector(`[data-testid="adg-reset-${id}"]`);
+  if (reset) reset.hidden = !row.overridden;
+  const note = document.querySelector(`[data-testid="adg-note-${id}"]`);
+  if (note) {
+    note.disabled = !row.selectable;
+    if (!session.noteEdited.has(id)) {
+      const next = session.noteText.get(id) || '';
+      if (note.value !== next) note.value = next;
+    }
+  }
+}
+
+/** Refresh proposed weights, status, Save, and the alert without replacing the focused input. */
+function syncLiveSheet() {
+  const panel = document.getElementById('adg-sheet-panel');
+  if (!panel || !session) return;
+  const model = buildModel();
+  const errorEl = panel.querySelector('[data-testid="adg-error"]');
+  if (errorEl) showAlert(errorEl, model.alert);
+  const summary = panel.querySelector('[data-testid="adg-summary"]');
+  if (summary) summary.textContent = t('adg.summary', { selected: model.selected, total: model.rows.length });
+  const host = panel.querySelector('[data-testid="adg-defaults-host"]');
+  if (host) {
+    const box = host.querySelector('[data-testid="adg-save-defaults"]');
+    if (!model.defaultsDiffer) {
+      if (host.firstChild) clear(host);
+    } else if (!box) {
+      host.appendChild(saveDefaultsField());
+    } else {
+      box.checked = session.saveDefaults === true;
+    }
+  }
+  for (const row of model.rows) syncRow(row, model.unitSystem);
+  const saveBtn = panel.querySelector('[data-testid="adg-save"]');
+  if (saveBtn) saveBtn.disabled = !model.dateOk || !model.ratesOk || model.selected === 0;
+}
+
+function renderBody() {
+  const panel = document.getElementById('adg-sheet-panel');
+  if (!panel || !session) return;
+  const {
+    unitSystem, unit, candidates, shown, ratesOk, today, dateOk, rows, selected, defaultsDiffer, alert,
+  } = buildModel();
 
   const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
   const activeTestId = activeEl && panel.contains(activeEl) ? activeEl.getAttribute('data-testid') : null;
@@ -233,41 +340,25 @@ function renderBody() {
       const input = el('input', {
         type: 'number',
         step: '0.01',
+        inputmode: 'decimal',
         className: 'auth-input',
         'data-testid': `adg-run-rate-${species}`,
       });
       input.value = session.rateText[species];
-      input.addEventListener('input', () => {
-        session.rateText[species] = input.value;
-        renderBody();
+      onDecimalInput(input, (value) => {
+        session.rateText[species] = value;
       });
       panel.appendChild(el('div', { className: 'field' }, [
         el('label', { className: 'form-label' }, [t('adg.runRate', { species: t(RUN_LABEL[species]), unit })]),
         input,
       ]));
     }
-    if (defaultsDiffer) {
-      const box = el('input', {
-        type: 'checkbox',
-        id: 'adg-save-defaults',
-        'data-testid': 'adg-save-defaults',
-        className: 'adg-hit',
-      });
-      box.checked = session.saveDefaults === true;
-      box.addEventListener('change', () => {
-        session.saveDefaults = box.checked;
-      });
-      panel.appendChild(el('label', { className: 'form-label', style: { display: 'flex', alignItems: 'center', gap: '8px' } }, [
-        box,
-        t('adg.saveDefaults'),
-      ]));
-    }
+    const defaultsHost = el('div', { 'data-testid': 'adg-defaults-host' });
+    if (defaultsDiffer) defaultsHost.appendChild(saveDefaultsField());
+    panel.appendChild(defaultsHost);
   }
 
   const errorEl = el('div', { 'data-testid': 'adg-error' });
-  let alert = '';
-  if (!dateOk) alert = t('adg.futureDate');
-  else if (!ratesOk) alert = t('adg.invalidRate', { max: adgMaxRateDisplay(unitSystem), unit });
   showAlert(errorEl, alert);
 
   if (!candidates.length) {
@@ -352,15 +443,15 @@ function renderRow(row, unitSystem, unit) {
     const weight = el('input', {
       type: 'number',
       step: '0.1',
+      inputmode: 'decimal',
       className: 'auth-input',
       'data-testid': `adg-start-weight-${id}`,
       'aria-label': t('adg.startWeight'),
     });
     weight.value = start.weight;
-    weight.addEventListener('input', () => {
+    onDecimalInput(weight, (value) => {
       const current = session.starts.get(id) || { weight: '', date: '' };
-      session.starts.set(id, { ...current, weight: weight.value });
-      renderBody();
+      session.starts.set(id, { ...current, weight: value });
     });
     const date = el('input', {
       type: 'date',
@@ -390,6 +481,7 @@ function renderRow(row, unitSystem, unit) {
   const proposal = el('input', {
     type: 'number',
     step: '0.1',
+    inputmode: 'decimal',
     className: 'auth-input',
     'data-testid': `adg-proposed-${id}`,
     'aria-label': t('adg.colProposed'),
@@ -398,9 +490,8 @@ function renderRow(row, unitSystem, unit) {
     ? session.overrides.get(id)
     : (row.proposalKg != null ? weightInputText(row.proposalKg, unitSystem) : '');
   proposal.disabled = row.status === 'skipped' || !row.selectable;
-  proposal.addEventListener('input', () => {
-    session.overrides.set(id, proposal.value);
-    renderBody();
+  onDecimalInput(proposal, (value) => {
+    session.overrides.set(id, value);
   });
   const reset = el('button', {
     type: 'button',
@@ -431,7 +522,7 @@ function renderRow(row, unitSystem, unit) {
     el('td', { 'data-label': t('adg.colAnimal') }, [animalCell]),
     el('td', { 'data-label': t('adg.colSpecies') }, [t(SPECIES_LABEL[row.species])]),
     el('td', { 'data-label': t('adg.colStart'), className: 'adg-start-cell' }, [startCell]),
-    el('td', { 'data-label': t('adg.colDays') }, [row.days == null ? '—' : String(row.days)]),
+    el('td', { 'data-label': t('adg.colDays'), 'data-testid': `adg-days-${id}` }, [row.days == null ? '—' : String(row.days)]),
     el('td', { 'data-label': t('adg.colProposed') }, [proposal, reset]),
     el('td', { 'data-label': t('adg.note'), className: 'adg-note-cell' }, [note]),
   ]);
@@ -599,6 +690,7 @@ export function renderUnweanedAdgSettingsBlock(fs) {
       type: 'number',
       className: 'auth-input settings-input',
       step: '0.01',
+      inputmode: 'decimal',
       placeholder: formatAdgRate(UNWEANED_ADG_BUILT_IN_KG_DAY[species], unitSystem),
       'data-testid': testId,
     });

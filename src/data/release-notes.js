@@ -12,6 +12,8 @@ export const RELEASE_NOTES = [
       'DMI by group and DMI by animal show a pasture-share note when the dates match a declared grazing season. Settings shows how many days each declared grazing season covers.',
       'On Animals, Batch weights now opens a weight sheet for the active animals that match your current filters, whether that is one group, several groups, or a search. The Weights button on each group card is gone.',
       'On a phone, the Animals filters now scroll away with the list instead of covering it.',
+      'Estimate unweaned weights, now called Calf Weight Adjust, accepts decimal daily gains such as 1.5 when you type them.',
+      'On Animals, filters are together at the top and every action, including Add animal, Record a birth, Assign newborn to dam, Batch weights, Calf Weight Adjust, Print preg-check worksheet, Classes, Treatments and AI Sires, is together in one row below the filters.',
     ],
   },
   {

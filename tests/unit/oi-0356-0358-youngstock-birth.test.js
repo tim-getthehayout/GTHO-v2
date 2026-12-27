@@ -600,10 +600,11 @@ describe('9 Animals screen', () => {
     expect(birth.className).toContain('btn-outline');
     expect(assign.style.whiteSpace).toBe('nowrap');
     expect(birth.style.whiteSpace).toBe('nowrap');
-    const row = assign.parentElement;
-    expect(row.closest('.animals-filter-actions')).toBeTruthy();
-    const labels = [...row.querySelectorAll('button')].map(button => button.textContent);
-    expect(labels).toEqual(['Assign newborn to dam', 'Record a birth', '+ Add animal']);
+    const bar = mount.querySelector('[data-testid="animals-actions-bar"]');
+    expect(assign.closest('[data-testid="animals-actions-bar"]')).toBe(bar);
+    expect(birth.closest('[data-testid="animals-actions-bar"]')).toBe(bar);
+    const labels = [...bar.querySelectorAll('button')].map(button => button.textContent);
+    expect(labels.slice(0, 3)).toEqual(['+ Add animal', 'Record a birth', 'Assign newborn to dam']);
 
     assign.click();
     expect(document.querySelector('[data-testid="assign-baby-sheet"].open')).toBeTruthy();

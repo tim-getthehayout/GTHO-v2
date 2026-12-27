@@ -5349,7 +5349,8 @@ body:has(.auth-overlay) .pwa-update-banner {
 .animals-batch-weights-header,
 .animals-past-refresh-header {
   position: sticky;
-  top: 0;
+  /* Stick into the sheet's 16px top padding so scrolled rows cannot show above the header. */
+  top: -16px;
   z-index: 2;
   background: var(--bg);
   border-bottom: 0.5px solid var(--border);

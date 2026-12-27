@@ -6001,6 +6001,57 @@ button.bnav-item {
   }
 }
 
+/* Refresh past event weights: table on a wide screen, stacked labeled rows on a phone. */
+.refresh-weights-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.refresh-weights-table th,
+.refresh-weights-table td {
+  padding: 6px 4px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+@media (max-width: 899px) {
+  .refresh-weights-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .refresh-weights-table,
+  .refresh-weights-table tbody,
+  .refresh-weights-table tr,
+  .refresh-weights-table td {
+    display: block;
+    width: auto;
+  }
+  .refresh-weights-table tr {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin: 0 0 8px;
+    padding: 8px;
+  }
+  .refresh-weights-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 0;
+    padding: 4px 0;
+  }
+  .refresh-weights-table td::before {
+    content: attr(data-label);
+    color: var(--text2);
+    flex: 0 0 42%;
+  }
+}
+
 /* Mobile polish: iOS Safari zooms the page when a focused control is under 16px. */
 @media (max-width: 899px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),

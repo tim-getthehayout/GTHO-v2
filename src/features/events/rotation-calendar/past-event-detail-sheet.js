@@ -18,7 +18,10 @@ import { t } from '../../../i18n/i18n.js';
 import { getAll, getById } from '../../../data/store.js';
 import { display, formatMeasure, formatPerArea } from '../../../utils/units.js';
 import { getLocalTodayStr } from '../../../utils/date-utils.js';
+import { formatShortDate } from '../../../utils/date-format.js';
 import { getEventStartDate } from '../event-start.js';
+import { previewClosedWindowWeight, weightStatusText } from '../../../calcs/past-event-weight-refresh.js';
+import { openAdjustWindowWeightSheet, weightRefreshContext } from '../adjust-window-weight.js';
 import { computeEventNpkToDate, formatEventNpkValue, eventNpkValue } from '../../../calcs/event-npk.js';
 import { partialSuffix } from './bale-npk-display.js';
 import {
@@ -30,6 +33,7 @@ const SHEET_WRAP_ID = 'past-event-detail-sheet-wrap';
 const CONTENT_ID = 'past-event-detail-sheet-content';
 
 let sheet = null;
+let lastOpen = null;
 
 /**
  * Open/close observation for this paddock window. OI-0283: strict
@@ -398,6 +402,8 @@ function renderContent(model) {
     'past-event-detail-closed',
   ));
 
+  appendGroupWeights(contentEl, model);
+
   // Opening (pre-graze) readings
   contentEl.appendChild(sectionTitle(t('event.preGrazeObs'), 'past-event-detail-opening-heading'));
   if (!model.opening) {
@@ -611,6 +617,60 @@ function renderDmiRows(contentEl, s, us, prefix) {
   }
 }
 
+function groupLabel(groupId) {
+  return getById('groups', groupId)?.name || t('event.unnamedGroup');
+}
+
+/** Closed group windows of this event, with Adjust weights. Omitted when none are closed. */
+function appendGroupWeights(contentEl, model) {
+  const windows = getAll('eventGroupWindows')
+    .filter((gw) => gw.eventId === model.eventId && gw.dateLeft != null)
+    .sort((a, b) => String(a.dateJoined || '').localeCompare(String(b.dateJoined || ''))
+      || groupLabel(a.groupId).localeCompare(groupLabel(b.groupId)));
+  if (!windows.length) return;
+  contentEl.appendChild(sectionTitle(t('event.adjustWeights.sectionTitle'), 'past-event-weight-heading'));
+  const ctx = weightRefreshContext(model.unitSys);
+  for (const gw of windows) {
+    const preview = previewClosedWindowWeight(gw, ctx);
+    if (!preview) continue;
+    const joined = formatShortDate(preview.dateJoined);
+    const left = formatShortDate(preview.dateLeft);
+    const weight = formatMeasure(preview.savedAvgWeightKg, 'weight', { unitSystem: model.unitSys });
+    contentEl.appendChild(el('div', {
+      'data-testid': `past-event-weight-row-${gw.id}`,
+      style: { padding: '8px 0', borderBottom: '1px solid var(--border)', fontSize: '14px' },
+    }, [
+      el('div', { style: { fontWeight: '600' } }, [preview.groupName]),
+      el('div', { style: { fontSize: '13px', color: 'var(--text2)' } }, [
+        t('event.adjustWeights.rowMeta', {
+          joined, left, head: preview.headCount, weight,
+        }),
+      ]),
+      el('div', { 'data-testid': `past-event-weight-status-${gw.id}` }, [
+        weightStatusText(preview.status),
+      ]),
+      el('button', {
+        type: 'button',
+        className: 'btn btn-outline btn-xs',
+        'data-testid': `past-event-adjust-weights-${gw.id}`,
+        'aria-label': t('event.adjustWeights.adjustAria', {
+          group: preview.groupName, joined, left,
+        }),
+        onClick: () => openAdjustWindowWeightSheet(gw, {
+          unitSystem: model.unitSys,
+          onSaved: () => refreshOpenPastEventDetailSheet(),
+        }),
+      }, [t('event.adjustWeights.adjustButton')]),
+    ]));
+  }
+}
+
+function refreshOpenPastEventDetailSheet() {
+  if (!lastOpen || !sheet?.isOpen()) return;
+  const model = buildPastEventDetailModel(lastOpen);
+  if (model) renderContent(model);
+}
+
 /**
  * Open the past-event detail sheet (Ui1).
  * @param {{ eventId: string, paddockWindowId: string }} opts
@@ -618,6 +678,7 @@ function renderDmiRows(contentEl, s, us, prefix) {
 export function openPastEventDetailSheet({ eventId, paddockWindowId }) {
   const model = buildPastEventDetailModel({ eventId, paddockWindowId });
   if (!model) return;
+  lastOpen = { eventId, paddockWindowId };
   ensureSheetDOM(SHEET_SHELL);
   if (!sheet) sheet = new Sheet(SHEET_WRAP_ID);
   renderContent(model);
@@ -638,6 +699,7 @@ export function isPastEventDetailSheetOpen() {
 export function resetPastEventDetailSheet() {
   if (sheet && sheet.isOpen()) sheet.close();
   sheet = null;
+  lastOpen = null;
   const wrap = document.getElementById(SHEET_WRAP_ID);
   if (wrap) wrap.remove();
   resetSheetScrollLock();

@@ -1,11 +1,11 @@
-/** @file Group Window Edit Dialog — SP-10 §7. Edit dates, head count, weight on a group window. */
+/** @file Group Window Edit Dialog — open windows only. Save writes date joined and time joined. */
 
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { Sheet, ensureSheetDOM } from '../../ui/sheet.js';
 import { getAll, getById, update, remove } from '../../data/store.js';
 import { getUnitSystem } from '../../utils/preferences.js';
-import { convert, display, unitLabel } from '../../utils/units.js';
+import { display, unitLabel } from '../../utils/units.js';
 import * as GroupWindowEntity from '../../entities/event-group-window.js';
 import { getLiveWindowHeadCount, getLiveWindowAvgWeight } from '../../calcs/window-helpers.js';
 import { windowOutlivesEvent, windowStartsBeforeEvent } from '../../calcs/window-bounds.js';
@@ -33,6 +33,7 @@ const SHEET_SHELL = {
  * @param {string} operationId
  */
 export function openEditGroupWindowDialog(gw, event, _operationId) {
+  if (!gw || gw.dateLeft != null) return;
   ensureSheetDOM(SHEET_SHELL);
   if (!editGwSheet) editGwSheet = new Sheet('edit-gw-wrap');
   const panel = document.getElementById('edit-gw-panel');
@@ -44,7 +45,6 @@ export function openEditGroupWindowDialog(gw, event, _operationId) {
   const group = getById('groups', gw.groupId);
   const groupName = group?.name || 'Group';
   const wUnit = unitLabel('weight', unitSys);
-  const isClosed = !!gw.dateLeft;
 
   panel.appendChild(el('div', { style: { fontSize: '16px', fontWeight: '600', marginBottom: '4px' } }, ['Edit group window']));
   panel.appendChild(el('div', { style: { fontSize: '13px', color: 'var(--text2)', marginBottom: '14px' } }, [groupName]));
@@ -57,54 +57,28 @@ export function openEditGroupWindowDialog(gw, event, _operationId) {
     el('div', { className: 'field' }, [el('label', {}, ['Time joined ', el('span', { style: { fontSize: '10px', color: 'var(--text2)' } }, ['optional'])]), timeJoinedInput]),
   ]));
 
-  // Date left + time (only if closed)
-  let dateLeftInput = null, timeLeftInput = null;
-  if (isClosed) {
-    dateLeftInput = el('input', { type: 'date', value: gw.dateLeft || '' });
-    timeLeftInput = el('input', { type: 'time', value: gw.timeLeft || '' });
-    panel.appendChild(el('div', { className: 'two' }, [
-      el('div', { className: 'field' }, [el('label', {}, ['Date left']), dateLeftInput]),
-      el('div', { className: 'field' }, [el('label', {}, ['Time left ', el('span', { style: { fontSize: '10px', color: 'var(--text2)' } }, ['optional'])]), timeLeftInput]),
-    ]));
-  }
-
-  // Head count + avg weight
-  //   OI-0094 entry #8: on OPEN windows these are system-generated view-only labels
-  //   reading live values via the OI-0091 helpers. Closed windows keep the editable
-  //   inputs as the historical-correction escape hatch.
-  let headCountInput = null;
-  let avgWeightInput = null;
-  if (isClosed) {
-    headCountInput = el('input', { type: 'number', min: '0', step: '1', value: gw.headCount ?? '' });
-    const weightVal = gw.avgWeightKg ? (unitSys === 'imperial' ? convert(gw.avgWeightKg, 'weight', 'toImperial').toFixed(0) : gw.avgWeightKg.toFixed(0)) : '';
-    avgWeightInput = el('input', { type: 'number', min: '0', step: '1', value: weightVal });
-    panel.appendChild(el('div', { className: 'two' }, [
-      el('div', { className: 'field' }, [el('label', {}, ['Head count']), headCountInput]),
-      el('div', { className: 'field' }, [el('label', {}, [`Avg weight (${wUnit})`]), avgWeightInput]),
-    ]));
-  } else {
-    const memberships = getAll('animalGroupMemberships');
-    const animals = getAll('animals');
-    const animalClasses = getAll('animalClasses');
-    const animalWeightRecords = getAll('animalWeightRecords');
-    const nowStr = getLocalTodayStr();
-    const headCountDisplay = getLiveWindowHeadCount(gw, { memberships, animals, now: nowStr });
-    const avgWeightKgDisplay = getLiveWindowAvgWeight(gw, { memberships, animals, animalClasses, animalWeightRecords, now: nowStr });
-    const weightText = avgWeightKgDisplay > 0 ? display(avgWeightKgDisplay, 'weight', unitSys, 0) : '—';
-    panel.appendChild(el('div', { className: 'two' }, [
-      el('div', { className: 'field' }, [
-        el('label', {}, ['Head count']),
-        el('div', { className: 'form-static-value', 'data-testid': 'edit-gw-head-count-live' }, [String(headCountDisplay)]),
-      ]),
-      el('div', { className: 'field' }, [
-        el('label', {}, [`Avg weight (${wUnit})`]),
-        el('div', { className: 'form-static-value', 'data-testid': 'edit-gw-avg-weight-live' }, [weightText]),
-      ]),
-    ]));
-    panel.appendChild(el('div', { className: 'form-hint', style: { fontSize: '11px', color: 'var(--text2)', marginBottom: 'var(--space-3)' } }, [
-      t('event.systemGeneratedCaption'),
-    ]));
-  }
+  // Head count + avg weight are system-generated view-only labels on an open window.
+  const memberships = getAll('animalGroupMemberships');
+  const animals = getAll('animals');
+  const animalClasses = getAll('animalClasses');
+  const animalWeightRecords = getAll('animalWeightRecords');
+  const nowStr = getLocalTodayStr();
+  const headCountDisplay = getLiveWindowHeadCount(gw, { memberships, animals, now: nowStr });
+  const avgWeightKgDisplay = getLiveWindowAvgWeight(gw, { memberships, animals, animalClasses, animalWeightRecords, now: nowStr });
+  const weightText = avgWeightKgDisplay > 0 ? display(avgWeightKgDisplay, 'weight', unitSys, 0) : '—';
+  panel.appendChild(el('div', { className: 'two' }, [
+    el('div', { className: 'field' }, [
+      el('label', {}, ['Head count']),
+      el('div', { className: 'form-static-value', 'data-testid': 'edit-gw-head-count-live' }, [String(headCountDisplay)]),
+    ]),
+    el('div', { className: 'field' }, [
+      el('label', {}, [`Avg weight (${wUnit})`]),
+      el('div', { className: 'form-static-value', 'data-testid': 'edit-gw-avg-weight-live' }, [weightText]),
+    ]),
+  ]));
+  panel.appendChild(el('div', { className: 'form-hint', style: { fontSize: '11px', color: 'var(--text2)', marginBottom: 'var(--space-3)' } }, [
+    t('event.systemGeneratedCaption'),
+  ]));
 
   const overlapWarningEl = el('div', {
     className: 'form-hint',
@@ -117,7 +91,7 @@ export function openEditGroupWindowDialog(gw, event, _operationId) {
       {
         groupId: gw.groupId,
         dateJoined: dateJoinedInput.value,
-        dateLeft: dateLeftInput?.value || gw.dateLeft || null,
+        dateLeft: gw.dateLeft || null,
       },
       { ignoreWindowIds: [gw.id], todayStr: getLocalTodayStr() },
     );
@@ -129,7 +103,6 @@ export function openEditGroupWindowDialog(gw, event, _operationId) {
     }) : '');
   };
   dateJoinedInput.addEventListener('input', refreshOverlapWarning);
-  if (dateLeftInput) dateLeftInput.addEventListener('input', refreshOverlapWarning);
 
   const statusEl = el('div', { className: 'auth-error' });
   panel.appendChild(overlapWarningEl);
@@ -140,7 +113,6 @@ export function openEditGroupWindowDialog(gw, event, _operationId) {
   function saveChanges() {
     clear(statusEl);
     const newDateJoined = dateJoinedInput.value;
-    const newDateLeft = dateLeftInput?.value || null;
 
     // Validation
     if (!newDateJoined) { statusEl.appendChild(el('span', {}, ['Date joined is required'])); return; }
@@ -149,9 +121,8 @@ export function openEditGroupWindowDialog(gw, event, _operationId) {
     const floorDate = getEventStartFloorExcluding(event.id, gw.id, 'group');
     const startBound = windowStartsBeforeEvent(floorDate?.date, { dateJoined: newDateJoined }, { kind: 'group' });
     if (!startBound.ok) { statusEl.appendChild(el('span', {}, [t(startBound.key)])); return; }
-    const bound = windowOutlivesEvent(event, { dateJoined: newDateJoined, dateLeft: newDateLeft }, { kind: 'group' });
+    const bound = windowOutlivesEvent(event, { dateJoined: newDateJoined, dateLeft: null }, { kind: 'group' });
     if (!bound.ok && bound.column === 'date_joined') { statusEl.appendChild(el('span', {}, [t(bound.key)])); return; }
-    if (newDateLeft && newDateLeft < newDateJoined) { statusEl.appendChild(el('span', {}, ['Leave date must be after join date'])); return; }
     if (!bound.ok) { statusEl.appendChild(el('span', {}, [t(bound.key)])); return; }
 
     const changes = {
@@ -159,28 +130,9 @@ export function openEditGroupWindowDialog(gw, event, _operationId) {
       timeJoined: timeJoinedInput.value || null,
     };
 
-    if (isClosed) {
-      // Closed window — historical correction permitted on headCount/avgWeightKg.
-      const newHeadCount = parseInt(headCountInput.value, 10);
-      let newWeightKg = parseFloat(avgWeightInput.value);
-      if (unitSys === 'imperial' && !isNaN(newWeightKg)) newWeightKg = convert(newWeightKg, 'weight', 'toMetric');
-      if (isNaN(newHeadCount) || newHeadCount < 0) { statusEl.appendChild(el('span', {}, ['Head count must be at least 0'])); return; }
-      changes.headCount = newHeadCount;
-      changes.avgWeightKg = isNaN(newWeightKg) ? gw.avgWeightKg : newWeightKg;
-      changes.dateLeft = newDateLeft;
-      changes.timeLeft = timeLeftInput?.value || null;
-    }
-    // OI-0094 entry #8: open windows render system-generated head/weight — do not write those fields.
-
     update('eventGroupWindows', gw.id, changes, GroupWindowEntity.validate, GroupWindowEntity.toSupabaseShape, 'event_group_windows');
     editGwSheet.close();
   }
-
-  // Auto-save on blur for each field
-  dateJoinedInput.addEventListener('blur', saveChanges);
-  if (dateLeftInput) dateLeftInput.addEventListener('blur', saveChanges);
-  if (headCountInput) headCountInput.addEventListener('blur', saveChanges);
-  if (avgWeightInput) avgWeightInput.addEventListener('blur', saveChanges);
 
   // Buttons
   panel.appendChild(el('div', { className: 'btn-row', style: { marginTop: '14px' } }, [

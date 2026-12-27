@@ -11,11 +11,13 @@ import { backfillCalvingRecords } from '../animals/backfill-calving-records.js';
 import { isCurrentUserDev } from '../../data/store.js';
 import { navigate } from '../../ui/router.js';
 import { CALCULATIONS_ROUTE } from './calculations.js';
+import { openRefreshPastWeightsSheet } from './refresh-past-weights.js';
 
 export function renderToolsSection(operationId) {
   const children = [
     el('h3', { className: 'settings-section-title' }, [t('tools.title')]),
     renderBackfillCalvingRow(operationId),
+    renderRefreshPastWeightsRow(operationId),
     // OI-0297 P1: every farm member sees the calculations (methods only, no farm data); not dev-gated.
     renderCalculationsLink(),
   ];
@@ -57,6 +59,23 @@ function renderDevToolsLink() {
     el('div', { style: { fontWeight: '600' } }, [t('settings.devToolsButtonLabel')]),
     el('div', { className: 'form-hint' }, [t('settings.devToolsHelperText')]),
     btn,
+  ]);
+}
+
+function renderRefreshPastWeightsRow(operationId) {
+  return el('div', {
+    className: 'tools-row',
+    style: { display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginTop: 'var(--space-3)' },
+    'data-testid': 'tools-refresh-past-weights-row',
+  }, [
+    el('div', { style: { fontWeight: '600' } }, [t('tools.refreshPastWeights.title')]),
+    el('div', { className: 'form-hint' }, [t('tools.refreshPastWeights.description')]),
+    el('button', {
+      type: 'button',
+      className: 'btn btn-outline',
+      'data-testid': 'tools-refresh-past-weights-open',
+      onClick: () => openRefreshPastWeightsSheet(operationId),
+    }, [t('tools.refreshPastWeights.open')]),
   ]);
 }
 

@@ -15,6 +15,7 @@ export const RELEASE_NOTES = [
       'Certification standards can now be recorded in Settings, on batches, animals, treatments, and paddock windows. Deleting a batch, animal, or treatment now archives it, so 5-year certification records are never silently lost.',
       'When you log feeding, you can now pick the same feed batch from more than one storage location in one save, and each place keeps its own quantity.',
       'The Animals list now shows how many animals match your filters, and shows head and records when you keep animals in composite lots.',
+      'You can now adjust the saved average weight on a past group stay, one at a time from the past event, or in a date range from Settings > Tools. Each change shows the saved and proposed weight before you save.',
     ],
   },
   {

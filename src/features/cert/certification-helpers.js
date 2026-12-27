@@ -2,7 +2,7 @@
 
 import { isCertificationCaptureReleased, isCertificationRecordsReleased } from '../../data/schema-release.js';
 import { normalizeStandardsArray } from '../../entities/operation.js';
-import { addDays } from '../../utils/date-utils.js';
+import { addDays, daysBetweenInclusive } from '../../utils/date-utils.js';
 
 export const CERT_STANDARDS = ['aga', 'nop', 'opt'];
 
@@ -256,12 +256,9 @@ const YMD = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** Inclusive day count from YYYY-MM-DD strings. UTC date arithmetic, stable across time zones. */
 export function inclusiveDays(startDate, endDate) {
-  const start = YMD.exec(startDate || '');
-  const end = YMD.exec(endDate || '');
-  if (!start || !end) return null;
-  const a = Date.UTC(Number(start[1]), Number(start[2]) - 1, Number(start[3]));
-  const b = Date.UTC(Number(end[1]), Number(end[2]) - 1, Number(end[3]));
-  return Math.round((b - a) / 86400000) + 1;
+  if (!YMD.test(startDate || '') || !YMD.test(endDate || '')) return null;
+  const days = daysBetweenInclusive(startDate, endDate);
+  return Number.isFinite(days) ? days : null;
 }
 
 /** Ids of non-archived ranges that overlap another non-archived range, inclusive of both ends. */

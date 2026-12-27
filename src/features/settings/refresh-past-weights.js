@@ -117,18 +117,22 @@ function paintRowFigures(row) {
   const dmi = document.querySelector(`[data-testid="refresh-weights-dmi-${row.windowId}"]`);
   if (dmi) {
     clear(dmi);
+    // One wrapper so the phone card's flex row treats the DMI line as a single value
+    // and wraps it at spaces instead of squeezing the delta label.
+    const dmiValue = el('span', { className: 'refresh-weights-dmi-value' });
+    dmi.appendChild(dmiValue);
     if (kg == null) {
-      dmi.appendChild(document.createTextNode(t('tools.refreshPastWeights.dash')));
+      dmiValue.appendChild(document.createTextNode(t('tools.refreshPastWeights.dash')));
     } else {
       const gw = getById('eventGroupWindows', row.windowId);
       const proposedDmi = closedWindowDmiKgDay(gw, view.ctx, kg);
       const savedText = formatMeasure(row.savedDmiKgDay, 'weight', { unitSystem: us });
       const proposedText = formatMeasure(proposedDmi, 'weight', { unitSystem: us });
-      dmi.appendChild(document.createTextNode(
+      dmiValue.appendChild(document.createTextNode(
         t('tools.refreshPastWeights.dmiLead', { saved: savedText, proposed: proposedText }),
       ));
-      dmi.appendChild(weightDeltaNode(dmiDeltaLabel(proposedDmi, row.savedDmiKgDay, us)));
-      dmi.appendChild(document.createTextNode(')'));
+      dmiValue.appendChild(weightDeltaNode(dmiDeltaLabel(proposedDmi, row.savedDmiKgDay, us)));
+      dmiValue.appendChild(document.createTextNode(')'));
     }
   }
   const error = document.querySelector(`[data-testid="refresh-weights-error-${row.windowId}"]`);

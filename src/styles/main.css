@@ -6012,7 +6012,8 @@ button.bnav-item {
   padding: 6px 4px;
   text-align: left;
   vertical-align: top;
-  overflow-wrap: break-word;
+  overflow-wrap: normal;
+  word-break: normal;
   font-size: 13px;
   border-bottom: 1px solid var(--border);
 }

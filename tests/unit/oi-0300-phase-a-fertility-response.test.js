@@ -298,7 +298,7 @@ function makeConnectorDb(ctx, { tz = 'America/New_York', unitSystem = 'metric', 
             access_level: 'look_only',
           },
           onboarding_session: null,
-          schema_version: 78,
+          schema_version: 79,
         };
       }
       return null;

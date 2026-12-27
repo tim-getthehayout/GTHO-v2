@@ -1,5 +1,5 @@
 /** @file Animals — Refresh past weights for the filtered group stays.
- * Hidden until schema 79 is released. Owner and admin only.
+ * On for an owner or admin once schema 79 is released.
  */
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
@@ -385,14 +385,32 @@ function renderTable() {
   host.appendChild(table);
 }
 
+function stayUnit(count) {
+  return Number(count) === 1 ? t('animal.pastRefresh.stay') : t('animal.pastRefresh.stays');
+}
+
+function undoResultText(restored, changed, missing) {
+  const restoredLine = Number(restored) === 1
+    ? t('animal.pastRefresh.undoRestoredOne')
+    : t('animal.pastRefresh.undoRestoredMany', { r: restored });
+  const changedLine = Number(changed) === 1
+    ? t('animal.pastRefresh.undoChangedOne')
+    : t('animal.pastRefresh.undoChangedMany', { s: changed });
+  const missingLine = Number(missing) === 1
+    ? t('animal.pastRefresh.undoMissingOne')
+    : t('animal.pastRefresh.undoMissingMany', { m: missing });
+  return `${restoredLine} ${changedLine} ${missingLine}`;
+}
+
 function renderUndo(run) {
   if (!run) return null;
   const when = whenText(run.createdAt, view.operationId);
   const count = Array.isArray(run.affectedWindows) ? run.affectedWindows.length : 0;
   const name = memberName(run.createdBy);
+  const unit = stayUnit(count);
   const banner = name
-    ? t('animal.pastRefresh.lastRefreshBy', { when, n: count, name })
-    : t('animal.pastRefresh.lastRefresh', { when, n: count });
+    ? t('animal.pastRefresh.lastRefreshBy', { when, n: count, unit, name })
+    : t('animal.pastRefresh.lastRefresh', { when, n: count, unit });
   const children = [
     el('span', { 'aria-hidden': 'true' }, ['↩ ']),
     banner,
@@ -676,11 +694,8 @@ async function undoRun(run) {
   }
   view.saving = false;
   view.undoConfirm = false;
-  view.result = t('animal.pastRefresh.undoResult', {
-    r: restored.length,
-    s: skippedChanged.length,
-    m: skippedMissing.length,
-  });
+  view.result = undoResultText(restored.length, skippedChanged.length, skippedMissing.length);
+  loadRows();
   renderPanel();
 }
 

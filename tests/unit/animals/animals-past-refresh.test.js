@@ -1,6 +1,6 @@
 /**
  * Animals Refresh past weights, released-mode UI.
- * Schema 79 is simulated released. The held file keeps the real gate.
+ * The dialog uses the real released gate (ceiling 79, nothing held).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -18,11 +18,6 @@ vi.mock('../../../src/features/settings/member-management.js', async (importOrig
   const actual = await importOriginal();
   return { ...actual, getCurrentUserRole: async () => roleBox.role };
 });
-vi.mock('../../../src/data/schema-release.js', async (importOriginal) => {
-  const actual = await importOriginal();
-  return { ...actual, isWeightRefreshRunsReleased: () => true };
-});
-
 import * as Store from '../../../src/data/store.js';
 import { setLocale, t } from '../../../src/i18n/i18n.js';
 import enLocale from '../../../src/i18n/locales/en.json';
@@ -187,6 +182,7 @@ describe('batch weights top Cancel', () => {
     expect(ruleAt).toBeLessThan(milkAt);
     expect(css.slice(ruleAt, setupAt)).toContain('position: sticky');
     expect(css.slice(ruleAt, setupAt)).toContain('min-height: 44px');
+    expect(css.slice(ruleAt, setupAt)).toContain('box-shadow: 0 1px 0 var(--bg)');
     const bottom = [...panel.querySelectorAll('button')].filter((node) => node.textContent.trim() === 'Cancel');
     expect(bottom.length).toBe(2);
     expect([...panel.querySelectorAll('button')].some((node) => node.textContent.trim() === 'Commit all changes')).toBe(true);
@@ -412,7 +408,7 @@ describe('Refresh past weights on Animals', () => {
     await flush();
     expect(Store.getAll('weightRefreshRuns')).toHaveLength(2);
     const banner = document.querySelector('[data-testid="animals-past-refresh-undo-banner"]').textContent;
-    expect(banner).toContain('1 stays');
+    expect(banner).toMatch(/1 stay(?!s)/);
     Store.update('eventGroupWindows', WIN_B, { avgWeightKg: Store.getById('eventGroupWindows', WIN_B).avgWeightKg + 2e-6 },
       GroupWindowEntity.validate, GroupWindowEntity.toSupabaseShape, 'event_group_windows');
     const leftAlone = Store.getById('eventGroupWindows', WIN_B).avgWeightKg;
@@ -424,7 +420,7 @@ describe('Refresh past weights on Animals', () => {
     document.querySelector('[data-testid="animals-past-refresh-undo-do"]').click();
     await flush();
     expect(Store.getById('eventGroupWindows', WIN_B).avgWeightKg).toBe(leftAlone);
-    expect(document.querySelector('[data-testid="animals-past-refresh-result"]').textContent).toContain('were left as they are');
+    expect(document.querySelector('[data-testid="animals-past-refresh-result"]').textContent).toContain('was left as it is');
     expect(document.querySelector('[data-testid="animals-past-refresh-undo"]')).toBeNull();
     expect(Store.getAll('weightRefreshRuns').filter((row) => !row.undoneAt)).toHaveLength(1);
     expect(Store.getById('eventGroupWindows', WIN).avgWeightKg).toBe(firstWritten);
@@ -444,11 +440,21 @@ describe('Refresh past weights on Animals', () => {
     const written = Store.getById('eventGroupWindows', WIN).avgWeightKg;
     Store.update('eventGroupWindows', WIN, { avgWeightKg: written + 1e-7 },
       GroupWindowEntity.validate, GroupWindowEntity.toSupabaseShape, 'event_group_windows');
+    const banner = document.querySelector('[data-testid="animals-past-refresh-undo-banner"]').textContent;
+    expect(banner).toMatch(/1 stay(?!s)/);
+    const savedBefore = document.querySelector(`[data-testid="animals-past-refresh-saved-${WIN}"]`).textContent;
     document.querySelector('[data-testid="animals-past-refresh-undo"]').click();
     document.querySelector('[data-testid="animals-past-refresh-undo-do"]').click();
     await flush();
     expect(Store.getById('eventGroupWindows', WIN).avgWeightKg).toBe(400);
     expect(Store.getAll('weightRefreshRuns')[0].undoneAt).toBeTruthy();
+    const result = document.querySelector('[data-testid="animals-past-refresh-result"]').textContent;
+    expect(result).toContain('Restored 1 stay.');
+    expect(result).toContain('0 stays were changed');
+    expect(result).toContain('0 stays no longer exist.');
+    const savedAfter = document.querySelector(`[data-testid="animals-past-refresh-saved-${WIN}"]`).textContent;
+    expect(savedAfter).not.toBe(savedBefore);
+    expect(savedAfter).toContain('400');
 
     Store._reset();
     localStorage.clear();
@@ -476,5 +482,33 @@ describe('Refresh past weights on Animals', () => {
     expect(Store.getById('eventGroupWindows', WIN).avgWeightKg).toBeCloseTo(writtenAgain, 6);
     expect(Store.getAll('weightRefreshRuns')[0].undoneAt).toBeFalsy();
     expect(document.querySelector('[data-testid="animals-past-refresh-result"]').textContent).toContain("Couldn't undo");
+  });
+
+  it('says 2 stays and shows both restored averages after undo', async () => {
+    seedBase();
+    seedAnimal(COW, { tagNum: 'C001' });
+    seedAnimal(CALF, { classId: CALF_CLASS, tagNum: 'K001' });
+    seedMembership(COW);
+    seedMembership(CALF);
+    seedWeight(COW, 800, '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z');
+    seedWeight(CALF, 200, '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z');
+    seedWindow(WIN, { headCount: 2, avgWeightKg: 400 });
+    seedWindow(WIN_B, { headCount: 2, avgWeightKg: 150, dateJoined: '2026-05-02' });
+    const container = mount();
+    openRefresh(container);
+    setRange('2026-01-01', '2026-12-31');
+    document.querySelector('[data-testid="animals-past-refresh-save"]').click();
+    await flush();
+    const banner = document.querySelector('[data-testid="animals-past-refresh-undo-banner"]').textContent;
+    expect(banner).toContain('2 stays');
+    document.querySelector('[data-testid="animals-past-refresh-undo"]').click();
+    document.querySelector('[data-testid="animals-past-refresh-undo-do"]').click();
+    await flush();
+    const result = document.querySelector('[data-testid="animals-past-refresh-result"]').textContent;
+    expect(result).toContain('Restored 2 stays.');
+    expect(Store.getById('eventGroupWindows', WIN).avgWeightKg).toBe(400);
+    expect(Store.getById('eventGroupWindows', WIN_B).avgWeightKg).toBe(150);
+    expect(document.querySelector(`[data-testid="animals-past-refresh-saved-${WIN}"]`).textContent).toContain('400');
+    expect(document.querySelector(`[data-testid="animals-past-refresh-saved-${WIN_B}"]`).textContent).toContain('150');
   });
 });

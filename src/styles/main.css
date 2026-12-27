@@ -5368,6 +5368,15 @@ body:has(.auth-overlay) .pwa-update-banner {
   min-height: 44px;
   padding: 10px 16px;
 }
+@media (min-width: 900px) {
+  .animals-batch-weights-header,
+  .animals-past-refresh-header {
+    /* A 0.5px border paints on a half pixel on desktop, so the bottom of a
+       scrolled row shows through just under the border. This 1px strip is the
+       header background and covers that hairline without moving Cancel. */
+    box-shadow: 0 1px 0 var(--bg);
+  }
+}
 .animals-refresh-past-weights-help {
   flex: 1 0 100%;
   font-size: 13px;

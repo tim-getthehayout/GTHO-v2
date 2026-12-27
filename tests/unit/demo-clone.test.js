@@ -29,15 +29,15 @@ describe('uuid v5 and time helpers', () => {
 });
 
 describe('table set', () => {
-  it('outputs the released browser restore set at schema 78', () => {
+  it('outputs the released browser restore set at schema 79', () => {
     const { backup } = clone();
-    expect(backup.schema_version).toBe(78);
-    expect(backup.tables.operations[0].schema_version).toBe(78);
+    expect(backup.schema_version).toBe(79);
+    expect(backup.tables.operations[0].schema_version).toBe(79);
     const releasedAt56 = BROWSER_FK_ORDER.filter(t => isTableReleased(t, 56));
     expect(releasedAt56).toHaveLength(71);
     const released = BROWSER_FK_ORDER.filter(t => isTableReleased(t));
-    expect(released).toHaveLength(75);
-    expect(BROWSER_FK_ORDER).toHaveLength(76); // includes released 077 tables and held 079 weight_refresh_runs
+    expect(released).toHaveLength(76);
+    expect(BROWSER_FK_ORDER).toHaveLength(76); // includes released 077 tables and released 079 weight_refresh_runs
     expect(backup.tables.stored_feed_plan_locks).toEqual([]);
     expect(backup.tables.animal_lactation_periods).toEqual([]);
     expect(Object.keys(backup.tables).sort()).toEqual([...released].sort());

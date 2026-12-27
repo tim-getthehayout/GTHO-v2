@@ -1,5 +1,5 @@
 /**
- * Migration 078 explicit held proof. Schema 78 is released by default (ceiling 78, held []).
+ * Migration 078 explicit held proof. Schema 78 is released by default (ceiling 79, held []).
  * This file forces the unweaned ADG gate to an EXPLICIT held pair (ceiling 78, held [78]) and
  * checks that Settings, Tools, Animals, and the weight-history tag stay off.
  * Default arguments of isUnweanedAdgReleased() read the module's own bindings, which a
@@ -49,9 +49,9 @@ describe('migration 078 explicit held [78] gate (unweaned ADG)', () => {
   });
 
   it('is released by default and stays off for an explicit held [78]', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(78);
+    expect(RELEASED_SCHEMA_VERSION).toBe(79);
     expect(UNWEANED_ADG_SCHEMA_VERSION).toBe(78);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([79]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(isUnweanedAdgReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS)).toBe(true);
     expect(isUnweanedAdgReleased(78, [])).toBe(true);
     expect(isUnweanedAdgReleased()).toBe(false);

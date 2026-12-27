@@ -1,5 +1,5 @@
 /**
- * Migration 076 explicit held proof. Schema 76 is released by default (ceiling 78, held []).
+ * Migration 076 explicit held proof. Schema 76 is released by default (ceiling 79, held []).
  * This file forces the certification gate to an EXPLICIT held pair (ceiling 76, held [76]) and
  * checks that capture fields, archive-instead-of-delete, and the Reports Hub columns stay off.
  * Default arguments of isCertificationCaptureReleased() read the module's own bindings, which a
@@ -83,8 +83,8 @@ function headersOf(root) {
 
 describe('migration 076 explicit held [76] gate', () => {
   it('is released by default and stays off for an explicit held [76]', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(78);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([79]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(79);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(isCertificationCaptureReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS)).toBe(true);
     expect(isCertificationCaptureReleased(76, [])).toBe(true);
     expect(isCertificationCaptureReleased()).toBe(false);
@@ -96,14 +96,14 @@ describe('migration 076 explicit held [76] gate', () => {
     expect(new Set(names).size).toBe(24);
   });
 
-  it('omits every 076 column from the five entity payloads and stamps onboarding at 78', () => {
+  it('omits every 076 column from the five entity payloads and stamps onboarding at 79', () => {
     const operation = OperationEntity.create({
       name: 'Held farm', certificationStandards: ['opt', 'aga'],
     });
     const opShape = OperationEntity.toSupabaseShape(operation);
     expect(opShape).not.toHaveProperty('certification_standards');
     const onboard = OperationEntity.toOnboardingSupabaseShape(operation);
-    expect(onboard.schema_version).toBe(78);
+    expect(onboard.schema_version).toBe(79);
     expect(onboard).not.toHaveProperty('certification_standards');
 
     const batch = Batch.create({

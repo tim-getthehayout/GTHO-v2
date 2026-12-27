@@ -634,9 +634,9 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 78;
     return b;
   },
-  // 078 → 079 (weight refresh runs; held; file only, not applied). Older backups get an empty
-  // table. The released ceiling stays 78, so migrateBackupForward does not call this step
-  // until a release PR raises CURRENT_SCHEMA_VERSION.
+  // 078 → 079 (weight refresh runs; released; applied on prod Dec 27, 2026,
+  // ledger 20261227182726 weight_refresh_runs). Older backups get an empty table.
+  // Stamp moves to 79.
   78: (b) => {
     b.tables ??= {};
     b.tables.weight_refresh_runs ??= [];

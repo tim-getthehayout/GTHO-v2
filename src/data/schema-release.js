@@ -24,14 +24,15 @@
  * landing, #630), schema 75 (supplier names on
  * stored-feed batches), schema 76 (certification
  * standards capture), schema 77 (declared grazing seasons, supplement log,
- * certification attachments) and schema 78 (farm_settings unweaned ADG
- * defaults)
+ * certification attachments), schema 78 (farm_settings unweaned ADG
+ * defaults) and schema 79 (weight refresh runs)
  * are released after verified apply.
  * Schema 77 (declared grazing seasons, supplement log, certification attachments) is released.
  * Schema 78 (farm_settings unweaned ADG defaults) is released.
- * RELEASED_SCHEMA_VERSION is 78; HELD_SCHEMA_VERSIONS is [79].
+ * Schema 79 (weight refresh runs) is released.
+ * RELEASED_SCHEMA_VERSION is 79; HELD_SCHEMA_VERSIONS is [].
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 78;
+export const RELEASED_SCHEMA_VERSION = 79;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -251,16 +252,23 @@ export const CERTIFICATION_RECORDS_SCHEMA_VERSION = 77;
 // reaches 78 and 78 is not held (isUnweanedAdgReleased). gtho-mcp and gtho-onboarding
 // are redeployed by GTHO Design after this PR merges. TOOL_VERSION stays '16'.
 export const UNWEANED_ADG_SCHEMA_VERSION = 78;
-// Migration 079 (weight refresh runs). FILE ONLY, not applied.
-// Animals Refresh past weights and Undo stay off until the ceiling reaches 79
-// and 79 is not held (isWeightRefreshRunsReleased). RELEASED_SCHEMA_VERSION stays 78.
+// Migration 079 (weight refresh runs).
+// RELEASED by this release PR, which raises the ceiling to 79 and clears the held set
+// (067 / 068 / 069 / 070 / 071 / 072 / 073 / 074 / 075 / 076 / 077 / 078 pattern).
+// Applied on v2 prod Dec 27, 2026, ledger 20261227182726 weight_refresh_runs.
+// Backup gtho-v2-prod-2026-12-27-pre-079. Ledger has 69 rows. All 3 operations are at schema 79.
+// STAGED_COLUMNS[79] and STAGED_TABLES[79] stay as the restore proofs. Animals Refresh past
+// weights and Undo turn on once the ceiling reaches 79 and 79 is not held
+// (isWeightRefreshRunsReleased). The web app uses that once this release is live.
+// gtho-mcp and gtho-onboarding are redeployed by GTHO Design after this PR merges.
+// TOOL_VERSION stays '16'.
 export const WEIGHT_REFRESH_RUNS_SCHEMA_VERSION = 79;
-export const HELD_SCHEMA_VERSIONS = [79];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 079 (weight refresh runs, held). Proof for restore. Not applied.
+  // 079 (weight refresh runs, released). Proof for restore.
   79: {
     weight_refresh_runs: [
       'id', 'operation_id', 'created_by', 'created_at', 'updated_at',
@@ -417,7 +425,7 @@ export const STAGED_TABLES = {
   63: ['animal_lactation_periods'],
   // 077 (declared grazing seasons, supplement log, certification attachments, released). Proof for restore.
   77: ['grazing_seasons', 'supplement_logs', 'certification_attachments'],
-  // 079 (weight refresh runs, held). Proof for restore. isTableReleased skips it until the ceiling is 79.
+  // 079 (weight refresh runs, released). Proof for restore.
   79: ['weight_refresh_runs'],
 };
 
@@ -563,8 +571,8 @@ export function isUnweanedAdgReleased(ceiling = RELEASED_SCHEMA_VERSION, held = 
 
 /**
  * Weight refresh runs (079): true only once the ceiling reaches 79 and 79 is not held.
- * Until then Animals hides Refresh past weights, the run entity refuses writes, and
- * Settings → Tools keeps the older past-weight row.
+ * Animals then shows Refresh past weights for an owner or admin, and Undo works across
+ * devices. Settings → Tools no longer has the older past-weight row.
  */
 export function isWeightRefreshRunsReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
   return Number.isInteger(ceiling)

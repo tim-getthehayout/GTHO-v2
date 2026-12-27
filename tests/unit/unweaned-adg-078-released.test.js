@@ -1,6 +1,6 @@
 /**
  * Migration 078 released behavior tests. The unweaned ADG gate is on by default
- * at ceiling 78 with nothing held.
+ * at ceiling 79 with nothing held.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -62,9 +62,9 @@ function makeAnimal(overrides) {
 }
 
 describe('migration 078 released default gate', () => {
-  it('is released by default at ceiling 78 with nothing held', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(78);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([79]);
+  it('is released by default at ceiling 79 with nothing held', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(79);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(isUnweanedAdgReleased()).toBe(true);
   });
 });

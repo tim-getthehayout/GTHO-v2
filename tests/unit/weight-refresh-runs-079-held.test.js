@@ -1,5 +1,10 @@
 /**
- * Schema 79 stays held. The Animals button stays hidden and Tools stays visible.
+ * Migration 079 explicit held proof. Schema 79 is released by default (ceiling 79, held []).
+ * This file forces the weight-refresh gate to an EXPLICIT held pair (ceiling 78, held [79]) and
+ * checks that the Animals button and run writes stay off.
+ * Default arguments of isWeightRefreshRunsReleased() read the module's own bindings, which a
+ * vi.mock spread does not change, so the mocked gate evaluates the real function with the explicit pair.
+ * Settings → Tools no longer has the old row, held or released.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
@@ -10,6 +15,15 @@ const session = vi.hoisted(() => ({
 vi.mock('../../src/features/auth/session.js', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, getUser: () => session.user };
+});
+vi.mock('../../src/data/schema-release.js', async (orig) => {
+  const actual = await orig();
+  return {
+    ...actual,
+    isWeightRefreshRunsReleased: (...args) => (args.length === 0
+      ? actual.isWeightRefreshRunsReleased(78, [79])
+      : actual.isWeightRefreshRunsReleased(...args)),
+  };
 });
 
 import { _reset, add, setSyncAdapter } from '../../src/data/store.js';
@@ -54,12 +68,16 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('weight refresh runs 079 held', () => {
-  it('keeps the ceiling at 78, hides the Animals button, and still shows Tools', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(78);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([79]);
+describe('weight refresh runs 079 explicit held', () => {
+  it('is released by default and stays off for an explicit held [79]', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(79);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(isWeightRefreshRunsReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS)).toBe(true);
+    expect(isWeightRefreshRunsReleased(79, [])).toBe(true);
     expect(isWeightRefreshRunsReleased()).toBe(false);
-    expect(isTableReleased('weight_refresh_runs')).toBe(false);
+    expect(isWeightRefreshRunsReleased(78, [79])).toBe(false);
+    expect(isTableReleased('weight_refresh_runs')).toBe(true);
+    expect(isTableReleased('weight_refresh_runs', 78)).toBe(false);
     expect(() => RunEntity.toSupabaseShape(RunEntity.create({
       operationId: OP,
       dateFrom: '2026-01-01',
@@ -99,7 +117,7 @@ describe('weight refresh runs 079 held', () => {
     expect(top.textContent).toBe('Cancel');
     const tools = document.createElement('div');
     tools.appendChild(renderToolsSection(OP));
-    expect(tools.querySelector('[data-testid="tools-refresh-past-weights-row"]')).toBeTruthy();
-    expect(tools.querySelector('[data-testid="tools-refresh-past-weights-open"]')).toBeTruthy();
+    expect(tools.querySelector('[data-testid="tools-refresh-past-weights-row"]')).toBeNull();
+    expect(tools.querySelector('[data-testid="tools-refresh-past-weights-open"]')).toBeNull();
   });
 });

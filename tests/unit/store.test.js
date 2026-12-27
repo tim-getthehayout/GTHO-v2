@@ -18,8 +18,8 @@ describe('store', () => {
   });
 
   describe('ENTITY_TYPES', () => {
-    it('has 78 entity types (13 client-safe assistant artifacts; #451 adds 2 read-only history types; #449 adds 2 dairy types; #436 adds 2 held plan types; #377 adds 1 held lock type; #612 Part 2 adds 1 held lactation-period type; released 077 adds grazing seasons, supplement logs, and certification attachments)', () => {
-      expect(ENTITY_TYPES).toHaveLength(79); // includes held 079 weightRefreshRuns
+    it('has 79 entity types (13 client-safe assistant artifacts; #451 adds 2 read-only history types; #449 adds 2 dairy types; #436 adds 2 held plan types; #377 adds 1 held lock type; #612 Part 2 adds 1 held lactation-period type; released 077 adds grazing seasons, supplement logs, and certification attachments; released 079 adds weight refresh runs)', () => {
+      expect(ENTITY_TYPES).toHaveLength(79); // includes released 079 weightRefreshRuns
     });
   });
 

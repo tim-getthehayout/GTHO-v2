@@ -1,6 +1,7 @@
 /**
  * @file Explicit past-event weight refresh and adjustment.
- * Cases 1–18 from session_briefs/PAST_EVENT_WEIGHT_REFRESH_2026-12-26.md.
+ * Cases 1–11 and 15–18 from session_briefs/PAST_EVENT_WEIGHT_REFRESH_2026-12-26.md.
+ * Settings Tools cases 12–14 are covered by the Animals Refresh past weights dialog.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
@@ -31,11 +32,6 @@ import {
   openPastEventDetailSheet,
   resetPastEventDetailSheet,
 } from '../../src/features/events/rotation-calendar/past-event-detail-sheet.js';
-import {
-  openRefreshPastWeightsSheet,
-  resetRefreshPastWeightsSheet,
-} from '../../src/features/settings/refresh-past-weights.js';
-import { renderToolsSection } from '../../src/features/settings/tools-section.js';
 import { RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS } from '../../src/data/schema-release.js';
 import { TOOL_VERSION } from '../../src/features/connector/server/config.js';
 import * as OperationEntity from '../../src/entities/operation.js';
@@ -63,7 +59,6 @@ beforeEach(() => {
   document.body.innerHTML = '';
   resetPastEventDetailSheet();
   resetAdjustWindowWeightSheet();
-  resetRefreshPastWeightsSheet();
   resetSheetScrollLock();
 });
 
@@ -71,7 +66,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   resetPastEventDetailSheet();
   resetAdjustWindowWeightSheet();
-  resetRefreshPastWeightsSheet();
   resetSheetScrollLock();
   document.body.innerHTML = '';
 });
@@ -85,12 +79,6 @@ function boot(unitSystem = 'imperial') {
   put('farms', FarmEntity, { id: FARM, operationId: OP, name: 'Farm' }, 'farms');
   put('locations', LocationEntity, {
     id: LOC, operationId: OP, farmId: FARM, name: 'North Field', type: 'land', landUse: 'pasture',
-  }, 'locations');
-}
-
-function addLocation(id, name) {
-  put('locations', LocationEntity, {
-    id, operationId: OP, farmId: FARM, name, type: 'land', landUse: 'pasture',
   }, 'locations');
 }
 
@@ -340,7 +328,6 @@ describe('helper', () => {
 
 describe.each(['imperial', 'metric'])('sheets (%s)', (unitSystem) => {
   const changedKg = 450;
-  const tieKg = unitSystem === 'imperial' ? 400.1 : 400.4;
 
   function seedChanged(avg = 400, live = changedKg) {
     boot(unitSystem);
@@ -498,164 +485,6 @@ describe.each(['imperial', 'metric'])('sheets (%s)', (unitSystem) => {
     expect(getById('eventGroupWindows', 'gw-1').headCount).toBe(4);
   });
 
-  function seedBatchTrio() {
-    boot(unitSystem);
-    addLocation('loc-2', 'South Field');
-    const today = getLocalTodayStr();
-    const specs = [
-      ['changed', 'Changed Herd', today, 400, changedKg],
-      ['current', 'Current Herd', addDays(today, -1), 400, tieKg],
-      ['missing', 'Empty Herd', addDays(today, -2), 400, null],
-    ];
-    for (const [id, name, day, saved, live] of specs) {
-      addGroup(`g-${id}`, name);
-      addEventStay({
-        eventId: `ev-${id}`, pwId: `pw-${id}`,
-        locationId: id === 'current' ? 'loc-2' : LOC,
-        opened: addDays(day, -5), closed: day,
-      });
-      addGw({
-        id: `gw-${id}`, eventId: `ev-${id}`, groupId: `g-${id}`,
-        dateJoined: addDays(day, -5), dateLeft: day, headCount: 6, avgWeightKg: saved,
-      });
-      if (live != null) {
-        addAnimal({ id: `a-${id}` });
-        addMember({ id: `m-${id}`, animalId: `a-${id}`, groupId: `g-${id}`, dateJoined: addDays(day, -9) });
-        addWt({ id: `w-${id}`, animalId: `a-${id}`, day: addDays(day, -3), kg: live });
-      }
-    }
-    return rememberBasis();
-  }
-
-  function check(id) {
-    return q(`refresh-weights-check-${id}`);
-  }
-
-  it('12. batch defaults, select all, deselect, and manual no-weights checks', () => {
-    seedBatchTrio();
-    document.body.appendChild(renderToolsSection(OP));
-    const row = q('tools-refresh-past-weights-row');
-    expect(row.textContent).toContain('Refresh past event weights');
-    expect(row.textContent).toContain('Recompute the saved average weight on past group stays from animal weights, as of each stay\'s leave date. You review every change before saving.');
-    q('tools-refresh-past-weights-open').click();
-    expect(document.getElementById('refresh-past-weights-wrap').classList.contains('open')).toBe(true);
-    expect(check('gw-changed').checked).toBe(true);
-    expect(check('gw-current').checked).toBe(false);
-    expect(check('gw-missing').checked).toBe(false);
-    expect(check('gw-missing').disabled).toBe(true);
-    expect(q('refresh-weights-summary').textContent).toBe(
-      '1 selected of 3 past group stays · 1 changed · 1 up to date · 1 with no weights available',
-    );
-    check('gw-current').checked = true;
-    fire(check('gw-current'), 'change');
-    q('refresh-weights-select-changed').click();
-    expect(check('gw-changed').checked).toBe(true);
-    expect(check('gw-current').checked).toBe(true);
-    expect(check('gw-missing').checked).toBe(false);
-    q('refresh-weights-deselect-all').click();
-    expect(check('gw-changed').checked).toBe(false);
-    expect(check('gw-current').checked).toBe(false);
-    expect(check('gw-missing').checked).toBe(false);
-    expect(q('refresh-weights-save').disabled).toBe(true);
-
-    const manual = q('refresh-weights-manual-gw-missing');
-    manual.value = unitSystem === 'imperial' ? '800' : '360';
-    fire(manual, 'input');
-    expect(check('gw-missing').disabled).toBe(false);
-    expect(check('gw-missing').checked).toBe(true);
-    expect(q('refresh-weights-proposed-gw-missing').textContent).toBe(
-      formatMeasure(manualWeightToKg(manual.value, unitSystem), 'weight', { unitSystem }),
-    );
-    manual.value = '';
-    fire(manual, 'input');
-    expect(check('gw-missing').disabled).toBe(true);
-    expect(check('gw-missing').checked).toBe(false);
-    manual.value = '0';
-    fire(manual, 'input');
-    expect(q('refresh-weights-error-gw-missing').textContent).toBe('Enter a weight greater than 0.');
-    expect(check('gw-missing').checked).toBe(false);
-
-    check('gw-changed').checked = false;
-    fire(check('gw-changed'), 'change');
-    const end = q('refresh-weights-end');
-    end.value = addDays(getLocalTodayStr(), 1);
-    fire(end, 'change');
-    expect(check('gw-changed').checked).toBe(true);
-    expect(check('gw-current').checked).toBe(false);
-
-    const start = q('refresh-weights-start');
-    start.value = addDays(getLocalTodayStr(), 3);
-    fire(start, 'change');
-    expect(q('refresh-weights-summary').textContent).toBe('Choose a From date on or before the To date.');
-    expect(q('refresh-weights-empty')).toBeNull();
-    expect(q('refresh-weights-save').disabled).toBe(true);
-    const startAgain = q('refresh-weights-start');
-    const endAgain = q('refresh-weights-end');
-    startAgain.value = '2001-01-01';
-    endAgain.value = '2001-01-10';
-    fire(endAgain, 'change');
-    expect(q('refresh-weights-empty').textContent).toBe('No past group stays left in this date range.');
-    expect(q('refresh-weights-summary').textContent).not.toContain('Choose a From');
-  });
-
-  function addOtherChanged() {
-    const day = addDays(getLocalTodayStr(), -3);
-    addGroup('g-other', 'Other Herd');
-    addEventStay({
-      eventId: 'ev-other', pwId: 'pw-other', opened: addDays(day, -5), closed: day,
-    });
-    addGw({
-      id: 'gw-other', eventId: 'ev-other', groupId: 'g-other',
-      dateJoined: addDays(day, -5), dateLeft: day, headCount: 6, avgWeightKg: 400,
-    });
-    addAnimal({ id: 'a-other' });
-    addMember({ id: 'm-other', animalId: 'a-other', groupId: 'g-other', dateJoined: addDays(day, -9) });
-    addWt({ id: 'w-other', animalId: 'a-other', day: addDays(day, -3), kg: 480 });
-  }
-
-  it('13–14. save selected writes changed rows, counts skips and stale rows, and keeps head count', () => {
-    const basis = seedBatchTrio();
-    addOtherChanged();
-    openRefreshPastWeightsSheet(OP);
-    check('gw-current').checked = true;
-    fire(check('gw-current'), 'change');
-    const spy = vi.spyOn(storeMod, 'update');
-    realUpdate(
-      'eventGroupWindows', 'gw-other', { avgWeightKg: 420 },
-      GwEntity.validate, GwEntity.toSupabaseShape, 'event_group_windows',
-    );
-    q('refresh-weights-save').click();
-    const writes = spy.mock.calls.filter((call) => call[2] && Object.hasOwn(call[2], 'avgWeightKg'));
-    expect(writes.length).toBeGreaterThan(0);
-    expect(writes.every((call) => Object.keys(call[2]).length === 1)).toBe(true);
-    expect(getById('eventGroupWindows', 'gw-changed').avgWeightKg).toBe(changedKg);
-    expect(getById('eventGroupWindows', 'gw-changed').headCount).toBe(6);
-    expect(getById('eventGroupWindows', 'gw-other').avgWeightKg).toBe(420);
-    expect(getById('eventGroupWindows', 'gw-other').headCount).toBe(6);
-    expect(getById('eventGroupWindows', 'gw-current').avgWeightKg).toBe(400);
-    expect(getById('eventGroupWindows', 'gw-current').headCount).toBe(6);
-    expect(q('refresh-weights-result').textContent).toBe(
-      'Saved 1 · Skipped 1 unchanged · Not saved 1 because weights changed since the preview',
-    );
-    expect(getAll('historicalAnimalBasis').map((row) => ({ ...row }))).toEqual(basis);
-  });
-
-  it('13. a thrown batch write restores rows already written in that save', () => {
-    const basis = seedBatchTrio();
-    addOtherChanged();
-    openRefreshPastWeightsSheet(OP);
-    vi.spyOn(storeMod, 'update').mockImplementation((type, id, changes, ...rest) => {
-      if (id === 'gw-other') throw new Error('disk');
-      return realUpdate(type, id, changes, ...rest);
-    });
-    q('refresh-weights-save').click();
-    expect(q('refresh-weights-result').textContent).toBe("Couldn't save. Nothing was changed.");
-    expect(getById('eventGroupWindows', 'gw-changed').avgWeightKg).toBe(400);
-    expect(getById('eventGroupWindows', 'gw-other').avgWeightKg).toBe(400);
-    expect(getById('eventGroupWindows', 'gw-changed').headCount).toBe(6);
-    expect(getAll('historicalAnimalBasis').map((row) => ({ ...row }))).toEqual(basis);
-  });
-
   it('16. Group weights lists closed windows and stays off when every window is open', () => {
     seedChanged();
     addGroup('g-open', 'Still Here');
@@ -778,11 +607,11 @@ describe('edit dialog and schema', () => {
     });
   });
 
-  it('18. released schema stays 78 and nothing is held', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(78);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([79]);
+  it('18. released schema stays 79 and nothing is held', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(79);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(TOOL_VERSION).toBe('16');
     const demo = fs.readFileSync('scripts/demo-clone.mjs', 'utf8');
-    expect(demo).toContain('export const TARGET_SCHEMA_VERSION = 78;');
+    expect(demo).toContain('export const TARGET_SCHEMA_VERSION = 79;');
   });
 });

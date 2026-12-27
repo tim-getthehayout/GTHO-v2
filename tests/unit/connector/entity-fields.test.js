@@ -90,8 +90,8 @@ describe('connector entity fields', () => {
     // 063 added animal_lactation_periods; 064 changed no offered table or column, so it is 63, not 64.
     // The 061 PGlite harness generates the catalog from migrations 001–063 and pins 63.
     expect(CATALOG_SCHEMA_VERSION).toBe(63);
-    expect(RELEASED_SCHEMA_VERSION).toBe(78);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([79]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(79);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(TOOL_VERSION).toBe('16');
     expect(TABLE_COLUMNS).not.toHaveProperty('grazing_seasons');
     expect(TABLE_COLUMNS).not.toHaveProperty('supplement_logs');

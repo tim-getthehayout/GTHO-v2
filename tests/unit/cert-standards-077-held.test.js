@@ -1,5 +1,5 @@
 /**
- * Migration 077 explicit held proof. Schema 77 is released by default (ceiling 78, held []).
+ * Migration 077 explicit held proof. Schema 77 is released by default (ceiling 79, held []).
  * This file forces the records gate to an EXPLICIT held pair (ceiling 76, held [77]) and
  * checks that seasons, the supplement log, attachments, and report columns stay off.
  * Default arguments of isCertificationRecordsReleased() read the module's own bindings, which a
@@ -80,8 +80,8 @@ function grazingRow() {
 
 describe('migration 077 explicit held [77] gate', () => {
   it('is released by default and stays off for an explicit held [77]', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(78);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([79]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(79);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(isCertificationRecordsReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS)).toBe(true);
     expect(isCertificationRecordsReleased(77, [])).toBe(true);
     expect(isCertificationRecordsReleased()).toBe(false);
@@ -96,7 +96,7 @@ describe('migration 077 explicit held [77] gate', () => {
     }
   });
 
-  it('accepts schema 77 and 78 backups, refuses 79, and keeps held rows out of the sync payload', () => {
+  it('accepts schema 77, 78, and 79 backups, refuses 80, and keeps held rows out of the sync payload', () => {
     resetForms('metric');
     const backup = {
       format: 'gtho-v2-backup',
@@ -107,7 +107,8 @@ describe('migration 077 explicit held [77] gate', () => {
     };
     expect(validateBackup(backup).valid).toBe(true);
     expect(validateBackup({ ...backup, schema_version: 78 }).valid).toBe(true);
-    expect(validateBackup({ ...backup, schema_version: 79 }).valid).toBe(false);
+    expect(validateBackup({ ...backup, schema_version: 79 }).valid).toBe(true);
+    expect(validateBackup({ ...backup, schema_version: 80 }).valid).toBe(false);
 
     const row = grazingRow();
     mergeRemote('grazingSeasons', [row]);

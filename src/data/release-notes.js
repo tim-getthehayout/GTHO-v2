@@ -16,6 +16,7 @@ export const RELEASE_NOTES = [
       'On Animals, filters are together at the top and every action, including Add animal, Record a birth, Assign newborn to dam, Batch weights, Calf Weight Adjust, Print preg-check worksheet, Classes, Treatments and AI Sires, is together in one row below the filters.',
       'Reports has a Certifier audit packet page. It gathers herd traceability, pasture share and grazing days, off-pasture reasons, feed batches and attestations, the supplement log, treatments, and a list of attached documents for any date range, with declared grazing seasons as quick picks, and you can print it or save it as a PDF.',
       'Update weights has Cancel at the top, so you can leave a long list without scrolling to the bottom.',
+      'On Animals, an owner or admin can use Refresh past weights to update the saved average weight of past closed stays for the selected group and filters, see a preview first, and undo the newest refresh later from any device. The old Refresh past event weights row in Settings, Tools is gone because Animals is now the place to do this.',
     ],
   },
   {

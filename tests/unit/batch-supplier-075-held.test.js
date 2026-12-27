@@ -1,5 +1,5 @@
 /**
- * Migration 075 explicit held proof. Schema 75 is released by default (ceiling 78, held []).
+ * Migration 075 explicit held proof. Schema 75 is released by default (ceiling 79, held []).
  * This file forces the supplier gate to an EXPLICIT held pair (ceiling 75, held [75]) and checks
  * that Supplier stays off the batch sheet, the sync payload, and Reports #6 and #7.
  * Default arguments of isBatchSupplierReleased() read the module's own bindings, which a vi.mock
@@ -51,8 +51,8 @@ beforeAll(() => setLocale('en', en));
 describe('migration 075 explicit held [75] gate', () => {
   it('is released only when the ceiling is at least 75 and 75 is not held', () => {
     // Default compiled state: released.
-    expect(RELEASED_SCHEMA_VERSION).toBe(78);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([79]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(79);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(isBatchSupplierReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS)).toBe(true);
     expect(isBatchSupplierReleased(75, [])).toBe(true);
     // Explicit held pair: not released (the gate this file forces on the sheet, payload, and reports).

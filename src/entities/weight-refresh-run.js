@@ -1,4 +1,4 @@
-/** @file Entity: weight_refresh_runs (079, held). Cross-device undo log for past weight refresh. */
+/** @file Entity: weight_refresh_runs (079, released). Cross-device undo log for past weight refresh. */
 import { isWeightRefreshRunsReleased, WEIGHT_REFRESH_RUNS_SCHEMA_VERSION } from '../data/schema-release.js';
 import { t } from '../i18n/i18n.js';
 

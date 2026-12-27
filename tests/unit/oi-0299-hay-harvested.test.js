@@ -141,7 +141,7 @@ function makeFakeDb({
             access_level: accessLevel,
           },
           onboarding_session: null,
-          schema_version: 78,
+          schema_version: 79,
         };
       }
       return null;

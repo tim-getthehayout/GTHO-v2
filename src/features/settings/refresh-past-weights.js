@@ -232,7 +232,7 @@ function renderTable() {
       cell(headers[2], null, [row.groupName]),
       cell(headers[3], null, [datesText(row)]),
       cell(headers[4], null, [formatMeasure(row.savedAvgWeightKg, 'weight', { unitSystem: us })]),
-      cell(headers[5], null, proposedKids),
+      cell(headers[5], null, [el('div', { className: 'refresh-weights-proposed' }, proposedKids)]),
       cell(headers[6], `refresh-weights-delta-${row.windowId}`, ['']),
       cell(headers[7], `refresh-weights-dmi-${row.windowId}`, ['']),
     ]));

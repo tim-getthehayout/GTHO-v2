@@ -6012,18 +6012,22 @@ button.bnav-item {
   padding: 6px 4px;
   text-align: left;
   vertical-align: top;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-size: 13px;
   border-bottom: 1px solid var(--border);
 }
+.refresh-weights-proposed {
+  min-width: 0;
+  max-width: 100%;
+}
+.refresh-weights-proposed input[type="number"] {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
 @media (max-width: 899px) {
   .refresh-weights-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
+    display: none;
   }
   .refresh-weights-table,
   .refresh-weights-table tbody,
@@ -6041,6 +6045,7 @@ button.bnav-item {
   .refresh-weights-table td {
     display: flex;
     justify-content: space-between;
+    align-items: flex-start;
     gap: 8px;
     border-bottom: 0;
     padding: 4px 0;
@@ -6048,7 +6053,16 @@ button.bnav-item {
   .refresh-weights-table td::before {
     content: attr(data-label);
     color: var(--text2);
-    flex: 0 0 42%;
+    flex: 0 0 38%;
+  }
+  .refresh-weights-table td > * {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 62%;
+    text-align: right;
+  }
+  .refresh-weights-proposed input[type="number"] {
+    text-align: left;
   }
 }
 

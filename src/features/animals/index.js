@@ -65,10 +65,11 @@ import { ANIMAL_CLASSES_BY_SPECIES } from '../onboarding/seed-data.js';
 import { DEFAULT_EXCRETION_RATES } from '../../calcs/excretion-defaults.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { localFormTimestamp, optionalFormNumber } from '../../utils/form-values.js';
-import { isCertificationRecordsReleased } from '../../data/schema-release.js';
+import { isCertificationRecordsReleased, isUnweanedAdgReleased } from '../../data/schema-release.js';
 import { isAnimalArchived, formatStandardsList } from '../cert/certification-helpers.js';
 import { renderAttachmentsSection } from '../cert/attachments-section.js';
-import { disqualifiedBadge, archivedBadge } from '../cert/certification-fields.js';
+import { disqualifiedBadge, archivedBadge, shapeBadge } from '../cert/certification-fields.js';
+import { openUnweanedAdgSheet } from './unweaned-adg-sheet.js';
 import { mountAnimalCertSection, mountTreatmentHistory } from './cert-capture.js';
 
 // ─── State ──────────────────────────────────────────────────────────────
@@ -115,12 +116,16 @@ export function renderAnimalsScreen(container) {
 
   // ── Containers ──
   const filterWrap = el('div', { className: 'agc-wrap' });
+  const adgConfirm = isUnweanedAdgReleased()
+    ? el('div', { 'data-testid': 'adg-confirm', role: 'status' })
+    : null;
   const configRow = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '5px', marginBottom: '8px' } });
   const groupsCard = el('div', { className: 'card', style: { marginBottom: '8px' } });
   const showingWrap = el('div', { 'data-testid': 'animals-showing-wrap' });
   const animalListWrap = el('div', { 'data-testid': 'animals-list' });
 
   container.appendChild(filterWrap);
+  if (adgConfirm) container.appendChild(adgConfirm);
   container.appendChild(configRow);
   container.appendChild(groupsCard);
   container.appendChild(showingWrap);
@@ -402,6 +407,16 @@ export function renderAnimalsScreen(container) {
       ]));
     }
     filterWrap.appendChild(groupsRow);
+    if (isUnweanedAdgReleased()) {
+      filterWrap.appendChild(el('div', { className: 'adg-open-row' }, [
+        el('button', {
+          type: 'button',
+          className: 'btn btn-outline btn-sm adg-hit',
+          'data-testid': 'animals-unweaned-adg-open',
+          onClick: () => openUnweanedAdgSheet({ operationId, confirmEl: adgConfirm }),
+        }, [t('adg.open')]),
+      ]));
+    }
 
     const groupPool = animalsAfterGroupsFilter();
     const speciesKeys = distinctSpeciesInPool(groupPool);
@@ -2993,8 +3008,13 @@ export function openAnimalSheet(existingAnimal, operationId, farmId) {
       const wHistEl = el('div', { style: { fontSize: '12px', color: 'var(--text2)', maxHeight: '120px', overflowY: 'auto' } });
       for (const w of animalWeights) {
         const when = (w.recordedAt || w.date || '').slice(0, 10) || '?';
+        const whenCell = el('span', {}, [when]);
+        if (isUnweanedAdgReleased() && w.source === 'adg_estimate') {
+          whenCell.appendChild(document.createTextNode(' '));
+          whenCell.appendChild(shapeBadge(`adg-weight-badge-${w.id}`, '\u2248', t('adg.badge')));
+        }
         wHistEl.appendChild(el('div', { style: { display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '0.5px solid var(--border)' } }, [
-          el('span', {}, [when]),
+          whenCell,
           el('span', { style: { fontWeight: '500' } }, [`${display(w.weightKg, 'weight', unitSys, 0)}${w.notes ? ' \u00B7 ' + w.notes : ''}`]),
         ]));
       }

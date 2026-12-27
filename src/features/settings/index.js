@@ -56,6 +56,7 @@ import {
 } from '../../calcs/farm-season.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
 import { renderToolsSection } from './tools-section.js';
+import { renderUnweanedAdgSettingsBlock } from '../animals/unweaned-adg-sheet.js';
 import { openMemberManagementSheet, getCurrentUserRole, getMemberCount, renderMemberSheetMarkup } from './member-management.js';
 import { renderConnectedAssistantsSection } from '../connector/connected-assistants.js';
 import { renderGuidedSetupSection } from '../onboarding/client/guided-settings.js';
@@ -251,6 +252,7 @@ function renderFarmSection(fs, _rootContainer) {
   ]);
 
   const statusEl = el('div', { className: 'auth-info', 'data-testid': 'settings-farm-status' });
+  const adgBlock = renderUnweanedAdgSettingsBlock(fs);
 
   // #437 PR B §6 Q-T3: same switch (and write path) as Connected assistants; owner/admin only,
   // shown once schema 61 is released. It saves on change, not with the Save button.
@@ -286,6 +288,7 @@ function renderFarmSection(fs, _rootContainer) {
     archivedToggle,
     shareSlot,
     optInSlot,
+    ...(adgBlock ? [adgBlock.el] : []),
     el('button', {
       className: 'btn btn-green btn-sm',
       'data-testid': 'settings-farm-save',
@@ -312,6 +315,15 @@ function renderFarmSection(fs, _rootContainer) {
             return;
           }
           Object.assign(changes, check.normalized);
+        }
+        if (adgBlock) {
+          const adg = adgBlock.read();
+          if (adg.error) {
+            adgBlock.showError(adg.error);
+            return;
+          }
+          adgBlock.showError('');
+          Object.assign(changes, adg.changes);
         }
         try {
           update('farmSettings', fs.id, changes, validateFarmSetting, fsToSb, 'farm_settings');

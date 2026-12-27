@@ -34,7 +34,10 @@ describe('entity: farm-setting', () => {
     for (const k of ['dairyMode', 'milkKgPerL', 'milkGrazingOffsetDays', 'milkTotalsMode']) expect(keys).toContain(k);
     // #437 Q-T3 schema 61 (released): share member names with connected assistants
     expect(keys).toContain('connectorShareMemberNames');
-    expect(keys).toHaveLength(45);
+    expect(keys).toContain('unweanedAdgCalfKgDay');
+    expect(keys).toContain('unweanedAdgLambKgDay');
+    expect(keys).toContain('unweanedAdgKidKgDay');
+    expect(keys).toHaveLength(48);
   });
 
   it('every FIELDS entry has sbColumn', () => {

@@ -1,5 +1,5 @@
 import { releasedColumns } from '../data/schema-columns.js';
-import { RELEASED_SCHEMA_VERSION, ARCHIVED_METRICS_SCHEMA_VERSION, DAIRY_SCHEMA_VERSION, CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION } from '../data/schema-release.js';
+import { RELEASED_SCHEMA_VERSION, ARCHIVED_METRICS_SCHEMA_VERSION, DAIRY_SCHEMA_VERSION, CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION, isUnweanedAdgReleased } from '../data/schema-release.js';
 
 /** #449 (051) defaults: the column defaults; reads below 51 resolve to these. */
 export const DAIRY_DEFAULTS = Object.freeze({
@@ -115,6 +115,9 @@ export const FIELDS = {
   milkGrazingOffsetDays: { type: 'integer', required: false, sbColumn: 'milk_grazing_offset_days' },
   milkTotalsMode: { type: 'text', required: false, sbColumn: 'milk_totals_mode' },
   connectorShareMemberNames: { type: 'boolean', required: false, sbColumn: 'connector_share_member_names' },
+  unweanedAdgCalfKgDay: { type: 'numeric', required: false, sbColumn: 'unweaned_adg_calf_kg_day' },
+  unweanedAdgLambKgDay: { type: 'numeric', required: false, sbColumn: 'unweaned_adg_lamb_kg_day' },
+  unweanedAdgKidKgDay:  { type: 'numeric', required: false, sbColumn: 'unweaned_adg_kid_kg_day' },
   createdAt:                   { type: 'timestamptz', required: false, sbColumn: 'created_at' },
   updatedAt:                   { type: 'timestamptz', required: false, sbColumn: 'updated_at' },
 };
@@ -170,6 +173,10 @@ export function create(data = {}) {
     milkTotalsMode: data.milkTotalsMode ?? null,
     // Schema 61 (#437 PR B / Q-T3): null if unset → off.
     connectorShareMemberNames: data.connectorShareMemberNames ?? null,
+    // Schema 78 (held): null if unset; the run resolves built-in kg/day rates.
+    unweanedAdgCalfKgDay: data.unweanedAdgCalfKgDay ?? null,
+    unweanedAdgLambKgDay: data.unweanedAdgLambKgDay ?? null,
+    unweanedAdgKidKgDay: data.unweanedAdgKidKgDay ?? null,
     createdAt: data.createdAt ?? new Date().toISOString(),
     updatedAt: data.updatedAt ?? new Date().toISOString(),
   };
@@ -186,6 +193,13 @@ export function validate(record) {
     if (!Number.isInteger(d) || d < 0 || d > 14) errors.push('milkGrazingOffsetDays must be a whole number from 0 to 14');
   }
   if (record.milkTotalsMode != null && !MILK_TOTALS_MODES.includes(record.milkTotalsMode)) errors.push('milkTotalsMode must be per_pickup or spread_daily');
+  for (const key of ['unweanedAdgCalfKgDay', 'unweanedAdgLambKgDay', 'unweanedAdgKidKgDay']) {
+    if (record[key] == null) continue;
+    const value = record[key];
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 5) {
+      errors.push(`${key} must be greater than 0 and at most 5 kg/day`);
+    }
+  }
   return { valid: errors.length === 0, errors };
 }
 
@@ -258,6 +272,13 @@ export function toSupabaseShape(record) {
       connector_share_member_names: sinceRelease(CONNECTOR_SHARE_MEMBERS_SCHEMA_VERSION,
         record.connectorShareMemberNames, D.connectorShareMemberNames),
     }),
+    // 078: nullable. Push the value or null, never a built-in. Held omits the columns
+    // because releasedColumns() ignores HELD_SCHEMA_VERSIONS.
+    ...(isUnweanedAdgReleased() ? {
+      unweaned_adg_calf_kg_day: record.unweanedAdgCalfKgDay ?? null,
+      unweaned_adg_lamb_kg_day: record.unweanedAdgLambKgDay ?? null,
+      unweaned_adg_kid_kg_day: record.unweanedAdgKidKgDay ?? null,
+    } : {}),
     created_at: record.createdAt,
     updated_at: record.updatedAt,
   };
@@ -327,6 +348,10 @@ export function fromSupabaseShape(row) {
       && row.connector_share_member_names != null
       ? row.connector_share_member_names === true || row.connector_share_member_names === 'true'
       : null,
+    // Schema 78: numeric strings while released; held or absent stays null (built-ins resolve on read).
+    unweanedAdgCalfKgDay: isUnweanedAdgReleased() ? n(row.unweaned_adg_calf_kg_day) : null,
+    unweanedAdgLambKgDay: isUnweanedAdgReleased() ? n(row.unweaned_adg_lamb_kg_day) : null,
+    unweanedAdgKidKgDay: isUnweanedAdgReleased() ? n(row.unweaned_adg_kid_kg_day) : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

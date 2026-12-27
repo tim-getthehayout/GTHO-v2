@@ -67,7 +67,7 @@ function grazingRow() {
 describe('migration 077 held gate', () => {
   it('keeps schema 77 held and hides the three tables', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(76);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([77]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([77, 78]);
     expect(isCertificationRecordsReleased()).toBe(false);
     expect(isCertificationRecordsReleased(77, [77])).toBe(false);
     expect(isCertificationRecordsReleased(77, [])).toBe(true);

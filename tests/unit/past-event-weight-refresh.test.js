@@ -780,7 +780,7 @@ describe('edit dialog and schema', () => {
 
   it('18. released schema stays 76 and held versions stay [77]', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(76);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([77]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([77, 78]);
     expect(TOOL_VERSION).toBe('16');
     const demo = fs.readFileSync('scripts/demo-clone.mjs', 'utf8');
     expect(demo).toContain('export const TARGET_SCHEMA_VERSION = 76;');

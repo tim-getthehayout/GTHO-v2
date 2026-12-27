@@ -14,7 +14,7 @@ export const FIELDS = {
   updatedAt:   { type: 'timestamptz', required: false, sbColumn: 'updated_at' },
 };
 
-const VALID_SOURCES = ['manual', 'group_update', 'calving', 'import'];
+const VALID_SOURCES = ['manual', 'group_update', 'calving', 'import', 'adg_estimate'];
 
 export function create(data = {}) {
   return {

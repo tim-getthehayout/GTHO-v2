@@ -620,4 +620,15 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 77;
     return b;
   },
+  // 077 → 078 (farm_settings unweaned ADG defaults; held). Absent-only nulls. Existing values kept.
+  77: (b) => {
+    for (const row of b.tables?.farm_settings || []) {
+      for (const key of ['unweaned_adg_calf_kg_day', 'unweaned_adg_lamb_kg_day', 'unweaned_adg_kid_kg_day']) {
+        if (!Object.hasOwn(row, key)) row[key] = null;
+      }
+    }
+    b.schema_version = 78;
+    for (const op of b.tables?.operations || []) op.schema_version = 78;
+    return b;
+  },
 };

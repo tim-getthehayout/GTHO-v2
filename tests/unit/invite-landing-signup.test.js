@@ -85,7 +85,7 @@ const okPreview = {
 describe('held schema 74', () => {
   it('releases the ceiling at 76 with nothing held and calls get_invite_preview for the default gate', async () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(76);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([77]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([77, 78]);
     expect(INVITE_LANDING_SCHEMA_VERSION).toBe(74);
     expect(STAGED_COLUMNS[74]).toEqual({});
     expect(isInviteLandingReleased()).toBe(true);

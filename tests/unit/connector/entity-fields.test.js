@@ -38,6 +38,8 @@ const OUT_OF_SCOPE_COLUMNS = {
   ],
   animal_treatments: ['treatment_class', 'receipt_ref', 'archived_at'],
   event_paddock_windows: ['confinement_reason', 'confinement_note'],
+  // Migration 078 ADG defaults stay out of the connector catalog after schema 78 is released.
+  farm_settings: ['unweaned_adg_calf_kg_day', 'unweaned_adg_lamb_kg_day', 'unweaned_adg_kid_kg_day'],
 };
 
 function generate() {
@@ -89,7 +91,7 @@ describe('connector entity fields', () => {
     // The 061 PGlite harness generates the catalog from migrations 001–063 and pins 63.
     expect(CATALOG_SCHEMA_VERSION).toBe(63);
     expect(RELEASED_SCHEMA_VERSION).toBe(76);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([77]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([77, 78]);
     expect(TOOL_VERSION).toBe('16');
     expect(TABLE_COLUMNS).not.toHaveProperty('grazing_seasons');
     expect(TABLE_COLUMNS).not.toHaveProperty('supplement_logs');
@@ -110,6 +112,7 @@ describe('connector entity fields', () => {
       ],
       animal_treatments: ['treatment_class', 'receipt_ref', 'archived_at'],
       event_paddock_windows: ['confinement_reason', 'confinement_note'],
+      farm_settings: ['unweaned_adg_calf_kg_day', 'unweaned_adg_lamb_kg_day', 'unweaned_adg_kid_kg_day'],
     });
     expect(TABLE_COLUMNS).toHaveProperty('animal_lactation_periods');
     expect(TABLE_COLUMNS.animal_lactation_periods.map(([c]) => c)).toEqual([

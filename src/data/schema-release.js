@@ -27,7 +27,8 @@
  * are released after verified apply.
  * Schema 76 (certification standards capture) is released.
  * Schema 77 (declared grazing seasons, supplement log, certification attachments) is held.
- * RELEASED_SCHEMA_VERSION is 76; HELD_SCHEMA_VERSIONS is [77].
+ * Schema 78 (farm_settings unweaned ADG defaults) is held.
+ * RELEASED_SCHEMA_VERSION is 76; HELD_SCHEMA_VERSIONS is [77, 78].
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
 export const RELEASED_SCHEMA_VERSION = 76;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
@@ -231,11 +232,17 @@ export const BATCH_SUPPLIER_SCHEMA_VERSION = 75;
 export const CERTIFICATION_CAPTURE_SCHEMA_VERSION = 76;
 // Migration 077 (certification seasons, supplement log, attachments). HELD until its release PR.
 export const CERTIFICATION_RECORDS_SCHEMA_VERSION = 77;
-export const HELD_SCHEMA_VERSIONS = [77];
+// Migration 078 (farm_settings unweaned ADG defaults). HELD until its release PR.
+export const UNWEANED_ADG_SCHEMA_VERSION = 78;
+export const HELD_SCHEMA_VERSIONS = [77, 78];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 078 (farm_settings unweaned ADG defaults). Held. Proof for restore. No new table.
+  78: {
+    farm_settings: ['unweaned_adg_calf_kg_day', 'unweaned_adg_lamb_kg_day', 'unweaned_adg_kid_kg_day'],
+  },
   // 077 (certification seasons, supplement log, attachments). Held. Proof for restore.
   77: {
     grazing_seasons: ['id', 'operation_id', 'season_year', 'start_date', 'end_date', 'notes', 'archived_at', 'created_at', 'updated_at'],
@@ -509,4 +516,15 @@ export function isCertificationRecordsReleased(ceiling = RELEASED_SCHEMA_VERSION
   return Number.isInteger(ceiling)
     && ceiling >= CERTIFICATION_RECORDS_SCHEMA_VERSION
     && !held.includes(CERTIFICATION_RECORDS_SCHEMA_VERSION);
+}
+
+/**
+ * Unweaned ADG defaults (078): true only once the ceiling reaches 78 and 78 is not held.
+ * Until then Settings, Tools, Animals, and weight-history badges stay off, and the
+ * three farm_settings columns are not pushed.
+ */
+export function isUnweanedAdgReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
+  return Number.isInteger(ceiling)
+    && ceiling >= UNWEANED_ADG_SCHEMA_VERSION
+    && !held.includes(UNWEANED_ADG_SCHEMA_VERSION);
 }

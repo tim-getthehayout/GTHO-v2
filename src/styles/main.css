@@ -6075,3 +6075,89 @@ button.bnav-item {
     font-size: 16px !important;
   }
 }
+
+/* Estimate unweaned weights: table on a wide screen, stacked labeled cards on a phone. */
+.adg-open-row {
+  margin: 8px 0;
+}
+.adg-sheet {
+  overflow-x: hidden;
+}
+.adg-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.adg-table th,
+.adg-table td {
+  padding: 6px 4px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+.adg-table input[type="number"],
+.adg-table input[type="date"],
+.adg-table input[type="text"] {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 899px) {
+  .adg-hit {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .adg-table thead {
+    display: none;
+  }
+  .adg-table,
+  .adg-table tbody,
+  .adg-table tr,
+  .adg-table td {
+    display: block;
+    width: auto;
+    max-width: 100%;
+  }
+  .adg-table tr {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin: 0 0 8px;
+    padding: 8px;
+  }
+  .adg-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 0;
+    padding: 6px 0;
+  }
+  .adg-table td::before {
+    content: attr(data-label);
+    color: var(--text2);
+    flex: 0 0 38%;
+  }
+  .adg-table td > * {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 62%;
+  }
+  .adg-table input[type="checkbox"] {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    max-width: 44px;
+  }
+  .adg-table td.adg-note-cell,
+  .adg-table td.adg-start-cell {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .adg-table td.adg-note-cell > *,
+  .adg-table td.adg-start-cell > * {
+    max-width: 100%;
+  }
+}

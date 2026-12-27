@@ -73,6 +73,17 @@ describe('animal-weight-record entity', () => {
     expect(validate(record).valid).toBe(true);
   });
 
+  it('validate passes with source adg_estimate', () => {
+    const record = create({
+      operationId: OP_ID,
+      animalId:    ANIMAL_ID,
+      recordedAt:  '2025-06-15T00:00:00.000Z',
+      weightKg:    450,
+      source:      'adg_estimate',
+    });
+    expect(validate(record).valid).toBe(true);
+  });
+
   it('validate passes with source import', () => {
     const record = create({
       operationId: OP_ID,
@@ -123,7 +134,7 @@ describe('animal-weight-record entity', () => {
     const record = create({ operationId: OP_ID, animalId: ANIMAL_ID, recordedAt: '2025-06-15T00:00:00.000Z', weightKg: 450, source: 'scale' });
     const result = validate(record);
     expect(result.valid).toBe(false);
-    expect(result.errors).toContain('source must be one of: manual, group_update, calving, import');
+    expect(result.errors).toContain('source must be one of: manual, group_update, calving, import, adg_estimate');
   });
 
   it('validate fails when all required fields are missing', () => {

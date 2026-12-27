@@ -12,11 +12,14 @@ import { isCurrentUserDev } from '../../data/store.js';
 import { navigate } from '../../ui/router.js';
 import { CALCULATIONS_ROUTE } from './calculations.js';
 import { openRefreshPastWeightsSheet } from './refresh-past-weights.js';
+import { isUnweanedAdgReleased } from '../../data/schema-release.js';
+import { openUnweanedAdgSheet } from '../animals/unweaned-adg-sheet.js';
 
 export function renderToolsSection(operationId) {
   const children = [
     el('h3', { className: 'settings-section-title' }, [t('tools.title')]),
     renderBackfillCalvingRow(operationId),
+    renderUnweanedAdgRow(operationId),
     renderRefreshPastWeightsRow(operationId),
     // OI-0297 P1: every farm member sees the calculations (methods only, no farm data); not dev-gated.
     renderCalculationsLink(),
@@ -59,6 +62,26 @@ function renderDevToolsLink() {
     el('div', { style: { fontWeight: '600' } }, [t('settings.devToolsButtonLabel')]),
     el('div', { className: 'form-hint' }, [t('settings.devToolsHelperText')]),
     btn,
+  ]);
+}
+
+function renderUnweanedAdgRow(operationId) {
+  if (!isUnweanedAdgReleased()) return null;
+  const confirm = el('div', { 'data-testid': 'adg-confirm', role: 'status' });
+  return el('div', {
+    className: 'tools-row',
+    style: { display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginTop: 'var(--space-3)' },
+    'data-testid': 'tools-unweaned-adg-row',
+  }, [
+    el('div', { style: { fontWeight: '600' } }, [t('adg.toolsTitle')]),
+    el('div', { className: 'form-hint' }, [t('adg.toolsDescription')]),
+    el('button', {
+      type: 'button',
+      className: 'btn btn-outline adg-hit',
+      'data-testid': 'tools-unweaned-adg-open',
+      onClick: () => openUnweanedAdgSheet({ operationId, confirmEl: confirm }),
+    }, [t('adg.open')]),
+    confirm,
   ]);
 }
 

@@ -250,7 +250,7 @@ export function renderAttachmentsSection({
             .join(' · '),
         ]),
       ]);
-      const actions = el('div', { className: 'btn-row', style: { flexWrap: 'wrap' } });
+      const actions = el('div', { className: 'btn-row', style: { display: 'flex', flexWrap: 'wrap', gap: '8px', maxWidth: '100%' } });
       actions.appendChild(touchButton(`cert-attachment-preview-${row.id}`, t('cert.preview'), () => {
         void (async () => {
           if (offlineNow()) {
@@ -323,6 +323,16 @@ export function renderAttachmentsSection({
           flash = null;
           draw();
         }));
+      }
+      for (const button of actions.children) {
+        Object.assign(button.style, {
+          flex: '0 1 auto',
+          minWidth: 'fit-content',
+          maxWidth: '100%',
+          whiteSpace: 'nowrap',
+          overflowWrap: 'normal',
+          wordBreak: 'normal',
+        });
       }
       line.appendChild(actions);
       if (editingId === row.id && !archived) {

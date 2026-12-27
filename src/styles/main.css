@@ -6200,6 +6200,15 @@ button.bnav-item {
   }
 }
 
+/* Animals: on a phone the filter block scrolls with the list. Sticky pinned it inside the
+   .app-content scroller (mobile flex shell), 16px below the top padding, so rows slid behind it
+   and showed in the padding band above the group cards. Desktop never pinned it. */
+@media (max-width: 899px) {
+  .agc-wrap {
+    position: static;
+  }
+}
+
 /* Mobile polish: iOS Safari zooms the page when a focused control is under 16px. */
 @media (max-width: 899px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),

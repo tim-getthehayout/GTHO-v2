@@ -11,6 +11,7 @@ export const RELEASE_NOTES = [
       'The Season report now shows certification threshold callouts for the standards you turned on. These notes are advisory only and are not a certification decision.',
       'DMI by group and DMI by animal show a pasture-share note when the dates match a declared grazing season. Settings shows how many days each declared grazing season covers.',
       'On Animals, Batch weights now opens a weight sheet for the active animals that match your current filters, whether that is one group, several groups, or a search. The Weights button on each group card is gone.',
+      'On a phone, the Animals filters now scroll away with the list instead of covering it.',
     ],
   },
   {

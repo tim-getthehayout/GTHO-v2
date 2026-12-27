@@ -6,7 +6,7 @@ import { weightRecordDay } from '../../calcs/primitives/animal-days.js';
 import { calendarDaysBetween } from '../../calcs/primitives/time.js';
 import { isAnimalArchived } from '../cert/certification-helpers.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
-import { convert, shortUnit } from '../../utils/units.js';
+import { convert, formatMeasure, shortUnit } from '../../utils/units.js';
 import { animalDisplayName } from './animal-label.js';
 
 /** kg/day. calf 2.00 lb/day, lamb 0.50 lb/day, kid 0.35 lb/day (factor 2.20462). */
@@ -192,12 +192,18 @@ export function adgRateUnit(unitSystem) {
   return shortUnit('weight', unitSystem);
 }
 
+/** Display-unit number from the shared formatter, without the unit label. */
+export function displayWeightNumber(kg, unitSystem) {
+  const text = formatMeasure(kg, 'weight', { unitSystem, decimals: 6, unitInHeader: true });
+  if (text === '—') return NaN;
+  return Number(String(text).replace(/,/g, ''));
+}
+
 /** Two-decimal rate in the farm's unit. Not formatMeasure: a kid's 0.35 lb must not become 0.4. */
 export function formatAdgRate(kgPerDay, unitSystem) {
   const kg = Number(kgPerDay);
   if (!Number.isFinite(kg)) return '';
-  const display = unitSystem === 'metric' ? kg : convert(kg, 'weight', 'toImperial');
-  return display.toFixed(2);
+  return displayWeightNumber(kg, unitSystem).toFixed(2);
 }
 
 export function parseAdgRate(text, unitSystem) {

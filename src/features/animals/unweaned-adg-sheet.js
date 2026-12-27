@@ -25,6 +25,7 @@ import {
   isValidAdgKgDay,
   adgMaxRateDisplay,
   adgRateUnit,
+  displayWeightNumber,
 } from './unweaned-adg.js';
 
 const SPECIES = ['calf', 'lamb', 'kid'];
@@ -41,10 +42,10 @@ let session = null;
 
 function weightInputText(kg, unitSystem) {
   if (!Number.isFinite(kg)) return '';
-  const display = unitSystem === 'metric' ? kg : convert(kg, 'weight', 'toImperial');
-  const abs = Math.abs(display);
+  const shown = displayWeightNumber(kg, unitSystem);
+  const abs = Math.abs(shown);
   const decimals = abs > 0 && abs < 10 ? 1 : 0;
-  return display.toFixed(decimals);
+  return shown.toFixed(decimals);
 }
 
 function displayToKg(text, unitSystem) {

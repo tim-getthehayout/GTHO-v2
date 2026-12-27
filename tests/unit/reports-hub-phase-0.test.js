@@ -27,7 +27,7 @@ vi.mock('../../src/features/auth/session.js', () => ({
 
 const OP = '00000000-0000-0000-0000-0000000000aa';
 const FARM = '00000000-0000-0000-0000-0000000000bb';
-const KEYS = ['feed', 'dmiByGroup', 'dmiByAnimal', 'dmiForecast', 'storedFeed', 'npk', 'farmBalance', 'response', 'mapData', 'locationReport', 'hayHarvested', 'storedFeedInventory', 'storedFeedTrace', 'animals', 'season', 'surveys', 'weaning'];
+const KEYS = ['feed', 'dmiByGroup', 'dmiByAnimal', 'dmiForecast', 'storedFeed', 'npk', 'farmBalance', 'response', 'mapData', 'locationReport', 'hayHarvested', 'storedFeedInventory', 'storedFeedTrace', 'animals', 'season', 'certifier-packet', 'surveys', 'weaning'];
 
 beforeAll(() => setLocale('en', en));
 
@@ -71,7 +71,7 @@ describe('Reports hub landing', () => {
     expect(inCat('feedIntake')).toEqual(['feed', 'dmiByGroup', 'dmiByAnimal', 'dmiForecast']);
     expect(inCat('storedFeedHarvest')).toEqual(['storedFeed', 'hayHarvested', 'storedFeedInventory', 'storedFeedTrace']);
     expect(inCat('landNutrients')).toEqual(['npk', 'farmBalance', 'response', 'mapData', 'locationReport']);
-    expect(inCat('animals')).toEqual(['animals', 'season', 'surveys', 'weaning']);
+    expect(inCat('animals')).toEqual(['animals', 'season', 'certifier-packet', 'surveys', 'weaning']);
     for (const key of KEYS) {
       expect(q(root, 'reports-card-' + key).getAttribute('href')).toBe('#/reports/' + key);
     }

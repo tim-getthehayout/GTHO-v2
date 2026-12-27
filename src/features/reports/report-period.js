@@ -136,11 +136,31 @@ export function writePeriodHash({ start, end, clear = false } = {}) {
   window.history.replaceState(window.history.state, '', `${base}${next}`);
 }
 
-function paint(bar, { today, farmSettings, allowAll, onChange }) {
+function periodFromFallback(fallbackPeriod, today) {
+  if (!fallbackPeriod?.start || !fallbackPeriod?.end) return null;
+  const invalid = fallbackPeriod.end < fallbackPeriod.start;
+  return {
+    mode: 'custom',
+    start: fallbackPeriod.start,
+    end: fallbackPeriod.end,
+    invalid,
+    countedThrough: invalid ? null : earlier(fallbackPeriod.end, today),
+    clipped: fallbackPeriod.end > today,
+    today,
+  };
+}
+
+function paint(bar, options) {
+  const { today, farmSettings, allowAll, onChange, fallbackPeriod } = options;
   clear(bar);
-  const period = resolveReportPeriod({
+  const query = readPeriodFromHash(window.location.hash);
+  const hashPeriod = resolveReportPeriod({
     today, farmSettings, hash: window.location.hash, allowAll,
   });
+  // A fallback is in memory only. It shows until the farmer writes a range.
+  const period = (query.start && query.end)
+    ? hashPeriod
+    : (periodFromFallback(fallbackPeriod, today) || hashPeriod);
 
   const commit = (which, value) => {
     if (!ISO.test(value || '')) return;
@@ -148,7 +168,7 @@ function paint(bar, { today, farmSettings, allowAll, onChange }) {
     const start = which === 'start' ? value : (period.start || season.start);
     const end = which === 'end' ? value : (period.end || season.end);
     writePeriodHash({ start, end });
-    paint(bar, { today, farmSettings, allowAll, onChange });
+    paint(bar, options);
     if (onChange) onChange(resolveReportPeriod({ today, farmSettings, hash: window.location.hash, allowAll }));
   };
 
@@ -157,7 +177,7 @@ function paint(bar, { today, farmSettings, allowAll, onChange }) {
     const season = hayHarvestedSeason(anchorOn, farmSettings);
     const next = stepHayHarvestedSeason(season, delta, farmSettings);
     writePeriodHash({ start: next.start, end: next.end });
-    paint(bar, { today, farmSettings, allowAll, onChange });
+    paint(bar, options);
     if (onChange) onChange(resolveReportPeriod({ today, farmSettings, hash: window.location.hash, allowAll }));
   };
 
@@ -198,7 +218,7 @@ function paint(bar, { today, farmSettings, allowAll, onChange }) {
     onClick: () => {
       const season = farmSeasonWindow(today, farmSettings);
       writePeriodHash({ start: season.start, end: season.end });
-      paint(bar, { today, farmSettings, allowAll, onChange });
+      paint(bar, options);
       if (onChange) onChange(resolveReportPeriod({ today, farmSettings, hash: window.location.hash, allowAll }));
     },
   }, [t('reports.periodThisSeason')]));
@@ -209,7 +229,7 @@ function paint(bar, { today, farmSettings, allowAll, onChange }) {
       'data-testid': 'reports-period-all',
       onClick: () => {
         writePeriodHash({ clear: true });
-        paint(bar, { today, farmSettings, allowAll, onChange });
+        paint(bar, options);
         if (onChange) onChange(resolveReportPeriod({ today, farmSettings, hash: window.location.hash, allowAll }));
       },
     }, [t('reports.periodAll')]));
@@ -236,7 +256,9 @@ function paint(bar, { today, farmSettings, allowAll, onChange }) {
 /**
  * Mount the period bar. Does not call onChange until the farmer changes a control.
  * @param {HTMLElement} parent
- * @param {{ today: string, farmSettings?: object|null, allowAll?: boolean, onChange?: Function }} options
+ * `fallbackPeriod` is shown when the URL has no complete range. It is not written
+ * to the URL. Existing reports omit it and keep the farm-season default.
+ * @param {{ today: string, farmSettings?: object|null, allowAll?: boolean, onChange?: Function, fallbackPeriod?: { start: string, end: string }|null }} options
  */
 export function mountReportPeriod(parent, options) {
   const bar = el('div', { className: 'reports-period', 'data-testid': 'reports-period' });

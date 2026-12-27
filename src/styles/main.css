@@ -6193,6 +6193,110 @@ button.bnav-item {
   }
 }
 
+/* Certifier audit packet. Screen tables scroll inside .reports-table-scroll.
+   The print root stays off the screen until Print / Save as PDF.
+   The phone filter rule and the iOS 16px input floor stay the last rules in this file. */
+#certifier-packet-print { display: none; }
+.certifier-packet {
+  max-width: 100%;
+  min-width: 0;
+}
+.certifier-packet-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  margin: 8px 0 12px;
+}
+.certifier-packet-presets button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.certifier-packet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  margin: 0 0 12px;
+}
+@media (max-width: 899px) {
+  .certifier-packet button {
+    min-height: 44px;
+  }
+  .certifier-packet input {
+    font-size: 16px;
+  }
+}
+
+@media print {
+  @page certifierPacket {
+    size: Letter landscape;
+    margin: 0.4in;
+  }
+  body.printing-certifier-packet #app,
+  body.printing-certifier-packet .app-header,
+  body.printing-certifier-packet .dsk-nav,
+  body.printing-certifier-packet .header-nav,
+  body.printing-certifier-packet .bottom-nav,
+  body.printing-certifier-packet .fab-wrap,
+  body.printing-certifier-packet .sheet-wrap,
+  body.printing-certifier-packet dialog,
+  body.printing-certifier-packet [data-testid="toast"],
+  body.printing-certifier-packet [data-testid="assign-dam-toast"] {
+    display: none !important;
+  }
+  body.printing-certifier-packet #certifier-packet-print {
+    page: certifierPacket;
+    display: block !important;
+    color: #000;
+    background: #fff;
+    font-size: 10pt;
+  }
+  body.printing-certifier-packet #certifier-packet-print .reports-table-scroll {
+    overflow: visible;
+    max-width: none;
+  }
+  body.printing-certifier-packet #certifier-packet-print table,
+  body.printing-certifier-packet #certifier-packet-print .reports-table {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    border-collapse: collapse;
+    background: #fff;
+    color: #000;
+    font-size: 9pt;
+  }
+  body.printing-certifier-packet #certifier-packet-print th,
+  body.printing-certifier-packet #certifier-packet-print td {
+    border: 1px solid #000;
+    padding: 3pt;
+    color: #000;
+    background: #fff;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    box-shadow: none;
+  }
+  body.printing-certifier-packet #certifier-packet-print thead {
+    display: table-header-group;
+  }
+  body.printing-certifier-packet #certifier-packet-print .certifier-packet-section {
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+  body.printing-certifier-packet #certifier-packet-print tr,
+  body.printing-certifier-packet #certifier-packet-print h3,
+  body.printing-certifier-packet #certifier-packet-print h4 {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  body.printing-certifier-packet #certifier-packet-print .cert-badge,
+  body.printing-certifier-packet #certifier-packet-print .reports-flag {
+    color: #000;
+    background: transparent;
+  }
+}
+
 /* Animals: on a phone the filter block scrolls with the list. Sticky pinned it inside the
    .app-content scroller (mobile flex shell), 16px below the top padding, so rows slid behind it
    and showed in the padding band above the group cards. Desktop never pinned it. */

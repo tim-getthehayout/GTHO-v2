@@ -328,13 +328,14 @@ function optTable(rows, sort, onSort) {
   return host;
 }
 
-export function renderCertificationCalloutBody(view, sortState = {}) {
+export function renderCertificationCalloutBody(view, sortState = {}, options = {}) {
   const body = el('div', { 'data-testid': 'reports-cert-callouts-body' });
-  fillCertificationCallouts(body, view, sortState);
+  fillCertificationCallouts(body, view, sortState, options);
   return body;
 }
 
-function fillCertificationCallouts(body, view, sortState) {
+function fillCertificationCallouts(body, view, sortState, options = {}) {
+  const includeCsv = options.includeCsv !== false;
   clear(body);
   const nopSort = sortState.nop || { key: 'label', dir: 'asc' };
   const optSort = sortState.opt || { key: 'name', dir: 'asc' };
@@ -368,13 +369,13 @@ function fillCertificationCallouts(body, view, sortState) {
     if (code === 'nop' && view.nopClasses?.length) {
       block.appendChild(nopTable(view.nopClasses, nopSort, (key) => {
         sortState.nop = toggleSort(nopSort, key);
-        fillCertificationCallouts(body, view, sortState);
+        fillCertificationCallouts(body, view, sortState, options);
       }));
     }
     if (code === 'opt' && view.optAnimals?.length) {
       block.appendChild(optTable(view.optAnimals, optSort, (key) => {
         sortState.opt = toggleSort(optSort, key);
-        fillCertificationCallouts(body, view, sortState);
+        fillCertificationCallouts(body, view, sortState, options);
       }));
     }
     body.appendChild(block);
@@ -395,14 +396,16 @@ function fillCertificationCallouts(body, view, sortState) {
       'data-testid': 'reports-cert-callouts-unallocated-note',
     }, [t('cert.callouts.unallocatedNote')]));
   }
-  const model = certificationCalloutsCsvModel(view || { summaries: [] });
-  body.appendChild(el('button', {
-    type: 'button',
-    className: 'btn btn-secondary btn-sm',
-    style: { minHeight: '44px' },
-    'data-testid': 'reports-cert-callouts-csv',
-    onClick: () => downloadCsv('certification-threshold-callouts.csv', toCsv(model.columns, model.rows)),
-  }, [t('reports.exportCsv')]));
+  if (includeCsv) {
+    const model = certificationCalloutsCsvModel(view || { summaries: [] });
+    body.appendChild(el('button', {
+      type: 'button',
+      className: 'btn btn-secondary btn-sm',
+      style: { minHeight: '44px' },
+      'data-testid': 'reports-cert-callouts-csv',
+      onClick: () => downloadCsv('certification-threshold-callouts.csv', toCsv(model.columns, model.rows)),
+    }, [t('reports.exportCsv')]));
+  }
 }
 
 function speciesLabels() {

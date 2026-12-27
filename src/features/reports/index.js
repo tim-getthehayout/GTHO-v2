@@ -30,6 +30,7 @@ import { isCertificationCaptureReleased, isCertificationRecordsReleased } from '
 import { renderTreatmentsCertSection } from './cert-columns.js';
 import { renderDeclaredGrazingSeasonsSection, renderSupplementLogReportSection } from './cert-records.js';
 import { renderCertificationCalloutsSection } from './cert-callouts.js';
+import { renderCertifierPacketReport } from './certifier-packet.js';
 import {
   buildLocationMetricRows, defaultMetricWindow, residualNpkNote,
 } from '../events/rotation-calendar/location-metrics.js';
@@ -52,6 +53,7 @@ const TABS = [
   { key: 'storedFeedTrace', labelKey: 'reports.tabStoredFeedTrace' },
   { key: 'animals',   labelKey: 'reports.tabAnimals' },
   { key: 'season',    labelKey: 'reports.tabSeason' },
+  { key: 'certifier-packet', labelKey: 'cert.packet.cardTitle' },
   { key: 'surveys',   labelKey: 'reports.tabSurveys' },
   { key: 'weaning',   labelKey: 'reports.tabWeaning' },
 ];
@@ -65,12 +67,16 @@ const HUB_CATEGORIES = [
   { key: 'feedIntake', labelKey: 'reports.categoryFeedIntake', cards: ['feed', 'dmiByGroup', 'dmiByAnimal', 'dmiForecast'] },
   { key: 'storedFeedHarvest', labelKey: 'reports.categoryStoredFeedHarvest', cards: ['storedFeed', 'hayHarvested', 'storedFeedInventory', 'storedFeedTrace'] },
   { key: 'landNutrients', labelKey: 'reports.categoryLandNutrients', cards: ['npk', 'farmBalance', 'response', 'mapData', 'locationReport'] },
-  { key: 'animals', labelKey: 'reports.categoryAnimals', cards: ['animals', 'season', 'surveys', 'weaning'] },
+  { key: 'animals', labelKey: 'reports.categoryAnimals', cards: ['animals', 'season', 'certifier-packet', 'surveys', 'weaning'] },
 ];
 
 /** Every report key that has its own `#/reports/<key>` route. */
 export const REPORT_ROUTE_KEYS = TABS.map(tab => tab.key);
 registerReportRouteKeys(REPORT_ROUTE_KEYS);
+
+function recordsReleased(options) {
+  return options?.certRecordsReleased ?? isCertificationRecordsReleased();
+}
 
 function isReportKey(key) {
   return typeof key === 'string' && REPORT_ROUTE_KEYS.includes(key);
@@ -89,7 +95,7 @@ function tabFromHashQuery() {
 }
 
 /** Existing per-tab content, unchanged from the tabbed Reports screen. */
-function renderReportContent(key) {
+function renderReportContent(key, options = {}) {
   switch (key) {
     case 'feed':      return renderFeedDmiTab();
     case 'storedFeed': return renderStoredFeedReportTab();
@@ -106,6 +112,9 @@ function renderReportContent(key) {
     case 'storedFeedTrace': return renderStoredFeedTraceReport();
     case 'animals':   return renderAnimalsTab();
     case 'season':    return renderSeasonTab();
+    case 'certifier-packet':
+      if (!recordsReleased(options)) return renderPlaceholderTab('Certifier audit packet');
+      return renderCertifierPacketReport(options);
     case 'surveys':   return renderPlaceholderTab('Pasture Surveys');
     case 'weaning':   return renderPlaceholderTab('Weaning');
     default:          return null;
@@ -117,19 +126,20 @@ function renderReportContent(key) {
  * a pending tab set by `setReportsTab` since the last hub render (one shot), or
  * a `#/reports?tab=<key>` bookmark, opens `#/reports/<key>` via replaceState.
  */
-export function renderReportsScreen(container) {
+export function renderReportsScreen(container, options = {}) {
   const pending = consumePendingReportsTab();
   const queryTab = tabFromHashQuery();
   const target = isReportKey(pending) ? pending : (isReportKey(queryTab) ? queryTab : null);
   if (target) {
     window.history.replaceState(window.history.state, '', reportRouteHash(target));
-    renderReportPage(container, target);
+    renderReportPage(container, target, options);
     return;
   }
-  renderReportsHub(container);
+  renderReportsHub(container, options);
 }
 
-function renderReportsHub(container) {
+function renderReportsHub(container, options = {}) {
+  const showPacket = recordsReleased(options);
   container.appendChild(el('h1', { className: 'screen-heading' }, [t('nav.reports')]));
   const hub = el('div', { className: 'reports-hub', 'data-testid': 'reports-hub' });
   for (const cat of HUB_CATEGORIES) {
@@ -141,6 +151,7 @@ function renderReportsHub(container) {
     ]);
     const grid = el('div', { className: 'reports-hub-grid' });
     for (const key of cat.cards) {
+      if (key === 'certifier-packet' && !showPacket) continue;
       const tab = TABS.find(x => x.key === key);
       grid.appendChild(el('a', {
         href: reportRouteHash(key),
@@ -156,7 +167,7 @@ function renderReportsHub(container) {
 }
 
 /** One report page: `‹ Reports` back link, the Reports heading, then the unchanged report content. */
-export function renderReportPage(container, key) {
+export function renderReportPage(container, key, options = {}) {
   container.appendChild(el('a', {
     href: '#/reports',
     className: 'reports-back-link',
@@ -180,7 +191,7 @@ export function renderReportPage(container, key) {
     'data-report-key': key,
     style: { minHeight: '200px' },
   });
-  const content = renderReportContent(key);
+  const content = renderReportContent(key, options);
   if (content) contentEl.appendChild(content);
   container.appendChild(contentEl);
 }

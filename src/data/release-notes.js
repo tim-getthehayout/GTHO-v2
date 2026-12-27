@@ -14,6 +14,7 @@ export const RELEASE_NOTES = [
       'On a phone, the Animals filters now scroll away with the list instead of covering it.',
       'Estimate unweaned weights, now called Calf Weight Adjust, accepts decimal daily gains such as 1.5 when you type them.',
       'On Animals, filters are together at the top and every action, including Add animal, Record a birth, Assign newborn to dam, Batch weights, Calf Weight Adjust, Print preg-check worksheet, Classes, Treatments and AI Sires, is together in one row below the filters.',
+      'Reports has a Certifier audit packet page. It gathers herd traceability, pasture share and grazing days, off-pasture reasons, feed batches and attestations, the supplement log, treatments, and a list of attached documents for any date range, with declared grazing seasons as quick picks, and you can print it or save it as a PDF.',
     ],
   },
   {

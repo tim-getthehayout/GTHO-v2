@@ -241,10 +241,25 @@ export function openOverdueWeaningSheet(dateStr = getLocalTodayStr()) {
       value: dateStr,
       'data-testid': 'overdue-weaning-date',
     });
+    const cancelButton = () => el('button', {
+      className: 'btn btn-outline',
+      type: 'button',
+      'data-testid': 'overdue-weaning-cancel',
+      onClick: () => overdueSheet.close(),
+    }, [t('action.cancel')]);
+    const actionsRow = (children) => el('div', {
+      className: 'sheet-actions',
+      'data-testid': 'overdue-weaning-actions',
+      style: { display: 'flex', gap: '8px', marginTop: '12px' },
+    }, children);
 
     panel.appendChild(el('div', { className: 'sheet-header' }, [
       el('h2', {}, [t('dashboard.overdueWeaningTitle')]),
-      el('button', { className: 'btn btn-outline btn-xs', onClick: () => overdueSheet.close() }, [t('action.close')]),
+      el('button', {
+        className: 'btn btn-outline btn-xs',
+        'data-testid': 'overdue-weaning-close',
+        onClick: () => overdueSheet.close(),
+      }, [t('action.close')]),
     ]));
     panel.appendChild(el('div', { className: 'field' }, [
       el('label', {}, [t('animal.weanDate')]),
@@ -254,6 +269,7 @@ export function openOverdueWeaningSheet(dateStr = getLocalTodayStr()) {
     if (!rows.length && !lotRows.length) {
       panel.appendChild(el('p', { 'data-testid': 'overdue-weaning-empty' }, [t('dashboard.overdueWeaningEmpty')]));
       panel.appendChild(statusEl);
+      panel.appendChild(actionsRow([cancelButton()]));
       return;
     }
 
@@ -343,23 +359,25 @@ export function openOverdueWeaningSheet(dateStr = getLocalTodayStr()) {
     panel.appendChild(list);
     panel.appendChild(statusEl);
     const withCalf = weanDateInputs.map(r => r.calfId);
-    panel.appendChild(el('button', {
-      className: 'btn btn-primary',
-      style: { marginTop: '12px' },
-      'data-testid': 'overdue-mark-all-weaned',
-      disabled: withCalf.length === 0,
-      onClick: () => {
-        clear(statusEl);
-        try {
-          for (const row of weanDateInputs) {
-            markOffspringWeaned(row.calfId, row.input.value || dateInput.value);
+    panel.appendChild(actionsRow([
+      el('button', {
+        className: 'btn btn-primary',
+        'data-testid': 'overdue-mark-all-weaned',
+        disabled: withCalf.length === 0,
+        onClick: () => {
+          clear(statusEl);
+          try {
+            for (const row of weanDateInputs) {
+              markOffspringWeaned(row.calfId, row.input.value || dateInput.value);
+            }
+            paint();
+          } catch (err) {
+            statusEl.appendChild(el('span', {}, [err.message]));
           }
-          paint();
-        } catch (err) {
-          statusEl.appendChild(el('span', {}, [err.message]));
-        }
-      },
-    }, [t('animal.markAllWeaned')]));
+        },
+      }, [t('animal.markAllWeaned')]),
+      cancelButton(),
+    ]));
   };
   paint();
   overdueSheet.open();

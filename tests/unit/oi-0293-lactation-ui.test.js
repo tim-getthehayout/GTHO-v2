@@ -230,6 +230,163 @@ describe('OI-0293 tests 20–23 — Dry off, overdue card, chips', () => {
   });
 });
 
+const NULL_CALF_DAM = '00000000-0000-0000-0000-000000000633';
+
+function herdSnapshot() {
+  return JSON.parse(JSON.stringify({
+    animals: getAll('animals'),
+    animalLactationPeriods: getAll('animalLactationPeriods'),
+  }));
+}
+
+function overdueSheetOpen() {
+  const wrap = document.getElementById('overdue-weaning-sheet-wrap');
+  return !!(wrap && wrap.classList.contains('open'));
+}
+
+describe('Overdue weaning Cancel button', () => {
+  beforeEach(() => {
+    _reset();
+    document.body.innerHTML = '';
+    setLocale('en', en);
+    setSyncAdapter({
+      push: () => {},
+      pushBatch: () => {},
+      pull: () => {},
+      pullAll: () => {},
+      delete: () => {},
+      isOnline: () => true,
+      getStatus: () => 'idle',
+      onStatusChange: () => {},
+    });
+  });
+
+  it('1. Cancel is present, outlined, enabled, and after Mark all weaned', () => {
+    seedBase();
+    const day = addDays('2026-05-01', 206);
+    openOverdueWeaningSheet(day);
+    const actions = document.querySelector('[data-testid="overdue-weaning-actions"]');
+    const markAll = document.querySelector('[data-testid="overdue-mark-all-weaned"]');
+    const cancel = document.querySelector('[data-testid="overdue-weaning-cancel"]');
+    expect(actions).toBeTruthy();
+    expect(cancel).toBeTruthy();
+    expect(cancel.textContent).toBe('Cancel');
+    expect(cancel.tagName).toBe('BUTTON');
+    expect(cancel.getAttribute('type')).toBe('button');
+    expect(cancel.classList.contains('btn')).toBe(true);
+    expect(cancel.classList.contains('btn-outline')).toBe(true);
+    expect(cancel.disabled).toBe(false);
+    expect(cancel.closest('[data-testid="overdue-weaning-actions"]')).toBe(actions);
+    expect(markAll.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(actions.children[0]).toBe(markAll);
+    expect(actions.children[1]).toBe(cancel);
+  });
+
+  it('2. Cancel closes without writing or repainting', () => {
+    seedBase();
+    const day = addDays('2026-05-01', 206);
+    openOverdueWeaningSheet(day);
+    const before = herdSnapshot();
+    const cancel = document.querySelector('[data-testid="overdue-weaning-cancel"]');
+    cancel.click();
+    expect(overdueSheetOpen()).toBe(false);
+    expect(cancel.isConnected).toBe(true);
+    expect(herdSnapshot()).toEqual(before);
+    const calf = getById('animals', CALF_ID);
+    expect(calf.weaned).toBe(false);
+    expect(calf.weanedDate ?? null).toBeNull();
+  });
+
+  it('3. Cancel stays enabled and closes when Mark all weaned is disabled', () => {
+    add('operations', OperationEntity.create({ id: OP, name: 'Op 612', unitSystem: 'metric' }),
+      OperationEntity.validate, OperationEntity.toSupabaseShape, 'operations');
+    add('animalClasses', AnimalClassEntity.create({
+      id: CLASS_COW, operationId: OP, name: 'Cow', species: 'beef_cattle', role: 'cow',
+      defaultWeightKg: 545, dmiPct: 2.5, dmiPctLactating: 3.0,
+    }), AnimalClassEntity.validate, AnimalClassEntity.toSupabaseShape, 'animal_classes');
+    add('animalClasses', AnimalClassEntity.create({
+      id: CLASS_CALF, operationId: OP, name: 'Calf', species: 'beef_cattle', role: 'calf',
+      defaultWeightKg: 113, dmiPct: 3.0, weaningAgeDays: 205,
+    }), AnimalClassEntity.validate, AnimalClassEntity.toSupabaseShape, 'animal_classes');
+    add('animals', AnimalEntity.create({
+      id: NULL_CALF_DAM, operationId: OP, sex: 'female', tagNum: 'C-03', classId: CLASS_COW, active: true,
+    }), AnimalEntity.validate, AnimalEntity.toSupabaseShape, 'animals');
+    add('animalCalvingRecords', CalvingEntity.create({
+      operationId: OP, damId: NULL_CALF_DAM, calfId: null, calvedAt: localNoon(2026, 4, 1),
+    }), CalvingEntity.validate, CalvingEntity.toSupabaseShape, 'animal_calving_records');
+
+    const day = addDays('2026-05-01', 206);
+    openOverdueWeaningSheet(day);
+    const markAll = document.querySelector('[data-testid="overdue-mark-all-weaned"]');
+    const cancel = document.querySelector('[data-testid="overdue-weaning-cancel"]');
+    expect(markAll).toBeTruthy();
+    expect(markAll.disabled).toBe(true);
+    expect(cancel).toBeTruthy();
+    expect(cancel.disabled).toBe(false);
+    const before = herdSnapshot();
+    cancel.click();
+    expect(overdueSheetOpen()).toBe(false);
+    expect(herdSnapshot()).toEqual(before);
+  });
+
+  it('4. Empty state shows Cancel and clicking it closes the sheet', () => {
+    seedBase();
+    const day = addDays('2026-05-01', 10);
+    openOverdueWeaningSheet(day);
+    expect(document.querySelector('[data-testid="overdue-weaning-empty"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid="overdue-mark-all-weaned"]')).toBeNull();
+    const actions = document.querySelector('[data-testid="overdue-weaning-actions"]');
+    const cancel = document.querySelector('[data-testid="overdue-weaning-cancel"]');
+    const status = document.querySelector('[data-testid="overdue-weaning-status"]');
+    expect(cancel).toBeTruthy();
+    expect(actions.querySelectorAll('button')).toHaveLength(1);
+    expect(actions.children[0]).toBe(cancel);
+    expect(status.nextElementSibling).toBe(actions);
+    cancel.click();
+    expect(overdueSheetOpen()).toBe(false);
+  });
+
+  it('5. Reopen after Cancel lists the same rows', () => {
+    seedBase();
+    const day = addDays('2026-05-01', 206);
+    openOverdueWeaningSheet(day);
+    const before = [...document.querySelectorAll('[data-testid^="overdue-weaning-row-"]')]
+      .map((node) => node.getAttribute('data-testid'));
+    expect(before.length).toBeGreaterThan(0);
+    document.querySelector('[data-testid="overdue-weaning-cancel"]').click();
+    expect(overdueSheetOpen()).toBe(false);
+    openOverdueWeaningSheet(day);
+    expect(overdueSheetOpen()).toBe(true);
+    const after = [...document.querySelectorAll('[data-testid^="overdue-weaning-row-"]')]
+      .map((node) => node.getAttribute('data-testid'));
+    expect(after).toEqual(before);
+    expect(document.querySelector('[data-testid="overdue-weaning-cancel"]')).toBeTruthy();
+  });
+
+  it('6. Header Close and backdrop close the sheet without writing', () => {
+    seedBase();
+    const day = addDays('2026-05-01', 206);
+    openOverdueWeaningSheet(day);
+    const closeBtn = document.querySelector('[data-testid="overdue-weaning-close"]');
+    expect(closeBtn.textContent).toBe('Close');
+    expect(closeBtn.className).toBe('btn btn-outline btn-xs');
+    const beforeClose = herdSnapshot();
+    closeBtn.click();
+    expect(overdueSheetOpen()).toBe(false);
+    expect(herdSnapshot()).toEqual(beforeClose);
+    expect(getById('animals', CALF_ID).weaned).toBe(false);
+
+    openOverdueWeaningSheet(day);
+    expect(overdueSheetOpen()).toBe(true);
+    const beforeBackdrop = herdSnapshot();
+    document.querySelector('#overdue-weaning-sheet-wrap .sheet-backdrop').click();
+    expect(overdueSheetOpen()).toBe(false);
+    expect(herdSnapshot()).toEqual(beforeBackdrop);
+    expect(getById('animals', CALF_ID).weaned).toBe(false);
+    expect(getById('animals', CALF_ID).weanedDate ?? null).toBeNull();
+  });
+});
+
 function clearHost(host) {
   host.replaceChildren();
 }

@@ -57,7 +57,7 @@ import { feedQuantityLabel } from '../../utils/feed-units.js';
 let unsubs = [];
 let detailSheet = null;
 
-/** Latest rows shown before Show all. The label string is the same count. */
+/** Latest displayed rows shown before Show all. */
 const FEED_HISTORY_PREVIEW = 3;
 
 /**
@@ -100,14 +100,18 @@ function toggleFeedHistory(ctx, list) {
 }
 
 /**
+ * Hide the toggle at 3 or fewer displayed rows (`spec.total`).
+ * "Show all N" uses `spec.labelCount` when set, otherwise `spec.total`.
+ * Feed Checks passes the distinct check count as `labelCount`.
  * @param {object} spec
  * @returns {HTMLElement|null}
  */
 function renderFeedHistoryToggle(spec) {
   if (spec.total <= FEED_HISTORY_PREVIEW) return null;
+  const labelCount = spec.labelCount ?? spec.total;
   const label = spec.expanded
     ? t('event.feedHistoryShowLatest')
-    : t(spec.showAllKey, { n: spec.total });
+    : t(spec.showAllKey, { n: labelCount });
   const mark = spec.expanded ? '\u25B4' : '\u25BE';
   return el('button', {
     type: 'button',
@@ -1032,11 +1036,13 @@ function renderFeedChecks(ctx) {
     seenChecks.add(check.id);
     orderedCheckIds.push(check.id);
   }
+  // Collapsed keeps the latest 3 displayed rows, in this newest-first order.
+  // A check can split at that fold. "Show all N" still counts distinct checks.
+  const displayedPairs = pairs.filter(pair => pair.check);
   const checksExpanded = isFeedHistoryExpanded(ctx.eventId, 'checks');
-  const shownCheckIds = new Set(
-    checksExpanded ? orderedCheckIds : orderedCheckIds.slice(0, FEED_HISTORY_PREVIEW),
-  );
-  const visiblePairs = pairs.filter(pair => pair.check && shownCheckIds.has(pair.check.id));
+  const visiblePairs = checksExpanded
+    ? displayedPairs
+    : displayedPairs.slice(0, FEED_HISTORY_PREVIEW);
 
   const list = el('div', { id: 'detail-feed-checks-list' });
   const entryRows = getAll('eventFeedEntries');
@@ -1070,7 +1076,8 @@ function renderFeedChecks(ctx) {
   card.appendChild(list);
   const checksToggle = renderFeedHistoryToggle({
     expanded: checksExpanded,
-    total: orderedCheckIds.length,
+    total: displayedPairs.length,
+    labelCount: orderedCheckIds.length,
     listId: 'detail-feed-checks-list',
     testId: 'detail-feed-checks-toggle',
     showAllKey: 'event.feedChecksShowAll',

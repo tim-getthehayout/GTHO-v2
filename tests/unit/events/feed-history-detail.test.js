@@ -126,6 +126,18 @@ function seedChecks(count) {
   return checks;
 }
 
+function extraItemId(n) {
+  return `31000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+}
+
+function checkRowCount() {
+  return document.querySelectorAll('[data-testid="detail-feed-check-row"]').length;
+}
+
+function entryRowCount() {
+  return document.querySelectorAll('[data-testid="detail-feed-entry-row"]').length;
+}
+
 function entryIds() {
   return [...document.querySelectorAll('[data-testid="detail-feed-entry-row"]')]
     .map(row => row.getAttribute('data-entry-id'));
@@ -230,6 +242,16 @@ describe('Event Detail feed entries history', () => {
     expect(entriesToggle().getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('shows 3 of 7 feed entries, then all 7, then 3 again', () => {
+    seedEntries(7);
+    openDetail();
+    expect(entryRowCount()).toBe(3);
+    entriesToggle().click();
+    expect(entryRowCount()).toBe(7);
+    entriesToggle().click();
+    expect(entryRowCount()).toBe(3);
+  });
+
   it('keeps a plain removal out of the displayed count', () => {
     const ids = seedEntries(3);
     addEntry({
@@ -274,12 +296,17 @@ describe('Event Detail feed checks history', () => {
     ]);
   });
 
-  it('counts a multi-item check once, shows it whole, and toggles the rest', () => {
+  it('counts a multi-item check once and collapses to the latest 3 rows', () => {
     const checks = seedChecks(4);
     const secondItem = addItem(checks[2].check.id, '30000000-0000-4000-8000-000000000032', 2);
     addCheck({ id: '20000000-0000-4000-8000-000000000099', date: '2026-05-20', time: '18:00' });
     openDetail();
     const toggle = checksToggle();
+    const collapsed = [
+      { checkId: checks[3].check.id, itemId: checks[3].item.id },
+      { checkId: checks[2].check.id, itemId: checks[2].item.id },
+      { checkId: checks[2].check.id, itemId: secondItem.id },
+    ];
     expect(toggle.textContent).toContain('Show all 4 feed checks');
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(toggle.getAttribute('type')).toBe('button');
@@ -287,16 +314,13 @@ describe('Event Detail feed checks history', () => {
     expect(document.getElementById('detail-feed-checks-list').contains(toggle)).toBe(false);
     follows(document.getElementById('detail-feed-checks-list'), toggle);
     follows(toggle, document.querySelector('[data-testid="detail-feed-check"]'));
-    expect(checkRows()).toEqual([
-      { checkId: checks[3].check.id, itemId: checks[3].item.id },
-      { checkId: checks[2].check.id, itemId: checks[2].item.id },
-      { checkId: checks[2].check.id, itemId: secondItem.id },
-      { checkId: checks[1].check.id, itemId: checks[1].item.id },
-    ]);
+    expect(checkRowCount()).toBe(3);
+    expect(checkRows()).toEqual(collapsed);
 
     toggle.click();
     expect(checksToggle().textContent).toContain('Show latest 3');
     expect(checksToggle().getAttribute('aria-expanded')).toBe('true');
+    expect(checkRowCount()).toBe(5);
     expect(checkRows().map(row => row.itemId)).toEqual([
       checks[3].item.id,
       checks[2].item.id,
@@ -305,8 +329,124 @@ describe('Event Detail feed checks history', () => {
       checks[0].item.id,
     ]);
     checksToggle().click();
-    expect(checkRows()).toHaveLength(4);
+    expect(checkRowCount()).toBe(3);
+    expect(checkRows()).toEqual(collapsed);
     expect(checksToggle().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('shows 3 of 7 one-item checks, then all 7, then 3 again', () => {
+    const checks = seedChecks(7);
+    openDetail();
+    const newest = [checks[6].check.id, checks[5].check.id, checks[4].check.id];
+    expect(checkRowCount()).toBe(3);
+    expect(checkRows().map(row => row.checkId)).toEqual(newest);
+    checksToggle().click();
+    expect(checkRowCount()).toBe(7);
+    checksToggle().click();
+    expect(checkRowCount()).toBe(3);
+    expect(checkRows().map(row => row.checkId)).toEqual(newest);
+  });
+
+  it('collapses 7 multi-line checks (11 rows) to the 3 newest rows, then 11, then 3', () => {
+    const checks = seedChecks(7);
+    const newest = checks[6];
+    const second = checks[5];
+    const third = checks[4];
+    const newestExtras = [
+      addItem(newest.check.id, extraItemId(71), 2),
+      addItem(newest.check.id, extraItemId(72), 3),
+    ];
+    const secondExtra = addItem(second.check.id, extraItemId(61), 2);
+    const thirdExtra = addItem(third.check.id, extraItemId(51), 2);
+    openDetail();
+    const collapsed = [
+      { checkId: newest.check.id, itemId: newest.item.id },
+      { checkId: newest.check.id, itemId: newestExtras[0].id },
+      { checkId: newest.check.id, itemId: newestExtras[1].id },
+    ];
+    expect(checkRowCount()).toBe(3);
+    expect(checkRows()).toEqual(collapsed);
+    expect(checksToggle().textContent).toContain('Show all 7 feed checks');
+    checksToggle().click();
+    expect(checkRowCount()).toBe(11);
+    expect(checkRows().map(row => row.itemId)).toEqual([
+      newest.item.id,
+      newestExtras[0].id,
+      newestExtras[1].id,
+      second.item.id,
+      secondExtra.id,
+      third.item.id,
+      thirdExtra.id,
+      checks[3].item.id,
+      checks[2].item.id,
+      checks[1].item.id,
+      checks[0].item.id,
+    ]);
+    checksToggle().click();
+    expect(checkRowCount()).toBe(3);
+    expect(checkRows()).toEqual(collapsed);
+  });
+
+  it('splits a check at the fold and restores the original order when expanded', () => {
+    const checks = seedChecks(2);
+    const newestExtra = addItem(checks[1].check.id, extraItemId(22), 2);
+    const olderExtra = addItem(checks[0].check.id, extraItemId(12), 2);
+    openDetail();
+    const collapsed = [
+      { checkId: checks[1].check.id, itemId: checks[1].item.id },
+      { checkId: checks[1].check.id, itemId: newestExtra.id },
+      { checkId: checks[0].check.id, itemId: checks[0].item.id },
+    ];
+    expect(checkRowCount()).toBe(3);
+    expect(checkRows()).toEqual(collapsed);
+    checksToggle().click();
+    expect(checkRowCount()).toBe(4);
+    expect(checkRows()).toEqual([
+      ...collapsed,
+      { checkId: checks[0].check.id, itemId: olderExtra.id },
+    ]);
+  });
+
+  it('shows the toggle when 2 checks have 4 rows, and the label still counts checks', () => {
+    const checks = seedChecks(2);
+    const newestExtra = addItem(checks[1].check.id, extraItemId(22), 2);
+    const olderExtra = addItem(checks[0].check.id, extraItemId(12), 2);
+    openDetail();
+    const toggle = checksToggle();
+    expect(toggle).toBeTruthy();
+    expect(toggle.textContent).toBe('▾ Show all 2 feed checks');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(checkRowCount()).toBe(3);
+    expect(checkRows()).toEqual([
+      { checkId: checks[1].check.id, itemId: checks[1].item.id },
+      { checkId: checks[1].check.id, itemId: newestExtra.id },
+      { checkId: checks[0].check.id, itemId: checks[0].item.id },
+    ]);
+    toggle.click();
+    expect(checkRowCount()).toBe(4);
+    expect(checkRows().map(row => row.itemId)).toEqual([
+      checks[1].item.id,
+      newestExtra.id,
+      checks[0].item.id,
+      olderExtra.id,
+    ]);
+    checksToggle().click();
+    expect(checkRowCount()).toBe(3);
+    expect(checksToggle().textContent).toBe('▾ Show all 2 feed checks');
+    expect(checksToggle().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('hides the toggle when 3 or fewer rows are displayed and shows every row', () => {
+    const checks = seedChecks(2);
+    const extra = addItem(checks[1].check.id, extraItemId(21), 2);
+    openDetail();
+    expect(checksToggle()).toBeNull();
+    expect(checkRowCount()).toBe(3);
+    expect(checkRows()).toEqual([
+      { checkId: checks[1].check.id, itemId: checks[1].item.id },
+      { checkId: checks[1].check.id, itemId: extra.id },
+      { checkId: checks[0].check.id, itemId: checks[0].item.id },
+    ]);
   });
 
   it('shows a timed check clock and still lists the newer check first', () => {

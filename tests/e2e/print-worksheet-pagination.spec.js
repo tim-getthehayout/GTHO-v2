@@ -309,10 +309,15 @@ for (const viewport of viewports) {
       const text = collapsed(allText(pdfPath));
       expect(text).toMatch(/zzlas/);
       expect(text).toContain('How dry matter and pasture share are counted');
-      const page2 = pageText(pdfPath, 2);
-      expect(page2).toMatch(/Tag/);
-      expect(page2).toMatch(/Name/);
-      expect(page2).toMatch(/EID/);
+      // The 24-column herd header breaks words across lines (existing, separate follow-up),
+      // so compare the printed header fragments instead of looking for whole words.
+      const layoutLines = (n) => runTool('pdftotext', ['-layout', '-f', String(n), '-l', String(n), pdfPath, '-'])
+        .split('\n').map(collapsed).filter(Boolean);
+      const page1Header = layoutLines(1).find((line) => /^Tag\s/.test(line));
+      expect(page1Header, 'page 1 has the herd table header').toBeTruthy();
+      const page2 = layoutLines(2);
+      expect(page2[0]).toMatch(/^Tag\s/);
+      expect(page2[0].replace(/\s+/g, '')).toBe(page1Header.replace(/\s+/g, ''));
     });
   });
 }

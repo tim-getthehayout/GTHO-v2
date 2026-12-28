@@ -277,6 +277,7 @@ describe('release notes', () => {
       title: 'Feed history shows the newest first',
       highlights: [
         'On an event, Feed Entries and Feed Checks now both show the newest first, and show only the latest 3 until you tap Show all.',
+        'Printed preg-check worksheets and certifier audit packets now include every page, not just the first.',
       ],
     },
     {
@@ -636,8 +637,9 @@ describe("What's new dialog", () => {
     expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-28"]')).toBeTruthy();
     expect(latest.textContent).toContain('December 28, 2026');
     expect(latest.textContent).toContain('Feed history shows the newest first');
-    expect(latest.querySelectorAll('li').length).toBe(1);
+    expect(latest.querySelectorAll('li').length).toBe(2);
     expect(latest.textContent).toContain('On an event, Feed Entries and Feed Checks now both show the newest first, and show only the latest 3 until you tap Show all.');
+    expect(latest.textContent).toContain('Printed preg-check worksheets and certifier audit packets now include every page, not just the first.');
 
     const earlier = dialog.querySelector('[data-testid="whats-new-earlier"]');
     expect(earlier.querySelector('h3').textContent).toBe('Earlier updates');
@@ -750,6 +752,7 @@ describe("What's new dialog", () => {
     expect(one.textContent).toContain('December 28, 2026');
     expect(one.textContent).toContain('Feed history shows the newest first');
     expect(one.textContent).toContain('On an event, Feed Entries and Feed Checks now both show the newest first, and show only the latest 3 until you tap Show all.');
+    expect(one.textContent).toContain('Printed preg-check worksheets and certifier audit packets now include every page, not just the first.');
   });
 
   it('opening marks the latest id seen, so the notice does not follow', () => {

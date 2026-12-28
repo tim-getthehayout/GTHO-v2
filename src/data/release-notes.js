@@ -9,6 +9,7 @@ export const RELEASE_NOTES = [
     title: 'Feed history shows the newest first',
     highlights: [
       'On an event, Feed Entries and Feed Checks now both show the newest first, and show only the latest 3 until you tap Show all.',
+      'Printed preg-check worksheets and certifier audit packets now include every page, not just the first.',
     ],
   },
   {

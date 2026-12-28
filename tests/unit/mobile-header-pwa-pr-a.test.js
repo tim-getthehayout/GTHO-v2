@@ -80,9 +80,10 @@ describe('2026-12-28 release notes', () => {
     expect(first.date).toBe('2026-12-28');
     expect(latestReleaseId()).toBe('2026-12-28');
     expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
-    expect(first.highlights).toHaveLength(1);
+    expect(first.highlights).toHaveLength(2);
     expect(first.highlights[0]).toContain('Feed Entries and Feed Checks now both show the newest first');
     expect(first.highlights[0]).toContain('latest 3 until you tap Show all');
+    expect(first.highlights[1]).toContain('Printed preg-check worksheets and certifier audit packets now include every page, not just the first.');
     expect(first.title).toBe('Feed history shows the newest first');
     const dec27 = RELEASE_NOTES.find((entry) => entry.id === '2026-12-27');
     expect(dec27.date).toBe('2026-12-27');

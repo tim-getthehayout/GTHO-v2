@@ -5346,6 +5346,29 @@ body:has(.auth-overlay) .pwa-update-banner {
   }
 }
 
+/* Print pagination: a printed worksheet or packet must flow onto more pages.
+   The sheet scroll lock (src/ui/sheet.js) puts inline overflow:hidden on html and body,
+   and the phone shell sets html, body { height: 100%; overflow: hidden }.
+   Either one makes Chrome print only the first page. Screen behaviour is unchanged. */
+@media print {
+  @page pregWorksheet {
+    size: Letter portrait;
+    margin: 0.5in;
+    margin-bottom: 0.5in; /* Tim t2753u: lower margin 0.5in */
+  }
+  body.printing-preg-worksheet #preg-worksheet-print {
+    page: pregWorksheet;
+  }
+  html:has(body.printing-preg-worksheet),
+  body.printing-preg-worksheet,
+  html:has(body.printing-certifier-packet),
+  body.printing-certifier-packet {
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+}
+
 .animals-batch-weights-header,
 .animals-past-refresh-header {
   position: sticky;

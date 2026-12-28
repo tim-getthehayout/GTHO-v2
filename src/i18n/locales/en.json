@@ -634,6 +634,9 @@
     "feedChecks": "Feed Checks",
     "noFeedChecks": "No feed checks recorded.",
     "feedCheck": "Feed check",
+    "feedEntriesShowAll": "Show all {n} feed entries",
+    "feedChecksShowAll": "Show all {n} feed checks",
+    "feedHistoryShowLatest": "Show latest 3",
     "dmiNpk": "DMI / NPK Breakdown",
     "baleNpk": {
       "heading": "Bale grazing",

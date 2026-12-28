@@ -73,21 +73,27 @@ describe('narrow-phone header', () => {
   });
 });
 
-describe('2026-12-27 release notes', () => {
+describe('2026-12-28 release notes', () => {
   it('is the newest entry, newest first, with the release-notes schema', () => {
     const first = RELEASE_NOTES[0];
-    expect(first.id).toBe('2026-12-27');
-    expect(first.date).toBe('2026-12-27');
-    expect(latestReleaseId()).toBe('2026-12-27');
+    expect(first.id).toBe('2026-12-28');
+    expect(first.date).toBe('2026-12-28');
+    expect(latestReleaseId()).toBe('2026-12-28');
     expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
-    expect(first.highlights).toHaveLength(9);
-    expect(first.highlights[8]).toContain('Refresh past weights');
-    expect(first.highlights[0]).toContain('certification threshold callouts');
-    expect(first.highlights[2]).toContain('Batch weights');
-    expect(first.highlights[3]).toContain('On a phone, the Animals filters now scroll away with the list');
-    expect(first.highlights[4]).toContain('Calf Weight Adjust');
-    expect(first.highlights[5]).toContain('filters are together at the top');
-    expect(first.title).toBe('Certification notes on the Season report. Batch weights follows your filters');
+    expect(first.highlights).toHaveLength(1);
+    expect(first.highlights[0]).toContain('Feed Entries and Feed Checks now both show the newest first');
+    expect(first.highlights[0]).toContain('latest 3 until you tap Show all');
+    expect(first.title).toBe('Feed history shows the newest first');
+    const dec27 = RELEASE_NOTES.find((entry) => entry.id === '2026-12-27');
+    expect(dec27.date).toBe('2026-12-27');
+    expect(dec27.highlights).toHaveLength(9);
+    expect(dec27.highlights[8]).toContain('Refresh past weights');
+    expect(dec27.highlights[0]).toContain('certification threshold callouts');
+    expect(dec27.highlights[2]).toContain('Batch weights');
+    expect(dec27.highlights[3]).toContain('On a phone, the Animals filters now scroll away with the list');
+    expect(dec27.highlights[4]).toContain('Calf Weight Adjust');
+    expect(dec27.highlights[5]).toContain('filters are together at the top');
+    expect(dec27.title).toBe('Certification notes on the Season report. Batch weights follows your filters');
     const dec26 = RELEASE_NOTES.find((entry) => entry.id === '2026-12-26');
     expect(dec26.date).toBe('2026-12-26');
     expect(dec26.highlights).toHaveLength(9);

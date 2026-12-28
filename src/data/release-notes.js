@@ -4,6 +4,14 @@
 
 export const RELEASE_NOTES = [
   {
+    id: '2026-12-28',
+    date: '2026-12-28',
+    title: 'Feed history shows the newest first',
+    highlights: [
+      'On an event, Feed Entries and Feed Checks now both show the newest first, and show only the latest 3 until you tap Show all.',
+    ],
+  },
+  {
     id: '2026-12-27',
     date: '2026-12-27',
     title: 'Certification notes on the Season report. Batch weights follows your filters',

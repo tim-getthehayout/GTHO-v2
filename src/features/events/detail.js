@@ -10,6 +10,7 @@ import { getUnitSystem } from '../../utils/preferences.js';
 import { convert, display, formatMeasure, shortUnit } from '../../utils/units.js';
 import { computeEventNpkToDate, formatEventNpkValue, eventPaddockAreaHa, eventNpkValue } from '../../calcs/event-npk.js';
 import { daysBetweenInclusive, getLocalTodayStr } from '../../utils/date-utils.js';
+import { compareFeedHistoryNewestFirst } from './feed-history-order.js';
 import { formatShortDate } from '../../utils/date-format.js';
 import { getCalcByName } from '../../utils/calc-registry.js';
 import { logger } from '../../utils/logger.js';
@@ -56,6 +57,71 @@ import { feedQuantityLabel } from '../../utils/feed-units.js';
 let unsubs = [];
 let detailSheet = null;
 
+/** Latest rows shown before Show all. The label string is the same count. */
+const FEED_HISTORY_PREVIEW = 3;
+
+/**
+ * Expanded feed-history lists, keyed by event id and list.
+ * Not persisted. Survives store-subscription re-renders. Reset when the sheet opens.
+ * @type {Map<string, { entries: boolean, checks: boolean }>}
+ */
+const feedHistoryExpanded = new Map();
+
+function isFeedHistoryExpanded(eventId, list) {
+  return feedHistoryExpanded.get(eventId)?.[list] === true;
+}
+
+function resetFeedHistoryExpanded(eventId) {
+  feedHistoryExpanded.set(eventId, { entries: false, checks: false });
+}
+
+function feedHistoryToggleWasFocused(testId) {
+  const active = document.activeElement;
+  return active?.getAttribute?.('data-testid') === testId;
+}
+
+function focusFeedHistoryToggle(root, testId) {
+  root.querySelector(`[data-testid="${testId}"]`)?.focus();
+}
+
+/**
+ * @param {object} ctx
+ * @param {'entries'|'checks'} list
+ */
+function toggleFeedHistory(ctx, list) {
+  const current = { ...(feedHistoryExpanded.get(ctx.eventId) || { entries: false, checks: false }) };
+  current[list] = !current[list];
+  feedHistoryExpanded.set(ctx.eventId, current);
+  const testId = list === 'entries' ? 'detail-feed-entries-toggle' : 'detail-feed-checks-toggle';
+  const root = list === 'entries' ? ctx.sections.feedEntries : ctx.sections.feedChecks;
+  if (list === 'entries') renderFeedEntries(ctx);
+  else renderFeedChecks(ctx);
+  focusFeedHistoryToggle(root, testId);
+}
+
+/**
+ * @param {object} spec
+ * @returns {HTMLElement|null}
+ */
+function renderFeedHistoryToggle(spec) {
+  if (spec.total <= FEED_HISTORY_PREVIEW) return null;
+  const label = spec.expanded
+    ? t('event.feedHistoryShowLatest')
+    : t(spec.showAllKey, { n: spec.total });
+  const mark = spec.expanded ? '\u25B4' : '\u25BE';
+  return el('button', {
+    type: 'button',
+    className: 'feed-history-toggle',
+    'data-testid': spec.testId,
+    'aria-expanded': spec.expanded ? 'true' : 'false',
+    'aria-controls': spec.listId,
+    onClick: spec.onClick,
+  }, [
+    el('span', { 'aria-hidden': 'true' }, [`${mark} `]),
+    label,
+  ]);
+}
+
 // ---------------------------------------------------------------------------
 // Sheet DOM + lifecycle
 // ---------------------------------------------------------------------------
@@ -89,6 +155,7 @@ export function openEventDetailSheet(event, operationId, farmId) {
   clear(panel);
 
   const eventId = event.id;
+  resetFeedHistoryExpanded(eventId);
 
   if (!getById('events', eventId)) {
     logger.warn('events.detail.not_found', { id: eventId });
@@ -780,6 +847,7 @@ export function feedEntryDmConversion(row, snap, batch) {
 }
 
 function renderFeedEntries(ctx) {
+  const restoreEntriesToggle = feedHistoryToggleWasFocused('detail-feed-entries-toggle');
   const el2 = ctx.sections.feedEntries;
   clear(el2);
   const rawEvent = getById('events', ctx.eventId);
@@ -792,7 +860,9 @@ function renderFeedEntries(ctx) {
   const isActive = !event.dateOut;
   const feedEntries = getAll('eventFeedEntries')
     .filter(fe => fe.eventId === ctx.eventId && (fe.entryType !== 'removal' || fe.kind === 'pool_removal'))
-    .sort((a, b) => `${a.date}T${a.time || '00:00'}`.localeCompare(`${b.date}T${b.time || '00:00'}`));
+    .sort(compareFeedHistoryNewestFirst);
+  const entriesExpanded = isFeedHistoryExpanded(ctx.eventId, 'entries');
+  const visibleEntries = entriesExpanded ? feedEntries : feedEntries.slice(0, FEED_HISTORY_PREVIEW);
   const batches = getAll('batches');
   const batchMap = new Map(batches.map(b => [b.id, b]));
   const allEntries = getAll('eventFeedEntries');
@@ -817,13 +887,13 @@ function renderFeedEntries(ctx) {
     style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-3)' },
   }, headerChildren));
 
-  // List of existing entries
-  const list = el('div', { style: { marginBottom: '10px' } });
+  // List of existing entries. Newest first; collapsed shows the latest 3 rows.
+  const list = el('div', { id: 'detail-feed-entries-list', style: { marginBottom: '10px' } });
   if (!feedEntries.length) {
     list.appendChild(el('div', { className: 'form-hint' }, [t('event.noFeedEntries')]));
   } else {
     const unitSys = getUnitSystem();
-    for (const fe of feedEntries) {
+    for (const fe of visibleEntries) {
       const batch = batchMap.get(fe.batchId);
       const snap = feedSnapshot(fe, batches);
       const movement = fe.kind === 'pool_carry' || fe.kind === 'pool_removal';
@@ -875,6 +945,8 @@ function renderFeedEntries(ctx) {
       }
 
       list.appendChild(el('div', {
+        'data-testid': 'detail-feed-entry-row',
+        'data-entry-id': fe.id,
         style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '7px 0', borderBottom: '0.5px solid var(--border)' },
       }, [
         el('div', { style: { flex: '1', minWidth: '0' } }, [
@@ -886,6 +958,15 @@ function renderFeedEntries(ctx) {
     }
   }
   card.appendChild(list);
+  const entriesToggle = renderFeedHistoryToggle({
+    expanded: entriesExpanded,
+    total: feedEntries.length,
+    listId: 'detail-feed-entries-list',
+    testId: 'detail-feed-entries-toggle',
+    showAllKey: 'event.feedEntriesShowAll',
+    onClick: () => toggleFeedHistory(ctx, 'entries'),
+  });
+  if (entriesToggle) card.appendChild(entriesToggle);
 
   // Inline add/edit form mount — survives subscriber-triggered re-renders via module state
   const formContainer = el('div', { 'data-testid': 'feed-entry-inline-form' });
@@ -910,6 +991,7 @@ function renderFeedEntries(ctx) {
   }
 
   el2.appendChild(card);
+  if (restoreEntriesToggle) focusFeedHistoryToggle(el2, 'detail-feed-entries-toggle');
 }
 
 // ---------------------------------------------------------------------------
@@ -917,6 +999,7 @@ function renderFeedEntries(ctx) {
 // ---------------------------------------------------------------------------
 
 function renderFeedChecks(ctx) {
+  const restoreChecksToggle = feedHistoryToggleWasFocused('detail-feed-checks-toggle');
   const el2 = ctx.sections.feedChecks;
   clear(el2);
   const event = getById('events', ctx.eventId);
@@ -941,16 +1024,23 @@ function renderFeedChecks(ctx) {
   // batch × location feed line). SP-10 §9 Edit dialog is per-item.
   const checkById = new Map(checks.map(c => [c.id, c]));
   const pairs = items.map(item => ({ check: checkById.get(item.feedCheckId), item }));
-  pairs.sort((a, b) => {
-    const da = a.check.date || a.check.checkDate || a.check.createdAt || '';
-    const db = b.check.date || b.check.checkDate || b.check.createdAt || '';
-    const cmp = db.localeCompare(da);
-    if (cmp !== 0) return cmp;
-    return (b.check.time || '').localeCompare(a.check.time || '');
-  });
+  pairs.sort((a, b) => compareFeedHistoryNewestFirst(a.check, b.check));
+  const orderedCheckIds = [];
+  const seenChecks = new Set();
+  for (const { check } of pairs) {
+    if (!check || seenChecks.has(check.id)) continue;
+    seenChecks.add(check.id);
+    orderedCheckIds.push(check.id);
+  }
+  const checksExpanded = isFeedHistoryExpanded(ctx.eventId, 'checks');
+  const shownCheckIds = new Set(
+    checksExpanded ? orderedCheckIds : orderedCheckIds.slice(0, FEED_HISTORY_PREVIEW),
+  );
+  const visiblePairs = pairs.filter(pair => pair.check && shownCheckIds.has(pair.check.id));
 
+  const list = el('div', { id: 'detail-feed-checks-list' });
   const entryRows = getAll('eventFeedEntries');
-  for (const { check, item } of pairs) {
+  for (const { check, item } of visiblePairs) {
     const batch = getById('batches', item.batchId);
     const loc = getById('locations', item.locationId);
     const dateStr = `${formatShortDate(check.date || check.checkDate || check.createdAt)}${check.time ? ` ${check.time}` : ''}`;
@@ -964,7 +1054,10 @@ function renderFeedChecks(ctx) {
     const noteStr = check.notes ? ` \u00B7 ${check.notes}` : '';
     const residualTag = residual ? ` \u00B7 ${t('pool.leftAsResidual')}` : '';
 
-    card.appendChild(el('div', {
+    list.appendChild(el('div', {
+      'data-testid': 'detail-feed-check-row',
+      'data-check-id': check.id,
+      'data-item-id': item.id,
       style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', padding: '4px 0', borderBottom: '1px solid var(--border)' },
     }, [
       el('span', { style: { flex: '1', minWidth: '0' } }, [`${dateStr} \u00B7 ${batchName} \u2192 ${locName} \u00B7 ${remStr}${residualTag}${noteStr}`]),
@@ -974,6 +1067,16 @@ function renderFeedChecks(ctx) {
       }, ['\u270E']),
     ]));
   }
+  card.appendChild(list);
+  const checksToggle = renderFeedHistoryToggle({
+    expanded: checksExpanded,
+    total: orderedCheckIds.length,
+    listId: 'detail-feed-checks-list',
+    testId: 'detail-feed-checks-toggle',
+    showAllKey: 'event.feedChecksShowAll',
+    onClick: () => toggleFeedHistory(ctx, 'checks'),
+  });
+  if (checksToggle) card.appendChild(checksToggle);
 
   if (isActive) {
     card.appendChild(el('button', {
@@ -985,6 +1088,7 @@ function renderFeedChecks(ctx) {
   }
 
   el2.appendChild(card);
+  if (restoreChecksToggle) focusFeedHistoryToggle(el2, 'detail-feed-checks-toggle');
 }
 
 // ---------------------------------------------------------------------------

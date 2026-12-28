@@ -5393,7 +5393,8 @@ body:has(.auth-overlay) .pwa-update-banner {
 
 /* Event Detail feed history: latest 3, then Show all. The label and chevron carry the state. */
 .feed-history-toggle {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
   align-items: center;
   min-height: 44px;
   margin: var(--space-2) 0;

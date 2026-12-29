@@ -40,38 +40,43 @@ import { openAISiresManager } from '../managers/ai-sires-manager.js';
 import { openGroupWeightsSheet } from '../weights/group-weights-sheet.js';
 import { openAnimalSheet } from '../forms/animal-sheet.js';
 import { openPregCheckSettingsDialog } from '../reproduction/preg-check-settings-dialog.js';
-
-// ─── State ──────────────────────────────────────────────────────────────
-let unsubs = [];
-/** @type {Set<string>} live group ids multi-select OR. Empty + !cullsSelected = All. */
-let selectedGroupIds = new Set();
-/** Culls exclusive with All and every live group. */
-let cullsSelected = false;
-/** @type {Set<string>} species keys multi-select OR. Empty = All (no species filter). */
-let selectedSpecies = new Set();
-/** @type {Set<string>} multi-select class filter (OR). Empty = inactive. */
-let selectedClassIds = new Set();
-/** @type {Set<'open'|'confirmed_bred'|'pregnancy_check'>} status multi-select. Empty = inactive. */
-let selectedStatuses = new Set();
-/** Missing-weight filter (AND). Cleared when pool has none or Reset. */
-let missingWeightFilter = false;
-let searchQuery = '';
-let showArchivedGroups = false;  // OI-0090 / SP-11 Part 4
-/** Session-only. Lists archived animals on the Animals screen once capture is released. */
-let showArchivedAnimals = false;
-let sortColumn = 'tag';
-let sortAsc = true;
-
+import {
+  unsubs,
+  selectedGroupIds,
+  cullsSelected,
+  selectedSpecies,
+  selectedClassIds,
+  selectedStatuses,
+  missingWeightFilter,
+  searchQuery,
+  showArchivedGroups,
+  showArchivedAnimals,
+  sortColumn,
+  sortAsc,
+  setUnsubs,
+  setSelectedGroupIds,
+  setCullsSelected,
+  setSelectedSpecies,
+  setMissingWeightFilter,
+  setSearchQuery,
+  setShowArchivedGroups,
+  setShowArchivedAnimals,
+  setSortColumn,
+  setSortAsc,
+} from '../state/animals-state.js';
+import { createAnimalFilterPipeline } from '../filters/animal-filter-pipeline.js';
 
 // ─── Main Entry ─────────────────────────────────────────────────────────
 
 export function renderAnimalsScreen(container) {
   unsubs.forEach(fn => fn());
-  unsubs = [];
+  setUnsubs([]);
   // Visit-local. A new visit starts unchecked. Not stored.
-  let includeRechecks = false;
-  let visibleAnimalIds = [];
-  let visibleRecheckIds = [];
+  const visit = {
+    includeRechecks: false,
+    visibleAnimalIds: [],
+    visibleRecheckIds: [],
+  };
 
   const operations = getAll('operations');
   const farms = getAll('farms');
@@ -97,7 +102,7 @@ export function renderAnimalsScreen(container) {
   const groupsCard = el('div', { className: 'card', style: { marginBottom: '8px' } });
   const showingWrap = el('div', { 'data-testid': 'animals-showing-wrap' });
   const animalListWrap = el('div', { 'data-testid': 'animals-list' });
-  let latestBatchAnimals = [];
+  visit.latestBatchAnimals = [];
 
   container.appendChild(filterWrap);
   if (adgConfirm) container.appendChild(adgConfirm);
@@ -114,143 +119,11 @@ export function renderAnimalsScreen(container) {
   container.appendChild(renderHeatSheetMarkup());
   container.appendChild(renderCalvingSheetMarkup());
 
+  Object.assign(visit, { container, operationId, farmId, unitSys, filterWrap, adgConfirm, actionsBar, groupsCard, showingWrap, animalListWrap });
+  Object.assign(visit, createAnimalFilterPipeline(visit));
+  const { activeMemberships, animalsAfterGroupsFilter, animalsAfterSpeciesFilter, animalsAfterClassFilter, viewPoolForMissingWeight, animalHasMissingWeight, distinctSpeciesInPool, classesWithAnimalsInPool, poolHasFemale, recheckStatusActive, clearIncludeRechecksIfHidden, pruneChildFilters, resetFilterRows, activeFilterLabels, filteredCountLabel } = visit;
+
   // ── Render functions ──
-  function activeMemberships() {
-    return getAll('animalGroupMemberships').filter(m => !m.dateLeft);
-  }
-
-  function animalsAfterGroupsFilter() {
-    const allAnimals = getAll('animals');
-    const memberships = activeMemberships();
-    if (cullsSelected) {
-      return allAnimals.filter(a => a.active === false && (showArchivedAnimals || !isAnimalArchived(a)));
-    }
-    let filtered = allAnimals.filter(a => a.active !== false && (showArchivedAnimals || !isAnimalArchived(a)));
-    if (selectedGroupIds.size > 0) {
-      const ids = new Set(
-        memberships.filter(m => selectedGroupIds.has(m.groupId)).map(m => m.animalId),
-      );
-      filtered = filtered.filter(a => ids.has(a.id));
-    }
-    return filtered;
-  }
-
-  function animalsAfterSpeciesFilter(groupPool) {
-    if (selectedSpecies.size === 0) return groupPool;
-    const classById = new Map(getAll('animalClasses').map(c => [c.id, c]));
-    return groupPool.filter(a => {
-      const cls = a.classId ? classById.get(a.classId) : null;
-      return cls && selectedSpecies.has(cls.species);
-    });
-  }
-
-  function animalsAfterClassFilter(speciesPool) {
-    if (selectedClassIds.size === 0) return speciesPool;
-    return speciesPool.filter(a => a.classId && selectedClassIds.has(a.classId));
-  }
-
-  /** Ac: All / live groups → active; Culls → culled. Farm-wide pool for Pf. */
-  function viewPoolForMissingWeight() {
-    const all = getAll('animals');
-    if (cullsSelected) return all.filter(a => a.active === false && (showArchivedAnimals || !isAnimalArchived(a)));
-    return all.filter(a => a.active !== false && (showArchivedAnimals || !isAnimalArchived(a)));
-  }
-
-  /** Mw: no recorded weight on or before today (class default does not count). */
-  function animalHasMissingWeight(animalId, weightRecords, today) {
-    return !latestWeightForAnimal(weightRecords, animalId, today);
-  }
-
-  function distinctSpeciesInPool(pool) {
-    const classById = new Map(getAll('animalClasses').map(c => [c.id, c]));
-    const set = new Set();
-    for (const a of pool) {
-      const cls = a.classId ? classById.get(a.classId) : null;
-      if (cls?.species) set.add(cls.species);
-    }
-    return [...set].sort();
-  }
-
-  function classesWithAnimalsInPool(pool) {
-    const counts = new Map();
-    for (const a of pool) {
-      if (!a.classId) continue;
-      counts.set(a.classId, (counts.get(a.classId) || 0) + 1);
-    }
-    return getAll('animalClasses')
-      .filter(c => !c.archived && counts.has(c.id))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }
-
-  function poolHasFemale(pool) {
-    return pool.some(a => a.sex === 'female');
-  }
-
-  function recheckStatusActive() {
-    return selectedStatuses.has('pregnancy_check')
-      || selectedStatuses.has('open')
-      || selectedStatuses.has('confirmed_bred');
-  }
-
-  function clearIncludeRechecksIfHidden() {
-    if (!recheckStatusActive()) includeRechecks = false;
-  }
-
-  /** Drop invalid child selections when a parent changes (R2). Search stays. */
-  function pruneChildFilters() {
-    const groupPool = animalsAfterGroupsFilter();
-    const availableSpecies = new Set(distinctSpeciesInPool(groupPool));
-    for (const s of [...selectedSpecies]) {
-      if (!availableSpecies.has(s)) selectedSpecies.delete(s);
-    }
-    const speciesPool = animalsAfterSpeciesFilter(groupPool);
-    const availableClasses = new Set(classesWithAnimalsInPool(speciesPool).map(c => c.id));
-    for (const id of [...selectedClassIds]) {
-      if (!availableClasses.has(id)) selectedClassIds.delete(id);
-    }
-    const classPool = animalsAfterClassFilter(speciesPool);
-    if (!poolHasFemale(classPool)) {
-      selectedStatuses.clear();
-      includeRechecks = false;
-    }
-  }
-
-  function resetFilterRows() {
-    selectedGroupIds = new Set();
-    cullsSelected = false;
-    selectedSpecies = new Set();
-    selectedClassIds = new Set();
-    selectedStatuses = new Set();
-    missingWeightFilter = false;
-    includeRechecks = false;
-  }
-
-  function activeFilterLabels() {
-    clearIncludeRechecksIfHidden();
-    const parts = [];
-    if (selectedStatuses.has('pregnancy_check')) parts.push(t('animal.filterPregnancyCheck'));
-    if (selectedStatuses.has('open')) parts.push(t('animal.filterOpen'));
-    if (selectedStatuses.has('confirmed_bred')) parts.push(t('animal.filterConfirmedBred'));
-    if (includeRechecks && recheckStatusActive()) parts.push(t('animal.includeRechecks'));
-    for (const sp of distinctSpeciesInPool(animalsAfterGroupsFilter())) {
-      if (selectedSpecies.has(sp)) parts.push(t(`animal.species.${sp}`) || sp);
-    }
-    const classes = getAll('animalClasses')
-      .filter(c => selectedClassIds.has(c.id))
-      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
-    for (const cls of classes) parts.push(t('animal.worksheetFilterClass', { name: cls.name }));
-    if (cullsSelected) {
-      parts.push(t('animal.cullsChip') || 'Culls');
-    } else if (selectedGroupIds.size > 0) {
-      const groups = getAll('groups').filter(g => !g.archivedAt && selectedGroupIds.has(g.id));
-      for (const group of groups) parts.push(t('animal.worksheetFilterGroup', { name: group.name }));
-    }
-    if (missingWeightFilter) parts.push(t('animal.filterMissingWeight'));
-    if (showArchivedAnimals) parts.push(t('cert.showArchived'));
-    if (searchQuery) parts.push(t('animal.worksheetFilterSearch', { text: searchQuery }));
-    return parts;
-  }
-
   function liveGroupCardStats(g) {
     const animals = getAll('animals');
     const memberships = activeMemberships();
@@ -333,7 +206,7 @@ export function renderAnimalsScreen(container) {
       onClick: tileToggle(`group-tile-check-${g.id}`, () => {
         if (isSelected) selectedGroupIds.delete(g.id);
         else selectedGroupIds.add(g.id);
-        cullsSelected = false;
+        setCullsSelected(false);
       }),
     }, [
       el('div', { className: 'animals-tile-head', style: { display: 'flex', alignItems: 'center', gap: '8px' } }, [
@@ -384,8 +257,8 @@ export function renderAnimalsScreen(container) {
       className: `groups-grid-tile animals-filter-tile-all${allSelected ? ' groups-grid-tile--selected active' : ''}`,
       'data-testid': 'animals-filter-all',
       onClick: tileToggle('animals-filter-all-check', () => {
-        selectedGroupIds = new Set();
-        cullsSelected = false;
+        setSelectedGroupIds(new Set());
+        setCullsSelected(false);
       }),
     }, [
       el('div', { className: 'animals-tile-head', style: { display: 'flex', alignItems: 'center', gap: '8px' } }, [
@@ -406,8 +279,8 @@ export function renderAnimalsScreen(container) {
         className: `groups-grid-tile animals-filter-tile-culls agc-chip-culls${cullsSelected ? ' groups-grid-tile--selected active' : ''}`,
         'data-testid': 'animals-chip-culls',
         onClick: tileToggle('animals-chip-culls-check', () => {
-          cullsSelected = !cullsSelected;
-          if (cullsSelected) selectedGroupIds = new Set();
+          setCullsSelected(!cullsSelected);
+          if (cullsSelected) setSelectedGroupIds(new Set());
         }),
       }, [
         el('div', { className: 'animals-tile-head', style: { display: 'flex', alignItems: 'center', gap: '8px' } }, [
@@ -440,7 +313,7 @@ export function renderAnimalsScreen(container) {
       className: `agc-chip${speciesAllOn ? ' active' : ''}`,
       'data-testid': 'animals-chip-species-all',
       onClick: () => {
-        selectedSpecies = new Set();
+        setSelectedSpecies(new Set());
         pruneChildFilters();
         renderAll();
       },
@@ -533,9 +406,9 @@ export function renderAnimalsScreen(container) {
           type: 'checkbox',
           'data-testid': 'animals-include-rechecks',
         });
-        box.checked = includeRechecks;
+        box.checked = visit.includeRechecks;
         box.addEventListener('change', () => {
-          includeRechecks = box.checked;
+          visit.includeRechecks = box.checked;
           renderAll();
           container.querySelector('[data-testid="animals-include-rechecks"]')?.focus();
         });
@@ -581,7 +454,7 @@ export function renderAnimalsScreen(container) {
       const weightRecordsForPill = getAll('animalWeightRecords');
       const mwPool = viewPoolForMissingWeight();
       const poolHasMissing = mwPool.some(a => animalHasMissingWeight(a.id, weightRecordsForPill, todayStr));
-      if (!poolHasMissing) missingWeightFilter = false;
+      if (!poolHasMissing) setMissingWeightFilter(false);
       if (poolHasMissing) {
         const mwChips = el('div', {
           className: 'agc-chips agc-chips-scroll agc-chips-secondary',
@@ -592,7 +465,7 @@ export function renderAnimalsScreen(container) {
           className: `agc-chip${mwOn ? ' active' : ''}`,
           'data-testid': 'animals-chip-missing-weight',
           onClick: () => {
-            missingWeightFilter = !missingWeightFilter;
+            setMissingWeightFilter(!missingWeightFilter);
             renderAll();
           },
         }, [t('animal.filterMissingWeight') || 'Missing weight']));
@@ -607,7 +480,7 @@ export function renderAnimalsScreen(container) {
       'data-testid': 'animals-search-input',
       style: { width: '100%', padding: '9px 32px 9px 12px', border: '0.5px solid var(--border2)', borderRadius: 'var(--radius)', fontSize: '14px', background: 'var(--bg)', color: 'var(--text)', fontFamily: 'inherit', boxSizing: 'border-box' },
     });
-    searchInput.addEventListener('input', () => { searchQuery = searchInput.value; renderAnimalList(); });
+    searchInput.addEventListener('input', () => { setSearchQuery(searchInput.value); renderAnimalList(); });
     filterWrap.appendChild(el('div', { style: { position: 'relative' } }, [searchInput]));
 
     filterWrap.appendChild(el('div', {
@@ -623,14 +496,14 @@ export function renderAnimalsScreen(container) {
         el('button', {
           className: 'btn btn-outline btn-xs',
           'data-testid': 'animals-filter-clear-search',
-          onClick: () => { searchQuery = ''; renderAll(); },
+          onClick: () => { setSearchQuery(''); renderAll(); },
         }, [t('animal.filterClearSearch') || 'Clear search']),
       ]),
     ]));
   }
 
   function refreshBatchWeightsButton(eligible) {
-    latestBatchAnimals = eligible;
+    visit.latestBatchAnimals = eligible;
     const button = actionsBar.querySelector('[data-testid="animals-batch-weights-open"]');
     if (!button) return;
     const eligibleCount = eligible.length;
@@ -676,7 +549,7 @@ export function renderAnimalsScreen(container) {
       'data-testid': 'animals-batch-weights-open',
       style: { whiteSpace: 'nowrap' },
       onClick: () => {
-        const animals = latestBatchAnimals.slice();
+        const animals = visit.latestBatchAnimals.slice();
         if (!animals.length) return;
         openGroupWeightsSheet({
           animals,
@@ -684,7 +557,7 @@ export function renderAnimalsScreen(container) {
         }, operationId);
       },
     }, [t('animal.batchWeights')]));
-    refreshBatchWeightsButton(latestBatchAnimals);
+    refreshBatchWeightsButton(visit.latestBatchAnimals);
 
     if (isUnweanedAdgReleased()) {
       actionsBar.appendChild(el('button', {
@@ -738,8 +611,8 @@ export function renderAnimalsScreen(container) {
         style: { whiteSpace: 'nowrap' },
         onClick: () => openPregWorksheet({
           fromAnimals: {
-            animalIds: visibleAnimalIds.slice(),
-            recheckIds: visibleRecheckIds.slice(),
+            animalIds: visit.visibleAnimalIds.slice(),
+            recheckIds: visit.visibleRecheckIds.slice(),
             filters: activeFilterLabels(),
           },
         }),
@@ -788,7 +661,7 @@ export function renderAnimalsScreen(container) {
           el('input', {
             type: 'checkbox',
             checked: showArchivedGroups,
-            onChange: (e) => { showArchivedGroups = e.target.checked; renderGroupsList(); },
+            onChange: (e) => { setShowArchivedGroups(e.target.checked); renderGroupsList(); },
           }),
           `Show archived (${archived.length})`,
         ]) : null,
@@ -858,60 +731,6 @@ export function renderAnimalsScreen(container) {
         ]));
       }
     }
-  }
-
-  function headAndRecords(animals) {
-    let head = 0;
-    for (const animal of animals) head += animalHeadCount(animal);
-    return { records: animals.length, head };
-  }
-
-  // Culls and Show archived animals change the view pool. They are not narrowing filters.
-  function narrowingFilterActive() {
-    return selectedGroupIds.size > 0
-      || selectedSpecies.size > 0
-      || selectedClassIds.size > 0
-      || selectedStatuses.size > 0
-      || missingWeightFilter
-      || searchQuery !== '';
-  }
-
-  function filteredCountLabel(shown, total) {
-    const bulk = total.some(animal => animal.isBulk === true);
-    const shownStats = headAndRecords(shown);
-    const totalStats = headAndRecords(total);
-    if (!bulk) {
-      if (!narrowingFilterActive()) {
-        return totalStats.records === 1
-          ? t('animal.listCountOne')
-          : t('animal.listCountMany', { total: totalStats.records });
-      }
-      return t('animal.listCountFiltered', {
-        shown: shownStats.records,
-        total: totalStats.records,
-      });
-    }
-    if (!narrowingFilterActive()) {
-      return totalStats.records === 1
-        ? t('animal.listCountHeadOneRecord', { head: totalStats.head })
-        : t('animal.listCountHeadRecords', {
-          head: totalStats.head,
-          records: totalStats.records,
-        });
-    }
-    if (shownStats.records === 1) {
-      return t('animal.listCountHeadFilteredOneRecord', {
-        shownHead: shownStats.head,
-        totalHead: totalStats.head,
-        totalRecords: totalStats.records,
-      });
-    }
-    return t('animal.listCountHeadFilteredRecords', {
-      shownHead: shownStats.head,
-      shownRecords: shownStats.records,
-      totalHead: totalStats.head,
-      totalRecords: totalStats.records,
-    });
   }
 
   // Group names only when the live group tiles are the only narrowing.
@@ -1011,7 +830,7 @@ export function renderAnimalsScreen(container) {
       });
     }
 
-    if (includeRechecks && recheckStatusActive()) {
+    if (visit.includeRechecks && recheckStatusActive()) {
       const allAnimals = getAll('animals');
       const seen = new Set(filtered.map(a => a.id));
       for (const animal of preStatus) {
@@ -1061,9 +880,9 @@ export function renderAnimalsScreen(container) {
       return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
     });
 
-    visibleAnimalIds = filtered.map(a => a.id);
-    visibleRecheckIds = filtered.filter(a => recheckMarkedIds.has(a.id)).map(a => a.id);
-    const visibleRecheckSet = new Set(visibleRecheckIds);
+    visit.visibleAnimalIds = filtered.map(a => a.id);
+    visit.visibleRecheckIds = filtered.filter(a => recheckMarkedIds.has(a.id)).map(a => a.id);
+    const visibleRecheckSet = new Set(visit.visibleRecheckIds);
 
     const countText = filteredCountLabel(filtered, viewPoolForMissingWeight());
     const countEl = existingCount || el('div', {
@@ -1088,7 +907,7 @@ export function renderAnimalsScreen(container) {
       const isActive = sortColumn === col;
       return el('span', {
         style: { cursor: 'pointer', color: isActive ? 'var(--green)' : 'var(--text2)', fontWeight: isActive ? '600' : '400' },
-        onClick: () => { if (sortColumn === col) sortAsc = !sortAsc; else { sortColumn = col; sortAsc = true; } renderAnimalList(); },
+        onClick: () => { if (sortColumn === col) setSortAsc(!sortAsc); else { setSortColumn(col); setSortAsc(true); } renderAnimalList(); },
       }, [label + (isActive ? (sortAsc ? ' \u2191' : ' \u2193') : '')]);
     }
 
@@ -1101,7 +920,7 @@ export function renderAnimalsScreen(container) {
           'data-testid': 'animals-show-archived',
           checked: showArchivedAnimals,
           onChange: (event) => {
-            showArchivedAnimals = !!event.target.checked;
+            setShowArchivedAnimals(!!event.target.checked);
             renderAll();
           },
         }),
@@ -1263,8 +1082,8 @@ export function renderAnimalsScreen(container) {
         className: 'btn btn-outline btn-xs',
         'data-testid': 'animals-showing-clear',
         onClick: () => {
-          selectedGroupIds = new Set();
-          cullsSelected = false;
+          setSelectedGroupIds(new Set());
+          setCullsSelected(false);
           pruneChildFilters();
           renderAll();
         },
@@ -1277,7 +1096,7 @@ export function renderAnimalsScreen(container) {
     const live = new Set(getAll('groups').filter(g => !g.archivedAt).map(g => g.id));
     const kept = [...selectedGroupIds].filter(id => live.has(id));
     if (kept.length === selectedGroupIds.size) return;
-    selectedGroupIds = new Set(kept);
+    setSelectedGroupIds(new Set(kept));
     pruneChildFilters();
   }
 
@@ -1290,6 +1109,7 @@ export function renderAnimalsScreen(container) {
     renderAnimalList();
   }
 
+  visit.renderAll = renderAll;
   renderAll();
 
   // Subscriptions

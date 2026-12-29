@@ -91,7 +91,12 @@ const ALLOWED_INTERNAL = {
     'src/features/animals/forms/animal-sire-fields.js',
     'src/features/animals/detail/animal-detail-sections.js',
   ],
+  'src/features/animals/filters/animal-filter-pipeline.js': [
+    'src/features/animals/state/animals-state.js',
+  ],
   'src/features/animals/screen/animals-screen.js': [
+    'src/features/animals/state/animals-state.js',
+    'src/features/animals/filters/animal-filter-pipeline.js',
     'src/features/animals/groups/group-sheet.js',
     'src/features/animals/groups/split-group-sheet.js',
     'src/features/animals/managers/classes-manager.js',

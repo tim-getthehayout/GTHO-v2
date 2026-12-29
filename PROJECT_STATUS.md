@@ -91,7 +91,7 @@ Older decisions: [archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md](archive/PROJECT_
 - OI-0316 colour tokens: Tim picks the colours.
 - OI-0223 standard feed-unit labels: needs Tim's say-so.
 
-**Step 4 (after 2026-12-26):** final prune of `AGENTS.md` / `TEAM.md`, including their `github/issues/` and `session_briefs/` path notes, which now point at archived locations for completed work.
+**Step 4 (after 2026-12-26; cleanup step 5):** final prune of `AGENTS.md` / `TEAM.md`, including their `github/issues/` and `session_briefs/` path notes, which now point at archived locations for completed work. The `AGENTS.md` trim is drafted on `docs/agents-trim-module-map`: shared process is replaced by one pointer to the shared rules, the pre-trim text is kept in [archive/AGENTS_ARCHIVE_2026-12-29.md](archive/AGENTS_ARCHIVE_2026-12-29.md), and [MODULE_MAP.md](MODULE_MAP.md) lists the `src/` folders. The stream rule allows the approved two-stream trial. The `TEAM_RULES.md` change is a separate note for `Homelab/project-team`.
 
 **Archive (2026-12-21)**
 
@@ -99,6 +99,7 @@ Older decisions: [archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md](archive/PROJECT_
 - [archive/PROJECT_CHANGELOG_ARCHIVE_2026-12-21.md](archive/PROJECT_CHANGELOG_ARCHIVE_2026-12-21.md) — changelog rows before December 2026.
 - [archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md](archive/PROJECT_STATUS_ARCHIVE_2026-12-21.md) — the previous `PROJECT_STATUS.md`.
 - `archive/session_briefs/` — completed session briefs. `archive/github/issues/` — historical issue specs.
+- [archive/AGENTS_ARCHIVE_2026-12-29.md](archive/AGENTS_ARCHIVE_2026-12-29.md) — `AGENTS.md` before the Step 4 trim.
 - `archive/SCHEMA_DUMP_2026-04-17.md`, `archive/UI_SPRINT_SPEC_RETIRED_2026-05-04.md`, `archive/RECONCILIATION_PLAN_RETIRED_2026-05-04.md` — retired root specs.
 
 ---

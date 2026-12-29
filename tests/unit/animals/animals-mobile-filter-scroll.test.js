@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 const css = readFileSync('src/styles/main.css', 'utf8');
-const animalsSrc = readFileSync('src/features/animals/index.js', 'utf8');
+const animalsSrc = readFileSync('src/features/animals/screen/animals-screen.js', 'utf8');
 
 const BASE_RULE = '.agc-wrap { position: sticky; top: 0; z-index: 20; background: var(--bg); padding-bottom: 8px; margin-bottom: 4px; }';
 const FLOOR_COMMENT = '/* Mobile polish: iOS Safari zooms the page when a focused control is under 16px. */';

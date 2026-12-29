@@ -94,6 +94,55 @@ capturePageStartControl();
 let showAppGen = 0;
 let lastRenderedUserId = null;
 let appListenersBound = false;
+/** While the page is visible, re-read the sync status at least this often. This timer does not pull. */
+const SYNC_STATUS_REDRAW_MS = 60 * 1000;
+let syncRedrawTimer = null;
+let syncStatusUnsub = null;
+
+function stopSyncRedrawTimer() {
+  if (syncRedrawTimer != null) {
+    clearInterval(syncRedrawTimer);
+    syncRedrawTimer = null;
+  }
+}
+
+function startSyncRedrawTimer() {
+  if (syncRedrawTimer != null) return;
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+  syncRedrawTimer = setInterval(() => {
+    refreshSyncIndicator();
+  }, SYNC_STATUS_REDRAW_MS);
+}
+
+/**
+ * Redraw the header button and the desktop strip after an automatic pull
+ * settles. The redraw reads the current state, including a failed, offline,
+ * or discarded pull.
+ * @param {{ flush?: Function }|null|undefined} adapter
+ */
+function pullThenRedraw(adapter) {
+  const target = adapter || getSyncAdapter();
+  const flushed = target && typeof target.flush === 'function' ? target.flush() : Promise.resolve();
+  return Promise.resolve(flushed)
+    .then(() => pullAllRemote())
+    .then(() => { refreshSyncIndicator(); }, () => { refreshSyncIndicator(); });
+}
+
+/**
+ * Push status (Syncing, Sync error, Offline, Signed out) redraws without
+ * another screen render. A later account switch subscribes the new adapter.
+ * @param {{ onStatusChange?: Function }|null|undefined} adapter
+ */
+function followAdapterStatus(adapter) {
+  if (typeof syncStatusUnsub === 'function') {
+    try { syncStatusUnsub(); } catch { /* the previous adapter may already be gone */ }
+    syncStatusUnsub = null;
+  }
+  if (adapter && typeof adapter.onStatusChange === 'function') {
+    const stop = adapter.onStatusChange(() => { refreshSyncIndicator(); });
+    if (typeof stop === 'function') syncStatusUnsub = stop;
+  }
+}
 
 async function boot() {
   // supabase-client.js rewrites a double-hash recovery URL before createClient.
@@ -320,6 +369,7 @@ function showApp(app, activeOperationId = null) {
   const syncAdapter = new CustomSync();
   setSyncAdapter(syncAdapter);
   bindOnboardingHeldRelease(syncAdapter);
+  followAdapterStatus(syncAdapter);
   closePaddockWindowOrphans();
   migrateUnitSystemFromLocalStorage();
 
@@ -503,20 +553,25 @@ function bindAppListeners() {
   // #478: listeners are bound once, so they use the current adapter, not the
   // first session's (a sign-out retires that one).
   window.addEventListener('online', () => {
-    flushThenPull();
+    pullThenRedraw(getSyncAdapter());
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
+      stopSyncRedrawTimer();
       flushLoggerBuffer({ unloading: true }).catch(() => {});
       return;
     }
     if (document.visibilityState !== 'visible') return;
+    // Re-read once now. The pull, when it runs, redraws again after it settles.
+    refreshSyncIndicator();
+    startSyncRedrawTimer();
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    flushThenPull();
+    pullThenRedraw(getSyncAdapter());
   });
   window.addEventListener('pagehide', () => {
     flushLoggerBuffer({ unloading: true }).catch(() => {});
   });
+  startSyncRedrawTimer();
 }
 
 let stopSetupChatWait = null;
@@ -588,12 +643,7 @@ function paintApp(app, syncAdapter, gen) {
   initRouter(content);
   // #478: every paint (also after an account switch) hydrates the full store,
   // not only the first one. Fire-and-forget once a cache / first pull exists.
-  syncAdapter.flush().then(() => pullAllRemote());
-}
-
-function flushThenPull() {
-  const adapter = getSyncAdapter();
-  (adapter ? adapter.flush() : Promise.resolve()).then(() => pullAllRemote());
+  pullThenRedraw(syncAdapter);
 }
 
 boot();

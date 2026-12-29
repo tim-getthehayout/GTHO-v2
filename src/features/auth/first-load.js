@@ -236,6 +236,8 @@ export function startFirstLoadGate(container, syncAdapter, hooks = {}) {
 
       const result = await pullAllRemote();
       if (!isCurrent()) return;
+      // Redraw after the pull settles, including a failed, offline, or discarded pull.
+      hooks.onSyncChange?.();
 
       if (result?.discarded) {
         panel.showError('failed');
@@ -254,7 +256,10 @@ export function startFirstLoadGate(container, syncAdapter, hooks = {}) {
 
       await finishSuccess();
     } catch {
-      if (isCurrent()) panel.showError('failed');
+      if (isCurrent()) {
+        panel.showError('failed');
+        hooks.onSyncChange?.();
+      }
     } finally {
       running = false;
       panel.setRetryDisabled(false);

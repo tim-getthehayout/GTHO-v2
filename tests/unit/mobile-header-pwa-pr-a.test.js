@@ -73,20 +73,26 @@ describe('narrow-phone header', () => {
   });
 });
 
-describe('2026-12-28 release notes', () => {
+describe('2026-12-29 release notes', () => {
   it('is the newest entry, newest first, with the release-notes schema', () => {
     const first = RELEASE_NOTES[0];
-    expect(first.id).toBe('2026-12-28');
-    expect(first.date).toBe('2026-12-28');
-    expect(latestReleaseId()).toBe('2026-12-28');
+    expect(first.id).toBe('2026-12-29');
+    expect(first.date).toBe('2026-12-29');
+    expect(latestReleaseId()).toBe('2026-12-29');
     expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
-    expect(first.highlights).toHaveLength(4);
-    expect(first.highlights[0]).toContain('Feed Entries and Feed Checks now both show the newest first');
-    expect(first.highlights[0]).toContain('latest 3 until you tap Show all');
-    expect(first.highlights[1]).toContain('Printed preg-check worksheets and certifier audit packets now include every page, not just the first.');
-    expect(first.highlights[2]).toContain("The map's date range now ends on today's date each time you open GTHO or log in.");
-    expect(first.highlights[3]).toContain('Include rechecks checkbox adds animals already confirmed bred');
-    expect(first.title).toBe('Feed history, multi-page printing and map date range');
+    expect(first.highlights).toHaveLength(1);
+    expect(first.title).toBe('Sync status stays up to date');
+    expect(first.highlights[0]).toContain('Stale · refresh now');
+    expect(first.highlights[0]).toContain('more than 15 minutes ago');
+    const dec28 = RELEASE_NOTES.find((entry) => entry.id === '2026-12-28');
+    expect(dec28.date).toBe('2026-12-28');
+    expect(dec28.highlights).toHaveLength(4);
+    expect(dec28.highlights[0]).toContain('Feed Entries and Feed Checks now both show the newest first');
+    expect(dec28.highlights[0]).toContain('latest 3 until you tap Show all');
+    expect(dec28.highlights[1]).toContain('Printed preg-check worksheets and certifier audit packets now include every page, not just the first.');
+    expect(dec28.highlights[2]).toContain("The map's date range now ends on today's date each time you open GTHO or log in.");
+    expect(dec28.highlights[3]).toContain('Include rechecks checkbox adds animals already confirmed bred');
+    expect(dec28.title).toBe('Feed history, multi-page printing and map date range');
     const dec27 = RELEASE_NOTES.find((entry) => entry.id === '2026-12-27');
     expect(dec27.date).toBe('2026-12-27');
     expect(dec27.highlights).toHaveLength(9);

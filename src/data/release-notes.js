@@ -4,6 +4,14 @@
 
 export const RELEASE_NOTES = [
   {
+    id: '2026-12-29',
+    date: '2026-12-29',
+    title: 'Sync status stays up to date',
+    highlights: [
+      'The sync status now updates after a refresh, and it says Stale · refresh now when the last refresh was more than 15 minutes ago.',
+    ],
+  },
+  {
     id: '2026-12-28',
     date: '2026-12-28',
     title: 'Feed history, multi-page printing and map date range',

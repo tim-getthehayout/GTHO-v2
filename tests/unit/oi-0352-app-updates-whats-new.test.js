@@ -272,6 +272,14 @@ describe('GET_STAMP', () => {
 describe('release notes', () => {
   const expected = [
     {
+      id: '2026-12-29',
+      date: '2026-12-29',
+      title: 'Sync status stays up to date',
+      highlights: [
+        'The sync status now updates after a refresh, and it says Stale · refresh now when the last refresh was more than 15 minutes ago.',
+      ],
+    },
+    {
       id: '2026-12-28',
       date: '2026-12-28',
       title: 'Feed history, multi-page printing and map date range',
@@ -407,9 +415,9 @@ describe('release notes', () => {
     },
   ];
 
-  it('ships the ten entries newest first, with the latest id', () => {
+  it('ships the eleven entries newest first, with the latest id', () => {
     expect(RELEASE_NOTES).toEqual(expected);
-    expect(latestReleaseId()).toBe('2026-12-28');
+    expect(latestReleaseId()).toBe('2026-12-29');
     const ids = RELEASE_NOTES.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (let i = 1; i < RELEASE_NOTES.length; i += 1) {
@@ -446,49 +454,52 @@ describe('last-seen decision', () => {
   it('brand-new with no key stores quietly', () => {
     expect(decideReleaseNotice({
       releases, lastSeen: null, brandNewDevice: true, storageError: false,
-    })).toEqual({ action: 'silent-store', storeId: '2026-12-28' });
+    })).toEqual({ action: 'silent-store', storeId: '2026-12-29' });
   });
 
   it('returning with no key shows the notice and stores', () => {
     expect(decideReleaseNotice({
       releases, lastSeen: null, brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-28' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-29' });
   });
 
   it('the same key does nothing', () => {
     expect(decideReleaseNotice({
-      releases, lastSeen: '2026-12-28', brandNewDevice: false, storageError: false,
+      releases, lastSeen: '2026-12-29', brandNewDevice: false, storageError: false,
     })).toEqual({ action: 'none', storeId: null });
   });
 
   it('an older listed key shows the notice and stores', () => {
     expect(decideReleaseNotice({
       releases, lastSeen: '2026-12-14', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-28' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-29' });
   });
 
   it('an unknown stored key shows the notice and stores', () => {
     expect(decideReleaseNotice({
       releases, lastSeen: 'retired-entry', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-28' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-29' });
     expect(decideReleaseNotice({
       releases, lastSeen: '', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-28' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-29' });
   });
 
   it('a newer date-shaped key stores the current latest quietly', () => {
     expect(decideReleaseNotice({
-      releases, lastSeen: '2026-12-29', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'silent-store', storeId: '2026-12-28' });
+      releases, lastSeen: '2026-12-30', brandNewDevice: false, storageError: false,
+    })).toEqual({ action: 'silent-store', storeId: '2026-12-29' });
+    expect(decideReleaseNotice({
+      releases, lastSeen: '2026-12-29b', brandNewDevice: false, storageError: false,
+    })).toEqual({ action: 'silent-store', storeId: '2026-12-29' });
     expect(decideReleaseNotice({
       releases, lastSeen: '2026-12-28b', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'silent-store', storeId: '2026-12-28' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-29' });
     expect(decideReleaseNotice({
       releases, lastSeen: '2026-12-27b', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-28' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-29' });
     expect(decideReleaseNotice({
       releases, lastSeen: '2026-12-19', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-28' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-29' });
   });
 
   it('an empty list or a storage error does nothing', () => {
@@ -503,9 +514,9 @@ describe('last-seen decision', () => {
   it('runAppUpdateNotice writes on a brand-new device and does not toast', () => {
     const shown = vi.fn();
     expect(runAppUpdateNotice({ brandNewDevice: true, showNotice: shown })).toEqual({
-      action: 'silent-store', storeId: '2026-12-28',
+      action: 'silent-store', storeId: '2026-12-29',
     });
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-28');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-29');
     expect(shown).not.toHaveBeenCalled();
   });
 
@@ -513,7 +524,7 @@ describe('last-seen decision', () => {
     const shown = vi.fn();
     expect(runAppUpdateNotice({ brandNewDevice: false, showNotice: shown }).action).toBe('notice');
     expect(shown).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-28');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-29');
     shown.mockClear();
     expect(runAppUpdateNotice({ brandNewDevice: false, showNotice: shown })).toEqual({
       action: 'none', storeId: null,
@@ -636,19 +647,17 @@ describe("What's new dialog", () => {
 
     const latest = dialog.querySelector('[data-testid="whats-new-latest"]');
     expect(latest.querySelector('details')).toBeNull();
-    expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-28"]')).toBeTruthy();
-    expect(latest.textContent).toContain('December 28, 2026');
-    expect(latest.textContent).toContain('Feed history, multi-page printing and map date range');
-    expect(latest.querySelectorAll('li').length).toBe(4);
-    expect(latest.textContent).toContain('On an event, Feed Entries and Feed Checks now both show the newest first, and show only the latest 3 until you tap Show all.');
-    expect(latest.textContent).toContain('Printed preg-check worksheets and certifier audit packets now include every page, not just the first.');
-    expect(latest.textContent).toContain("The map's date range now ends on today's date each time you open GTHO or log in.");
-    expect(latest.textContent).toContain("The preg-check worksheet on Animals now prints exactly the animals you're viewing, and an Include rechecks checkbox adds animals already confirmed bred that have not given birth.");
+    expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-29"]')).toBeTruthy();
+    expect(latest.textContent).toContain('December 29, 2026');
+    expect(latest.textContent).toContain('Sync status stays up to date');
+    expect(latest.querySelectorAll('li').length).toBe(1);
+    expect(latest.textContent).toContain('The sync status now updates after a refresh, and it says Stale · refresh now when the last refresh was more than 15 minutes ago.');
 
     const earlier = dialog.querySelector('[data-testid="whats-new-earlier"]');
     expect(earlier.querySelector('h3').textContent).toBe('Earlier updates');
     const details = [...earlier.querySelectorAll('details')];
     expect(details.map((node) => node.getAttribute('data-testid'))).toEqual([
+      'whats-new-entry-2026-12-28',
       'whats-new-entry-2026-12-27',
       'whats-new-entry-2026-12-26',
       'whats-new-entry-2026-12-25',
@@ -659,6 +668,14 @@ describe("What's new dialog", () => {
       'whats-new-entry-2026-12-13',
       'whats-new-entry-2026-12-12',
     ]);
+    const dec28 = earlier.querySelector('[data-testid="whats-new-entry-2026-12-28"]');
+    expect(dec28.textContent).toContain('December 28, 2026');
+    expect(dec28.textContent).toContain('Feed history, multi-page printing and map date range');
+    expect(dec28.querySelectorAll('li').length).toBe(4);
+    expect(dec28.textContent).toContain('On an event, Feed Entries and Feed Checks now both show the newest first, and show only the latest 3 until you tap Show all.');
+    expect(dec28.textContent).toContain('Printed preg-check worksheets and certifier audit packets now include every page, not just the first.');
+    expect(dec28.textContent).toContain("The map's date range now ends on today's date each time you open GTHO or log in.");
+    expect(dec28.textContent).toContain("The preg-check worksheet on Animals now prints exactly the animals you're viewing, and an Include rechecks checkbox adds animals already confirmed bred that have not given birth.");
     const dec27 = earlier.querySelector('[data-testid="whats-new-entry-2026-12-27"]');
     expect(dec27.textContent).toContain('December 27, 2026');
     expect(dec27.textContent).toContain('Certification notes on the Season report');
@@ -705,7 +722,7 @@ describe("What's new dialog", () => {
     expect(dec24.textContent).toContain('Reports has a Hay harvested report: cuttings for each field in each season, with as-harvested weight beside dry matter.');
     expect(dec24.textContent).toContain('Reports is now a menu of report cards, each opening its own page. On a phone, tap More in the bottom bar to reach Reports and Settings.');
     expect(dialog.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-28');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-29');
 
     closeBtn.click();
     expect(document.getElementById('whats-new-wrap').classList.contains('open')).toBe(false);
@@ -753,12 +770,9 @@ describe("What's new dialog", () => {
     one.appendChild(renderWhatsNewBody([RELEASE_NOTES[0]]));
     expect(one.querySelector('[data-testid="whats-new-latest"]')).toBeTruthy();
     expect(one.querySelector('[data-testid="whats-new-earlier"]')).toBeNull();
-    expect(one.textContent).toContain('December 28, 2026');
-    expect(one.textContent).toContain('Feed history, multi-page printing and map date range');
-    expect(one.textContent).toContain('On an event, Feed Entries and Feed Checks now both show the newest first, and show only the latest 3 until you tap Show all.');
-    expect(one.textContent).toContain('Printed preg-check worksheets and certifier audit packets now include every page, not just the first.');
-    expect(one.textContent).toContain("The map's date range now ends on today's date each time you open GTHO or log in.");
-    expect(one.textContent).toContain("The preg-check worksheet on Animals now prints exactly the animals you're viewing, and an Include rechecks checkbox adds animals already confirmed bred that have not given birth.");
+    expect(one.textContent).toContain('December 29, 2026');
+    expect(one.textContent).toContain('Sync status stays up to date');
+    expect(one.textContent).toContain('The sync status now updates after a refresh, and it says Stale · refresh now when the last refresh was more than 15 minutes ago.');
   });
 
   it('opening marks the latest id seen, so the notice does not follow', () => {
@@ -793,7 +807,7 @@ describe('App updated toast', () => {
     document.querySelector('[data-testid="whats-new-updated-toast"] button').click();
     expect(document.querySelector('[data-testid="whats-new-updated-toast"]')).toBeNull();
     expect(document.querySelector('[data-testid="whats-new-dialog"]')).toBeTruthy();
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-28');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-29');
   });
 });
 

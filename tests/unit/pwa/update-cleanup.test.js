@@ -1,5 +1,5 @@
 /** @file Update prompt follow-ups from PR #836 comment #5169. */
-/* global __BUILD_STAMP__ */
+/* global __BUILD_STAMP__, EventTarget */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const ACCEPT_KEY = 'gtho_pwa_update_accepted';

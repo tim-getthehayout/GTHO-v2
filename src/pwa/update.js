@@ -1,4 +1,4 @@
-/* global __BUILD_STAMP__, MessageChannel */
+/* global __BUILD_STAMP__, MessageChannel, performance */
 /** @file PWA registration and the update decision. OI-0192. */
 
 import { logger } from '../utils/logger.js';

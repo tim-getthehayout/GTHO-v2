@@ -1,3 +1,4 @@
+
 /* Certifier audit packet. Screen tables scroll inside .reports-table-scroll.
    The print root stays off the screen until Print / Save as PDF.
    The phone filter rule and the iOS 16px input floor stay the last rules in this file. */
@@ -233,4 +234,3 @@ body.field-mode.setup-chat-docked #app { margin-right: 0; }
 .header-setup-btn { margin-right: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; padding: 3px 10px; background: var(--green); border-color: var(--green); color: #fff; }
 .header-setup-btn[hidden] { display: none; }
 @media (min-width: 900px) { .header-setup-btn { display: none; } }
-

@@ -185,6 +185,8 @@ Tests also pin order: the 16px floor must stay last, and several tests check tha
 
 Folder: `src/styles/`. Import order is the numeric order. Each slice starts at a section comment, and the line before each boundary is blank. Line ranges are inclusive base lines.
 
+**Amendment (2026-12-29): Design ruled A on Dec 29 (ask-jscykp).** Amends §3 (the paragraph and table here) of the locked original brief, sha256 `bbec4480cb8fe186cd63eb9880ac15138237091b481eb0792caddf3b3467192e`. The original boundaries left slices 01–19 ending with a blank line, which `git diff --check` and the push check reject. Each boundary's blank separator line now starts the next slice: slices 01–19 end on their last rule line with a single trailing newline, and slices 02–20 start one line earlier with that blank line, followed by the section comment. The first boundary (between 01 and 02) has two blank lines; both move to the start of 02. The table below records the original ranges. This is whitespace placement only, and the concatenation, built-CSS byte identity, selector counts, and clean `git diff` checks all still apply.
+
 | # | File | Base lines | Lines | Contents |
 |---|---|---|---|---|
 | 01 | `01-tokens-base.css` | 1–227 | 227 | tokens, dark mode tokens, reset, form controls |

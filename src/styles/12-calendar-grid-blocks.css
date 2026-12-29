@@ -1,3 +1,4 @@
+
 /* Retire independent Y scroll on legacy 3-column pieces when still referenced */
 .calendar-grid .paddock-col,
 .calendar-grid .sidebar {
@@ -407,4 +408,3 @@
   padding: 1px 6px;
   border-radius: var(--radius-full);
 }
-

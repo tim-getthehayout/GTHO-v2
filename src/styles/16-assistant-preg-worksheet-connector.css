@@ -1,3 +1,4 @@
+
 /* Assistant global push-to-talk (only mounted with VITE_GTHO_ASSISTANT=1 and an allowlisted operation). */
 .gtho-ptt { position: fixed; z-index: 300; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
 .gtho-ptt > * { pointer-events: auto; }
@@ -239,4 +240,3 @@
   white-space: nowrap;
   border: 0;
 }
-

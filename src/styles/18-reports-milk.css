@@ -1,3 +1,4 @@
+
 /* Reports hub Phase 1: period bar, sortable tables, status flags (icon + text), group headings */
 .reports-page {
   max-width: 100%;
@@ -249,4 +250,3 @@ tr.reports-forecast-attached td:first-child { padding-left: 1.75rem; }
   .milk-list { gap: var(--space-1); }
   .milk-row--total:not(:first-child) { margin-top: var(--space-3); }
 }
-

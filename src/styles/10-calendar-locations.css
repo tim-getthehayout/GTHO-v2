@@ -1,3 +1,4 @@
+
 /* ── Rotation Calendar — CP-54 ──────────────────────────────────── */
 
 /* Header strip */
@@ -487,4 +488,3 @@
 }
 .loc-mgmt__sort--active { color: var(--on-tint-green); }
 .loc-mgmt__sort:hover { color: var(--text); }
-

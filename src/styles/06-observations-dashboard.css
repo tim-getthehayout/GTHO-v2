@@ -1,3 +1,4 @@
+
 /* Observation fields (OI-0040/OI-0041) */
 .obs-fields {
   margin-top: var(--space-4);
@@ -411,4 +412,3 @@ body.field-mode .sheet-handle { display: none; }
 
 .feed-dot-fed { background: var(--color-green-base); }
 .feed-dot-unfed { background: var(--color-amber-base); }
-

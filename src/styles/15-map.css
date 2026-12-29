@@ -1,3 +1,4 @@
+
 /* OI-0263 / #418 Ex1: the map sits inside Locations & Rotation (Map view). The
    canvas is its own stacking context so Leaflet panes (z 400) and controls
    (z 800–1000) stay under the sticky app header (z 50) and the fixed bottom
@@ -256,4 +257,3 @@
 
 .paddock-popup { font-size: 13px; line-height: 1.35; }
 .paddock-popup strong { display: block; margin-bottom: 2px; }
-

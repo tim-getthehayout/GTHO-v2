@@ -1,3 +1,4 @@
+
 /* F0 / OI-0266: ONE scroll owner for BOTH axes — axis sticky top, name +
    metrics sticky left; rows and the axis never scroll on their own. */
 .loc-mgmt__body {
@@ -422,4 +423,3 @@
   border: 1px solid var(--border);
   border-radius: 4px;
 }
-

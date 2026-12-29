@@ -1,3 +1,4 @@
+
 /* Auth overlay — z-index 500, centered card */
 .auth-overlay {
   position: fixed;
@@ -223,4 +224,3 @@ body.field-mode .auth-overlay .header-build-stamp {
   font-size: 13px;
   color: var(--text3);
 }
-

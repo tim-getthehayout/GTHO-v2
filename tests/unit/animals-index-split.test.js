@@ -48,9 +48,6 @@ const PUBLIC_EXPORTS = [
   'openGroupSheet',
   'renderAnimalsScreen',
 ];
-const SIZE_ALLOWLIST = new Set([
-  'src/features/animals/screen/animals-screen.js',
-]);
 const ALLOWED_INTERNAL = {
   'src/features/animals/state/animals-state.js': [],
   'src/features/animals/groups/group-sheet.js': [],
@@ -111,15 +108,43 @@ const ALLOWED_INTERNAL = {
     'src/features/animals/state/animals-state.js',
     'src/features/animals/forms/animal-sheet.js',
   ],
+  'src/features/animals/filters/animal-filter-header.js': [
+    'src/features/animals/state/animals-state.js',
+    'src/features/animals/groups/group-sheet.js',
+    'src/features/animals/groups/split-group-sheet.js',
+  ],
   'src/features/animals/screen/animals-screen.js': [
     'src/features/animals/state/animals-state.js',
     'src/features/animals/filters/animal-filter-pipeline.js',
     'src/features/animals/screen/animals-actions-bar.js',
     'src/features/animals/groups/groups-list.js',
     'src/features/animals/list/animal-list.js',
-    'src/features/animals/groups/group-sheet.js',
-    'src/features/animals/groups/split-group-sheet.js',
+    'src/features/animals/filters/animal-filter-header.js',
   ],
+  'src/features/animals/index.js': [
+    'src/features/animals/screen/animals-screen.js',
+    'src/features/animals/groups/group-sheet.js',
+    'src/features/animals/managers/classes-manager.js',
+    'src/features/animals/forms/animal-sheet.js',
+    'src/features/animals/detail/animal-removal.js',
+  ],
+};
+const MODULE_LET_OWNERS = {
+  unsubs: 'src/features/animals/state/animals-state.js',
+  selectedGroupIds: 'src/features/animals/state/animals-state.js',
+  cullsSelected: 'src/features/animals/state/animals-state.js',
+  selectedSpecies: 'src/features/animals/state/animals-state.js',
+  selectedClassIds: 'src/features/animals/state/animals-state.js',
+  selectedStatuses: 'src/features/animals/state/animals-state.js',
+  missingWeightFilter: 'src/features/animals/state/animals-state.js',
+  searchQuery: 'src/features/animals/state/animals-state.js',
+  showArchivedGroups: 'src/features/animals/state/animals-state.js',
+  showArchivedAnimals: 'src/features/animals/state/animals-state.js',
+  sortColumn: 'src/features/animals/state/animals-state.js',
+  sortAsc: 'src/features/animals/state/animals-state.js',
+  groupSheet: 'src/features/animals/groups/group-sheet.js',
+  classSheet: 'src/features/animals/managers/classes-manager.js',
+  animalSheet: 'src/features/animals/state/animals-state.js',
 };
 const IMPLEMENTATION_EXPORTS = [
   ['src/features/animals/screen/animals-screen.js', 'renderAnimalsScreen'],
@@ -311,22 +336,19 @@ describe('animals index.js split', () => {
     }
     for (const name of MODULE_LETS) {
       expect(owners[name], name).toHaveLength(1);
+      expect(owners[name][0], name).toBe(MODULE_LET_OWNERS[name]);
     }
   });
 
-  it('keeps split modules at or under 500 lines, with the PR 1 allowlist', () => {
+  it('keeps split modules and index.js at or under 500 lines', () => {
     const over = [];
     for (const abs of listSplitModules()) {
       const rel = toRel(abs);
-      if (SIZE_ALLOWLIST.has(rel)) continue;
       const lines = lineCount(readFileSync(abs, 'utf8'));
       if (lines > 500) over.push(`${rel}: ${lines}`);
     }
-    const screenAbs = resolve(ROOT, 'src/features/animals/screen/animals-screen.js');
-    if (existsSync(screenAbs)) {
-      const indexLines = lineCount(readFileSync(INDEX_ABS, 'utf8'));
-      if (indexLines > 500) over.push(`${INDEX_REL}: ${indexLines}`);
-    }
+    const indexLines = lineCount(readFileSync(INDEX_ABS, 'utf8'));
+    if (indexLines > 500) over.push(`${INDEX_REL}: ${indexLines}`);
     expect(over).toEqual([]);
   });
 });

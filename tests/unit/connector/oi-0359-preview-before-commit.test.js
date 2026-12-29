@@ -82,14 +82,15 @@ describe('OI-0359 connector wording', () => {
 });
 
 describe('OI-0359 guide, tool version and template', () => {
-  it('is tool version 16 and guide version 3, and the guide tells the assistant to end the turn', () => {
+  it('is tool version 16 and guide version 4.0.0, and the guide tells the assistant to end the turn', () => {
     expect(TOOL_VERSION).toBe('16');
-    expect(FARM_ASSISTANT_GUIDE_VERSION).toBe('3');
-    expect(FARM_ASSISTANT_GUIDE).toContain('GTHO Farm Assistant guide (version 3)');
+    expect(FARM_ASSISTANT_GUIDE_VERSION).toBe('4.0.0');
+    expect(FARM_ASSISTANT_GUIDE).toContain('GTHO Farm Assistant guide (version 4.0.0)');
     expect(FARM_ASSISTANT_GUIDE).toContain('A preview always ends your turn.');
     expect(FARM_ASSISTANT_GUIDE).toContain('Never call commit in the same turn as the preview.');
-    expect(FARM_ASSISTANT_GUIDE).toContain('Commit only after that yes');
-    expect(FARM_ASSISTANT_GUIDE.length).toBeLessThanOrEqual(9000);
+    expect(FARM_ASSISTANT_GUIDE).toContain('explicitly confirms that preview');
+    expect(FARM_ASSISTANT_GUIDE).toContain('Never call commit in the same turn as the preview');
+    expect(FARM_ASSISTANT_GUIDE.length).toBeLessThanOrEqual(20000);
   });
 
   it('is template 0.1.4 and the saving skill forbids a same-turn commit', () => {

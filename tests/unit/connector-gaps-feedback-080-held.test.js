@@ -31,7 +31,7 @@ describe('connector gaps to feedback 080 released', () => {
     expect(isGapFeedbackReleased(81, [])).toBe(true);
     expect(STAGED_COLUMNS[80]).toEqual({});
     expect(STAGED_TABLES[80]).toBeUndefined();
-    expect(FARM_ASSISTANT_GUIDE_VERSION).toBe('3');
+    expect(FARM_ASSISTANT_GUIDE_VERSION).toBe('4.0.0');
     expect(TOOL_VERSION).toBe('16');
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
     expect(files.at(-1)).toBe('080_connector_gaps_to_feedback.sql');

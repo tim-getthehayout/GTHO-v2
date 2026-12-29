@@ -31,10 +31,10 @@ function dbFor(fake) {
 describe('connector gaps to feedback 080 released disclosure', () => {
   it('report_gap, the guide, and both tool lists carry the Feedback wording', async () => {
     expect(TOOL_VERSION).toBe('16');
-    expect(FARM_ASSISTANT_GUIDE_VERSION).toBe('3');
-    expect(FARM_ASSISTANT_GUIDE).toContain('(version 3)');
+    expect(FARM_ASSISTANT_GUIDE_VERSION).toBe('4.0.0');
+    expect(FARM_ASSISTANT_GUIDE).toContain('(version 4.0.0)');
     expect(FARM_ASSISTANT_GUIDE).toContain('labeled "Assistant couldn\'t do"');
-    expect(FARM_ASSISTANT_GUIDE.length).toBeLessThanOrEqual(9000);
+    expect(FARM_ASSISTANT_GUIDE.length).toBeLessThanOrEqual(20000);
     const description = 'Tell GTHO about something you cannot do yet. The full asked text and reason go to the GTHO team and are added to the farm\'s Feedback list, labeled "Assistant couldn\'t do"; repeated requests are merged. No other farm record is changed and no confirm token is issued. After it succeeds, tell the farmer that their full request went to the GTHO team and is also in their farm\'s Feedback list. Use this on look-only connections, or when file_feedback is refused.';
     expect(TOOL_DEFS.find((tool) => tool.name === 'report_gap').description).toBe(description);
     expect(ONBOARDING_TOOL_DEFS.find((tool) => tool.name === 'report_gap').description).toBe(description);

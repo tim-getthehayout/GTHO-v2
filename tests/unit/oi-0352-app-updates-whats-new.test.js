@@ -15,6 +15,7 @@ import {
 } from '../../src/pwa/update.js';
 import {
   LAST_SEEN_KEY,
+  releaseSignature,
   formatReleaseDate,
   decideReleaseNotice,
   readLastSeenRelease,
@@ -274,9 +275,9 @@ describe('release notes', () => {
     {
       id: '2026-12-29',
       date: '2026-12-29',
-      title: 'Sync status stays up to date',
+      title: 'Sync status and update notifications',
       highlights: [
-        'The sync status now updates after a refresh, and it says Stale · refresh now when the last refresh was more than 15 minutes ago.',
+        `The sync status now updates after each refresh, and you'll see "App updated" again when more changes are added later the same day.`,
       ],
     },
     {
@@ -463,9 +464,9 @@ describe('last-seen decision', () => {
     })).toEqual({ action: 'notice', storeId: '2026-12-29' });
   });
 
-  it('the same key does nothing', () => {
+  it('the same key and the same lines do nothing', () => {
     expect(decideReleaseNotice({
-      releases, lastSeen: '2026-12-29', brandNewDevice: false, storageError: false,
+      releases, lastSeen: '2026-12-29', lastSeenSig: releaseSignature(releases[0]), brandNewDevice: false, storageError: false,
     })).toEqual({ action: 'none', storeId: null });
   });
 
@@ -649,9 +650,9 @@ describe("What's new dialog", () => {
     expect(latest.querySelector('details')).toBeNull();
     expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-29"]')).toBeTruthy();
     expect(latest.textContent).toContain('December 29, 2026');
-    expect(latest.textContent).toContain('Sync status stays up to date');
+    expect(latest.textContent).toContain('Sync status and update notifications');
     expect(latest.querySelectorAll('li').length).toBe(1);
-    expect(latest.textContent).toContain('The sync status now updates after a refresh, and it says Stale · refresh now when the last refresh was more than 15 minutes ago.');
+    expect(latest.textContent).toContain(`The sync status now updates after each refresh, and you'll see "App updated" again when more changes are added later the same day.`);
 
     const earlier = dialog.querySelector('[data-testid="whats-new-earlier"]');
     expect(earlier.querySelector('h3').textContent).toBe('Earlier updates');
@@ -771,8 +772,8 @@ describe("What's new dialog", () => {
     expect(one.querySelector('[data-testid="whats-new-latest"]')).toBeTruthy();
     expect(one.querySelector('[data-testid="whats-new-earlier"]')).toBeNull();
     expect(one.textContent).toContain('December 29, 2026');
-    expect(one.textContent).toContain('Sync status stays up to date');
-    expect(one.textContent).toContain('The sync status now updates after a refresh, and it says Stale · refresh now when the last refresh was more than 15 minutes ago.');
+    expect(one.textContent).toContain('Sync status and update notifications');
+    expect(one.textContent).toContain(`The sync status now updates after each refresh, and you'll see "App updated" again when more changes are added later the same day.`);
   });
 
   it('opening marks the latest id seen, so the notice does not follow', () => {

@@ -1,4 +1,4 @@
-# Sync status stays "Stale · refresh now" after a fresh load (2026-12-29)
+# Sync status stays "Stale · refresh now" after a fresh load, and What's new re-announces same-day additions (2026-12-29)
 
 **Status:** LOCKED (ready for build) for the sync-status fix only. Design, Tuesday Dec 29, 2026 (Orchestrator `ask-hrlxxq` on Tim `t2785u`). The What's new question from the same report is **not** locked here; see §6 for Tim's options.
 **Source:** Tim `t2785u` (Tue Dec 29, 2026, 5:28 AM ET, desktop, build `b2026-12-29.0200-fdb4e14`): "Wondering if there is an issue with the sync status. Seems to say stale even when the data has only been refreshed 5 minutes ago?" The bottom-left sidebar strip showed "Stale · refresh now" with its clock icon.
@@ -84,15 +84,39 @@ Tim `t2785u`: "I did not get an app update message or What's new when I refreshe
 
 Verdict: by design under OI-0352 and `AGENTS.md:120`. Whether later same-day changes should be flagged is a product decision for Tim.
 
+### 6.1 Locked fix (Tim card `t2786s11008`, 5:35 AM ET Dec 29, option B)
+
+Tim picked: "Show the 'App updated' popup again whenever that day's entry gets new lines."
+
+Exact behavior:
+1. **Fingerprint.** Compute a stable signature of the latest release entry from its id plus its displayed lines, in order, after i18n. Use a small deterministic string hash such as djb2 or FNV-1a, hex. No crypto is needed.
+2. **Storage.** Add localStorage key `gtho_whats_new_last_seen_sig` next to `gtho_whats_new_last_seen`. Write both together wherever the id is written today: when the toast shows (`whats-new.js:155-165`) and when What's new opens (`:308-314`).
+3. **Decision (`decideReleaseNotice`).** Show the "App updated" toast when the latest id differs from the stored id (today's rule), **or** when the id matches but the stored signature is missing or differs. A missing signature with a matching id shows the toast once; that's the upgrade path, and it's intended. The first-ever-load behavior for a device with no stored id stays exactly as it is today.
+4. **Toast unchanged.** It still reads "App updated", still has the "What's new" action, still lasts 10s, and still appears at most once per signed-in load. It's text, not color.
+5. **No other changes.** No auto-open, no badge, and the update banner logic is untouched. `gtho_whats_new_last_seen*` is per device and isn't cleared by `clearLocalUserData()` unless it already is today; keep the current behavior.
+6. **Same-day edits.** Any change to the latest entry's lines re-announces it, including a wording fix. Build and Design should only edit an existing same-day line when the change is farmer-visible. Record this in `AGENTS.md:120`.
+
+Required tests (vitest, jsdom):
+- Same id and same lines: no toast.
+- Same id with a line added: toast shows, then both keys are written, then a reload shows no toast.
+- New id: toast shows (regression of today's rule).
+- Stored id matches but the signature key is missing: toast shows once, then it doesn't show again.
+- Opening What's new writes both keys, so a later load with the same lines shows no toast.
+- A device with no stored id behaves exactly as before (snapshot the current first-load outcome).
+- The signature is deterministic across loads and ignores object key order and whitespace-only changes around lines, if lines are trimmed today.
+
 ## 7. Docs
 
 Bundle in the same PR:
 - `V2_INFRASTRUCTURE.md` §9: state that the indicator redraws after every automatic pull settles, on adapter status changes, and at least once a minute while visible.
-- `PROJECT_CHANGELOG.md` and `PROJECT_STATUS.md`: record the fix.
+- `PROJECT_CHANGELOG.md` and `PROJECT_STATUS.md`: record both fixes.
+- `AGENTS.md:120`: adding or changing a line on an existing same-day entry now re-shows the "App updated" toast; edit same-day lines only for farmer-visible changes.
+- `V2_UX_FLOWS.md` (What's new / OI-0352 section, wherever the toast rule lives in current docs): the toast shows when the latest entry id or its lines change.
+- `src/data/release-notes.js`: one `2026-12-29` line covering both (e.g. "The sync status now updates after each refresh, and you'll see "App updated" again when the day's What's new gets new lines.").
 - This brief lands at `session_briefs/SYNC_STALE_AND_WHATS_NEW_2026-12-29.md`.
 
-PR body `## Docs` line: `Docs: session_briefs/SYNC_STALE_AND_WHATS_NEW_2026-12-29.md (bundled V2_INFRASTRUCTURE.md §9, PROJECT_CHANGELOG.md, PROJECT_STATUS.md)`.
+PR body `## Docs` line: `Docs: session_briefs/SYNC_STALE_AND_WHATS_NEW_2026-12-29.md (bundled V2_INFRASTRUCTURE.md §9, V2_UX_FLOWS.md, AGENTS.md, PROJECT_CHANGELOG.md, PROJECT_STATUS.md)`.
 
 ## Open product questions
 
-What's new after later same-day builds: see the Design report to Orchestrator for options. Not part of this build.
+None. What's new was decided by Tim card `t2786s11008` (option B), locked in §6.1.

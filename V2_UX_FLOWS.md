@@ -1398,6 +1398,8 @@ Unread badge counts on these header buttons are out of scope; the badge surface 
 
 **Mobile bottom nav:** Follows §3.6 bottom nav pattern. Fixed bottom, full width (max 480px), `z-index: 100`, flex row. Each item: column layout, 22×22 icon, 10px label. Active: `--green` color. Items: Home, Animals, Todos, Events, Locations, Feed, Settings.
 
+**What's new and the "App updated" toast:** On a signed-in load, the "App updated" toast shows when the latest release entry's id differs from the one this device last saw, or when the id is the same but that entry's lines changed. The device stores the id and a signature of its lines when the toast shows and when What's new opens. A device that stored only the id sees the toast once after upgrading. A brand-new device stores both quietly, without a toast. The toast keeps its text and What's new action, lasts 10 seconds, and shows at most once per signed-in load.
+
 ### 17.3 Farm Overview Stats — Desktop
 
 Rendered by `renderDesktopDashboardHeader()`. Shows above the view toggle.

@@ -6,9 +6,9 @@ export const RELEASE_NOTES = [
   {
     id: '2026-12-29',
     date: '2026-12-29',
-    title: 'Sync status stays up to date',
+    title: 'Sync status and update notifications',
     highlights: [
-      'The sync status now updates after a refresh, and it says Stale · refresh now when the last refresh was more than 15 minutes ago.',
+      `The sync status now updates after each refresh, and you'll see "App updated" again when more changes are added later the same day.`,
     ],
   },
   {

@@ -81,9 +81,9 @@ describe('2026-12-29 release notes', () => {
     expect(latestReleaseId()).toBe('2026-12-29');
     expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
     expect(first.highlights).toHaveLength(1);
-    expect(first.title).toBe('Sync status stays up to date');
-    expect(first.highlights[0]).toContain('Stale · refresh now');
-    expect(first.highlights[0]).toContain('more than 15 minutes ago');
+    expect(first.title).toBe('Sync status and update notifications');
+    expect(first.highlights[0]).toContain('The sync status now updates after each refresh');
+    expect(first.highlights[0]).toContain('App updated');
     const dec28 = RELEASE_NOTES.find((entry) => entry.id === '2026-12-28');
     expect(dec28.date).toBe('2026-12-28');
     expect(dec28.highlights).toHaveLength(4);

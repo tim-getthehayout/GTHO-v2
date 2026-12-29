@@ -10,6 +10,7 @@ import { isUpdateBannerShowing } from './banner.js';
 import { wasControlledAtPageStart, whenUpdateBannerSettled } from './update.js';
 
 export const LAST_SEEN_KEY = 'gtho_whats_new_last_seen';
+export const LAST_SEEN_SIG_KEY = 'gtho_whats_new_last_seen_sig';
 
 const WRAP_ID = 'whats-new-wrap';
 const TITLE_ID = 'whats-new-title';
@@ -58,14 +59,31 @@ function isNewerReleaseKey(stored, latest) {
 }
 
 /**
+ * Stable FNV-1a signature of a release id and its lines, in display order.
+ * Release lines are English text and render as written.
+ * @param {{id: string, highlights?: string[]}} entry
+ * @returns {string} hex
+ */
+export function releaseSignature(entry) {
+  const lines = Array.isArray(entry?.highlights) ? entry.highlights.map(line => String(line).trim()) : [];
+  const text = JSON.stringify([entry?.id ?? '', lines]);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0');
+}
+
+/**
  * Last-seen decision for one signed-in load.
  * A date-shaped stored key newer than the latest entry (a rollback onto an
  * older bundle) stores the current latest quietly. The only id this app
  * writes is that latest id.
- * @param {{ releases: Array<{id: string}>, lastSeen: string|null, brandNewDevice: boolean, storageError: boolean }} input
+ * @param {{ releases: Array<{id: string, highlights?: string[]}>, lastSeen: string|null, lastSeenSig?: string|null, brandNewDevice: boolean, storageError: boolean }} input
  * @returns {{ action: 'none'|'notice'|'silent-store', storeId: string|null }}
  */
-export function decideReleaseNotice({ releases, lastSeen, brandNewDevice, storageError }) {
+export function decideReleaseNotice({ releases, lastSeen, lastSeenSig = null, brandNewDevice, storageError }) {
   try {
     if (storageError) return { action: 'none', storeId: null };
     const list = Array.isArray(releases) ? releases : [];
@@ -76,7 +94,11 @@ export function decideReleaseNotice({ releases, lastSeen, brandNewDevice, storag
       if (brandNewDevice) return { action: 'silent-store', storeId: latest };
       return { action: 'notice', storeId: latest };
     }
-    if (lastSeen === latest) return { action: 'none', storeId: null };
+    if (lastSeen === latest) {
+      // The same day's entry can gain or change lines; announce those once.
+      if (lastSeenSig != null && lastSeenSig === releaseSignature(list[0])) return { action: 'none', storeId: null };
+      return { action: 'notice', storeId: latest };
+    }
     const index = list.findIndex((entry) => entry && entry.id === lastSeen);
     if (index > 0) return { action: 'notice', storeId: latest };
     if (index < 0 && isNewerReleaseKey(String(lastSeen), latest)) {
@@ -101,12 +123,31 @@ export function readLastSeenRelease() {
   }
 }
 
-/** @param {string|null} id @returns {boolean} */
-export function writeLastSeenRelease(id) {
+/** @returns {{ error: boolean, value: string|null }} */
+function readLastSeenSignature() {
+  try {
+    if (typeof localStorage === 'undefined' || localStorage == null) {
+      return { error: true, value: null };
+    }
+    return { error: false, value: localStorage.getItem(LAST_SEEN_SIG_KEY) };
+  } catch {
+    return { error: true, value: null };
+  }
+}
+
+/**
+ * Store the seen release id and its signature together.
+ * @param {string|null} id
+ * @param {{id: string, highlights?: string[]}} [entry]
+ * @returns {boolean}
+ */
+export function writeLastSeenRelease(id, entry = RELEASE_NOTES.find(note => note.id === id)) {
   try {
     if (typeof localStorage === 'undefined' || localStorage == null) return false;
     if (id == null || id === '') return false;
     localStorage.setItem(LAST_SEEN_KEY, id);
+    if (entry) localStorage.setItem(LAST_SEEN_SIG_KEY, releaseSignature(entry));
+    else localStorage.removeItem(LAST_SEEN_SIG_KEY);
     return true;
   } catch {
     return false;
@@ -146,16 +187,18 @@ export function runAppUpdateNotice({
     } catch {
       return { action: 'none', storeId: null };
     }
+    const signature = readLastSeenSignature();
     const decision = decideReleaseNotice({
       releases,
       lastSeen: read && !read.error ? read.value : null,
+      lastSeenSig: signature.value,
       brandNewDevice,
-      storageError: !!(read && read.error),
+      storageError: !!(read && read.error) || signature.error,
     });
     if (decision.action === 'none' || !decision.storeId) return decision;
     let wrote = false;
     try {
-      wrote = writeLastSeen(decision.storeId) !== false;
+      wrote = writeLastSeen(decision.storeId, releases[0]) !== false;
     } catch {
       wrote = false;
     }
@@ -302,7 +345,7 @@ function unbindEscape() {
 }
 
 /**
- * Open the What's new sheet. Stores the latest release id.
+ * Open the What's new sheet. Stores the latest release id and its signature.
  * @param {{ trigger?: Element|null }} [opts]
  */
 export function openWhatsNew({ trigger } = {}) {

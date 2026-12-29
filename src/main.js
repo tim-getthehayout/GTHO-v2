@@ -125,7 +125,10 @@ function pullThenRedraw(adapter) {
   const flushed = target && typeof target.flush === 'function' ? target.flush() : Promise.resolve();
   return Promise.resolve(flushed)
     .then(() => pullAllRemote())
-    .then(() => { refreshSyncIndicator(); }, () => { refreshSyncIndicator(); });
+    .then(() => { refreshSyncIndicator(); }, (err) => {
+      refreshSyncIndicator();
+      throw err;
+    });
 }
 
 /**

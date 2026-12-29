@@ -683,7 +683,7 @@ The `counts` block is metadata for the import preview sheet (V2_UX_FLOWS.md §20
 
 ### 5.3 Tables Included
 
-Every table in V2_SCHEMA_DESIGN.md is included **except** the exclusions in §5.4. The authoritative list as of `schema_version` 14 (2026-04-13):
+Every released table in V2_SCHEMA_DESIGN.md is included **except** the exclusions in §5.4. The authoritative list as of **`schema_version` 80 (2026-12-29) contains 76 tables**, including `operations`, matching `BACKUP_TABLES` in `src/data/backup-export.js` and `BROWSER_FK_ORDER` in `src/data/backup-import.js`. Migration 081 is held (§5.11) and adds no table.
 
 **D1 — Operation & Farm Setup**
 operations, farms, farm_settings, user_preferences
@@ -695,7 +695,7 @@ locations, forage_types
 animal_classes, animals, groups, animal_group_memberships
 
 **D4 — Feed Inventory**
-feed_types, batches, batch_adjustments, batch_location_balances, batch_moves
+feed_types, batches, batch_adjustments, batch_location_balances, batch_moves, historical_feedings, historical_animal_basis, milk_pickups, calf_milk_feedings, stored_feed_plans, stored_feed_plan_rows, stored_feed_plan_locks
 
 **D5 — Event System**
 events, event_paddock_windows, event_group_windows, event_feed_entries, event_feed_checks, event_feed_check_items
@@ -710,42 +710,54 @@ harvest_events, harvest_event_fields
 input_product_categories, input_product_units, input_products, spreaders, soil_tests, amendments, amendment_locations, manure_batches, manure_batch_transactions, npk_price_history
 
 **D9 — Livestock Health**
-ai_bulls, treatment_categories, treatment_types, dose_units, animal_bcs_scores, animal_treatments, animal_breeding_records, animal_heat_records, animal_calving_records, animal_weight_records, animal_notes, animal_lactation_periods (held 063)
+ai_bulls, treatment_categories, treatment_types, dose_units, animal_bcs_scores, animal_treatments, animal_breeding_records, animal_heat_records, animal_calving_records, animal_weight_records, animal_notes, animal_lactation_periods, grazing_seasons, supplement_logs, certification_attachments, weight_refresh_runs
 
 **D10 — Feed Quality**
 batch_nutritional_profiles
 
 **D11 — App Infrastructure**
-submissions, todos, todo_assignments
+submissions, submission_field_states, submission_repro_steps, todos, todo_assignments, assistant_conversations, assistant_transcript_turns, voice_entry_attempts, assistant_proposals, assistant_proposal_revisions, assistant_field_mappings, assistant_review_cards, assistant_review_confirmations, assistant_testing_consents, assistant_testing_audio, offline_voice_notes
 
-**Units (044 / OI-0216):** `dose_units` and `input_product_units` have nullable `operation_id`: NULL standards are read-only, non-null rows are operation-owned customs. At compiled ceiling 44 CP-55 filters unit reads server-side to the exporting operation's custom rows, excluding standards, and paginates in unique-ID order. Main's compiled ceiling is 44 and 044 is applied (2026-11-11), so this is current released behavior. CP-56 removes units from `REFERENCE_TABLES` but explicitly skips unit deletes and UPSERTs only validated customs by ID; extra target customs remain unchanged. See §5.7b. `release_notes` stays excluded.
+**Units (044 / OI-0216):** `dose_units` and `input_product_units` have nullable `operation_id`: NULL standards are read-only, non-null rows are operation-owned customs. Since compiled ceiling 44 CP-55 filters unit reads server-side to the exporting operation's custom rows, excluding standards, and paginates in unique-ID order. 044 was applied (2026-11-11) and released at ceiling 44, so this is current released behavior. CP-56 removes units from `REFERENCE_TABLES` but explicitly skips unit deletes and UPSERTs only validated customs by ID; extra target customs remain unchanged. See §5.7b. `release_notes` stays excluded.
 
 **Per-operation seed tables** (`treatment_categories`, `treatment_types`, `input_product_categories`, `forage_types`, `animal_classes`) have `operation_id` and follow the normal delete-then-insert path like all other operation-scoped tables. They are included in exports because users extend them beyond the default seed data.
 
 The domain grouping above is for human readability. **Implementers must use §5.3a below for the authoritative insert/delete order** — domain order is not FK-safe on its own.
 
-**OI-0195 host-adoption impact (2026-11-08; physical design specified, not applied).** `submissions` is already in D11 above. Its additive columns, `submission_field_states`, `submission_repro_steps`, and all new operation-scoped artifact tables in `V2_SCHEMA_DESIGN.md` §11.2b join the existing CP-55/CP-56 serialization/backup set the same way submissions does: assistant_conversations, assistant_transcript_turns, assistant_proposals, assistant_proposal_revisions, assistant_field_mappings, assistant_review_cards, assistant_review_confirmations, assistant_session_checkpoints, voice_entry_attempts, assistant_execution_results, assistant_testing_consents, assistant_testing_audio and offline_voice_notes. Preserve UUIDs, operation scope, relationships, history, build stamps, explicit fact states and timestamps. Older backups missing shared facts import as NULL/unknown, not invented classification, capture/filing time or consent; ask only on reopening. contract_version is not envelope build_stamp/schema_version or submission version. FK/cyclic nullable links require dependency-aware round-trip serialization/restoration when implemented; this note does not change current insert/delete ordering or registry. Testing/offline audio entries contain opaque metadata references: serializing those rows does not copy audio bytes or guarantee recoverability of a device-local recording on another device. No storage mechanism, audio-byte export, new schema_version, migration-registry change or SQL application is introduced by this docs-only pass; adapter remains unimplemented and not handed to Build.
+**OI-0195 host-adoption impact (2026-11-08; historical design note, implemented by migration 040).** `submissions` is already in D11 above. Its additive columns, `submission_field_states`, `submission_repro_steps`, and all new operation-scoped artifact tables in `V2_SCHEMA_DESIGN.md` §11.2b join the existing CP-55/CP-56 serialization/backup set the same way submissions does: assistant_conversations, assistant_transcript_turns, assistant_proposals, assistant_proposal_revisions, assistant_field_mappings, assistant_review_cards, assistant_review_confirmations, assistant_session_checkpoints, voice_entry_attempts, assistant_execution_results, assistant_testing_consents, assistant_testing_audio and offline_voice_notes. Preserve UUIDs, operation scope, relationships, history, build stamps, explicit fact states and timestamps. Older backups missing shared facts import as NULL/unknown, not invented classification, capture/filing time or consent; ask only on reopening. contract_version is not envelope build_stamp/schema_version or submission version. FK/cyclic nullable links require dependency-aware round-trip serialization/restoration when implemented; this note does not change current insert/delete ordering or registry. Testing/offline audio entries contain opaque metadata references: serializing those rows does not copy audio bytes or guarantee recoverability of a device-local recording on another device. The JSON backup still contains no audio bytes. Migration 040 subsequently implemented the adapter and added the assistant tables to the insert/delete order in §5.3a; the backup exception below supersedes this paragraph where they conflict.
 
-**OI-0195 backup exception and restore fence (Tim, 2026-11-09; testing scope).** Superseding the list above where they conflict: `assistant_session_checkpoints` and `assistant_execution_results` are server-authoritative and are **excluded** from browser CP-55/CP-56, together with `assistant_session_locks`, `assistant_billing_policies`, `assistant_billing_reservations`, `assistant_billing_usage`, `assistant_billing_settlements` and `assistant_restore_fences` (see `V2_SCHEMA_DESIGN.md` §11.2c). The remaining OI-0195 tables and additive submissions columns stay in the backup set as above. CP-55/CP-56 is therefore not complete assistant recovery; the backend-authorized backup/recovery path is deferred. Before any destructive restore step, CP-56 runs the membership-checked SECURITY DEFINER probe and fence (`assistant_restore_prepare` / `finish` / `abort`). It reveals only whether the operation has rows in the protected tables, holds a durable fence so new protected rows cannot appear during the restore, and refuses a restore that would conflict with retained server authority before anything destructive happens. No GRANT loosening, no `service_role` in the PWA, no row contents, no expiry or takeover. The adapter is implemented in migration 040 and merged on Forgejo main as PR #38 (`eb04c197`), not applied; publishing `main` to GitHub before 040 is live would break backup export and every restore.
+**OI-0195 backup exception and restore fence (Tim, 2026-11-09; testing scope).** Superseding the list above where they conflict: `assistant_session_checkpoints` and `assistant_execution_results` are server-authoritative and are **excluded** from browser CP-55/CP-56, together with `assistant_session_locks`, `assistant_billing_policies`, `assistant_billing_reservations`, `assistant_billing_usage`, `assistant_billing_settlements` and `assistant_restore_fences` (see `V2_SCHEMA_DESIGN.md` §11.2c). The remaining OI-0195 tables and additive submissions columns stay in the backup set as above. CP-55/CP-56 is therefore not complete assistant recovery; the backend-authorized backup/recovery path is deferred. Before any destructive restore step, CP-56 runs the membership-checked SECURITY DEFINER probe and fence (`assistant_restore_prepare` / `finish` / `abort`). It reveals only whether the operation has rows in the protected tables, holds a durable fence so new protected rows cannot appear during the restore, and refuses a restore that would conflict with retained server authority before anything destructive happens. No GRANT loosening, no `service_role` in the PWA, no row contents, no expiry or takeover. The adapter is implemented in migration 040 (merged on Forgejo main as PR #38, `eb04c197`) and is part of the released schema.
 
-**Migration 065 (#437 PR D, onboarding; file only, held, not applied).** 065 adds no table. It adds nullable `assistant_conversations.session_id` (FK to `onboarding_sessions`) and nullable `connector_confirm_tokens.source_document`, and puts a restrictive `connector_onboarding_live` policy on every public table. Backup rules (brief §13 rulings 3 and 7):
+**Migration 065 (#437 PR D, onboarding; APPLIED 2026-12-07 10:24:10 AM ET, ledger `20261207152410 onboarding_pr_d`, released).** 065 adds no table. It adds nullable `assistant_conversations.session_id` (FK to `onboarding_sessions`) and nullable `connector_confirm_tokens.source_document`, and puts a restrictive `connector_onboarding_live` policy on every public table. Backup rules (brief §13 rulings 3 and 7):
 - `onboarding_sessions` stays out of backups along with the other 060 connector tables (V2_SCHEMA_DESIGN.md: none of them are in CP-55).
 - Onboarding transcripts are **excluded** in Phase 1: `assistant_conversations` rows with a non-null `session_id` and their `assistant_transcript_turns` are left out of CP-55 export, admin export, CP-56 restore and the demo clone. Other assistant transcripts keep their current OI-0195 handling.
 - No backup carries `session_id`. Backup, admin export, restore and the demo clone exclude every onboarding conversation and its turns, and strip `session_id` from the conversations that stay (all null). The `BACKUP_MIGRATIONS[64]` step (64 → 65) only stamps 65 and drops any onboarding conversation and turns a file carries; it adds no `session_id`. CP-56 never writes `session_id`, and a restore leaves the server's onboarding transcripts untouched (delete, detach and parity checks skip them), so restoring into another project or the demo clone can't break that FK.
 - `connector_writes.source_document` (064 already took it from each row's `source_document`): 065 takes it from the confirm token on token-bound commits, and from the row otherwise. Onboarding tokens must carry a `source_document` (1..120).
 - Farm records the onboarding assistant saved (locations, groups, animals and so on) are ordinary rows and are backed up as normal. `connector_writes.source_document` and the token column stay in the excluded connector tables.
-- Schema stamp 65 needs the usual §5.11a `BACKUP_MIGRATIONS` entry. The compiled ceiling stays 64 until a release PR after Tim's apply card (yes plus a verified backup, with the brief §13 ruling 9 pre-check).
+- Schema stamp 65 has the usual §5.11a `BACKUP_MIGRATIONS[64]` entry (§5.9). Schema 65 is released.
 
 **Migration 066 (#437 P6f, guided-setup lifecycle; APPLIED to prod 2026-12-08 6:34:31 PM ET, see the apply record at the end of this paragraph).** 066 adds three tables, none of them in `BACKUP_TABLES` or the sync registry: `operation_setup` (one row per operation: `status` `not_started` / `in_progress` / `completed` / `dismissed`, `status_reason`, `completed_at` / `completed_by`, `dismissed_at` / `dismissed_by`; CHECK `operation_setup_completed_pair` lets a backfill row with `status_reason = 'existing_farm'` have `completed_at` set and `completed_by` NULL, Dec 8 Build clarification Q1), `operation_setup_items` (stored checklist item states `answered` / `skipped`) and `operation_setup_cutover` (one row: the moment 066 was applied, for the §7 restore rule). `operation_setup` and `operation_setup_items` reference `operations(id) ON DELETE CASCADE`; `operation_setup_cutover` has no FK. 066 also adds the owner-only guard triggers `operation_setup_guard` and `operation_setup_items_guard`, member-read / owner-write RLS, and the restrictive `connector_onboarding_live` policy on the three new tables (no connector look-only policies, Q6), and widens the `connector_audit_events` action CHECK with `setup_finished`, `setup_dismissed`, `setup_reopened`. Backup rules (lifecycle brief §7):
 - The three tables are server state read through the function, like sessions: excluded from CP-55 export, admin export, CP-56 restore and the demo clone. A restore does not delete the `operations` row, so it does not cascade-delete a lifecycle row.
 - **Backfill (Q-L3 A, data write):** 066 inserts one `completed` row (`status_reason = 'existing_farm'`, `completed_at = now()`, `completed_by` NULL) for every operation that exists at apply time. Backups do not carry these rows; a farm that loses its row is read by the §7 restore rule (created before the cutover: `completed`).
-- Schema stamp 66 needs the usual §5.11a `BACKUP_MIGRATIONS[65]` entry, which stamps the envelope and each `operations` row to 66 (no table content change). The compiled ceiling stays 65 until a release PR. **Apply needs Tim's card and a verified backup**, and the backfill is a data write.
+- Schema stamp 66 needs the usual §5.11a `BACKUP_MIGRATIONS[65]` entry, which stamps the envelope and each `operations` row to 66 (no table content change). Schema 66 is released. The backfill was a data write made under Tim's apply card after a verified backup.
 
-**066 apply record (2026-12-08, GTHO Design, under Tim card t2094s8367).** Backup `gtho-v2-prod-2026-12-08-pre-066` verified first (94 tables, 15,156 rows, PGlite restore, 0 mismatches). Applied 6:34:31 PM ET Dec 8, 2026; ledger `20261208233431` `setup_lifecycle`; file sha256 `58cc0d222ac06c95a9aefe75609f68c3cf32eabfd4f690a333149e5ef5523a3d` (matches `supabase/migrations/066_setup_lifecycle.sql` on main). Backfill: 2/2 operations `completed` / `existing_farm`, `completed_by` NULL; both stamped schema 66. **Applied 66, released 65** (HELD [66]) until Build's release PR (`RELEASED_SCHEMA_VERSION` 66, HELD []). Then `gtho-onboarding` is redeployed, which needs a Tim go-live card. **The setup actions keep returning 400 until both are done.**
+**066 apply record (2026-12-08, GTHO Design, under Tim card t2094s8367).** Backup `gtho-v2-prod-2026-12-08-pre-066` verified first (94 tables, 15,156 rows, PGlite restore, 0 mismatches). Applied 6:34:31 PM ET Dec 8, 2026; ledger `20261208233431` `setup_lifecycle`; file sha256 `58cc0d222ac06c95a9aefe75609f68c3cf32eabfd4f690a333149e5ef5523a3d` (matches `supabase/migrations/066_setup_lifecycle.sql` on main). Backfill: 2/2 operations `completed` / `existing_farm`, `completed_by` NULL; both stamped schema 66. **At that apply checkpoint: applied 66, released 65** (HELD [66]; schema 66 is now released) until Build's release PR (`RELEASED_SCHEMA_VERSION` 66, HELD []). Then `gtho-onboarding` is redeployed, which needs a Tim go-live card. **The setup actions keep returning 400 until both are done.**
 
 **Migration 067 (#437 PR D Phase 2 D3a, OI-0313 file and document import; APPLIED 2026-12-13 9:09:47 AM ET, and released by PR #731 at `54a8bcb6`; earlier merged held in #727 at `a4046eab`).** 067 includes the `plan` column and `operation_id` on `onboarding_file_mappings`, `onboarding_file_mappings` itself, and the `operation_setup` upload notice columns (`upload_notice_accepted_at`, `upload_notice_accepted_by`). 067 creates the private `onboarding-documents` bucket (`public = false`, 8 MB, MIME `image/jpeg` and `application/json`, 040-style guarded insert) and two tables, neither in `BACKUP_TABLES` or the sync registry: `onboarding_files` (uploaded file rows; brief §4.7) and `onboarding_file_mappings` (proposed and confirmed column mappings and the per-row leave-out list; brief §14 ruling 1). `onboarding_file_mappings` also carries its own `operation_id`, matched to the file's farm by its guard trigger (brief §14.1 ruling 20; one guard function per table, ruling 21), and a `plan` jsonb column that stores the card plan frozen when the farmer confirms the mapping (version 1, optional `card_of` and `existing_rows`; brief §14.1 ruling 30). `onboarding_files` references `operations(id)` and `onboarding_sessions(id)` ON DELETE CASCADE; `onboarding_file_mappings` references `onboarding_files` ON DELETE CASCADE. 067 also adds `operation_setup.upload_notice_accepted_at` and `upload_notice_accepted_by` for the once-per-farm upload notice (§14 ruling 7), owner-only RLS with `NOT is_bot()`, guard triggers and the restrictive `connector_onboarding_live` policy on the new tables, and `storage.objects` select, insert and delete policies for `authenticated` on the bucket (uuid-prefix regex guard, `is_operation_owner` on the first folder). No new audit actions. Backup rules (brief §7):
 - The bucket and both tables are server state read through the function, like the 066 lifecycle tables: excluded from CP-55 export, admin export, CP-56 restore and the demo clone. Stored objects are not copied by any backup. A restore does not delete the `operations` row, so it does not cascade-delete a file or mapping row.
-- Schema stamp 67 needs the usual §5.11a `BACKUP_MIGRATIONS` entry, a no-op 66 → 67. Release follows the 066 pattern: the D3a PR is held, uploads stay gated on `isOnboardingUploadsReleased()`, and a separate release PR raises `RELEASED_SCHEMA_VERSION` to 67 after the verified apply (brief §14 ruling 2). **Apply and every go-live step need a Tim card and a verified backup.**
+- Schema stamp 67 has the usual §5.11a `BACKUP_MIGRATIONS` entry, a no-op 66 → 67. Schema 67 was released by PR #731 (brief §14 ruling 2); uploads are gated on `isOnboardingUploadsReleased()`.
+
+**Migrations 068–075 (applied and released).** 068 `onboarding_drafts`, `onboarding_draft_imports` and `onboarding_draft_rows`; 069 `user_profiles`; and 070 `signup_alerts` are excluded from CP-55 export and CP-56 restore (§5.4). 071 widens the `onboarding_sessions.expires_at` limit to 60 days; 072–074 add or replace functions only. 075 adds nullable `batches.supplier`.
+
+**Migration 076 (certification standards capture; APPLIED 2026-12-26 3:47:01 PM ET, released).** Adds certification columns to `operations`, `batches`, `animals`, `animal_treatments` and `event_paddock_windows` (`V2_SCHEMA_DESIGN.md` Domain 15). No new table. CP-55 exports all of them. CP-56 restores the `batches`, `animals`, `animal_treatments` and `event_paddock_windows` columns with their rows. **Known gap (2026-12-29):** the CP-56 update of `operations` writes only `name`, `timezone`, `currency`, `unit_system`, `schema_version`, `archived` and `updated_at`; it does not restore `certification_standards`, leaving the target operation's current value unchanged. The 076 retention guards refuse signed-in hard deletes on `batches`, `animals` and `animal_treatments` except inside the restore fence, so the fenced wholesale restore still works.
+
+**Migration 077 (certification records; APPLIED 2026-12-27 2:10:34 AM ET, released).** Adds `grazing_seasons`, `supplement_logs` and `certification_attachments` to CP-55/CP-56. The same retention guard protects these tables, with the same restore-fence exception. JSON backups carry attachment **metadata only**. File copies are not yet in the production backup: the pre-077/078, pre-079 and pre-080 production backups contain the public schema plus storage bucket definitions and storage policies, with no file copies. A storage-object step is being added to the pre-apply backup procedure and must be in place before farmers upload certification files (see `session_briefs/CERTIFICATION_STANDARDS_PR2B_2026-12-26.md` §3.4).
+
+**Migration 078 (unweaned daily gain; APPLIED 2026-12-27 2:10:41 AM ET, released).** Adds nullable `farm_settings.unweaned_adg_calf_kg_day`, `unweaned_adg_lamb_kg_day` and `unweaned_adg_kid_kg_day`, exported and restored with `farm_settings`.
+
+**Migration 079 (weight refresh runs; APPLIED 2026-12-27 1:27:26 PM ET, released).** Adds `weight_refresh_runs` to CP-55/CP-56. RLS limits this table to owners and admins.
+
+**Migration 080 (assistant gaps to Feedback; APPLIED 2026-12-29 9:28:22 AM ET, released).** Copies assistant gap reports into `submissions`, including a one-time database backfill. No table or column change; copied rows are ordinary `submissions` rows in CP-55/CP-56. Restoring an older backup does not rerun that backfill.
 
 ### 5.3a Insert / Delete Order (FK-Dependency Ordering)
 
@@ -779,51 +791,73 @@ Supabase enforces foreign-key integrity at write time. A wholesale replace that 
 21. `batch_adjustments`
 22. `batch_location_balances` — migration 037. Quantity of one batch at one location. Depends on `batches` and `locations`.
 23. `batch_moves` — migration 037. Append-only transfers. `from_location_id` is nullable (first placement). Depends on `batches` and `locations`.
-23a. `milk_pickups` — migration 051 (#449; schema 51 released 2026-11-25 in 03e0aa1, 051 applied). Depends on `operations` and `farms`.
-23b. `calf_milk_feedings` — migration 051 (#449; applied, schema 51 released). Depends on `operations`, `farms` and (nullable, ON DELETE SET NULL) `groups`.
-23c. `stored_feed_plans` / `stored_feed_plan_rows` — migration 052 (#436 / OI-0281, written and held until the ceiling reaches 52). Depends on `operations` and `farms`; rows depend on the plan header (ON DELETE CASCADE). File only — not applied.
-24. `batch_nutritional_profiles`
-25. `soil_tests`
-26. `surveys`
-27. `events` — **two-pass** because of self-referential `source_event_id`: pass 1 inserts with `source_event_id` set to `NULL`; pass 2 `UPDATE`s to set `source_event_id`.
-28. `manure_batches`
-29. `amendments`
-30. `amendment_locations`
-31. `manure_batch_transactions`
-32. `npk_price_history`
-33. `event_paddock_windows`
-34. `event_group_windows`
-35. `event_feed_entries` — nullable `source_location_id` (migration 037) references `locations`, which is earlier in this list. `location_id` remains the delivery paddock. Migration 043 (applied; client release still held) adds nullable `feed_type_id` (→ `feed_types`), `return_batch_id` (→ `batches`) and `return_storage_location_id` (→ `locations`), all earlier in this list. `transfer_id` is a shared durable UUID token, not an FK, so it does not require two-pass restore. No table or position change.
-36. `event_feed_checks`
-37. `event_feed_check_items` — migration 043 (applied; client release still held) adds nullable `feed_type_id` (→ `feed_types`). Same position.
-38. `paddock_observations`
-39. `survey_draft_entries`
-40. `harvest_events`
-41. `harvest_event_fields`
-42. `animal_weight_records`
-43. `animal_treatments`
-44. `animal_bcs_scores`
-45. `animal_breeding_records`
-46. `animal_heat_records`
-47. `animal_calving_records`
-48. `animal_notes`
-48a. `animal_lactation_periods` — migration 063 (#612 / OI-0293 Part 2, written and held until the ceiling reaches 63). Depends on `operations` and `animals`. File only — not applied. If `connector_can_save()` exists at apply time, 063 also adds the connector look-only policy trio.
-48b. `weight_refresh_runs` — migration 079 (Refresh past weights undo log). Depends only on `operations`. Applied on v2 prod Dec 27, 2026 (ledger `20261227182726 weight_refresh_runs`) and released (`RELEASED_SCHEMA_VERSION` is 79; `HELD_SCHEMA_VERSIONS` is []). CP-55 exports it and CP-56 inserts it after `certification_attachments`. The app never deletes a row. If `connector_can_save()` exists at apply time, 079 also adds the connector look-only policy trio.
-49. `todos`
-50. `todo_assignments`
-51. `submissions`
+24. `historical_feedings` — migration 045. Depends on `operations`, and nullable `farms`, `feed_types` and `groups`.
+25. `historical_animal_basis` — migration 045. Depends on `operations`, and nullable `farms`, `groups` and `animal_classes`.
+26. `milk_pickups` — migration 051 (#449; schema 51 released 2026-11-25 in 03e0aa1, 051 applied). Depends on `operations` and `farms`.
+27. `calf_milk_feedings` — migration 051 (#449; applied, schema 51 released). Depends on `operations`, `farms` and (nullable, ON DELETE SET NULL) `groups`.
+28. `stored_feed_plans` — migration 052 (#436 / OI-0281, applied and released). Depends on `operations` and `farms`.
+29. `stored_feed_plan_rows` — migration 052 (#436 / OI-0281, applied and released). Depends on `stored_feed_plans` (ON DELETE CASCADE). `amount_source` added by migration 055.
+30. `stored_feed_plan_locks` — migration 055. Depends on `stored_feed_plans` (ON DELETE CASCADE) and `operations`.
+31. `batch_nutritional_profiles`
+32. `soil_tests`
+33. `surveys`
+34. `events` — **two-pass** because of self-referential `source_event_id`: pass 1 inserts with `source_event_id` set to `NULL`; pass 2 `UPDATE`s to set `source_event_id`.
+35. `manure_batches`
+36. `amendments`
+37. `amendment_locations`
+38. `manure_batch_transactions`
+39. `npk_price_history`
+40. `event_paddock_windows`
+41. `event_group_windows`
+42. `event_feed_entries` — nullable `source_location_id` (migration 037) references `locations`, which is earlier in this list. `location_id` remains the delivery paddock. Migration 043 (applied and released) adds nullable `feed_type_id` (→ `feed_types`), `return_batch_id` (→ `batches`) and `return_storage_location_id` (→ `locations`), all earlier in this list. `transfer_id` is a shared durable UUID token, not an FK, so it does not require two-pass restore. No table or position change.
+43. `event_feed_checks`
+44. `event_feed_check_items` — migration 043 (applied and released) adds nullable `feed_type_id` (→ `feed_types`). Same position.
+45. `paddock_observations`
+46. `survey_draft_entries`
+47. `harvest_events`
+48. `harvest_event_fields`
+49. `animal_weight_records`
+50. `animal_treatments`
+51. `animal_bcs_scores`
+52. `animal_breeding_records`
+53. `animal_heat_records`
+54. `animal_calving_records`
+55. `animal_notes`
+56. `animal_lactation_periods` — migration 063 (#612 / OI-0293 Part 2, applied 2026-12-05 and released with schema 64). Depends on `operations` and `animals`. Includes the connector look-only policy trio because `connector_can_save()` exists.
+57. `grazing_seasons` — migration 077. Depends on `operations`.
+58. `supplement_logs` — migration 077. Depends on `operations` and nullable `animals`, `groups` and `batches`; each referenced record must be in the same operation.
+59. `certification_attachments` — migration 077. FK only to `operations`. Its polymorphic `subject_id` is checked on insert, so it comes after `batches`, `animals`, `animal_treatments`, `grazing_seasons` and `supplement_logs`. Metadata only.
+60. `weight_refresh_runs` — migration 079 (Refresh past weights undo log). Depends only on `operations`. Applied on v2 prod Dec 27, 2026 (ledger `20261227182726 weight_refresh_runs`) and released with schema 79. CP-55 exports it and CP-56 inserts it after `certification_attachments`. The app never deletes a row. If `connector_can_save()` exists at apply time, 079 also adds the connector look-only policy trio.
+61. `todos`
+62. `todo_assignments`
+63. `assistant_conversations` — migration 040: depends on `operations`, `onboarding_sessions`.
+64. `assistant_transcript_turns` — migration 040: depends on `operations`, `assistant_conversations`. **Two-pass** for self-FK `corrects_turn_id`.
+65. `voice_entry_attempts` — migration 040: depends on `operations`, `assistant_conversations`. **Two-pass** for self-FK `previous_attempt_id`.
+66. `assistant_proposals` — migration 040: depends on `operations`, `assistant_conversations`, `voice_entry_attempts`.
+67. `assistant_proposal_revisions` — migration 040: depends on `operations`, `assistant_proposals`. **Two-pass** for self-FK `superseded_by_id`.
+68. `assistant_field_mappings` — migration 040: depends on `operations`, `voice_entry_attempts`, `assistant_proposal_revisions`, `assistant_transcript_turns`. **Two-pass** for self-FK `correction_predecessor_id`.
+69. `assistant_review_cards` — migration 040: depends on `operations`, `assistant_proposal_revisions`.
+70. `assistant_review_confirmations` — migration 040: depends on `operations`, `auth.users`, `assistant_proposal_revisions`, `assistant_transcript_turns`, `assistant_review_cards`.
+71. `submissions`
+72. `submission_field_states` — migration 040: depends on `operations`, `submissions`.
+73. `submission_repro_steps` — migration 040: depends on `operations`, `submissions`.
+74. `assistant_testing_consents` — migration 040: depends on `operations`, `auth.users`, `assistant_conversations`.
+75. `assistant_testing_audio` — migration 040: depends on `operations`, `assistant_conversations`, `voice_entry_attempts`, `assistant_testing_consents`.
+76. `offline_voice_notes` — migration 040: depends on `operations`, `assistant_conversations`, `voice_entry_attempts`, `assistant_execution_results`.
 
 **Note on migration 066 (#437 P6f; applied to prod 2026-12-08 6:34:31 PM ET, §5.3 apply record).** 066 adds `operation_setup`, `operation_setup_items` and `operation_setup_cutover`. They are **not** placed in this insert/delete order because they are **not** in `BACKUP_TABLES` or the sync registry (§5.3, lifecycle brief §7): CP-55 does not export them and CP-56 does not insert or delete them. `operation_setup` and `operation_setup_items` reference `operations(id) ON DELETE CASCADE`, and a restore does not delete `operations`, so no ordering change follows.
 
 **Note on migration 067 (#437 PR D Phase 2 D3a, OI-0313; APPLIED 2026-12-13 9:09:47 AM ET, and released by PR #731 at `54a8bcb6`; earlier merged held in #727 at `a4046eab`).** 067 includes the `plan` column and `operation_id` on `onboarding_file_mappings`, `onboarding_file_mappings` itself, and the `operation_setup` upload notice columns. 067 adds `onboarding_files` and `onboarding_file_mappings`, the private `onboarding-documents` bucket, and two `operation_setup` columns for the upload notice. The new tables and the bucket are **not** placed in this insert/delete order because they are **not** in `BACKUP_TABLES` or the sync registry (§5.3): CP-55 does not export them and CP-56 does not insert or delete them. `onboarding_files` references `operations(id)` ON DELETE CASCADE, `onboarding_file_mappings` references `onboarding_files` ON DELETE CASCADE and `operations(id)` ON DELETE CASCADE through its own `operation_id` (its `plan` jsonb column is part of the same table), and a restore does not delete `operations`, so no ordering change follows. The notice columns sit on `operation_setup`, which is already outside the backup set (note on 066 above).
 
+**Note on migrations 068–080.** 068–070 add only excluded tables (§5.4). 075, 076 and 078 add columns to existing tables without foreign keys. 077 adds `grazing_seasons`, `supplement_logs` and `certification_attachments`, listed above after `animal_lactation_periods` and before `weight_refresh_runs` (079). 080 adds no foreign key. The eight server-authoritative assistant tables are omitted from this browser restore list; the importer also skips them (§5.4). **Pending:** held migration 081 adds only nullable `paddock_observations.trample_pct`; it changes no ordering.
+
 **Note on `event_observations` removal (2026-04-20, OI-0113, migration 029).** The table was dropped after OI-0112 migrated every writer and OI-0119 migrated the last reader (DMI-8) to `paddock_observations`. Prior revisions of this list had `event_observations` at position 32 with `event_paddock_windows` as its parent; the drop removed that entry and renumbered positions 33–50 up by one. CP-56's 28→29 migration rule discards the key from older backups (`src/data/backup-migrations.js` entry 28).
 
 **Verification rule.** During CP-56 implementation, Claude Code must cross-check this list against every `FOREIGN KEY` / `REFERENCES` clause in `supabase/migrations/*.sql`. If any FK points from a table to one that appears later in this list (an "upward" reference), the list is wrong and must be corrected in the same commit.
 
-**Two-pass tables.** Any table with a self-referential nullable FK uses the two-pass pattern above. As of `schema_version` 14, these are `animals` (dam/sire) and `events` (source_event_id). When a new self-referential FK lands, flag it as impacting §5.3a and extend the two-pass list here.
+**Two-pass tables.** Any table with a self-referential nullable FK uses the two-pass pattern above. As of `schema_version` 80, these are `animals` (`dam_id`, `sire_animal_id`), `events` (`source_event_id`), `assistant_transcript_turns` (`corrects_turn_id`), `voice_entry_attempts` (`previous_attempt_id`), `assistant_proposal_revisions` (`superseded_by_id`) and `assistant_field_mappings` (`correction_predecessor_id`), matching `TWO_PASS_TABLES` in `src/data/backup-import.js`. When a new self-referential FK lands, flag it as impacting §5.3a and extend the two-pass list here.
 
-**`todo_assignments.user_id`** references `operation_members`, which is excluded from the backup (§5.4). Restoring an operation into a Supabase project that does not already have the referenced `operation_members` rows will fail. This is accepted: backups are intended to restore into the same project or one where operation access has been re-provisioned first.
+**References to excluded tables.** `todo_assignments.user_id`, `todos.created_by` and `batch_adjustments.adjusted_by` reference `operation_members`, which is excluded from the backup (§5.4). `user_preferences.user_id`, `assistant_review_confirmations.actor_id` and `assistant_testing_consents.actor_id` reference `auth.users`. `offline_voice_notes.confirmed_execution_result_id` can reference the excluded `assistant_execution_results`. Restoring an operation into a Supabase project that does not already have the referenced rows will fail. This is accepted: backups are intended to restore into the same project or one where operation access has been re-provisioned first.
 
 ### 5.4 Tables Excluded
 
@@ -831,6 +865,12 @@ Supabase enforces foreign-key integrity at write time. A wholesale replace that 
 - **`app_logs`** — diagnostic noise (A24). Grows unbounded. Not part of user data.
 - **`release_notes`** — global published content, not per-operation.
 - **Onboarding sessions and transcripts (065, Phase 1)** — `onboarding_sessions`, and `assistant_conversations` rows with a non-null `session_id` plus their `assistant_transcript_turns`, are left out of export, admin export, restore and the demo clone. See §5.3 and the #437 PR D brief §13 ruling 3.
+
+- **Server-authoritative assistant tables (040)** — `assistant_session_checkpoints`, `assistant_execution_results`, `assistant_session_locks`, `assistant_billing_policies`, `assistant_billing_reservations`, `assistant_billing_usage`, `assistant_billing_settlements` and `assistant_restore_fences` (§5.3).
+- **Connector tables (060)** — `connector_connections`, `connector_audit_events`, `onboarding_sessions`, `connector_calls`, `connector_confirm_tokens`, `connector_writes`, `connector_gaps`, `connector_weekly_summaries`, `connector_capture_optins`, `connector_capture_optin_log` and `connector_reviewers`, plus private `connector_private.gate_keys`.
+- **Guided setup (066–068)** — `operation_setup`, `operation_setup_items`, `operation_setup_cutover`, `onboarding_files`, `onboarding_file_mappings`, `onboarding_drafts`, `onboarding_draft_imports` and `onboarding_draft_rows`.
+- **Personal signup data (069–070)** — `user_profiles` (one row per person, not farm data) and `signup_alerts` (server only).
+- **Storage file bytes** — JSON backups carry metadata only. This includes `certification_attachments` files in the private `certification-attachments` bucket (§5.3).
 
 ### 5.5 Column Serialization Rules
 
@@ -846,10 +886,14 @@ Supabase enforces foreign-key integrity at write time. A wholesale replace that 
 
 All values are stored in **metric** (V2_INFRASTRUCTURE.md §1.1). The backup is unit-system-agnostic; `operations.unit_system` is exported like any other column and controls display only.
 
-**Client columns from migrations 042 and 043 (applied; production stamp now 44).** Released with compiled ceiling 44 (PR #56, `ce1c987d`, published 2026-11-11); they serialize under the ordinary rules above:
+**Client columns from migrations 042 and 043 (applied and released).** Released with compiled ceiling 44 (PR #56, `ce1c987d`, published 2026-11-11); they serialize under the ordinary rules above:
 
 - `animal_breeding_records.sire_name` and `ai_bulls.epds` (042 / stamp 42): optional unstructured text. Preserve the exact entered text and JSON `null`. Do not parse, coerce, infer names from sire references, or invent trait structure. Older backups that omit the keys migrate missing fields to `null` without overwriting a supplied value.
 - Pool contract columns (043 / stamp 43) on `event_feed_entries` and `event_feed_check_items`: `batch_id` becomes nullable on both; both gain `feed_type_id`, `unit_snapshot`, `weight_per_unit_kg_snapshot` and `dm_pct_snapshot`; entries also gain `kind`, `transfer_id`, `return_batch_id` and `return_storage_location_id`. `kind` values are `inventory_feeding`, `pool_carry` and `pool_removal`, or JSON `null` for a legacy row. `transfer_id` is a shared durable UUID token, not a cyclic entry FK. Return links are `return_batch_id` and `return_storage_location_id` (returned-feed batch option A). Preserve supplied values and links; default only absent keys to `null`. Inventory feedings and legacy (`kind` null) rows still require `batch_id`. The prior 042/043 apply gates are historical; 044 still requires Tim's explicit yes at the time plus a backup first.
+
+**Columns and tables from migrations 045–080.** These serialize under the ordinary rules above, including the `text[]` certification columns from 076 and the JSONB fields of `weight_refresh_runs` from 079. `certification_attachments.storage_path` is exported as text; the file itself is not exported.
+
+**Pending column (migration 081, held).** `paddock_observations.trample_pct` is not part of released export or restore. After 081 is applied and released it serializes as a JSON number or `null`.
 
 ### 5.6 Export Procedure (CP-55)
 
@@ -872,7 +916,7 @@ CP-56 detail lives here as the single source of truth. This section, together wi
 5. **Migrate the imported backup forward if needed (before step 4 and any fence/mutation, per §5.7b).** If `backup.schema_version < current.schema_version`, apply `BACKUP_MIGRATIONS` (§5.9) in order — one function per version bump. After the chain, assert `backup.schema_version === current.schema_version` before continuing. If any migration is missing for a required `from_version`, refuse with a clear error naming the gap.
 6. **Wholesale replace — transaction strategy.** Client-side per-table replace, in FK-dependency order per §5.3a, with halt-on-first-failure. Iterate §5.3a bottom-to-top for deletes, then top-to-bottom for inserts:
    - **Deletes:** iterate §5.3a **bottom-to-top**. For each table, `DELETE FROM {table} WHERE operation_id = $1` (for `operation_id`-scoped tables) except `operations` and `operation_members`, which are not deleted. Every operation-scoped user-data table has a direct `operation_id` column per Design Principle #8 — no indirect queries through parent FKs are needed.
-   - **Inserts:** iterate §5.3a **top-to-bottom**. For each table, insert backup rows in batches of up to 500 rows per `POST`. Self-referential tables (§5.3a — currently `animals` and `events`) use the two-pass pattern: pass 1 inserts with self-FKs `NULL`; pass 2 issues `UPDATE` statements to set them.
+   - **Inserts:** iterate §5.3a **top-to-bottom**. For each table, insert backup rows in batches of up to 500 rows per `POST`. Self-referential tables (§5.3a — the six tables listed there) use the two-pass pattern: pass 1 inserts with self-FKs `NULL`; pass 2 issues `UPDATE` statements to set them.
    - **On any failure**, halt immediately. Log `logger.error('backup', 'import failed', { stage, table, error })`. Do not attempt to continue with subsequent tables.
    - **Units:** skip deletes; custom-only ID UPSERT after typed preflight, grouped by present-column set (§5.7b). Standards are never restored or overwritten. Unit parity counts only target-operation customs and accepts a superset because extra target customs remain unchanged. Below ceiling 44, unit writes/parity are skipped.
    - No atomicity across tables. The auto-backup file from step 4 is the rollback mechanism.
@@ -929,15 +973,42 @@ export const BACKUP_MIGRATIONS = {
 
 When the schema next changes, the diff flags "CP-55/CP-56 spec impact" and a migration entry is added here in lockstep. The initial CP-55 export ships with `schema_version = 14` (latest migration number applied as of 2026-04-13) and an empty `BACKUP_MIGRATIONS`. The live registry in `src/data/backup-migrations.js` has grown with later applied migrations; the empty example above is historical.
 
-**Compiled ceiling versus written files.** The released importer's restore and write ceiling is the compiled `RELEASED_SCHEMA_VERSION` (currently 44 on main since PR #56; also exposed as `CURRENT_SCHEMA_VERSION` in the importer), not the highest file in `supabase/migrations/`. File presence is not proof of live server compatibility or of a raised restore ceiling.
+**Compiled ceiling versus written files.** The released importer's restore and write ceiling is the compiled `RELEASED_SCHEMA_VERSION` (80 on 2026-12-29, with `HELD_SCHEMA_VERSIONS = [81]`; also exposed as `CURRENT_SCHEMA_VERSION` in the importer), not the highest file in `supabase/migrations/`. File presence is not proof of live server compatibility or of a raised restore ceiling.
 
 **042 / 043 / 044 backup steps — released with compiled ceiling 44 (042/043/044 applied):**
 
 - `BACKUP_MIGRATIONS[41]` (41→42, FA-10b / migration 042): for `ai_bulls.epds` and `animal_breeding_records.sire_name`, default only absent keys to `null` and preserve supplied values. Advance both the envelope `schema_version` and each `operations.schema_version` to 42.
 - `BACKUP_MIGRATIONS[42]` (42→43, FA-26 / migration 043): on `event_feed_check_items` and `event_feed_entries`, default only absent identity, conversion, kind, transfer and return fields (including an absent `batch_id`) to `null` and preserve supplied values and links. No grouping, backfill or history rewrite. Advance envelope and operations stamps to 43.
-- `BACKUP_MIGRATIONS[43]` (43→44 / migration 044): `migrateUnitBackup` uses the exact legacy-ID map, never names, to rewrite child references in treatments/amendments/products. Drop known fixed/legacy standard rows by ID; assign all remaining old unit rows to the backup operation as customs and normalize names. Unknown IDs with standard-equivalent names fail preflight rather than being remapped. Advance envelope and operations stamps to 44. This step remains held until the compatible ceiling-44 release.
+- `BACKUP_MIGRATIONS[43]` (43→44 / migration 044): `migrateUnitBackup` uses the exact legacy-ID map, never names, to rewrite child references in treatments/amendments/products. Drop known fixed/legacy standard rows by ID; assign all remaining old unit rows to the backup operation as customs and normalize names. Unknown IDs with standard-equivalent names fail preflight rather than being remapped. Advance envelope and operations stamps to 44. This step is released with ceiling 44.
 
 These steps are released at compiled ceiling 44 (PR #56). The importer still rejects higher operation stamps, mislabeled payloads that contain unreleased columns, and — while the ceiling is below 43 — batchless `event_feed_entries` or `event_feed_check_items` rows, as well as any requested stamp above the released ceiling. All of those refusals must happen before auto-backup, fence, delete or insert. A well-formed older backup that still has `batch_id` on every feed entry and check child can be migrated forward in a future 43-compatible release: preserved `batch_id`, new columns defaulted to `null`, and the 043 check constraints satisfied. Rows that lack both `batch_id` and the new identity fields fail closed on insert.
+
+**Later backup steps (45→80, all released).** Each step also advances the envelope `schema_version` and every `operations` row to the target version. Column defaults fill only absent keys and preserve supplied values; table defaults add an empty array only when the table is missing.
+
+| Step | Backup change |
+|------|---------------|
+| 44→45 | Adds empty `historical_feedings` and `historical_animal_basis`. |
+| 45→46 | Adds `animals.confirmed_bred_date` = NULL. |
+| 46→47 | Adds `farm_settings` pregnancy-check thresholds: since exposure 35 (cattle), 25 (sheep), 25 (goat); post-calving 45, 30, 30. |
+| 47→48 | Adds `farm_settings` return-to-cycle days: cattle 45, sheep 25, goat 25. |
+| 48→49 | Adds `farm_settings` season defaults: January 1 to December 31. |
+| 49→50 | Adds `farm_settings.include_archived_locations_in_metrics` = true. |
+| 50→51 | Adds empty `milk_pickups` and `calf_milk_feedings`, dairy defaults on `farm_settings`, and `groups.is_milking` = false. |
+| 51→52 | Adds empty `stored_feed_plans` and `stored_feed_plan_rows`. |
+| 54→55 | Adds empty `stored_feed_plan_locks`, `batches.include_in_budget` = true and `stored_feed_plan_rows.amount_source` = `herd`. |
+| 60→61 | Adds `farm_settings.connector_share_member_names` = false. |
+| 61→62 | Adds `todos.assign_to_all` = false. |
+| 62→63 | Adds empty `animal_lactation_periods`. |
+| 64→65 | Removes onboarding transcripts and strips `session_id` (§5.3). |
+| 74→75 | Adds `batches.supplier` = NULL. |
+| 75→76 | Adds the 076 columns: `operations.certification_standards` and `animals.disqualified_standards` = [], all others NULL. |
+| 76→77 | Adds empty `grazing_seasons`, `supplement_logs` and `certification_attachments`. |
+| 77→78 | Adds the three `farm_settings.unweaned_adg_*_kg_day` columns = NULL. |
+| 78→79 | Adds empty `weight_refresh_runs`. |
+| 79→80 | Stamp only; does not copy assistant gaps into Feedback. |
+| 52→54, 55→60, 63→64, 65→74 | Stamp only. |
+
+**Pending 80→81 (held).** `BACKUP_MIGRATIONS[80]` adds `paddock_observations.trample_pct` = NULL where absent. It is not used until 081 is applied and released; the released importer refuses newer backups.
 
 ### 5.10 Security & Privacy
 
@@ -950,13 +1021,13 @@ These steps are released at compiled ceiling 44 (PR #56). The importer still rej
 
 The live server stamp lives in `operations.schema_version` (column `INTEGER NOT NULL DEFAULT 1`) and advances when a migration actually runs. CP-55 reads that operation stamp into the backup envelope. CP-56 uses the envelope and operation stamps to select the migration chain.
 
-**File presence is not application, and it is not a restore or write ceiling.** Production is at stamp 44: 042, 043 and 044 are applied (044 on 2026-11-11 after a backup and Tim's yes). The compiled `RELEASED_SCHEMA_VERSION` on main is 44 (`CURRENT_SCHEMA_VERSION` in the importer) via PR #56, published 2026-11-11. File presence alone still proves neither server compatibility nor released client support for any later migration.
+**File presence is not application, and it is not a restore or write ceiling.** As of 2026-12-29, production is at stamp 80: the newest production ledger entry is #70, `20261229142822 connector_gaps_to_feedback` (applied 9:28:22 AM ET). The compiled `RELEASED_SCHEMA_VERSION` on main is 80 (`CURRENT_SCHEMA_VERSION` in the importer). Migration 081 (`081_paddock_observation_trample_pct.sql`, adding `paddock_observations.trample_pct`) is **held and not applied**: `HELD_SCHEMA_VERSIONS = [81]`. File presence alone still proves neither server compatibility nor released client support for any later migration.
 
-**Writer rule (Design, 2026-11-11; being implemented in [PR #56](https://git.sarnford.com/Homelab/GTHO-v2/pulls/56), not yet main behavior):** For existing operations, only migration SQL and CP-56 restore write `operations.schema_version`. Ordinary operation updates, cached writes, queue replay and Push All omit it, so a stale cached stamp cannot lower the server stamp. New-operation creation is the initialization exception: stamp at the compiled ceiling, not the old default 14. CP-55 refuses export if the operation stamp is missing; do not substitute a guessed stamp. This client writer rule is not a DB-level monotonicity guarantee: OI-0218 tracks a later never-decrease guard, unscheduled, with no SQL now.
+**Writer rule (Design, 2026-11-11; implemented in [PR #56](https://git.sarnford.com/Homelab/GTHO-v2/pulls/56)):** For existing operations, only migration SQL and CP-56 restore write `operations.schema_version`. Ordinary operation updates, cached writes, queue replay and Push All omit it, so a stale cached stamp cannot lower the server stamp. New-operation creation is the initialization exception: stamp at the compiled ceiling, not the old default 14. CP-55 refuses export if the operation stamp is missing; do not substitute a guessed stamp. This client writer rule is not a DB-level monotonicity guarantee: OI-0218 tracks a later never-decrease guard, unscheduled, with no SQL now.
 
 A future 042-compatible release also requires an independent successful read-only zero-row column proof for `ai_bulls.epds` and `animal_breeding_records.sire_name` before any restore or stamp 42; the 041 RPC proves only 041. A future 043-compatible release requires the same proof for both the prerequisite 042 columns and all 043 columns. Ceiling 44 additionally proves both unit `operation_id` columns through `STAGED_COLUMNS[44]`, without removing earlier manifests. Operation stamps and the 041 RPC alone never prove these shapes. The 040/041 restore fences remain in force. Reject requested stamps above the released ceiling. Advance the compiled release only after Tim's separate approval, backup, apply and live column, policy and history verification for that step.
 
-**Pre-CP-55 data.** Operations that existed before CP-55 ships do not have a `schema_version` column populated — migration `015_schema_version_stamp.sql` will be added alongside CP-55 to backfill the current value for every existing operation.
+**Pre-CP-55 data.** Migration `015_schema_version_stamp.sql` added `operations.schema_version` (default 14). CP-55 refuses to export an operation whose stamp is missing.
 
 ### 5.11a Schema Version Bump Convention
 
@@ -970,7 +1041,7 @@ A future 042-compatible release also requires an independent successful read-onl
 
 **Enforcement:** CLAUDE.md "Code Quality Checks" item #6 repeats this rule. It is verified before every commit.
 
-**Client release (042, 043, 044).** All three are applied and released at compiled ceiling 44 (2026-11-11). The SQL file, the stamp inside that file, and the matching `BACKUP_MIGRATIONS` entry are still written in lockstep. The compiled restore and write ceiling stays at the last compatible release (now 44) until Tim approves, a backup is taken, the migration is applied and verified, and a coordinated release raises the ceiling. A runtime or localStorage flag must not opt an unapplied schema into writes or restore.
+**Client release (042, 043, 044).** All three are applied and released at compiled ceiling 44 (2026-11-11). The SQL file, the stamp inside that file, and the matching `BACKUP_MIGRATIONS` entry are still written in lockstep. The compiled restore and write ceiling stays at the last compatible release (80 as of 2026-12-29) until Tim approves, a backup is taken, the migration is applied and verified, and a coordinated release raises the ceiling. A runtime or localStorage flag must not opt an unapplied schema into writes or restore.
 
 ### 5.12 Round-Trip Test
 
@@ -985,15 +1056,15 @@ This test is the canary for "did we forget to flag an export/import spec impact?
 
 ### 5.13 CP-55 acceptance addendum (migrations 042 and 043)
 
-Migrations 042, 043 and 044 are applied (production stamp 44; 044 on 2026-11-11 after a backup and Tim's yes), and their client writes/restore are released at compiled ceiling 44 (PR #56, published 2026-11-11). This addendum does not authorize a live export, restore, or new-shape consumer release.
+Migrations 042, 043 and 044 are applied (production stamp was 44 when 044 was applied on 2026-11-11 after a backup and Tim's yes), and their client writes/restore were released at compiled ceiling 44 (PR #56, published 2026-11-11). This addendum does not authorize a live export, restore, or new-shape consumer release.
 
 After a verified compatible release, `exportOperationBackup` serializes `ai_bulls.epds` and `animal_breeding_records.sire_name`, and all nullable pool identity, conversion, kind, transfer and return fields and links, through the existing table arrays without changing the table set, exclusions, FK order or `format_version`. Round-trip punctuation, blanks as `null`, supplied `null`, and legacy absent fields. No live export or restore was run for this docs sync. Pool replay and forms, linked carry and returned-batch transactions, batchless report visibility, and real form-to-record acceptance remain pending beyond this contract-groundwork shape; this addendum does not claim the pool feature is complete.
 
 ### 5.14 CP-56 acceptance addendum (migrations 042 and 043)
 
-Migrations 042, 043 and 044 are applied (production stamp 44; 044 on 2026-11-11 after a backup and Tim's yes), and their client writes/restore are released at compiled ceiling 44 (PR #56, published 2026-11-11).
+Migrations 042, 043 and 044 are applied (production stamp was 44 when 044 was applied on 2026-11-11 after a backup and Tim's yes), and their client writes/restore were released at compiled ceiling 44 (PR #56, published 2026-11-11).
 
-Verify absent-only defaults and supplied-value preservation in the staged 41→42 and 42→43 steps, envelope and operations stamps, and that a legacy restore into a still-41-compatible release is unchanged because the held steps do not run. Fail closed before auto-backup, fence, delete or insert for unsupported stamps, new-column or batchless payloads in a falsely older envelope, or missing live columns when a raised ceiling would restore the new shape. Keep the compiled ceiling at 41 until the coordinated post-apply release. A future 43-compatible restore of a well-formed older backup must preserve existing `batch_id` values and default only absent new fields to `null`. This addendum covers those nullable fields, links and fail-closed gates; it does not claim pool feature implementation is complete.
+Verify absent-only defaults and supplied-value preservation in the staged 41→42 and 42→43 steps, envelope and operations stamps, and that a legacy restore into a still-41-compatible release is unchanged because the held steps do not run. Fail closed before auto-backup, fence, delete or insert for unsupported stamps, new-column or batchless payloads in a falsely older envelope, or missing live columns when a raised ceiling would restore the new shape. At the time, the compiled ceiling was to stay at 41 until the coordinated post-apply release; these migrations are now released. A future 43-compatible restore of a well-formed older backup must preserve existing `batch_id` values and default only absent new fields to `null`. This addendum covers those nullable fields, links and fail-closed gates; it does not claim pool feature implementation is complete.
 
 ---
 

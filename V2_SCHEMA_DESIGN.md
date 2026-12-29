@@ -3,6 +3,8 @@
 **Status:** In Progress
 **Date started:** 2026-04-11
 **Source:** GTHO_V1_FEATURE_AUDIT.md + interactive design sessions
+**Current schema (2026-12-29):** Production and the released client are at schema 80 (latest prod ledger entry `20261229142822 connector_gaps_to_feedback`). Migration 081 is held and marked as pending (§5.7 and Domain 18). Some per-table `CREATE TABLE` blocks below are earlier snapshots; the column tables are kept current, and `supabase/migrations/` contains the executable DDL. Inline comments in older migration files that say a file is held record the state when that file was written.
+
 **Purpose:** Define every Supabase table for the v2 rebuild. This document is the authoritative schema spec. When complete and approved, it replaces the entity specs in GTHO-v2/ARCHITECTURE.md.
 
 ## Design Principles
@@ -51,10 +53,8 @@ The root entities that everything else FKs into. Design priority: keep `operatio
 | currency | text | NOT NULL, DEFAULT 'USD' | ISO 4217 code. Truly operation-wide — all farms share one currency. |
 | unit_system | text | NOT NULL, DEFAULT 'imperial', CHECK (unit_system IN ('metric','imperial')) | Display unit preference. Operation-wide (A44) — same rationale as currency. Storage is always metric (§1.1 V2_INFRASTRUCTURE.md); this column only controls display conversion. |
 | archived | boolean | DEFAULT false | Soft delete |
-| geojson | jsonb | NULL | Polygon ring. Added in migration 034 (2026-10-04). |
-| centroid_lat | numeric | NULL | Center of the ring. Migration 034. |
-| centroid_lng | numeric | NULL | Center of the ring. Migration 034. |
-| map_source | text | NULL | `drawn` or `imported`. Migration 034. |
+| schema_version | integer | `NOT NULL DEFAULT 14` | Migration 015. |
+| certification_standards | text[] | `NOT NULL DEFAULT '{}'` | Migration 076. Certification standards targeted by this operation (subset of aga, nop, opt). Empty = neutral metrics only. `CONSTRAINT operations_certification_standards_check CHECK ( certification_standards <@ ARRAY['aga','nop','opt']::text[] AND array_position(certification_standards, NULL) IS NULL )` |
 | created_at | timestamptz | NOT NULL, DEFAULT now() | |
 | updated_at | timestamptz | NOT NULL, DEFAULT now() | |
 
@@ -169,6 +169,24 @@ This table is a 1:1 child of `farms` (one row per farm, enforced by UNIQUE on fa
 | milk_grazing_offset_days | integer | NOT NULL, DEFAULT 1, CHECK BETWEEN 0 AND 14 | Grazing on day D sits beside milk on D+offset. |
 | milk_totals_mode | text | NOT NULL, DEFAULT 'per_pickup', CHECK IN ('per_pickup','spread_daily') | All-view totals: by pickup, or spread over days since the previous pickup. |
 | | | | |
+| preg_check_min_days_since_exposure_cattle | integer | `NOT NULL DEFAULT 35` | Migration 047. Cattle: minimum calendar days since exposure_start before due for pregnancy check. Default 35. `CONSTRAINT farm_settings_preg_check_min_days_since_exposure_cattle_check CHECK (preg_check_min_days_since_exposure_cattle >= 0)` |
+| preg_check_min_days_post_calving_cattle | integer | `NOT NULL DEFAULT 45` | Migration 047. Cattle: minimum calendar days since latest calved_at before due for pregnancy check. Default 45. N/A when no calving record. `CONSTRAINT farm_settings_preg_check_min_days_post_calving_cattle_check CHECK (preg_check_min_days_post_calving_cattle >= 0)` |
+| preg_check_min_days_since_exposure_sheep | integer | `NOT NULL DEFAULT 25` | Migration 047. Sheep: minimum calendar days since exposure_start before due for pregnancy check. Default 25. `CONSTRAINT farm_settings_preg_check_min_days_since_exposure_sheep_check CHECK (preg_check_min_days_since_exposure_sheep >= 0)` |
+| preg_check_min_days_post_calving_sheep | integer | `NOT NULL DEFAULT 30` | Migration 047. Sheep: minimum calendar days since latest calved_at before due for pregnancy check. Default 30. N/A when no calving record. `CONSTRAINT farm_settings_preg_check_min_days_post_calving_sheep_check CHECK (preg_check_min_days_post_calving_sheep >= 0)` |
+| preg_check_min_days_since_exposure_goat | integer | `NOT NULL DEFAULT 25` | Migration 047. Goat: minimum calendar days since exposure_start before due for pregnancy check. Default 25. `CONSTRAINT farm_settings_preg_check_min_days_since_exposure_goat_check CHECK (preg_check_min_days_since_exposure_goat >= 0)` |
+| preg_check_min_days_post_calving_goat | integer | `NOT NULL DEFAULT 30` | Migration 047. Goat: minimum calendar days since latest calved_at before due for pregnancy check. Default 30. N/A when no calving record. `CONSTRAINT farm_settings_preg_check_min_days_post_calving_goat_check CHECK (preg_check_min_days_post_calving_goat >= 0)` |
+| return_to_cycle_days_cattle | integer | `NOT NULL DEFAULT 45` | Migration 048. Cattle: postpartum return-to-cycle days used to narrow earliest due (max(exposure_start, last_calving+P)+gestation). Default 45. Distinct from preg_check_min_days_post_calving_cattle. `CONSTRAINT farm_settings_return_to_cycle_days_cattle_check CHECK (return_to_cycle_days_cattle >= 0)` |
+| return_to_cycle_days_sheep | integer | `NOT NULL DEFAULT 25` | Migration 048. Sheep: postpartum return-to-cycle days used to narrow earliest due. Default 25. Distinct from preg_check_min_days_post_calving_sheep. `CONSTRAINT farm_settings_return_to_cycle_days_sheep_check CHECK (return_to_cycle_days_sheep >= 0)` |
+| return_to_cycle_days_goat | integer | `NOT NULL DEFAULT 25` | Migration 048. Goat: postpartum return-to-cycle days used to narrow earliest due. Default 25. Distinct from preg_check_min_days_post_calving_goat. `CONSTRAINT farm_settings_return_to_cycle_days_goat_check CHECK (return_to_cycle_days_goat >= 0)` |
+| season_start_month | integer | `NOT NULL DEFAULT 1` | Migration 049. Farm season default start month (1-12). Default 1 (Jan 1 - Dec 31). Viewing/picking a period never writes this. `CONSTRAINT farm_settings_season_start_check CHECK ( season_start_month BETWEEN 1 AND 12 AND season_start_day BETWEEN 1 AND CASE WHEN season_start_month = 2 THEN 29 WHEN season_start_month IN (4, 6, 9, 11) THEN 30 ELSE 31 END )` |
+| season_start_day | integer | `NOT NULL DEFAULT 1` | Migration 049. Farm season default start day of month. Default 1. |
+| season_end_month | integer | `NOT NULL DEFAULT 12` | Migration 049. Farm season default end month (1-12). Default 12. End before start wraps the year. `CONSTRAINT farm_settings_season_end_check CHECK ( season_end_month BETWEEN 1 AND 12 AND season_end_day BETWEEN 1 AND CASE WHEN season_end_month = 2 THEN 29 WHEN season_end_month IN (4, 6, 9, 11) THEN 30 ELSE 31 END )` |
+| season_end_day | integer | `NOT NULL DEFAULT 31` | Migration 049. Farm season default end day of month. Default 31. |
+| include_archived_locations_in_metrics | boolean | `NOT NULL DEFAULT true` | Migration 050. OI-0251 Ap: include archived land pasture/mixed-use locations in season metrics, period totals and reports. Default true. Lists/pickers always hide archived. |
+| connector_share_member_names | boolean | `NOT NULL DEFAULT false` | Migration 061. #437 PR B / §14 Q-T3: let a connected assistant see member names and ids (no email, no phone). Default false. Owner/admin only. |
+| unweaned_adg_calf_kg_day | numeric | NULL | Migration 078. Default daily gain (kg/day) for bulk unweaned calf weight estimates. NULL = not set; the app uses 0.9072 kg/day (2.0 lb/day). Adjustable on each run. `CONSTRAINT farm_settings_unweaned_adg_calf_kg_day_check CHECK (unweaned_adg_calf_kg_day IS NULL OR (unweaned_adg_calf_kg_day > 0 AND unweaned_adg_calf_kg_day <= 5))` |
+| unweaned_adg_lamb_kg_day | numeric | NULL | Migration 078. Default daily gain (kg/day) for bulk unweaned lamb weight estimates. NULL = not set; the app uses 0.2268 kg/day (0.5 lb/day). Adjustable on each run. `CONSTRAINT farm_settings_unweaned_adg_lamb_kg_day_check CHECK (unweaned_adg_lamb_kg_day IS NULL OR (unweaned_adg_lamb_kg_day > 0 AND unweaned_adg_lamb_kg_day <= 5))` |
+| unweaned_adg_kid_kg_day | numeric | NULL | Migration 078. Default daily gain (kg/day) for bulk unweaned kid weight estimates. NULL = not set; the app uses 0.1588 kg/day (0.35 lb/day). Adjustable on each run. `CONSTRAINT farm_settings_unweaned_adg_kid_kg_day_check CHECK (unweaned_adg_kid_kg_day IS NULL OR (unweaned_adg_kid_kg_day > 0 AND unweaned_adg_kid_kg_day <= 5))` |
 | created_at | timestamptz | NOT NULL, DEFAULT now() | |
 | updated_at | timestamptz | NOT NULL, DEFAULT now() | |
 
@@ -240,9 +258,11 @@ CREATE TABLE farm_settings (
 | display_name | text | NOT NULL | Shown in UI |
 | email | text | NOT NULL | For invites and display |
 | phone | text | NULL | Cell number for future SMS/auth |
-| role | text | NOT NULL, DEFAULT 'team_member' | 'owner', 'admin', 'team_member' |
+| role | text | NOT NULL, DEFAULT 'team_member', CHECK (role IN ('owner','admin','team_member','bot')) | 'owner', 'admin', 'team_member' or 'bot' (migration 060; a bot row requires a user, an accepted membership, no invite token and no dev flag) |
 | invited_at | timestamptz | NULL | When invite was sent |
 | accepted_at | timestamptz | NULL | When user linked their auth account |
+| invite_token | uuid | NULL, `UNIQUE` | Migration 016. `CONSTRAINT operation_members_bot_shape CHECK (role <> 'bot' OR (user_id IS NOT NULL AND accepted_at IS NOT NULL AND invite_token IS NULL AND is_dev = false))` |
+| is_dev | boolean | `NOT NULL DEFAULT false` | Migration 033. |
 | created_at | timestamptz | NOT NULL, DEFAULT now() | |
 | updated_at | timestamptz | NOT NULL, DEFAULT now() | |
 
@@ -334,7 +354,7 @@ Replaces v1's `pastures` table. The key insight: every place animals can be is a
 | operation_id | uuid | NOT NULL, FK → operations | RLS scope |
 | farm_id | uuid | NOT NULL, FK → farms | |
 | name | text | NOT NULL | User-facing name |
-| type | text | NOT NULL | `'confinement'` or `'land'` |
+| type | text | NOT NULL, CHECK (type IN ('confinement','land','storage')) | `'confinement'`, `'land'` or `'storage'` (storage added by migration 038) |
 | land_use | text | NULL | Only for type='land': `'pasture'`, `'mixed_use'`, `'crop'` |
 | area_hectares | numeric | NULL | Land area; NULL for confinement |
 | field_code | text | NULL | Optional short code for field ID |
@@ -342,6 +362,10 @@ Replaces v1's `pastures` table. The key insight: every place animals can be is a
 | forage_type_id | uuid | NULL, FK → forage_types | Default forage for this location |
 | capture_percent | numeric | NULL | Manure capture % (100 for confinement, partial for mixed) |
 | archived | boolean | DEFAULT false | Soft delete |
+| geojson | jsonb | NULL | Polygon ring. Added in migration 034 (2026-10-04). |
+| centroid_lat | numeric | NULL | Center of the ring. Migration 034. |
+| centroid_lng | numeric | NULL | Center of the ring. Migration 034. |
+| map_source | text | NULL | `drawn` or `imported`. Migration 034. |
 | created_at | timestamptz | NOT NULL, DEFAULT now() | |
 | updated_at | timestamptz | NOT NULL, DEFAULT now() | |
 
@@ -357,7 +381,7 @@ CREATE TABLE locations (
   operation_id      uuid NOT NULL REFERENCES operations(id) ON DELETE CASCADE,
   farm_id           uuid NOT NULL REFERENCES farms(id) ON DELETE CASCADE,
   name              text NOT NULL,
-  type              text NOT NULL CHECK (type IN ('confinement', 'land')),
+  type              text NOT NULL CHECK (type IN ('confinement', 'land', 'storage')), -- storage: migration 038
   land_use          text CHECK (land_use IN ('pasture', 'mixed_use', 'crop') OR land_use IS NULL),
   area_hectares     numeric,
   field_code        text,
@@ -526,7 +550,7 @@ CREATE TABLE animal_classes (
 | weaned | boolean | | null=unknown, false=not weaned, true=weaned |
 | weaned_date | date | | When marked weaned |
 | confirmed_bred | boolean | NOT NULL, DEFAULT false | Stored Edit Animal checkbox (OI-0099), not derived. NOT NULL false default is not sufficient alone to define the open set; cow/heifer female active eligibility applies. Birth must explicitly clear this field (2026-11-08 lock). Migration 026. |
-| confirmed_bred_date | date | NULL | **Proposed, OI-0232 (not in any migration yet; apply needs Tim's yes plus a backup).** Date the pregnancy was confirmed; NULL when unknown or not confirmed. Q1/Q2 locked (Tim, 2026-11-18 ~3:56 PM ET, via Orchestrator): untick clears date; calving clears tick and date together. Check: `confirmed_bred OR confirmed_bred_date IS NULL`. Brief `session_briefs/CONFIRMED_BRED_DATE_2026-11-18.md`. |
+| confirmed_bred_date | date | NULL | **OI-0232, migration 046, applied on prod Nov 19, 2026, 9:46:10 AM ET (ledger `20261119144610 animals_confirmed_bred_date`), released.** Date the pregnancy was confirmed; NULL when unknown or not confirmed. Q1/Q2 locked (Tim, 2026-11-18 ~3:56 PM ET, via Orchestrator): untick clears date; calving clears tick and date together. Check: `confirmed_bred OR confirmed_bred_date IS NULL`. Brief `session_briefs/CONFIRMED_BRED_DATE_2026-11-18.md`. |
 | notes | text | | |
 | active | boolean | DEFAULT true | false = culled |
 | cull_date | date | | Flattened from v1 cullRecord object |
@@ -534,6 +558,20 @@ CREATE TABLE animal_classes (
 | cull_notes | text | | |
 | is_bulk | boolean | NOT NULL, DEFAULT false | True when this row is a group composite (many head, one record). False for an individual. Default false keeps every existing row an individual. Migration 039. |
 | bulk_head_count | integer | | Head represented by a composite. Null on individual animals. Non-negative integer on composites. Migration 039 / schema stamp 39. |
+| origin_type | text | NULL | Migration 076. Animal/lot origin (born_on_farm, purchased, unknown). NULL = not recorded; never auto-inferred. `CONSTRAINT animals_origin_type_check CHECK (origin_type IS NULL OR origin_type IN ('born_on_farm','purchased','unknown'))` |
+| born_raised_usa | boolean | NULL | Migration 076. AGA §3.7.1 born and raised in the USA attestation. Three-state: NULL = not recorded. |
+| source_farm | text | NULL | Migration 076. Source farm/ranch name for purchased animal/lot (1..120 trimmed chars). `CONSTRAINT animals_source_farm_check CHECK (source_farm IS NULL OR (length(btrim(source_farm)) > 0 AND char_length(source_farm) <= 120))` |
+| source_program_status | text | NULL | Migration 076. Certification status of source farm/animal at acquisition. `CONSTRAINT animals_source_program_status_check CHECK (source_program_status IS NULL OR source_program_status IN ( 'aga_certified','aga_stocker','nop_certified','opt_certified','none','unknown' ))` |
+| acquired_date | date | NULL | Migration 076. Purchase or arrival date for purchased animal/lot. |
+| aga_affidavit_received | boolean | NULL | Migration 076. AGA Appendix D supplier affidavit received. Three-state: NULL = not recorded. |
+| aga_affidavit_ref | text | NULL | Migration 076. AGA Appendix D affidavit reference text (1..120 trimmed chars). File uploads are stored through `certification_attachments` (migration 077, Domain 15). `CONSTRAINT animals_aga_affidavit_ref_check CHECK (aga_affidavit_ref IS NULL OR (length(btrim(aga_affidavit_ref)) > 0 AND char_length(aga_affidavit_ref) <= 120))` |
+| exit_type | text | NULL | Migration 076. Exit classification (sold, harvested, died, other). Exit date reuses existing animals.cull_date. `CONSTRAINT animals_exit_type_check CHECK (exit_type IS NULL OR exit_type IN ('sold','harvested','died','other'))` |
+| exit_destination | text | NULL | Migration 076. Buyer, processor, or exit destination for birth-to-harvest trace (1..120 trimmed chars). `CONSTRAINT animals_exit_destination_check CHECK (exit_destination IS NULL OR (length(btrim(exit_destination)) > 0 AND char_length(exit_destination) <= 120))` |
+| disqualified_standards | text[] | `NOT NULL DEFAULT '{}'` | Migration 076. Standards from which this animal/lot is disqualified (subset of aga, nop, opt). Owner/admin only. `CONSTRAINT animals_disqualified_standards_check CHECK ( disqualified_standards <@ ARRAY['aga','nop','opt']::text[] AND array_position(disqualified_standards, NULL) IS NULL )` |
+| disqualified_at | timestamptz | NULL | Migration 076. Timestamp when animal/lot was disqualified. Owner/admin only. |
+| disqualification_reason | text | NULL | Migration 076. Reason/notes for disqualification (1..500 trimmed chars). Owner/admin only. `CONSTRAINT animals_disqualification_reason_check CHECK (disqualification_reason IS NULL OR (length(btrim(disqualification_reason)) > 0 AND char_length(disqualification_reason) <= 500))` |
+| certifier_notified_at | timestamptz | NULL | Migration 076. Timestamp certifier was notified (OPT §V.E.3.b 10-calendar-day notice). Owner/admin only. |
+| archived_at | timestamptz | NULL | Migration 076. Set when an animal/lot is archived instead of deleted. NULL = not archived. Separate from active = false (culled). |
 | created_at | timestamptz | NOT NULL, DEFAULT now() | |
 | updated_at | timestamptz | NOT NULL, DEFAULT now() | |
 
@@ -543,6 +581,7 @@ CREATE TABLE animal_classes (
 - **Current group:** Open membership from `animal_group_memberships` (date_left IS NULL)
 
 **Design decisions:**
+- **Certification retention (migration 076):** signed-in users archive these records instead of deleting them. See Domain 15.
 - **Sire linkage via FKs, not free text (A28):** V1's sireTag (free text) replaced by two FKs: `sire_animal_id` for herd bulls, `sire_ai_bull_id` for AI sires. At most one populated. Lineage on the animal record; breeding history details on `animal_breeding_records` (D9). Edit Animal's sire picker writes these two FKs directly with mutual exclusivity (OI-0099 Class B B1). Inline "Add AI bull" from the picker creates `ai_bulls` rows for historical / external / non-AI bulls that predate the app — the table name is a v1-era artifact retained for now; rename/split is a future OI.
 - **Confirmed bred stored, not derived (A29 — reversed by OI-0099 on 2026-04-18):** V1 stored `confirmedBred` on the animal; v2 originally planned to derive from breeding records ("most recent confirmed breeding with no subsequent calving"). Deriving turned out to block the Edit Animal UI (farmer can confirm pregnancy months before any calving record exists) and required rules that were never implemented. Migration 026 adds `confirmed_bred boolean NOT NULL DEFAULT false`; the Edit Animal checkbox writes directly. If a richer breeding-status model is ever needed (palpation dates, methods, repro history) that's a new `animal_breeding_status` table (see OI-0099 "Option B6" — deferred).
 - **Open-set definition (Tim, 2026-11-08):** active (not culled) females in cow or heifer classes with `confirmed_bred === false`; calves are excluded. Counts and named-animal reproductive evidence use this same data definition. A calf, male or inactive/culled animal is not called an open cow. `confirmed_bred` is NOT NULL DEFAULT false, written by the Edit Animal checkbox (OI-0099), and must now also be cleared on any recorded birth (Domain 9). No separate confirmed-open column. “Open” needed a domain definition because the unchecked default alone would otherwise include calves or other ineligible animals. Missing authorized animal/class evidence is not a definitive negative.
@@ -750,10 +789,18 @@ CREATE TABLE feed_types (
 | purchase_date | date | NULL | When acquired or harvested |
 | notes | text | NULL | |
 | archived | boolean | DEFAULT false | Soft delete — retired batch |
+| include_in_budget | boolean | `NOT NULL DEFAULT true` | Migration 055. #377 Bf1: false = left out of the stored-feed budget (on-hand, price, fed, starting hay, receipts) and of eaten when every delivery into a pool came from excluded batches. |
+| supplier | text | NULL | Migration 075. Reports Source B (Tim card t2643s10422, Dec 23 2026): optional supplier name for a stored-feed batch. NULL = not recorded. `CONSTRAINT batches_supplier_check CHECK (supplier IS NULL OR (length(btrim(supplier)) > 0 AND char_length(supplier) <= 120))` |
+| forage_crop_stage | text | NULL | Migration 076. Supplier-attested forage crop stage at cutting (OPT late_boot; AGA headed_pre_dough). NULL = not recorded. `CONSTRAINT batches_forage_crop_stage_check CHECK (forage_crop_stage IS NULL OR forage_crop_stage IN ( 'vegetative','boot','late_boot','headed_pre_dough','dough_or_later','mature','not_applicable','unknown' ))` |
+| grain_free_attested | boolean | NULL | Migration 076. Supplier attests batch is grain-free forage (OPT §V.E.1, AGA §3.3.6). Three-state: NULL = not recorded. |
+| organic_certified | boolean | NULL | Migration 076. Supplier attests batch is certified organic (NOP §205.237(a), OPT). Three-state: NULL = not recorded. |
+| organic_certificate_ref | text | NULL | Migration 076. Organic certificate number or certifier reference text (1..120 trimmed chars). File uploads are stored through `certification_attachments` (migration 077, Domain 15). `CONSTRAINT batches_organic_certificate_ref_check CHECK (organic_certificate_ref IS NULL OR (length(btrim(organic_certificate_ref)) > 0 AND char_length(organic_certificate_ref) <= 120))` |
+| supplier_attestation_ref | text | NULL | Migration 076. Supplier attestation / affidavit / tear-tag / receipt reference text (1..120 trimmed chars). File uploads are stored through `certification_attachments` (migration 077, Domain 15). `CONSTRAINT batches_supplier_attestation_ref_check CHECK (supplier_attestation_ref IS NULL OR (length(btrim(supplier_attestation_ref)) > 0 AND char_length(supplier_attestation_ref) <= 120))` |
 | created_at | timestamptz | NOT NULL, DEFAULT now() | |
 | updated_at | timestamptz | NOT NULL, DEFAULT now() | |
 
 **Design decisions:**
+- **Certification retention (migration 076):** signed-in users archive these records instead of deleting them. See Domain 15.
 - **batch_number for organic traceability.** Text field for feed lot tracking numbers used in organic certification. Follows the feed from harvest through inventory to feeding events. Resolved via FK at display time (principle #5) — not duplicated onto event_feed_entries.
 - **cost_per_unit on batch, not feed type.** The same feed type bought from different suppliers at different times has different prices. Cost is inherently per-delivery.
 - **remaining tracks current inventory.** Decremented when feed entries are saved (Quick Feed, event feed). Adjusted by batch_adjustments for corrections. The full audit trail lives in batch_adjustments.
@@ -824,6 +871,99 @@ CREATE TABLE batch_adjustments (
   created_at      timestamptz NOT NULL DEFAULT now()
 );
 ```
+
+### 4.4 batch_location_balances
+
+**Purpose:** Current quantity of one feed batch at one storage location (migration 037). `batches.remaining` is the sum of these balances and is maintained by the app.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id)` | |
+| batch_id | uuid | `NOT NULL REFERENCES batches(id) ON DELETE CASCADE` | |
+| location_id | uuid | `NOT NULL REFERENCES locations(id)` | |
+| quantity | numeric | `NOT NULL DEFAULT 0` | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+Table constraints:
+- `UNIQUE (batch_id, location_id)`
+
+### 4.5 batch_moves
+
+**Purpose:** Append-only trail of transfers of a feed batch between locations (migration 037). `from_location_id` is NULL on the first placement. The app maintains `batches.remaining`.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id)` | |
+| batch_id | uuid | `NOT NULL REFERENCES batches(id) ON DELETE CASCADE` | |
+| from_location_id | uuid | NULL, `REFERENCES locations(id)` | |
+| to_location_id | uuid | `NOT NULL REFERENCES locations(id)` | |
+| quantity | numeric | `NOT NULL` | |
+| moved_at | date | `NOT NULL DEFAULT CURRENT_DATE` | |
+| notes | text | NULL | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+Both tables have operation-scoped RLS and are included in CP-55/CP-56 backups. Migration 057 replaced their original insert policies with member-scoped policies. Migrations 072 and 073 add Farm Assistant functions that transfer, first-place and feed batches; they add no trigger to these tables.
+### 4.6 historical_feedings
+
+**Purpose:** One row per last-winter feeding (migration 045, applied and released). These records have no inventory effect. Included in CP-55/CP-56.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id)` | |
+| farm_id | uuid | NULL, `REFERENCES farms(id) ON DELETE SET NULL` | |
+| date | date | `NOT NULL` | |
+| quantity | numeric | `NOT NULL CHECK (quantity > 0 AND quantity < 'Infinity'::numeric)` | |
+| unit_snapshot | text | `NOT NULL CHECK (length(btrim(unit_snapshot)) > 0)` | |
+| weight_per_unit_kg_snapshot | numeric | `NOT NULL CHECK (weight_per_unit_kg_snapshot > 0 AND weight_per_unit_kg_snapshot < 'Infinity'::numeric)` | |
+| dm_pct_snapshot | numeric | `NOT NULL CHECK (dm_pct_snapshot > 0 AND dm_pct_snapshot <= 100)` | |
+| feed_type_id | uuid | NULL, `REFERENCES feed_types(id) ON DELETE SET NULL` | |
+| feed_type_label | text | NULL | |
+| species | text | `NOT NULL CHECK (species IN ('beef_cattle', 'dairy_cattle', 'sheep', 'goat', 'other'))` | |
+| group_id | uuid | NULL, `REFERENCES groups(id) ON DELETE SET NULL` | |
+| group_label | text | NULL | |
+| place_text | text | NULL | |
+| notes | text | NULL | |
+| source | text | `NOT NULL DEFAULT 'manual' CHECK (source IN ('notes', 'manual'))` | |
+| source_key | text | `NOT NULL` | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+Table constraints:
+- `CONSTRAINT historical_feedings_source_key_unique UNIQUE (operation_id, source_key)`
+
+### 4.7 historical_animal_basis
+
+**Purpose:** One row per herd or flock basis period for the intake forecast (migration 045, applied and released). Included in CP-55/CP-56. Rows of these two historical tables are never deleted by the app; backfilled rows use fixed UUIDv5 ids.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id)` | |
+| farm_id | uuid | NULL, `REFERENCES farms(id) ON DELETE SET NULL` | |
+| period_start | date | `NOT NULL` | |
+| period_end | date | `NOT NULL` | |
+| species | text | `NOT NULL CHECK (species IN ('beef_cattle', 'dairy_cattle', 'sheep', 'goat', 'other'))` | |
+| group_id | uuid | NULL, `REFERENCES groups(id) ON DELETE SET NULL` | |
+| group_label | text | NULL | |
+| class_id | uuid | NULL, `REFERENCES animal_classes(id) ON DELETE SET NULL` | |
+| class_label | text | NULL | |
+| head_count | integer | `NOT NULL CHECK (head_count > 0)` | |
+| avg_weight_kg | numeric | `NOT NULL CHECK (avg_weight_kg > 0 AND avg_weight_kg < 'Infinity'::numeric)` | |
+| dmi_pct_snapshot | numeric | `NOT NULL CHECK (dmi_pct_snapshot > 0 AND dmi_pct_snapshot <= 100)` | |
+| dmi_source | text | `NOT NULL CHECK (dmi_source IN ('class_default', 'class_mix', 'manual'))` | |
+| source | text | `NOT NULL DEFAULT 'manual' CHECK (source IN ('tim_entry', 'tim_answer', 'manual'))` | |
+| notes | text | NULL | |
+| source_key | text | `NOT NULL` | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+Table constraints:
+- `CONSTRAINT historical_animal_basis_period CHECK (period_end >= period_start)`
+- `CONSTRAINT historical_animal_basis_source_key_unique UNIQUE (operation_id, source_key)`
 
 ---
 
@@ -904,7 +1044,9 @@ Each row represents a paddock's participation in an event. Opening a window = an
 | is_strip_graze | boolean | DEFAULT false | Marks this window as part of a strip grazing sequence |
 | strip_group_id | uuid | NULL | Shared across all strips in the same sequence |
 | area_pct | numeric | DEFAULT 100, CHECK (> 0 AND ≤ 100) | Percentage of paddock area this window covers |
-| open_cohort_id | uuid | NULL | OI-0102. Shared by windows opened in the same Save. Null = opened alone. Not an anchor. Migration 035, not yet applied. |
+| open_cohort_id | uuid | NULL | OI-0102. Shared by windows opened in the same Save. Null = opened alone. Not an anchor. Migration 035, applied (ledger `20261004192258 035_paddock_window_open_cohort`). |
+| confinement_reason | text | NULL | Migration 076. Optional reason animals are off pasture (applies to no_pasture windows and confinement-location windows). NULL = not recorded. `CONSTRAINT event_paddock_windows_confinement_reason_check CHECK (confinement_reason IS NULL OR confinement_reason IN ( 'inclement_weather','health_safety','birthing_weaning','shearing_sorting_handling', 'pasture_protection','breeding','night_confinement','other' ))` |
+| confinement_note | text | NULL | Migration 076. Optional detail note for off-pasture / confinement reason (1..500 trimmed chars). `CONSTRAINT event_paddock_windows_confinement_note_check CHECK (confinement_note IS NULL OR (length(btrim(confinement_note)) > 0 AND char_length(confinement_note) <= 500))` |
 | created_at | timestamptz | NOT NULL, DEFAULT now() | |
 | updated_at | timestamptz | NOT NULL, DEFAULT now() | |
 
@@ -913,7 +1055,7 @@ Each row represents a paddock's participation in an event. Opening a window = an
 - **no_pasture override** — normally inherited from location type, but can be set per-window for mixed-use locations where you want to track as stored-feed-only for a particular visit.
 - **Closing a window triggers a paddock observation** (recorded in paddock_observations with source='event').
 - **Opening a window also triggers a paddock observation** (pre-graze reading).
-- **Open cohort (OI-0102, specified 2026-10-04, migration 035 not yet applied):** windows opened in one Save share `open_cohort_id`. Null means opened alone. The cohort is a label, not a lock: any member can close early. It is not an anchor. Strip graze still uses `strip_group_id`. See `github/issues/OI-0102_multi-paddock-open.md`.
+- **Open cohort (OI-0102, specified 2026-10-04, migration 035 applied):** windows opened in one Save share `open_cohort_id`. Null means opened alone. The cohort is a label, not a lock: any member can close early. It is not an anchor. Strip graze still uses `strip_group_id`. See `github/issues/OI-0102_multi-paddock-open.md`.
 - **Strip grazing** — when `is_strip_graze = true`, the window represents a portion of a paddock (sized by `area_pct`). All strips in the same sequence share a `strip_group_id`. UI shows strip-specific controls (advance strip, progress indicator). Calculation layer uses `area_pct` for effective area in stocking density and NPK. Each strip gets its own pre/post-graze observations via the standard window open/close mechanism. See spec: `github/issues/strip-grazing-paddock-windows.md`.
 
 ```sql
@@ -930,7 +1072,7 @@ CREATE TABLE event_paddock_windows (
   is_strip_graze    boolean DEFAULT false,
   strip_group_id    uuid,
   area_pct          numeric DEFAULT 100 CHECK (area_pct > 0 AND area_pct <= 100),
-  open_cohort_id    uuid,  -- OI-0102, migration 035, not yet applied
+  open_cohort_id    uuid,  -- OI-0102, migration 035, applied
   created_at        timestamptz NOT NULL DEFAULT now(),
   updated_at        timestamptz NOT NULL DEFAULT now()
 );
@@ -991,7 +1133,7 @@ Records every feed delivery, transfer-in, or transfer-out on an event. Feed is a
 | id | uuid | PK | |
 | operation_id | uuid | NOT NULL, FK → operations | RLS scope |
 | event_id | uuid | NOT NULL, FK → events ON DELETE CASCADE | Parent event the entry belongs to. For removals, this is the *source* event the feed left from. |
-| batch_id | uuid | NOT NULL, FK → batches | Which feed batch |
+| batch_id | uuid | NULL, FK → batches | Which feed batch. Nullable since migration 043 for pool rows, which use `feed_type_id`. |
 | location_id | uuid | NOT NULL, FK → locations | Which paddock the feed left from (for removals) or arrived at (for deliveries) |
 | date | date | NOT NULL | Entry date |
 | time | text | NULL | |
@@ -1000,6 +1142,15 @@ Records every feed delivery, transfer-in, or transfer-out on an event. Feed is a
 | destination_type | text | NULL, CHECK in ('batch','event') | Where a `removal` went. `batch` = returned to inventory (creates/credits a batch row). `event` = transferred to another open event. Required when `entry_type = 'removal'` (CHECK `chk_removal_has_destination`); must be NULL when `entry_type = 'delivery'`. Added in migration 023. |
 | destination_event_id | uuid | NULL, FK → events ON DELETE SET NULL | Set when `destination_type = 'event'`; FK to the destination event. Enforced by CHECK `chk_dest_event_consistency`: must be NOT NULL when `destination_type = 'event'`, NULL otherwise. Added in migration 023. |
 | source_event_id | uuid | NULL, FK → events | Pre-SP-10 transfer-in marker — kept for backward compatibility with delivery rows that came from another event. NULL = fresh delivery. SP-10's `removal` rows on the source event are now the canonical record of an event-to-event transfer; the destination event's matching `delivery` row points back via `source_event_id` so historical UIs continue to work. |
+| source_location_id | uuid | NULL, `REFERENCES locations(id)` | Migration 037. Storage location the feed left from. Distinct from location_id, which is the delivery paddock. |
+| feed_type_id | uuid | NULL, `DEFAULT NULL REFERENCES feed_types(id)` | Migration 043. `CONSTRAINT feed_entry_pool_kind CHECK ( CASE WHEN kind IS NULL THEN batch_id IS NOT NULL ELSE (kind = 'inventory_feeding' AND batch_id IS NOT NULL AND feed_type_id IS NOT NULL AND entry_type = 'delivery') OR (kind IN ('pool_carry', 'pool_removal') AND batch_id IS NULL AND feed_type_id IS NOT NULL AND transfer_id IS NOT NULL AND entry_type = CASE WHEN kind = 'pool_removal' THEN 'removal' ELSE 'delivery' END) END )` |
+| unit_snapshot | text | NULL, `DEFAULT NULL` | Migration 043. `CONSTRAINT feed_entry_pool_conversion CHECK ( (weight_per_unit_kg_snapshot IS NULL OR (weight_per_unit_kg_snapshot > 0 AND weight_per_unit_kg_snapshot < 'Infinity'::numeric)) AND (dm_pct_snapshot IS NULL OR dm_pct_snapshot BETWEEN 0 AND 100) AND (unit_snapshot IS NULL OR length(btrim(unit_snapshot)) > 0) AND (kind IS NULL OR kind = 'inventory_feeding' OR ( quantity > 0 AND quantity < 'Infinity'::numeric AND unit_snapshot IS NOT NULL AND weight_per_unit_kg_snapshot IS NOT NULL AND dm_pct_snapshot IS NOT NULL )) )` |
+| weight_per_unit_kg_snapshot | numeric | NULL, `DEFAULT NULL` | Migration 043. |
+| dm_pct_snapshot | numeric | NULL, `DEFAULT NULL` | Migration 043. |
+| kind | text | NULL, `DEFAULT NULL` | Migration 043. `CONSTRAINT feed_entry_return_destination CHECK ( (return_batch_id IS NULL AND return_storage_location_id IS NULL) OR (return_batch_id IS NOT NULL AND return_storage_location_id IS NOT NULL AND kind IS NOT NULL AND kind = 'pool_removal' AND destination_type IS NOT NULL AND destination_type = 'batch') )` |
+| transfer_id | uuid | NULL, `DEFAULT NULL` | Migration 043. |
+| return_batch_id | uuid | NULL, `DEFAULT NULL REFERENCES batches(id)` | Migration 043. |
+| return_storage_location_id | uuid | NULL, `DEFAULT NULL REFERENCES locations(id)` | Migration 043. |
 | created_at | timestamptz | NOT NULL, DEFAULT now() | |
 | updated_at | timestamptz | NOT NULL, DEFAULT now() | |
 
@@ -1008,7 +1159,7 @@ Records every feed delivery, transfer-in, or transfer-out on an event. Feed is a
 - **Destination model — batch or event.** A `removal` either goes back to inventory (`destination_type = 'batch'`) — useful when a farmer pulls bales off a paddock and returns them to the stack — or transfers to another open event (`destination_type = 'event'` with `destination_event_id` set). The check constraints enforce that the right destination columns are populated for each case.
 - **location_id NOT NULL.** Feed is always tied to a specific paddock. For bale grazing, knowing which paddock got the bales is essential for nutrient and residue tracking. For removals, this is the paddock the feed *left from*.
 - **Pre-SP-10 `source_event_id` retained for compatibility.** The original v2 transfer model used a single `delivery` row on the destination with `source_event_id` pointing to the source event. SP-10 adds the explicit `removal` row on the source for symmetry, but the `source_event_id` column on delivery rows is preserved so historical data and the destination-side of new transfers both render correctly.
-- **No unit column.** Unit comes from the batch (`batch.quantity_unit`). All feed entries for a batch use the same unit.
+- **No unit column.** Since migration 043, `unit_snapshot` records the unit at the time of entry; otherwise the unit comes from the batch (`batch.quantity_unit`). All feed entries for a batch use the same unit.
 - **No transfer_pair_id.** Transfer pairs are linked by walking `event_feed_entries WHERE entry_type = 'removal' AND destination_event_id = :dest` from the source side, or `WHERE entry_type = 'delivery' AND source_event_id = :source` from the destination side. A pair_id would be a third source of truth; keeping it implicit avoids drift.
 
 **CP-55/CP-56 export-spec impact:** New persisted columns `entry_type`, `destination_type`, `destination_event_id` must be included in CP-55 export and CP-56 import. CP-56 must default `entry_type = 'delivery'` and the two destination columns to NULL when reading backups from schema_version ≤ 22 — that matches migration 023's `DEFAULT 'delivery'` and gives older backups the same shape as the pre-SP-10 model. Tracked in OPEN_ITEMS.
@@ -1096,9 +1247,13 @@ One row per batch per paddock observed in a feed check. Records the absolute rem
 | id | uuid | PK | |
 | operation_id | uuid | NOT NULL, FK → operations | RLS scoping (Design Principle #8) |
 | feed_check_id | uuid | NOT NULL, FK → event_feed_checks ON DELETE CASCADE | Parent check |
-| batch_id | uuid | NOT NULL, FK → batches | Which feed batch |
+| batch_id | uuid | NULL, FK → batches | Which feed batch. Nullable since migration 043: exactly one of `batch_id` and `feed_type_id` is set (`feed_check_pool_identity`). |
 | location_id | uuid | NOT NULL, FK → locations | Which paddock |
 | remaining_quantity | numeric | NOT NULL | Absolute remaining (not a percentage) |
+| feed_type_id | uuid | NULL, `DEFAULT NULL REFERENCES feed_types(id)` | Migration 043. `CONSTRAINT feed_check_pool_identity CHECK ( (batch_id IS NOT NULL AND feed_type_id IS NULL) OR (batch_id IS NULL AND feed_type_id IS NOT NULL) )` `CONSTRAINT feed_check_pool_conversion CHECK ( (weight_per_unit_kg_snapshot IS NULL OR (weight_per_unit_kg_snapshot > 0 AND weight_per_unit_kg_snapshot < 'Infinity'::numeric)) AND (dm_pct_snapshot IS NULL OR dm_pct_snapshot BETWEEN 0 AND 100) AND (unit_snapshot IS NULL OR length(btrim(unit_snapshot)) > 0) AND (feed_type_id IS NULL OR ( remaining_quantity >= 0 AND remaining_quantity < 'Infinity'::numeric AND (remaining_quantity = 0 OR ( unit_snapshot IS NOT NULL AND weight_per_unit_kg_snapshot IS NOT NULL AND dm_pct_snapshot IS NOT NULL )) )) )` |
+| unit_snapshot | text | NULL, `DEFAULT NULL` | Migration 043. |
+| weight_per_unit_kg_snapshot | numeric | NULL, `DEFAULT NULL` | Migration 043. |
+| dm_pct_snapshot | numeric | NULL, `DEFAULT NULL` | Migration 043. |
 | created_at | timestamptz | NOT NULL, DEFAULT now() | |
 
 **Design decisions:**
@@ -1142,7 +1297,7 @@ Unified ledger of paddock condition observations from all sources. Every paddock
 | forage_condition | text | NULL | `'poor'`, `'fair'`, `'good'`, `'excellent'` |
 | bale_ring_residue_count | integer | NULL | Count of bale ring residues — helps calculate cover % and track nutrient cycling since last bale graze |
 | residual_height_cm | numeric | NULL | Post-graze residual height (typically on close) |
-| trample_pct | numeric | NULL, CHECK (NULL OR 0–100) | Optional % of entry standing forage trampled at grazing close-out (migration 081, held) |
+| trample_pct | numeric | NULL, CHECK (NULL OR 0–100) | **Pending: migration 081, held; file only, not applied.** Optional % of entry standing forage trampled at grazing close-out. NULL = not recorded. No default and no backfill; existing `paddock_observations` RLS applies. Not in released CP-55 export until 081 is released. |
 | recovery_min_days | integer | NULL | Estimated minimum recovery days (typically on close) |
 | recovery_max_days | integer | NULL | Estimated maximum recovery days (typically on close) |
 | notes | text | NULL | |
@@ -1393,7 +1548,7 @@ CREATE TABLE input_product_categories (
 
 ### 8.2 input_product_units
 
-**Purpose:** Read-only standard and operation-owned custom input product purchase/application units. Migration 044 merged at `6d5893ab` (PR #55) and was **applied 2026-11-11 at 9:54 AM ET** after Tim's yes and a backup; production stamp is 44 and the compiled ceiling on main is 44 (PR #56, published 2026-11-11). Tim's 2026-11-10 5:46 PM ET design decision: “Yes let's fix it properly.” (§9.4)
+**Purpose:** Read-only standard and operation-owned custom input product purchase/application units. Migration 044 merged at `6d5893ab` (PR #55) and was **applied 2026-11-11 at 9:54 AM ET** after Tim's yes and a backup; that release set the production stamp to 44 and the compiled ceiling to 44 (PR #56, published 2026-11-11). Tim's 2026-11-10 5:46 PM ET design decision: “Yes let's fix it properly.” (§9.4)
 
 | Column | Type | Constraints | Notes |
 |--------|------|-------------|-------|
@@ -1837,6 +1992,7 @@ Three reference tables support the record tables: `ai_bulls` (AI sire catalog), 
 | tag | text | | AI company tag/code |
 | reg_num | text | | Registration number |
 | archived | boolean | DEFAULT false | Soft delete |
+| epds | text | NULL, `DEFAULT NULL` | Migration 042. |
 | created_at | timestamptz | NOT NULL, DEFAULT now() | |
 | updated_at | timestamptz | NOT NULL, DEFAULT now() | |
 
@@ -1917,7 +2073,7 @@ CREATE TABLE treatment_types (
 
 ### 9.4 dose_units
 
-**Purpose:** Read-only standard and operation-owned custom treatment dosage units. Migration 044 merged at `6d5893ab` (PR #55) and was **applied 2026-11-11 at 9:54 AM ET** after Tim's yes and a backup; production stamp is 44 and the compiled ceiling on main is 44 (PR #56, published 2026-11-11). Tim's 2026-11-10 5:46 PM ET design decision: “Yes let's fix it properly.” (§9.4)
+**Purpose:** Read-only standard and operation-owned custom treatment dosage units. Migration 044 merged at `6d5893ab` (PR #55) and was **applied 2026-11-11 at 9:54 AM ET** after Tim's yes and a backup; that release set the production stamp to 44 and the compiled ceiling to 44 (PR #56, published 2026-11-11). Tim's 2026-11-10 5:46 PM ET design decision: “Yes let's fix it properly.” (§9.4)
 
 | Column | Type | Constraints | Notes |
 |--------|------|-------------|-------|
@@ -1991,10 +2147,14 @@ CREATE TABLE animal_bcs_scores (
 | dose_unit_id | uuid | FK → dose_units | Unit from shared reference table (A33) |
 | withdrawal_date | date | | End of withdrawal period |
 | notes | text | | |
+| treatment_class | text | NULL | Migration 076. Per-treatment substance class (antibiotic, hormone, synthetic_parasiticide, vaccine, mineral_supplement, other). NULL = unclassified. `CONSTRAINT animal_treatments_treatment_class_check CHECK (treatment_class IS NULL OR treatment_class IN ( 'antibiotic','hormone','synthetic_parasiticide','vaccine','mineral_supplement','other' ))` |
+| receipt_ref | text | NULL | Migration 076. Receipt or invoice reference (AGA §3.5.13; 1..120 trimmed chars). File uploads are stored through `certification_attachments` (migration 077, Domain 15). `CONSTRAINT animal_treatments_receipt_ref_check CHECK (receipt_ref IS NULL OR (length(btrim(receipt_ref)) > 0 AND char_length(receipt_ref) <= 120))` |
+| archived_at | timestamptz | NULL | Migration 076. Set when a treatment record is archived instead of deleted. NULL = not archived. |
 | created_at | timestamptz | NOT NULL, DEFAULT now() | |
 | updated_at | timestamptz | NOT NULL, DEFAULT now() | |
 
 **Design decisions:**
+- **Certification retention (migration 076):** signed-in users archive these records instead of deleting them. See Domain 15.
 - **Structured dose (A33):** V1's freeform `dose` text field split into `dose_amount` (numeric) and `dose_unit_id` (FK to dose_units). Enables clean reporting: "How much Ivermectin did we use this year?" is a sum query, not string parsing.
 - **`treatmentName` dropped:** V1 snapshot the treatment type name at recording time. V2 follows design principle #5 (no name snapshots) — display name comes from the treatment_types FK at render time.
 
@@ -2034,6 +2194,7 @@ CREATE TABLE animal_treatments (
 | expected_calving | date | | Auto-default: bred_at + species gestation. User can override (e.g., vet preg check). |
 | confirmed_date | date | | When pregnancy confirmed. NULL = unconfirmed. (A29) |
 | notes | text | | |
+| sire_name | text | NULL, `DEFAULT NULL` | Migration 042. |
 | created_at | timestamptz | NOT NULL, DEFAULT now() | |
 | updated_at | timestamptz | NOT NULL, DEFAULT now() | |
 
@@ -2246,7 +2407,7 @@ One cohort of a female bulk lot that is lactating over a date range (`start_date
 
 **Design decisions:**
 - **Dated entries, not a single status.** Q-B1 A (Tim t2008s8015). Each Lambing / kidding writes an open period; Wean / Dry off ends covering rows, oldest cohort first, and a partial wean writes a remainder with the same `calved_on`.
-- **Held until apply + release.** Local calc may read merged rows; `toSupabaseShape` throws `manualEntry.unreleasedSchema` while 063 is held.
+- **Released with schema 64 (#646).** Local calc may read merged rows; `toSupabaseShape` throws `manualEntry.unreleasedSchema` only for a client whose ceiling is below 63.
 - **060 bot guard.** Restrictive `connector_gate` (bot AND NOT open) on SELECT/INSERT/UPDATE/DELETE, same as 060's pattern. Member INSERT uses `is_operation_member`; SELECT/UPDATE/DELETE use the accepted `operation_members` IN-select.
 
 ```sql
@@ -2405,7 +2566,7 @@ CREATE TABLE app_logs (
 **Design decisions:**
 - **Thread as JSONB (A25).** The thread is an append-only conversation log: never queried independently, never filtered across submissions, only read with its parent. Normalizing into a `submission_messages` table adds a join for zero query benefit. Matches principle #6 exception for "truly unstructured data (conversation threads)."
 - **tester field dropped.** V1 had a `tester` field from early beta. V2 uses `submitter_id` (auth.users FK) instead.
-- **Assistant gap copies (migration 080, released).** No new column, foreign key, index, or policy. When 080 is applied, `connector_log_gap` writes a `submissions` row with `type` `feedback`, `area` **Assistant couldn't do**, and `feedback_kind` NULL. `first_note` stores the whitespace-trimmed asked text and is the merge key. `note` stores that asked text, a blank line, then `Reason: ` and the reason. `title` is the asked text, or the first 77 characters plus `...` when it is longer than 80. A repeat with the same normalized `first_note` on the same farm, while `status` is not `closed` or `done`, appends one thread entry `{role, text, ts, author}` and sets `updated_at` only. `role` is `assistant`, `ts` is UTC `YYYY-MM-DDTHH:MI:SSZ`, `text` is `Asked again at <ts>. Reason: <full reason>`, and `author` is the bot login. A NULL thread is treated as `[]`. Any other non-array thread raises an error and is not overwritten. There is no foreign key from `submissions` to `connector_gaps` or `connector_calls`. This release sets `RELEASED_SCHEMA_VERSION` to 80 and `HELD_SCHEMA_VERSIONS` to []. 080 is applied on prod at go-live under a Tim card, before this release merges; the apply ledger is recorded then. Brief `session_briefs/MCP_GAPS_TO_TEAM_2026-12-29.md`.
+- **Assistant gap copies (migration 080, released).** No new column, foreign key, index, or policy. Since 080, `connector_log_gap` writes a `submissions` row with `type` `feedback`, `area` **Assistant couldn't do**, and `feedback_kind` NULL. `first_note` stores the whitespace-trimmed asked text and is the merge key. `note` stores that asked text, a blank line, then `Reason: ` and the reason. `title` is the asked text, or the first 77 characters plus `...` when it is longer than 80. A repeat with the same normalized `first_note` on the same farm, while `status` is not `closed` or `done`, appends one thread entry `{role, text, ts, author}` and sets `updated_at` only. `role` is `assistant`, `ts` is UTC `YYYY-MM-DDTHH:MI:SSZ`, `text` is `Asked again at <ts>. Reason: <full reason>`, and `author` is the bot login. A NULL thread or JSON null is treated as `[]`. Backfill (once, skipped if the function already carries the 080 comment) copied existing `connector_gaps` in creation order. 080 adds no backfill step to older backup files. Any other non-array thread raises an error and is not overwritten. There is no foreign key from `submissions` to `connector_gaps` or `connector_calls`. Migration 080 was applied on prod Dec 29, 2026, 9:28:22 AM ET (ledger `20261229142822 connector_gaps_to_feedback`) and released with schema 80. The current ceiling is recorded in `PROJECT_STATUS.md`. Brief `session_briefs/MCP_GAPS_TO_TEAM_2026-12-29.md`.
 
 ```sql
 CREATE TABLE submissions (
@@ -2434,7 +2595,9 @@ CREATE TABLE submissions (
 );
 ```
 
-#### 11.2a Shared feedback host normalization — OI-0195 (design only)
+#### 11.2a Shared feedback host normalization — OI-0195 (design; implemented by migration 040)
+
+Migration 040 implemented this extension with the differences recorded below. The column tables in this section describe the implemented shape; earlier design sketches are marked where they differ.
 
 New normalized feedback items use the **existing `submissions` entity/table**, not a second inbox. Normalize additively; keep existing IDs, labels and host history. The legacy column table and DDL above are not an implementation of this extension. `type` remains feedback/support purpose; shared bug/request classification is a distinct concept. Support `priority` is urgency, never severity. The existing thread JSONB exception does not authorize a new catch-all JSONB column for this design.
 
@@ -2476,7 +2639,9 @@ These are the independently verified release targets for GTHO adoption; nothing 
 | expected | text | NULL | Expected result |
 | actual | text | NULL | Actual result |
 | severity | text | NULL, CHECK critical/high/normal/low | Not support priority |
-| impact | text | NULL | Shared impact |
+| impact_affected_work | text | NULL, CHECK (length(btrim(impact_affected_work)) > 0) | Shared impact: affected work |
+| impact_workaround | text | NULL, CHECK (length(btrim(impact_workaround)) > 0) | Shared impact: workaround |
+| impact_data_risk | text | NULL, CHECK (length(btrim(impact_data_risk)) > 0) | Shared impact: data risk |
 | captured_at | timestamptz | NULL | First capture, not created_at inferred |
 | filed_at | timestamptz | NULL | Actual filing time |
 | conversation_id | uuid | NULL, scoped FK → assistant_conversations | Origin conversation |
@@ -2485,7 +2650,8 @@ These are the independently verified release targets for GTHO adoption; nothing 
 **Design decisions.** Do not impose blanket NOT NULL on new columns or manufacture historical facts. The adapter checks new-filing completeness against the pinned feedback-module contract. New facts on historical rows remain NULL with a `submission_field_states` row of `unknown` for each new contract fact, including reproSteps and confirmation; old rows are not newly confirmed filings. Reopening is the only trigger to ask for missing facts. The existing `thread` JSONB exception remains only a thread, never an artifact envelope. No catch-all JSONB is added.
 
 ```sql
--- Design sketch only; add after the referenced artifact tables exist.
+-- Original design sketch; implemented DDL is supabase/migrations/040_assistant_host_artifacts.sql.
+-- Migration 040 replaced this single impact column with the three impact_* columns above.
 ALTER TABLE submissions
   ADD CONSTRAINT submissions_operation_identity UNIQUE (operation_id, id),
   ADD COLUMN feedback_kind text CHECK (feedback_kind IN ('bug','request')),
@@ -2525,9 +2691,9 @@ Common columns above also apply.
 |---|---|---|---|
 | submission_id | uuid | NOT NULL | Parent submission |
 | field_name | text | NOT NULL | Dedicated contract fact identity, including reproSteps |
-| state | text | NOT NULL CHECK (state IN ('known','unknown','unavailable','not_applicable')) | Explicit fact state |
+| state | text | NOT NULL CHECK (state IN ('known','unknown','unavailable','not_applicable','not_reproducible')) | Explicit fact state. `reproSteps` cannot be `unavailable`; `affectedWork`, `workaround` and `dataRisk` are `known` or `unknown` with a non-null source. |
 | reason | text | NULL | Optional reason |
-| source | text | NULL | Optional provenance |
+| source | text | NULL, CHECK (source IN ('user','host')) | Optional provenance |
 
 **Design decisions:** One state row per submission/contract fact. Known values live in the dedicated column or ordered step rows. Unknown, unavailable and not_applicable do not invent values. Historical new facts start unknown.
 
@@ -2537,9 +2703,9 @@ CREATE TABLE submission_field_states (
   operation_id uuid NOT NULL REFERENCES operations(id),
   submission_id uuid NOT NULL,
   field_name text NOT NULL,
-  state text NOT NULL CHECK (state IN ('known','unknown','unavailable','not_applicable')),
+  state text NOT NULL CHECK (state IN ('known','unknown','unavailable','not_applicable','not_reproducible')),
   reason text,
-  source text,
+  source text CHECK (source IN ('user','host')),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (operation_id, id),
@@ -2558,10 +2724,7 @@ Common columns above also apply.
 |---|---|---|---|
 | submission_id | uuid | NOT NULL | Parent submission |
 | position | integer | NOT NULL CHECK (position >= 0) | Stable ordering |
-| step_text | text | NULL | Known step text; NULL for an explicit non-known step |
-| state | text | NOT NULL CHECK (state IN ('known','unknown','unavailable','not_applicable')) | Step fact state |
-| reason | text | NULL | Optional reason |
-| source | text | NULL | Optional provenance |
+| step_text | text | NOT NULL CHECK (length(btrim(step_text)) > 0) | Reproduction step text. States for the whole list are stored in `submission_field_states`. |
 
 **Design decisions:** Whole-list unknown/not_applicable is represented in submission_field_states for reproSteps; do not fabricate placeholder step rows. Per-step states are available for partially known lists.
 
@@ -2571,16 +2734,12 @@ CREATE TABLE submission_repro_steps (
   operation_id uuid NOT NULL REFERENCES operations(id),
   submission_id uuid NOT NULL,
   position integer NOT NULL CHECK (position >= 0),
-  step_text text,
-  state text NOT NULL CHECK (state IN ('known','unknown','unavailable','not_applicable')),
-  reason text,
-  source text,
+  step_text text NOT NULL CHECK (length(btrim(step_text)) > 0),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (operation_id, id),
   FOREIGN KEY (operation_id, submission_id) REFERENCES submissions(operation_id, id),
-  UNIQUE (operation_id, submission_id, position),
-  CHECK ((state = 'known' AND step_text IS NOT NULL) OR (state <> 'known' AND step_text IS NULL))
+  UNIQUE (operation_id, submission_id, position)
 );
 ```
 
@@ -2607,6 +2766,7 @@ Common columns above also apply.
 | current_intent | text | NULL | Current interpreted intent |
 | feedback_module_pin | text | NOT NULL | Pinned release identity |
 | conversation_runtime_pin | text | NOT NULL | Pinned release identity |
+| session_id | uuid | NULL, `REFERENCES onboarding_sessions(id)` | Migration 065. #437 PR D / 065: the onboarding session this conversation belongs to. Non-null rows and their turns are owner-only (read, insert, update, delete) and are excluded from backup, export, restore and the demo clone. |
 
 **Design decisions:** Keep module pins separate from app build and submission contract_version. Original capture is preserved when intent changes. Offline capture preserves the original audio through offline_voice_notes without fabricating a transcript before online processing; original_input may be NULL until original text is available.
 
@@ -2861,6 +3021,7 @@ Common columns above also apply.
 | transcript_position | integer | NOT NULL CHECK (transcript_position >= 0) | Resume position |
 | pending_revision_id | uuid | NULL | Pending review revision |
 | lifecycle_phase | text | NOT NULL | Current durable phase |
+| trusted_snapshot | jsonb | `NOT NULL CHECK (jsonb_typeof(trusted_snapshot) = 'object' AND trusted_snapshot->'version' IS NOT DISTINCT FROM '1'::jsonb)` |  |
 
 **Design decisions:** Resume from transcript and typed proposal; recheck current authorized data and windows before commit. Checkpoint cadence is not specified.
 
@@ -2956,6 +3117,9 @@ Common columns above also apply.
 | feedback_handoff_acknowledged_at | timestamptz | NULL | Separate feedback handoff acknowledgement |
 | failure_stage | text | NULL | Stage that failed |
 | failure_detail | text | NULL | Failure evidence |
+| conversation_ref | text | `NOT NULL CHECK (length(btrim(conversation_ref)) > 0)` |  |
+| proposal_id | uuid | `NOT NULL` |  |
+| proposal_revision | integer | `NOT NULL CHECK (proposal_revision > 0)` |  |
 
 **Design decisions:** These are independent outcomes, not one success boolean. Confirmation and revision must match. Retry/recovery must not assert a local save from a queued or server state. Saved references are checked against destination entity and operation.
 
@@ -3136,7 +3300,7 @@ Migration 040 also adds server-side coordination and billing state. Physical DDL
 | point_lat | numeric | NULL | Optional map pin. Migration 034. A to-do is a location or a point. |
 | point_lng | numeric | NULL | Optional map pin. Migration 034. |
 | created_by | uuid | NULL, FK → operation_members | Who created the task |
-| assign_to_all | boolean | NOT NULL, DEFAULT false | Held migration 062 (#600). Personal filter includes this todo for every accepted member, including people who join later. No todo_assignments rows. Unassigned stays false. |
+| assign_to_all | boolean | NOT NULL, DEFAULT false | Migration 062 (#600, applied and released). Personal filter includes this todo for every accepted member, including people who join later. No todo_assignments rows. Unassigned stays false. |
 | created_at | timestamptz | NOT NULL, DEFAULT now() | |
 | updated_at | timestamptz | NOT NULL, DEFAULT now() | |
 
@@ -3145,7 +3309,7 @@ Migration 040 also adds server-side coordination and billing state. Physical DDL
 - **location_id replaces paddock text.** V1 stored the paddock name as a string — breaks if the paddock is renamed. V2 uses a proper FK.
 - **animal_id kept.** Tasks linked to animals are a core workflow — "give cow #42 her booster shot" shows up in both the todo list and the animal's task tab.
 - **due_date promoted to Supabase column.** V1 had this in JS state but excluded it from the Supabase schema (see v1 shape function comment). V2 includes it for query-based reminders.
-- **assign_to_all is a flag, not a row per member (#600 / OI-0292).** A later accepted member sees existing All tasks on their personal filter with no backfill. Exclusive with individual `todo_assignments` rows. Held until 062 is applied and released.
+- **assign_to_all is a flag, not a row per member (#600 / OI-0292).** A later accepted member sees existing All tasks on their personal filter with no backfill. Exclusive with individual `todo_assignments` rows. Released with schema 62 (migration 062 applied 2026-12-04).
 
 ```sql
 CREATE TABLE todos (
@@ -3348,6 +3512,7 @@ CP-55/CP-56: both tables exported (paginate true) and restored after `farms` / `
 
 | Date | Session | Changes |
 |------|---------|---------|
+| 2026-12-29 | GTHO Design — sync schema docs through migration 080 | Added migrations 076–079 and recorded the 080 apply ledger; added previously missing tables and columns from earlier migrations; moved the 034 geometry columns from `operations` to `locations`; corrected stale held/applied wording; recorded 081 as held. |
 | 2026-12-29 | GTHO Build — assistant gaps into Feedback (released) | §11.2 and Domain 14: migration 080 is released (`RELEASED_SCHEMA_VERSION` 80, `HELD_SCHEMA_VERSIONS` []). 080 is applied on prod at go-live under a Tim card, before this release merges; the apply ledger is recorded then. Brief `session_briefs/MCP_GAPS_TO_TEAM_2026-12-29.md`. |
 | 2026-12-29 | GTHO Build — assistant gaps into Feedback (held) | §11.2: gap copies use existing `submissions` columns (`area` **Assistant couldn't do**, `first_note` as the merge key, one thread entry per repeat). Domain 14: migration 080 replaces `connector_log_gap`, file only, held, not applied. No new table. Ceiling stays 79; held set is [80]. Brief `session_briefs/MCP_GAPS_TO_TEAM_2026-12-29.md`. |
 | 2026-12-21 | GTHO Build — release schema 71 | Domain 14: migration 071 applied on v2 prod (2026-12-21 7:07:29 AM ET, ledger `20261221120729`, all 3 operations at stamp 71; Tim card t2561s10085) and released. Compiled ceiling is 71; held set is empty. The CHECK is 60 days; no session rows were written. Not a backup-table change. gtho-onboarding uses 60 days after its redeploy. |
@@ -3374,7 +3539,7 @@ CP-55/CP-56: both tables exported (paginate true) and restored after `farms` / `
 
 ## Domain 13: Stored-feed plan (#436 / OI-0281, migration 052 — applied, released)
 
-Brief: `session_briefs/STORED_FEED_BUDGET_2026-11-23.md` (LOCKED Tim t1387s5445). Migration `052_stored_feed_plan.sql` was applied on prod on 2026-11-28 at 7:13 AM ET (ledger `20261128121341`, Tim t1746s6875) and released in PR #498 (`89e4d0e`). The compiled client ceiling is now 55 (`RELEASED_SCHEMA_VERSION = 55`, `HELD_SCHEMA_VERSIONS = []`). Metric storage (kg DM/day); hard delete (header cascades to rows). Both tables are farm/operation-scoped and carry the four standard operation-member RLS policies (OI-0233 / 045 / 051 pattern). Planned stored DM is computed on read from the plan lines × OI-0279 need (or a fixed daily amount). Used reuses the OI-0280 Al1 `storedDmiKg` figure; it is not a second hay-eaten calc.
+Brief: `session_briefs/STORED_FEED_BUDGET_2026-11-23.md` (LOCKED Tim t1387s5445). Migration `052_stored_feed_plan.sql` was applied on prod on 2026-11-28 at 7:13 AM ET (ledger `20261128121341`, Tim t1746s6875) and released in PR #498 (`89e4d0e`). Migration 055 was applied on prod Dec 1, 2026, 6:20:53 AM ET (ledger `20261201112053 stored_feed_plan_amount_source`) and released; it adds `stored_feed_plan_rows.amount_source`, `batches.include_in_budget` and `stored_feed_plan_locks`. Metric storage (kg DM/day); hard delete (header cascades to rows). Both tables are farm/operation-scoped and carry the four standard operation-member RLS policies (OI-0233 / 045 / 051 pattern). Planned stored DM is computed on read from the plan lines × OI-0279 need (or a fixed daily amount). Used reuses the OI-0280 Al1 `storedDmiKg` figure; it is not a second hay-eaten calc.
 
 ### `stored_feed_plans`
 
@@ -3405,18 +3570,658 @@ Date-range lines. Exactly one of `planned_pct` or `planned_kg_dm_per_day` is set
 | planned_pct | numeric | nullable; 0–100 when set |
 | planned_kg_dm_per_day | numeric | nullable; ≥ 0 when set; stored kg DM/day |
 | created_at, updated_at | timestamptz | default `now()` |
+| amount_source | text | `NOT NULL DEFAULT 'herd' CONSTRAINT stored_feed_plan_rows_amount_source_ck CHECK (amount_source IN ('herd', 'edited'))`. Migration 055. #516 Rc1: herd = prefilled from herd need (Recast replaces it), edited = typed by the user (Recast keeps it unless asked). |
 
 XOR CHECK on the two planned columns. Line overlap is rejected in the client (`validatePlanLines`); there is no gist exclusion (none exists elsewhere in this schema).
 
-## Domain 14: Bot connector (#437 / OI-0282, migration 060 — designed, not written)
+### 13.3 stored_feed_plan_locks
 
-Locked design: `session_briefs/BOT_CONNECTOR_060_2026-12-03.md` (P1a #551). Migration `060_bot_connector.sql` is a held stamp and is **not applied**; this section becomes the full table reference once 060 is applied and released.
+**Purpose:** Snapshot that locks a stored-feed plan (migration 055, applied and released). Trigger `stored_feed_plan_locks_guard_trg` guards inserts and updates. Accepted members have RLS access; inserts also require the referenced plan to belong to the same operation. Included in CP-55/CP-56 after `stored_feed_plan_rows`.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id)` | |
+| plan_id | uuid | `NOT NULL REFERENCES stored_feed_plans(id) ON DELETE CASCADE` | |
+| locked_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| lock_date | date | `NOT NULL` | |
+| note | text | `NOT NULL CONSTRAINT stored_feed_plan_locks_note_ck CHECK (btrim(note) <> '')` | |
+| computed_on_hand_kg_dm | numeric | NULL, `CONSTRAINT stored_feed_plan_locks_computed_ck CHECK (computed_on_hand_kg_dm IS NULL OR (computed_on_hand_kg_dm >= 0 AND computed_on_hand_kg_dm < 'Infinity'::numeric))` | |
+| opening_on_hand_kg_dm | numeric | `NOT NULL CONSTRAINT stored_feed_plan_locks_opening_ck CHECK (opening_on_hand_kg_dm >= 0 AND opening_on_hand_kg_dm < 'Infinity'::numeric)` | |
+| budget_price_per_kg_dm | numeric | NULL, `CONSTRAINT stored_feed_plan_locks_price_ck CHECK (budget_price_per_kg_dm IS NULL OR (budget_price_per_kg_dm >= 0 AND budget_price_per_kg_dm < 'Infinity'::numeric))` | |
+| plan_snapshot | jsonb | `NOT NULL CONSTRAINT stored_feed_plan_locks_snapshot_ck CHECK (jsonb_typeof(plan_snapshot) = 'object')` | |
+| superseded_at | timestamptz | NULL | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+## Domain 14: Bot connector (#437 / OI-0282, migration 060 — applied, released)
+
+Locked design: `session_briefs/BOT_CONNECTOR_060_2026-12-03.md` (P1a #551). Migration `060_bot_connector.sql` was applied on prod Dec 3, 2026, 8:37:34 AM ET (ledger `20261203133734 bot_connector`) and released. The column reference for these tables, with later changes, is at the end of this domain.
 
 - `operation_members.role` gains `'bot'` (shape CHECK: user set, accepted, no invite token, not dev; one bot row per user; one-farm pin trigger).
 - New tables (11, all RLS on, none in CP-55 backups): `connector_connections`, `connector_audit_events`, `connector_confirm_tokens`, `connector_calls`, `connector_writes`, `connector_gaps`, `connector_weekly_summaries`, `connector_capture_optins`, `connector_capture_optin_log`, `connector_reviewers`, `onboarding_sessions`. Private schema `connector_private.gate_keys`.
-- `onboarding_sessions.expires_at` (migration 071, applied 2026-12-21 7:07:29 AM ET, ledger `20261221120729`, released; Tim card t2561s10085): CHECK `expires_at > started_at AND expires_at <= started_at + interval '60 days'`. Migration 060 allowed 30 days. 071 writes no session rows, so existing `expires_at` values stay. Not in CP-55 backups. The compiled ceiling is 71 and the held set is empty. The deployed gtho-onboarding function uses the 60-day length only after it is redeployed.
+- `onboarding_sessions.expires_at` (migration 071, applied 2026-12-21 7:07:29 AM ET, ledger `20261221120729`, released; Tim card t2561s10085): CHECK `expires_at > started_at AND expires_at <= started_at + interval '60 days'`. Migration 060 allowed 30 days. 071 writes no session rows, so existing `expires_at` values stay. Not in CP-55 backups. It was released with schema 71. The deployed gtho-onboarding function uses the 60-day length only after it is redeployed.
 - Every public table gets the restrictive `connector_gate` policy (bots only reach data through `gtho-mcp`).
-- Migration `080_connector_gaps_to_feedback.sql` is released by this release. It replaces `connector_log_gap` so each `connector_gaps` row is also copied into that farm's `submissions` list, labeled **Assistant couldn't do**, with repeats merged on `first_note`. It adds the private helper `connector_private.connector_gap_to_feedback` and no table, column, foreign key, index, or policy. `connector_gaps` and `connector_retention_sweep` are unchanged. This release sets `RELEASED_SCHEMA_VERSION` to 80 and `HELD_SCHEMA_VERSIONS` to []. 080 is applied on prod at go-live under a Tim card, before this release merges; the apply ledger is recorded then. Brief `session_briefs/MCP_GAPS_TO_TEAM_2026-12-29.md`.
+- Migration `080_connector_gaps_to_feedback.sql` is released. It replaces `connector_log_gap` so each `connector_gaps` row is also copied into that farm's `submissions` list, labeled **Assistant couldn't do**, with repeats merged on `first_note`. It adds the private helper `connector_private.connector_gap_to_feedback` and no table, column, foreign key, index, or policy. `connector_gaps` and `connector_retention_sweep` are unchanged. Migration 080 was applied on prod Dec 29, 2026, 9:28:22 AM ET (ledger `20261229142822 connector_gaps_to_feedback`) and released with schema 80. The current ceiling is recorded in `PROJECT_STATUS.md`. Brief `session_briefs/MCP_GAPS_TO_TEAM_2026-12-29.md`.
+
+### 14.1 Connector and onboarding session columns (migrations 060–075)
+
+These tables are excluded from CP-55/CP-56 backups. The definitions below include later changes through migration 080.
+
+#### connector_connections
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL` | |
+| kind | text | `NOT NULL CHECK (kind IN ('farm_assistant','onboarding'))` | |
+| bot_user_id | uuid | `NOT NULL` | |
+| oauth_client_id | text | `NOT NULL` | |
+| client | text | `NOT NULL CHECK (client IN ('grok_bot','gtho_hosted','other'))` | |
+| label | text | `NOT NULL CHECK (char_length(btrim(label)) BETWEEN 1 AND 60)` | |
+| created_by | uuid | `NOT NULL` | |
+| last_used_at | timestamptz | NULL | |
+| revoked_at | timestamptz | NULL | |
+| revoked_by | uuid | NULL | |
+| revoke_reason | text | NULL | |
+| auth_revoked_at | timestamptz | NULL | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| access_level | text | `NOT NULL DEFAULT 'look_only'` | Migration 064. #437 PR C / 064: look_only or can_save. Default look_only (C5 A). Owner/admin change it via gtho-connector-connections only. |
+| member_user_id | uuid | NULL | Migration 064. #437 PR C / 064: the team member this Farm Assistant is for (C6 A). Required at provision for kind farm_assistant. |
+
+Table constraints:
+- `CONSTRAINT connector_connections_revoked_pair_check CHECK ((revoked_at IS NULL) = (revoke_reason IS NULL))`
+- `CONSTRAINT connector_connections_auth_revoked_check CHECK (auth_revoked_at IS NULL OR revoked_at IS NOT NULL)`
+- `CONSTRAINT connector_connections_access_level_check CHECK (access_level IN ('look_only','can_save'))`
+- `CONSTRAINT connector_connections_revoke_reason_check CHECK (revoke_reason IN ( 'disconnect','owner_left','member_removed','onboarding_ended','onboarding_expired','assignee_left'))`
+
+#### connector_audit_events
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL` | |
+| connection_id | uuid | NULL, `REFERENCES connector_connections(id)` | |
+| actor_user_id | uuid | NULL | |
+| action | text | `NOT NULL` | |
+| client | text | NULL, `CHECK (client IN ('grok_bot','gtho_hosted','other'))` | |
+| oauth_client_id | text | NULL | |
+| detail | jsonb | `NOT NULL DEFAULT '{}'` | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+Table constraints:
+- `CONSTRAINT connector_audit_events_action_check CHECK (action IN ( 'provision','reuse','approve','approve_failed','refused','disconnect','auth_revoked', 'owner_left','member_removed','onboarding_start','onboarding_end','onboarding_expired', 'access_changed','assignee_left','onboarding_extended', 'setup_finished','setup_dismissed','setup_reopened'))`
+
+#### onboarding_sessions
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id) ON DELETE CASCADE` | |
+| connection_id | uuid | `NOT NULL UNIQUE REFERENCES connector_connections(id)` | |
+| bot_user_id | uuid | `NOT NULL` | |
+| client | text | `NOT NULL CHECK (client IN ('grok_bot','gtho_hosted','other'))` | |
+| started_by | uuid | `NOT NULL` | |
+| started_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| expires_at | timestamptz | `NOT NULL` | When this guided-setup session ends. The start function passes the length. The DB allows up to 60 days from started_at. |
+| ended_at | timestamptz | NULL | |
+| ended_by | uuid | NULL | |
+| status | text | `NOT NULL DEFAULT 'active' CHECK (status IN ('active','ended','expired'))` | |
+| source_documents | jsonb | `NOT NULL DEFAULT '[]'` | |
+| audit_signed_off_at | timestamptz | NULL | |
+| audit_signed_off_by | uuid | NULL | |
+| full_log_consent | boolean | `NOT NULL DEFAULT false` | |
+| full_log_consent_at | timestamptz | NULL | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+Table constraints:
+- `CONSTRAINT onboarding_sessions_status_ended_check CHECK ((status = 'active') = (ended_at IS NULL))`
+- `CONSTRAINT onboarding_sessions_consent_check CHECK (full_log_consent = false OR full_log_consent_at IS NOT NULL)`
+- `CONSTRAINT onboarding_sessions_expires_check CHECK (expires_at > started_at AND expires_at <= started_at + interval '60 days')`
+
+#### connector_calls
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id) ON DELETE CASCADE` | |
+| connection_id | uuid | `NOT NULL REFERENCES connector_connections(id)` | |
+| actor_user_id | uuid | `NOT NULL` | |
+| client | text | `NOT NULL CHECK (client IN ('grok_bot','gtho_hosted','other'))` | |
+| oauth_client_id | text | `NOT NULL` | |
+| onboarding_session_id | uuid | NULL, `REFERENCES onboarding_sessions(id) ON DELETE SET NULL` | |
+| tool | text | `NOT NULL CHECK (char_length(tool) <= 64)` | |
+| tool_version | text | `NOT NULL` | |
+| connector_version | text | `NOT NULL` | |
+| schema_version | integer | `NOT NULL` | |
+| intent | text | `NOT NULL CHECK (char_length(intent) BETWEEN 1 AND 500)` | |
+| intent_redacted | text | `NOT NULL CHECK (char_length(intent_redacted) <= 500)` | |
+| args | jsonb | `NOT NULL DEFAULT '{}'` | |
+| status | text | `NOT NULL DEFAULT 'started' CHECK (status IN ('started','ok','error','refused'))` | |
+| result_summary | jsonb | NULL, `CHECK (octet_length(result_summary::text) <= 262144)` | |
+| row_count | integer | NULL, `CHECK (row_count >= 0)` | |
+| error_code | text | NULL, `CHECK (char_length(error_code) <= 64)` | |
+| error_message | text | NULL, `CHECK (char_length(error_message) <= 1000)` | |
+| latency_ms | integer | NULL, `CHECK (latency_ms >= 0)` | |
+| preview_call_id | uuid | NULL, `REFERENCES connector_calls(id) ON DELETE SET NULL` | |
+| workflow_key | text | NULL, `CHECK (char_length(workflow_key) <= 64)` | |
+| partial_sequence | boolean | `NOT NULL DEFAULT false` | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| finished_at | timestamptz | NULL | |
+
+Table constraints:
+- `CONSTRAINT connector_calls_args_check CHECK (octet_length(args::text) <= 262144 OR (tool = 'bulk_insert' AND octet_length(args::text) <= 1048576))`
+
+#### connector_confirm_tokens
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id) ON DELETE CASCADE` | |
+| connection_id | uuid | `NOT NULL REFERENCES connector_connections(id)` | |
+| actor_user_id | uuid | `NOT NULL` | |
+| preview_call_id | uuid | `NOT NULL REFERENCES connector_calls(id) ON DELETE CASCADE` | |
+| tool | text | `NOT NULL CHECK (tool IN ('insert','update','archive','bulk_insert','undo'))` | |
+| target_table | text | `NOT NULL` | |
+| payload_hash | text | `NOT NULL CHECK (payload_hash ~ '^[0-9a-f]{64}$')` | |
+| token_hash | text | `NOT NULL UNIQUE CHECK (token_hash ~ '^[0-9a-f]{64}$')` | |
+| token_hint | text | `NOT NULL CHECK (char_length(token_hint) = 8)` | |
+| label | text | `NOT NULL CHECK (char_length(label) BETWEEN 1 AND 120)` | |
+| row_count | integer | `NOT NULL` | |
+| read_versions | jsonb | `NOT NULL DEFAULT '{}'` | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| expires_at | timestamptz | `NOT NULL` | |
+| consumed_at | timestamptz | NULL | |
+| commit_call_id | uuid | NULL, `REFERENCES connector_calls(id) ON DELETE SET NULL` | |
+| idempotency_key | text | NULL, `CHECK (idempotency_key IS NULL OR char_length(idempotency_key) BETWEEN 8 AND 128)` | |
+| commit_status | text | NULL, `CHECK (commit_status IN ('pending','committed','failed'))` | |
+| commit_result | jsonb | NULL | |
+| payload | jsonb | NULL | Migration 064. #437 PR C / 064: exact resolved preview payload bound to the token. No SELECT policy. |
+| source_document | text | NULL | Migration 065. #437 PR D / 065: the source document named at preview. Stamped into connector_writes.source_document at apply. |
+| preview_handle_hash | text | NULL | Migration 065. #437 PR D / 065 (§14 ruling 5): sha256 of the onboarding preview id. Onboarding callers page and commit with the preview id; the confirm token never leaves the database. |
+| preview_markers | jsonb | NULL | Migration 065. #437 PR D / 065 (§14 ruling 6): per-row {defaulted, left_blank} markers of a bulk_insert preview, in row order. Not part of the hashed payload. |
+
+Table constraints:
+- `CONSTRAINT connector_confirm_tokens_expiry_check CHECK (expires_at > created_at AND expires_at <= created_at + interval '10 minutes')`
+- `CONSTRAINT connector_confirm_tokens_commit_pair_check CHECK ((consumed_at IS NULL) = (commit_status IS NULL))`
+- `CONSTRAINT connector_confirm_tokens_row_count_check CHECK (row_count BETWEEN 1 AND 200 OR (tool = 'bulk_insert' AND row_count BETWEEN 1 AND 400))`
+- `CONSTRAINT connector_confirm_tokens_payload_check CHECK (payload IS NULL OR octet_length(payload::text) <= 262144 OR (tool = 'bulk_insert' AND octet_length(payload::text) <= 1048576))`
+- `CONSTRAINT connector_confirm_tokens_source_document_check CHECK (source_document IS NULL OR char_length(source_document) BETWEEN 1 AND 120)`
+- `CONSTRAINT connector_confirm_tokens_preview_handle_hash_check CHECK (preview_handle_hash IS NULL OR preview_handle_hash ~ '^[0-9a-f]{64}$')`
+- `CONSTRAINT connector_confirm_tokens_preview_markers_check CHECK (preview_markers IS NULL OR (tool = 'bulk_insert' AND jsonb_typeof(preview_markers) = 'array' AND jsonb_array_length(preview_markers) = row_count AND octet_length(preview_markers::text) <= 1048576))`
+
+#### connector_writes
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| call_id | uuid | `NOT NULL REFERENCES connector_calls(id) ON DELETE CASCADE` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id) ON DELETE CASCADE` | |
+| connection_id | uuid | `NOT NULL REFERENCES connector_connections(id)` | |
+| onboarding_session_id | uuid | NULL, `REFERENCES onboarding_sessions(id) ON DELETE SET NULL` | |
+| source_document | text | NULL, `CHECK (char_length(source_document) <= 200)` | |
+| entity | text | `NOT NULL` | |
+| row_id | uuid | `NOT NULL` | |
+| op | text | `NOT NULL CHECK (op IN ('create','update','archive','undo'))` | |
+| before | jsonb | NULL | |
+| after | jsonb | `NOT NULL` | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+#### connector_gaps
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| call_id | uuid | NULL, `REFERENCES connector_calls(id) ON DELETE CASCADE` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id) ON DELETE CASCADE` | |
+| connection_id | uuid | `NOT NULL REFERENCES connector_connections(id)` | |
+| asked | text | `NOT NULL CHECK (char_length(asked) <= 1000)` | |
+| asked_redacted | text | `NOT NULL CHECK (char_length(asked_redacted) <= 1000)` | |
+| reason | text | `NOT NULL CHECK (char_length(reason) <= 1000)` | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+#### connector_weekly_summaries
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| operation_id | uuid | `NOT NULL REFERENCES operations(id) ON DELETE CASCADE` | |
+| week_start | date | `NOT NULL` | |
+| tool | text | `NOT NULL` | |
+| client | text | `NOT NULL` | |
+| calls | integer | `NOT NULL DEFAULT 0` | |
+| ok | integer | `NOT NULL DEFAULT 0` | |
+| errors | integer | `NOT NULL DEFAULT 0` | |
+| refused | integer | `NOT NULL DEFAULT 0` | |
+| commits | integer | `NOT NULL DEFAULT 0` | |
+| rows_written | integer | `NOT NULL DEFAULT 0` | |
+| gaps | integer | `NOT NULL DEFAULT 0` | |
+| partial_sequences | integer | `NOT NULL DEFAULT 0` | |
+| p50_latency_ms | integer | NULL | |
+| p95_latency_ms | integer | NULL | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+Table constraints:
+- `PRIMARY KEY (operation_id, week_start, tool, client)`
+
+#### connector_capture_optins
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| operation_id | uuid | `PRIMARY KEY REFERENCES operations(id) ON DELETE CASCADE` | |
+| opted_in | boolean | `NOT NULL` | |
+| decided_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| decided_by | uuid | `NOT NULL` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+#### connector_capture_optin_log
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id) ON DELETE CASCADE` | |
+| opted_in | boolean | `NOT NULL` | |
+| decided_by | uuid | `NOT NULL` | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+#### connector_reviewers
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| user_id | uuid | `PRIMARY KEY` | |
+| note | text | `NOT NULL CHECK (char_length(note) <= 120)` | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+#### connector_private.gate_keys
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| key_hash | text | `PRIMARY KEY CHECK (key_hash ~ '^[0-9a-f]{64}$')` | |
+| label | text | `NOT NULL CHECK (char_length(label) BETWEEN 1 AND 60)` | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| revoked_at | timestamptz | NULL | |
+
+### 14.2 Later connector, access and index migrations
+
+All of the following are applied on prod and released.
+
+- **056:** `056_operation_members_owner_admin_rls.sql` was applied on prod Dec 2, 2026, 5:07:36 AM ET (ledger `20261202100736 operation_members_owner_admin_rls`) and is released. Restricts `operation_members` with owner/admin RLS, replacing the four self-only policies from 020. Adds SECURITY DEFINER helpers, including `is_operation_admin()`. Policy and trigger changes only; no column change. See §1.4.
+- **057:** `057_insert_rls_anon_revoke.sql` was applied on prod Dec 2, 2026, 5:46:23 PM ET (ledger `20261202224623 insert_rls_anon_revoke`) and is released. Makes INSERT policies member-scoped, revokes anonymous writes, hardens the invite-claim RPC and drops the leftover `_bak_t1171_alfalfa_20261122` table.
+- **059:** `059_additive_indexes.sql` was applied on prod Dec 2, 2026, 6:37:47 PM ET (ledger `20261202233747 additive_indexes`) and is released. Adds single-column b-tree indexes on `operation_id` and foreign-key columns. Stamps 57 → 59.
+- **064:** `064_connector_writes.sql` was applied on prod Dec 5, 2026, 6:57:03 AM ET (ledger `20261205115703 connector_writes`) and is released. Adds connector write support, connection access levels (`look_only`, `can_save`), `connector_connections.member_user_id`, token payloads and restrictive look-only policies for bots.
+- **065:** `065_onboarding_pr_d.sql` was applied on prod Dec 7, 2026, 10:24:10 AM ET (ledger `20261207152410 onboarding_pr_d`) and is released. Adds guided onboarding: nullable `assistant_conversations.session_id` (FK to `onboarding_sessions`), confirmation-token source document and preview fields, bulk-insert limits, and the restrictive `connector_onboarding_live` policy.
+- **072:** `072_connector_batch_transfer.sql` was applied on prod Dec 21, 2026, 1:46:29 PM ET (ledger `20261221184629 connector_batch_transfer`) and is released. Adds Farm Assistant location-to-location batch transfers: `connector_batch_transfer_token(uuid)` and `connector_apply_batch_moves(uuid, jsonb)`. No new table, column or trigger.
+- **073:** `073_connector_batch_atomics.sql` was applied on prod Dec 23, 2026, 8:57:28 AM ET (ledger `20261223135728 connector_batch_atomics`) and is released. Adds Farm Assistant first placement and feeding: `connector_apply_batch_placements(uuid, jsonb)` and `connector_apply_feed_deliveries(uuid, text, jsonb)`. No new table, column or trigger.
+- **074:** `074_invite_landing_rpc.sql` was applied on prod Dec 23, 2026, 10:37:01 AM ET (ledger `20261223153701 invite_landing_rpc`) and is released. Adds invite landing preview `get_invite_preview(uuid)`, which returns nothing once the invite is claimed, and makes `claim_pending_invite` case-insensitive. No new table, column, index or policy.
+
+There are no migration files numbered 053, 054 or 058; 058 was reserved for #437.
+
+## Domain 15: Certification records (migrations 076 and 077 — applied, released)
+
+### 15.1 Certification capture on existing tables (migration 076)
+
+`076_certification_standards_capture.sql` was applied on prod Dec 26, 2026, 3:47:01 PM ET (ledger `20261226204701 certification_standards_capture`) and is released. Brief `session_briefs/CERTIFICATION_STANDARDS_PR2A_2026-12-26.md`. Additive, with no backfill and no new table. The columns are listed under `operations` (§1.1), `animals` (§3.2), `batches` (§4.2), `event_paddock_windows` (§5.2) and `animal_treatments` (§9.6).
+
+- **Disqualification guard.** Trigger `animals_disqualification_guard` runs `guard_animals_disqualification()` before INSERT or UPDATE on `animals`. Signed-in bots cannot set or change `disqualified_standards`, `disqualified_at`, `disqualification_reason` or `certifier_notified_at`; only operation owners and admins can. Service role, the table owner and callers without `auth.uid()` (migrations and restores) are allowed through.
+- **Retention.** Triggers on `batches`, `animals` and `animal_treatments`, and since 077 on all three Domain 15 tables, run `guard_certification_record_delete()` before DELETE. Signed-in and anonymous deletes are refused with SQLSTATE 42501 unless the operation has an `assistant_restore_fences` row for a backup restore. Service role, postgres and the table owner may delete. `anon` and `authenticated` have no TRUNCATE privilege on these tables. Records are archived instead: `batches` uses `archived`, and the other tables use `archived_at`. Archiving an animal is separate from `animals.active = false` (culled).
+- **Backup impact (CP-55/CP-56).** The new columns are exported and restored with their rows, except `operations.certification_standards`: CP-55 exports it, but CP-56 does not write it back to `operations` (known gap recorded 2026-12-29). See `V2_MIGRATION_PLAN.md` §5.3 and §5.9.
+
+### 15.2 Certification tables and private files (migration 077)
+
+`077_certification_seasons_supplements_attachments.sql` was applied on prod Dec 27, 2026, 2:10:34 AM ET (ledger `20261227071034 certification_seasons_supplements_attachments`) and is released. Brief `session_briefs/CERTIFICATION_STANDARDS_PR2B_2026-12-26.md`. Adds three tables and one private storage bucket. No backfill and no change to 076 objects.
+
+### 15.3 grazing_seasons
+
+**Purpose:** Declared grazing season ranges per operation for certification. Distinct from the reporting farm season in `farm_settings.season_*`. Index `idx_grazing_seasons_op_year` (`operation_id`, `season_year`). Several ranges per year, including overlapping ranges, are allowed; the UI warns with an icon and text and still saves. Trigger `grazing_seasons_updated_at` sets `updated_at` on update.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id)` | |
+| season_year | integer | `NOT NULL` | |
+| start_date | date | `NOT NULL` | |
+| end_date | date | `NOT NULL` | |
+| notes | text | NULL | |
+| archived_at | timestamptz | NULL | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+Table constraints:
+- `CONSTRAINT grazing_seasons_season_year_ck CHECK (season_year BETWEEN 2000 AND 2100)`
+- `CONSTRAINT grazing_seasons_dates_ck CHECK (end_date >= start_date)`
+- `CONSTRAINT grazing_seasons_notes_ck CHECK (notes IS NULL OR (length(btrim(notes)) > 0 AND char_length(notes) <= 500))`
+
+### 15.4 supplement_logs
+
+**Purpose:** Supplement and mineral feedings per animal, per group, or both. Record only: never changes batch inventory, feed allocation or intake math. Trigger `supplement_logs_refs_guard` requires every referenced animal, group and batch to belong to the same operation and sets `updated_at` on INSERT or UPDATE. Indexed by operation and feeding date, and by each non-null animal, group and batch reference.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id)` | |
+| fed_on | date | `NOT NULL` | |
+| fed_time | text | NULL | |
+| animal_id | uuid | NULL, `REFERENCES animals(id)` | |
+| group_id | uuid | NULL, `REFERENCES groups(id)` | |
+| batch_id | uuid | NULL, `REFERENCES batches(id)` | |
+| supplement_name | text | `NOT NULL` | |
+| supplement_kind | text | NULL | |
+| amount | numeric | `NOT NULL` | |
+| unit | text | `NOT NULL` | |
+| head_count | integer | NULL | |
+| receipt_ref | text | NULL | |
+| notes | text | NULL | |
+| archived_at | timestamptz | NULL | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+Table constraints:
+- `CONSTRAINT supplement_logs_target_ck CHECK (animal_id IS NOT NULL OR group_id IS NOT NULL)`
+- `CONSTRAINT supplement_logs_fed_time_ck CHECK (fed_time IS NULL OR fed_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')`
+- `CONSTRAINT supplement_logs_name_ck CHECK (length(btrim(supplement_name)) > 0 AND char_length(supplement_name) <= 120)`
+- `CONSTRAINT supplement_logs_kind_ck CHECK (supplement_kind IS NULL OR supplement_kind IN ( 'energy_supplement','alfalfa_meal_pellets','sprouted_fodder','manufactured_feed_cubes_pellets', 'molasses','mineral_vitamin','other' ))`
+- `CONSTRAINT supplement_logs_amount_ck CHECK (amount > 0)`
+- `CONSTRAINT supplement_logs_unit_ck CHECK (unit IN ('kg','lb','g','oz','bale','sq bale','ton','bag'))`
+- `CONSTRAINT supplement_logs_head_count_ck CHECK (head_count IS NULL OR head_count > 0)`
+- `CONSTRAINT supplement_logs_receipt_ref_ck CHECK (receipt_ref IS NULL OR (length(btrim(receipt_ref)) > 0 AND char_length(receipt_ref) <= 120))`
+- `CONSTRAINT supplement_logs_notes_ck CHECK (notes IS NULL OR (length(btrim(notes)) > 0 AND char_length(notes) <= 500))`
+
+### 15.5 certification_attachments
+
+**Purpose:** Metadata for private certification files. Index `idx_certification_attachments_subject` (`operation_id`, `subject_type`, `subject_id`). `subject_id` is polymorphic and is not a foreign key; trigger `certification_attachments_subject_guard` requires the subject to exist in the same operation on insert. On update, the file, subject and upload facts are immutable; only `label` and `archived_at` can change, and `updated_at` is set by the trigger. Replacement means archiving the row and attaching a new file.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id)` | |
+| subject_type | text | `NOT NULL` | |
+| subject_id | uuid | `NOT NULL` | |
+| kind | text | `NOT NULL` | |
+| label | text | NULL | |
+| file_name | text | `NOT NULL` | |
+| storage_path | text | `NOT NULL` | |
+| mime_type | text | `NOT NULL` | |
+| byte_size | integer | `NOT NULL` | |
+| uploaded_by | uuid | NULL, `DEFAULT auth.uid()` | |
+| archived_at | timestamptz | NULL | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+Table constraints:
+- `CONSTRAINT certification_attachments_subject_type_ck CHECK (subject_type IN ( 'operation','batch','animal','treatment','supplement_log','grazing_season' ))`
+- `CONSTRAINT certification_attachments_kind_ck CHECK (kind IN ( 'organic_certificate','supplier_attestation','aga_appendix_d','antibiotic_receipt', 'tear_tag','pasture_plan','other' ))`
+- `CONSTRAINT certification_attachments_label_ck CHECK (label IS NULL OR (length(btrim(label)) > 0 AND char_length(label) <= 120))`
+- `CONSTRAINT certification_attachments_file_name_ck CHECK (file_name ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$')`
+- `CONSTRAINT certification_attachments_storage_path_ck CHECK (storage_path = operation_id::text || '/' || id::text || '/' || file_name)`
+- `CONSTRAINT certification_attachments_storage_path_uq UNIQUE (storage_path)`
+- `CONSTRAINT certification_attachments_mime_ck CHECK (mime_type IN ( 'application/pdf','image/jpeg','image/png','image/webp','image/heic','image/heif' ))`
+- `CONSTRAINT certification_attachments_byte_size_ck CHECK (byte_size > 0 AND byte_size <= 10485760)`
+
+### 15.6 RLS, storage and backups (migration 077)
+
+- All three tables have RLS enabled. Accepted members read `grazing_seasons`; only owners and admins insert, update or delete it. Accepted members read, insert, update and delete `supplement_logs` and `certification_attachments`. DELETE policies exist for fenced backup restores; the retention guard refuses other signed-in deletes.
+- Each table has the restrictive `connector_gate` policy and, because `connector_can_save()` exists, the restrictive look-only insert, update and delete policies. `PUBLIC` and `anon` have no table privileges; `authenticated` has SELECT, INSERT, UPDATE and DELETE.
+- **Storage bucket `certification-attachments`** (created when Supabase Storage exists): private, maximum file size 10,485,760 bytes (10 MiB), MIME types `application/pdf`, `image/jpeg`, `image/png`, `image/webp`, `image/heic` and `image/heif`. Object path is `<operation_id>/<attachment_id>/<file_name>`. Accepted members who are not bots may read and upload. There is no UPDATE or DELETE policy for signed-in users; archiving a metadata row keeps the stored object.
+- **Backup impact (CP-55/CP-56).** All three tables are included. CP-56 inserts `grazing_seasons`, then `supplement_logs`, then `certification_attachments`, after `animal_lactation_periods`. Older backups gain three empty tables. JSON backups contain attachment metadata only, not file bytes.
+
+## Domain 16: Weight refresh runs (migration 079 — applied, released)
+
+`079_weight_refresh_runs.sql` was applied on prod Dec 27, 2026, 1:27:26 PM ET (ledger `20261227182726 weight_refresh_runs`) and is released. Brief `session_briefs/ANIMALS_BATCH_CANCEL_AND_FILTERED_PAST_WEIGHT_REFRESH_2026-12-27.md`. One row per **Refresh past weights** save, for cross-device undo. No backfill. The daily-gain defaults added by migration 078 are under `farm_settings` (§1.3).
+
+### 16.1 weight_refresh_runs
+
+**Purpose:** One Refresh past weights save. Owner/admin only. Undo sets `undone_at` once. The app never deletes a row.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id)` | |
+| created_by | uuid | NULL, `DEFAULT auth.uid()` | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| date_from | date | `NOT NULL` | |
+| date_to | date | `NOT NULL` | |
+| filter_summary | jsonb | `NOT NULL` | |
+| affected_windows | jsonb | `NOT NULL` | |
+| undone_at | timestamptz | NULL | |
+| undone_by | uuid | NULL | |
+| undo_result | jsonb | NULL | |
+
+Table constraints:
+- `CONSTRAINT weight_refresh_runs_dates_ck CHECK (date_to >= date_from)`
+- `CONSTRAINT weight_refresh_runs_filter_summary_ck CHECK (jsonb_typeof(filter_summary) = 'object')`
+- `CONSTRAINT weight_refresh_runs_affected_windows_ck CHECK (weight_refresh_affected_windows_ok(affected_windows))`
+
+- `filter_summary` is a JSON object. `affected_windows` is a non-empty JSON array of objects checked by `weight_refresh_affected_windows_ok(jsonb)`: each has a UUID `window_id` and positive numbers `prev_avg_weight_kg` and `written_avg_weight_kg`. Window IDs are not foreign keys.
+- Index `idx_weight_refresh_runs_op_created` (`operation_id`, `created_at DESC`).
+- Before UPDATE, `weight_refresh_runs_updated_at` sets `updated_at`, and `weight_refresh_runs_guard_update` prevents changes to the original run (operation, creator, creation time, date range, filters and affected windows), prevents changing `undone_at` once set, and requires `undone_at` and `undone_by` to be set together.
+- RLS: owners and admins only, for SELECT, INSERT, UPDATE and DELETE. The table also has restrictive `connector_gate` and look-only connector policies.
+- **Backup impact (CP-55/CP-56).** Included; CP-56 inserts it after `certification_attachments`. Older backups gain an empty table.
+
+## Domain 17: Guided setup, user profiles and signup alerts (migrations 066–070 — applied, released)
+
+None of the tables in this domain is included in CP-55/CP-56 backups.
+
+`066_setup_lifecycle.sql` was applied on prod Dec 8, 2026, 6:34:31 PM ET (ledger `20261208233431 setup_lifecycle`) and is released. 066 records guided-setup progress and inserts a completed row for each operation that existed when it ran. Human members read the setup and its checklist; only the human owner writes them. `operation_setup_cutover` is not granted to authenticated users.
+
+### 17.1 operation_setup
+
+**Purpose:** #437 P6f / 066: guided-setup lifecycle per operation. Not in BACKUP_TABLES and not in the sync registry.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| operation_id | uuid | `PRIMARY KEY REFERENCES operations(id) ON DELETE CASCADE` | |
+| status | text | `NOT NULL DEFAULT 'not_started' CHECK (status IN ('not_started','in_progress','completed','dismissed'))` | |
+| status_reason | text | NULL, `CHECK (status_reason IS NULL OR status_reason IN ('existing_farm'))` | |
+| status_changed_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| status_changed_by | uuid | NULL | |
+| completed_at | timestamptz | NULL | |
+| completed_by | uuid | NULL | |
+| dismissed_at | timestamptz | NULL | |
+| dismissed_by | uuid | NULL | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| upload_notice_accepted_at | timestamptz | NULL | Migration 067. |
+| upload_notice_accepted_by | uuid | NULL | Migration 067. |
+
+Table constraints:
+- `CONSTRAINT operation_setup_completed_pair CHECK ( (completed_at IS NULL AND completed_by IS NULL) OR (completed_at IS NOT NULL AND completed_by IS NOT NULL) OR (status_reason IS NOT DISTINCT FROM 'existing_farm' AND completed_at IS NOT NULL AND completed_by IS NULL) )`
+- `CONSTRAINT operation_setup_dismissed_pair CHECK ((dismissed_at IS NULL) = (dismissed_by IS NULL))`
+
+### 17.2 operation_setup_items
+
+**Purpose:** #437 P6f / 066: stored checklist item states per operation (answered, skipped). Data-area progress is computed on read, never stored.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| operation_id | uuid | `NOT NULL REFERENCES operations(id) ON DELETE CASCADE` | |
+| item_id | text | `NOT NULL CHECK (item_id IN ( 'grazing','feeding','nutrient_prices','season','reporting','breeding','dairy', 'locations','groups','animal_classes','animals','feed_types','batches'))` | |
+| state | text | `NOT NULL CHECK (state IN ('answered','skipped'))` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_by | uuid | NULL | |
+
+Table constraints:
+- `PRIMARY KEY (operation_id, item_id)`
+
+### 17.3 operation_setup_cutover
+
+**Purpose:** Cutover time for the guided-setup lifecycle.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | boolean | `PRIMARY KEY DEFAULT true CHECK (id)` | |
+| cutover_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+`067_onboarding_documents.sql` was applied on prod Dec 13, 2026, 9:09:47 AM ET (ledger `20261213140947 onboarding_documents`) and is released. 067 creates the private `onboarding-documents` bucket and two owner-only tables. Migration 068 adds `pdf` and `pdf_page` file kinds and `page_count`.
+
+### 17.4 onboarding_files
+
+**Purpose:** #437 PR D Phase 2 / 067: files added to a guided-setup chat (owner only). Not in BACKUP_TABLES, not synced, not on devices.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id) ON DELETE CASCADE` | |
+| session_id | uuid | `NOT NULL REFERENCES onboarding_sessions(id) ON DELETE CASCADE` | |
+| label | text | `NOT NULL CHECK (char_length(btrim(label)) BETWEEN 1 AND 120)` | |
+| kind | text | `NOT NULL` | |
+| parent_id | uuid | NULL, `REFERENCES onboarding_files(id) ON DELETE CASCADE` | |
+| page | integer | NULL, `CHECK (page IS NULL OR page >= 1)` | |
+| byte_size | integer | `NOT NULL CHECK (byte_size > 0)` | |
+| row_count | integer | NULL, `CHECK (row_count IS NULL OR row_count >= 0)` | |
+| status | text | `NOT NULL DEFAULT 'uploading' CHECK (status IN ('uploading','ready','read','failed','deleted'))` | |
+| created_by | uuid | `NOT NULL` | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| deleted_at | timestamptz | NULL | |
+| delete_after | timestamptz | NULL | |
+| page_count | integer | NULL, `CHECK (page_count IS NULL OR page_count BETWEEN 1 AND 50)` | Migration 068. |
+
+Table constraints:
+- `CONSTRAINT onboarding_files_kind_check CHECK (kind IN ('spreadsheet','photo','pdf','pdf_page'))`
+- `CONSTRAINT onboarding_files_pdf_page_shape CHECK (kind <> 'pdf_page' OR (parent_id IS NOT NULL AND page IS NOT NULL))`
+
+### 17.5 onboarding_file_mappings
+
+**Purpose:** #437 PR D Phase 2 / 067: column mappings of an uploaded file (owner only). No draft-row state.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES operations(id) ON DELETE CASCADE` | |
+| file_id | uuid | `NOT NULL REFERENCES onboarding_files(id) ON DELETE CASCADE` | |
+| table_name | text | `NOT NULL CHECK (table_name IN ('locations','groups','animals','feed_types','batches'))` | |
+| mapping | jsonb | `NOT NULL CHECK (jsonb_typeof(mapping) = 'object')` | |
+| hash | text | `NOT NULL CHECK (hash ~ '^[0-9a-f]{64}$')` | |
+| status | text | `NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','confirmed','replaced'))` | |
+| left_out_rows | integer[] | `NOT NULL DEFAULT '{}'` | |
+| plan | jsonb | NULL, `CHECK (plan IS NULL OR jsonb_typeof(plan) = 'object')` | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+`068_onboarding_draft_rows.sql` was applied on prod Dec 14, 2026, 9:17:45 AM ET (ledger `20261214141745 onboarding_draft_rows`) and is released. Human operation owners only; bots are excluded by these tables' permissive policies. Each table has a guard trigger.
+
+### 17.6 onboarding_drafts
+
+**Purpose:** One guided-setup draft header per operation.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| operation_id | uuid | `PRIMARY KEY REFERENCES operations(id) ON DELETE CASCADE` | |
+| version | bigint | `NOT NULL DEFAULT 0 CHECK (version >= 0)` | |
+| next_ref | integer | `NOT NULL DEFAULT 1 CHECK (next_ref >= 1)` | |
+| last_change_id | uuid | NULL | |
+| updated_by | uuid | NULL | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+### 17.7 onboarding_draft_imports
+
+**Purpose:** Import runs that save guided-setup draft rows.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES onboarding_drafts(operation_id) ON DELETE CASCADE` | |
+| session_id | uuid | `NOT NULL REFERENCES onboarding_sessions(id) ON DELETE CASCADE` | |
+| draft_version | bigint | `NOT NULL CHECK (draft_version >= 0)` | |
+| draft_hash | text | `NOT NULL CHECK (draft_hash ~ '^[0-9a-f]{64}$')` | |
+| status | text | `NOT NULL DEFAULT 'running' CHECK (status IN ('running','done','stopped'))` | |
+| progress | jsonb | `NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(progress) = 'object')` | |
+| stop_reason | text | NULL, `CHECK (stop_reason IS NULL OR char_length(stop_reason) <= 500)` | |
+| approved_by | uuid | `NOT NULL` | |
+| approved_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| finished_at | timestamptz | NULL | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+### 17.8 onboarding_draft_rows
+
+**Purpose:** #437 PR D / 068 (M1): the farm's guided-setup draft (owner only). Not farm data. Not in BACKUP_TABLES, not synced, not on devices.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| operation_id | uuid | `NOT NULL REFERENCES onboarding_drafts(operation_id) ON DELETE CASCADE` | |
+| ref | integer | `NOT NULL CHECK (ref >= 1)` | |
+| session_id | uuid | NULL, `REFERENCES onboarding_sessions(id) ON DELETE SET NULL` | |
+| file_id | uuid | NULL, `REFERENCES onboarding_files(id) ON DELETE CASCADE` | |
+| mapping_id | uuid | NULL, `REFERENCES onboarding_file_mappings(id) ON DELETE SET NULL` | |
+| target_table | text | `NOT NULL CHECK (target_table IN ('locations','groups','animals','feed_types','batches'))` | |
+| source_row | integer | NULL, `CHECK (source_row IS NULL OR source_row >= 1)` | |
+| source_page | integer | NULL, `CHECK (source_page IS NULL OR source_page >= 1)` | |
+| source_label | text | `NOT NULL CHECK (char_length(btrim(source_label)) BETWEEN 1 AND 120)` | |
+| field_values | jsonb | `NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(field_values) = 'object' AND octet_length(field_values::text) <= 65536)` | |
+| refs | jsonb | `NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(refs) = 'object')` | |
+| group_name | text | NULL, `CHECK (group_name IS NULL OR char_length(group_name) <= 500)` | |
+| storage_location_name | text | NULL, `CHECK (storage_location_name IS NULL OR char_length(storage_location_name) <= 500)` | |
+| date_joined | date | NULL | |
+| confidence | jsonb | NULL, `CHECK (confidence IS NULL OR jsonb_typeof(confidence) = 'object')` | |
+| status | text | `NOT NULL DEFAULT 'new' CHECK (status IN ('new','duplicate-of-existing','needs-attention','approved','removed'))` | |
+| reason | text | NULL, `CHECK (reason IS NULL OR char_length(reason) <= 1000)` | |
+| warnings | text[] | `NOT NULL DEFAULT '{}'` | |
+| edited | boolean | `NOT NULL DEFAULT false` | |
+| change_id | uuid | NULL | |
+| undo | jsonb | NULL, `CHECK (undo IS NULL OR jsonb_typeof(undo) = 'object')` | |
+| import_id | uuid | NULL, `REFERENCES onboarding_draft_imports(id) ON DELETE SET NULL` | |
+| saved_id | uuid | NULL | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+Table constraints:
+- `UNIQUE (operation_id, ref)`
+
+`069_user_profiles.sql` was applied on prod Dec 14, 2026, 11:22:27 AM ET (ledger `20261214162227 user_profiles`) and is released. A signed-in person can read, insert and update only their own profile. The user is the key; this is not operation data.
+
+### 17.9 user_profiles
+
+**Purpose:** Signup hardening / 069: one row per person, readable and writable only by that person. Not farm data. Not in BACKUP_TABLES, not synced. grandfathered is set only by this migration.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| user_id | uuid | `PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE` | |
+| full_name | text | NULL, `CHECK (full_name IS NULL OR char_length(btrim(full_name)) BETWEEN 1 AND 120)` | |
+| country | text | NULL, `CHECK (country IS NULL OR country ~ '^[A-Z]{2}$')` | |
+| region | text | NULL, `CHECK (region IS NULL OR region ~ '^[A-Z]{2}$')` | |
+| how_heard | text | NULL, `CHECK (how_heard IS NULL OR how_heard IN ('search','social','friend','advisor','event','other'))` | |
+| how_heard_other | text | NULL, `CHECK (how_heard_other IS NULL OR char_length(how_heard_other) <= 200)` | |
+| intended_use | text | NULL, `CHECK (intended_use IS NULL OR intended_use IN ('own_farm','advising','study','looking'))` | |
+| herd_size_band | text | NULL, `CHECK (herd_size_band IS NULL OR herd_size_band IN ('under_25','25_100','101_500','over_500'))` | |
+| phone | text | NULL, `CHECK (phone IS NULL OR char_length(phone) <= 40)` | |
+| website | text | NULL, `CHECK (website IS NULL OR char_length(website) <= 300)` | |
+| profile_completed_at | timestamptz | NULL | |
+| prompt_seen_at | timestamptz | NULL | |
+| grandfathered | boolean | `NOT NULL DEFAULT false` | |
+| created_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| updated_at | timestamptz | `NOT NULL DEFAULT now()` | |
+
+Table constraints:
+- `CONSTRAINT user_profiles_complete CHECK ( profile_completed_at IS NULL OR ( full_name IS NOT NULL AND country IS NOT NULL AND (country <> 'US' OR region IS NOT NULL) AND how_heard IS NOT NULL AND (how_heard <> 'other' OR char_length(btrim(coalesce(how_heard_other, ''))) >= 1) AND intended_use IS NOT NULL ) )`
+
+`070_signup_alerts.sql` was applied on prod Dec 14, 2026, 8:27:01 PM ET (ledger `20261215012701 signup_alerts`) and is released. Server only (`service_role`). Trigger `signup_alert_on_profile_complete` queues an alert when a non-grandfathered user completes their profile.
+
+### 17.10 signup_alerts
+
+**Purpose:** Signup alert / 070: one row per person who finished the profile questions; the outcome of the email to Tim and the Orchestrator webhook. Server only (service_role). Not farm data. Not in BACKUP_TABLES, not synced.
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | uuid | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| user_id | uuid | `NOT NULL UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE` | |
+| queued_at | timestamptz | `NOT NULL DEFAULT now()` | |
+| attempts | integer | `NOT NULL DEFAULT 0 CHECK (attempts >= 0)` | |
+| last_attempt_at | timestamptz | NULL | |
+| email_status | text | `NOT NULL DEFAULT 'pending' CHECK (email_status IN ('pending','sent','failed','not_configured','suppressed','skipped'))` | |
+| email_sent_at | timestamptz | NULL | |
+| email_error | text | NULL, `CHECK (email_error IS NULL OR char_length(email_error) <= 200)` | |
+| orch_status | text | `NOT NULL DEFAULT 'pending' CHECK (orch_status IN ('pending','sent','failed','not_configured','suppressed','skipped'))` | |
+| orch_sent_at | timestamptz | NULL | |
+| orch_error | text | NULL, `CHECK (orch_error IS NULL OR char_length(orch_error) <= 200)` | |
+
+## Domain 18: Pending migration (081 — held, not applied)
+
+`supabase/migrations/081_paddock_observation_trample_pct.sql` is file only and is **HELD**: `RELEASED_SCHEMA_VERSION = 80`, `HELD_SCHEMA_VERSIONS = [81]`. Applying it and releasing schema 81 each need a Tim card, with a verified backup before apply. It adds nullable `paddock_observations.trample_pct numeric`, CHECK 0–100 (§5.7). NULL means not recorded. There is no default, no backfill and no policy, grant, index, function or trigger change. When released, `BACKUP_MIGRATIONS[80]` fills absent values with NULL and preserves existing values.
 
 ---
 

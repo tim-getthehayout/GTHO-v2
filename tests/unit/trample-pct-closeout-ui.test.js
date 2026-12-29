@@ -1,3 +1,4 @@
+import { DARK, LIGHT, RULES, contrastRatio, declared, findRule, parseHex, resolveValue } from './helpers/theme-resolve.js';
 /**
  * Migration 081 close-out UI — HELD proof (default compiled state: ceiling 80, held [81]).
  * While schema 81 is held, Trampled (%) stays hidden on post-graze cards and getValues()
@@ -23,4 +24,17 @@ describe('trample % close-out UI — held gate', () => {
     expect(Object.hasOwn(values, 'tramplePct')).toBe(false);
     expect(card.validate()).toEqual({ valid: true, errors: [] });
   });
+});
+
+describe('trample % error message contrast', () => {
+  for (const [name, tokens] of [['light', LIGHT], ['dark', DARK]]) {
+    it('meets 4.5:1 on the page and sheet backgrounds in ' + name + ' mode', () => {
+      const color = declared(findRule(RULES, '.obs-trample-error'), 'color');
+      expect(color).toBe('var(--on-tint-red)');
+      const fg = parseHex(resolveValue(color, tokens));
+      for (const bg of ['--bg', '--bg2', '--bg3']) {
+        expect(contrastRatio(fg, parseHex(resolveValue('var(' + bg + ')', tokens)))).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
 });

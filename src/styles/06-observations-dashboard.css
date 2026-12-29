@@ -434,7 +434,7 @@ body.field-mode .sheet-handle { display: none; }
   gap: 6px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--color-red-base, #d32f2f);
+  color: var(--on-tint-red);
   margin-top: 4px;
 }
 .obs-trample-error[hidden] { display: none; }

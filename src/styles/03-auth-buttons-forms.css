@@ -1,0 +1,226 @@
+/* Auth overlay — z-index 500, centered card */
+.auth-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+
+.auth-card {
+  width: min(92vw, 400px);
+  padding: var(--space-7) var(--space-6);
+  background: var(--bg);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  text-align: center;
+}
+
+.auth-title {
+  font-size: 36px;
+  font-weight: 700;
+  color: var(--color-green-base);
+  margin-bottom: var(--space-3);
+}
+
+.auth-subtitle {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: var(--space-6);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.auth-input {
+  padding: 9px 12px;
+  border: 0.5px solid var(--border2);
+  border-radius: var(--radius-md);
+  font-size: 15px;
+  font-family: var(--font-family);
+  color: var(--text);
+  background: var(--bg);
+  width: 100%;
+}
+
+.auth-input:focus {
+  outline: none;
+  border-color: var(--color-green-base);
+}
+
+.auth-submit {
+  margin-top: var(--space-3);
+}
+
+.auth-error {
+  color: var(--color-red-base);
+  font-size: 13px;
+  min-height: 18px;
+}
+
+.auth-info {
+  color: var(--color-teal-base);
+  font-size: 13px;
+  min-height: 18px;
+}
+
+.auth-toggle {
+  background: none;
+  border: none;
+  color: var(--text2);
+  font-size: 13px;
+  cursor: pointer;
+  font-family: var(--font-family);
+}
+
+.auth-toggle:hover {
+  color: var(--text);
+}
+
+/* Support line under the mode toggle (Log In, Sign Up, Forgot password). Muted like the toggle;
+   the link keeps the muted colour and is underlined so it reads in light and dark mode. */
+.auth-support {
+  margin: var(--space-3) 0 0;
+  text-align: center;
+  color: var(--text2);
+  font-size: 13px;
+  font-family: var(--font-family);
+}
+
+.auth-support-link {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.auth-support-link:hover,
+.auth-support-link:focus-visible {
+  color: var(--text);
+}
+
+/* Login reuses .header-build-stamp. Field mode and the narrow-header rule
+   hide that class because the header chrome is hidden. The overlay has no
+   header, so the stamp stays visible before authentication. */
+.auth-overlay .header-build-stamp {
+  display: inline;
+}
+
+body.field-mode .auth-overlay .header-build-stamp {
+  display: inline !important;
+}
+
+/* Buttons */
+.btn {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  border: none;
+  border-radius: var(--radius-md);
+  font-size: 15px;
+  font-weight: 600;
+  font-family: var(--font-family);
+  cursor: pointer;
+  text-align: center;
+}
+
+.btn:active {
+  opacity: 0.82;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-green {
+  background: var(--color-green-base);
+  color: #fff;
+}
+
+.btn-red {
+  background: var(--color-red-base);
+  color: #fff;
+}
+
+.btn-outline {
+  background: transparent;
+  border: 1px solid var(--border2);
+  color: var(--text);
+}
+
+.btn-sm {
+  display: inline-block;
+  width: auto;
+  padding: 7px 16px;
+  font-size: 13px;
+}
+
+.btn-xs {
+  display: inline-block;
+  width: auto;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.btn-row {
+  display: flex;
+  gap: var(--space-3);
+}
+
+/* Keep Save reachable while a long location list scrolls inside a sheet. */
+.sheet-actions-sticky {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--bg);
+  margin: var(--space-4) calc(-16px - var(--safe-right)) 0 calc(-16px - var(--safe-left));
+  padding: 12px calc(16px + var(--safe-right)) calc(4px + var(--safe-bottom)) calc(16px + var(--safe-left));
+  border-top: 0.5px solid var(--border);
+}
+
+.btn-row > * {
+  flex: 1;
+}
+
+/* Cards */
+.card {
+  background: var(--bg);
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+}
+
+/* A class that sets display would override the browser [hidden] rule. */
+.card[hidden] { display: none; }
+
+/* A .btn sets display, which would otherwise override the hidden attribute
+   (Confirm time, Save while a plausibility warning shows, assistant Retry/End). */
+.btn[hidden] { display: none; }
+
+.card-inset {
+  background: var(--bg2);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+
+/* Form elements */
+.form-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text2);
+  margin-bottom: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.form-hint {
+  font-size: 13px;
+  color: var(--text3);
+}
+

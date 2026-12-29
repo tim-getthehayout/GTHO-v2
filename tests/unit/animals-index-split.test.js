@@ -67,11 +67,15 @@ const ALLOWED_INTERNAL = {
   'src/features/animals/forms/save-animal.js': [
     'src/features/animals/state/animals-state.js',
   ],
+  'src/features/animals/forms/animal-identity-fields.js': [
+    'src/features/animals/state/animals-state.js',
+  ],
   'src/features/animals/forms/animal-sheet.js': [
     'src/features/animals/state/animals-state.js',
     'src/features/animals/detail/animal-removal.js',
     'src/features/animals/managers/ai-sires-manager.js',
     'src/features/animals/forms/save-animal.js',
+    'src/features/animals/forms/animal-identity-fields.js',
   ],
   'src/features/animals/screen/animals-screen.js': [
     'src/features/animals/groups/group-sheet.js',

@@ -9,6 +9,10 @@ const ACCEPT_KEY = 'gtho_pwa_update_accepted';
 export const UPDATE_FALLBACK_MS = 3000;
 /** How long the page waits for a waiting worker to answer GET_STAMP. */
 export const WAITING_STAMP_TIMEOUT_MS = 500;
+/** A visible page asks for an update this often. A hidden tick does not. */
+export const UPDATE_CHECK_INTERVAL_MS = 300000;
+/** Focus asks again only when the last check started at least this long ago. */
+export const FOCUS_CHECK_GAP_MS = 60000;
 
 /**
  * Decide whether to show the update bar, and which apply path it uses.
@@ -106,6 +110,11 @@ let remoteStamp = null;
 let remoteStampKnown = false;
 let updateChecksInFlight = 0;
 let checkQueued = false;
+let lastCheckStartedAt = null;
+let updateCheckTimer = null;
+/** Bumped on test reset so a check still running cannot finish into a later session. */
+let checkEpoch = 0;
+const detachUpdateListeners = [];
 const updateEvalWaiters = [];
 const waitingStampCache = new WeakMap();
 
@@ -140,6 +149,34 @@ export function wasControlledAtPageStart() {
 export function resetPageStartCaptureForTests() {
   pageStartCaptured = false;
   controlledAtPageStart = false;
+}
+
+function bindUpdateListener(target, type, handler) {
+  target.addEventListener(type, handler);
+  detachUpdateListeners.push(() => target.removeEventListener(type, handler));
+}
+
+/** Test hook. Production never calls this. */
+export function resetPwaForTests() {
+  checkEpoch += 1;
+  if (updateCheckTimer != null) {
+    clearInterval(updateCheckTimer);
+    updateCheckTimer = null;
+  }
+  const detach = detachUpdateListeners.splice(0);
+  detach.forEach((fn) => fn());
+  started = false;
+  updateDismissed = false;
+  reloadedForUpdate = false;
+  registration = null;
+  remoteStamp = null;
+  remoteStampKnown = false;
+  updateChecksInFlight = 0;
+  checkQueued = false;
+  lastCheckStartedAt = null;
+  updateEvalWaiters.splice(0);
+  resetPageStartCaptureForTests();
+  hideUpdateBanner();
 }
 
 function waitingWorkerReady() {
@@ -266,34 +303,71 @@ async function evaluate() {
   });
 }
 
-async function checkForUpdate() {
+/**
+ * Startup, worker install, visibility, and pageshow queue one follow-up when
+ * a check is already running. Timer, focus, and online do not: a busy check
+ * makes those triggers do nothing extra.
+ * @param {boolean} queueIfBusy
+ */
+function beginUpdateCheck(queueIfBusy) {
   if (!registration) return;
   if (updateChecksInFlight > 0) {
-    checkQueued = true;
+    if (queueIfBusy) checkQueued = true;
     return;
   }
+  void runUpdateCheck();
+}
+
+function checkForUpdate() {
+  beginUpdateCheck(true);
+}
+
+function onVisibleInterval() {
+  if (document.visibilityState !== 'visible') return;
+  beginUpdateCheck(false);
+}
+
+function onFocusUpdateCheck() {
+  if (document.visibilityState !== 'visible') return;
+  if (lastCheckStartedAt != null && Date.now() - lastCheckStartedAt < FOCUS_CHECK_GAP_MS) return;
+  beginUpdateCheck(false);
+}
+
+function onOnlineUpdateCheck() {
+  if (document.visibilityState !== 'visible') return;
+  beginUpdateCheck(false);
+}
+
+async function runUpdateCheck() {
+  const epoch = checkEpoch;
   updateChecksInFlight += 1;
-  let queued;
+  lastCheckStartedAt = Date.now();
+  let queued = false;
   try {
     try {
       await registration.update();
     } catch {
       // Offline or a failed update check. The poll below still runs.
     }
-    remoteStamp = await pollRemoteStamp(import.meta.env.BASE_URL);
-    remoteStampKnown = true;
-    await evaluate();
+    if (epoch === checkEpoch) {
+      remoteStamp = await pollRemoteStamp(import.meta.env.BASE_URL);
+      remoteStampKnown = true;
+      await evaluate();
+    }
   } catch {
     // A thrown check must still release the notice wait. The poll itself already returns null.
-    remoteStampKnown = true;
+    if (epoch === checkEpoch) remoteStampKnown = true;
   } finally {
-    updateChecksInFlight -= 1;
-    queued = checkQueued;
-    if (queued) checkQueued = false;
+    if (epoch === checkEpoch) {
+      updateChecksInFlight -= 1;
+      queued = checkQueued;
+      if (queued) checkQueued = false;
+    }
   }
+  if (epoch !== checkEpoch) return;
   // The follow-up poll flushes waiters. Flushing here would settle on a stale stamp.
   if (queued) {
-    void checkForUpdate();
+    checkForUpdate();
     return;
   }
   if (remoteStampKnown && updateChecksInFlight === 0) flushUpdateEvalWaiters();
@@ -338,7 +412,7 @@ export function initPwa() {
 
   // clients.claim() on the first activate also fires controllerchange.
   // Reload only after Update now set the session flag, and only once.
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
+  bindUpdateListener(navigator.serviceWorker, 'controllerchange', () => {
     if (reloadedForUpdate) return;
     let accepted = false;
     try {
@@ -365,15 +439,19 @@ export function initPwa() {
           }
         });
       });
-      document.addEventListener('visibilitychange', () => {
+      bindUpdateListener(document, 'visibilitychange', () => {
         if (document.visibilityState !== 'visible') return;
         updateDismissed = false;
         checkForUpdate();
       });
-      window.addEventListener('pageshow', () => {
+      bindUpdateListener(window, 'pageshow', () => {
         updateDismissed = false;
         checkForUpdate();
       });
+      // Later stays dismissed for these. visibilitychange and pageshow still clear it.
+      bindUpdateListener(window, 'focus', onFocusUpdateCheck);
+      bindUpdateListener(window, 'online', onOnlineUpdateCheck);
+      updateCheckTimer = setInterval(onVisibleInterval, UPDATE_CHECK_INTERVAL_MS);
       checkForUpdate();
     })
     .catch((err) => {

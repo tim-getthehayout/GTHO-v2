@@ -448,7 +448,8 @@ Vite loads this file automatically. The app code references these via `import.me
 - Service worker for caching and offline support
 - Web app manifest for installability
 - Cache-first for app shell, network-first for API calls
-- Update prompt when new version available
+- Update prompt when a new version is available. The prompt is the persistent text banner "A new version of GTHO is ready." with Update now and Later. Update now is the only way the page reloads. Later hides the banner until the document becomes visible, a pageshow, or a new page load. A check does not reload the page, does not tell a waiting worker to skip waiting, and does not change the build stamp shown in the header.
+- Update checks run after the service worker registers, when a new worker finishes installing, when the document becomes visible, and on pageshow. A visible page also checks every 5 minutes. A hidden interval tick does not request a version. Focusing the window checks when the page is visible, unless an update check started less than 60 seconds earlier. Coming online checks immediately when the page is visible. One successful registration starts one timer and one set of listeners. If a check is already running, a timer, focus, or online trigger does not start another check or queue one. The registration, install, visibility, and pageshow triggers still queue one follow-up. A failed check stays silent, and the next tick or trigger tries again. Signed-in and signed-out screens use the same checks, on desktop and on mobile. Brief `session_briefs/UPDATE_PROMPT_DETECTION_FIX_2026-12-28.md`.
 
 ---
 

@@ -11,6 +11,7 @@ export const RELEASE_NOTES = [
       'On an event, Feed Entries and Feed Checks now both show the newest first, and show only the latest 3 until you tap Show all.',
       'Printed preg-check worksheets and certifier audit packets now include every page, not just the first.',
       "The map's date range now ends on today's date each time you open GTHO or log in.",
+      "The preg-check worksheet on Animals now prints exactly the animals you're viewing, and an Include rechecks checkbox adds animals already confirmed bred that have not given birth.",
     ],
   },
   {

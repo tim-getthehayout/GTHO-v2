@@ -28,7 +28,7 @@ import { animalDisplayName } from './animal-label.js';
 import { syncCalvingRecordForAnimal } from './calving-sync.js';
 import { isUnassignedNewborn, openAssignDamSheet, openAssignBabySheet } from './dam-assignment.js';
 import { openRecordBirthSheet } from './birth-flow.js';
-import { openPregWorksheet } from './preg-worksheet.js';
+import { openPregWorksheet, isRecheckFemale } from './preg-worksheet.js';
 import { attachClassSpeciesFilter } from './class-species-filter.js';
 import { maybeShowEmptyGroupPrompt, groupEventHistoryCount } from './empty-group-prompt.js';
 import { showToast } from '../../ui/toast.js';
@@ -104,6 +104,10 @@ let animalSheet = null;
 export function renderAnimalsScreen(container) {
   unsubs.forEach(fn => fn());
   unsubs = [];
+  // Visit-local. A new visit starts unchecked. Not stored.
+  let includeRechecks = false;
+  let visibleAnimalIds = [];
+  let visibleRecheckIds = [];
 
   const operations = getAll('operations');
   const farms = getAll('farms');
@@ -218,6 +222,16 @@ export function renderAnimalsScreen(container) {
     return pool.some(a => a.sex === 'female');
   }
 
+  function recheckStatusActive() {
+    return selectedStatuses.has('pregnancy_check')
+      || selectedStatuses.has('open')
+      || selectedStatuses.has('confirmed_bred');
+  }
+
+  function clearIncludeRechecksIfHidden() {
+    if (!recheckStatusActive()) includeRechecks = false;
+  }
+
   /** Drop invalid child selections when a parent changes (R2). Search stays. */
   function pruneChildFilters() {
     const groupPool = animalsAfterGroupsFilter();
@@ -231,7 +245,10 @@ export function renderAnimalsScreen(container) {
       if (!availableClasses.has(id)) selectedClassIds.delete(id);
     }
     const classPool = animalsAfterClassFilter(speciesPool);
-    if (!poolHasFemale(classPool)) selectedStatuses.clear();
+    if (!poolHasFemale(classPool)) {
+      selectedStatuses.clear();
+      includeRechecks = false;
+    }
   }
 
   function resetFilterRows() {
@@ -241,6 +258,33 @@ export function renderAnimalsScreen(container) {
     selectedClassIds = new Set();
     selectedStatuses = new Set();
     missingWeightFilter = false;
+    includeRechecks = false;
+  }
+
+  function activeFilterLabels() {
+    clearIncludeRechecksIfHidden();
+    const parts = [];
+    if (selectedStatuses.has('pregnancy_check')) parts.push(t('animal.filterPregnancyCheck'));
+    if (selectedStatuses.has('open')) parts.push(t('animal.filterOpen'));
+    if (selectedStatuses.has('confirmed_bred')) parts.push(t('animal.filterConfirmedBred'));
+    if (includeRechecks && recheckStatusActive()) parts.push(t('animal.includeRechecks'));
+    for (const sp of distinctSpeciesInPool(animalsAfterGroupsFilter())) {
+      if (selectedSpecies.has(sp)) parts.push(t(`animal.species.${sp}`) || sp);
+    }
+    const classes = getAll('animalClasses')
+      .filter(c => selectedClassIds.has(c.id))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    for (const cls of classes) parts.push(t('animal.worksheetFilterClass', { name: cls.name }));
+    if (cullsSelected) {
+      parts.push(t('animal.cullsChip') || 'Culls');
+    } else if (selectedGroupIds.size > 0) {
+      const groups = getAll('groups').filter(g => !g.archivedAt && selectedGroupIds.has(g.id));
+      for (const group of groups) parts.push(t('animal.worksheetFilterGroup', { name: group.name }));
+    }
+    if (missingWeightFilter) parts.push(t('animal.filterMissingWeight'));
+    if (showArchivedAnimals) parts.push(t('cert.showArchived'));
+    if (searchQuery) parts.push(t('animal.worksheetFilterSearch', { text: searchQuery }));
+    return parts;
   }
 
   function liveGroupCardStats(g) {
@@ -360,6 +404,7 @@ export function renderAnimalsScreen(container) {
   }
 
   function renderFilterHeader() {
+    clearIncludeRechecksIfHidden();
     clear(filterWrap);
     const groups = getAll('groups').filter(g => !g.archivedAt);
     const cullCount = getAll('animals').filter(a => a.active === false && (showArchivedAnimals || !isAnimalArchived(a))).length;
@@ -476,19 +521,23 @@ export function renderAnimalsScreen(container) {
     // Row 4 — Open / Confirmed bred / Pregnancy Check (R1 female gate)
     if (showStatus) {
       const statusChips = el('div', {
-        className: 'agc-chips agc-chips-scroll agc-chips-secondary',
+        className: `agc-chips agc-chips-scroll agc-chips-secondary${recheckStatusActive() ? ' animals-status-chips-wrap' : ''}`,
         'data-testid': 'animals-status-chips',
       });
       const openOn = selectedStatuses.has('open');
       const bredOn = selectedStatuses.has('confirmed_bred');
       const pregOn = selectedStatuses.has('pregnancy_check');
+      const afterStatusToggle = () => {
+        clearIncludeRechecksIfHidden();
+        renderAll();
+      };
       statusChips.appendChild(el('span', {
         className: `agc-chip${openOn ? ' active' : ''}`,
         'data-testid': 'animals-chip-status-open',
         onClick: () => {
           if (openOn) selectedStatuses.delete('open');
           else selectedStatuses.add('open');
-          renderAll();
+          afterStatusToggle();
         },
       }, [t('animal.filterOpen') || 'Open']));
       statusChips.appendChild(el('span', {
@@ -500,7 +549,7 @@ export function renderAnimalsScreen(container) {
             selectedStatuses.add('confirmed_bred');
             selectedStatuses.delete('pregnancy_check');
           }
-          renderAll();
+          afterStatusToggle();
         },
       }, [t('animal.filterConfirmedBred') || 'Confirmed bred']));
       statusChips.appendChild(el('span', {
@@ -512,9 +561,25 @@ export function renderAnimalsScreen(container) {
             selectedStatuses.add('pregnancy_check');
             selectedStatuses.delete('confirmed_bred');
           }
-          renderAll();
+          afterStatusToggle();
         },
       }, [t('animal.filterPregnancyCheck') || 'Pregnancy Check']));
+      if (recheckStatusActive()) {
+        const box = el('input', {
+          type: 'checkbox',
+          'data-testid': 'animals-include-rechecks',
+        });
+        box.checked = includeRechecks;
+        box.addEventListener('change', () => {
+          includeRechecks = box.checked;
+          renderAll();
+          container.querySelector('[data-testid="animals-include-rechecks"]')?.focus();
+        });
+        statusChips.appendChild(el('label', { className: 'animals-include-rechecks' }, [
+          box,
+          t('animal.includeRechecks'),
+        ]));
+      }
       filterWrap.appendChild(statusChips);
 
       // Protocol summary stays with the filters. Preg check settings is on the actions bar.
@@ -708,9 +773,11 @@ export function renderAnimalsScreen(container) {
         'data-testid': 'animals-preg-worksheet',
         style: { whiteSpace: 'nowrap' },
         onClick: () => openPregWorksheet({
-          pregnancyCheckOn: selectedStatuses.has('pregnancy_check'),
-          species: new Set(selectedSpecies),
-          groupIds: new Set(selectedGroupIds),
+          fromAnimals: {
+            animalIds: visibleAnimalIds.slice(),
+            recheckIds: visibleRecheckIds.slice(),
+            filters: activeFilterLabels(),
+          },
         }),
       }, [t('animal.pregWorksheet')]));
     }
@@ -960,6 +1027,10 @@ export function renderAnimalsScreen(container) {
     // Status filter. Pregnancy Check → D0 set (does not require Open).
     // Pregnancy Check mutually exclusive with Confirmed bred (enforced on click).
     // Open uses assessOpenAnimal (B0-extend: cow/heifer/ewe/doe).
+    // Rechecks are added here, before search, and never duplicate an id.
+    const preStatus = filtered.slice();
+    clearIncludeRechecksIfHidden();
+    const recheckMarkedIds = new Set();
     if (selectedStatuses.size > 0) {
       filtered = filtered.filter(a => {
         if (selectedStatuses.has('pregnancy_check')) {
@@ -974,6 +1045,19 @@ export function renderAnimalsScreen(container) {
         }
         return false;
       });
+    }
+
+    if (includeRechecks && recheckStatusActive()) {
+      const allAnimals = getAll('animals');
+      const seen = new Set(filtered.map(a => a.id));
+      for (const animal of preStatus) {
+        if (!isRecheckFemale(animal, { classes, animals: allAnimals, calvingRecords })) continue;
+        recheckMarkedIds.add(animal.id);
+        if (!seen.has(animal.id)) {
+          filtered.push(animal);
+          seen.add(animal.id);
+        }
+      }
     }
 
     if (searchQuery) {
@@ -1012,6 +1096,10 @@ export function renderAnimalsScreen(container) {
       va = String(va).toLowerCase(); vb = String(vb).toLowerCase();
       return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
     });
+
+    visibleAnimalIds = filtered.map(a => a.id);
+    visibleRecheckIds = filtered.filter(a => recheckMarkedIds.has(a.id)).map(a => a.id);
+    const visibleRecheckSet = new Set(visibleRecheckIds);
 
     const countText = filteredCountLabel(filtered, viewPoolForMissingWeight());
     const countEl = existingCount || el('div', {
@@ -1097,6 +1185,12 @@ export function renderAnimalsScreen(container) {
           el('div', { style: { flex: '1', minWidth: '0', cursor: 'pointer' }, onClick: () => openAnimalSheet(animal, operationId, farmId) }, [
             el('div', { style: { fontSize: '13px', fontWeight: '600' } }, [
               animalDisplayName(animal), ' ',
+              visibleRecheckSet.has(animal.id)
+                ? el('span', {
+                  className: 'animal-recheck-badge',
+                  'data-testid': `animal-recheck-${animal.id}`,
+                }, [t('animal.recheckLabel')])
+                : null,
               el('span', { style: { fontSize: '11px', color: 'var(--text2)', fontWeight: '400' } }, [animal.sex === 'female' ? '\u2640' : '\u2642']),
               animal.isBulk ? el('span', { style: { fontSize: '11px', color: 'var(--text2)', fontWeight: '400' } }, [` ${animalHeadCount(animal)} head`]) : null,
               (isCertificationCaptureReleased() && animal.disqualifiedStandards?.length)

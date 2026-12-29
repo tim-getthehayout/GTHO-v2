@@ -4610,6 +4610,46 @@ body:has(.auth-overlay) .pwa-update-banner {
 .agc-wrap { position: sticky; top: 0; z-index: 20; background: var(--bg); padding-bottom: 8px; margin-bottom: 4px; }
 .agc-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 7px; }
 .agc-chips-scroll { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+/* Include rechecks sits in the status row. Wrap that row so the checkbox stays on screen at 390px. */
+.agc-chips-scroll.animals-status-chips-wrap {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  max-width: 100%;
+}
+.animals-include-rechecks {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 4px 8px;
+  box-sizing: border-box;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.animals-include-rechecks input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  flex: 0 0 auto;
+  accent-color: var(--color-green-base);
+}
+.animal-recheck-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--text);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--text);
+  vertical-align: baseline;
+}
 .agc-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 500; cursor: pointer; border: 1px solid var(--border2); background: var(--bg2); color: var(--text2); white-space: nowrap; transition: background 0.15s; flex-shrink: 0; }
 .agc-chip.active { background: var(--green); border-color: var(--green); color: white; }
 .agc-chip .agc-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
@@ -5193,6 +5233,28 @@ body:has(.auth-overlay) .pwa-update-banner {
   body.printing-preg-worksheet #preg-worksheet-print .preg-ws-foot {
     font-size: 9pt;
     margin-top: 8pt;
+  }
+}
+
+.preg-ws-recheck {
+  display: block;
+  margin-top: 2pt;
+  font-size: 8pt;
+  font-weight: 700;
+  line-height: 1.2;
+  color: inherit;
+}
+.preg-ws-herd,
+.preg-ws-filter-summary {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media print {
+  body.printing-preg-worksheet #preg-worksheet-print .preg-ws-recheck {
+    display: block;
+    font-size: 8pt;
+    font-weight: 700;
+    color: #000;
   }
 }
 

@@ -10,6 +10,7 @@ import {
   dueBandForFemale,
   includedIntervalsForFemale,
   pregnancyCheckAnimalIds,
+  toDateOnly,
   unionExposureWindow,
 } from '../../calcs/bull-exposure.js';
 import { SPECIES_ORDER } from '../health/calving-defaults.js';
@@ -50,6 +51,82 @@ export function defaultWorksheetSet({ pregnancyCheckOn = false, dueCount = 0 } =
 
 function sortName(animal) {
   return String(animal?.tagNum || animal?.name || '');
+}
+
+function classByIdMap(classes) {
+  if (classes instanceof Map) return classes;
+  return new Map((classes || []).map(item => [item.id, item]));
+}
+
+function compareWorksheetAnimals(a, b, ctx = {}) {
+  const classById = classByIdMap(ctx.classes);
+  const groupA = currentGroupName(a.id, ctx.memberships, ctx.groups);
+  const groupB = currentGroupName(b.id, ctx.memberships, ctx.groups);
+  if (groupA !== groupB) return groupA.localeCompare(groupB, undefined, { numeric: true, sensitivity: 'base' });
+  const specA = speciesLabel(classById.get(a.classId)?.species);
+  const specB = speciesLabel(classById.get(b.classId)?.species);
+  if (specA !== specB) return specA.localeCompare(specB, undefined, { sensitivity: 'base' });
+  return sortName(a).localeCompare(sortName(b), undefined, { numeric: true, sensitivity: 'base' });
+}
+
+/** Worksheet base pool only: not bulk, still on the farm, female, breeding-age role. */
+function isWorksheetBaseFemale(animal, classes) {
+  if (!animal || animal.isBulk === true) return false;
+  if (animal.active === false || animal.cullDate) return false;
+  if (animal.sex !== 'female') return false;
+  const cls = classByIdMap(classes).get(animal.classId);
+  return !!cls && BREEDING_ROLES.has(cls.role);
+}
+
+function hasLaterBirth(animal, confirmedDate, animals, calvingRecords) {
+  for (const record of calvingRecords || []) {
+    if (record?.damId !== animal.id) continue;
+    const born = toDateOnly(record.calvedAt);
+    if (born && born > confirmedDate) return true;
+  }
+  for (const offspring of animals || []) {
+    if (offspring?.damId !== animal.id) continue;
+    const born = toDateOnly(offspring.birthDate);
+    if (born && born > confirmedDate) return true;
+  }
+  return false;
+}
+
+/**
+ * A recheck is a breeding-age female who is confirmed bred and has no birth
+ * strictly after that confirmation. A missing confirmation date trusts the flag.
+ * Read-only. Callers still apply the Animals filters.
+ */
+export function isRecheckFemale(animal, { classes = [], animals = [], calvingRecords = [] } = {}) {
+  if (!isWorksheetBaseFemale(animal, classes)) return false;
+  if (animal.confirmedBred !== true) return false;
+  const confirmed = toDateOnly(animal.confirmedBredDate);
+  if (!confirmed) return true;
+  return !hasLaterBirth(animal, confirmed, animals, calvingRecords);
+}
+
+export function animalsWorksheetSummary(count, filters) {
+  const n = Number.isFinite(count) ? count : 0;
+  const list = Array.isArray(filters) ? filters.filter(part => part != null && String(part) !== '') : [];
+  const tail = list.length ? list.join(', ') : t('animal.worksheetNoFilters');
+  if (n === 1) return t('animal.worksheetFromAnimalsOne', { filters: tail });
+  return t('animal.worksheetFromAnimalsMany', { n, filters: tail });
+}
+
+function rowsForAnimalsSnapshot(animalIds, recheckIds, world) {
+  const byId = new Map((world.animals || []).map(animal => [animal.id, animal]));
+  const rechecks = recheckIds instanceof Set ? recheckIds : new Set(recheckIds || []);
+  const seen = new Set();
+  const picked = [];
+  for (const id of animalIds || []) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const animal = byId.get(id);
+    if (!animal) continue;
+    picked.push(animal);
+  }
+  picked.sort((a, b) => compareWorksheetAnimals(a, b, world));
+  return picked.map(animal => ({ animal, recheck: rechecks.has(animal.id) }));
 }
 
 export function selectWorksheetFemales({
@@ -97,16 +174,8 @@ export function selectWorksheetFemales({
       return open.state === 'known' && open.value === true;
     });
   }
+  pool.sort((a, b) => compareWorksheetAnimals(a, b, { classes, memberships, groups }));
   const ctx = { classes, memberships, groups };
-  pool.sort((a, b) => {
-    const groupA = currentGroupName(a.id, memberships, groups);
-    const groupB = currentGroupName(b.id, memberships, groups);
-    if (groupA !== groupB) return groupA.localeCompare(groupB, undefined, { numeric: true, sensitivity: 'base' });
-    const specA = speciesLabel(classById.get(a.classId)?.species);
-    const specB = speciesLabel(classById.get(b.classId)?.species);
-    if (specA !== specB) return specA.localeCompare(specB, undefined, { sensitivity: 'base' });
-    return sortName(a).localeCompare(sortName(b), undefined, { numeric: true, sensitivity: 'base' });
-  });
   return pool.map(animal => ({ animal, ctx }));
 }
 
@@ -145,12 +214,14 @@ function tagNameText(animal) {
 
 export function buildWorksheetPrintRoot(model) {
   const root = el('div', { id: 'preg-worksheet-print', 'data-testid': 'preg-worksheet-print' });
-  const herd = t('animal.worksheetHerd', {
-    groups: model.groupsText,
-    species: model.speciesText,
-    set: model.setLabel,
-    n: model.rows.length,
-  });
+  const herd = model.herdLine != null
+    ? model.herdLine
+    : t('animal.worksheetHerd', {
+      groups: model.groupsText,
+      species: model.speciesText,
+      set: model.setLabel,
+      n: model.rows.length,
+    });
   root.appendChild(el('header', { className: 'preg-ws-head' }, [
     el('div', { className: 'preg-ws-farm' }, [model.farmName || '']),
     el('div', { className: 'preg-ws-title' }, [t('animal.worksheetPrintTitle')]),
@@ -174,8 +245,12 @@ export function buildWorksheetPrintRoot(model) {
       species: speciesLabel(cls?.species),
       group: currentGroupName(animal.id, model.memberships, model.groups),
     });
+    const tagChildren = [tagNameText(animal)];
+    if (row.recheck) {
+      tagChildren.push(el('div', { className: 'preg-ws-recheck' }, [t('animal.recheckLabel')]));
+    }
     body.appendChild(el('tr', {}, [
-      el('td', {}, [tagNameText(animal)]),
+      el('td', {}, tagChildren),
       el('td', {}, [speciesGroup]),
       el('td', {}, [worksheetColumn3(animal, model)]),
       el('td', {}, [el('span', { className: 'preg-ws-box' })]),
@@ -259,30 +334,45 @@ export function openPregWorksheet({
   pregnancyCheckOn = false,
   species = null,
   groupIds = null,
+  fromAnimals = null,
 } = {}) {
   ensureWorksheetSheet();
   const panel = document.getElementById(PANEL);
   if (!panel) return;
+  const animalsMode = fromAnimals != null;
   const speciesFilter = new Set(species || []);
   const selectedGroups = new Set(groupIds || []);
+  const snapshotIds = animalsMode ? [...(fromAnimals.animalIds || [])] : null;
+  const snapshotRechecks = animalsMode ? [...(fromAnimals.recheckIds || [])] : null;
+  const snapshotFilters = animalsMode ? [...(fromAnimals.filters || [])] : null;
   let setKey = null;
   let blankRows = 3;
 
   function render() {
     const world = loadWorld();
-    if (!setKey) {
-      const dueRows = selectWorksheetFemales({ ...world, set: 'due', speciesFilter, groupIds: selectedGroups });
-      setKey = defaultWorksheetSet({ pregnancyCheckOn, dueCount: dueRows.length });
+    let rows;
+    let herdLine = null;
+    let setLabel = '';
+    let speciesText = '';
+    let groupsText = '';
+    if (animalsMode) {
+      rows = rowsForAnimalsSnapshot(snapshotIds, snapshotRechecks, world);
+      herdLine = animalsWorksheetSummary(rows.length, snapshotFilters);
+    } else {
+      if (!setKey) {
+        const dueRows = selectWorksheetFemales({ ...world, set: 'due', speciesFilter, groupIds: selectedGroups });
+        setKey = defaultWorksheetSet({ pregnancyCheckOn, dueCount: dueRows.length });
+      }
+      rows = selectWorksheetFemales({ ...world, set: setKey, speciesFilter, groupIds: selectedGroups });
+      setLabel = t(SETS.find(s => s.key === setKey)?.labelKey || 'animal.pregWorksheetDue');
+      speciesText = speciesFilter.size
+        ? [...speciesFilter].map(speciesLabel).sort((a, b) => a.localeCompare(b)).join(', ')
+        : t('animal.worksheetAllSpecies');
+      groupsText = selectedGroups.size
+        ? [...selectedGroups].map(id => world.groups.find(g => g.id === id)?.name).filter(Boolean)
+          .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(', ')
+        : t('animal.worksheetAllGroups');
     }
-    const rows = selectWorksheetFemales({ ...world, set: setKey, speciesFilter, groupIds: selectedGroups });
-    const setLabel = t(SETS.find(s => s.key === setKey)?.labelKey || 'animal.pregWorksheetDue');
-    const speciesText = speciesFilter.size
-      ? [...speciesFilter].map(speciesLabel).sort((a, b) => a.localeCompare(b)).join(', ')
-      : t('animal.worksheetAllSpecies');
-    const groupsText = selectedGroups.size
-      ? [...selectedGroups].map(id => world.groups.find(g => g.id === id)?.name).filter(Boolean)
-        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(', ')
-      : t('animal.worksheetAllGroups');
     const model = {
       ...world,
       rows,
@@ -291,12 +381,25 @@ export function openPregWorksheet({
       setLabel,
       speciesText,
       groupsText,
+      herdLine,
     };
     mountPrint(model);
     clear(panel);
     panel.appendChild(el('div', { className: 'sheet-handle' }));
     panel.appendChild(el('h2', { style: { fontSize: '18px', margin: '0 0 8px' } }, [t('animal.pregWorksheetTitle')]));
 
+    if (animalsMode) {
+      panel.appendChild(el('p', {
+        className: 'preg-ws-filter-summary',
+        'data-testid': 'preg-worksheet-filter-summary',
+      }, [herdLine]));
+    } else {
+      panel.appendChild(el('p', {
+        'data-testid': 'preg-worksheet-reports-hint',
+      }, [t('animal.worksheetReportsHint')]));
+    }
+
+    if (!animalsMode) {
     const setRow = el('div', { className: 'agc-chips', 'data-testid': 'preg-worksheet-sets' });
     for (const item of SETS) {
       setRow.appendChild(el('button', {
@@ -342,6 +445,7 @@ export function openPregWorksheet({
       }, [group.name]));
     }
     panel.appendChild(groupRow);
+    }
 
     const blankInput = el('input', {
       type: 'number',
@@ -372,9 +476,12 @@ export function openPregWorksheet({
     ]));
     blankInput.addEventListener('change', () => applyBlank(blankInput.value));
 
-    panel.appendChild(el('div', { 'data-testid': 'preg-worksheet-count' }, [
-      t('animal.worksheetCount', { n: rows.length }),
-    ]));
+    const countText = animalsMode
+      ? (rows.length === 1
+        ? t('animal.worksheetAnimalsCountOne')
+        : t('animal.worksheetAnimalsCount', { n: rows.length }))
+      : t('animal.worksheetCount', { n: rows.length });
+    panel.appendChild(el('div', { 'data-testid': 'preg-worksheet-count' }, [countText]));
     if (!rows.length) {
       panel.appendChild(el('p', { className: 'form-hint', 'data-testid': 'preg-worksheet-none' }, [
         t('animal.pregWorksheetNone'),

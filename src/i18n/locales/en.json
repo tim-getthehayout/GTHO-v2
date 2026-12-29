@@ -1642,7 +1642,18 @@
     "worksheetDueRange": "Due {earliest} to {latest}",
     "worksheetDueOpen": "Due {earliest} to …",
     "worksheetExposedSince": "Exposed since {date}",
-    "worksheetSpeciesGroup": "{species} · {group}"
+    "worksheetSpeciesGroup": "{species} · {group}",
+    "includeRechecks": "Include rechecks",
+    "recheckLabel": "Re-check",
+    "worksheetFromAnimalsMany": "Printing {n} animals shown on Animals: {filters}",
+    "worksheetFromAnimalsOne": "Printing 1 animal shown on Animals: {filters}",
+    "worksheetNoFilters": "no filters",
+    "worksheetAnimalsCount": "{n} animals",
+    "worksheetAnimalsCountOne": "1 animal",
+    "worksheetFilterClass": "Class {name}",
+    "worksheetFilterGroup": "Group {name}",
+    "worksheetFilterSearch": "Search \"{text}\"",
+    "worksheetReportsHint": "To include rechecks or print a filtered list, use Print preg-check worksheet on Animals."
   },
   "group": {
     "placeEmptyGroupWarning": "This group has no animals — add animals before placing it",

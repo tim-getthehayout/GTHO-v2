@@ -579,7 +579,10 @@ describe('preg-check worksheet', () => {
     expect(mount.querySelector('[data-testid="animals-actions-bar"] [data-testid="animals-preg-worksheet"]')).toBeTruthy();
     mount.querySelector('[data-testid="animals-preg-worksheet"]').click();
     expect(document.querySelector('[data-testid="preg-worksheet-sheet"]')).toBeTruthy();
-    expect(document.querySelector('[data-testid="preg-worksheet-set-open"].active, [data-testid="preg-worksheet-set-due"].active')).toBeTruthy();
+    expect(document.querySelector('[data-testid="preg-worksheet-sets"]')).toBeNull();
+    expect(document.querySelector('[data-testid="preg-worksheet-species-row"]')).toBeNull();
+    expect(document.querySelector('[data-testid="preg-worksheet-group-row"]')).toBeNull();
+    expect(document.querySelector('[data-testid="preg-worksheet-filter-summary"]')?.textContent).toContain('Pregnancy Check');
     document.querySelector('[data-testid="preg-worksheet-close"]').click();
     mount.querySelector('[data-testid="animals-chip-status-pregnancy-check"]').click();
 

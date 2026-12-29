@@ -129,6 +129,7 @@ describe('Animals actions bar', () => {
     expect(bar.nextElementSibling.classList.contains('card')).toBe(true);
     expect(buttonLabels(bar)).toEqual(DEFAULT_LABELS);
     expect(bar.querySelector('[data-testid="animals-preg-check-settings"]')).toBeNull();
+    expect(container.querySelector('[data-testid="animals-include-rechecks"]')).toBeNull();
 
     const buttons = [...bar.querySelectorAll(':scope > button')];
     expect(buttons[0].className).toBe('btn btn-green btn-xs');
@@ -175,6 +176,14 @@ describe('Animals actions bar', () => {
     expect(protocol.parentElement.querySelector('[data-testid="animals-preg-worksheet"]')).toBeNull();
     expect(protocol.parentElement.querySelector('[data-testid="animals-preg-check-settings"]')).toBeNull();
     expect(container.querySelector('[data-testid="animals-status-chips"] [data-testid="animals-preg-worksheet"]')).toBeNull();
+    const status = container.querySelector('[data-testid="animals-status-chips"]');
+    const recheckBox = status.querySelector('[data-testid="animals-include-rechecks"]');
+    expect(recheckBox).not.toBeNull();
+    expect(recheckBox.type).toBe('checkbox');
+    expect(recheckBox.closest('label')?.textContent).toContain('Include rechecks');
+    expect(status.querySelector('[data-testid="animals-chip-status-pregnancy-check"]').nextElementSibling)
+      .toBe(recheckBox.closest('label'));
+    expect(bar.querySelector('[data-testid="animals-include-rechecks"]')).toBeNull();
 
     container.querySelector('[data-testid="animals-preg-check-settings"]').click();
     expect(document.querySelector('[data-testid="preg-check-settings-overlay"]')).not.toBeNull();
@@ -217,6 +226,10 @@ describe('Animals actions bar', () => {
 
     bar.querySelector('[data-testid="animals-preg-worksheet"]').click();
     expect(document.querySelector('[data-testid="preg-worksheet-sheet"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="preg-worksheet-sets"]')).toBeNull();
+    expect(document.querySelector('[data-testid="preg-worksheet-species-row"]')).toBeNull();
+    expect(document.querySelector('[data-testid="preg-worksheet-group-row"]')).toBeNull();
+    expect(document.querySelector('[data-testid="preg-worksheet-filter-summary"]')?.textContent).toContain('no filters');
 
     [...bar.querySelectorAll('button')].find((button) => button.textContent.trim() === '🐄 Classes').click();
     expect(document.getElementById('manage-classes-wrap').classList.contains('open')).toBe(true);

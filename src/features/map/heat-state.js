@@ -10,13 +10,13 @@
  */
 import { defaultMapWindow } from '../../calcs/map-heat.js';
 import { getLocalTodayStr } from '../../utils/date-utils.js';
-import { readSessionEnd, writeSessionEnd, clearSessionEnd } from '../../utils/session-range.js';
+import { readSessionEnd, writeSessionEnd, clearSessionEnd, MAP_RANGE_END_KEY } from '../../utils/session-range.js';
 
 export const MAP_LAYERS = ['normal', 'heat', 'bale', 'bale_fed', 'imported'];
 export const LAYER_KEY = 'gtho_v2_map_layer';
 export const RANGE_KEY = 'gtho_v2_map_range';
-/** This tab's map To. Not the localStorage end, which an older build wrote and we never read. */
-export const SESSION_END_KEY = 'gtho_v2_map_range_end';
+/** This tab's map To. */
+export const SESSION_END_KEY = MAP_RANGE_END_KEY;
 
 const isIso = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
 

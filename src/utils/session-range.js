@@ -5,6 +5,9 @@
  * sessionStorage. Callers pass the key. Storage failures stay quiet.
  */
 
+/** This tab's map To. Not the localStorage end, which an older build wrote and we never read. */
+export const MAP_RANGE_END_KEY = 'gtho_v2_map_range_end';
+
 const isIso = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
 
 /** The stored YYYY-MM-DD, or null when missing, malformed, or storage is blocked. */

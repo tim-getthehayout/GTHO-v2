@@ -7,6 +7,7 @@ import { ENTITY_TYPES, clearEntities, beginBatch, endBatch, getSyncAdapter, setS
 import { clearStorage, loadFromStorage } from './local-storage.js';
 import { invalidateRemotePulls } from './pull-remote.js';
 import { logger } from '../utils/logger.js';
+import { MAP_RANGE_END_KEY } from '../utils/session-range.js';
 import {
   INITIAL_PULL_STARTED_KEY,
   INITIAL_PULL_COMPLETE_KEY,
@@ -26,7 +27,7 @@ export const USER_LOCAL_PREFIXES = Object.freeze(['gtho-assistant-feedback-draft
  * `gtho_pwa_update_accepted` are kept on purpose. `dev-audit-event-search` is
  * the key the dev audit search actually uses (the brief's `gtho_dev_audit_search`
  * is cleared too, in case anything ever writes it). */
-export const USER_SESSION_KEYS = Object.freeze(['gtho_session_id', 'gtho_field_mode_return', 'gtho_dev_audit_search', 'dev-audit-event-search']);
+export const USER_SESSION_KEYS = Object.freeze(['gtho_session_id', 'gtho_field_mode_return', 'gtho_dev_audit_search', 'dev-audit-event-search', MAP_RANGE_END_KEY]);
 
 function safe(fn) { try { fn(); } catch { /* storage unavailable */ } }
 

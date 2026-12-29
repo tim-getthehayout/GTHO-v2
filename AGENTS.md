@@ -21,7 +21,7 @@ Implementation handoffs follow that framework’s ready-for-build gate: GTHO Des
 - Canonical remote: `https://git.sarnford.com/Homelab/GTHO-v2.git`
 - Publish mirror: GitHub `tim-getthehayout/GTHO-v2` (one-way). After Forgejo `main` updates, Homelab Git Bridge publishes a fast-forward update to GitHub `main` so `.github/workflows/deploy.yml` can deploy GitHub Pages to `https://getthehayout.com/`. Do not develop on GitHub or push GitHub changes back onto Forgejo.
 
-Elevate reusable process improvements to the pinned framework clone `/home/tim/Work/grok-bot-framework-pinned` at tag `v1.2.0` (`Homelab/grok-bot-framework`), and the layer files in `Homelab/project-team` (`PERSON_RULES.md`, `TEAM_RULES.md`) by messaging Chief of Staff; do not keep them only in this file.
+Propose reusable process improvements by messaging Chief of Staff: generic ones go upstream to `Homelab/grok-bot-framework` through its CONTRIBUTING process, and Tim-specific ones go in the matching `Homelab/project-team` layer file (`PERSON_RULES.md`, `TEAM_RULES.md`). Never edit the pinned clone; do not keep them only in this file.
 
 This file is the project rulebook.
 
@@ -100,7 +100,7 @@ Implementation side, before the task is done:
 - If the change ships to the live app, tell Tim the build stamp to confirm. The header shows `bYYYY-MM-DD.HHMM-<shortsha>` (`data-testid="header-build-stamp"`). The short sha is the commit that deploy built. Do not call the work visible until that stamp is on the device after a hard refresh.
 
 ### Continuous improvement
-Reusable process improvements are elevated to the pinned framework clone `/home/tim/Work/grok-bot-framework-pinned` at tag `v1.2.0` (`Homelab/grok-bot-framework`), and the layer files in `Homelab/project-team` (`PERSON_RULES.md`, `TEAM_RULES.md`) right away by messaging Chief of Staff (and telling Orchestrator if an exclusive edit is needed). Project-specific lessons stay here. Do not copy shared process into this file.
+Propose reusable process improvements right away by messaging Chief of Staff (and telling Orchestrator if an exclusive edit is needed): generic ones go upstream to `Homelab/grok-bot-framework` through its CONTRIBUTING process, and Tim-specific ones go in the matching `Homelab/project-team` layer file (`PERSON_RULES.md`, `TEAM_RULES.md`). Never edit the pinned clone. Project-specific lessons stay here. Do not copy shared process into this file.
 
 ---
 

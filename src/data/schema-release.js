@@ -25,15 +25,16 @@
  * stored-feed batches), schema 76 (certification
  * standards capture), schema 77 (declared grazing seasons, supplement log,
  * certification attachments), schema 78 (farm_settings unweaned ADG
- * defaults) and schema 79 (weight refresh runs)
+ * defaults), schema 79 (weight refresh runs) and schema 80 (connector gaps
+ * copied into farm Feedback)
  * are released after verified apply.
  * Schema 77 (declared grazing seasons, supplement log, certification attachments) is released.
  * Schema 78 (farm_settings unweaned ADG defaults) is released.
  * Schema 79 (weight refresh runs) is released.
- * Schema 80 (connector gaps copied into farm Feedback) is held, file only, not applied.
- * RELEASED_SCHEMA_VERSION is 79; HELD_SCHEMA_VERSIONS is [80].
+ * Schema 80 (connector gaps copied into farm Feedback) is released by this release PR.
+ * RELEASED_SCHEMA_VERSION is 80; HELD_SCHEMA_VERSIONS is [].
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 79;
+export const RELEASED_SCHEMA_VERSION = 80;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -265,17 +266,18 @@ export const UNWEANED_ADG_SCHEMA_VERSION = 78;
 // TOOL_VERSION stays '16'.
 export const WEIGHT_REFRESH_RUNS_SCHEMA_VERSION = 79;
 // Migration 080 (connector gaps copied into farm Feedback).
-// HELD, file only, not applied. The ceiling stays 79 until Tim's apply card and the release PR.
+// RELEASED by this release PR, which raises the ceiling to 80 and clears the held set.
+// 080 is applied on prod at go-live under a Tim card, before this release PR merges; the apply ledger is recorded then.
 // STAGED_COLUMNS[80] is the empty function-only proof (072–074 pattern) and stays after release.
 // Disclosure wording turns on once the ceiling reaches 80 and 80 is not held (isGapFeedbackReleased).
 // TOOL_VERSION stays '16'.
 export const GAP_FEEDBACK_SCHEMA_VERSION = 80;
-export const HELD_SCHEMA_VERSIONS = [80];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 080 (connector gaps copied into Feedback, held, file only, not applied).
+  // 080 (connector gaps copied into Feedback, released).
   // Function-only: empty proof, same as 072–074. Keep this proof after release.
   80: {},
   // 079 (weight refresh runs, released). Proof for restore.

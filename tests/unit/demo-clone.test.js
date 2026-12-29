@@ -31,8 +31,8 @@ describe('uuid v5 and time helpers', () => {
 describe('table set', () => {
   it('outputs the released browser restore set at schema 79', () => {
     const { backup } = clone();
-    expect(backup.schema_version).toBe(79);
-    expect(backup.tables.operations[0].schema_version).toBe(79);
+    expect(backup.schema_version).toBe(80);
+    expect(backup.tables.operations[0].schema_version).toBe(80);
     const releasedAt56 = BROWSER_FK_ORDER.filter(t => isTableReleased(t, 56));
     expect(releasedAt56).toHaveLength(71);
     const released = BROWSER_FK_ORDER.filter(t => isTableReleased(t));

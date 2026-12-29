@@ -82,8 +82,8 @@ afterEach(() => { setSyncAdapter(null); vi.restoreAllMocks(); });
 
 describe('released 56: the wire and the flags', () => {
   it('runs at the real ceiling 66 with the lock table and the batch flag released', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(79);
-    expect(CURRENT_SCHEMA_VERSION).toBe(79);
+    expect(RELEASED_SCHEMA_VERSION).toBe(80);
+    expect(CURRENT_SCHEMA_VERSION).toBe(80);
     expect(isPlanLockReleased()).toBe(true);
     expect(isBatchBudgetFlagReleased()).toBe(true);
     expect(isTableReleased('stored_feed_plan_locks', RELEASED_SCHEMA_VERSION)).toBe(true);
@@ -677,10 +677,10 @@ describe('CP-55 export → CP-56 restore round trip at 59', () => {
       tables: { operations: [{ id: OP, schema_version: 52 }], batches: [{ id: 'b1', name: 'Old' }], stored_feed_plan_rows: [{ id: 'r' }] },
     };
     expect(validateBackup(backup).valid).toBe(true);
-    expect(migrateBackupForward(backup)).toMatchObject({ migrated: true, from: 52, to: 79 });
+    expect(migrateBackupForward(backup)).toMatchObject({ migrated: true, from: 52, to: 80 });
     expect(backup.tables.stored_feed_plan_locks).toEqual([]);
     expect(backup.tables.batches[0].include_in_budget).toBe(true);
     expect(backup.tables.stored_feed_plan_rows[0].amount_source).toBe('herd');
-    expect(backup.tables.operations[0].schema_version).toBe(79);
+    expect(backup.tables.operations[0].schema_version).toBe(80);
   });
 });

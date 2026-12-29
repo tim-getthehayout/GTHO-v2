@@ -729,8 +729,8 @@ describe('Animals filtered batch weights', () => {
   });
 
   it('21. the schema stamp stays 79 and the filtered-count suite is not rewritten for this button', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(79);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([80]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(80);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     const countSrc = readFileSync('tests/unit/animals/animals-filtered-count.test.js', 'utf8');
     expect(countSrc).toContain('animals-filtered-count');
     expect(countSrc).not.toContain('animals-batch-weights');

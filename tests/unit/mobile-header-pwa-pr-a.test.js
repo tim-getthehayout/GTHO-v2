@@ -80,10 +80,11 @@ describe('2026-12-29 release notes', () => {
     expect(first.date).toBe('2026-12-29');
     expect(latestReleaseId()).toBe('2026-12-29');
     expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
-    expect(first.highlights).toHaveLength(1);
+    expect(first.highlights).toHaveLength(2);
     expect(first.title).toBe('Sync status and update notifications');
     expect(first.highlights[0]).toContain('The sync status now updates after each refresh');
     expect(first.highlights[0]).toContain('App updated');
+    expect(first.highlights[1]).toBe("When your assistant can't do something you asked, your full request goes to the GTHO team and also appears in Feedback, labeled \"Assistant couldn't do\".");
     const dec28 = RELEASE_NOTES.find((entry) => entry.id === '2026-12-28');
     expect(dec28.date).toBe('2026-12-28');
     expect(dec28.highlights).toHaveLength(4);

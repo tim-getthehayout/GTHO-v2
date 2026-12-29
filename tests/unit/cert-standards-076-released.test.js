@@ -113,8 +113,8 @@ function mountAnimals() {
 
 describe('migration 076 released default gate', () => {
   it('is released by default at ceiling 79 with nothing held', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(79);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([80]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(80);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(isCertificationCaptureReleased()).toBe(true);
   });
 });
@@ -133,7 +133,7 @@ describe('migration 076 released entity round trip', () => {
     expect(opShape.certification_standards).toEqual(['aga', 'opt']);
     expect(opShape.schema_version).toBeUndefined();
     expect(OperationEntity.fromSupabaseShape(opShape).certificationStandards).toEqual(['aga', 'opt']);
-    expect(OperationEntity.toOnboardingSupabaseShape(operation).schema_version).toBe(79);
+    expect(OperationEntity.toOnboardingSupabaseShape(operation).schema_version).toBe(80);
 
     const batch = Batch.create({
       name: 'Hay', operationId: OP, feedTypeId: 'ft', quantity: 1, remaining: 1, unit: 'bale',

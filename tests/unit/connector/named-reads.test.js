@@ -516,7 +516,7 @@ describe('T11 too_large', () => {
     const gap = db.calls.rpc.find((c) => c.name === 'connector_log_gap');
     expect(gap.args.p_call_id).toBeTruthy();
     expect(gap.args.p_reason).toMatch(/too_large: animals/);
-    expect(err.tell_farmer).toBeUndefined();
+    expect(err.tell_farmer).toBe('Tell the farmer: I\'ve sent a note about this to the GTHO team, with the full details. It\'s also in your farm\'s Feedback list, labeled "Assistant couldn\'t do".');
     expect(db.calls.rpc.at(-1)).toMatchObject({ name: 'connector_finish_call', args: { p_status: 'error', p_error_code: 'too_large' } });
   });
 

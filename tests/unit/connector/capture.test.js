@@ -47,7 +47,7 @@ describe('report_gap (#559)', () => {
     expect(logged.p_asked_redacted).not.toMatch(/555-1212/);
     expect(logged.p_asked_redacted).toBe('Can you email Pat at ###-####?');
     expect(logged.p_reason).toBe('no email tool');
-    expect(out.envelope.result.tell_farmer).toBeUndefined();
+    expect(out.envelope.result.tell_farmer).toBe('Tell the farmer: I\'ve sent your full request and the reason I couldn\'t do it to the GTHO team. It\'s also in your farm\'s Feedback list, labeled "Assistant couldn\'t do".');
     expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_log_gap', 'connector_finish_call']);
     expect(rpcNames(fake)).not.toContain('connector_issue_confirm_token');
   });
@@ -61,7 +61,7 @@ describe('report_gap (#559)', () => {
     const out = await tool(fake, 'report_gap', { asked: 'Please add no email tool soon', reason: 'no email tool' });
     expect(out.isError).toBe(false);
     expect(logged.p_asked_redacted).toBe('Please add [name] soon');
-    expect(out.envelope.result.tell_farmer).toBeUndefined();
+    expect(out.envelope.result.tell_farmer).toBe('Tell the farmer: I\'ve sent your full request and the reason I couldn\'t do it to the GTHO team. It\'s also in your farm\'s Feedback list, labeled "Assistant couldn\'t do".');
   });
 
   it('sends 1,000 characters unchanged and clips longer values without splitting a surrogate pair', async () => {
@@ -81,7 +81,7 @@ describe('report_gap (#559)', () => {
       expect(out.isError).toBe(false);
       expect(logged.p_asked).toBe(sentAsked);
       expect(logged.p_reason).toBe(sentReason);
-      expect(out.envelope.result.tell_farmer).toBeUndefined();
+      expect(out.envelope.result.tell_farmer).toBe('Tell the farmer: I\'ve sent your full request and the reason I couldn\'t do it to the GTHO team. It\'s also in your farm\'s Feedback list, labeled "Assistant couldn\'t do".');
     }
     const emoji = '\uD83D\uDE00';
     const split = `${'a'.repeat(999)}${emoji}`;

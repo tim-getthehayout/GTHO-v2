@@ -278,6 +278,7 @@ describe('release notes', () => {
       title: 'Sync status and update notifications',
       highlights: [
         `The sync status now updates after each refresh, and you'll see "App updated" again when more changes are added later the same day.`,
+        "When your assistant can't do something you asked, your full request goes to the GTHO team and also appears in Feedback, labeled \"Assistant couldn't do\".",
       ],
     },
     {
@@ -651,7 +652,7 @@ describe("What's new dialog", () => {
     expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-29"]')).toBeTruthy();
     expect(latest.textContent).toContain('December 29, 2026');
     expect(latest.textContent).toContain('Sync status and update notifications');
-    expect(latest.querySelectorAll('li').length).toBe(1);
+    expect(latest.querySelectorAll('li').length).toBe(2);
     expect(latest.textContent).toContain(`The sync status now updates after each refresh, and you'll see "App updated" again when more changes are added later the same day.`);
 
     const earlier = dialog.querySelector('[data-testid="whats-new-earlier"]');

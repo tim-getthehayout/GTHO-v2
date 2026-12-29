@@ -644,8 +644,8 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables.operations || []) op.schema_version = 79;
     return b;
   },
-  // 079 → 080 (connector gaps copied into farm Feedback; held, file only, not applied).
-  // No new table. Stamp moves to 80. Not used until 080 is released.
+  // 079 → 080 (connector gaps copied into farm Feedback; released).
+  // No new table. Stamp moves to 80.
   79: (b) => {
     b.schema_version = 80;
     for (const op of b.tables?.operations || []) op.schema_version = 80;

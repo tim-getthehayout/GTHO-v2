@@ -9,6 +9,7 @@ export const RELEASE_NOTES = [
     title: 'Sync status and update notifications',
     highlights: [
       `The sync status now updates after each refresh, and you'll see "App updated" again when more changes are added later the same day.`,
+      'When your assistant can\'t do something you asked, your full request goes to the GTHO team and also appears in Feedback, labeled "Assistant couldn\'t do".',
     ],
   },
   {

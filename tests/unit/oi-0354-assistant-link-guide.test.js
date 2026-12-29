@@ -308,7 +308,7 @@ describe('Farm Assistant guide and connection-details CORS', () => {
     const { response, body } = await run(fake, post({ jsonrpc: '2.0', id: 7, method: 'initialize', params: { protocolVersion: '2025-06-18' } }));
     expect(response.headers.get('access-control-allow-origin')).toBeNull();
     expect(body.result.instructions).toBe(FARM_ASSISTANT_GUIDE);
-    expect(FARM_ASSISTANT_GUIDE_VERSION).toBe('2');
+    expect(FARM_ASSISTANT_GUIDE_VERSION).toBe('3');
     expect(FARM_ASSISTANT_GUIDE.length).toBeLessThanOrEqual(9000);
     expect(FARM_ASSISTANT_GUIDE).toContain('First-use introduction');
     expect(FARM_ASSISTANT_GUIDE).toContain('file_feedback');
@@ -320,10 +320,10 @@ describe('Farm Assistant guide and connection-details CORS', () => {
     expect(FARM_ASSISTANT_GUIDE).toContain('always showing a preview first and saving only after they say yes');
     const gap = TOOL_DEFS.find((tool) => tool.name === 'report_gap');
     expect(gap.description).toContain('Use this on look-only connections, or when file_feedback is refused.');
-    expect(gap.description).toBe(reportGapDescription(false));
-    expect(gap.description).toBe('Tell GTHO about something you cannot do yet. Nothing on the farm is changed and no confirm token is issued. Use this on look-only connections, or when file_feedback is refused.');
-    expect(FARM_ASSISTANT_GUIDE).toBe(farmAssistantGuide(false));
-    expect(FARM_ASSISTANT_GUIDE).toContain('report_gap saves at once and changes nothing on the farm. Keep asked and reason under 1,000 characters each.');
+    expect(gap.description).toBe(reportGapDescription(true));
+    expect(reportGapDescription(false)).toBe('Tell GTHO about something you cannot do yet. Nothing on the farm is changed and no confirm token is issued. Use this on look-only connections, or when file_feedback is refused.');
+    expect(FARM_ASSISTANT_GUIDE).toBe(farmAssistantGuide(true));
+    expect(farmAssistantGuide(false)).toContain('report_gap saves at once and changes nothing on the farm. Keep asked and reason under 1,000 characters each.');
     const releasedGuide = farmAssistantGuide(true);
     expect(releasedGuide).toContain('(version 3)');
     expect(releasedGuide).toContain('labeled "Assistant couldn\'t do"');
@@ -338,7 +338,7 @@ describe('Farm Assistant guide and connection-details CORS', () => {
     const farmEnv = farmCall.body.result.structuredContent;
     expect(farmCall.response.headers.get('access-control-allow-origin')).toBeNull();
     expect(farmEnv.tool_version).toBe('16');
-    expect(farmEnv.result.assistant_guide).toEqual({ version: '2', text: FARM_ASSISTANT_GUIDE });
+    expect(farmEnv.result.assistant_guide).toEqual({ version: '3', text: FARM_ASSISTANT_GUIDE });
 
     const onboarding = createFakeSupabase({
       begin: () => beginReply({ connection: { ...beginReply().connection, kind: 'onboarding' } }),

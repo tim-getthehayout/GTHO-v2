@@ -207,7 +207,7 @@ describe('A: queue-first', () => {
   });
 
   it('A4: every F9 durable writer goes through runDurableWrite (the one central flush trigger)', () => {
-    for (const file of ['animals/index.js', 'amendments/entry.js', 'feed/check.js', 'events/feed-entry-inline-form.js', 'events/move-feed-out.js', 'health/calving.js',
+    for (const file of ['animals/weights/group-weights-sheet.js', 'amendments/entry.js', 'feed/check.js', 'events/feed-entry-inline-form.js', 'events/move-feed-out.js', 'health/calving.js',
       'feed/pool-forms.js', 'feed/pool-ledger.js', 'events/close.js', 'events/move-wizard.js', 'events/submove.js', 'feed/delivery.js']) {
       expect(readFileSync(`${process.cwd()}/src/features/${file}`, 'utf8'), file).toMatch(/runDurableWrite\(/);
     }
@@ -222,7 +222,7 @@ describe('A: queue-first', () => {
       if (/_sync_queue|commitDurableWrite/.test(text)) offenders.push(file);
     }
     expect(offenders).toEqual([]);
-    const sites = ['animals/index.js', 'amendments/entry.js', 'feed/check.js', 'events/feed-entry-inline-form.js', 'events/move-feed-out.js', 'health/calving.js',
+    const sites = ['animals/weights/group-weights-sheet.js', 'amendments/entry.js', 'feed/check.js', 'events/feed-entry-inline-form.js', 'events/move-feed-out.js', 'health/calving.js',
       'feed/pool-forms.js', 'feed/pool-ledger.js', 'events/close.js', 'events/move-wizard.js', 'events/submove.js', 'feed/delivery.js']
       .reduce((n, file) => n + (readFileSync(`${process.cwd()}/src/features/${file}`, 'utf8').match(/runDurableWrite\(/g) || []).length, 0);
     expect(sites).toBeGreaterThanOrEqual(13);

@@ -1,0 +1,395 @@
+/* Group cards */
+.grp-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.grp-card {
+  padding: 14px 16px;
+}
+
+.grp-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.grp-card-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.grp-color-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+.grp-card-detail {
+  font-size: 12px;
+  color: var(--text2);
+  margin-top: 3px;
+}
+
+.grp-card-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* Class rows */
+.cls-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.cls-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 11px 0;
+  border-bottom: 0.5px solid var(--border);
+}
+
+.cls-row:last-child {
+  border-bottom: none;
+}
+
+.cls-row-name {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.cls-row-detail {
+  font-size: 12px;
+  color: var(--text2);
+}
+
+/* Species section header */
+.species-header {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text2);
+  margin-top: var(--space-5);
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.species-header:first-child {
+  margin-top: 0;
+}
+
+/* Animal table */
+.animal-table-wrap {
+  overflow-x: auto;
+}
+
+.animal-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.animal-table th {
+  text-align: left;
+  padding: var(--space-3) var(--space-3);
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text2);
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.animal-table th:hover {
+  color: var(--text);
+}
+
+.animal-table th .sort-arrow {
+  margin-left: 2px;
+  font-size: 10px;
+}
+
+.animal-table td {
+  padding: var(--space-3) var(--space-3);
+  border-bottom: 0.5px solid var(--border);
+  vertical-align: middle;
+}
+
+.animal-table tr:last-child td {
+  border-bottom: none;
+}
+
+/* Search bar */
+.search-bar {
+  display: flex;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.search-input {
+  flex: 1;
+  padding: 7px 12px;
+  border: 0.5px solid var(--border2);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-family: var(--font-family);
+  color: var(--text);
+  background: var(--bg);
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: var(--color-green-base);
+}
+
+/* Event list */
+.event-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Event card */
+.event-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.event-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 16px;
+  border-bottom: 0.5px solid var(--border);
+}
+
+.event-card-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.event-card-date {
+  font-size: 12px;
+  color: var(--text2);
+  margin-top: 2px;
+}
+
+.event-card-body {
+  padding: 12px 16px;
+}
+
+.event-card-section {
+  margin-bottom: var(--space-4);
+}
+
+.event-card-section:last-child {
+  margin-bottom: 0;
+}
+
+.event-card-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text2);
+  margin-bottom: var(--space-3);
+}
+
+/* Window rows inside event cards */
+.window-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+  font-size: 13px;
+}
+
+.window-row + .window-row {
+  border-top: 0.5px solid var(--border);
+}
+
+.window-name {
+  font-weight: 500;
+}
+
+.window-detail {
+  font-size: 12px;
+  color: var(--text2);
+}
+
+/* Strip grazing progress — §3.15 */
+.strip-progress {
+  margin-bottom: var(--space-3);
+}
+
+.strip-progress-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text2);
+  margin-bottom: var(--space-2);
+}
+
+.strip-progress-bars {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+}
+
+.strip-bar {
+  height: 12px;
+  border-radius: var(--radius-sm);
+}
+
+.strip-active {
+  background: var(--green);
+}
+
+.strip-completed {
+  background: var(--bg3);
+}
+
+.strip-upcoming {
+  background: var(--bg2);
+}
+
+/* Location picker sections in create sheet */
+.loc-picker-section {
+  margin-bottom: var(--space-4);
+}
+
+.loc-picker-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text2);
+  margin-bottom: var(--space-2);
+}
+
+.loc-picker-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-2);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.loc-picker-item:hover {
+  background: var(--bg2);
+}
+
+.loc-picker-item.selected {
+  border-color: var(--color-green-base);
+  background: var(--tint-green);
+}
+:root[data-theme="dark"] .loc-picker-item.selected {
+  background: var(--surface-selected);
+  color: var(--text);
+  border-width: 2px;
+  border-color: var(--color-green-base);
+}
+
+/* Move wizard dots */
+.wiz-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: var(--space-5);
+}
+
+.wiz-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--border2);
+}
+
+.wiz-dot.active {
+  background: var(--color-green-base);
+}
+
+.wiz-dot.done {
+  background: var(--color-green-light-2);
+}
+
+/* Wizard steps */
+.wiz-step {
+  display: none;
+}
+
+.wiz-step.on {
+  display: block;
+}
+
+/* Destination type cards */
+.dest-type-card {
+  padding: var(--space-5);
+  border: 1.5px solid var(--border2);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.dest-type-card:hover {
+  background: var(--bg2);
+}
+
+.dest-type-card.selected {
+  border-color: var(--color-green-base);
+  background: var(--tint-green);
+  color: var(--on-tint-green);
+}
+:root[data-theme="dark"] .dest-type-card.selected {
+  background: var(--surface-selected);
+  color: var(--text);
+  border-width: 2px;
+  border-color: var(--color-green-base);
+}
+
+/* Close/open split */
+.close-open-split {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.close-open-section {
+  padding: var(--space-4);
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+/* Mobile polish: iOS date/time controls have an intrinsic minimum width. */
+.close-open-section input.auth-input[type="date"],
+.close-open-section input.auth-input[type="time"] {
+  min-width: 0;
+  max-width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.close-open-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text2);
+  margin-bottom: var(--space-3);
+}
+

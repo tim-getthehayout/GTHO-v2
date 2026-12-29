@@ -942,7 +942,7 @@ Reusable sheet components for creating and editing core entities. Each form has 
 
 ### 15.0 Animals Screen Layout
 
-The animals route (`#/animals`, rendered by `src/features/animals/index.js`) is the screen-level container that hosts the §15.1 Animal Edit Sheet and the §15.2 Group CRUD Sheet. It owns the cross-cutting filter UI for the animals list and the groups overview that links into both sheets.
+The animals route (`#/animals`, entry `src/features/animals/index.js`, screen rendered by `src/features/animals/screen/animals-screen.js`) is the screen-level container that hosts the §15.1 Animal Edit Sheet (`src/features/animals/forms/animal-sheet.js`) and the §15.2 Group CRUD Sheet (`src/features/animals/groups/group-sheet.js`). It owns the cross-cutting filter UI (`filters/animal-filter-header.js`, `filters/animal-filter-pipeline.js`) for the animals list (`list/animal-list.js`) and the groups overview (`groups/groups-list.js`) that links into both sheets.
 
 **Top-level layout (top → bottom):**
 

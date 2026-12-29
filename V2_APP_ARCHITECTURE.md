@@ -305,10 +305,10 @@ Entry points (never bypass — flows must call one of these at the mutation site
 | 2 | Whole-group move | `src/features/events/move-wizard.js` | `closeGroupWindow` on source + live-stamped destination windows | Duplicate-open guard on existing-event destination. |
 | 3 | Event close | `src/features/events/close.js` | `closeGroupWindow` | Per open gw on the closing event. |
 | 4 | Calving (new calf) | `src/features/health/calving.js` | `splitGroupWindow` via `maybeSplitForGroup` | No-op when dam's group isn't on an open event. |
-| 5 | Edit Group checkboxes | `src/features/animals/index.js` (Edit Group sheet) | `splitGroupWindow` per affected group | Adds + removes aggregated into one `affectedGroupIds` pass. |
-| 6 | Edit Animal group change | `src/features/animals/index.js` (Edit Animal) | `splitGroupWindow` on source + target | Skips if neither group is placed. |
-| 7 | Group Weights bulk update | `src/features/animals/index.js` (Group Weights sheet) | `splitGroupWindow` (avg weight shifts) | Head count unchanged; split only if a weight was written. |
-| 8 | Split Group sheet | `src/features/animals/index.js` (Split Group) | `splitGroupWindow` on source (+ target if placed) | Target usually new → no-op for target. |
+| 5 | Edit Group checkboxes | `src/features/animals/groups/group-sheet.js` (Edit Group sheet) | `splitGroupWindow` per affected group | Adds + removes aggregated into one `affectedGroupIds` pass. |
+| 6 | Edit Animal group change | `src/features/animals/forms/save-animal.js` (Edit Animal) | `splitGroupWindow` on source + target | Skips if neither group is placed. |
+| 7 | Group Weights bulk update | `src/features/animals/weights/group-weights-sheet.js` (Group Weights sheet) | `splitGroupWindow` (avg weight shifts) | Head count unchanged; split only if a weight was written. |
+| 8 | Split Group sheet | `src/features/animals/groups/split-group-sheet.js` (Split Group) | `splitGroupWindow` on source (+ target if placed) | Target usually new → no-op for target. |
 | 9 | §7 Add group | `src/features/events/group-windows.js` | direct `add()` with live values | No prior window to split — opens a new window with live head/weight. |
 | 10 | §7 Remove group | `src/features/events/group-windows.js` | `closeGroupWindow` | Replaces bare `update()` so live values land on close. |
 | 11 | §7 per-row Edit — date joined | `src/features/events/edit-group-window.js` | — (view-only head and weight on open windows) | Open windows render live head and weight from the calc helpers. The Edit dialog writes only on Save, and only an open window's date joined and time joined. A closed window opens nothing and writes nothing. Closed-window average weight is corrected in Adjust weights (`src/features/events/adjust-window-weight.js`) and Settings > Tools refresh (`src/features/settings/refresh-past-weights.js`), which write only `avgWeightKg`. |

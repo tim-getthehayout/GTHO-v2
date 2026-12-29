@@ -24,7 +24,7 @@ const PRE_EXISTING = {
   'src/features/amendments/entry.js': 1, // application area hint (input side)
   'src/features/amendments/reference-tables.js': 1, // spreader capacity input
   'src/features/animals/managers/classes-manager.js': 1,
-  'src/features/animals/forms/animal-sheet.js': 1,
+  'src/features/animals/forms/animal-weight-fields.js': 1,
   'src/features/events/detail.js': 1, // paddock area edit input
   'src/features/events/edit-group-window.js': 1, // group-window weight input
   'src/features/events/edit-paddock-window.js': 1, // BRC acres (calc input)

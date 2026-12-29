@@ -274,10 +274,11 @@ describe('release notes', () => {
     {
       id: '2026-12-28',
       date: '2026-12-28',
-      title: 'Feed history shows the newest first',
+      title: 'Feed history, multi-page printing and map date range',
       highlights: [
         'On an event, Feed Entries and Feed Checks now both show the newest first, and show only the latest 3 until you tap Show all.',
         'Printed preg-check worksheets and certifier audit packets now include every page, not just the first.',
+        "The map's date range now ends on today's date each time you open GTHO or log in.",
       ],
     },
     {
@@ -636,10 +637,11 @@ describe("What's new dialog", () => {
     expect(latest.querySelector('details')).toBeNull();
     expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-28"]')).toBeTruthy();
     expect(latest.textContent).toContain('December 28, 2026');
-    expect(latest.textContent).toContain('Feed history shows the newest first');
-    expect(latest.querySelectorAll('li').length).toBe(2);
+    expect(latest.textContent).toContain('Feed history, multi-page printing and map date range');
+    expect(latest.querySelectorAll('li').length).toBe(3);
     expect(latest.textContent).toContain('On an event, Feed Entries and Feed Checks now both show the newest first, and show only the latest 3 until you tap Show all.');
     expect(latest.textContent).toContain('Printed preg-check worksheets and certifier audit packets now include every page, not just the first.');
+    expect(latest.textContent).toContain("The map's date range now ends on today's date each time you open GTHO or log in.");
 
     const earlier = dialog.querySelector('[data-testid="whats-new-earlier"]');
     expect(earlier.querySelector('h3').textContent).toBe('Earlier updates');
@@ -750,9 +752,10 @@ describe("What's new dialog", () => {
     expect(one.querySelector('[data-testid="whats-new-latest"]')).toBeTruthy();
     expect(one.querySelector('[data-testid="whats-new-earlier"]')).toBeNull();
     expect(one.textContent).toContain('December 28, 2026');
-    expect(one.textContent).toContain('Feed history shows the newest first');
+    expect(one.textContent).toContain('Feed history, multi-page printing and map date range');
     expect(one.textContent).toContain('On an event, Feed Entries and Feed Checks now both show the newest first, and show only the latest 3 until you tap Show all.');
     expect(one.textContent).toContain('Printed preg-check worksheets and certifier audit packets now include every page, not just the first.');
+    expect(one.textContent).toContain("The map's date range now ends on today's date each time you open GTHO or log in.");
   });
 
   it('opening marks the latest id seen, so the notice does not follow', () => {

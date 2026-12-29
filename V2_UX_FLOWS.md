@@ -2737,7 +2737,7 @@ Per-cow production, milk price or revenue, processor statement import, reports a
 
 ### 23.1 Layer picker (L1, Tim t1806s7168)
 
-One picker with three mutually exclusive views: **Normal**, **Pasture heat**, and **Bale-grazing top 10**. (#533 adds a fourth, **Bale-grazed**, after #526: §23.8.) Not separate on/off toggles. Normal is the default and keeps today's green style and popup. Switching to a heat layer paints paddocks from MAP-1 (`V2_CALCULATION_SPEC.md` §4.13) for the current date range and shows the legend. The last chosen layer and a custom date range persist per device.
+One picker with three mutually exclusive views: **Normal**, **Pasture heat**, and **Bale-grazing top 10**. (#533 adds a fourth, **Bale-grazed**, after #526: §23.8.) Not separate on/off toggles. Normal is the default and keeps today's green style and popup. Switching to a heat layer paints paddocks from MAP-1 (`V2_CALCULATION_SPEC.md` §4.13) for the current date range and shows the legend. The last chosen layer persists per device. From is remembered per device; To resets to today at the start of each new session and on login.
 
 ### 23.2 Date range (W1 + pick, Tim t1806s7168)
 

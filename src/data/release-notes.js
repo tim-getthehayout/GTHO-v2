@@ -6,10 +6,11 @@ export const RELEASE_NOTES = [
   {
     id: '2026-12-28',
     date: '2026-12-28',
-    title: 'Feed history shows the newest first',
+    title: 'Feed history, multi-page printing and map date range',
     highlights: [
       'On an event, Feed Entries and Feed Checks now both show the newest first, and show only the latest 3 until you tap Show all.',
       'Printed preg-check worksheets and certifier audit packets now include every page, not just the first.',
+      "The map's date range now ends on today's date each time you open GTHO or log in.",
     ],
   },
   {

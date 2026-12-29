@@ -397,6 +397,7 @@ export function renderTramplePct(initialValue = null) {
   const seq = ++trampleFieldSeq;
   const inputId = "obs-trample-pct-" + seq;
   const sliderId = "obs-trample-slider-" + seq;
+  const labelId = "obs-trample-label-" + seq;
   const errorId = "obs-trample-error-" + seq;
   const hintId = "obs-trample-hint-" + seq;
   const placeholder = t("event.tramplePctPlaceholder");
@@ -427,7 +428,7 @@ export function renderTramplePct(initialValue = null) {
     step: "1",
     value: String(clampedInit),
     className: "obs-trample-slider",
-    "aria-label": t("event.tramplePct"),
+    "aria-labelledby": labelId,
     "aria-valuetext": hasInit ? (String(initialValue) + "%") : placeholder,
     "aria-describedby": hintId,
     "data-testid": "obs-card-trample-slider",
@@ -464,18 +465,22 @@ export function renderTramplePct(initialValue = null) {
     }
   }
 
+  // Unparseable text in a number input reads as "" but is not a blank field.
+  function hasBadInput() {
+    return Boolean(input.validity?.badInput);
+  }
+
+  function isWholePercentage(n) {
+    return Number.isInteger(n) && n >= 0 && n <= 100;
+  }
+
   function validate() {
     const raw = input.value.trim();
-    if (!recorded && raw === "") {
+    if (!hasBadInput() && raw === "") {
       setError("");
       return { valid: true, errors: [] };
     }
-    if (raw === "") {
-      setError("");
-      return { valid: true, errors: [] };
-    }
-    const n = Number(raw);
-    if (!Number.isFinite(n) || n < 0 || n > 100) {
+    if (hasBadInput() || !isWholePercentage(Number(raw))) {
       const msg = t("event.tramplePctRangeError");
       setError(msg);
       return { valid: false, errors: [msg] };
@@ -486,6 +491,12 @@ export function renderTramplePct(initialValue = null) {
 
   input.addEventListener("input", () => {
     const raw = input.value.trim();
+    if (hasBadInput()) {
+      // Keep the slider at its last valid position; this is not a cleared field.
+      clearBtn.hidden = false;
+      setError(t("event.tramplePctRangeError"));
+      return;
+    }
     if (raw === "") {
       recorded = false;
       slider.value = "0";
@@ -497,8 +508,8 @@ export function renderTramplePct(initialValue = null) {
     recorded = true;
     clearBtn.hidden = false;
     const n = Number(raw);
-    if (Number.isFinite(n) && n >= 0 && n <= 100) {
-      slider.value = String(Math.round(n));
+    if (isWholePercentage(n)) {
+      slider.value = String(n);
       slider.setAttribute("aria-valuetext", raw + "%");
       setError("");
     } else {
@@ -538,7 +549,7 @@ export function renderTramplePct(initialValue = null) {
   ]);
 
   const container = el("div", { className: "obs-trample-row", "data-testid": "obs-card-trample-row" }, [
-    el("label", { className: "form-label", htmlFor: inputId }, [t("event.tramplePct")]),
+    el("label", { id: labelId, className: "form-label", for: inputId }, [t("event.tramplePct")]),
     controlsRow,
     slider,
     hintEl,

@@ -84,7 +84,7 @@ Conditionally rendered — **Feed Transfer** card:
 - `full-event` and `scoped-last` (if feed entries exist on the source event) — Move / Residual radio per batch × location, with forced remaining-quantity input on Residual (per OI-0136).
 - **`scoped-remaining` (OI-0240):** this card **must be hidden**. Do not render Move / Leave as residual radios. Replace it with stay-copy that **feed stays with the groups remaining on this event** (suggested: “Feed stays with groups remaining on this event.”). Default Move must not run `transferWizardPools` — that steals feed from remaining groups. Residual on this mode is a no-op (close-reading already skipped) but its fertility-ledger caption is misleading, so the radios must not appear. UX already said this card was skipped in `scoped-remaining` (OI-0066); `move-wizard.js` still rendered it until OI-0240.
 
-Conditionally rendered — **post-graze observation card** (Residual height, Recovery min/max days, Notes):
+Conditionally rendered — **post-graze observation card** (Residual height, Trampled (%), Recovery min/max days, Notes):
 
 | mode | source location type | Post-graze card |
 |---|---|---|
@@ -93,6 +93,8 @@ Conditionally rendered — **post-graze observation card** (Residual height, Rec
 | `scoped-last` | `confinement` | Hidden — corral / dry-lot has no standing forage to measure |
 | `full-event` | `land` | Shown |
 | `full-event` | `confinement` | Hidden |
+
+**Trampled (%):** When the post-graze card is shown and schema 81 is released, it includes optional Trampled (%) under Residual Height (whole numbers 0–100 + synced slider, blank by default; hidden for confinement/no-pasture). Unparseable text, decimals, and out-of-range values show ⚠ + an error and block Save.
 
 When shown, the card pre-fills: residual height from the location's forage type default (3-tier config A17), recovery min/max from last observation or forage type default. Values are validated per OI-0040 / OI-0041.
 
@@ -211,7 +213,7 @@ Adding or removing a paddock (location) from an active event. Triggered from the
 
 - **Trigger:** "Advance Strip" button on event card (visible when event has any paddock window with `is_strip_graze = true` and an open strip window)
 - **Flow:**
-  1. Close current strip window: date closed, time closed, residual height, recovery days, optional feed check (same fields as §2.2)
+  1. Close current strip window: date closed, time closed only. Unlike §2.2, Advance Strip has no post-graze fields (no residual height, Trampled (%), recovery days, or feed check).
   2. Open next strip window: date opened (default: same as close date), time opened, pre-graze height, forage cover, quality (same fields as §2.1)
   3. Option to **adjust remaining strip percentages** if the plan has changed mid-graze
   4. Option to **end strip grazing early** — closes current strip without opening next (remaining strips are never created)

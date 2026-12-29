@@ -92,11 +92,20 @@ describe('OI-0359 guide, tool version and template', () => {
     expect(FARM_ASSISTANT_GUIDE.length).toBeLessThanOrEqual(9000);
   });
 
-  it('is template 0.1.3 and the saving skill forbids a same-turn commit', () => {
-    expect(readFileSync(join(TEMPLATE, 'VERSION'), 'utf8').trim()).toBe('0.1.3');
+  it('is template 0.1.4 and the saving skill forbids a same-turn commit', () => {
+    expect(readFileSync(join(TEMPLATE, 'VERSION'), 'utf8').trim()).toBe('0.1.4');
     const skill = readFileSync(join(TEMPLATE, 'skills/saving-with-preview.md'), 'utf8');
     expect(skill).toContain('in the same turn as the preview');
     expect(skill).toContain('Never call `commit` in the same turn as the preview, even if the farmer earlier said "go ahead", "let\'s try again" or asked you to do it.');
+  });
+
+  it('released farm assistant templates contain the farmer-facing gap sentence and drop the old phrase', () => {
+    const farmerSentence = 'I\'ve sent your full request and the reason I couldn\'t do it to the GTHO team. It\'s also in your farm\'s Feedback list, labeled "Assistant couldn\'t do".';
+    const skill = readFileSync(join(TEMPLATE, 'skills/gaps-and-feedback.md'), 'utf8');
+    const instructions = readFileSync(join(TEMPLATE, 'INSTRUCTIONS.md'), 'utf8');
+    expect(skill).toContain(farmerSentence);
+    expect(skill).not.toContain('noted it for the GTHO team');
+    expect(instructions).not.toContain('noted it for the GTHO team');
   });
 });
 

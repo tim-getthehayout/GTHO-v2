@@ -166,6 +166,12 @@ describe('§15 ruling 6: the bundled prompt', () => {
     expect(readFileSync(BUNDLE_FILE, 'utf8')).toBe(renderBundle(readTemplate(TEMPLATE_DIR)));
   });
 
+  it('released onboarding bundle contains the farmer-facing gap sentence and drops the old phrase', () => {
+    const farmerSentence = 'I\'ve sent your full request and the reason I couldn\'t do it to the GTHO team. It\'s also in your farm\'s Feedback list, labeled "Assistant couldn\'t do".';
+    expect(ONBOARDING_PROMPT.instructions).toContain(farmerSentence);
+    expect(ONBOARDING_PROMPT.instructions).not.toContain('noted it for the GTHO team');
+  });
+
   it('the bundled prompt names exactly the onboarding tools (none until v0.1.0 lands)', () => {
     if (ONBOARDING_PROMPT === null) {
       expect(readTemplate(TEMPLATE_DIR)).toBeNull();
@@ -176,8 +182,8 @@ describe('§15 ruling 6: the bundled prompt', () => {
 
   it('guided setup chat polish (brief 2026-12-10, items 2 and 4a): template 0.4.3, explain rule and whole-section re-preview rule present', () => {
     const template = readTemplate(TEMPLATE_DIR);
-    expect(template.version).toBe('0.6.0');
-    expect(ONBOARDING_PROMPT.version).toBe('0.6.0');
+    expect(template.version).toBe('0.6.1');
+    expect(ONBOARDING_PROMPT.version).toBe('0.6.1');
     const text = ONBOARDING_PROMPT.instructions;
     expect(text).toContain('### What each record item is');
     for (const id of ['locations', 'groups', 'animal_classes', 'animals', 'feed_types', 'batches']) {
@@ -211,7 +217,7 @@ describe('§15 ruling 6: the bundled prompt', () => {
   });
 
   it('review follow-ups (Design comment 4380): prompt 0.4.3 uses the stop-for-now sentence; no "leave and come back" phrasing', () => {
-    expect(ONBOARDING_PROMPT.version).toBe('0.6.0');
+    expect(ONBOARDING_PROMPT.version).toBe('0.6.1');
     const text = ONBOARDING_PROMPT.instructions;
     const sentence = "You can stop any time; everything you've approved is saved, and you can pick up again from Settings → Guided setup.";
     expect(text.split(sentence).length - 1).toBe(3);
@@ -377,8 +383,8 @@ describe('§15 ruling 6: the bundled prompt', () => {
     it('8: version 0.4.3 in the template and the bundle, the bundle is fresh, 22 tools and 25 terms', async () => {
       const { namedTools, unregisteredTokens } = await import('../../../src/features/onboarding/server/driver-manifest.js');
       const { REVIEWED_DRIVER_TERMS } = await import('../../../scripts/onboarding-driver-terms.mjs');
-      expect(readTemplate(TEMPLATE_DIR).version).toBe('0.6.0');
-      expect(ONBOARDING_PROMPT.version).toBe('0.6.0');
+      expect(readTemplate(TEMPLATE_DIR).version).toBe('0.6.1');
+      expect(ONBOARDING_PROMPT.version).toBe('0.6.1');
       expect(readFileSync(BUNDLE_FILE, 'utf8')).toBe(renderBundle(readTemplate(TEMPLATE_DIR)));
       expect(namedTools(text())).toHaveLength(27);
       expect(REVIEWED_DRIVER_TERMS).toHaveLength(26);
@@ -447,8 +453,8 @@ describe('§15 ruling 6: the bundled prompt', () => {
       const { REVIEWED_DRIVER_TERMS } = await import('../../../scripts/onboarding-driver-terms.mjs');
       expect(text()).not.toMatch(/refresh|reopen|reload/i);
       expect(text()).not.toMatch(/keep current/i);
-      expect(readTemplate(TEMPLATE_DIR).version).toBe('0.6.0');
-      expect(ONBOARDING_PROMPT.version).toBe('0.6.0');
+      expect(readTemplate(TEMPLATE_DIR).version).toBe('0.6.1');
+      expect(ONBOARDING_PROMPT.version).toBe('0.6.1');
       expect(readFileSync(BUNDLE_FILE, 'utf8')).toBe(renderBundle(readTemplate(TEMPLATE_DIR)));
       expect(namedTools(text())).toHaveLength(27);
       expect(REVIEWED_DRIVER_TERMS).toHaveLength(26);

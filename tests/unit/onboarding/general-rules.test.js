@@ -17,9 +17,9 @@ const before = text.slice(0, rulesAt);
 const rules = text.slice(rulesAt, skillAt);
 
 describe('general rules in the onboarding prompt', () => {
-  it('version 0.6.0, rules sit after INSTRUCTIONS and before skill 01, and the format fence is gone', () => {
-    expect(ONBOARDING_PROMPT.version).toBe('0.6.0');
-    expect(readTemplate(TEMPLATE_DIR).version).toBe('0.6.0');
+  it('version 0.6.1, rules sit after INSTRUCTIONS and before skill 01, and the format fence is gone', () => {
+    expect(ONBOARDING_PROMPT.version).toBe('0.6.1');
+    expect(readTemplate(TEMPLATE_DIR).version).toBe('0.6.1');
     expect(rulesAt).toBeGreaterThan(0);
     expect(skillAt).toBeGreaterThan(rulesAt);
     expect(before.startsWith('# ')).toBe(true);
@@ -62,10 +62,10 @@ describe('general rules in the onboarding prompt', () => {
     expect(assembleInstructions(['A', 'B'])).toBe('A\n\nB\n');
   });
 
-  it('a published-driver dry run matches the bundled prompt at 0.6.0', async () => {
+  it('a published-driver dry run matches the bundled prompt at 0.6.1', async () => {
     const template = readTemplate(TEMPLATE_DIR);
     const driver = await buildDriver({ template, sourceCommit: 'local' });
-    expect(driver.version).toBe('0.6.0');
+    expect(driver.version).toBe('0.6.1');
     expect(driver.instructions).toBe(ONBOARDING_PROMPT.instructions);
   });
 });

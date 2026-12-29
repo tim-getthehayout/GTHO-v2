@@ -666,7 +666,7 @@ describe('F3 while 73 is held', () => {
 });
 
 describe('versions and onboarding wording (§9 item 4, §5, §8)', () => {
-  it('is tool version 12 and template 0.1.3, and guided setup descriptions stay today\'s words', () => {
+  it('is tool version 12 and template 0.1.4, and guided setup descriptions stay today\'s words', () => {
     expect(TOOL_VERSION).toBe('16');
     const insert = TOOL_DEFS.find((tool) => tool.name === 'insert').description;
     expect(insert).toContain('Nothing is saved until you call commit with the returned token.');
@@ -678,14 +678,14 @@ describe('versions and onboarding wording (§9 item 4, §5, §8)', () => {
     expect(ONBOARDING_TOOL_DEFS.find((tool) => tool.name === 'insert').description).not.toContain(PLACE_SENTENCE);
     expect(ONBOARDING_TOOL_DEFS.find((tool) => tool.name === 'insert').description).not.toContain(FEED_SENTENCE);
 
-    expect(readFileSync(join(TEMPLATE, 'VERSION'), 'utf8').trim()).toBe('0.1.3');
+    expect(readFileSync(join(TEMPLATE, 'VERSION'), 'utf8').trim()).toBe('0.1.4');
     const skill = readFileSync(join(TEMPLATE, 'skills/feed-delivery.md'), 'utf8');
     expect(skill).toContain('GTHO lowers the amount stored at that place and what is left, in the same save. Do not change `batch_location_balances` or `remaining` yourself.');
     expect(skill).toContain('Placing a batch that is not stored anywhere yet: one `insert` on `batch_moves` with the batch, `to_location_id` and quantity, and no `from_location_id`.');
     expect(skill).toContain("Never edit the amount stored at a place, a recorded move, or a batch's remaining directly.");
     const changelog = readFileSync(join(TEMPLATE, 'CHANGELOG.md'), 'utf8');
     const firstBullet = changelog.split('\n').find((line) => line.startsWith('- '));
-    expect(firstBullet.startsWith('- 0.1.3 — 2026-12-23 —')).toBe(true);
+    expect(firstBullet.startsWith('- 0.1.4 — 2026-12-29 —')).toBe(true);
     const saving = readFileSync(join(TEMPLATE, 'skills/saving-with-preview.md'), 'utf8');
     expect(saving).toContain('Never call `commit` in the same turn as the preview');
     expect(saving).not.toContain('not stored anywhere yet');

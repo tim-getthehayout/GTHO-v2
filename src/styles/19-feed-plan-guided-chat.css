@@ -1,0 +1,192 @@
+/* ------------------------------------------------------------------ */
+/* #436 / OI-0281 stored-feed plan card                               */
+/* ------------------------------------------------------------------ */
+.feed-plan-card {
+  margin: 0 0 var(--space-4);
+}
+.feed-plan-stat {
+  margin-top: var(--space-3);
+}
+.feed-plan-stat-label {
+  font-weight: 600;
+  font-size: 13px;
+}
+.feed-plan-stat-values {
+  font-size: 13px;
+  color: var(--text2);
+}
+.feed-plan-savings {
+  font-size: 16px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+/* #377 slice 1: season forecast block (headline, bales, covers-through, count prompt) */
+.feed-forecast {
+  margin-top: var(--space-3);
+}
+.feed-forecast-headline {
+  font-size: 16px;
+  font-weight: 700;
+}
+.feed-forecast-covers {
+  font-size: 14px;
+  margin-top: 2px;
+}
+.feed-forecast-stale {
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+/* #377 slice 2a: $ under month cells, pace badge (O) */
+.feed-plan-cell-cost {
+  font-size: 11px;
+  color: var(--text2);
+}
+.feed-pace {
+  margin-top: var(--space-3);
+  font-size: 13px;
+}
+.feed-pace-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.feed-pace-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.feed-pace-badge {
+  font-size: 15px;
+  font-weight: 700;
+}
+.feed-pace-fed {
+  color: var(--text2);
+}
+.feed-plan-months {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: var(--space-4);
+  font-size: 13px;
+}
+.feed-plan-months th,
+.feed-plan-months td {
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.feed-plan-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+/* #507: desktop Feed summary and the Open Feed Budget link on the phone card */
+.feed-plan-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 var(--space-4);
+}
+.feed-plan-open-row {
+  margin: 0 0 var(--space-2);
+}
+
+/* #377 slice 2b: scorecard and the "Stored feed by month" report */
+.feed-scorecard {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.feed-scorecard-line {
+  font-size: 13px;
+  margin-top: 2px;
+}
+.feed-scorecard-prior {
+  margin-top: var(--space-3);
+}
+.feed-plan-report {
+  margin-top: var(--space-4);
+}
+.feed-plan-report-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.feed-plan-report .feed-plan-months {
+  margin-top: var(--space-2);
+}
+.feed-plan-month-total td {
+  font-weight: 600;
+}
+.reports-table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.reports-table-scroll-hint {
+  margin: 0 0 var(--space-2);
+}
+@media (max-width: 767px) {
+  /* The Feed card's by-month report is a desktop surface (Reports has it too). */
+  .feed-plan-report { display: none; }
+}
+
+/* #437 PR D D1b-2 slice 4: the full-screen guided setup chat (§15 ruling 7). */
+.guided-chat { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: var(--bg); }
+.guided-chat-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 0.5px solid var(--border); }
+.guided-chat-title { margin: 0; font-size: 1.1rem; }
+.guided-chat-main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: var(--space-3) var(--space-4); gap: var(--space-2); overflow-y: auto; }
+/* Driver 0.4.3 brief §12, §14.3: the composer and the Finish slot are a row below the scroller, not inside it. */
+.guided-chat-dock { flex: 0 0 auto; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-4) var(--space-3); border-top: 0.5px solid var(--border); background: var(--bg); }
+.guided-chat-dock:empty { display: none; }
+.guided-offline, .guided-start { margin: auto; max-width: 32rem; text-align: center; }
+.guided-checklist { border: 0.5px solid var(--border); border-radius: 8px; padding: var(--space-2); }
+.guided-checklist-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: 4px 0; }
+.guided-checklist-label { flex: 1; }
+.guided-messages { flex: 1; display: flex; flex-direction: column; gap: var(--space-2); }
+.guided-bubble { max-width: 85%; padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Guided setup chat polish (brief 2026-12-10, item 1): --green-l is light in both themes and the
+   text inherited --text, which is light in dark mode (about 1.1:1, so the farmer's own reply looked
+   blank). The tint tokens have a dark override. */
+.guided-bubble-user { align-self: flex-end; background: var(--tint-green); color: var(--on-tint-green); }
+.guided-bubble-assistant { align-self: flex-start; background: var(--bg2); }
+.guided-compose { display: flex; gap: var(--space-2); align-items: flex-end; }
+/* Guided chat UI ruling (Dec 10): the shared .auth-input (width: 100%) and .btn (width: 100%)
+   both claimed the whole row, and flex: 1 gave the textarea a 0% base, so the textarea collapsed
+   to a sliver and Send stretched across the row. The textarea now takes the free width and Send
+   is sized to its label. */
+.guided-input { flex: 1 1 auto; min-width: 0; width: auto; min-height: 3.25rem; resize: vertical; }
+.guided-compose > .btn { flex: 0 0 auto; width: auto; white-space: nowrap; }
+/* The chat's intro / status note: body size and the secondary text colour (form-hint's
+   --text3 is 2.8:1 on white). Copy unchanged. */
+.guided-messages .guided-note { font-size: 1rem; color: var(--text2); }
+/* §17.4 / §18.7 farmer notices in Settings → Guided setup: readable secondary text (--text2). */
+.guided-ai-notice { color: var(--text2); margin: var(--space-2) 0; }
+.guided-ai-notice-long { font-size: 13px; color: var(--text2); margin-top: var(--space-3); }
+.guided-ai-notice-long p { margin: var(--space-2) 0 0; }
+.guided-ai-notice-title { font-weight: 600; }
+.guided-preview-column { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 0; }
+.guided-preview-column.changed { font-weight: 600; }
+.guided-preview-column-label { flex: 1 1 100%; }
+.guided-preview-rows { margin: 4px 0; padding-left: 1.2rem; }
+/* Guided setup chat polish (brief 2026-12-10, item 4b): an earlier Approve card whose section got a
+   newer card is muted; its Approve button is hidden and disabled. */
+.guided-preview[data-state="replaced"] { opacity: 0.6; }
+.guided-preview-replaced { font-style: italic; }
+
+/* D3a review 4463 N9: upload card lists stay inside the card padding. */
+.guided-rowcard-section ul,
+.guided-mapping-columns,
+.guided-mapping-examples,
+.guided-rowcard-rows {
+  padding-left: 1.25rem;
+  margin: 0.25rem 0;
+}
+

@@ -16,6 +16,7 @@ vi.mock('../../../src/data/schema-release.js', async (orig) => {
 import { runToolCall, TOOL_DEFS, ONBOARDING_TOOL_DEFS } from '../../../src/features/connector/server/tools.js';
 import { createBotDb } from '../../../src/features/connector/server/rest.js';
 import { TOOL_VERSION } from '../../../src/features/connector/server/config.js';
+import { farmAssistantGuide } from '../../../src/features/connector/server/assistant-guide.js';
 import { commitPreview, PREVIEW_NEXT_STEP, canonicalJson, sha256Hex } from '../../../src/features/connector/server/writes.js';
 import {
   createFakeSupabase, writeBegin, botJwt, callerError,
@@ -666,7 +667,7 @@ describe('F3 while 73 is held', () => {
 });
 
 describe('versions and onboarding wording (§9 item 4, §5, §8)', () => {
-  it('is tool version 12 and template 0.1.4, and guided setup descriptions stay today\'s words', () => {
+  it('is tool version 12 and template 0.2.0, and guided setup descriptions stay today\'s words', () => {
     expect(TOOL_VERSION).toBe('16');
     const insert = TOOL_DEFS.find((tool) => tool.name === 'insert').description;
     expect(insert).toContain('Nothing is saved until you call commit with the returned token.');
@@ -678,16 +679,19 @@ describe('versions and onboarding wording (§9 item 4, §5, §8)', () => {
     expect(ONBOARDING_TOOL_DEFS.find((tool) => tool.name === 'insert').description).not.toContain(PLACE_SENTENCE);
     expect(ONBOARDING_TOOL_DEFS.find((tool) => tool.name === 'insert').description).not.toContain(FEED_SENTENCE);
 
-    expect(readFileSync(join(TEMPLATE, 'VERSION'), 'utf8').trim()).toBe('0.1.4');
-    const skill = readFileSync(join(TEMPLATE, 'skills/feed-delivery.md'), 'utf8');
-    expect(skill).toContain('GTHO lowers the amount stored at that place and what is left, in the same save. Do not change `batch_location_balances` or `remaining` yourself.');
-    expect(skill).toContain('Placing a batch that is not stored anywhere yet: one `insert` on `batch_moves` with the batch, `to_location_id` and quantity, and no `from_location_id`.');
-    expect(skill).toContain("Never edit the amount stored at a place, a recorded move, or a batch's remaining directly.");
+    expect(readFileSync(join(TEMPLATE, 'VERSION'), 'utf8').trim()).toBe('0.2.0');
+    const skill = farmAssistantGuide(true);
+    expect(skill).toContain("GTHO lowers the amount stored at that place and what is left in that same save.");
+    expect(skill).toContain("Never edit the amount stored at a place (batch_location_balances), a recorded move (batch_moves), or a batch's remaining (batches.remaining) directly.");
+    expect(skill).toContain("Placing a batch that is not stored anywhere yet: one insert on batch_moves with the batch, to_location_id and quantity, and no from_location_id.");
+    expect(skill).toContain("GTHO lowers the amount stored at that place and what is left in that same save.");
+    expect(skill).toContain("Never edit the amount stored at a place (batch_location_balances), a recorded move (batch_moves), or a batch's remaining (batches.remaining) directly.");
     const changelog = readFileSync(join(TEMPLATE, 'CHANGELOG.md'), 'utf8');
     const firstBullet = changelog.split('\n').find((line) => line.startsWith('- '));
-    expect(firstBullet.startsWith('- 0.1.4 — 2026-12-29 —')).toBe(true);
-    const saving = readFileSync(join(TEMPLATE, 'skills/saving-with-preview.md'), 'utf8');
-    expect(saving).toContain('Never call `commit` in the same turn as the preview');
-    expect(saving).not.toContain('not stored anywhere yet');
+    expect(firstBullet.startsWith('- 0.2.0 — 2026-12-29 —')).toBe(true);
+    const saving = farmAssistantGuide(true);
+    expect(saving).toContain("Never call commit in the same turn as the preview");
+    expect(saving).toContain("Placing a batch that is not stored anywhere yet: one insert on batch_moves with the batch, to_location_id and quantity, and no from_location_id.");
+    expect(saving).toContain("GTHO lowers the amount stored at that place and what is left in that same save.");
   });
 });

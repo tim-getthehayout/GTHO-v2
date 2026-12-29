@@ -8,7 +8,7 @@ These folders hold the shareable Grok Bot templates that a farm adds to its **ow
 
 | Folder | Template name | Status |
 |---|---|---|
-| [`gtho-farm-assistant/`](gtho-farm-assistant/) | GTHO Farm Assistant | v0.1.0 (#562). Read tools are live with #437 PR B; the save skills are written ahead for PR C. |
+| [`gtho-farm-assistant/`](gtho-farm-assistant/) | GTHO Farm Assistant | v0.2.0 (thin; playbook served by gtho-mcp). |
 | [`gtho-onboarding/`](gtho-onboarding/) | GTHO Onboarding | v0.2.0 (#568, [ONBOARDING_PR_D_2026-12-06.md](../../session_briefs/ONBOARDING_PR_D_2026-12-06.md) §3.9, §15 ruling 6, §18.4: the assistant speaks first, and never changes its own instructions). A later PR loads landed versions at run time from private Storage ([GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md](../../session_briefs/GUIDED_SETUP_RUNTIME_DRIVER_2026-12-10.md)); the folder stays the reviewed source. **In-app, not a Grok Bot template:** Build bundles it into the `gtho-onboarding` edge function (`scripts/bundle-onboarding-prompt.mjs`); farms never add it to a bot and it is not shared by link. |
 
 ## Layout of a template folder
@@ -20,6 +20,8 @@ These folders hold the shareable Grok Bot templates that a farm adds to its **ow
   VERSION           one line, semver
   CHANGELOG.md      one line per version, newest first
 ```
+
+- **gtho-farm-assistant/ from 0.2.0 has no skills.** Its playbook is bots/guides/farm-assistant/.
 
 ### `gtho-onboarding/` differs from the Grok Bot templates
 
@@ -42,7 +44,7 @@ These folders hold the shareable Grok Bot templates that a farm adds to its **ow
 1. Edit the files in the template folder.
 2. Bump `VERSION` (patch for wording, minor for a new or changed skill, major for a change in how the bot must behave) and add one `CHANGELOG.md` line.
 3. Check the change against the tool contract (060 §10) and the current connector PR. A change to the connector's tool names, arguments, envelope or error codes owes a check of these files (DOCS_MAP row `bots/`).
-4. Land it as a docs commit (Design). Orchestrator re-shares the template link; bots already made from an older version are updated by hand.
+4. Land it as a docs commit (Design). The Farm Assistant playbook lives in bots/guides/farm-assistant/ and reaches every connected assistant from the connector, so a playbook change needs no template re-share. Only a change to the thin 0.2.0 instructions is shared again; bots already made from an older thin version are updated by hand.
 
 ## Who makes the bots
 

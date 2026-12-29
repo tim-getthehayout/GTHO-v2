@@ -385,3 +385,172 @@ export function parseIntOrNull(str) {
   const v = parseInt(str, 10);
   return isNaN(v) ? null : v;
 }
+
+let trampleFieldSeq = 0;
+
+/**
+ * Trampled (%) — optional 0–100 number box + synced native range slider (schema 081).
+ * Starts blank ("Not recorded"); moving the slider to 0 records 0, distinct from blank.
+ * Never uses a color-only track; errors pair a warning icon with text.
+ */
+export function renderTramplePct(initialValue = null) {
+  const seq = ++trampleFieldSeq;
+  const inputId = "obs-trample-pct-" + seq;
+  const sliderId = "obs-trample-slider-" + seq;
+  const errorId = "obs-trample-error-" + seq;
+  const hintId = "obs-trample-hint-" + seq;
+  const placeholder = t("event.tramplePctPlaceholder");
+  const hasInit = initialValue != null && initialValue !== "";
+  let recorded = hasInit;
+  const initNum = hasInit ? Number(initialValue) : null;
+  const clampedInit = (initNum != null && Number.isFinite(initNum)) ? Math.min(100, Math.max(0, Math.round(initNum))) : 0;
+
+  const input = el("input", {
+    id: inputId,
+    type: "number",
+    inputmode: "decimal",
+    className: "obs-compact-input obs-trample-input",
+    placeholder,
+    min: "0",
+    max: "100",
+    step: "1",
+    value: hasInit ? String(initialValue) : "",
+    "aria-describedby": hintId + " " + errorId,
+    "data-testid": "obs-card-trample-pct",
+  });
+
+  const slider = el("input", {
+    id: sliderId,
+    type: "range",
+    min: "0",
+    max: "100",
+    step: "1",
+    value: String(clampedInit),
+    className: "obs-trample-slider",
+    "aria-label": t("event.tramplePct"),
+    "aria-valuetext": hasInit ? (String(initialValue) + "%") : placeholder,
+    "aria-describedby": hintId,
+    "data-testid": "obs-card-trample-slider",
+  });
+
+  const clearBtn = el("button", {
+    type: "button",
+    className: "btn btn-outline btn-xs obs-trample-clear",
+    "data-testid": "obs-card-trample-clear",
+  }, [t("event.tramplePctClear")]);
+  clearBtn.hidden = !recorded;
+
+  const errorTextEl = el("span", {}, [""]);
+  const errorEl = el("div", {
+    id: errorId,
+    className: "obs-trample-error",
+    role: "alert",
+    "data-testid": "obs-card-trample-error",
+  }, [
+    el("span", { "aria-hidden": "true" }, ["⚠"]),
+    errorTextEl,
+  ]);
+  errorEl.hidden = true;
+
+  function setError(msg) {
+    if (msg) {
+      errorTextEl.textContent = msg;
+      errorEl.hidden = false;
+      input.setAttribute("aria-invalid", "true");
+    } else {
+      errorTextEl.textContent = "";
+      errorEl.hidden = true;
+      input.removeAttribute("aria-invalid");
+    }
+  }
+
+  function validate() {
+    const raw = input.value.trim();
+    if (!recorded && raw === "") {
+      setError("");
+      return { valid: true, errors: [] };
+    }
+    if (raw === "") {
+      setError("");
+      return { valid: true, errors: [] };
+    }
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0 || n > 100) {
+      const msg = t("event.tramplePctRangeError");
+      setError(msg);
+      return { valid: false, errors: [msg] };
+    }
+    setError("");
+    return { valid: true, errors: [] };
+  }
+
+  input.addEventListener("input", () => {
+    const raw = input.value.trim();
+    if (raw === "") {
+      recorded = false;
+      slider.value = "0";
+      slider.setAttribute("aria-valuetext", placeholder);
+      clearBtn.hidden = true;
+      setError("");
+      return;
+    }
+    recorded = true;
+    clearBtn.hidden = false;
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 0 && n <= 100) {
+      slider.value = String(Math.round(n));
+      slider.setAttribute("aria-valuetext", raw + "%");
+      setError("");
+    } else {
+      setError(t("event.tramplePctRangeError"));
+    }
+  });
+
+  slider.addEventListener("input", () => {
+    recorded = true;
+    input.value = slider.value;
+    slider.setAttribute("aria-valuetext", slider.value + "%");
+    clearBtn.hidden = false;
+    setError("");
+  });
+
+  clearBtn.addEventListener("click", () => {
+    recorded = false;
+    input.value = "";
+    slider.value = "0";
+    slider.setAttribute("aria-valuetext", placeholder);
+    clearBtn.hidden = true;
+    setError("");
+  });
+
+  const hintEl = el("div", {
+    id: hintId,
+    className: "obs-trample-hint",
+    "data-testid": "obs-card-trample-hint",
+  }, [t("event.tramplePctHint")]);
+
+  const controlsRow = el("div", { className: "obs-trample-controls" }, [
+    el("div", { className: "input-suffix obs-trample-suffix" }, [
+      input,
+      el("span", { className: "input-suffix-label", "aria-hidden": "true" }, ["%"]),
+    ]),
+    clearBtn,
+  ]);
+
+  const container = el("div", { className: "obs-trample-row", "data-testid": "obs-card-trample-row" }, [
+    el("label", { className: "form-label", htmlFor: inputId }, [t("event.tramplePct")]),
+    controlsRow,
+    slider,
+    hintEl,
+    errorEl,
+  ]);
+
+  function getValue() {
+    const raw = input.value.trim();
+    if (!recorded || raw === "") return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  return { container, input, slider, clearBtn, getValue, validate };
+}

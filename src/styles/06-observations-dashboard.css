@@ -412,3 +412,29 @@ body.field-mode .sheet-handle { display: none; }
 
 .feed-dot-fed { background: var(--color-green-base); }
 .feed-dot-unfed { background: var(--color-amber-base); }
+
+/* Trampled (%) field on post-graze close-out card (migration 081) */
+.obs-trample-row { margin-bottom: 10px; }
+.obs-trample-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.obs-trample-suffix { width: 150px; max-width: 100%; }
+.obs-trample-input { width: 100%; box-sizing: border-box; }
+.obs-trample-clear[hidden] { display: none; }
+.obs-trample-slider {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  cursor: pointer;
+  accent-color: var(--color-teal-base, #0a7ea4);
+}
+.obs-trample-hint { font-size: 11px; color: var(--text2); margin-top: 2px; }
+.obs-trample-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-red-base, #d32f2f);
+  margin-top: 4px;
+}
+.obs-trample-error[hidden] { display: none; }

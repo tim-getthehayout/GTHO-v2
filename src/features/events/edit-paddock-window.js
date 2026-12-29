@@ -52,6 +52,10 @@ export function findEventObservation(locationId, pwId, type) {
  * Never reports success unless local save + sync enqueue (when adapter present) succeeded.
  */
 function persistObservationCard({ card, existingObs, operationId, locationId, pwId, type }) {
+  if (typeof card.validate === 'function') {
+    const validation = card.validate();
+    if (!validation.valid) throw new Error(validation.errors.join(', '));
+  }
   const values = card.getValues();
   let saved;
   if (existingObs) {
@@ -255,8 +259,10 @@ export function openEditPaddockWindowDialog(pw, event, operationId) {
 
     postGrazeCard = renderPostGrazeCard({
       farmSettings,
+      hideTrample: residualSkipped(),
       initialValues: postGrazeObs ? {
         residualHeightCm: postGrazeObs.residualHeightCm,
+        tramplePct: postGrazeObs.tramplePct,
         recoveryMinDays: postGrazeObs.recoveryMinDays,
         recoveryMaxDays: postGrazeObs.recoveryMaxDays,
         notes: postGrazeObs.notes,
@@ -348,6 +354,13 @@ export function openEditPaddockWindowDialog(pw, event, operationId) {
     if (overlaps.length) {
       statusEl.appendChild(el('span', {}, [t('event.paddockAlreadyHasWindowInRange')]));
       return false;
+    }
+    if (!residualSkipped() && postGrazeCard) {
+      const pv = postGrazeCard.validate();
+      if (!pv.valid) {
+        statusEl.appendChild(el('span', {}, [pv.errors.join(', ')]));
+        return false;
+      }
     }
 
     try {

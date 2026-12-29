@@ -13,12 +13,13 @@
  */
 
 import { el } from '../../ui/dom.js';
+import { isTramplePctReleased } from '../../data/schema-release.js';
 import {
-  getUnitSystem, renderHeader, renderResidualHeight, renderRecoveryWindow, renderNotes,
+  getUnitSystem, renderHeader, renderResidualHeight, renderTramplePct, renderRecoveryWindow, renderNotes,
   heightInputToCm, parseIntOrNull,
 } from './_shared.js';
 
-export function renderPostGrazeCard({ farmSettings = null, initialValues = {} } = {}) {
+export function renderPostGrazeCard({ farmSettings = null, initialValues = {}, hideTrample = false } = {}) {
   const unitSys = getUnitSystem();
 
   // Seed recovery defaults from farm settings when the caller doesn't pass them.
@@ -31,26 +32,34 @@ export function renderPostGrazeCard({ farmSettings = null, initialValues = {} } 
 
   const header = renderHeader('event.postGrazeObs', false);
   const residual = renderResidualHeight(initResidualCm, unitSys);
+  const trample = (!hideTrample && isTramplePctReleased())
+    ? renderTramplePct(initialValues.tramplePct ?? null)
+    : null;
   const recovery = renderRecoveryWindow(initMin, initMax);
   const notes = renderNotes(initialValues.notes);
+
+  const children = [header, residual.container];
+  if (trample) children.push(trample.container);
+  children.push(recovery.container, notes.container);
 
   const container = el('div', {
     className: 'obs-fields obs-post-graze-card',
     'data-testid': 'obs-post-graze-card',
-  }, [header, residual.container, recovery.container, notes.container]);
+  }, children);
 
   return {
     container,
     getValues() {
       return {
         residualHeightCm: heightInputToCm(residual.input.value, unitSys),
+        ...(trample ? { tramplePct: trample.getValue() } : {}),
         recoveryMinDays: parseIntOrNull(recovery.minInput.value),
         recoveryMaxDays: parseIntOrNull(recovery.maxInput.value),
         notes: notes.input.value.trim() || null,
       };
     },
     validate() {
-      return { valid: true, errors: [] };
+      return trample ? trample.validate() : { valid: true, errors: [] };
     },
   };
 }

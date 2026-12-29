@@ -1097,8 +1097,10 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
       for (const pw of paddockPlan.toClose) {
         closePaddockWindow(pw.locationId, sourceEvent.id, dateOut, timeOut);
         // Skip an empty close observation on a 100% stored or confinement window.
-        const values = postGraze ? postGraze.getValues() : {};
-        if ((isNoPasturePw(pw) || isConfinementLocation(getById('locations', pw.locationId))) && observationPayloadEmpty(values)) continue;
+        const isInactiveForage = isNoPasturePw(pw) || isConfinementLocation(getById('locations', pw.locationId));
+        const rawValues = postGraze ? postGraze.getValues() : {};
+        const values = isInactiveForage ? (({ tramplePct: _drop, ...rest }) => rest)(rawValues) : rawValues;
+        if (isInactiveForage && observationPayloadEmpty(values)) continue;
         createObservation(operationId, pw.locationId, 'close', pw.id, new Date().toISOString(), values);
       }
 

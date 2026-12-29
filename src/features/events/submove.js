@@ -251,7 +251,7 @@ export function openSubmoveCloseSheet(paddockWindow, _operationId) {
   if (landWindows.length) postGrazeWrap.appendChild(postGraze.container);
   for (const pw of confinementWindows) {
     const loc = getById('locations', pw.locationId);
-    const card = renderPostGrazeCard({ farmSettings: farmSettings2 });
+    const card = renderPostGrazeCard({ farmSettings: farmSettings2, hideTrample: true });
     const node = el('div', {}, [el('div', { className: 'form-label' }, [loc?.name || pw.locationId]), card.container]);
     postGrazeWrap.appendChild(wrapInactiveForage(node, `submove-close-postgraze-inactive-${pw.locationId}`));
   }

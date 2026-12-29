@@ -202,7 +202,7 @@ Adding or removing a paddock (location) from an active event. Triggered from the
 
 - **Trigger:** "Close" button on the paddock's row within the event card
 - **No primary paddock (OI-0102):** Any open window can close on its own, including a member of a set opened together. Closing one gate does not close the others. A cohort also has "Close these," which closes every still-open member and copies one residual onto each. There is no anchor column. Leaving the last open window is still a close-event / move, not an empty event.
-- **Flow:** Date closed, time closed, residual height, recovery days, optional feed check for this paddock. A single-gate close has its own reading. A cohort close has one reading copied onto each window that Save closes.
+- **Flow:** Date closed, time closed, residual height, optional Trampled (%) (0–100 number + synced slider, blank by default with 33% rule-of-thumb hint, hidden for confinement/no-pasture; gated on schema 81), recovery days, optional feed check for this paddock. A single-gate close has its own reading. A cohort close has one reading copied onto each window that Save closes.
 - **Data:** Sets `date_closed`, `time_closed` on the paddock window
 - **Side effect:** Creates `paddock_observation` (type='close') with residual data
 - **Confinement handling:** If the location has `capture_percent > 0`, excretion NPK for the window's duration is routed to the associated manure batch.
@@ -537,7 +537,7 @@ Closing an event when the group is going off-pasture entirely (e.g., sold, to ba
 ### 9.1 Flow
 
 - **Trigger:** Event card → "Close event"
-- **Fields:** Date out, time out, residual height, recovery days, feed check (if feed exists)
+- **Fields:** Date out, time out, residual height, optional Trampled (%) (0–100 number + synced slider, blank by default with 33% hint, hidden for confinement/no-pasture; gated on schema 81), recovery days, feed check (if feed exists)
 - **Data:** Same close actions as Move Wizard Step 3 left side, without creating a new event
 - **Confinement handling:** Same as Move Wizard — if any paddock windows point to confinement or partial-capture locations, captured NPK is routed to the associated manure batch based on `location.capture_percent × excretion NPK × (window duration / event duration)`.
 

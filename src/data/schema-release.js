@@ -31,8 +31,9 @@
  * Schema 77 (declared grazing seasons, supplement log, certification attachments) is released.
  * Schema 78 (farm_settings unweaned ADG defaults) is released.
  * Schema 79 (weight refresh runs) is released.
- * Schema 80 (connector gaps copied into farm Feedback) is released by this release PR.
- * RELEASED_SCHEMA_VERSION is 80; HELD_SCHEMA_VERSIONS is [].
+ * Schema 80 (connector gaps copied into farm Feedback) is released.
+ * Schema 81 (paddock_observations.trample_pct) is held.
+ * RELEASED_SCHEMA_VERSION is 80; HELD_SCHEMA_VERSIONS is [81].
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
 export const RELEASED_SCHEMA_VERSION = 80;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
@@ -272,11 +273,17 @@ export const WEIGHT_REFRESH_RUNS_SCHEMA_VERSION = 79;
 // Disclosure wording turns on once the ceiling reaches 80 and 80 is not held (isGapFeedbackReleased).
 // TOOL_VERSION stays '16'.
 export const GAP_FEEDBACK_SCHEMA_VERSION = 80;
-export const HELD_SCHEMA_VERSIONS = [];
+// Migration 081 (paddock_observations.trample_pct). HELD until its release PR after verified apply.
+export const TRAMPLE_PCT_SCHEMA_VERSION = 81;
+export const HELD_SCHEMA_VERSIONS = [81];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 081 (paddock_observations.trample_pct, held). Proof for restore. No new table.
+  81: {
+    paddock_observations: ['trample_pct'],
+  },
   // 080 (connector gaps copied into Feedback, released).
   // Function-only: empty proof, same as 072–074. Keep this proof after release.
   80: {},
@@ -601,4 +608,15 @@ export function isGapFeedbackReleased(ceiling = RELEASED_SCHEMA_VERSION, held = 
   return Number.isInteger(ceiling)
     && ceiling >= GAP_FEEDBACK_SCHEMA_VERSION
     && !held.includes(GAP_FEEDBACK_SCHEMA_VERSION);
+}
+
+/**
+ * Grazing close-out trample percentage (081): true only once the ceiling reaches 81
+ * and 81 is not held. Until then toSupabaseShape() omits trample_pct so nothing writes
+ * the unapplied column.
+ */
+export function isTramplePctReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
+  return Number.isInteger(ceiling)
+    && ceiling >= TRAMPLE_PCT_SCHEMA_VERSION
+    && !held.includes(TRAMPLE_PCT_SCHEMA_VERSION);
 }

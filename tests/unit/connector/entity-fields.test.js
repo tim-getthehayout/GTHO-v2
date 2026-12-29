@@ -91,7 +91,7 @@ describe('connector entity fields', () => {
     // The 061 PGlite harness generates the catalog from migrations 001–063 and pins 63.
     expect(CATALOG_SCHEMA_VERSION).toBe(63);
     expect(RELEASED_SCHEMA_VERSION).toBe(80);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([81]);
     expect(TOOL_VERSION).toBe('16');
     expect(TABLE_COLUMNS).not.toHaveProperty('grazing_seasons');
     expect(TABLE_COLUMNS).not.toHaveProperty('supplement_logs');

@@ -192,7 +192,7 @@ Farms' existing external assistants are updated by hand, and guided-setup sessio
 - When released and the RPC succeeds, `reportGap` returns `gap_id` as today plus `tell_farmer`, whose value is `Tell the farmer: ` followed by the farmer-facing sentence at the start of §5.
 - Automatic `too_large` gaps need the same disclosure. Change `logTooLarge` in `read-rows.js` to return true only when the RPC succeeded. When released and it returned true, pass `tell_farmer` in the extra fields of that `too_large` `ToolError`; `src/features/connector/server/tools.js` already forwards `err.extra`. Its value is `Tell the farmer: ` followed by:
   > I've sent a note about this to the GTHO team, with the full details. It's also in your farm's Feedback list, labeled "Assistant couldn't do".
-  
+
   If logging failed, add no disclosure.
 - While held, return exactly the current results and errors.
 

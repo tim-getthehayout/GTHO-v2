@@ -2741,7 +2741,7 @@ One picker with three mutually exclusive views: **Normal**, **Pasture heat**, an
 
 ### 23.2 Date range (W1 + pick, Tim t1806s7168)
 
-The heat layers default to the last 12 months ending farm-local today (inclusive start 12 calendar months earlier; example: 2026-12-01 → 2025-12-01 through 2026-12-01). Start and end are pickable. Days after today are not counted. "Last 12 months" (or Reset) returns to the default. A start after the end shows a short empty-range message and paints nothing new; it does not crash. The Normal layer does not depend on the date range; the control can hide on Normal and show on the two heat layers.
+The heat layers default to the last 12 months ending farm-local today (inclusive start 12 calendar months earlier; example: 2026-12-01 → 2025-12-01 through 2026-12-01). Start and end are pickable. Days after today are not counted. "Last 12 months" (or Reset) returns to the default. A start after the end shows a short empty-range message and paints nothing new; it does not crash. The Normal layer does not depend on the date range; the control can hide on Normal and show on the two heat layers. To resets to today on every new session (a new tab, or the browser opened again) and after every login. A To picked in this session is kept for that session, including reloads. From stays remembered per device. "Last 12 months" resets both.
 
 ### 23.3 Pasture heat
 

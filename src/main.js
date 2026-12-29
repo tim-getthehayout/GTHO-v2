@@ -64,6 +64,7 @@ import { renderManureScreen } from './features/amendments/manure.js';
 import { renderNpkPricesScreen } from './features/amendments/npk-prices.js';
 import { renderHarvestScreen } from './features/harvest/index.js';
 import { redirectLegacyMapRoute, redirectLegacyLocationsRoute } from './features/map/map-view.js';
+import { clearSessionMapEnd } from './features/map/heat-state.js';
 import { renderFeedbackScreen } from './features/feedback/index.js';
 import { renderFeedQualityScreen } from './features/feed/quality.js';
 import { renderDevHome } from './features/dev-mode/index.js';
@@ -209,6 +210,9 @@ function readStoredInviteToken() {
 }
 
 function showAuth(app, inviteToken, bannerText) {
+  // Login screen in this tab: drop the session To. Not on SIGNED_IN — a reload
+  // restores a stored session with that event and must keep a To picked here.
+  clearSessionMapEnd();
   clearPasswordRecovery();
   clear(app);
   if (inviteToken) {

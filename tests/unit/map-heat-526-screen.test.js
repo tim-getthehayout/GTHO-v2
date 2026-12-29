@@ -26,6 +26,7 @@ import { setMapIntent } from '../../src/features/map/intent.js';
 import { renderFarmMapScreen, unmountFarmMap } from '../../src/features/map/index.js';
 import {
   getMapLayer, setMapLayer, currentMapRange, setCustomMapRange, resetMapRange, clearMapHeatPrefs, LAYER_KEY, RANGE_KEY,
+  SESSION_END_KEY,
 } from '../../src/features/map/heat-state.js';
 import { defaultMapWindow, HEAT_BIN_COLORS, TOP10_COLORS, NO_DATA_FILL } from '../../src/calcs/map-heat.js';
 import { NORMAL_STYLE } from '../../src/features/map/heat-layer.js';
@@ -307,22 +308,35 @@ describe('#526 date range (W1 + pick)', () => {
     expect(c.querySelector('[data-testid="map-range-reset"]').disabled).toBe(true);
   });
 
-  it('a picked range recolours, persists per device, and Reset returns to the default', async () => {
-    const c = await mount();
+  it('a picked range recolours, remembers From on the device, and Reset returns to the default', async () => {
+    let c = await mount();
     click(c, 'map-layer-heat');
     const start = c.querySelector('[data-testid="map-range-start"]');
     start.value = iso(-30);
     start.dispatchEvent(new Event('change'));
-    // Only Jun… the last 10 days of each graze fall in [-30, today]: still known, fewer days.
-    expect(JSON.parse(localStorage.getItem(RANGE_KEY))).toEqual({ start: iso(-30), end: getLocalTodayStr() });
+    // From stays on the device. To for this session is the end input (today).
+    expect(JSON.parse(localStorage.getItem(RANGE_KEY)).start).toBe(iso(-30));
+    expect(sessionStorage.getItem(SESSION_END_KEY)).toBe(getLocalTodayStr());
     expect(currentMapRange().isDefault).toBe(false);
     // Noon default (Tim card t2166s8658, Design review comment 4335 on PR #707): the
     // untimed day now counts, so 10 → 11.
     expect(byName('Pad 05').popup.textContent).toContain('Counted days: 11');
     expect(c.querySelector('[data-testid="map-range-reset"]').disabled).toBe(false);
+    // A To left in localStorage is not what a new session restores.
+    localStorage.setItem(RANGE_KEY, JSON.stringify({ start: iso(-30), end: '2026-12-10' }));
+    sessionStorage.removeItem(SESSION_END_KEY);
+    unmountFarmMap();
+    c.remove();
+    drawn.length = 0;
+    c = await mount();
+    click(c, 'map-layer-heat');
+    expect(c.querySelector('[data-testid="map-range-start"]').value).toBe(iso(-30));
+    expect(c.querySelector('[data-testid="map-range-end"]').value).toBe(getLocalTodayStr());
     click(c, 'map-range-reset');
     expect(localStorage.getItem(RANGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(SESSION_END_KEY)).toBeNull();
     expect(c.querySelector('[data-testid="map-range-start"]').value).toBe(defaultMapWindow(getLocalTodayStr()).start);
+    expect(c.querySelector('[data-testid="map-range-end"]').value).toBe(getLocalTodayStr());
     // Same noon default in the default range (Tim card t2166s8658): 20 → 21.
     expect(byName('Pad 05').popup.textContent).toContain('Counted days: 21');
   });
@@ -370,8 +384,12 @@ describe('#526 per-device persistence', () => {
     setMapLayer('heat');
     expect(getMapLayer()).toBe('heat');
     setCustomMapRange('2026-01-01', '2026-02-01');
+    // Same session: the To just picked is the end. A new session ignores the saved end.
     expect(currentMapRange()).toEqual({ start: '2026-01-01', end: '2026-02-01', isDefault: false });
+    sessionStorage.removeItem(SESSION_END_KEY);
+    expect(currentMapRange()).toEqual({ start: '2026-01-01', end: getLocalTodayStr(), isDefault: false });
     resetMapRange();
     expect(currentMapRange().isDefault).toBe(true);
+    expect(currentMapRange().end).toBe(getLocalTodayStr());
   });
 });

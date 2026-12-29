@@ -72,6 +72,7 @@ import { disqualifiedBadge, archivedBadge, shapeBadge } from '../cert/certificat
 import { openUnweanedAdgSheet } from './unweaned-adg-sheet.js';
 import { openAnimalsPastRefreshSheet } from './refresh-past-weights-sheet.js';
 import { mountAnimalCertSection, mountTreatmentHistory } from './cert-capture.js';
+import { animalSheet, setAnimalSheet } from './state/animals-state.js';
 
 // ─── State ──────────────────────────────────────────────────────────────
 let unsubs = [];
@@ -97,7 +98,6 @@ let sortAsc = true;
 // Sheet instances
 let groupSheet = null;
 let classSheet = null;
-let animalSheet = null;
 
 // ─── Main Entry ─────────────────────────────────────────────────────────
 
@@ -2574,7 +2574,7 @@ function ensureAnimalSheetDOM() {
 
 export function openAnimalSheet(existingAnimal, operationId, farmId) {
   ensureAnimalSheetDOM();
-  if (!animalSheet) animalSheet = new Sheet('ae-sheet-wrap');
+  if (!animalSheet) setAnimalSheet(new Sheet('ae-sheet-wrap'));
   const panel = document.getElementById('ae-sheet-panel');
   if (!panel) return;
   clear(panel);

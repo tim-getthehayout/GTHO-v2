@@ -1,14 +1,14 @@
 /** @file Visible-tab update checks. session_briefs/UPDATE_PROMPT_DETECTION_FIX_2026-12-28.md §4. */
 /* global __BUILD_STAMP__ */
-import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vitest';
-import { setLocale } from '../../../src/i18n/i18n.js';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import en from '../../../src/i18n/locales/en.json';
-import {
-  initPwa,
-  resetPwaForTests,
-  UPDATE_CHECK_INTERVAL_MS,
-  FOCUS_CHECK_GAP_MS,
-} from '../../../src/pwa/update.js';
+
+const UPDATE_CHECK_INTERVAL_MS = 300000;
+const FOCUS_CHECK_GAP_MS = 60000;
+/** @type {() => void} */
+let initPwa;
+/** @type {() => void} */
+let hideUpdateBanner;
 
 const STAMP_A = __BUILD_STAMP__;
 const STAMP_B = STAMP_A + '-next';
@@ -23,6 +23,7 @@ let updates = 0;
 let fetches = [];
 let messages = [];
 let registerMock = null;
+let boundListeners = [];
 
 function versionFetches() {
   return fetches.filter((href) => href.includes('version.json')).length;
@@ -127,12 +128,8 @@ async function setVisible(next) {
   await settle();
 }
 
-beforeAll(() => {
-  setLocale('en', en);
-});
-
 describe('update checks while a tab stays open', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.useFakeTimers();
     remote = STAMP_A;
     networkUp = true;
@@ -149,13 +146,26 @@ describe('update checks while a tab stays open', () => {
       configurable: true,
       get() { return visibility; },
     });
-    resetPwaForTests();
-    setLocale('en', en);
+    boundListeners = [];
+    for (const target of [window, document]) {
+      const original = target.addEventListener;
+      vi.spyOn(target, 'addEventListener').mockImplementation(function (type, listener, options) {
+        boundListeners.push(() => target.removeEventListener(type, listener, options));
+        return original.call(this, type, listener, options);
+      });
+    }
+    vi.resetModules();
+    ({ initPwa } = await import('../../../src/pwa/update.js'));
+    ({ hideUpdateBanner } = await import('../../../src/pwa/banner.js'));
+    const i18n = await import('../../../src/i18n/i18n.js');
+    i18n.setLocale('en', en);
     vi.stubGlobal('fetch', (url) => fetchImpl(url));
   });
 
   afterEach(() => {
-    resetPwaForTests();
+    boundListeners.splice(0).forEach((detach) => detach());
+    hideUpdateBanner();
+    vi.clearAllTimers();
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

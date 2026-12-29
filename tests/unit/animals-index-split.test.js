@@ -50,7 +50,6 @@ const PUBLIC_EXPORTS = [
 ];
 const SIZE_ALLOWLIST = new Set([
   'src/features/animals/screen/animals-screen.js',
-  'src/features/animals/forms/animal-sheet.js',
 ]);
 const ALLOWED_INTERNAL = {
   'src/features/animals/state/animals-state.js': [],
@@ -79,6 +78,9 @@ const ALLOWED_INTERNAL = {
   'src/features/animals/forms/animal-sire-fields.js': [
     'src/features/animals/managers/ai-sires-manager.js',
   ],
+  'src/features/animals/detail/animal-detail-sections.js': [
+    'src/features/animals/state/animals-state.js',
+  ],
   'src/features/animals/forms/animal-sheet.js': [
     'src/features/animals/state/animals-state.js',
     'src/features/animals/detail/animal-removal.js',
@@ -87,6 +89,7 @@ const ALLOWED_INTERNAL = {
     'src/features/animals/forms/animal-weight-fields.js',
     'src/features/animals/forms/animal-dam-fields.js',
     'src/features/animals/forms/animal-sire-fields.js',
+    'src/features/animals/detail/animal-detail-sections.js',
   ],
   'src/features/animals/screen/animals-screen.js': [
     'src/features/animals/groups/group-sheet.js',

@@ -1,0 +1,410 @@
+/* Retire independent Y scroll on legacy 3-column pieces when still referenced */
+.calendar-grid .paddock-col,
+.calendar-grid .sidebar {
+  overflow-y: visible;
+}
+
+/* Calendar grid (3-column layout) */
+.calendar-grid {
+  display: grid;
+  grid-template-columns: 180px 1fr 260px;
+  height: calc(100vh - 280px);
+  min-height: 400px;
+  overflow: hidden;
+}
+
+/* Paddock column */
+.paddock-col {
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+.paddock-col__header {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-4);
+  font-weight: 600;
+  font-size: 0.875rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg2);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.paddock-col__row {
+  height: 72px;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+.paddock-col__name {
+  font-weight: 600;
+  font-size: 0.875rem;
+  line-height: 1.2;
+}
+
+.paddock-col__area {
+  font-size: 0.75rem;
+  color: var(--text2);
+}
+
+.paddock-col__tag {
+  font-size: 0.6875rem;
+  color: var(--text3);
+}
+
+.paddock-col__tag--active {
+  color: var(--on-tint-green);
+  font-weight: 500;
+}
+
+/* Timeline */
+.timeline__scroll {
+  overflow-x: auto;
+  overflow-y: auto;
+  position: relative;
+}
+
+.timeline__inner {
+  min-height: 100%;
+}
+
+.timeline-axis {
+  height: 40px;
+  position: sticky;
+  display: flex;
+  align-items: center;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  z-index: 2;
+}
+
+.timeline-axis--top { top: 0; }
+.timeline-axis--bottom { bottom: 0; }
+
+/* OI-0254 Tk1: month / Saturday / other-day tick hierarchy */
+.timeline-axis--ticks {
+  height: 40px;
+}
+.timeline-axis__tick {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  background: var(--border2, #bbb);
+  transform: translateX(-0.5px);
+  pointer-events: none;
+}
+.timeline-axis__tick--month {
+  height: 18px;
+  width: 2px;
+  background: var(--text2);
+}
+.timeline-axis__tick--saturday {
+  height: 11px;
+  background: var(--text3);
+}
+.timeline-axis__tick--day {
+  height: 5px;
+  opacity: 0.55;
+}
+.timeline-axis__label--month {
+  font-weight: 600;
+  font-size: 0.6875rem;
+}
+.timeline-axis__label--saturday {
+  font-size: 0.625rem;
+  color: var(--text3);
+}
+.future-block--relative-only {
+  background: transparent;
+  border: none;
+  cursor: default;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.timeline-axis__label {
+  position: absolute;
+  font-size: 0.6875rem;
+  color: var(--text2);
+  white-space: nowrap;
+}
+
+.timeline__block-area {
+  position: relative;
+}
+
+.timeline__row {
+  position: absolute;
+  width: 100%;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Today line */
+.today-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--color-red-base);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.today-pill {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--color-red-base);
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+}
+
+/* Past blocks */
+.past-block {
+  position: absolute;
+  top: 4px;
+  height: calc(100% - 8px);
+  background: var(--color-green-base);
+  border-radius: var(--radius-sm);
+  color: #fff;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+/* OI-0266: no hover fade (it flickered as bars slid under a still pointer);
+   keyboard focus shows an outline instead. */
+.past-block:focus-visible { outline: 3px solid var(--color-green-dark); outline-offset: 2px; }
+
+.past-block--active {
+  box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 5px var(--color-green-dark);
+}
+
+.past-block--linked {
+  background: var(--tint-green-strong);
+  opacity: 0.8;
+}
+
+/* OI-0256 Pn1: 100% stored feed (bale grazing) / no_pasture -> tan (matches legend hay swatch) */
+.past-block--stored-feed {
+  background: #D4A76A;
+  color: var(--ink-on-fill);
+}
+.past-block--stored-feed.past-block--active {
+  box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 5px var(--color-tan-dark);
+}
+.past-block--stored-feed.past-block--linked {
+  background: var(--tint-tan);
+  color: var(--text);
+  opacity: 0.9;
+}
+
+.past-block__content {
+  position: relative;
+  z-index: 2; /* OI-0264 Cn1: labels above the connector overlay (z 1) */
+  padding: var(--space-2) var(--space-3);
+}
+
+.past-block__line1 {
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.past-block__line2 {
+  font-size: 0.6875rem;
+  opacity: 0.9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: var(--space-1);
+}
+
+/* #541 Sx2: "Event total · N paddocks" line under Line 2. It wraps (no
+   ellipsis, no sideways scroll); the block trims its vertical padding so two
+   wrapped lines fit the 72px row. Full text is also the title / the sheet. */
+.past-block--has-event-total .past-block__content {
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
+}
+.past-block--has-event-total .past-block__line1,
+.past-block--has-event-total .past-block__line2 { line-height: 1.15; }
+.past-block--has-event-total .past-block__line2 { margin-top: 1px; }
+.past-block__event-total {
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1.1;
+  margin-top: 2px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+
+/* Dashboard event-type / feed-check chips (was inline hex in dashboard/index.js) */
+.dash-chip-green {
+  background: var(--dash-chip-green-bg);
+  color: var(--dash-chip-green-fg);
+  font-size: 12px;
+  border-radius: 4px;
+  padding: 2px 6px;
+  margin-right: 6px;
+}
+.dash-btn-amber {
+  background: var(--dash-btn-amber-bg);
+  color: var(--dash-btn-amber-fg);
+  border: 1px solid var(--dash-btn-amber-border);
+  padding: 10px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+  flex: 1;
+}
+
+.now-chip {
+  background: var(--chip-now-bg);
+  color: var(--chip-now-fg);
+  font-size: 0.625rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+}
+
+.multi-group-label {
+  text-decoration: underline dotted;
+  cursor: help;
+}
+
+.strip-note {
+  opacity: 0.8;
+}
+
+/* Strip bands */
+.strip-bands {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  z-index: 0;
+}
+
+.strip-band {
+  height: 100%;
+}
+
+/* Future blocks */
+.future-block {
+  position: absolute;
+  top: 4px;
+  height: calc(100% - 8px);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.future-block:focus-visible { outline: 3px solid var(--color-green-dark); outline-offset: 2px; }
+
+/* OI-0262 Gc1: one readiness-band look (35% green-base + 1px dashed green-dark);
+   confidence lives in the label, not the fill. */
+.future-block--min,
+.future-block--mid,
+.future-block--max,
+.future-block--past_max {
+  background: color-mix(in srgb, var(--color-green-base) 35%, transparent);
+  border: 1px dashed var(--color-green-dark);
+  box-sizing: border-box;
+}
+
+.future-block--never-grazed {
+  background: #D4A76A;
+  color: var(--ink-on-fill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  padding: var(--space-2) var(--space-3);
+}
+
+.future-block--in-progress {
+  background: transparent;
+  border: 2px dashed var(--border2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.future-block__dashed-label {
+  font-size: 0.75rem;
+  color: var(--text2);
+  font-style: italic;
+}
+
+.future-block__tick {
+  position: absolute;
+  top: 2px;
+  font-size: 0.5625rem;
+  color: var(--text2);
+}
+
+.future-block__tick--min { left: 2px; }
+.future-block__tick--max { right: 2px; }
+
+.future-block--forecast {
+  display: flex;
+  overflow: hidden;
+}
+
+.future-block__segment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-width: 20px;
+}
+
+.future-block__segment--green {
+  background: var(--color-green-base);
+  color: #fff;
+}
+
+.future-block__segment--tan {
+  background: #D4A76A;
+  color: var(--ink-on-fill);
+}
+
+.future-block__segment-label {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  padding: 0 var(--space-2);
+}
+
+.future-block__surplus-chip {
+  position: absolute;
+  right: var(--space-2);
+  top: 50%;
+  transform: translateY(-50%);
+  background: var(--surface-chip-overlay);
+  color: var(--on-tint-green);
+  font-size: 0.625rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+}
+

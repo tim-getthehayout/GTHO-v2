@@ -1,0 +1,359 @@
+/* ------------------------------------------------------------------ */
+/* Header bar — §17.2                                                 */
+/* ------------------------------------------------------------------ */
+
+.header-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.header-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* Phone fit with the theme button: a long farm name shrinks with an ellipsis instead of wrapping */
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: nowrap;
+}
+
+.header-sync-btn {
+  position: relative;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  flex-shrink: 0;
+  line-height: 1;
+  color: var(--text2);
+}
+.header-sync-btn .sync-count-badge {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 2px;
+  border-radius: 6px;
+  background: var(--red);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* Farm picker button in header */
+.header-farm-picker {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text2);
+  padding: 0;
+  text-align: left;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-farm-all {
+  color: var(--text3);
+}
+
+.header-farm-label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Build stamp */
+.header-build-stamp {
+  font-size: 11px;
+  color: var(--text2);
+}
+
+/* Tappable stamp: meta text, same 32px hit area as the theme button, so the row stays the same height. */
+.header-build-stamp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  background: none;
+  border: none;
+  margin: 0;
+  padding: 0 2px;
+  min-height: 32px;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--text2);
+  white-space: nowrap;
+  text-align: right;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.header-build-stamp-btn:hover,
+.header-build-stamp-btn:focus-visible {
+  text-decoration: underline;
+}
+
+.header-build-stamp-btn:focus-visible {
+  outline: 2px solid var(--color-green-base);
+  outline-offset: 2px;
+}
+
+.header-build-stamp-btn .header-build-stamp-short {
+  display: none;
+}
+
+/* What's new sits left of the stamp. Hidden below 900 px and in field mode. */
+.header-whats-new {
+  display: none;
+  align-items: center;
+  background: none;
+  border: none;
+  padding: 0 2px;
+  margin: 0;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--text2);
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-height: 32px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.header-whats-new:hover,
+.header-whats-new:focus {
+  text-decoration: underline;
+}
+
+@media (min-width: 900px) {
+  .header-whats-new { display: inline-flex; }
+}
+
+/* Settings version line. Own class, so the header stamp's narrow-width and field-mode hide stay on the header. */
+.settings-build-stamp {
+  font-size: 11px;
+  color: var(--text2);
+}
+
+.settings-version-line {
+  margin: 0 0 var(--space-3);
+  font-size: 13px;
+  color: var(--text);
+}
+
+@media (max-width: 359px) {
+  .header-build-stamp { display: none; }
+  .header-build-stamp.header-build-stamp-btn { display: inline-flex; }
+}
+
+/* Phone fit with the theme button: a tighter right cluster below the desktop breakpoint */
+@media (max-width: 899px) {
+  .header-right { gap: var(--space-2); }
+}
+
+/* Field pill stays one word on a narrow phone. */
+[data-testid="header-field-mode-toggle"],
+.header-field-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Mobile polish: DEV MODE and the view name stay on one line. */
+@media (max-width: 899px) {
+  .header-dev-mode-chip,
+  [data-testid="dev-mode-badge"],
+  .header-strip__mode {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  /* Amendment 1: the build stamp stays on one line but may shrink with an ellipsis,
+     so the right header controls are never pushed past the phone edge. */
+  .header-build-stamp {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    max-width: 100%;
+  }
+  /* Amendment 1: on narrow phones the right cluster moves to its own row under the farm
+     name, so the build stamp keeps its width and the right controls stay inside the edge. */
+  @media (max-width: 479px) {
+    .header-bar {
+      flex-wrap: wrap;
+      row-gap: var(--space-1);
+    }
+    /* Short stamp sits inline in the right cluster, right-aligned. */
+    .header-build-stamp {
+      text-align: right;
+      white-space: nowrap;
+      min-width: 0;
+      flex-shrink: 1;
+    }
+    .header-build-stamp-btn .header-build-stamp-full { display: none; }
+    .header-build-stamp-btn .header-build-stamp-short { display: inline; }
+    .header-right {
+      margin-left: auto;
+      max-width: 100%;
+      min-width: 0;
+      flex: 1 0 100%;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+  }
+  @media (min-width: 480px) and (max-width: 899px) {
+    .header-right {
+      min-width: 0;
+    }
+  }
+  /* Amendment 1: the single-line view name drops onto a second row instead of clipping. */
+  .header-strip {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+}
+
+/* User menu button (circle with initials) */
+.header-user-btn {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0; /* stays a 28px circle when the phone header is tight */
+  border-radius: 50%;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+/* Theme button (Light / Dark / Match device): a 28px face like the user button, 32px hit area */
+.header-theme-btn {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--text2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.header-theme-btn__face {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.header-theme-btn:focus-visible,
+.theme-menu-row:focus-visible {
+  outline: 2px solid var(--color-green-base);
+  outline-offset: 1px;
+}
+
+/* Theme menu popover (same pattern as the user menu) */
+.theme-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+}
+
+.theme-menu {
+  position: fixed;
+  z-index: 501;
+  width: 220px;
+  background: var(--bg);
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-md);
+  padding: var(--space-2) 0;
+}
+
+.theme-menu-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text2);
+  padding: var(--space-2) var(--space-4);
+}
+
+.theme-menu-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0 var(--space-4);
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.theme-menu-row:hover {
+  background: var(--bg2);
+}
+
+.theme-menu-row--on {
+  font-weight: 600;
+}
+
+.theme-menu-icon {
+  display: flex;
+  color: var(--text2);
+}
+
+.theme-menu-label {
+  flex: 1;
+}
+
+.theme-menu-check {
+  width: 16px;
+  text-align: center;
+  color: var(--text);
+}
+

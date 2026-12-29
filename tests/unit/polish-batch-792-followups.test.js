@@ -1,6 +1,6 @@
 /** Polish batch 792 follow-ups: hidden pin cue, hidden voice status, Residual Height at 320px. */
-import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import en from '../../src/i18n/locales/en.json';
 import { resetForms } from './manual-entry-helpers.js';
@@ -8,7 +8,7 @@ import { openTodoSheet } from '../../src/features/todos/todo-sheet.js';
 import { mountPushToTalk, unmountPushToTalk } from '../../src/features/assistant/client/push-to-talk.js';
 import { renderResidualHeight } from '../../src/features/observations/_shared.js';
 
-const css = readFileSync('src/styles/main.css', 'utf8');
+const css = readMainCssSource();
 
 function ruleBodies(source, selector) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

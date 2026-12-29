@@ -1,10 +1,11 @@
 /** @file Mobile polish: map scroll, 16px input floor, header line, Move Step 3, Deliver Feed, Calendar Pick date. */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import { renderToolbar } from '../../src/features/events/rotation-calendar/toolbar.js';
 import { resetCalendarState, setJump } from '../../src/features/events/calendar-state.js';
 
-const css = readFileSync('src/styles/main.css', 'utf8');
+const css = readMainCssSource();
 const html = readFileSync('index.html', 'utf8');
 
 function mediaBlockAt(start) {

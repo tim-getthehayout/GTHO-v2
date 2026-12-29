@@ -13,6 +13,7 @@ process.env.TZ = 'America/New_York';
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import '../../src/calcs/core.js';
 import '../../src/calcs/advanced.js';
 import '../../src/calcs/feed-pools.js';
@@ -387,7 +388,7 @@ describe('#541 Sx2 — event-total line (brief §7 items 13, 15, 17, 18)', () =>
   });
 
   it('17. the event-total line wraps (no nowrap / ellipsis) and the block trims padding to fit it', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/styles/main.css'), 'utf8');
+    const css = readMainCssSource();
     const rule = css.match(/\.past-block__event-total\s*\{([^}]*)\}/)[1];
     expect(rule).toMatch(/white-space:\s*normal/);
     expect(rule).toMatch(/overflow-wrap:\s*anywhere/);

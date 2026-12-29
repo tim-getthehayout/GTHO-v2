@@ -6,10 +6,9 @@
  * var(--border2). The green mic button already sets color: #fff.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readMainCssSource } from '../../helpers/main-css-source.js';
 
-const CSS = readFileSync(resolve(process.cwd(), 'src/styles/main.css'), 'utf8');
+const CSS = readMainCssSource();
 
 function ruleBody(selector) {
   const re = new RegExp(String.raw`(?:^|\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\s*\{([^}]*)\}`);

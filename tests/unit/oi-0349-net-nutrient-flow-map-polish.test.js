@@ -7,6 +7,7 @@ import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
 import '../../src/calcs/imported-fertility.js';
@@ -109,7 +110,7 @@ describe('robust scale', () => {
 });
 
 describe('legend CSS wrap and connector pins', () => {
-  const css = read('src/styles/main.css');
+  const css = readMainCssSource();
 
   it('wraps the shared legend and the caption', () => {
     const legend = cssRule(css, '.farm-map-heat-legend');

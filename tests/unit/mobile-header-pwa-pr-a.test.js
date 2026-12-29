@@ -2,8 +2,9 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { RELEASE_NOTES, latestReleaseId } from '../../src/data/release-notes.js';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 
-const css = readFileSync('src/styles/main.css', 'utf8');
+const css = readMainCssSource();
 const headerSrc = readFileSync('src/ui/header.js', 'utf8');
 const updateSrc = readFileSync('src/pwa/update.js', 'utf8');
 

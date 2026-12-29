@@ -1,7 +1,6 @@
 /** @file Sheet page-scroll lock: open locks body/html; last close restores. */
 import { describe, it, expect, afterEach } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import { Sheet, resetSheetScrollLock } from '../../src/ui/sheet.js';
 
 function mountWrap(id) {
@@ -104,7 +103,7 @@ describe('Sheet page-scroll lock', () => {
 
 describe('sheet panel CSS scrollport', () => {
   it('uses dvh max-height, touch scrolling, contained overscroll, and min-height 0', () => {
-    const css = readFileSync(resolve('src/styles/main.css'), 'utf8');
+    const css = readMainCssSource();
     expect(css).toMatch(/\.sheet-panel\s*\{[^}]*max-height:\s*min\(90dvh,\s*90vh\)/s);
     expect(css).toMatch(/\.sheet-panel\s*\{[^}]*min-height:\s*0/s);
     expect(css).toMatch(/\.sheet-panel\s*\{[^}]*-webkit-overflow-scrolling:\s*touch/s);

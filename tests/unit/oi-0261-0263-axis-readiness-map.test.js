@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import '../../src/calcs/core.js';
 import '../../src/calcs/advanced.js';
 import { getCalcByName } from '../../src/utils/calc-registry.js';
@@ -27,7 +28,7 @@ import { t, setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
 import { _setPreviousHash, getPreviousHash, initRouter, route } from '../../src/ui/router.js';
 
-const css = readFileSync('src/styles/main.css', 'utf8');
+const css = readMainCssSource();
 const ORIG_TZ = process.env.TZ;
 beforeAll(() => { process.env.TZ = 'America/New_York'; });
 afterAll(() => { if (ORIG_TZ === undefined) delete process.env.TZ; else process.env.TZ = ORIG_TZ; });

@@ -1,8 +1,8 @@
 /** @file OI-0362 — narrow Member Management rows stack only inside the sheet. */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 
-const css = readFileSync('src/styles/main.css', 'utf8');
+const css = readMainCssSource();
 
 function ruleBody(selector) {
   const re = new RegExp(`(?:^|[}\\n])\\s*${selector}\\s*\\{([^}]*)\\}`, 'm');

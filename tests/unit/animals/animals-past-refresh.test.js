@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { readMainCssSource } from '../../helpers/main-css-source.js';
 
 const USER = '00000000-0000-4000-8000-00000000aa01';
 const session = vi.hoisted(() => ({
@@ -173,7 +174,7 @@ describe('batch weights top Cancel', () => {
     expect(top.className).toContain('btn-outline');
     expect(top.getAttribute('type')).toBe('button');
     expect(top.textContent).toBe('Cancel');
-    const css = readFileSync('src/styles/main.css', 'utf8');
+    const css = readMainCssSource();
     const ruleAt = css.indexOf('.animals-batch-weights-header');
     const setupAt = css.indexOf('.setup-chat-panel');
     const milkAt = css.indexOf('#494');

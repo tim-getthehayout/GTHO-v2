@@ -1,6 +1,7 @@
 /** Empty-pool unit memory, zero-reading stamps, edit replay, and checkbox gap.
  * Brief session_briefs/FEED_POOL_ZERO_UNIT_FIX_2026-12-25.md. */
 import { readFileSync } from 'node:fs';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import '../../src/calcs/core.js';
 import { replayFeedPools, poolKey, poolReading, poolDisplayMode, poolConversion } from '../../src/calcs/feed-pools.js';
@@ -437,7 +438,7 @@ describe('checkbox gap', () => {
   beforeEach(() => { document.body.replaceChildren(); });
 
   it('puts at least 4px between each pool checkbox and its label', () => {
-    expect(readFileSync('src/styles/main.css', 'utf8')).toMatch(/--space-2:\s*4px/);
+    expect(readMainCssSource()).toMatch(/--space-2:\s*4px/);
     const event = world('imperial');
     const panel = document.createElement('div');
     document.body.append(panel);

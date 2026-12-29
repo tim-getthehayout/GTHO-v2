@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import { _reset, add } from '../../src/data/store.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import en from '../../src/i18n/locales/en.json';
@@ -135,7 +136,7 @@ describe('packet module stays unregistered', () => {
     expect(calc).not.toMatch(/registerCalc\s*\(/);
     expect(calc).not.toMatch(/innerHTML\s*=/);
     expect(page).not.toMatch(/innerHTML\s*=/);
-    const css = readFileSync('src/styles/main.css', 'utf8');
+    const css = readMainCssSource();
     expect(css).toContain('#certifier-packet-print { display: none; }');
     expect(css).toContain('@page certifierPacket');
     expect(css).toContain('body.printing-certifier-packet');

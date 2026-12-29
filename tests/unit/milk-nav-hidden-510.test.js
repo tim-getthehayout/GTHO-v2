@@ -7,7 +7,7 @@
  * schema change.
  */
 import { describe, it, expect, beforeEach, beforeAll, vi } from 'vitest';
-import fs from 'node:fs';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import { _reset, add, mergeRemote } from '../../src/data/store.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
@@ -32,7 +32,7 @@ beforeAll(() => {
   setLocale('en', enLocale);
   // jsdom resolves display from real stylesheets, so load the app CSS.
   const style = document.createElement('style');
-  style.textContent = fs.readFileSync('src/styles/main.css', 'utf8');
+  style.textContent = readMainCssSource();
   document.head.appendChild(style);
 });
 
@@ -79,7 +79,7 @@ beforeEach(() => {
 
 describe('#510 Hn1 CSS rule', () => {
   it('hides a [hidden] sidebar nav item despite display: flex', () => {
-    const css = fs.readFileSync('src/styles/main.css', 'utf8');
+    const css = readMainCssSource();
     expect(css).toMatch(/\.dsk-nav-item\[hidden\]\s*\{\s*display:\s*none;?\s*\}/);
     const item = document.createElement('button');
     item.className = 'dsk-nav-item';

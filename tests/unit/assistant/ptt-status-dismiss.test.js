@@ -3,10 +3,9 @@
  * ≥44px tap target, color var(--text) for 4.5:1 in light and dark.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readMainCssSource } from '../../helpers/main-css-source.js';
 
-const CSS = readFileSync(resolve(process.cwd(), 'src/styles/main.css'), 'utf8');
+const CSS = readMainCssSource();
 
 function ruleBody(selector) {
   const re = new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`);

@@ -1,8 +1,9 @@
 /** @file PR E: mobile #app resets min-height so the base 100vh min-height cannot clip the bottom menu. */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 
-const css = readFileSync('src/styles/main.css', 'utf8');
+const css = readMainCssSource();
 const indexHtml = readFileSync('index.html', 'utf8');
 
 function mediaBlockAt(start) {

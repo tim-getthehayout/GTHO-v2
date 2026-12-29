@@ -3,8 +3,7 @@
  * Placeholder animals only. Date cases use noon UTC and a date-only birth.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import { _reset, add, getAll, getById, setSyncAdapter } from '../../src/data/store.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
@@ -747,7 +746,7 @@ describe('Animals Include rechecks', () => {
 });
 
 describe('recheck label CSS stays out of the guarded slices', () => {
-  const css = readFileSync(resolve(process.cwd(), 'src/styles/main.css'), 'utf8');
+  const css = readMainCssSource();
 
   it('puts the new rules before setup chat and the milk page, and the print colour inside @media print', () => {
     const setup = css.indexOf('OI-0325: the setup chat as a menu item');

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import '../../src/calcs/register-all.js';
 import { getCalcByName } from '../../src/utils/calc-registry.js';
 import { computeDmiByAnimal } from '../../src/calcs/dmi-by-animal-report.js';
@@ -444,7 +445,7 @@ describe('Reports Hub Phase 3 — REP-3 DMI by animal', () => {
     expect(uiSrc).not.toContain('getLocalTodayStr');
     expect(calcSrc).not.toContain('getLocalTodayStr');
 
-    const css = fs.readFileSync(path.resolve('src/styles/main.css'), 'utf8');
+    const css = readMainCssSource();
     expect(css).toMatch(/\.reports-flag-row\s*\{[^}]*gap:\s*6px;/s);
   });
 });

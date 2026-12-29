@@ -1,7 +1,7 @@
 /** @file PR D: iPhone shell uses the page height, and the header stamp is a short tappable button. */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { _reset, add } from '../../src/data/store.js';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
 import * as OperationEntity from '../../src/entities/operation.js';
@@ -11,7 +11,7 @@ import * as MemberEntity from '../../src/entities/operation-member.js';
 import { buildStampShortLabel, buildStampLabel } from '../../src/ui/build-stamp.js';
 import { resetSheetScrollLock } from '../../src/ui/sheet.js';
 
-const css = readFileSync('src/styles/main.css', 'utf8');
+const css = readMainCssSource();
 
 const OP = '00000000-0000-0000-0000-0000000000aa';
 const FARM = '00000000-0000-0000-0000-0000000000bb';

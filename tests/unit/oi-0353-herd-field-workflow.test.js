@@ -1,7 +1,6 @@
 /** @file Herd / field workflow: unassigned newborns, Assign to dam, preg-check worksheet. */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import { _reset, add, update, getAll, getById, setSyncAdapter } from '../../src/data/store.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
@@ -604,7 +603,7 @@ describe('preg-check worksheet', () => {
 
 describe('print CSS', () => {
   it('scopes letter print to the worksheet and hides the app chrome', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/styles/main.css'), 'utf8');
+    const css = readMainCssSource();
     expect(css).toContain('@media print');
     expect(css).toContain('body.printing-preg-worksheet');
     expect(css).toContain('break-inside: avoid');

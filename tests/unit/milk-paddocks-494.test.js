@@ -11,8 +11,7 @@ vi.mock('../../src/data/supabase-client.js', async () => {
   return { supabase: makeBackupClient(db) };
 });
 vi.mock('../../src/features/auth/session.js', () => ({ getUser: () => ({ id: 'user', email: 'test@example.test' }) }));
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import { _reset, setSyncAdapter, mergeRemote } from '../../src/data/store.js';
 import * as MilkPickup from '../../src/entities/milk-pickup.js';
 import * as CalfMilk from '../../src/entities/calf-milk-feeding.js';
@@ -205,7 +204,7 @@ describe('#494 which rows carry the grazing cell', () => {
 });
 
 describe('#494 responsive .milk-* CSS in main.css', () => {
-  const css = readFileSync(resolve(process.cwd(), 'src/styles/main.css'), 'utf8');
+  const css = readMainCssSource();
   it.each([
     '.milk-screen', '.milk-toolbar', '.milk-groups', '.milk-offset', '.milk-list', '.milk-row',
     '.milk-row--total', '.milk-row--pickup', '.milk-row--calves', '.milk-row--est', '.milk-row--child', '.milk-row--clickable:hover',

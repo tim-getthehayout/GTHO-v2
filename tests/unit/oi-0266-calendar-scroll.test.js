@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import '../../src/calcs/core.js';
 import '../../src/calcs/advanced.js';
 import '../../src/calcs/feed-pools.js';
@@ -31,7 +32,7 @@ const ROOT = resolve(__dirname, '../..');
 const read = p => readFileSync(resolve(ROOT, p), 'utf8');
 const gridSrc = read('src/features/events/rotation-calendar/calendar-grid.js');
 const ownerSrc = read('src/features/events/rotation-calendar/scroll-owner.js');
-const css = read('src/styles/main.css');
+const css = readMainCssSource();
 
 const OP = '00000000-0000-4000-8000-0000000000aa';
 const FARM = '00000000-0000-4000-8000-0000000000bb';

@@ -11,10 +11,9 @@
  * cssForColorScheme now keeps the dark rules in place (jsdom matches attribute
  * selectors), so a rendered check must also put data-theme on <html> (forceTheme).
  */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readMainCssSource } from '../../helpers/main-css-source.js';
 
-export const CSS = readFileSync(resolve(process.cwd(), 'src/styles/main.css'), 'utf8');
+export const CSS = readMainCssSource();
 
 export const DARK_PREFIX = ':root[data-theme="dark"]';
 export const LIGHT_PREFIX = ':root[data-theme="light"]';

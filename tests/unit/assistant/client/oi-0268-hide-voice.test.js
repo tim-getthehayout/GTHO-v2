@@ -1,8 +1,9 @@
 /** @file OI-0268 Hv1+Ha0+D0 — floating push-to-talk hidden everywhere; header
  * Assistant (typed chat), Feedback and Get Help unaffected. */
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readMainCssSource } from '../../../helpers/main-css-source.js';
 
 vi.mock('../../../../src/data/supabase-client.js', () => ({
   supabase: {
@@ -82,7 +83,7 @@ describe('OI-0268 Hv1 — floating push-to-talk hidden everywhere', () => {
 
   it('push-to-talk.js and its CSS stay in the tree (restorable)', () => {
     expect(existsSync(resolve(ROOT, 'src/features/assistant/client/push-to-talk.js'))).toBe(true);
-    expect(readFileSync(resolve(ROOT, 'src/styles/main.css'), 'utf8')).toMatch(/\.gtho-ptt/);
+    expect(readMainCssSource()).toMatch(/\.gtho-ptt/);
   });
 });
 

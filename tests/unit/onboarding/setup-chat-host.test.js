@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { readMainCssSource } from '../../helpers/main-css-source.js';
 import en from '../../../src/i18n/locales/en.json';
 import { setLocale } from '../../../src/i18n/i18n.js';
 import {
@@ -649,7 +650,7 @@ describe('R4 — teardown (test 11)', () => {
 });
 
 describe('R11 — strings, R3 / R2 — CSS contract (tests 1, 13, 14)', () => {
-  const css = readFileSync('src/styles/main.css', 'utf8');
+  const css = readMainCssSource();
   // The block sits just before the #494 Milk section; stop there so later sections are not read as ours.
     const from = css.indexOf('OI-0325: the setup chat as a menu item');
     const until = css.indexOf('#494 Milk page', from);

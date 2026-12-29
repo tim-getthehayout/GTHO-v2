@@ -2,8 +2,7 @@
  * Brief session_briefs/PRINT_WORKSHEET_PAGINATION_FIX_2026-12-28.md §6.1 and §6.2.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import { _reset, add, setSyncAdapter } from '../../src/data/store.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
@@ -14,7 +13,7 @@ import * as FarmEntity from '../../src/entities/farm.js';
 import * as AnimalEntity from '../../src/entities/animal.js';
 import * as ClassEntity from '../../src/entities/animal-class.js';
 
-const css = readFileSync(resolve(process.cwd(), 'src/styles/main.css'), 'utf8');
+const css = readMainCssSource();
 
 const OP = '00000000-0000-4000-8000-000000028001';
 const FARM = '00000000-0000-4000-8000-000000028002';

@@ -3,8 +3,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { readMainCssSource } from '../../helpers/main-css-source.js';
 
-const css = readFileSync('src/styles/main.css', 'utf8');
+const css = readMainCssSource();
 const animalsSrc = readFileSync('src/features/animals/screen/animals-screen.js', 'utf8');
 
 const BASE_RULE = '.agc-wrap { position: sticky; top: 0; z-index: 20; background: var(--bg); padding-bottom: 8px; margin-bottom: 4px; }';

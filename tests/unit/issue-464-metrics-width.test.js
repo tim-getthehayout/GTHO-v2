@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import '../../src/calcs/core.js';
 import '../../src/calcs/advanced.js';
 import { _reset, add } from '../../src/data/store.js';
@@ -116,7 +117,7 @@ describe('#464 rendered calendar', () => {
   });
 
   it('CSS: desktop placeholder is not display:none; the wrap carries the only border; phone/List stay hidden', () => {
-    const css = readFileSync('src/styles/main.css', 'utf8');
+    const css = readMainCssSource();
     expect(css).not.toMatch(/^\.loc-mgmt__metrics--collapsed \{\s*display: none !important;/m);
     expect(css).toMatch(/\.loc-mgmt__metrics-head-wrap > \.loc-mgmt__metrics-head \{\s*border-right: none;/);
     expect(css).toMatch(/\.loc-mgmt--phone \.loc-mgmt__metrics--collapsed,\s*\.loc-mgmt--list \.loc-mgmt__metrics--collapsed \{\s*display: none !important;/);

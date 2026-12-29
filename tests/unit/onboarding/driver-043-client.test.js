@@ -5,7 +5,7 @@
  * the Finish setup and Don't show this again confirms. Synthetic ids only.
  */
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readMainCssSource } from '../../helpers/main-css-source.js';
 import en from '../../../src/i18n/locales/en.json';
 import { setLocale, t } from '../../../src/i18n/i18n.js';
 import { openGuidedChat, NEAR_NEWEST_PX } from '../../../src/features/onboarding/client/chat.js';
@@ -154,7 +154,7 @@ describe('driver 0.4.3 §12, §14.3: pinned composer and follow-the-newest scrol
   });
 
   it('CSS: the thread is the scroller, the dock is a fixed-size row below it (not position: fixed), the panel is a flex column and the phone sheet still ends above the bottom nav', () => {
-    const css = readFileSync('src/styles/main.css', 'utf8');
+    const css = readMainCssSource();
     const rule = (sel) => { const m = css.match(new RegExp('(^|\\n)' + sel.replace(/[.[\]()"=]/g, '\\$&') + '\\s*\\{([^}]*)\\}')); return m ? m[2] : ''; };
     expect(rule('.guided-chat-main')).toMatch(/overflow-y:\s*auto/);
     expect(rule('.guided-chat-main')).toMatch(/flex:\s*1/);

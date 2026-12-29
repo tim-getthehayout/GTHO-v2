@@ -1,6 +1,6 @@
 /** @file Event Detail feed history: newest first, latest 3, independent toggles. */
-import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
+import { readMainCssSource } from '../../helpers/main-css-source.js';
 import { _reset, add, remove, update } from '../../../src/data/store.js';
 import { setLocale } from '../../../src/i18n/i18n.js';
 import enLocale from '../../../src/i18n/locales/en.json';
@@ -550,7 +550,7 @@ describe('Event Detail feed history toggles', () => {
 
 describe('feed history toggle CSS', () => {
   it('places a 44px focusable toggle before setup chat and the milk page, and leaves the file ending in place', () => {
-    const css = readFileSync('src/styles/main.css', 'utf8');
+    const css = readMainCssSource();
     const at = css.indexOf('.feed-history-toggle {');
     const focusAt = css.indexOf('.feed-history-toggle:focus-visible');
     const setupAt = css.indexOf('.setup-chat-panel');

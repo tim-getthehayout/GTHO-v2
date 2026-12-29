@@ -1,6 +1,7 @@
 /** @file What's new release notes and the update-banner stamp check. */
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import { setLocale, t } from '../../src/i18n/i18n.js';
 import en from '../../src/i18n/locales/en.json';
 import { RELEASE_NOTES, latestReleaseId } from '../../src/data/release-notes.js';
@@ -40,7 +41,7 @@ import { renderHeader } from '../../src/ui/header.js';
 import { renderSettingsScreen } from '../../src/features/settings/index.js';
 
 const LOCAL = 'b2026-12-20.1200-abcdef1';
-const css = readFileSync('src/styles/main.css', 'utf8');
+const css = readMainCssSource();
 const sw = readFileSync('public/sw.js', 'utf8');
 const updateSrc = readFileSync('src/pwa/update.js', 'utf8');
 const whatsSrc = readFileSync('src/pwa/whats-new.js', 'utf8');

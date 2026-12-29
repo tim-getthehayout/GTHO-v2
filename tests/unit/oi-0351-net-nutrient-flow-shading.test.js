@@ -7,6 +7,7 @@ import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import enLocale from '../../src/i18n/locales/en.json';
 import '../../src/calcs/imported-fertility.js';
@@ -237,7 +238,7 @@ describe('legend DOM', () => {
 });
 
 describe('legend CSS', () => {
-  const css = read('src/styles/main.css');
+  const css = readMainCssSource();
 
   it('paints the bar with the ramp colours and keeps the wrap rules', () => {
     const bar = cssRule(css, '.farm-map-heat-diverging-bar');
@@ -299,7 +300,7 @@ describe('dead code', () => {
     ]) {
       expect(read(rel)).not.toMatch(/hatch|pattern/);
     }
-    expect(read('src/styles/main.css')).not.toMatch(/\.nnf-|farm-map-heat-tier/);
+    expect(readMainCssSource()).not.toMatch(/\.nnf-|farm-map-heat-tier/);
     expect(read('src/ui/header.js')).toMatch(/pattern/);
     const layer = read('src/features/map/imported-layer.js');
     const styleFn = layer.slice(layer.indexOf('export function importedStyle'), layer.indexOf('/** Oxide-only hover'));

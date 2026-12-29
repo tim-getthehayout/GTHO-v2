@@ -16,7 +16,7 @@ import * as LocationEntity from '../../src/entities/location.js';
 import { setMapIntent } from '../../src/features/map/intent.js';
 import { renderFarmMapScreen, unmountFarmMap } from '../../src/features/map/index.js';
 import { clearMapHeatPrefs, setMapLayer } from '../../src/features/map/heat-state.js';
-import { readFileSync } from 'node:fs';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 
 beforeAll(() => setLocale('en', enLocale));
 
@@ -208,7 +208,7 @@ describe('PR C mobile Map controls drawer', () => {
 });
 
 describe('PR C drawer CSS', () => {
-  const css = readFileSync('src/styles/main.css', 'utf8');
+  const css = readMainCssSource();
   function blocks(header) {
     const out = [];
     let from = 0;

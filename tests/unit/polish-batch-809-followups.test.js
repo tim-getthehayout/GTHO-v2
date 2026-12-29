@@ -1,6 +1,6 @@
 /** Polish batch 809 follow-ups: hidden buttons, empty close observations, Recovery Window, Field Mode labels. */
-import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import { setLocale } from '../../src/i18n/i18n.js';
 import en from '../../src/i18n/locales/en.json';
 import { _reset, add, getAll, getById, setSyncAdapter } from '../../src/data/store.js';
@@ -38,7 +38,7 @@ vi.mock('../../src/features/auth/session.js', async (original) => ({
   getUser: () => ({ id: 'user-polish-809' }),
 }));
 
-const css = readFileSync('src/styles/main.css', 'utf8');
+const css = readMainCssSource();
 
 const OP = '00000000-0000-0000-0000-000000080901';
 const FARM = '00000000-0000-0000-0000-000000080902';

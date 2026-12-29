@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import '../../src/calcs/core.js';
 import '../../src/calcs/advanced.js';
 import '../../src/calcs/feed-pools.js';
@@ -309,7 +310,7 @@ describe('Nutrient Flow popup AUDs: the acreage line', () => {
 });
 
 describe('Nutrient Flow label width (Design ruling 2): the picker wraps instead of clipping a label', () => {
-  const css = () => readFileSync(join(process.cwd(), 'src/styles/main.css'), 'utf8');
+  const css = () => readMainCssSource();
   const rule = (sel) => {
     const start = css().indexOf('\n' + sel + ' {');
     if (start < 0) throw new Error('no rule ' + sel);

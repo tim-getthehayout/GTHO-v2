@@ -10,7 +10,7 @@
  * in the headless-browser harness (screenshots in the PR body). Synthetic ids only.
  */
 import { describe, it, expect, vi, beforeAll } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readMainCssSource } from '../../helpers/main-css-source.js';
 import en from '../../../src/i18n/locales/en.json';
 import { setLocale } from '../../../src/i18n/i18n.js';
 import { openGuidedChat } from '../../../src/features/onboarding/client/chat.js';
@@ -58,7 +58,7 @@ async function openChat(setup = SETUP()) {
   return root;
 }
 
-const css = readFileSync('src/styles/main.css', 'utf8');
+const css = readMainCssSource();
 function ruleBody(selector) {
   const esc = selector.replace(/[.*+?^${}()|[\]\\>]/g, (c) => `\\${c}`);
   const m = css.match(new RegExp(`(?:^|[}\\n])\\s*${esc}\\s*\\{([^}]*)\\}`, 'm'));

@@ -1,8 +1,9 @@
 /** @file #456 iPhone safe-area insets + landscape Map (Design lock, comments 1559 and 1570). */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 
-const css = readFileSync('src/styles/main.css', 'utf8');
+const css = readMainCssSource();
 const html = readFileSync('index.html', 'utf8');
 
 function ruleBody(selector) {

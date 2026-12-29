@@ -30,7 +30,7 @@ import {
 } from '../../src/features/map/heat-state.js';
 import { defaultMapWindow, HEAT_BIN_COLORS, TOP10_COLORS, NO_DATA_FILL } from '../../src/calcs/map-heat.js';
 import { NORMAL_STYLE } from '../../src/features/map/heat-layer.js';
-import { readFileSync } from 'node:fs';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 
 beforeAll(() => setLocale('en', enLocale));
 
@@ -191,7 +191,7 @@ describe('#526 phone label (Design ruling 9)', () => {
   });
 
   it('CSS shows only the short label under 420 px wide', () => {
-    const css = readFileSync('src/styles/main.css', 'utf8');
+    const css = readMainCssSource();
     expect(css).toMatch(/\.farm-map-heat-btn-short\s*\{\s*display:\s*none;\s*\}/);
     const m = css.match(/@media \(max-width: 419px\)\s*\{([^}]*\{[^}]*\}[^}]*\{[^}]*\}[^}]*)\}/);
     expect(m, 'missing 419px media block').toBeTruthy();

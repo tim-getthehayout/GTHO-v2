@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { readAnimalsSplitSource } from '../../helpers/animals-split-source.js';
+import { readMainCssSource } from '../../helpers/main-css-source.js';
 
 const holdAdg = { on: false };
 vi.mock('../../../src/data/schema-release.js', async (importOriginal) => {
@@ -266,7 +267,7 @@ describe('Animals filtered batch weights', () => {
     expect(count.nextElementSibling).toBe(archived.closest('label'));
     expect(container.querySelector('[data-testid="animals-showing-line"]')).toBeNull();
     expect(button.closest('[data-testid="animals-filter-actions"]')).toBeNull();
-    const css = readFileSync('src/styles/main.css', 'utf8');
+    const css = readMainCssSource();
     expect(css).toContain(`.animals-actions-bar {
   display: flex;
   flex-wrap: wrap;

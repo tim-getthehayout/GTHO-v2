@@ -1,7 +1,6 @@
 /** @file #443 — always-visible horizontal scroll rail on the Rotation calendar (display-only). */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import '../../src/calcs/core.js';
 import '../../src/calcs/advanced.js';
 import '../../src/calcs/feed-pools.js';
@@ -23,7 +22,7 @@ import { hasSingleScrollOwner } from '../../src/features/events/rotation-calenda
 
 beforeAll(() => setLocale('en', enLocale));
 
-const css = readFileSync(resolve(__dirname, '../../src/styles/main.css'), 'utf8');
+const css = readMainCssSource();
 const rule = (selector) => {
   const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const m = css.match(new RegExp(`(?:^|\\n|\\})\\s*${esc}\\s*\\{([^}]*)\\}`));

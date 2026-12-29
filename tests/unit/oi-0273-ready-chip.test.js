@@ -1,8 +1,7 @@
 /** @file OI-0273 (Rg0+Ro0+Rp1 + Tim t1375u Rq1) “Ready” / “Ready (est.)” chip just right
  * of the pasture name; plus the List type badge land-use label (OI-0271 follow-up). */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import '../../src/calcs/core.js';
 import '../../src/calcs/advanced.js';
 import '../../src/calcs/feed-pools.js';
@@ -293,7 +292,7 @@ describe('OI-0273 grid: chip right of the name on Calendar, List and phone', () 
   });
 
   it('phone layout CSS: name ellipses first; chip never shrinks or wraps', () => {
-    const css = readFileSync(resolve(__dirname, '../../src/styles/main.css'), 'utf8');
+    const css = readMainCssSource();
     const rule = (sel) => {
       const i = css.indexOf(`${sel} {`);
       expect(i, sel).toBeGreaterThan(-1);

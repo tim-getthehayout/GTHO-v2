@@ -1,9 +1,9 @@
 /** @file PR B: phone flex shell at 100% page height, in-flow bottom menu, Map portrait clearance, route scroll reset. */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { initRouter, route } from '../../src/ui/router.js';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 
-const css = readFileSync('src/styles/main.css', 'utf8');
+const css = readMainCssSource();
 
 function mediaBlockAt(start) {
   const open = css.indexOf('{', start);

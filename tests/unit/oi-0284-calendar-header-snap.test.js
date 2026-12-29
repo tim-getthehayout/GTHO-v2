@@ -1,8 +1,7 @@
 /** @file OI-0284 — rows come to rest below the sticky calendar head (Case S: scroll-padding + proximity snap),
  * the head height var is kept current by a ResizeObserver, and the pinned head cells paint above the date axis. */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import '../../src/calcs/core.js';
 import '../../src/calcs/advanced.js';
 import '../../src/calcs/feed-pools.js';
@@ -22,7 +21,7 @@ import { resetCalendarState } from '../../src/features/events/calendar-state.js'
 
 beforeAll(() => setLocale('en', enLocale));
 
-const css = readFileSync(resolve(__dirname, '../../src/styles/main.css'), 'utf8');
+const css = readMainCssSource();
 const rule = (selector) => {
   const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const m = css.match(new RegExp(`(?:^|\\n|\\})\\s*${esc}\\s*\\{([^}]*)\\}`));

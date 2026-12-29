@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { readMainCssSource } from '../helpers/main-css-source.js';
 import '../../src/calcs/core.js';
 import '../../src/calcs/advanced.js';
 import '../../src/calcs/feed-pools.js';
@@ -205,14 +206,14 @@ describe('#533 C phone label (Design 1: "Bale days", same mechanism as "Top 10 b
   });
 
   it('CSS: the short label shows under 420 px (the same rule as Top 10 bale)', () => {
-    const css = readFileSync('src/styles/main.css', 'utf8');
+    const css = readMainCssSource();
     expect(css).toMatch(/\.farm-map-heat-btn-short\s*\{\s*display:\s*none;\s*\}/);
     const media = css.match(/@media \(max-width: 419px\)\s*\{[^}]*\.farm-map-heat-btn-long\s*\{\s*display:\s*none;\s*\}\s*\.farm-map-heat-btn-short\s*\{\s*display:\s*inline;\s*\}\s*\}/);
     expect(media, 'the 419px block that swaps long for short').toBeTruthy();
   });
 
   it('CSS: at narrow width the four buttons wrap to a second row; never truncate or scroll sideways', () => {
-    const css = readFileSync('src/styles/main.css', 'utf8');
+    const css = readMainCssSource();
     const blocks = [...css.matchAll(/@media \(max-width: 419px\)\s*\{([^}]*\{[^}]*\}[^}]*)\}/g)].map(m => m[1]);
     const wrap = blocks.find(b => /\.farm-map-heat-picker\s*\{[^}]*flex-wrap:\s*wrap/.test(b));
     expect(wrap, 'a 419px block that wraps the picker').toBeTruthy();

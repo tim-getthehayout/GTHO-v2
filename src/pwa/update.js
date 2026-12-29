@@ -282,7 +282,7 @@ async function checkForUpdate(options = {}) {
     return;
   }
   updateChecksInFlight += 1;
-  lastCheckStartedAt = Date.now();
+  lastCheckStartedAt = performance.now();
   let queued;
   try {
     try {
@@ -292,7 +292,8 @@ async function checkForUpdate(options = {}) {
     }
     remoteStamp = await pollRemoteStamp(import.meta.env.BASE_URL);
     remoteStampKnown = true;
-    await evaluate();
+    // A failed or offline check says nothing new: keep a banner already showing.
+    if (remoteStamp !== null || !isUpdateBannerShowing()) await evaluate();
   } catch {
     // A thrown check must still release the notice wait. The poll itself already returns null.
     remoteStampKnown = true;
@@ -346,6 +347,11 @@ export function initPwa() {
   if (!('serviceWorker' in navigator)) return;
   started = true;
 
+  // The Update now reload has already loaded this document. A flag left by
+  // that previous document must not let a later controller change reload
+  // this one without asking.
+  clearAcceptedFlag();
+
   // clients.claim() on the first activate also fires controllerchange.
   // Reload only after Update now set the session flag, and only once.
   navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -390,7 +396,10 @@ export function initPwa() {
       };
       // Timer, focus, and online keep a dismissed banner hidden.
       window.addEventListener('focus', () => {
-        if (lastCheckStartedAt !== null && Date.now() - lastCheckStartedAt < FOCUS_CHECK_GAP_MS) return;
+        if (lastCheckStartedAt !== null) {
+          const elapsed = performance.now() - lastCheckStartedAt;
+          if (elapsed >= 0 && elapsed < FOCUS_CHECK_GAP_MS) return;
+        }
         checkVisiblePage();
       });
       window.addEventListener('online', checkVisiblePage);

@@ -22,14 +22,14 @@ import { currentMapRange, setCustomMapRange, SESSION_END_KEY } from '../../src/f
 
 const FROM = '2026-03-01';
 const PICKED = '2026-06-15';
-const EVENING = '2026-12-28T20:30:00-05:00';
+const EVENING = '2026-12-28T19:30:00-05:00';
 
 function useEvening() {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(EVENING));
 }
 
-/** The clock is 8:30 PM on Dec 28 in New York, which is Dec 29 in UTC. */
+/** The clock is 7:30 PM on Dec 28 in New York, which is Dec 29 in UTC. */
 function expectedToday() {
   return new Date().getTimezoneOffset() === 300 ? '2026-12-28' : '2026-12-29';
 }
@@ -92,8 +92,8 @@ describe('map To and account cleanup', () => {
     expect(sessionStorage.getItem(SESSION_END_KEY)).toBeNull();
   });
 
-  it('uses the local date at 8:30 PM in New York, when UTC is already the next day', () => {
-    expect(new Date().toISOString()).toBe('2026-12-29T01:30:00.000Z');
+  it('uses the local date at 7:30 PM in New York, when UTC is already the next day', () => {
+    expect(new Date().toISOString()).toBe('2026-12-29T00:30:00.000Z');
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (zone === 'America/New_York') {
       expect(currentMapRange().end).toBe('2026-12-28');

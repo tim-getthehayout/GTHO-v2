@@ -1,0 +1,421 @@
+/* Farm picker overlay + menu */
+.farm-picker-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+}
+
+.farm-picker-menu {
+  position: fixed;
+  top: 52px;
+  left: 16px;
+  z-index: 501;
+  background: var(--bg);
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-md);
+  min-width: 200px;
+  max-width: 280px;
+  padding: var(--space-2) 0;
+}
+
+.farm-picker-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text3);
+  padding: var(--space-2) var(--space-4);
+}
+
+.farm-picker-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: var(--space-3) var(--space-4);
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.farm-picker-row:hover {
+  background: var(--bg2);
+}
+
+.farm-picker-active {
+  font-weight: 600;
+  color: var(--green);
+}
+
+/* User menu popover */
+.user-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+}
+
+.user-menu-popover {
+  position: fixed;
+  z-index: 501;
+  width: 240px;
+  background: var(--bg);
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-md);
+  padding: var(--space-3) 0;
+}
+
+.user-menu-email {
+  padding: var(--space-2) var(--space-4);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-menu-divider {
+  border-top: 0.5px solid var(--border);
+  margin: var(--space-2) 0;
+}
+
+.user-menu-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: var(--space-3) var(--space-4);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.user-menu-logout:hover {
+  color: var(--red);
+}
+
+/* Cross-farm move markers on event cards */
+.cross-farm-marker {
+  font-size: 11px;
+  color: var(--text2);
+  padding: 2px var(--space-4);
+  background: var(--bg2);
+  border-radius: var(--radius-sm);
+  margin: 0 var(--space-3) var(--space-2);
+}
+
+/* Farm chip in wizard pickers */
+.wizard-farm-chip {
+  display: flex;
+  align-items: center;
+  padding: var(--space-2) 0;
+  font-size: 13px;
+  color: var(--text2);
+  margin-bottom: var(--space-3);
+}
+
+/* Farm name chip on cards in All-farms mode */
+.farm-chip {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text3);
+  background: var(--bg2);
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  margin-left: var(--space-2);
+}
+
+/* Nav link with badge */
+.nav-link-badge {
+  position: relative;
+}
+
+.nav-badge {
+  position: absolute;
+  top: -4px;
+  right: -8px;
+  background: var(--color-red-base);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  min-width: 16px;
+  height: 16px;
+  line-height: 16px;
+  border-radius: var(--radius-full);
+  text-align: center;
+  padding: 0 4px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Mobile bottom nav — §17.2                                          */
+/* ------------------------------------------------------------------ */
+
+.bottom-nav {
+  display: flex;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  max-width: 480px;
+  margin: 0 auto;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  z-index: 100;
+  padding: var(--space-2) var(--safe-right) calc(var(--space-2) + var(--safe-bottom)) var(--safe-left);
+}
+
+.bnav-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-decoration: none;
+  color: var(--text2);
+  font-size: 10px;
+  gap: 2px;
+  position: relative;
+  padding: var(--space-1) 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: rgba(0, 0, 0, 0.1);
+}
+
+.bnav-item .nav-badge {
+  position: absolute;
+  top: -2px;
+  right: calc(50% - 18px);
+}
+
+.bnav-label {
+  font-weight: 500;
+}
+
+/* OI-0155: active-state visual for the mobile bottom-nav. OI-0154 added the
+   DOM contract (`.bnav-item.active` toggled on hashchange); this rule
+   completes the visible contract. Reuses the same design tokens as the
+   desktop sidebar's `.dsk-nav-item.active` rule (line 296) — green accent
+   color + 600 weight on the label — so desktop and mobile stay visually
+   consistent. The bottom-nav has no SVG icons today (text-only labels), so
+   no fill/stroke rule is needed. */
+.bnav-item.active {
+  color: var(--green-d);
+}
+
+.bnav-item.active .bnav-label {
+  font-weight: 600;
+}
+
+/* Hide bottom nav on desktop */
+@media (min-width: 900px) {
+  .bottom-nav {
+    display: none;
+  }
+}
+
+/* Phone content keeps a small end gap. The bottom menu is in the column, not over the page. */
+@media (max-width: 899px) {
+  .app-content {
+    padding-bottom: var(--space-5);
+  }
+}
+
+/* Mobile flex shell: lock the phone viewport. Header, scrolling content, then the bottom menu.
+   .bottom-nav is inserted before <main class="app-content">, so order places the menu last.
+   Desktop (>= 900px) keeps the grid shell. */
+@media (max-width: 899px) {
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  /* Match the html/body box. Reset base min-height: 100vh (line 230) so it cannot
+     override height: 100% / max-height: 100% on iPhone standalone (CSS 2.1 §10.7:
+     min-height wins over max-height). */
+  #app {
+    height: 100%;
+    min-height: 0;
+    max-height: 100%;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .app-header {
+    flex-shrink: 0;
+    position: relative;
+    order: 1;
+  }
+  .app-content {
+    flex: 1 1 0;
+    min-height: 0;
+    order: 2;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+  }
+  .bottom-nav {
+    position: relative;
+    flex-shrink: 0;
+    order: 3;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+  }
+}
+
+/* OI-0192: persistent update bar. z-index 90 stays under .sheet-wrap (100)
+   so an open sheet's Save is not covered. The auth overlay is a separate
+   full-screen layer at 500; while it is up the bar has to paint above it
+   or the signed-out shell cannot tap Update now. On a phone the bar sits
+   above .bottom-nav. 28px is that nav's chrome without the home-indicator
+   inset (border + padding + label). */
+.pwa-update-banner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg);
+  color: var(--text);
+  border-top: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+}
+
+body:has(.auth-overlay) .pwa-update-banner {
+  z-index: 600;
+}
+
+.pwa-update-banner-text {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pwa-update-banner-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+@media (max-width: 899px) {
+/* PR B: the bottom menu is in the flex column and measures 43px (plus the home-indicator inset),
+     so the bar sits on the menu top instead of 15px into it. Field mode hides the menu. */
+  body:has(.bottom-nav) .pwa-update-banner {
+    bottom: calc(43px + var(--safe-bottom));
+  }
+  body.field-mode .pwa-update-banner {
+    bottom: var(--safe-bottom);
+  }
+}
+
+/* What's new sheet: header stays put, the body scrolls, phone is a bottom sheet. */
+#whats-new-wrap .whats-new-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: 80vh;
+  width: min(100%, 560px);
+  max-width: 560px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.whats-new-header {
+  position: sticky;
+  top: 0;
+  flex: none;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  background: var(--bg);
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.whats-new-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.whats-new-body {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+  color: var(--text);
+  overscroll-behavior: contain;
+}
+
+.whats-new-date {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text2);
+}
+
+.whats-new-entry-title {
+  margin: 2px 0 var(--space-2);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.whats-new-summary .whats-new-entry-title {
+  display: block;
+}
+
+.whats-new-highlights {
+  margin: 0 0 var(--space-4);
+  padding-left: 1.2em;
+  color: var(--text);
+}
+
+.whats-new-earlier-heading {
+  margin: var(--space-2) 0 var(--space-3);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text2);
+}
+
+.whats-new-summary {
+  cursor: pointer;
+  color: var(--text);
+}
+
+.whats-new-empty {
+  margin: 0;
+  color: var(--text2);
+}
+
+@media (max-width: 899px) {
+  #whats-new-wrap.open {
+    align-items: flex-end;
+  }
+  #whats-new-wrap .whats-new-panel {
+    width: 100%;
+    max-width: 100%;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  body:has(.bottom-nav) [data-testid="whats-new-updated-toast"] {
+    bottom: calc(28px + var(--safe-bottom) + 64px) !important;
+  }
+}
+

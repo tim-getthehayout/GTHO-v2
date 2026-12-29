@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { readAnimalsSplitSource } from '../../helpers/animals-split-source.js';
 
 const holdAdg = { on: false };
 vi.mock('../../../src/data/schema-release.js', async (importOriginal) => {
@@ -722,7 +723,7 @@ describe('Animals filtered batch weights', () => {
   });
 
   it('20. the animals screen source does not use innerHTML', () => {
-    const src = readFileSync('src/features/animals/index.js', 'utf8');
+    const src = readAnimalsSplitSource();
     expect(src).not.toMatch(/innerHTML/);
     expect(src).not.toContain('Update group weights');
     expect(src).not.toContain("['Weights']");

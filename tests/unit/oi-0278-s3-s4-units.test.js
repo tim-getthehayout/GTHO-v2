@@ -25,6 +25,7 @@ import { composeFieldLabel, toDisplayValue, toStoredValue } from '../../src/feat
 import { FORAGE_FIELD_DESCRIPTORS } from '../../src/features/settings/forage-type-sheet.js';
 import { renderForageTypesSection } from '../../src/features/settings/forage-types-section.js';
 import { farmReadDisplay, createFarmReadPort } from '../../src/features/assistant/farm-reads.js';
+import { readAnimalsSplitSource } from '../helpers/animals-split-source.js';
 
 beforeAll(() => setLocale('en', enLocale));
 
@@ -83,7 +84,7 @@ describe('S3 — Events / feed / animals / Locations', () => {
   });
 
   it('rows 50–52: animals class / bulk row / weight sheet show one short unit', () => {
-    const animals = read('src/features/animals/index.js');
+    const animals = readAnimalsSplitSource();
     expect(animals).not.toContain("[`${weightDisplay} ${unitLabel('weight', unitSys)}`]");
     expect(animals).not.toContain("${currentDisplay} ${unitLabel('weight', unitSys)}");
     const weight = read('src/features/health/weight.js');
@@ -187,7 +188,7 @@ describe('S4 — NPK / amendments / inputs', () => {
   }
 
   it('Appendix B: class excretion rates relabel only (ratio, no conversion)', () => {
-    const src = read('src/features/animals/index.js');
+    const src = readAnimalsSplitSource();
     expect(src).toContain("const excretionUnit = `${excretionW} / 1000 ${excretionW} BW / day`;");
     expect(src).toContain('`Excretion N (${excretionUnit})`');
   });

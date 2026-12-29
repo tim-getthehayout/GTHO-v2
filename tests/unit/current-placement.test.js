@@ -1,6 +1,7 @@
 /** @file OI-0205 — shared current-placement resolver. Pure fixtures; no git or absolute paths. */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { readAnimalsSplitFiles } from '../helpers/animals-split-source.js';
 import {
   resolveCurrentPlacement,
   listOpenPaddocksForEvent,
@@ -450,8 +451,9 @@ describe('hasConflictingOpenEvents stays computed and unshown', () => {
     expect(result.hasConflictingOpenEvents).toBe(true);
     expect(result.eventId).toBe(EVENT_CURRENT);
 
-    for (const rel of ['src/features/animals/index.js', 'src/features/dashboard/index.js']) {
-      expect(readFileSync(rel, 'utf8')).not.toMatch(/hasConflictingOpenEvents/);
+    for (const file of readAnimalsSplitFiles()) {
+      expect(file.content).not.toMatch(/hasConflictingOpenEvents/);
     }
+    expect(readFileSync('src/features/dashboard/index.js', 'utf8')).not.toMatch(/hasConflictingOpenEvents/);
   });
 });

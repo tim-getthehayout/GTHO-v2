@@ -1,12 +1,12 @@
 # AGENTS.md — GTHO v2
 
 This file adapts the shared Project Framework for this specific project.
-Shared process rules (roles, ownership, handoff, delivery gates, session protocol) come from the pinned framework clone `/home/tim/Work/grok-bot-framework-pinned` at tag `v1.2.0` (`Homelab/grok-bot-framework`), and the layer files in `Homelab/project-team` (`PERSON_RULES.md`, `TEAM_RULES.md`). The shared process file is `profiles/software-project/AGENTS.md`. Team roster and instance values live in `Homelab/project-team` (`TEAM.md`, `PLATFORM.md`). Domain content and implementation rules live here.
+Shared process rules (roles, ownership, handoff, delivery gates, session protocol) come from the pinned framework clone `/home/tim/Work/grok-bot-framework-pinned` at tag `v1.3.1` (`Homelab/grok-bot-framework`), and the layer files in `Homelab/project-team` (`PERSON_RULES.md`, `TEAM_RULES.md`). The shared process file is `profiles/software-project/AGENTS.md`. Team roster and instance values live in `Homelab/project-team` (`TEAM.md`, `PLATFORM.md`). Domain content and implementation rules live here.
 
 Implementation handoffs follow that framework’s ready-for-build gate: GTHO Design does not present an increment as ready, and Orchestrator does not start a build, until GTHO Build can implement it without inventing anything in scope.
 
 **Living status document:** `PROJECT_STATUS.md` (read this first at the start of every conversation or Build session).
-**Framework reference:** the pinned framework clone `/home/tim/Work/grok-bot-framework-pinned` at tag `v1.2.0` (`Homelab/grok-bot-framework`), and the layer files in `Homelab/project-team` (`PERSON_RULES.md`, `TEAM_RULES.md`). Shared process lives there; do not copy it into this file.
+**Framework reference:** the pinned framework clone `/home/tim/Work/grok-bot-framework-pinned` at tag `v1.3.1` (`Homelab/grok-bot-framework`), and the layer files in `Homelab/project-team` (`PERSON_RULES.md`, `TEAM_RULES.md`). Shared process lives there; do not copy it into this file.
 
 **Team**
 - Design bot: GTHO Design
@@ -42,14 +42,14 @@ Get The Hay Out v2 is the pasture and grazing PWA. Vanilla JS, Vite, Supabase, G
 **Key working notes**
 - Domain specs stay where they are: `V2_SCHEMA_DESIGN.md`, `V2_UX_FLOWS.md`, `V2_APP_ARCHITECTURE.md`, `V2_CALCULATION_SPEC.md`, `V2_INFRASTRUCTURE.md`, `V2_DESIGN_SYSTEM.md`, `V2_MIGRATION_PLAN.md`, `V2_BUILD_INDEX.md`.
 - Backlog stays in `OPEN_ITEMS.md`. Do not copy it into `PROJECT_STATUS.md`. Status points at the open items that matter this session.
-- Session briefs live in `session_briefs/`. New briefs use `profiles/software-project/templates/session-brief.template.md` in the pinned framework clone `/home/tim/Work/grok-bot-framework-pinned` at tag `v1.2.0` (`Homelab/grok-bot-framework`), and the layer files in `Homelab/project-team` (`PERSON_RULES.md`, `TEAM_RULES.md`). Implementation specs live in `github/issues/` (this project does not use a `specs/` folder).
+- Session briefs live in `session_briefs/`. New briefs use `profiles/software-project/templates/session-brief.template.md` in the pinned framework clone `/home/tim/Work/grok-bot-framework-pinned` at tag `v1.3.1` (`Homelab/grok-bot-framework`), and the layer files in `Homelab/project-team` (`PERSON_RULES.md`, `TEAM_RULES.md`). Implementation specs live in `github/issues/` (this project does not use a `specs/` folder).
 - Current schema stamp is 41. Orchestrator's read-only live check on 2026-11-10 found `operations.schema_version = 41`, with objects from migrations 037 (`batch_location_balances`, `batch_moves`, `event_feed_entries.source_location_id`) and 040 (the `assistant_*` tables) present. Checked-in migrations run through `041_assistant_discard_empty_start.sql`. The Supabase migration ledger lists only through 035, because 036–041 were applied outside the ledger; trust the stamp and the objects, not the ledger. The next migration is 042, stamping 42 (OI-0214 FA-10b, written but not applied until Tim approves and a backup is taken). History: 038 was applied and verified 2026-11-04, and 039 on 2026-11-06.
 
 ---
 
 ## Framework process rules (do not remove)
 
-The following process rules apply unless this project explicitly overrides them. Fuller detail is in `profiles/software-project/AGENTS.md` in the pinned framework clone `/home/tim/Work/grok-bot-framework-pinned` at tag `v1.2.0` (`Homelab/grok-bot-framework`), and the layer files in `Homelab/project-team` (`PERSON_RULES.md`, `TEAM_RULES.md`).
+The following process rules apply unless this project explicitly overrides them. Fuller detail is in `profiles/software-project/AGENTS.md` in the pinned framework clone `/home/tim/Work/grok-bot-framework-pinned` at tag `v1.3.1` (`Homelab/grok-bot-framework`), and the layer files in `Homelab/project-team` (`PERSON_RULES.md`, `TEAM_RULES.md`).
 
 ### Roles and ownership
 - **GTHO Design** owns design, prioritization, living status, and session briefs/specs.
@@ -65,7 +65,7 @@ GTHO Build does not edit design docs, `OPEN_ITEMS.md`, or `PROJECT_STATUS.md` un
 3. Surface relevant open items.
 4. Confirm the session goal before making changes.
 
-If `PROJECT_STATUS.md` is missing or empty, stop and run the scaffold in `profiles/software-project/SKILL.md` in the pinned framework clone `/home/tim/Work/grok-bot-framework-pinned` at tag `v1.2.0` (`Homelab/grok-bot-framework`), and the layer files in `Homelab/project-team` (`PERSON_RULES.md`, `TEAM_RULES.md`). Do not invent the status.
+If `PROJECT_STATUS.md` is missing or empty, stop and run the scaffold in `profiles/software-project/SKILL.md` in the pinned framework clone `/home/tim/Work/grok-bot-framework-pinned` at tag `v1.3.1` (`Homelab/grok-bot-framework`), and the layer files in `Homelab/project-team` (`PERSON_RULES.md`, `TEAM_RULES.md`). Do not invent the status.
 
 ### Handoff
 Design decisions and requirements are written into `PROJECT_STATUS.md` and/or a session brief or spec, then committed. GTHO Build is pointed at those docs with a focused prompt. After implementation, return to the Grok chat to review and update status.

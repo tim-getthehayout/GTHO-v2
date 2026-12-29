@@ -13,7 +13,7 @@ import { FARM_ASSISTANT_GUIDE, FARM_ASSISTANT_GUIDE_VERSION } from './assistant-
 import { redactIntent } from './redact.js';
 import { offeredTables, isOffered, readableColumns, tableInfo, describeTable } from './catalog.js';
 import { RestError } from './rest.js';
-import { RELEASED_SCHEMA_VERSION } from '../../../data/schema-release.js';
+import { RELEASED_SCHEMA_VERSION, isGapFeedbackReleased } from '../../../data/schema-release.js';
 import { ToolError, UnknownToolError } from './tools-errors.js';
 import { NAMED_READ_NAMES, NAMED_READ_DEFS, NAMED_READ_HANDLERS } from './named-reads.js';
 import {
@@ -25,6 +25,14 @@ import {
 } from './farm-settings.js';
 
 export { ToolError, UnknownToolError };
+
+const REPORT_GAP_DESCRIPTION_HELD = 'Tell GTHO about something you cannot do yet. Nothing on the farm is changed and no confirm token is issued. Use this on look-only connections, or when file_feedback is refused.';
+const REPORT_GAP_DESCRIPTION_RELEASED = 'Tell GTHO about something you cannot do yet. The full asked text and reason go to the GTHO team and are added to the farm\'s Feedback list, labeled "Assistant couldn\'t do"; repeated requests are merged. No other farm record is changed and no confirm token is issued. After it succeeds, tell the farmer that their full request went to the GTHO team and is also in their farm\'s Feedback list. Use this on look-only connections, or when file_feedback is refused.';
+
+/** Held wording until migration 080 is released. Pass true to read the released sentence. */
+export function reportGapDescription(released = isGapFeedbackReleased()) {
+  return released ? REPORT_GAP_DESCRIPTION_RELEASED : REPORT_GAP_DESCRIPTION_HELD;
+}
 
 export const TOOL_NAMES = Object.freeze([
   'context', 'list_tables', 'describe', 'list', 'get',
@@ -188,7 +196,7 @@ export const TOOL_DEFS = Object.freeze([
   },
   {
     name: 'report_gap', title: 'Report a gap',
-    description: 'Tell GTHO about something you cannot do yet. Nothing on the farm is changed and no confirm token is issued. Use this on look-only connections, or when file_feedback is refused.',
+    description: reportGapDescription(),
     inputSchema: schema({
       asked: { type: 'string', minLength: 1, maxLength: 2000, description: 'What the farmer asked for.' },
       reason: { type: 'string', minLength: 1, maxLength: 2000, description: 'Why this assistant cannot do it.' },

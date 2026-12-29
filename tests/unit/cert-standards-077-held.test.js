@@ -81,7 +81,7 @@ function grazingRow() {
 describe('migration 077 explicit held [77] gate', () => {
   it('is released by default and stays off for an explicit held [77]', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(79);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([80]);
     expect(isCertificationRecordsReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS)).toBe(true);
     expect(isCertificationRecordsReleased(77, [])).toBe(true);
     expect(isCertificationRecordsReleased()).toBe(false);

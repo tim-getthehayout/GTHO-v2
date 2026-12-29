@@ -30,7 +30,8 @@
  * Schema 77 (declared grazing seasons, supplement log, certification attachments) is released.
  * Schema 78 (farm_settings unweaned ADG defaults) is released.
  * Schema 79 (weight refresh runs) is released.
- * RELEASED_SCHEMA_VERSION is 79; HELD_SCHEMA_VERSIONS is [].
+ * Schema 80 (connector gaps copied into farm Feedback) is held, file only, not applied.
+ * RELEASED_SCHEMA_VERSION is 79; HELD_SCHEMA_VERSIONS is [80].
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
 export const RELEASED_SCHEMA_VERSION = 79;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
@@ -263,11 +264,20 @@ export const UNWEANED_ADG_SCHEMA_VERSION = 78;
 // gtho-mcp and gtho-onboarding are redeployed by GTHO Design after this PR merges.
 // TOOL_VERSION stays '16'.
 export const WEIGHT_REFRESH_RUNS_SCHEMA_VERSION = 79;
-export const HELD_SCHEMA_VERSIONS = [];
+// Migration 080 (connector gaps copied into farm Feedback).
+// HELD, file only, not applied. The ceiling stays 79 until Tim's apply card and the release PR.
+// STAGED_COLUMNS[80] is the empty function-only proof (072–074 pattern) and stays after release.
+// Disclosure wording turns on once the ceiling reaches 80 and 80 is not held (isGapFeedbackReleased).
+// TOOL_VERSION stays '16'.
+export const GAP_FEEDBACK_SCHEMA_VERSION = 80;
+export const HELD_SCHEMA_VERSIONS = [80];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
+  // 080 (connector gaps copied into Feedback, held, file only, not applied).
+  // Function-only: empty proof, same as 072–074. Keep this proof after release.
+  80: {},
   // 079 (weight refresh runs, released). Proof for restore.
   79: {
     weight_refresh_runs: [
@@ -578,4 +588,15 @@ export function isWeightRefreshRunsReleased(ceiling = RELEASED_SCHEMA_VERSION, h
   return Number.isInteger(ceiling)
     && ceiling >= WEIGHT_REFRESH_RUNS_SCHEMA_VERSION
     && !held.includes(WEIGHT_REFRESH_RUNS_SCHEMA_VERSION);
+}
+
+/**
+ * Gap reports copied into farm Feedback (080): true only once the ceiling reaches 80
+ * and 80 is not held. Until then report_gap, the guide, and too_large keep today's wording.
+ * The two reportGap bug fixes are not gated on this.
+ */
+export function isGapFeedbackReleased(ceiling = RELEASED_SCHEMA_VERSION, held = HELD_SCHEMA_VERSIONS) {
+  return Number.isInteger(ceiling)
+    && ceiling >= GAP_FEEDBACK_SCHEMA_VERSION
+    && !held.includes(GAP_FEEDBACK_SCHEMA_VERSION);
 }

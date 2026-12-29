@@ -10,9 +10,9 @@ vi.mock('../../src/features/connector/client/api.js', () => ({
 
 import { resolveAssistantLink } from '../../src/features/connector/assistant-link.js';
 import { createMcpHandler, PRM_PATH } from '../../src/features/connector/server/mcp.js';
-import { FARM_ASSISTANT_GUIDE, FARM_ASSISTANT_GUIDE_VERSION } from '../../src/features/connector/server/assistant-guide.js';
+import { FARM_ASSISTANT_GUIDE, FARM_ASSISTANT_GUIDE_VERSION, farmAssistantGuide } from '../../src/features/connector/server/assistant-guide.js';
 import { readMcpConfig, TOOL_VERSION } from '../../src/features/connector/server/config.js';
-import { TOOL_DEFS } from '../../src/features/connector/server/tools.js';
+import { TOOL_DEFS, reportGapDescription } from '../../src/features/connector/server/tools.js';
 import {
   createFakeSupabase, beginReply, SUPABASE_URL, ANON, GATE,
 } from './connector/fake-supabase.js';
@@ -320,6 +320,16 @@ describe('Farm Assistant guide and connection-details CORS', () => {
     expect(FARM_ASSISTANT_GUIDE).toContain('always showing a preview first and saving only after they say yes');
     const gap = TOOL_DEFS.find((tool) => tool.name === 'report_gap');
     expect(gap.description).toContain('Use this on look-only connections, or when file_feedback is refused.');
+    expect(gap.description).toBe(reportGapDescription(false));
+    expect(gap.description).toBe('Tell GTHO about something you cannot do yet. Nothing on the farm is changed and no confirm token is issued. Use this on look-only connections, or when file_feedback is refused.');
+    expect(FARM_ASSISTANT_GUIDE).toBe(farmAssistantGuide(false));
+    expect(FARM_ASSISTANT_GUIDE).toContain('report_gap saves at once and changes nothing on the farm. Keep asked and reason under 1,000 characters each.');
+    const releasedGuide = farmAssistantGuide(true);
+    expect(releasedGuide).toContain('(version 3)');
+    expect(releasedGuide).toContain('labeled "Assistant couldn\'t do"');
+    expect(releasedGuide).toContain('Keep asked and reason under 1,000 characters each.');
+    expect(releasedGuide.length).toBeLessThanOrEqual(9000);
+    expect(reportGapDescription(true)).toBe('Tell GTHO about something you cannot do yet. The full asked text and reason go to the GTHO team and are added to the farm\'s Feedback list, labeled "Assistant couldn\'t do"; repeated requests are merged. No other farm record is changed and no confirm token is issued. After it succeeds, tell the farmer that their full request went to the GTHO team and is also in their farm\'s Feedback list. Use this on look-only connections, or when file_feedback is refused.');
   });
 
   it('context includes assistant_guide for a farm assistant and omits it for onboarding', async () => {

@@ -45,10 +45,64 @@ describe('report_gap (#559)', () => {
     expect(logged.p_call_id).toBe(look.call_id);
     expect(logged.p_asked).toBe('Can you email Pat at 555-1212?');
     expect(logged.p_asked_redacted).not.toMatch(/555-1212/);
-    expect(logged.p_asked_redacted).toBe('[name]');
+    expect(logged.p_asked_redacted).toBe('Can you email Pat at ###-####?');
     expect(logged.p_reason).toBe('no email tool');
+    expect(out.envelope.result.tell_farmer).toBeUndefined();
     expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_log_gap', 'connector_finish_call']);
     expect(rpcNames(fake)).not.toContain('connector_issue_confirm_token');
+  });
+
+  it('replaces a reason that appears inside asked', async () => {
+    let logged;
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      logGap: (body) => { logged = body; return GAP_ID; },
+    });
+    const out = await tool(fake, 'report_gap', { asked: 'Please add no email tool soon', reason: 'no email tool' });
+    expect(out.isError).toBe(false);
+    expect(logged.p_asked_redacted).toBe('Please add [name] soon');
+    expect(out.envelope.result.tell_farmer).toBeUndefined();
+  });
+
+  it('sends 1,000 characters unchanged and clips longer values without splitting a surrogate pair', async () => {
+    const cases = [
+      ['x'.repeat(1000), 'y'.repeat(1000), 'x'.repeat(1000), 'y'.repeat(1000)],
+      ['x'.repeat(1001), 'y'.repeat(1001), 'x'.repeat(1000), 'y'.repeat(1000)],
+      ['x'.repeat(1500), 'short reason', 'x'.repeat(1000), 'short reason'],
+      ['short ask', 'y'.repeat(1500), 'short ask', 'y'.repeat(1000)],
+    ];
+    for (const [asked, reason, sentAsked, sentReason] of cases) {
+      let logged;
+      const fake = createFakeSupabase({
+        begin: () => writeBegin(),
+        logGap: (body) => { logged = body; return GAP_ID; },
+      });
+      const out = await tool(fake, 'report_gap', { asked, reason });
+      expect(out.isError).toBe(false);
+      expect(logged.p_asked).toBe(sentAsked);
+      expect(logged.p_reason).toBe(sentReason);
+      expect(out.envelope.result.tell_farmer).toBeUndefined();
+    }
+    const emoji = '\uD83D\uDE00';
+    const split = `${'a'.repeat(999)}${emoji}`;
+    expect(split.length).toBe(1001);
+    expect(split.charCodeAt(999)).toBe(0xD83D);
+    let logged;
+    const fake = createFakeSupabase({
+      begin: () => writeBegin(),
+      logGap: (body) => { logged = body; return GAP_ID; },
+    });
+    const out = await tool(fake, 'report_gap', { asked: split, reason: 'edge' });
+    expect(out.isError).toBe(false);
+    expect(logged.p_asked).toBe('a'.repeat(999));
+    expect(logged.p_reason).toBe('edge');
+  });
+
+  it('still rejects more than 2,000 characters', async () => {
+    const fake = createFakeSupabase({ begin: () => writeBegin() });
+    const out = await tool(fake, 'report_gap', { asked: 'x'.repeat(2001), reason: 'too long' });
+    expect(errorOf(out).code).toBe('too_large');
+    expect(rpcNames(fake)).toEqual(['connector_begin_call', 'connector_finish_call']);
   });
 
   it('requires asked and reason', async () => {

@@ -9,6 +9,7 @@ import { LIMITS } from './config.js';
 import { ToolError } from './tools-errors.js';
 import { isOffered, readableColumns } from './catalog.js';
 import { ENTITY_MODULES } from './entity-modules.js';
+import { isGapFeedbackReleased } from '../../../data/schema-release.js';
 
 /** Design default (§5): at most this many rows per table per call, otherwise `too_large`. */
 export const MAX_READ_ROWS = 10000;
@@ -81,7 +82,11 @@ export function createRowLoader({ db, begin, tool }) {
         p_asked_redacted: `named read ${tool}`,
         p_reason: `too_large: ${table} has more than ${MAX_READ_ROWS} rows on this farm`,
       });
-    } catch { /* the too_large answer still goes back; the call row records it */ }
+      return true;
+    } catch {
+      /* the too_large answer still goes back; the call row records it */
+      return false;
+    }
   }
 
   async function load(entity) {
@@ -108,8 +113,12 @@ export function createRowLoader({ db, begin, tool }) {
       const page = await db.select(table, params);
       out.push(...page);
       if (out.length > MAX_READ_ROWS) {
-        await logTooLarge(table);
-        throw new ToolError('too_large', `${table} has more than ${MAX_READ_ROWS.toLocaleString('en-US')} rows on this farm, which is too many for this read.`);
+        const logged = await logTooLarge(table);
+        const message = `${table} has more than ${MAX_READ_ROWS.toLocaleString('en-US')} rows on this farm, which is too many for this read.`;
+        const extra = isGapFeedbackReleased() && logged
+          ? { tell_farmer: 'Tell the farmer: I\'ve sent a note about this to the GTHO team, with the full details. It\'s also in your farm\'s Feedback list, labeled "Assistant couldn\'t do".' }
+          : undefined;
+        throw new ToolError('too_large', message, extra);
       }
       if (page.length < limit) break;
     }

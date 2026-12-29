@@ -204,7 +204,9 @@
     "area": "Area",
     "priority": "Priority",
     "status": "Status",
-    "note": "Note"
+    "note": "Note",
+    "assistantCouldntDo": "Assistant couldn't do",
+    "askedAgain": "Asked again ({date}). Reason: {reason}"
   },
   "action": {
     "save": "Save",

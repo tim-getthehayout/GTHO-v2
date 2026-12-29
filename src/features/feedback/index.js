@@ -22,11 +22,48 @@ const CAT = {
   question:  { label: 'Question', cls: 'bt' },
 };
 
+const GAP_AREA = 'Assistant couldn\'t do';
+
 const AREA = {
   dashboard: 'Dashboard', animals: 'Animals', 'rotation-calendar': 'Rotation Calendar',
   locations: 'Locations', feed: 'Feed', harvest: 'Harvest', 'field-mode': 'Field Mode',
   reports: 'Reports', settings: 'Settings', sync: 'Sync / Data', other: 'Other',
+  [GAP_AREA]: GAP_AREA,
 };
+
+function isGapRow(sub) {
+  return sub.area === GAP_AREA;
+}
+
+function areaLabel(area) {
+  if (area === GAP_AREA) return t('feedback.assistantCouldntDo');
+  return AREA[area] || area;
+}
+
+function categoryBadge(sub) {
+  if (isGapRow(sub) && !sub.category) return null;
+  const catInfo = CAT[sub.category] || { label: sub.category || '?', cls: 'bb' };
+  return el('span', { className: `badge ${catInfo.cls}` }, [catInfo.label]);
+}
+
+function gapRepeatLines(sub) {
+  if (!isGapRow(sub) || !Array.isArray(sub.thread)) return [];
+  const entries = sub.thread.filter((entry) => entry && typeof entry.text === 'string' && entry.text);
+  entries.sort((a, b) => String(a.ts || '').localeCompare(String(b.ts || '')));
+  return entries.map((entry) => {
+    const prefix = `Asked again at ${entry.ts}. Reason: `;
+    if (entry.text.startsWith(prefix)) {
+      return t('feedback.askedAgain', { date: formatShortDate(entry.ts), reason: entry.text.slice(prefix.length) });
+    }
+    return entry.text;
+  });
+}
+
+function noteStyle(sub, extra) {
+  const style = { ...extra };
+  if (isGapRow(sub)) style.whiteSpace = 'pre-line';
+  return style;
+}
 
 const STATUS_CLS = { open: 'ba', planned: 'bg', resolved: 'bt', closed: 'bb' };
 
@@ -74,13 +111,16 @@ function renderConfirmSection(container) {
   ]));
 
   for (const sub of resolved) {
-    const catInfo = CAT[sub.category] || { label: sub.category || '?', cls: 'bb' };
+    const catBadge = isGapRow(sub) && !sub.category
+      ? el('span', { className: 'badge bb' }, [t('feedback.assistantCouldntDo')])
+      : categoryBadge(sub);
     section.appendChild(el('div', { className: 'fb-confirm-item' }, [
       el('div', { className: 'fb-confirm-tag' }, [
-        el('span', { className: `badge ${catInfo.cls}` }, [catInfo.label]),
+        catBadge,
         ` \u00B7 ${sub.version || '?'} \u00B7 by ${sub.submitterName || 'user'}`,
-      ]),
-      el('div', { style: { fontSize: '14px', marginBottom: '6px', lineHeight: '1.5' } }, [sub.note || '']),
+      ].filter(Boolean)),
+      el('div', { style: noteStyle(sub, { fontSize: '14px', marginBottom: '6px', lineHeight: '1.5' }) }, [sub.note || '']),
+      ...gapRepeatLines(sub).map((line) => el('div', { style: { fontSize: '13px', marginBottom: '6px', lineHeight: '1.5' } }, [line])),
       sub.resolutionNote ? el('div', { style: { fontSize: '12px', color: 'var(--teal-d)', background: 'var(--teal-l)', padding: '6px 10px', borderRadius: 'var(--radius)', marginBottom: '8px' } }, [`Fix: ${sub.resolutionNote}`]) : null,
       sub.resolvedInVersion ? el('div', { style: { fontSize: '11px', color: 'var(--text3)', marginBottom: '10px' } }, [`Resolved in ${sub.resolvedInVersion}`]) : null,
       el('div', { className: 'btn-row' }, [
@@ -109,6 +149,7 @@ function reopenIssue(original) {
     note: `[Regression] ${original.note}`, status: 'open',
     screen: original.screen, linkedTo: original.id,
     version: typeof __BUILD_STAMP__ !== 'undefined' ? __BUILD_STAMP__ : 'dev',
+    ...(isGapRow(original) ? { title: original.title, firstNote: original.firstNote } : {}),
   });
   add('submissions', reg, SubmissionEntity.validate, SubmissionEntity.toSupabaseShape, 'submissions');
 }
@@ -250,7 +291,6 @@ function renderList(container) {
     if (!subs.length) { listEl.appendChild(el('div', { className: 'empty' }, [t('feedback.noItems')])); return; }
 
     for (const sub of subs) {
-      const catInfo = CAT[sub.category] || { label: sub.category || '?', cls: 'bb' };
       const sCls = STATUS_CLS[sub.status] || 'bb';
       const isSupport = sub.type === 'support';
 
@@ -258,11 +298,11 @@ function renderList(container) {
 
       // Header
       const badges = [
-        el('span', { className: `badge ${catInfo.cls}` }, [catInfo.label]),
+        categoryBadge(sub),
         el('span', { className: `badge ${sCls}` }, [sub.status]),
-      ];
+      ].filter(Boolean);
       if (isSupport) badges.push(el('span', { className: 'badge bt', style: { fontSize: '10px' } }, ['\uD83C\uDD98 support']));
-      if (sub.area) badges.push(el('span', { className: 'badge bb', style: { fontSize: '10px', opacity: '0.85' } }, [AREA[sub.area] || sub.area]));
+      if (sub.area) badges.push(el('span', { className: 'badge bb', style: { fontSize: '10px', opacity: '0.85' } }, [areaLabel(sub.area)]));
       if (sub.linkedTo) badges.push(el('span', { className: 'badge br' }, ['regression']));
       if (sub.priority && sub.priority !== 'normal') badges.push(el('span', { style: { fontSize: '10px', color: 'var(--text2)', marginLeft: '4px' } }, [`\uD83D\uDD34 ${sub.priority.charAt(0).toUpperCase() + sub.priority.slice(1)}`]));
 
@@ -272,7 +312,10 @@ function renderList(container) {
       ]));
 
       // Note
-      row.appendChild(el('div', { style: { fontSize: '14px', marginTop: '4px', lineHeight: '1.5' } }, [sub.note || '']));
+      row.appendChild(el('div', { style: noteStyle(sub, { fontSize: '14px', marginTop: '4px', lineHeight: '1.5' }) }, [sub.note || '']));
+      for (const line of gapRepeatLines(sub)) {
+        row.appendChild(el('div', { style: { fontSize: '13px', marginTop: '4px', lineHeight: '1.5' } }, [line]));
+      }
 
       // Resolution
       if ((sub.status === 'resolved' || sub.status === 'closed') && sub.resolutionNote) {
@@ -416,7 +459,7 @@ function openEditSheet(sub) {
   // Area + Priority
   const areaSelect = el('select', {}, [
     el('option', { value: '' }, ['\u2014 pick area \u2014']),
-    ...Object.entries(AREA).map(([v, l]) => el('option', { value: v, selected: sub.area === v }, [l])),
+    ...Object.entries(AREA).map(([v, l]) => el('option', { value: v, selected: sub.area === v }, [v === GAP_AREA ? t('feedback.assistantCouldntDo') : l])),
   ]);
   const prioritySelect = el('select', {}, [
     ...['normal', 'high', 'urgent', 'low'].map(p => el('option', { value: p, selected: sub.priority === p }, [p.charAt(0).toUpperCase() + p.slice(1)])),

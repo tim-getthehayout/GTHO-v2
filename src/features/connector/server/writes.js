@@ -19,7 +19,7 @@ import {
 import { RestError } from './rest.js';
 import {
   RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS, CONNECTOR_WRITES_SCHEMA_VERSION, ONBOARDING_PR_D_SCHEMA_VERSION,
-  isConnectorBatchTransferReleased, isConnectorBatchAtomicsReleased,
+  isConnectorBatchTransferReleased, isConnectorBatchAtomicsReleased, isGapFeedbackReleased,
 } from '../../../data/schema-release.js';
 import {
   windowOutlivesEvent,
@@ -1876,6 +1876,18 @@ export async function commitPreview(args, { begin, db, farmerApproved = false })
 }
 
 
+/** First 1,000 UTF-16 units, or 999 when the cut would split a surrogate pair. */
+function clipGapText(value) {
+  if (value.length <= 1000) return value;
+  let end = 1000;
+  const cut = value.charCodeAt(999);
+  const next = value.charCodeAt(1000);
+  if (cut >= 0xD800 && cut <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF) end = 999;
+  return value.slice(0, end);
+}
+
+const GAP_TELL_FARMER = 'Tell the farmer: I\'ve sent your full request and the reason I couldn\'t do it to the GTHO team. It\'s also in your farm\'s Feedback list, labeled "Assistant couldn\'t do".';
+
 export async function reportGap(args, { begin, db }) {
   const asked = args?.asked;
   const reason = args?.reason;
@@ -1884,11 +1896,13 @@ export async function reportGap(args, { begin, db }) {
   if (asked.length > 2000 || reason.length > 2000) throw new ToolError('too_large', 'asked and reason must each be at most 2,000 characters.');
   const gapId = await db.rpc('connector_log_gap', {
     p_call_id: begin.call_id,
-    p_asked: asked,
-    p_asked_redacted: redactIntent(asked, { asked, reason }),
-    p_reason: reason,
+    p_asked: clipGapText(asked),
+    p_asked_redacted: redactIntent(asked, { reason }),
+    p_reason: clipGapText(reason),
   });
-  return { result: { gap_id: gapId }, rows: 0 };
+  const result = { gap_id: gapId };
+  if (isGapFeedbackReleased()) result.tell_farmer = GAP_TELL_FARMER;
+  return { result, rows: 0 };
 }
 
 /**

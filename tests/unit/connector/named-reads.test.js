@@ -102,7 +102,7 @@ function buildWorld(f, { metric = false, timezone = 'America/New_York', withUnkn
 }
 
 /** A PostgREST stand-in. `leaky` ignores the operation filter, to prove the second fence. */
-function createDb(world, { leaky = false, level = 'can_save', extraTables = {}, connection = uid(world.op.at(-6), 90), others = [], failTables = {} } = {}) {
+function createDb(world, { leaky = false, level = 'can_save', extraTables = {}, connection = uid(world.op.at(-6), 90), others = [], failTables = {}, gapFails = false } = {}) {
   const tables = { ...world.tables, ...extraTables };
   for (const other of others) for (const [t, rows] of Object.entries(other.tables)) tables[t] = [...(tables[t] ?? []), ...rows];
   const calls = { rpc: [], select: [] };
@@ -118,6 +118,7 @@ function createDb(world, { leaky = false, level = 'can_save', extraTables = {}, 
     async rpc(name, args) {
       calls.rpc.push({ name, args });
       if (name === 'connector_begin_call') return begin;
+      if (name === 'connector_log_gap' && gapFails) throw new Error('gap log failed');
       return null;
     },
     async select(table, params) {
@@ -515,7 +516,15 @@ describe('T11 too_large', () => {
     const gap = db.calls.rpc.find((c) => c.name === 'connector_log_gap');
     expect(gap.args.p_call_id).toBeTruthy();
     expect(gap.args.p_reason).toMatch(/too_large: animals/);
+    expect(err.tell_farmer).toBeUndefined();
     expect(db.calls.rpc.at(-1)).toMatchObject({ name: 'connector_finish_call', args: { p_status: 'error', p_error_code: 'too_large' } });
+  });
+
+  it('a failed automatic gap log adds no disclosure', async () => {
+    const db = createDb(A, { extraTables: { animals: bulk(MAX_READ_ROWS + 1) }, gapFails: true });
+    const err = await errorOf(db, 'open_animal_set');
+    expect(err.code).toBe('too_large');
+    expect(err.tell_farmer).toBeUndefined();
   });
 
   it('exactly 10,000 rows is allowed', async () => {

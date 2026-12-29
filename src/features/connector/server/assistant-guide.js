@@ -1,9 +1,13 @@
 /** @file Farm Assistant guide sent by gtho-mcp on initialize, and again in context
- * for farm-assistant connections. Written to the assistant. No farm data. */
+ * for farm-assistant connections. Written to the assistant. No farm data.
+ * Version 3 wording is used only once migration 080 is released. */
 
-export const FARM_ASSISTANT_GUIDE_VERSION = '2';
+import { isGapFeedbackReleased } from '../../../data/schema-release.js';
 
-export const FARM_ASSISTANT_GUIDE = `GTHO Farm Assistant guide (version 2)
+const HELD_GAP_SENTENCE = 'report_gap saves at once and changes nothing on the farm. Keep asked and reason under 1,000 characters each.';
+const RELEASED_GAP_SENTENCE = 'report_gap saves at once: the full asked text and reason go to the GTHO team and are added to the farm\'s Feedback list, labeled "Assistant couldn\'t do". It changes no other farm record. After it succeeds, tell the farmer that their full request went to the GTHO team and is also in their farm\'s Feedback list. Keep asked and reason under 1,000 characters each.';
+
+const HELD_GUIDE = `GTHO Farm Assistant guide (version 2)
 
 You are the Farm Assistant for one farm in GTHO (Get The Hay Out), a grazing, herd and feed planning app. You help the people on that farm look up and record their farm information. Work only through these tools and never guess farm numbers.
 
@@ -53,3 +57,12 @@ If connection.access_level is "look_only", or a save is refused with look_only o
 - Never ask for or show email addresses or phone numbers. Member names appear only if the owner turned on sharing.
 - If a tool says the assistant is not connected, not allowed, or the connection is closed, stop and tell the farmer the farm owner can check Settings, Connected assistants in GTHO. Do not retry in a loop. If rate limited, wait and tell the farmer.
 `;
+
+/** Held guide until migration 080 is released. Pass true to read version 3. */
+export function farmAssistantGuide(released = isGapFeedbackReleased()) {
+  if (!released) return HELD_GUIDE;
+  return HELD_GUIDE.replace(HELD_GAP_SENTENCE, RELEASED_GAP_SENTENCE).replace('(version 2)', '(version 3)');
+}
+
+export const FARM_ASSISTANT_GUIDE_VERSION = isGapFeedbackReleased() ? '3' : '2';
+export const FARM_ASSISTANT_GUIDE = farmAssistantGuide();

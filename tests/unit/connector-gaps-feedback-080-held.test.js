@@ -1,5 +1,5 @@
 /**
- * Migration 080 is released by the release PR. The ceiling is 80 and the held set is empty.
+ * Migration 080 is released by the release PR. The ceiling is 80 and schema 81 is held.
  * isGapFeedbackReleased() reads the module's own bindings unless a caller passes a pair.
  */
 import { describe, it, expect } from 'vitest';
@@ -19,10 +19,10 @@ import { FARM_ASSISTANT_GUIDE_VERSION } from '../../src/features/connector/serve
 import { TOOL_VERSION } from '../../src/features/connector/server/config.js';
 
 describe('connector gaps to feedback 080 released', () => {
-  it('releases the ceiling at 80 with nothing held', () => {
+  it('releases the ceiling at 80 with only schema 81 held', () => {
     expect(RELEASED_SCHEMA_VERSION).toBe(80);
     expect(CURRENT_SCHEMA_VERSION).toBe(80);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([81]);
     expect(GAP_FEEDBACK_SCHEMA_VERSION).toBe(80);
     expect(isGapFeedbackReleased()).toBe(true);
     expect(isGapFeedbackReleased(79, [])).toBe(false);
@@ -34,7 +34,7 @@ describe('connector gaps to feedback 080 released', () => {
     expect(FARM_ASSISTANT_GUIDE_VERSION).toBe('4.0.0');
     expect(TOOL_VERSION).toBe('16');
     const files = readdirSync(resolve(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
-    expect(files.at(-1)).toBe('080_connector_gaps_to_feedback.sql');
+    expect(files.at(-1)).toBe('081_paddock_observation_trample_pct.sql');
     const backup = { schema_version: 79, tables: { operations: [{ schema_version: 79 }] } };
     expect(BACKUP_MIGRATIONS[79](backup)).toEqual({ schema_version: 80, tables: { operations: [{ schema_version: 80 }] } });
   });

@@ -1142,6 +1142,7 @@ Unified ledger of paddock condition observations from all sources. Every paddock
 | forage_condition | text | NULL | `'poor'`, `'fair'`, `'good'`, `'excellent'` |
 | bale_ring_residue_count | integer | NULL | Count of bale ring residues — helps calculate cover % and track nutrient cycling since last bale graze |
 | residual_height_cm | numeric | NULL | Post-graze residual height (typically on close) |
+| trample_pct | numeric | NULL, CHECK (NULL OR 0–100) | Optional % of entry standing forage trampled at grazing close-out (migration 081, held) |
 | recovery_min_days | integer | NULL | Estimated minimum recovery days (typically on close) |
 | recovery_max_days | integer | NULL | Estimated maximum recovery days (typically on close) |
 | notes | text | NULL | |

@@ -1,4 +1,5 @@
-/** @file Entity: paddock_observations — V2_SCHEMA_DESIGN.md §6.3 */
+/** @file Entity: paddock_observations — V2_SCHEMA_DESIGN.md §5.7 */
+import { isTramplePctReleased } from '../data/schema-release.js';
 
 export const FIELDS = {
   id:                     { type: 'uuid',        required: false, sbColumn: 'id' },
@@ -14,6 +15,7 @@ export const FIELDS = {
   forageCondition:        { type: 'text',        required: false, sbColumn: 'forage_condition' },
   baleRingResidueCount:   { type: 'integer',     required: false, sbColumn: 'bale_ring_residue_count' },
   residualHeightCm:       { type: 'numeric',     required: false, sbColumn: 'residual_height_cm' },
+  tramplePct:             { type: 'numeric',     required: false, sbColumn: 'trample_pct' },
   recoveryMinDays:        { type: 'integer',     required: false, sbColumn: 'recovery_min_days' },
   recoveryMaxDays:        { type: 'integer',     required: false, sbColumn: 'recovery_max_days' },
   notes:                  { type: 'text',        required: false, sbColumn: 'notes' },
@@ -40,6 +42,7 @@ export function create(data = {}) {
     forageCondition: data.forageCondition ?? null,
     baleRingResidueCount: data.baleRingResidueCount ?? null,
     residualHeightCm: data.residualHeightCm ?? null,
+    tramplePct: data.tramplePct ?? null,
     recoveryMinDays: data.recoveryMinDays ?? null,
     recoveryMaxDays: data.recoveryMaxDays ?? null,
     notes: data.notes ?? null,
@@ -62,6 +65,11 @@ export function validate(record) {
   if (record.forageCondition && !VALID_CONDITIONS.includes(record.forageCondition)) {
     errors.push(`forageCondition must be one of: ${VALID_CONDITIONS.join(', ')}`);
   }
+  if (record.tramplePct != null) {
+    if (typeof record.tramplePct !== 'number' || !Number.isFinite(record.tramplePct) || record.tramplePct < 0 || record.tramplePct > 100) {
+      errors.push('tramplePct must be a number between 0 and 100');
+    }
+  }
   return { valid: errors.length === 0, errors };
 }
 
@@ -80,6 +88,8 @@ export function toSupabaseShape(record) {
     forage_condition: record.forageCondition,
     bale_ring_residue_count: record.baleRingResidueCount,
     residual_height_cm: record.residualHeightCm,
+    // 081 is held: trample_pct is only sent once schema 81 is released.
+    ...(isTramplePctReleased() ? { trample_pct: record.tramplePct ?? null } : {}),
     recovery_min_days: record.recoveryMinDays,
     recovery_max_days: record.recoveryMaxDays,
     notes: record.notes,
@@ -105,6 +115,7 @@ export function fromSupabaseShape(row) {
     forageCondition: row.forage_condition,
     baleRingResidueCount: n(row.bale_ring_residue_count),
     residualHeightCm: n(row.residual_height_cm),
+    tramplePct: n(row.trample_pct),
     recoveryMinDays: n(row.recovery_min_days),
     recoveryMaxDays: n(row.recovery_max_days),
     notes: row.notes,

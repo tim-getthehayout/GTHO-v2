@@ -651,4 +651,14 @@ export const BACKUP_MIGRATIONS = {
     for (const op of b.tables?.operations || []) op.schema_version = 80;
     return b;
   },
+  // 080 → 081 (paddock_observations.trample_pct; held, file only, not applied).
+  // Absent-only null; existing values kept. Stamp moves to 81. Not used until 081 is released.
+  80: (b) => {
+    for (const row of b.tables?.paddock_observations || []) {
+      if (!Object.hasOwn(row, 'trample_pct')) row.trample_pct = null;
+    }
+    b.schema_version = 81;
+    for (const op of b.tables?.operations || []) op.schema_version = 81;
+    return b;
+  },
 };

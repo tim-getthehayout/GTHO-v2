@@ -10,7 +10,7 @@ import { runToolCall, TOOL_DEFS, ONBOARDING_TOOL_DEFS } from '../../../src/featu
 import { createBotDb } from '../../../src/features/connector/server/rest.js';
 import { PREVIEW_NEXT_STEP } from '../../../src/features/connector/server/writes.js';
 import { TOOL_VERSION } from '../../../src/features/connector/server/config.js';
-import { FARM_ASSISTANT_GUIDE, FARM_ASSISTANT_GUIDE_VERSION } from '../../../src/features/connector/server/assistant-guide.js';
+import { FARM_ASSISTANT_GUIDE, FARM_ASSISTANT_GUIDE_VERSION, farmAssistantGuide } from '../../../src/features/connector/server/assistant-guide.js';
 import { create as createFarmSetting, toSupabaseShape } from '../../../src/entities/farm-setting.js';
 import {
   createFakeSupabase, writeBegin, botJwt, OP_A, FARM_A, LOC_A, TOKEN_A, SUPABASE_URL, ANON, GATE,
@@ -93,16 +93,18 @@ describe('OI-0359 guide, tool version and template', () => {
     expect(FARM_ASSISTANT_GUIDE.length).toBeLessThanOrEqual(20000);
   });
 
-  it('is template 0.1.4 and the saving skill forbids a same-turn commit', () => {
-    expect(readFileSync(join(TEMPLATE, 'VERSION'), 'utf8').trim()).toBe('0.1.4');
-    const skill = readFileSync(join(TEMPLATE, 'skills/saving-with-preview.md'), 'utf8');
-    expect(skill).toContain('in the same turn as the preview');
-    expect(skill).toContain('Never call `commit` in the same turn as the preview, even if the farmer earlier said "go ahead", "let\'s try again" or asked you to do it.');
+  it('is template 0.2.0 and guide 4.0.0 forbids a same-turn commit', () => {
+    expect(readFileSync(join(TEMPLATE, 'VERSION'), 'utf8').trim()).toBe('0.2.0');
+    const skill = farmAssistantGuide(true);
+    expect(skill).toContain("in the same turn as the preview");
+    expect(skill).toContain("Never call commit in the same turn as the preview.");
+    expect(skill).toContain("Commit only in a later turn, after the farmer's next message explicitly confirms that preview.");
+    expect(skill).toContain("A message sent before the farmer saw the preview, such as the original request, \"go ahead\" or \"let's try again\", is not a yes.");
   });
 
   it('released farm assistant templates contain the farmer-facing gap sentence and drop the old phrase', () => {
     const farmerSentence = 'I\'ve sent your full request and the reason I couldn\'t do it to the GTHO team. It\'s also in your farm\'s Feedback list, labeled "Assistant couldn\'t do".';
-    const skill = readFileSync(join(TEMPLATE, 'skills/gaps-and-feedback.md'), 'utf8');
+    const skill = farmAssistantGuide(true);
     const instructions = readFileSync(join(TEMPLATE, 'INSTRUCTIONS.md'), 'utf8');
     expect(skill).toContain(farmerSentence);
     expect(skill).not.toContain('noted it for the GTHO team');

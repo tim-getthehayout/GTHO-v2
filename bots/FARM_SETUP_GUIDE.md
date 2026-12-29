@@ -14,7 +14,7 @@ You never create a password for it and you never see or paste a key or token. GT
 ## 1. Add the template
 
 1. Open the **GTHO Farm Assistant** template link the GTHO team sent you.
-2. Add it to **your own** Grok Bot account. This creates a bot with the GTHO instructions and skills.
+2. Add it to **your own** Grok Bot account. This creates a bot with the GTHO instructions. It gets its how-to guide from GTHO itself.
 3. Optional: rename the bot to something you'll recognise.
 
 The template contains no farm data and no credentials. Its source is `bots/templates/gtho-farm-assistant/` in the GTHO repository.

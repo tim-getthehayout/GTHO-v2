@@ -1,0 +1,233 @@
+/* App shell — mobile-first */
+#app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-header {
+  padding-top: calc(var(--space-4) + var(--safe-top));
+  padding-right: calc(var(--space-5) + var(--safe-right));
+  padding-bottom: var(--space-4);
+  padding-left: calc(var(--space-5) + var(--safe-left));
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+
+.header-app-name {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text2);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.header-title,
+.header-op-name {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+}
+
+.header-nav {
+  display: none;
+  gap: var(--space-3);
+  overflow-x: auto;
+}
+
+@media (min-width: 900px) {
+  .header-nav {
+    display: flex;
+  }
+}
+
+.nav-link {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text2);
+  text-decoration: none;
+  white-space: nowrap;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  -webkit-tap-highlight-color: rgba(0, 0, 0, 0.1);
+}
+
+.nav-link:hover {
+  color: var(--text);
+  background: var(--bg2);
+}
+
+.app-content {
+  flex: 1;
+  padding: var(--space-5);
+  max-width: 480px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* Sheet styles */
+.sheet-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: none;
+}
+
+.sheet-wrap.open {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.sheet-panel {
+  position: relative;
+  z-index: 1;
+  background: var(--bg);
+  border-radius: var(--radius-xl);
+  padding: 16px 16px 24px;
+  padding-left: calc(16px + var(--safe-left));
+  padding-right: calc(16px + var(--safe-right));
+  width: min(92vw, 680px);
+  max-height: min(90dvh, 90vh);
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  box-shadow: var(--shadow-lg);
+}
+/* #456: last region carries safe-bottom. Sticky actions take it when present;
+   otherwise the scroll body does. Regular sheets get no top inset. */
+.sheet-panel:not(:has(.sheet-actions-sticky)) {
+  padding-bottom: calc(24px + var(--safe-bottom));
+}
+
+.sheet-handle {
+  width: 36px;
+  height: 4px;
+  background: var(--border2);
+  border-radius: 2px;
+  margin: 0 auto 16px;
+}
+
+/* Desktop layout — grid areas (v1 parity, SP-5) */
+@media (min-width: 900px) {
+  #app {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "sidebar header" "sidebar content";
+    min-height: 100vh;
+  }
+
+  .app-header {
+    grid-area: header;
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: var(--bg);
+  }
+
+  .dsk-sidebar {
+    grid-area: sidebar;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border-right: 0.5px solid var(--border);
+    overflow-y: auto;
+    padding: 0;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }
+
+  .header-nav {
+    display: none; /* replaced by .dsk-sidebar on desktop */
+  }
+
+  .app-content {
+    grid-area: content;
+    max-width: 1100px;
+    padding: var(--space-6);
+    overflow-y: auto;
+  }
+
+  .sheet-wrap.open {
+    padding-left: 220px;
+  }
+}
+
+/* Sidebar components */
+.dsk-sidebar { display: none; } /* hidden on mobile */
+@media (min-width: 900px) { .dsk-sidebar { display: flex; } }
+
+.dsk-logo { padding: 18px 18px 14px; border-bottom: 0.5px solid var(--border); display: flex; align-items: center; gap: 10px; }
+.dsk-logo-icon { width: 32px; height: 32px; border-radius: 8px; background: var(--green); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.dsk-logo-text { font-size: 14px; font-weight: 700; color: var(--green-d); line-height: 1.2; }
+.dsk-logo-sub { font-size: 11px; color: var(--text2); margin-top: 1px; }
+
+.dsk-nav { padding: 10px 10px; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.dsk-nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; border: none; background: transparent; cursor: pointer; font-family: inherit; color: var(--text2); font-size: 13px; font-weight: 500; width: 100%; text-align: left; position: relative; transition: background 0.1s, color 0.1s; }
+.dsk-nav-item:hover { background: var(--bg2); color: var(--text); }
+/* #510: `display: flex` above would otherwise override the [hidden] attribute (Milk item when dairy is off). */
+.dsk-nav-item[hidden] { display: none; }
+.dsk-nav-item.active { background: var(--tint-green); color: var(--on-tint-green); font-weight: 600; }
+.dsk-nav-item svg { flex-shrink: 0; opacity: 0.7; }
+.dsk-nav-item.active svg { opacity: 1; }
+:root[data-theme="dark"] .dsk-nav-item.active {
+  background: var(--surface-selected);
+  color: var(--text);
+  box-shadow: inset 0 0 0 2px var(--color-green-base);
+}
+.dsk-nav-badge { margin-left: auto; background: var(--amber); color: white; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 10px; min-width: 18px; text-align: center; }
+
+.dsk-sync-strip { padding: 12px 14px; border-top: 0.5px solid var(--border); font-size: 11px; color: var(--text2); display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.dsk-sync-strip:hover { color: var(--text); }
+
+.sync-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  flex-shrink: 0;
+  line-height: 0;
+  color: var(--text2);
+}
+.sync-dot svg { display: block; width: 14px; height: 14px; }
+.sync-ok { color: var(--green); background: none; }
+.sync-pending { color: var(--amber); background: none; }
+.sync-pending svg {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: sync-dot-spin 1.1s linear infinite;
+}
+.sync-err { color: var(--red); background: none; }
+.sync-off { color: var(--text3); background: none; }
+.sync-stale { color: var(--amber); background: none; }
+/* OI-0184: failed writes that never reached the server. Distinct silhouette
+   from the transient .sync-err so a tap can open recovery. */
+.sync-failed { color: var(--red); background: none; }
+@keyframes sync-dot-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .sync-pending svg { animation: none; }
+}
+
+/* Screen heading (placeholder screens) */
+.screen-heading {
+  font-size: 20px;
+  font-weight: 600;
+  margin-bottom: var(--space-5);
+}
+

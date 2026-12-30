@@ -252,7 +252,9 @@ describe('MAP-2 wiring', () => {
       // OI-0343: no hay on L2, so its AUDs are unchanged; the new fields are added.
       audsPartial: false, audsExcludedAuDays: 0, audsHayNotCounted: false, audsFeedCheckNeeded: false,
       nKg: 3.2885999999999997, pKg: 0.92988, kKg: 3.08448, npkKnown: true, npkPartial: false,
-      residualNpkSkippedNoPct: 0, residualNpkSkippedNoWeightDm: 0, residualNpkDefaultKinds: [], avgScore: null, scoreKnown: false,
+      residualNpkSkippedNoPct: 0, residualNpkSkippedNoWeightDm: 0, residualNpkDefaultKinds: [],
+      trampleNKg: 0, tramplePKg: 0, trampleKKg: 0,
+      trampleNpkSkippedNoPreGraze: 0, trampleNpkSkippedNoForageDensity: 0, trampleNpkSkippedNoArea: 0, trampleNpkDefaultKinds: [], avgScore: null, scoreKnown: false,
       storedFeedDmiKg: 0, eventStoredFeedDmiKg: 0, eventHayOverNeedKg: 0, stripPastureDmiKg: 567, stripDmiPartial: false,
       dmiBasisNote: null, eventCount: 1, countedDays: 6, dmiPerHa: 141.75, audsPerHa: 12.5, pastureAuds: 50, pastureAudsPerHa: 12.5, nPerHa: 0.8221499999999999, pPerHa: 0.23247,
       kPerHa: 0.77112,

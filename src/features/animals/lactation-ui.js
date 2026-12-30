@@ -11,7 +11,7 @@ import {
   lactationStatusOn,
   overdueWeaningDams,
   overdueWeaningLots,
-  calendarDateOf,
+  calendarDateOf, calvingDateOf,
   lactatingHeadsOnLot,
   lotHeadCount,
   classOf,
@@ -109,7 +109,7 @@ export function openDryOffSheet(animal, dateStr = getLocalTodayStr()) {
   }
 
   const existing = latest.driedOffDate || null;
-  const calved = calendarDateOf(latest.calvedAt);
+  const calved = calvingDateOf(latest.calvedAt);
   const dateInput = el('input', {
     type: 'date',
     value: existing || dateStr,

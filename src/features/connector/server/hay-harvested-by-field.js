@@ -157,6 +157,7 @@ export async function handleHayHarvestedByField(args, ctx, helpers) {
     },
     farm_total,
     undated_rows: computed.undatedRows,
+    outside_season_rows: computed.outsideSeasonRows,
     fields,
   });
 }

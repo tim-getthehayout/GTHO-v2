@@ -8,14 +8,14 @@ import * as AnimalEntity from '../../entities/animal.js';
 import * as PeriodEntity from '../../entities/animal-lactation-period.js';
 import { isCalendarDate } from '../../utils/form-values.js';
 import { t } from '../../i18n/i18n.js';
-import { calendarDateOf, lactationStatusOn, lotHeadCount, periodCoversDay } from '../../calcs/lactation.js';
+import { calendarDateOf, calvingDateOf, lactationStatusOn, lotHeadCount, periodCoversDay } from '../../calcs/lactation.js';
 
 function latestCalvingForDam(damId, { asOf = null } = {}) {
   const records = getAll('animalCalvingRecords').filter(r => r.damId === damId);
   let latest = null;
   let latestDay = null;
   for (const r of records) {
-    const day = calendarDateOf(r.calvedAt);
+    const day = calvingDateOf(r.calvedAt);
     if (!day || (asOf && day > asOf)) continue;
     if (!latest || day > latestDay || (day === latestDay && String(r.calvedAt || '') > String(latest.calvedAt || ''))) {
       latest = r;

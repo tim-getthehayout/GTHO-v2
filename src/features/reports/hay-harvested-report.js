@@ -288,6 +288,26 @@ export function renderHayHarvestedTab() {
       rows: model.rows,
     }));
 
+    const outside = result.outsideSeasonRows || 0;
+    const undated = result.undatedRows || 0;
+    if (outside > 0 || undated > 0) {
+      const note = el('div', {
+        'data-testid': 'reports-hay-unplaced-note',
+        style: { color: 'var(--text2)', margin: '0 0 var(--space-3)', fontSize: '14px' },
+      });
+      if (outside > 0) {
+        note.appendChild(el('div', {}, [
+          outside === 1 ? t('reports.hayOutsideSeasonOne') : t('reports.hayOutsideSeasonMany', { count: outside }),
+        ]));
+      }
+      if (undated > 0) {
+        note.appendChild(el('div', {}, [
+          undated === 1 ? t('reports.hayUndatedOne') : t('reports.hayUndatedMany', { count: undated }),
+        ]));
+      }
+      root.appendChild(note);
+    }
+
     if (!result.fields.length) {
       root.appendChild(el('div', {
         className: 'card',

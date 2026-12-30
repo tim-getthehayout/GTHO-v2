@@ -54,6 +54,8 @@ export function valueBatchQuantity(qty, batch, ctx = {}) {
   const feedType = batch?.feedTypeId ? types[batch.feedTypeId] : null;
   const weight = positive(batch?.weightPerUnitKg) ?? positive(feedType?.weightPerUnitKg);
   const dmPct = positive(batch?.dmPct) ?? positive(feedType?.dmPct);
+  // A missing DM % is unknown, not 0. dmKg(null) is 0, so stop before that call.
+  if (dmPct == null) return { n: null, p: null, k: null, ok: false };
   const dm = dmKg(Math.abs(q), { weight, dmPct });
   if (dm == null) return { n: null, p: null, k: null, ok: false };
   const pct = resolveFeedNpkPercents({

@@ -526,6 +526,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 - Valuation: Reuses `valueHarvestRow` unchanged (weight = row, else batch; DM % = row, else batch, else feed type; feed type `defaultWeightKg` never used). Missing weight or DM % stays unknown (`null` + reason, never `0`); mixed units are never combined; partial totals are flagged.
 - **Label & pairing rule:** Stands on its own as hay harvested and DM. Never added to pasture DM eaten, never combined into a "DM removed" total, and never labelled "production", "growth" or "yield".
 - **Used by:** Reports → Hay harvested tab and connector read `hay_harvested_by_field`.
+- **Season gaps and unnamed fields:** A dated harvest in the gap between two farm seasons stays out of every season total. It is counted in `outsideSeasonRows` / `outside_season_rows` on the season just before the gap, and `harvest_outside_season` is added to `unknown`. Undated rows stay in `undatedRows` / `undated_rows`. The Hay harvested tab shows a text note for each non-zero count, including when the season is empty. Fields with no name sort after named fields. `dm_pct_source` is unchanged when the weight is missing (F6, works as intended).
 
 ### 4.4 Animal Metrics Domain (7 formulas)
 
@@ -572,6 +573,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 - Inputs: animal (animals row), dateStr (YYYY-MM-DD), ctx ({ calvingRecords, animals, animalClasses })
 - Output: status
 - Formula: `lactating from latest calved_at ≤ day until dried_off_date, or (non-dairy) until all same-day offspring are weaned; stillbirth starts dairy only; a departed calf does not end it (Q-A1 A)`
+- **Calving day (OI-0360):** a `calvedAt` stored at exactly noon UTC is a date-only value and reads as its UTC calendar date in every zone, including UTC+14. Any other `calvedAt` instant keeps the farm-local calendar day.
 - Source: V2_CALCULATION_SPEC.md §4.2 DMI-2; session_briefs/DRY_LACTATING_STATUS_612_2026-12-04.md
 
 **MLK-1: Milk Totals**
@@ -1068,6 +1070,7 @@ EST-1 is parked in §4.P (OI-0297 R12; OI-0070 stays open).
 
 **MAP-6: Farm Nutrient Balance**
 - Computes: own hay harvested in the window (H), in storage the day before the window (S0), fed (F), adjusted (A), in storage at the clipped end (S1), received by paddocks from own hay (R) and not returned (F − R, signed). Check is H + S0 against F + A + S1. Unlinked harvest batches are listed and are not in H. Returned feed keeps the own parts frozen at the return.
+- **Unknown DM %:** `valueBatchQuantity` treats a batch with no DM % on the batch or its feed type as unknown. It returns null nutrients with `ok: false`, so the farm nutrient balance skips that quantity, counts it in `skipped`, and marks itself partial. It is never booked as 0.
 - Output: `{ empty, partial, skipped, harvested, storageStart, fed, adjusted, storageEnd, checkLeft, checkRight, receivedFromOwnHay, notReturned, storageByField, sourceUnknown, confinements }`. No schema change.
 
 **MAP-7: Map Data Table**

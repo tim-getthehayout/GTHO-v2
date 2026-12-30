@@ -10,6 +10,8 @@ export const RELEASE_NOTES = [
     highlights: [
       "When you close a grazing paddock, you can record Trampled (%) — the share of standing forage the animals trampled, as a whole number from 0 to 100. Net Nutrient Flow and the Map Data report then show the trampled-forage nutrients.",
       "Saving changes to a grazing record no longer slightly changes a height you didn't edit.",
+      "Hay harvested now tells you when a harvest is dated between farm seasons or has no date.",
+      "A cow now shows as lactating from the day she calved in every time zone.",
     ],
   },
   {

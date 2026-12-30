@@ -58,6 +58,26 @@ function calendarDateOfUncached(stamp) {
   return localDateOf(ms);
 }
 
+
+/**
+ * Calendar day of a calving timestamp (OI-0360).
+ * A calvedAt stored at exactly 12:00:00.000 UTC is a date-only value, so its
+ * calendar day is its UTC date in every zone, including UTC+14. Any other
+ * instant keeps the farm-local calendarDateOf rule.
+ */
+export function calvingDateOf(stamp) {
+  if (stamp == null || stamp === '') return null;
+  const s = String(stamp);
+  if (DATE_ONLY.test(s)) return s;
+  const ms = stamp instanceof Date ? stamp.getTime() : Date.parse(s);
+  if (Number.isNaN(ms)) return calendarDateOfUncached(stamp);
+  const d = new Date(ms);
+  if (d.getUTCHours() === 12 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0) {
+    return d.toISOString().slice(0, 10);
+  }
+  return calendarDateOf(stamp);
+}
+
 /** Exclusive calendar-day span (same day = 0). */
 export function calendarDaysSince(start, end) {
   const a = calendarDateOf(start);
@@ -138,7 +158,7 @@ function latestCalvingOnOrBefore(records, dateStr) {
   let latest = null;
   let latestDay = null;
   for (const r of records) {
-    const day = calendarDateOf(r.calvedAt);
+    const day = calvingDateOf(r.calvedAt);
     if (!day || day > dateStr) continue;
     if (
       !latest
@@ -180,7 +200,7 @@ function computeLactationStatusOn(animal, dateStr, ctx, mine) {
 
   const species = classOf(animal, ctx.animalClasses)?.species;
   const isDairy = species === 'dairy_cattle';
-  const cohort = mine.filter(r => calendarDateOf(r.calvedAt) === latest.day);
+  const cohort = mine.filter(r => calvingDateOf(r.calvedAt) === latest.day);
   const hasLiveBirth = cohort.some(r => !r.stillbirth);
 
   // R3: a stillbirth starts lactation for dairy only. The latest day decides.
@@ -244,10 +264,10 @@ export function overdueWeaningDams(dateStr, ctx = {}) {
     if (status.record.driedOffDate) continue;
     const age = offspringWeaningAgeDays(status.record, dam, ctx);
     if (age == null) continue;
-    const calvedDate = calendarDateOf(status.record.calvedAt);
+    const calvedDate = calvingDateOf(status.record.calvedAt);
     if (!calvedDate || dateStr < addDays(calvedDate, age)) continue;
     const cohort = (calvingRecords || []).filter(r => (
-      r.damId === dam.id && calendarDateOf(r.calvedAt) === calvedDate && !r.stillbirth
+      r.damId === dam.id && calvingDateOf(r.calvedAt) === calvedDate && !r.stillbirth
     ));
     const offspring = cohort.map(r => {
       const calf = animalById(animals, r.calfId);

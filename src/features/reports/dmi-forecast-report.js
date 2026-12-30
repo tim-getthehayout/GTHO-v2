@@ -15,7 +15,7 @@ import {
 import { groupDayDmi, farmDemandWindowsOn } from '../../calcs/window-helpers.js';
 import { classDmiPctFor } from '../../calcs/primitives/rates.js';
 import {
-  calendarDateOf, lactationStatusOn, offspringWeaningAgeDays, lactatingHeadsOnLot,
+  calendarDateOf, calvingDateOf, lactationStatusOn, offspringWeaningAgeDays, lactatingHeadsOnLot,
 } from '../../calcs/lactation.js';
 import { getEventStartDate } from '../events/event-start.js';
 import { formatFarmDate, readReportFarm } from './report-period.js';
@@ -55,6 +55,14 @@ function dayOf(value) {
   const text = String(value);
   if (ISO_DAY.test(text)) return text;
   return calendarDateOf(value);
+}
+
+
+function calvingDayOf(value) {
+  if (value == null || value === '') return null;
+  const text = String(value);
+  if (ISO_DAY.test(text)) return text;
+  return calvingDateOf(value);
 }
 
 function cmpLabel(a, b) {
@@ -225,13 +233,13 @@ function unweanedOn(animal, asOf) {
 function birthDateOf(animal, byCalf) {
   if (animal.birthDate && ISO_DAY.test(animal.birthDate)) return animal.birthDate;
   const record = latestCalving(byCalf.get(animal.id));
-  return record ? dayOf(record.calvedAt) : null;
+  return record ? calvingDayOf(record.calvedAt) : null;
 }
 
 function hasLaterCalving(animal, asOf, records) {
   for (const record of records || []) {
     if (record.damId !== animal.id) continue;
-    const day = dayOf(record.calvedAt);
+    const day = calvingDayOf(record.calvedAt);
     if (day && day > asOf) return true;
   }
   return false;
@@ -278,7 +286,7 @@ function weaningHint(animal, asOf, status, ctx, animalsById) {
   if (age == null) return null;
   if (asOf < addDays(status.since, age)) return null;
   const cohort = (ctx.calvingRecords || []).filter((record) => (
-    record.damId === animal.id && dayOf(record.calvedAt) === status.since && !record.stillbirth
+    record.damId === animal.id && calvingDayOf(record.calvedAt) === status.since && !record.stillbirth
   ));
   const unmarked = {
     screen: t('reports.dmiForecastCalfNotWeaned'),

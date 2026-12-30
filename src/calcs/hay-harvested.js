@@ -46,6 +46,15 @@ function parseCuttingNumber(value) {
  * @param {object|null} [farmSettings]
  * @returns {{ start: string, end: string }}
  */
+
+function oneYearLater(date) {
+  const [y, m, d] = date.split('-').map(Number);
+  const year = y + 1;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const day = (m === 2 && d === 29 && !leap) ? 28 : d;
+  return String(year).padStart(4, '0') + '-' + String(m).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+}
+
 export function hayHarvestedSeason(on, farmSettings = null) {
   if (!validDateStr(on)) throw new Error('hayHarvestedSeason requires a valid YYYY-MM-DD date');
   const period = periodContaining(on, resolveFarmSeason(farmSettings));
@@ -143,6 +152,13 @@ export function computeHayHarvestedByField({
 
   const unknownSet = new Set();
   let undatedRows = 0;
+  let outsideSeasonRows = 0;
+  // A +1 step anchors on the day after end. In a gap between seasons that day
+  // still resolves to this season, so use the season that starts one year later.
+  const stepped = stepHayHarvestedSeason({ start, end }, 1, farmSettings);
+  const nextStart = (stepped.start === start && stepped.end === end)
+    ? hayHarvestedSeason(oneYearLater(start), farmSettings).start
+    : stepped.start;
   const rowsByField = new Map();
 
   for (const row of harvestEventFields || []) {
@@ -158,7 +174,14 @@ export function computeHayHarvestedByField({
     }
 
     // Inclusive season window; do not cap at today.
-    if (date < start || date > end) continue;
+    if (date < start || date > end) {
+      // Dated rows in the gap right after this season, before the next season starts.
+      if (date > end && date < nextStart) {
+        outsideSeasonRows += 1;
+        unknownSet.add('harvest_outside_season');
+      }
+      continue;
+    }
 
     const batch = row.batchId ? (batchMap.get(row.batchId) ?? null) : null;
     const feedType = row.feedTypeId
@@ -275,9 +298,14 @@ export function computeHayHarvestedByField({
   }
 
   fields.sort((a, b) => {
-    const an = (a.name ?? '').toLowerCase();
-    const bn = (b.name ?? '').toLowerCase();
-    if (an !== bn) return an < bn ? -1 : 1;
+    const aUnnamed = a.name == null || a.name === '';
+    const bUnnamed = b.name == null || b.name === '';
+    if (aUnnamed !== bUnnamed) return aUnnamed ? 1 : -1;
+    if (!aUnnamed) {
+      const an = a.name.toLowerCase();
+      const bn = b.name.toLowerCase();
+      if (an !== bn) return an < bn ? -1 : 1;
+    }
     return String(a.locationId).localeCompare(String(b.locationId));
   });
 
@@ -306,6 +334,7 @@ export function computeHayHarvestedByField({
     season: { start, end, inProgress },
     farmTotal,
     undatedRows,
+    outsideSeasonRows,
     unknown: [...unknownSet],
     fields,
   };

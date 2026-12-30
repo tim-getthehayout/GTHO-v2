@@ -29,6 +29,7 @@ import {
 } from '../../../calcs/primitives/windows.js';
 import { stripShare } from '../../../calcs/primitives/area-share.js';
 import { residualCredit } from '../../../calcs/primitives/hay-credit.js';
+import { trampleCredit } from '../../../calcs/primitives/trample-credit.js';
 import { orderHayKinds } from '../../../calcs/primitives/hay-npk-defaults.js';
 import { t } from '../../../i18n/i18n.js';
 import { eventDaySlices, animalUnits, animalUnitDays } from '../../../calcs/primitives/animal-days.js';
@@ -216,6 +217,14 @@ export function residualNpkNote(metrics) {
   if (kinds.length) {
     const kind = kinds.map(id => t(HAY_KIND_LABEL_KEYS[id])).join(', ');
     notes.push(t('locations.residualDefaultNpk', { kind }));
+  }
+  if (metrics.trampleNpkSkippedNoPreGraze) notes.push(`${metrics.trampleNpkSkippedNoPreGraze} trampled skipped — no pre-graze height`);
+  if (metrics.trampleNpkSkippedNoForageDensity) notes.push(`${metrics.trampleNpkSkippedNoForageDensity} trampled skipped — no forage density`);
+  if (metrics.trampleNpkSkippedNoArea) notes.push(`${metrics.trampleNpkSkippedNoArea} trampled skipped — no paddock area`);
+  const trKinds = orderHayKinds(metrics.trampleNpkDefaultKinds || []);
+  if (trKinds.length) {
+    const kind = trKinds.map(id => t(HAY_KIND_LABEL_KEYS[id])).join(', ');
+    notes.push(t('locations.trampleDefaultNpk', { kind }));
   }
   return notes.length ? notes.join('; ') : null;
 }
@@ -959,11 +968,20 @@ export function computeLocationMetrics(location, ctx) {
     forageTypes,
     batchNutritionalProfiles,
   });
-  // OI-0276: always add what is known; skipped residual (no % / weight / DM)
+  // Trampled standing pasture NPK returned to soil on closed grazing windows.
+  const trample = trampleCredit(location.id, {
+    location,
+    windowStart,
+    windowEnd: through,
+    paddockWindows,
+    observations,
+    forageTypes,
+  });
+  // OI-0276: always add what is known; skipped residual/trample
   // adds 0 and never blanks manure NPK. R1 season-sticky unknown retired.
-  nKg += residual.nKg;
-  pKg += residual.pKg;
-  kKg += residual.kKg;
+  nKg += residual.nKg + trample.nKg;
+  pKg += residual.pKg + trample.pKg;
+  kKg += residual.kKg + trample.kKg;
 
   // Avg pasture score from observations in window (forageQuality 1–100)
   const scores = (observations || [])
@@ -1050,6 +1068,13 @@ export function computeLocationMetrics(location, ctx) {
     residualNpkSkippedNoPct: residual.skippedNoPct,
     residualNpkSkippedNoWeightDm: residual.skippedNoWeightDm,
     residualNpkDefaultKinds: residual.defaultKinds || [],
+    trampleNKg: trample.nKg,
+    tramplePKg: trample.pKg,
+    trampleKKg: trample.kKg,
+    trampleNpkSkippedNoPreGraze: trample.skippedNoPreGraze,
+    trampleNpkSkippedNoForageDensity: trample.skippedNoForageDensity,
+    trampleNpkSkippedNoArea: trample.skippedNoArea,
+    trampleNpkDefaultKinds: trample.defaultKinds || [],
     avgScore,
     scoreKnown: avgScore != null,
     storedFeedDmiKg,
@@ -1105,6 +1130,10 @@ export function aggregatePeriodTotals(rows = [], { history = null } = {}) {
   let residualNpkSkippedNoPct = 0;
   let residualNpkSkippedNoWeightDm = 0;
   const residualKindIds = [];
+  let trampleNpkSkippedNoPreGraze = 0;
+  let trampleNpkSkippedNoForageDensity = 0;
+  let trampleNpkSkippedNoArea = 0;
+  const trampleKindIds = [];
   const basisNotes = new Set();
 
   for (const r of rows || []) {
@@ -1112,6 +1141,10 @@ export function aggregatePeriodTotals(rows = [], { history = null } = {}) {
     residualNpkSkippedNoPct += Number(r?.residualNpkSkippedNoPct) || 0;
     residualNpkSkippedNoWeightDm += Number(r?.residualNpkSkippedNoWeightDm) || 0;
     if (r?.residualNpkDefaultKinds) residualKindIds.push(...r.residualNpkDefaultKinds);
+    trampleNpkSkippedNoPreGraze += Number(r?.trampleNpkSkippedNoPreGraze) || 0;
+    trampleNpkSkippedNoForageDensity += Number(r?.trampleNpkSkippedNoForageDensity) || 0;
+    trampleNpkSkippedNoArea += Number(r?.trampleNpkSkippedNoArea) || 0;
+    if (r?.trampleNpkDefaultKinds) trampleKindIds.push(...r.trampleNpkDefaultKinds);
     const stored = Number(r?.storedFeedDmiKg);
     storedSum += Number.isFinite(stored) ? stored : 0;
 
@@ -1166,6 +1199,10 @@ export function aggregatePeriodTotals(rows = [], { history = null } = {}) {
     residualNpkSkippedNoPct,
     residualNpkSkippedNoWeightDm,
     residualNpkDefaultKinds: orderHayKinds(residualKindIds),
+    trampleNpkSkippedNoPreGraze,
+    trampleNpkSkippedNoForageDensity,
+    trampleNpkSkippedNoArea,
+    trampleNpkDefaultKinds: orderHayKinds(trampleKindIds),
     // OI-0279: per-location fallback notes (a group may appear at several locations).
     dmiBasisNote: basisNotes.size ? [...basisNotes].join('; ') : null,
     // #451: the history share of the totals (display held for Q-D; not rendered).

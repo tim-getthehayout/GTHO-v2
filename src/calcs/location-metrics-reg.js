@@ -25,7 +25,7 @@ registerCalc({
   ruling: 'Locations screen paddock metric loop (computeLocationMetrics); area-weighted share among open paddock windows each day; leftover hay per OI-0276 / OI-0304.',
   specRef: 'V2_CALCULATION_SPEC.md §4.1',
   screens: ['Locations', 'Map'],
-  primitives: ['time.calendar', 'windows.span', 'area.share', 'npk.deposition', 'npk.residualCredit'],
+  primitives: ['time.calendar', 'windows.span', 'area.share', 'npk.deposition', 'npk.residualCredit', 'npk.trampleCredit'],
   example: {
     inputs: { location: { id: 'p1', areaHectares: 4 }, ctx: {}, windowStart: '2026-01-01', windowEnd: '2026-01-01', today: '2026-01-01' },
     output: { npkKnown: true, nKg: 0, pKg: 0, kKg: 0, dmiKnown: true, dmiKg: 0 },

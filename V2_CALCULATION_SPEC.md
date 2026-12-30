@@ -206,6 +206,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `NPK-4` | npk | kg | `paddock_nutrient_deposition` |
 | `NPK-5` | npk | kg N/P/K + USD | `event_feed_outlook` |
 | `NPK-6` | npk | kg (or kg/ha) oxide | `paddock_nutrient_deposition` |
+| `NPK-T` | npk | kg N/P/K + skipped counts | `paddock_imported_fertility`, `paddock_nutrient_deposition` |
 | `REC-1` | recovery | ISO date | `paddock_readiness` |
 | `BRC-1` | survey | sq ft / % | `paddock_readiness` |
 | `SUR-1` | survey | classification | `paddock_readiness` |
@@ -261,6 +262,9 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 
 **NPK-6: Fertilizer-Bag Equivalents**
 - Computes: Elemental P → P₂O₅ (× 2.291) and K → K₂O (× 1.205) for the "As fertilizer" hover.
+
+**NPK-T: Trampled Forage NPK**
+- Computes: Elemental N, P, and K returned to the soil from trampled standing pasture on closed grazing paddock windows with a close-out `trample_pct > 0`, using the window's own pre-graze height (`standingDm = preHeight × effectiveArea × (cover ?? 80)% × dmKgPerCmPerHa`, `trampledDm = standingDm × trample_pct ÷ 100`) and per-nutrient `forage_types` N/P/K ÷ 10 with `HAY_NPK_DEFAULTS` fallback by forage-type name (else `mixed`). Skipped stays (no own pre-graze height, no forage density, no area) add 0 and are reported. Does not change pasture DM eaten (Tim card t2823s11154; `TRAMPLE_PERCENT_CLOSEOUT_SCOPE_2026-12-29.md` §3, §7).
 
 ### 4.2 DMI Domain (10 formulas)
 

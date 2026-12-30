@@ -29,6 +29,7 @@ import { depositOfSlice } from './primitives/npk-deposition.js';
 import { stripShareForLocation } from './primitives/area-share.js';
 import { storedShareOfDay } from './primitives/stored-share.js';
 import { residualCredit } from './primitives/hay-credit.js';
+import { trampleCredit } from './primitives/trample-credit.js';
 import { eachDate } from './primitives/time.js';
 
 /**
@@ -70,6 +71,19 @@ function emptyResult(location, eligible) {
     residualSkipped: zero,
     residualSource: eligible ? 'none' : null,
     residualDefaultKinds: eligible ? [] : null,
+    trampleNKg: zero,
+    tramplePKg: zero,
+    trampleKKg: zero,
+    trampleNpkKg: zero,
+    trampleNpkPerHa: eligible && ha != null ? 0 : null,
+    trampleDash: false,
+    tramplePartial: false,
+    trampleSkipped: zero,
+    trampleSkippedNoPreGraze: zero,
+    trampleSkippedNoForageDensity: zero,
+    trampleSkippedNoArea: zero,
+    trampleSource: eligible ? 'none' : null,
+    trampleDefaultKinds: eligible ? [] : null,
     totalNKg: zero,
     totalPKg: zero,
     totalKKg: zero,
@@ -156,7 +170,8 @@ export function computeImportedFertility(location, ctx = {}) {
     events = [], paddockWindows = [], groupWindows = [], memberships = [], animals = [],
     animalClasses = [], animalWeightRecords = [], calvingRecords = [], animalLactationPeriods = [],
     locations = [], feedEntries = [], feedChecks = [], feedCheckItems = [], batches = [], feedTypes = [],
-    forageTypes = [], batchNutritionalProfiles = [], linkEvents = null,
+    forageTypes = [],
+    observations = [], batchNutritionalProfiles = [], linkEvents = null,
     // Optional cache shared by computeImportedFertilityMap across paddocks, so each
     // event's allocation is computed once per map call instead of once per paddock.
     importedAllocs = null,
@@ -290,6 +305,9 @@ export function computeImportedFertility(location, ctx = {}) {
   const leftover = residualCredit(location.id, {
     windowStart, windowEnd: through, events, feedChecks, feedCheckItems, feedEntries, batches, feedTypes, forageTypes, batchNutritionalProfiles,
   });
+  const trample = trampleCredit(location.id, {
+    location, windowStart, windowEnd: through, paddockWindows, observations, forageTypes,
+  });
 
   const hasKnown = knownSlices > 0;
   const hasUnknown = unknownSlices > 0;
@@ -323,6 +341,25 @@ export function computeImportedFertility(location, ctx = {}) {
   result.residualSkipped = leftover.skipped;
   result.residualSource = leftover.source;
   result.residualDefaultKinds = leftover.defaultKinds;
+  const trDash = (trample.counted || 0) === 0 && (trample.skipped || 0) > 0;
+  const trPartial = (trample.counted || 0) > 0 && (trample.skipped || 0) > 0;
+  const trN = trample.nKg;
+  const trP = trample.pKg;
+  const trK = trample.kKg;
+  const trSum = trN + trP + trK;
+  result.trampleNKg = trDash ? null : trN;
+  result.tramplePKg = trDash ? null : trP;
+  result.trampleKKg = trDash ? null : trK;
+  result.trampleNpkKg = trDash ? null : trSum;
+  result.trampleNpkPerHa = !trDash && ha != null ? trSum / ha : null;
+  result.trampleDash = trDash;
+  result.tramplePartial = trPartial;
+  result.trampleSkipped = trample.skipped;
+  result.trampleSkippedNoPreGraze = trample.skippedNoPreGraze;
+  result.trampleSkippedNoForageDensity = trample.skippedNoForageDensity;
+  result.trampleSkippedNoArea = trample.skippedNoArea;
+  result.trampleSource = trample.source;
+  result.trampleDefaultKinds = trample.defaultKinds;
   const resSplit = ledger.splitResidual(dash ? [] : (leftover.readings || []));
   const productFert = ledger.fertilizerByLocation.get(location.id) || { n: 0, p: 0, k: 0, skipped: 0 };
   const hauled = ledger.manureHauledByLocation?.get(location.id) || { n: 0, p: 0, k: 0, skipped: 0 };
@@ -355,9 +392,9 @@ export function computeImportedFertility(location, ctx = {}) {
     const inN = ownInN + spreadIn.n;
     const inP = ownInP + spreadIn.p;
     const inK = ownInK + spreadIn.k;
-    const netN = boughtN + rbN + fert.n + inN - harv.n;
-    const netP = boughtP + rbP + fert.p + inP - harv.p;
-    const netK = boughtK + rbK + fert.k + inK - harv.k;
+    const netN = boughtN + rbN + fert.n + inN - harv.n + trN;
+    const netP = boughtP + rbP + fert.p + inP - harv.p + trP;
+    const netK = boughtK + rbK + fert.k + inK - harv.k + trK;
     const setTrio = (prefix, n, p, k, { nullable = false } = {}) => {
       const sum = n + p + k;
       result[prefix + 'NKg'] = nullable ? null : n;
@@ -382,7 +419,7 @@ export function computeImportedFertility(location, ctx = {}) {
     result.fertilizerPartial = fertPartial;
     result.transferredOutPartial = harvPartial;
     result.transferredInPartial = compositionPartial || resPartial || spreadPartial;
-    result.netPartial = !!(result.partial || compositionPartial || resPartial || fertPartial || harvPartial || spreadPartial);
+    result.netPartial = !!(result.partial || compositionPartial || resPartial || fertPartial || harvPartial || spreadPartial || trample.skipped > 0);
   } else {
     result.totalNKg = null;
     result.totalPKg = null;
@@ -456,7 +493,7 @@ export function computeImportedFertilityMap(locations, ctx, win) {
 
 registerCalc({
   name: 'MAP-4',
-  primitives: ['npk.deposition', 'npk.storedShare', 'npk.residualCredit', 'windows.span', 'animal.bwDays', 'area.share', 'time.calendar'],
+  primitives: ['npk.deposition', 'npk.storedShare', 'npk.residualCredit', 'npk.trampleCredit', 'windows.span', 'animal.bwDays', 'area.share', 'time.calendar'],
   title: 'Net Nutrient Flow by Paddock',
   category: 'map',
   description: 'Net Nutrient Flow net balance of a paddock over a date range: bought stored-feed manure and leftover hay, plus fertilizer, own hay and spread manure moved in, minus hay harvested from the field, per area',

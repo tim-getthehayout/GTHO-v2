@@ -788,6 +788,7 @@
   "locations": {
     "partial": " (partial)",
     "residualDefaultNpk": "Leftover hay uses default NPK % ({kind}) — no forage test",
+    "trampleDefaultNpk": "Trampled forage uses default NPK % ({kind}) — no forage-type NPK",
     "paddocks": "paddocks",
     "paddocksOne": "paddock",
     "baleDays": {
@@ -894,6 +895,8 @@
       "legendZero": "0",
       "legendClamped": "Paddocks beyond ±{v} use the end colour.",
       "lineResidualDash": "Residual Feed (Est.)- —",
+      "lineTrample": "Trampled Forage (Est.)- N {n} · P {p} · K {k} {unit}",
+      "lineTrampleDash": "Trampled Forage (Est.)- —",
       "residualNotCounted": " (residual not counted)",
       "noAcreage": " · No acreage"
     }
@@ -2757,6 +2760,7 @@
     "colHayDmPerArea": "Hay DM per acre ({unit})",
     "colLivestock": "Livestock ({unit})",
     "colResidual": "Residual ({unit})",
+    "colTrampled": "Trampled ({unit})",
     "colFertilizer": "Fertilizer ({unit})",
     "colTransferredIn": "Transferred in ({unit})",
     "colTransferredOut": "Transferred out ({unit})",

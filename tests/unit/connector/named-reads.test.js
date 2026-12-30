@@ -653,7 +653,7 @@ describe('paddock_imported_fertility (MAP-4)', () => {
     const xa = extra(A, 1);
     const db = createDb({ ...A, tables: tablesOf(A, xa) }, { level: 'look_only' });
     const r = await resultOf(db, 'paddock_imported_fertility', {});
-    expect(r.calc_ids).toEqual(['MAP-4']);
+    expect(r.calc_ids).toEqual(['MAP-4', 'NPK-T']);
     expect(r.as_of).toBe(TODAY);
     expect(r.unit_system).toBe('imperial');
     expect(r.end).toBe(TODAY);

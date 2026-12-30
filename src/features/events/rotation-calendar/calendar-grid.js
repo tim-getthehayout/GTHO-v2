@@ -829,6 +829,10 @@ function renderCalendarGridNow(container, { onViewChange } = {}) {
       residualNpkSkippedNoPct: metricRows.reduce((s, r) => s + (r.baleNpk?.residualNpkSkippedNoPct || 0), 0),
       residualNpkSkippedNoWeightDm: metricRows.reduce((s, r) => s + (r.baleNpk?.residualNpkSkippedNoWeightDm || 0), 0),
       residualNpkDefaultKinds: orderHayKinds(metricRows.flatMap(r => r.baleNpk?.residualNpkDefaultKinds || [])),
+      trampleNpkSkippedNoPreGraze: metricRows.reduce((s, r) => s + (r.baleNpk?.trampleNpkSkippedNoPreGraze || 0), 0),
+      trampleNpkSkippedNoForageDensity: metricRows.reduce((s, r) => s + (r.baleNpk?.trampleNpkSkippedNoForageDensity || 0), 0),
+      trampleNpkSkippedNoArea: metricRows.reduce((s, r) => s + (r.baleNpk?.trampleNpkSkippedNoArea || 0), 0),
+      trampleNpkDefaultKinds: orderHayKinds(metricRows.flatMap(r => r.baleNpk?.trampleNpkDefaultKinds || [])),
     }, unitSystem);
     container.appendChild(el('div', {
       className: 'loc-mgmt__bale-summary',

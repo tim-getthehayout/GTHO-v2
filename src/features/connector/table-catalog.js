@@ -723,6 +723,7 @@ export const TABLE_COLUMNS = {
     ["forage_condition","text",true,false],
     ["bale_ring_residue_count","int4",true,false],
     ["residual_height_cm","numeric",true,false],
+    ["trample_pct","numeric",true,false],
     ["recovery_min_days","int4",true,false],
     ["recovery_max_days","int4",true,false],
     ["notes","text",true,false],

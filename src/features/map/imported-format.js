@@ -21,6 +21,8 @@ const EN = {
   'map.imported.lineNet': 'Net- N {n} · P {p} · K {k} {unit}',
   'map.imported.lineTotal': 'Total- N {n} · P {p} · K {k} {unit}',
   'map.imported.lineResidualDash': 'Residual Feed (Est.)- —',
+  'map.imported.lineTrample': 'Trampled Forage (Est.)- N {n} · P {p} · K {k} {unit}',
+  'map.imported.lineTrampleDash': 'Trampled Forage (Est.)- —',
   'map.imported.legendNetLoss': '−{v}',
   'map.imported.legendNetGain': '+{v}',
   'map.imported.legendZero': '0',
@@ -129,6 +131,15 @@ function residualLine(row, unitSystem) {
   return { key: 'residual', ...nutrientLine('map.imported.lineResidual', n, p, k, row, unitSystem, ''), pKg: p, kKg: k, hide: isZeroLine(n, p, k) };
 }
 
+function trampleLine(row, unitSystem) {
+  if (row.trampleDash) return { key: 'trample', text: importedPhrase('map.imported.lineTrampleDash'), dash: true, hide: false };
+  const n = row.trampleNKg ?? 0;
+  const p = row.tramplePKg ?? 0;
+  const k = row.trampleKKg ?? 0;
+  const suffix = row.tramplePartial ? importedPhrase('locations.partial') : '';
+  return { key: 'trample', ...nutrientLine('map.imported.lineTrample', n, p, k, row, unitSystem, suffix), pKg: p, kKg: k, hide: isZeroLine(n, p, k) && !row.tramplePartial };
+}
+
 function fertilizerLine(row, unitSystem) {
   const n = row.fertilizerNKg ?? 0;
   const p = row.fertilizerPKg ?? 0;
@@ -192,6 +203,7 @@ function componentLines(row, unitSystem) {
   return {
     livestock: livestockLine(row, unitSystem),
     residual: residualLine(row, unitSystem),
+    trample: trampleLine(row, unitSystem),
     fertilizer: fertilizerLine(row, unitSystem),
     transferredIn: transferredInLine(row, unitSystem),
     transferredOut: transferredOutLine(row, unitSystem),
@@ -206,6 +218,7 @@ export function importedConnectorLines(row, unitSystem = 'imperial') {
   return {
     livestock: lines.livestock.text,
     residual: lines.residual.text,
+    trample: lines.trample.text,
     fertilizer: lines.fertilizer.text,
     transferredIn: lines.transferredIn.text,
     transferredOut: lines.transferredOut.text,
@@ -269,11 +282,12 @@ export function importedTotalComponentLines(row, unitSystem = 'imperial') {
 }
 
 export function importedPerAreaDisplays(row, unitSystem) {
-  if (!hasAcres(row)) return { livestock: null, residual: null, total: null, fertilizer: null, transferredIn: null, transferredOut: null, net: null };
+  if (!hasAcres(row)) return { livestock: null, residual: null, trample: null, total: null, fertilizer: null, transferredIn: null, transferredOut: null, net: null };
   const opts = { unitSystem, hasArea: true, areaHectares: row.areaHectares };
   return {
     livestock: importedNpkGroupText(row.importedNKg, row.importedPKg, row.importedKKg, opts),
     residual: row.residualDash ? null : importedNpkGroupText(row.residualNKg, row.residualPKg, row.residualKKg, opts),
+    trample: row.trampleDash ? null : importedNpkGroupText(row.trampleNKg ?? 0, row.tramplePKg ?? 0, row.trampleKKg ?? 0, opts),
     total: importedNpkGroupText(row.totalNKg, row.totalPKg, row.totalKKg, opts),
     fertilizer: importedNpkGroupText(row.fertilizerNKg ?? 0, row.fertilizerPKg ?? 0, row.fertilizerKKg ?? 0, opts),
     transferredIn: importedNpkGroupText(row.transferredInNKg ?? 0, row.transferredInPKg ?? 0, row.transferredInKKg ?? 0, opts),

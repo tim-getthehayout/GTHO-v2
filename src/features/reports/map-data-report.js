@@ -4,6 +4,7 @@
  */
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
+import { isTramplePctReleased } from '../../data/schema-release.js';
 import { getAll } from '../../data/store.js';
 import { MAP_LAYERS } from '../map/heat-state.js';
 import { computeMapDataReport } from '../../calcs/map-data-report.js';
@@ -67,6 +68,7 @@ function mapContext() {
     batches: getAll('batches') || [],
     feedTypes: getAll('feedTypes') || [],
     forageTypes: getAll('forageTypes') || [],
+    observations: getAll('paddockObservations') || [],
     batchNutritionalProfiles: getAll('batchNutritionalProfiles') || [],
     amendments: getAll('amendments') || [],
     amendmentLocations: getAll('amendmentLocations') || [],
@@ -217,6 +219,7 @@ function columnsFor(layer, unitSystem) {
     nameCol,
     npk('livestock', t('reports.colLivestock', { unit: weight }), 'livestockNKg', 'livestockPKg', 'livestockKKg'),
     npk('residual', t('reports.colResidual', { unit: weight }), 'residualNKg', 'residualPKg', 'residualKKg'),
+    ...(isTramplePctReleased() ? [npk('trample', t('reports.colTrampled', { unit: weight }), 'trampleNKg', 'tramplePKg', 'trampleKKg')] : []),
     npk('fertilizer', t('reports.colFertilizer', { unit: weight }), 'fertilizerNKg', 'fertilizerPKg', 'fertilizerKKg'),
     npk('transferredIn', t('reports.colTransferredIn', { unit: weight }), 'transferredInNKg', 'transferredInPKg', 'transferredInKKg'),
     npk('transferredOut', t('reports.colTransferredOut', { unit: weight }), 'transferredOutNKg', 'transferredOutPKg', 'transferredOutKKg'),
@@ -336,6 +339,7 @@ export function mapDataCsvModel(result, unitSystem) {
       { key: 'name', header: 'Location', type: 'text' },
       ...split('livestock', 'Livestock'),
       ...split('residual', 'Residual'),
+      ...(isTramplePctReleased() ? split('trample', 'Trampled') : []),
       ...split('fertilizer', 'Fertilizer'),
       ...split('transferredIn', 'Transferred in'),
       ...split('transferredOut', 'Transferred out'),
@@ -353,6 +357,7 @@ export function mapDataCsvModel(result, unitSystem) {
         name: row.name || '',
         ...pack('livestock', 'livestockNKg', 'livestockPKg', 'livestockKKg'),
         ...pack('residual', 'residualNKg', 'residualPKg', 'residualKKg'),
+        ...(isTramplePctReleased() ? pack('trample', 'trampleNKg', 'tramplePKg', 'trampleKKg') : []),
         ...pack('fertilizer', 'fertilizerNKg', 'fertilizerPKg', 'fertilizerKKg'),
         ...pack('transferredIn', 'transferredInNKg', 'transferredInPKg', 'transferredInKKg'),
         ...pack('transferredOut', 'transferredOutNKg', 'transferredOutPKg', 'transferredOutKKg'),

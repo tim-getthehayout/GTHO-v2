@@ -25,6 +25,7 @@ export const PRIMITIVES = Object.freeze([
   { id: 'npk.deposition', module: 'npk-deposition.js', label: 'NPK deposition' },
   { id: 'npk.storedShare', module: 'stored-share.js', label: 'Stored-feed share of a day' },
   { id: 'npk.residualCredit', module: 'hay-credit.js', label: 'Leftover-hay NPK credit' },
+  { id: 'npk.trampleCredit', module: 'trample-credit.js', label: 'Trampled-forage NPK credit' },
   { id: 'prices.npk', module: 'prices.js', label: 'NPK price row and value' },
 ]);
 

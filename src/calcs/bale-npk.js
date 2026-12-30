@@ -17,6 +17,7 @@ import { eventDaySlices } from './primitives/animal-days.js';
 import { depositOfSlice } from './primitives/npk-deposition.js';
 import { stripShareForLocation } from './primitives/area-share.js';
 import { residualCredit } from './primitives/hay-credit.js';
+import { trampleCredit } from './primitives/trample-credit.js';
 
 const isFlagged = (pw) => !!pw?.noPasture;
 
@@ -36,6 +37,10 @@ function emptyResult(location, eligible) {
     residualNpkSkippedNoPct: eligible ? 0 : null,
     residualNpkSkippedNoWeightDm: eligible ? 0 : null,
     residualNpkDefaultKinds: eligible ? [] : null,
+    trampleNpkSkippedNoPreGraze: eligible ? 0 : null,
+    trampleNpkSkippedNoForageDensity: eligible ? 0 : null,
+    trampleNpkSkippedNoArea: eligible ? 0 : null,
+    trampleNpkDefaultKinds: eligible ? [] : null,
     areaHectares: area,
   };
 }
@@ -82,6 +87,7 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
     batches = [],
     feedTypes = [],
     forageTypes = [],
+    observations = [],
     batchNutritionalProfiles = [],
   } = ctx;
   const result = emptyResult(location, true);
@@ -179,9 +185,18 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
     forageTypes,
     batchNutritionalProfiles,
   });
-  nKg += residual.nKg;
-  pKg += residual.pKg;
-  kKg += residual.kKg;
+  const trample = trampleCredit(location.id, {
+    location,
+    windowStart,
+    windowEnd: through,
+    paddockWindows,
+    observations,
+    forageTypes,
+    eventIds: residualEvents.map(e => e.id),
+  });
+  nKg += residual.nKg + trample.nKg;
+  pKg += residual.pKg + trample.pKg;
+  kKg += residual.kKg + trample.kKg;
 
   // Zp, same rule as Locations: known slices sum and npkPartial when some are
   // unknown; "—" only when no slice was known and at least one was unknown.
@@ -198,6 +213,10 @@ export function computeBaleNpk(location, ctx = {}, { eventId = null } = {}) {
   result.residualNpkSkippedNoPct = residual.skippedNoPct;
   result.residualNpkSkippedNoWeightDm = residual.skippedNoWeightDm;
   result.residualNpkDefaultKinds = residual.defaultKinds || [];
+  result.trampleNpkSkippedNoPreGraze = trample.skippedNoPreGraze;
+  result.trampleNpkSkippedNoForageDensity = trample.skippedNoForageDensity;
+  result.trampleNpkSkippedNoArea = trample.skippedNoArea;
+  result.trampleNpkDefaultKinds = trample.defaultKinds || [];
   const area = Number(location.areaHectares);
   const hasArea = Number.isFinite(area) && area > 0;
   result.nPerHa = hasArea && npkKnown ? nKg / area : null;
@@ -218,7 +237,7 @@ export function computeBaleNpkAll(locations = [], ctx = {}) {
 
 registerCalc({
   name: 'MAP-3',
-  primitives: ['npk.deposition', 'npk.residualCredit', 'feed.npkPct', 'windows.span', 'animal.bwDays', 'area.share'],
+  primitives: ['npk.deposition', 'npk.residualCredit', 'npk.trampleCredit', 'feed.npkPct', 'windows.span', 'animal.bwDays', 'area.share'],
   title: 'Bale-Grazing NPK by Paddock',
   category: 'map',
   description: 'N, P and K deposited on a paddock on its bale-grazed days, plus leftover-hay NPK from those events\' close readings',

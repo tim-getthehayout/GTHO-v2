@@ -314,8 +314,8 @@ describe('OI-0297 P2–P4 PR-2: tool list, version, counts, schemas, and onboard
     const counts = catalogCounts(getAllCalcs());
     expect(counts.planned).toBe(0);
     expect(counts.missing).toBe(0);
-    expect(counts.total).toBe(89);
-    expect(counts.readable).toBe(76);
+    expect(counts.total).toBe(90);
+    expect(counts.readable).toBe(77);
     expect(counts.folded).toBe(13);
 
     // Every new tool schema has intent first and additionalProperties: false

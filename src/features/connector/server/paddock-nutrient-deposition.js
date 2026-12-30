@@ -159,7 +159,7 @@ export async function handlePaddockNutrientDeposition(args, ctx, helpers) {
     locations, events, paddockWindows, groupWindows, memberships, animals,
     animalClasses, animalWeightRecords, calvingRecords, lactation,
     feedEntries, feedChecks, feedCheckItems, batches, feedTypes,
-    forageTypes, batchNutritionalProfiles, settings,
+    forageTypes, batchNutritionalProfiles, observations, settings,
     amendments, amendmentLocations, manureBatches, manureBatchTransactions,
   ] = await Promise.all([
     rows('locations'), rows('events'), rows('eventPaddockWindows'), rows('eventGroupWindows'),
@@ -167,6 +167,7 @@ export async function handlePaddockNutrientDeposition(args, ctx, helpers) {
     rows('animalCalvingRecords'), loadLactation(),
     rows('eventFeedEntries'), rows('eventFeedChecks'), rows('eventFeedCheckItems'),
     rows('batches'), rows('feedTypes'), rows('forageTypes'), rows('batchNutritionalProfiles'),
+    rows('paddockObservations'),
     rows('farmSettings'),
     includeAmendments ? rows('amendments') : Promise.resolve([]),
     includeAmendments ? rows('amendmentLocations') : Promise.resolve([]),
@@ -199,6 +200,7 @@ export async function handlePaddockNutrientDeposition(args, ctx, helpers) {
     feedTypes,
     forageTypes,
     batchNutritionalProfiles,
+    observations,
     farmSettings,
     windowStart: win.start,
     windowEnd: win.end,
@@ -249,6 +251,9 @@ export async function handlePaddockNutrientDeposition(args, ctx, helpers) {
       if (m.npkPartial) reasons.push('npk-partial-missing-weights');
       if (m.residualNpkSkippedNoPct > 0) reasons.push('leftover-hay-no-npk-percent');
       if (m.residualNpkSkippedNoWeightDm > 0) reasons.push('leftover-hay-no-weight-or-dm');
+      if (m.trampleNpkSkippedNoPreGraze > 0) reasons.push('trampled-forage-no-pre-graze');
+      if (m.trampleNpkSkippedNoForageDensity > 0) reasons.push('trampled-forage-no-forage-density');
+      if (m.trampleNpkSkippedNoArea > 0) reasons.push('trampled-forage-no-area');
       if (!hasArea) reasons.push('no-acreage');
       if (!m.dmiKnown) reasons.push('pasture-dm-unknown');
       else if (m.dmiPartial) reasons.push('pasture-dm-partial');
@@ -281,6 +286,15 @@ export async function handlePaddockNutrientDeposition(args, ctx, helpers) {
             skipped_no_npk_percent: m.residualNpkSkippedNoPct,
             skipped_no_weight_or_dm: m.residualNpkSkippedNoWeightDm,
             default_kinds: m.residualNpkDefaultKinds || [],
+          },
+          trampled_forage: {
+            n_kg: m.trampleNKg ?? 0,
+            p_kg: m.tramplePKg ?? 0,
+            k_kg: m.trampleKKg ?? 0,
+            skipped_no_pre_graze: m.trampleNpkSkippedNoPreGraze || 0,
+            skipped_no_forage_density: m.trampleNpkSkippedNoForageDensity || 0,
+            skipped_no_area: m.trampleNpkSkippedNoArea || 0,
+            default_kinds: m.trampleNpkDefaultKinds || [],
           },
           display: {
             heading: NPK_ELEMENTAL_HEADING,

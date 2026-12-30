@@ -70,8 +70,8 @@ export const CALC_IDS = Object.freeze({
   event_feed_outlook: Object.freeze(['DMI-8', 'FOR-4', 'FED-6', 'NPK-5']),
   // calc_catalog describes calcs; it computes none.
   calc_catalog: Object.freeze([]),
-  paddock_imported_fertility: Object.freeze(['MAP-4']),
-  paddock_nutrient_deposition: Object.freeze(['NPK-1', 'NPK-3', 'NPK-4', 'MAP-1', 'MAP-2', 'MAP-3', 'LOC-1', 'LOC-2', 'NPK-6']),
+  paddock_imported_fertility: Object.freeze(['MAP-4', 'NPK-T']),
+  paddock_nutrient_deposition: Object.freeze(['NPK-1', 'NPK-3', 'NPK-4', 'MAP-1', 'MAP-2', 'MAP-3', 'LOC-1', 'LOC-2', 'NPK-6', 'NPK-T']),
   herd_intake: Object.freeze(['DMI-1', 'DMI-1a', 'DMI-2', 'DMI-3', 'DMI-4', 'DMI-5', 'DMI-6', 'DMI-7', 'DMI-9', 'DMI-10', 'FOR-5', 'FED-7', 'FED-25', 'FED-27']),
   stored_feed_budget: Object.freeze(['FED-1', 'FED-2', 'FED-3', 'FED-4', 'FED-5', 'FED-9', 'FED-10', 'FED-11', 'FED-12', 'FED-13', 'FED-14', 'FED-15', 'FED-16', 'FED-17', 'FED-18', 'FED-19', 'FED-20', 'FED-21', 'FED-22', 'FED-23', 'FED-24', 'FED-26', 'WHT-1']),
   group_metrics: Object.freeze(['ANI-1', 'ANI-2', 'ANI-3', 'ANI-AU', 'ANI-AUD', 'ANI-ADA', 'ANI-LAC', 'REP-1']),
@@ -812,7 +812,7 @@ async function calcCatalog(args) {
 const IMPORTED_ENTITIES = [
   'events', 'eventPaddockWindows', 'eventGroupWindows', 'eventFeedEntries', 'eventFeedChecks', 'eventFeedCheckItems',
   'batches', 'feedTypes', 'forageTypes', 'batchNutritionalProfiles', 'locations', 'animals', 'animalClasses', 'animalWeightRecords',
-  'animalCalvingRecords', 'animalGroupMemberships', 'groups',
+  'animalCalvingRecords', 'animalGroupMemberships', 'paddockObservations', 'groups',
   'harvestEvents', 'harvestEventFields', 'amendments', 'amendmentLocations',
   'manureBatches', 'batchAdjustments',
 ];
@@ -846,6 +846,7 @@ async function paddockImportedFertility(args, ctx) {
     animalLactationPeriods: lactation.rows, locations: r.locations, groups: r.groups,
     feedEntries: r.eventFeedEntries, feedChecks: r.eventFeedChecks, feedCheckItems: r.eventFeedCheckItems,
     batches: r.batches, feedTypes: r.feedTypes, forageTypes: r.forageTypes, batchNutritionalProfiles: r.batchNutritionalProfiles,
+    observations: r.paddockObservations,
     harvestEvents: r.harvestEvents, harvestEventFields: r.harvestEventFields,
     amendments: r.amendments, amendmentLocations: r.amendmentLocations,
     manureBatches: r.manureBatches, batchAdjustments: r.batchAdjustments,
@@ -873,6 +874,7 @@ async function paddockImportedFertility(args, ctx) {
     const eligible = !!row?.eligible;
     const known = eligible && !row.unknown;
     const dash = !!row?.residualDash;
+    const trDash = !!row?.trampleDash;
     const perArea = known ? importedPerAreaDisplays(row, facts.unitSystem) : null;
     const lines = known ? importedConnectorLines(row, facts.unitSystem) : null;
     const bought = (value) => (known ? value : null);
@@ -947,6 +949,14 @@ async function paddockImportedFertility(args, ctx) {
       residual_source: eligible ? (row.residualSource || 'none') : null,
       residual_hay_kinds: eligible ? (row.residualDefaultKinds || []) : null,
       residual_skipped: eligible ? (row.residualSkipped ?? 0) : null,
+      trample_n_kg: eligible && !trDash ? (row.trampleNKg ?? 0) : null,
+      trample_p_kg: eligible && !trDash ? (row.tramplePKg ?? 0) : null,
+      trample_k_kg: eligible && !trDash ? (row.trampleKKg ?? 0) : null,
+      trample_npk_kg: eligible && !trDash ? (row.trampleNpkKg ?? 0) : null,
+      trample_npk_per_ha: eligible && !trDash && row.hasArea && row.trampleNpkKg != null ? row.trampleNpkKg / Number(row.areaHectares) : null,
+      trample_source: eligible ? (row.trampleSource || 'none') : null,
+      trample_hay_kinds: eligible ? (row.trampleDefaultKinds || []) : null,
+      trample_skipped: eligible ? (row.trampleSkipped ?? 0) : null,
       stored_pct_of_dmi: row?.storedPctOfDmi ?? null,
       // An ineligible location has every value null.
       bale_days: eligible ? (row.baleDays ?? 0) : null,
@@ -958,6 +968,7 @@ async function paddockImportedFertility(args, ctx) {
         imported_npk_per_area: row.hasArea ? formatPerArea(row.importedNpkPerHa, 'npk', u) : null,
         livestock_npk_per_area: perArea.livestock,
         residual_npk_per_area: perArea.residual,
+        trample_npk_per_area: perArea.trample,
         total_npk_per_area: perArea.total,
         fertilizer_npk_per_area: perArea.fertilizer,
         transferred_in_npk_per_area: perArea.transferredIn,
@@ -965,6 +976,7 @@ async function paddockImportedFertility(args, ctx) {
         net_npk_per_area: perArea.net,
         livestock_line: lines.livestock,
         residual_line: lines.residual,
+        trample_line: lines.trample,
         fertilizer_line: lines.fertilizer,
         transferred_in_line: lines.transferredIn,
         transferred_out_line: lines.transferredOut,

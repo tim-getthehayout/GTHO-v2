@@ -81,7 +81,7 @@ describe('2026-12-30 release notes', () => {
     expect(first.date).toBe('2026-12-30');
     expect(latestReleaseId()).toBe('2026-12-30');
     expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
-    expect(first.highlights).toHaveLength(4);
+    expect(first.highlights).toHaveLength(5);
     expect(first.title).toBe('Trampled forage on grazing close-outs');
     expect(first.highlights[0]).toContain('Trampled (%)');
     expect(first.highlights[0]).toContain('whole number from 0 to 100');

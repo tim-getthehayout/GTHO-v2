@@ -47,14 +47,6 @@ function parseCuttingNumber(value) {
  * @returns {{ start: string, end: string }}
  */
 
-function oneYearLater(date) {
-  const [y, m, d] = date.split('-').map(Number);
-  const year = y + 1;
-  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  const day = (m === 2 && d === 29 && !leap) ? 28 : d;
-  return String(year).padStart(4, '0') + '-' + String(m).padStart(2, '0') + '-' + String(day).padStart(2, '0');
-}
-
 export function hayHarvestedSeason(on, farmSettings = null) {
   if (!validDateStr(on)) throw new Error('hayHarvestedSeason requires a valid YYYY-MM-DD date');
   const period = periodContaining(on, resolveFarmSeason(farmSettings));
@@ -69,8 +61,18 @@ export function hayHarvestedSeason(on, farmSettings = null) {
  * @returns {{ start: string, end: string }}
  */
 export function stepHayHarvestedSeason(season, delta, farmSettings = null) {
-  const anchor = delta < 0 ? addDays(season.start, -1) : addDays(season.end, 1);
-  return hayHarvestedSeason(anchor, farmSettings);
+  if (delta < 0) {
+    return hayHarvestedSeason(addDays(season.start, -1), farmSettings);
+  }
+  // Next is the defined season for the following year, built from the farm's
+  // configured start month and day. The day after season.end can still fall in
+  // a gap and resolve back to this same season.
+  const year = Number(season.start.slice(0, 4)) + 1;
+  const def = resolveFarmSeason(farmSettings);
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const day = (def.startMonth === 2 && def.startDay === 29 && !leap) ? 28 : def.startDay;
+  const nextStart = String(year).padStart(4, '0') + '-' + String(def.startMonth).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+  return hayHarvestedSeason(nextStart, farmSettings);
 }
 
 function aggregateGroup(lines) {
@@ -153,12 +155,7 @@ export function computeHayHarvestedByField({
   const unknownSet = new Set();
   let undatedRows = 0;
   let outsideSeasonRows = 0;
-  // A +1 step anchors on the day after end. In a gap between seasons that day
-  // still resolves to this season, so use the season that starts one year later.
-  const stepped = stepHayHarvestedSeason({ start, end }, 1, farmSettings);
-  const nextStart = (stepped.start === start && stepped.end === end)
-    ? hayHarvestedSeason(oneYearLater(start), farmSettings).start
-    : stepped.start;
+  const nextStart = stepHayHarvestedSeason({ start, end }, 1, farmSettings).start;
   const rowsByField = new Map();
 
   for (const row of harvestEventFields || []) {

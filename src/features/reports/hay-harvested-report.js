@@ -275,6 +275,14 @@ export function renderHayHarvestedTab() {
     }, [t('reports.hayNextSeason')]);
     stepper.appendChild(nextBtn);
     root.appendChild(stepper);
+    if (isCurrentSeason) {
+      nextBtn.setAttribute('aria-describedby', 'reports-hay-latest-season');
+      root.appendChild(el('div', {
+        id: 'reports-hay-latest-season',
+        'data-testid': 'reports-hay-latest-season',
+        style: { fontSize: '13px', color: 'var(--text2)', margin: 'calc(-1 * var(--space-3)) 0 var(--space-3)' },
+      }, [t('reports.hayLatestSeason')]));
+    }
 
     const model = hayHarvestedCsvModel(result, unitSystem);
     root.appendChild(csvExportButton({

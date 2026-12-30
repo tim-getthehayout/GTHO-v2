@@ -494,3 +494,99 @@ describe('OI-0299 hay harvested per field (FOR-9)', () => {
     expect(formatHayPerArea(1000, 'imperial')).toMatch(/lb\/ac$/);
   });
 });
+
+describe('outside season connector parity', () => {
+  const APR = { seasonStartMonth: 4, seasonStartDay: 15, seasonEndMonth: 11, seasonEndDay: 15 };
+  const WRAP = { seasonStartMonth: 10, seasonStartDay: 1, seasonEndMonth: 4, seasonEndDay: 30 };
+  const LEAP = { seasonStartMonth: 2, seasonStartDay: 29, seasonEndMonth: 11, seasonEndDay: 15 };
+
+  function gapFixture(dates) {
+    const locations = [
+      { id: LOC_NORTH, name: 'North Meadow', archived: false, areaHectares: 4 },
+      { id: LOC_SOUTH, name: 'South Bottom', archived: false, areaHectares: 2 },
+    ];
+    const harvestEvents = dates.map((d, i) => ({ id: '00000000-0000-4000-8000-0000002995' + String(i).padStart(2, '0'), date: d.date }));
+    const harvestEventFields = dates.map((d, i) => ({
+      id: 'gap-row-' + i,
+      harvestEventId: harvestEvents[i].id,
+      locationId: d.loc,
+      feedTypeId: FT_ROUND,
+      batchId: BATCH_1,
+      quantity: 1,
+      weightPerUnitKg: null,
+      dmPct: null,
+      cuttingNumber: 1,
+    }));
+    return {
+      locations,
+      feedTypes: [{ id: FT_ROUND, name: 'Orchardgrass Round', unit: 'bale', dmPct: 85 }],
+      batches: [{ id: BATCH_1, feedTypeId: FT_ROUND, unit: 'bale', weightPerUnitKg: 400, dmPct: 86 }],
+      harvestEvents,
+      harvestEventFields,
+      farmSettings: null,
+    };
+  }
+
+  async function callTool(fx, farmSettings, args) {
+    const db = makeFakeDb({ timezone: 'America/New_York', fixture: fx, farmSettings });
+    return runToolCall({ name: 'hay_harvested_by_field', args: { intent: 'outside season parity', ...args }, db });
+  }
+
+  it('matches the helper outside-season count on a gap farm', async () => {
+    const fx = gapFixture([
+      { date: '2026-11-15', loc: LOC_NORTH },
+      { date: '2026-11-16', loc: LOC_NORTH },
+      { date: '2027-04-14', loc: LOC_SOUTH },
+      { date: '2027-03-01', loc: LOC_NORTH },
+      { date: '2027-04-15', loc: LOC_NORTH },
+      { date: null, loc: LOC_NORTH },
+    ]);
+    for (const [seasonOn, expected] of [['2026-06-01', 3], ['2027-01-10', 3], ['2027-06-01', 0]]) {
+      const tool = await callTool(fx, APR, { as_of: '2027-06-01', season_on: seasonOn });
+      expect(tool.isError).toBe(false);
+      const helper = computeHayHarvestedByField({ ...fx, farmSettings: APR, today: '2027-06-01', on: seasonOn });
+      expect(tool.envelope.result.outside_season_rows).toBe(helper.outsideSeasonRows);
+      expect(tool.envelope.result.outside_season_rows).toBe(expected);
+      expect(tool.envelope.result.undated_rows).toBe(helper.undatedRows);
+      if (expected > 0) expect(tool.envelope.result.unknown).toContain('harvest_outside_season');
+    }
+    for (const [loc, expected] of [[LOC_NORTH, 2], [LOC_SOUTH, 1]]) {
+      const tool = await callTool(fx, APR, { as_of: '2027-06-01', season_on: '2026-06-01', location_id: loc });
+      expect(tool.isError).toBe(false);
+      const helper = computeHayHarvestedByField({ ...fx, farmSettings: APR, today: '2027-06-01', on: '2026-06-01', locationId: loc });
+      expect(tool.envelope.result.outside_season_rows).toBe(helper.outsideSeasonRows);
+      expect(tool.envelope.result.outside_season_rows).toBe(expected);
+    }
+  });
+
+  it('matches the helper on a wrapped season, a calendar year, and a Feb 29 start', async () => {
+    const wrapped = gapFixture([{ date: '2026-07-01', loc: LOC_NORTH }]);
+    const wrappedTool = await callTool(wrapped, WRAP, { as_of: '2026-08-01', season_on: '2026-08-01' });
+    const wrappedHelper = computeHayHarvestedByField({ ...wrapped, farmSettings: WRAP, today: '2026-08-01', on: '2026-08-01' });
+    expect(wrappedTool.isError).toBe(false);
+    expect(wrappedTool.envelope.result.outside_season_rows).toBe(wrappedHelper.outsideSeasonRows);
+    expect(wrappedTool.envelope.result.outside_season_rows).toBe(1);
+
+    const calendar = gapFixture([{ date: '2026-07-01', loc: LOC_NORTH }]);
+    const calTool = await callTool(calendar, null, { as_of: '2026-08-01', season_on: '2026-08-01' });
+    const calHelper = computeHayHarvestedByField({ ...calendar, farmSettings: null, today: '2026-08-01', on: '2026-08-01' });
+    expect(calTool.isError).toBe(false);
+    expect(calTool.envelope.result.outside_season_rows).toBe(calHelper.outsideSeasonRows);
+    expect(calTool.envelope.result.outside_season_rows).toBe(0);
+
+    const leap = gapFixture([
+      { date: '2027-11-15', loc: LOC_NORTH },
+      { date: '2027-11-16', loc: LOC_NORTH },
+      { date: '2028-02-27', loc: LOC_NORTH },
+      { date: '2028-02-28', loc: LOC_NORTH },
+      { date: '2028-02-29', loc: LOC_NORTH },
+    ]);
+    const leapTool = await callTool(leap, LEAP, { as_of: '2027-06-01', season_on: '2027-06-01' });
+    const leapHelper = computeHayHarvestedByField({ ...leap, farmSettings: LEAP, today: '2027-06-01', on: '2027-06-01' });
+    expect(leapTool.isError).toBe(false);
+    expect(leapTool.envelope.result.outside_season_rows).toBe(leapHelper.outsideSeasonRows);
+    expect(leapTool.envelope.result.outside_season_rows).toBe(3);
+    expect(leapTool.envelope.result.unknown).toContain('harvest_outside_season');
+    expect(leapTool.envelope.tool_version).toBe('16');
+  });
+});

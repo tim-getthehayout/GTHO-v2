@@ -53,7 +53,10 @@ describe('null DM % in valueBatchQuantity', () => {
     const unknown = computeFarmNutrientBalance(ctx);
     expect(unknown.skipped).toBeGreaterThan(known.skipped);
     expect(unknown.partial).toBe(true);
-    expect(unknown.storageStart.n).toBe(known.storageStart.n === 0 ? 0 : 0);
+    expect(known.storageStart).toEqual({ n: 85, p: 12.75, k: 85 });
+    expect(known.skipped).toBe(0);
+    expect(known.partial).toBe(false);
+    expect(unknown.skipped).toBe(2);
     expect(unknown.storageStart).toEqual({ n: 0, p: 0, k: 0 });
   });
 });

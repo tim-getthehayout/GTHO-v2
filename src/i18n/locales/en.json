@@ -2696,6 +2696,7 @@
     "hayInProgress": " (in progress)",
     "hayPrevSeason": "‹ Previous season",
     "hayNextSeason": "Next season ›",
+    "hayLatestSeason": "Latest season: Next season is not available yet.",
     "hayCutting": "Cutting {n}",
     "hayCuttingUnknown": "Cutting not recorded",
     "hayDm": "DM {amount}",

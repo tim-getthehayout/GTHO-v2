@@ -870,7 +870,10 @@ Supabase enforces foreign-key integrity at write time. A wholesale replace that 
 - **Connector tables (060)** — `connector_connections`, `connector_audit_events`, `onboarding_sessions`, `connector_calls`, `connector_confirm_tokens`, `connector_writes`, `connector_gaps`, `connector_weekly_summaries`, `connector_capture_optins`, `connector_capture_optin_log` and `connector_reviewers`, plus private `connector_private.gate_keys`.
 - **Guided setup (066–068)** — `operation_setup`, `operation_setup_items`, `operation_setup_cutover`, `onboarding_files`, `onboarding_file_mappings`, `onboarding_drafts`, `onboarding_draft_imports` and `onboarding_draft_rows`.
 - **Personal signup data (069–070)** — `user_profiles` (one row per person, not farm data) and `signup_alerts` (server only).
+- **Migration-only temporary table (044)** — `unit_standards_044` exists only during migration 044 (`CREATE TEMP TABLE ... ON COMMIT DROP`).
 - **Storage file bytes** — JSON backups carry metadata only. This includes `certification_attachments` files in the private `certification-attachments` bucket (§5.3).
+
+`tests/unit/backup-migration-coverage.test.js` checks that every table in the migrations is both exported and restored, or is named as an exclusion above.
 
 ### 5.5 Column Serialization Rules
 
@@ -917,6 +920,7 @@ CP-56 detail lives here as the single source of truth. This section, together wi
 6. **Wholesale replace — transaction strategy.** Client-side per-table replace, in FK-dependency order per §5.3a, with halt-on-first-failure. Iterate §5.3a bottom-to-top for deletes, then top-to-bottom for inserts:
    - **Deletes:** iterate §5.3a **bottom-to-top**. For each table, `DELETE FROM {table} WHERE operation_id = $1` (for `operation_id`-scoped tables) except `operations` and `operation_members`, which are not deleted. Every operation-scoped user-data table has a direct `operation_id` column per Design Principle #8 — no indirect queries through parent FKs are needed.
    - **Inserts:** iterate §5.3a **top-to-bottom**. For each table, insert backup rows in batches of up to 500 rows per `POST`. Self-referential tables (§5.3a — the six tables listed there) use the two-pass pattern: pass 1 inserts with self-FKs `NULL`; pass 2 issues `UPDATE` statements to set them.
+   - **Operations:** restore updates only `name`, `timezone`, `currency`, `unit_system`, `schema_version` and `updated_at`, plus `archived` and `certification_standards` when the backup carries a non-null value. An empty `certification_standards` array clears the current standards. Pre-076 backups restore `certification_standards` as an empty array if the field is absent. The target's `id` and `created_at` are not changed.
    - **On any failure**, halt immediately. Log `logger.error('backup', 'import failed', { stage, table, error })`. Do not attempt to continue with subsequent tables.
    - **Units:** skip deletes; custom-only ID UPSERT after typed preflight, grouped by present-column set (§5.7b). Standards are never restored or overwritten. Unit parity counts only target-operation customs and accepts a superset because extra target customs remain unchanged. Below ceiling 44, unit writes/parity are skipped.
    - No atomicity across tables. The auto-backup file from step 4 is the rollback mechanism.

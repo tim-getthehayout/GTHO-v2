@@ -237,7 +237,9 @@ describe('MAP-2 wiring', () => {
       // OI-0343 D1: all-flagged (stored feed only) → s = 1, 0 forage AUDs, known even with the close day's hay unknown (was 100).
       auds: 0, audsKnown: true, audsPartial: false, audsExcludedAuDays: 0, audsHayNotCounted: false, audsFeedCheckNeeded: false,
       nKg: 12.952200000000001, pKg: 2.7097600000000006, kKg: 10.418959999999998, npkKnown: true, npkPartial: false,
-      residualNpkSkippedNoPct: 0, residualNpkSkippedNoWeightDm: 0, residualNpkDefaultKinds: [], avgScore: null, scoreKnown: false,
+      residualNpkSkippedNoPct: 0, residualNpkSkippedNoWeightDm: 0, residualNpkDefaultKinds: [],
+      trampleNKg: 0, tramplePKg: 0, trampleKKg: 0,
+      trampleNpkSkippedNoPreGraze: 0, trampleNpkSkippedNoForageDensity: 0, trampleNpkSkippedNoArea: 0, trampleNpkDefaultKinds: [], avgScore: null, scoreKnown: false,
       eventHayOverNeedKg: 0, stripPastureDmiKg: 0, stripDmiPartial: false,
       dmiBasisNote: null, eventCount: 1, countedDays: 0, dmiPerHa: 0, audsPerHa: 0, pastureAuds: 0, pastureAudsPerHa: 0, nPerHa: 3.2380500000000003, pPerHa: 0.6774400000000002,
       kPerHa: 2.6047399999999996,

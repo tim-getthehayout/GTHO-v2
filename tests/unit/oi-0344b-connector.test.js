@@ -168,7 +168,7 @@ describe('B18 paddock_imported_fertility', () => {
     const out = await call();
     expect(out.isError, JSON.stringify(out.envelope.error)).toBe(false);
     const r = out.envelope.result;
-    expect(r.calc_ids).toEqual(['MAP-4']);
+    expect(r.calc_ids).toEqual(['MAP-4', 'NPK-T']);
     const names = r.paddocks.map((p) => p.name).sort();
     expect(names).toEqual(['Bought pad', 'Fert pad', 'Hay field', 'Own pad']);
     expect(r.unknown).toContain('nutrient-flow-partial');

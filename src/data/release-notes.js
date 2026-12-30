@@ -11,6 +11,7 @@ export const RELEASE_NOTES = [
       `The sync status now updates after each refresh, and you'll see "App updated" again when more changes are added later the same day.`,
       'When your assistant can\'t do something you asked, your full request goes to the GTHO team and also appears in Feedback, labeled "Assistant couldn\'t do".',
       'Your Farm Assistant now gets its how-to guide from GTHO, including moving and feeding stored feed, feed checks, and moving groups, so it follows the latest guidance without being updated by hand.',
+      "Restoring a backup now also restores your farm's certification standards.",
     ],
   },
   {

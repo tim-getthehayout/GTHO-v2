@@ -164,6 +164,18 @@ export function validateBackup(backup) {
       }
     }
   }
+  const operations = backup.tables.operations;
+  if (Array.isArray(operations)) {
+    for (const row of operations) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      if (Object.hasOwn(row, 'certification_standards') && row.certification_standards != null) {
+        const standards = row.certification_standards;
+        if (!Array.isArray(standards) || !standards.every(value => ['aga', 'nop', 'opt'].includes(value))) {
+          return { valid: false, error: 'Invalid certification standards in backup.' };
+        }
+      }
+    }
+  }
   return { valid: true };
 }
 
@@ -299,6 +311,10 @@ async function insertTableRows(table, rows, operationId) {
           schema_version: schemaVersion,
           // #476: keep the backup's archived flag when the file carries it.
           ...(Object.hasOwn(op, 'archived') && op.archived != null ? { archived: op.archived } : {}),
+          // Restore the backup's certification standards when the file carries them.
+          ...(Object.hasOwn(op, 'certification_standards') && op.certification_standards != null
+            ? { certification_standards: op.certification_standards }
+            : {}),
           updated_at: op.updated_at,
         })
         .eq('id', operationId);

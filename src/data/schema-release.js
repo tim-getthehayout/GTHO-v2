@@ -26,16 +26,16 @@
  * standards capture), schema 77 (declared grazing seasons, supplement log,
  * certification attachments), schema 78 (farm_settings unweaned ADG
  * defaults), schema 79 (weight refresh runs) and schema 80 (connector gaps
- * copied into farm Feedback)
+ * copied into farm Feedback), and schema 81 (paddock_observations.trample_pct)
  * are released after verified apply.
  * Schema 77 (declared grazing seasons, supplement log, certification attachments) is released.
  * Schema 78 (farm_settings unweaned ADG defaults) is released.
  * Schema 79 (weight refresh runs) is released.
  * Schema 80 (connector gaps copied into farm Feedback) is released.
- * Schema 81 (paddock_observations.trample_pct) is held.
- * RELEASED_SCHEMA_VERSION is 80; HELD_SCHEMA_VERSIONS is [81].
+ * Schema 81 (paddock_observations.trample_pct) is released by this release PR.
+ * RELEASED_SCHEMA_VERSION is 81; HELD_SCHEMA_VERSIONS is [].
  * No runtime/localStorage flag may opt an unapplied schema into writes. */
-export const RELEASED_SCHEMA_VERSION = 80;
+export const RELEASED_SCHEMA_VERSION = 81;
 // OI-0251 Ap: farm_settings.include_archived_locations_in_metrics (050),
 // released after verified apply. Reads still treat absent/null as true.
 export const ARCHIVED_METRICS_SCHEMA_VERSION = 50;
@@ -273,14 +273,16 @@ export const WEIGHT_REFRESH_RUNS_SCHEMA_VERSION = 79;
 // Disclosure wording turns on once the ceiling reaches 80 and 80 is not held (isGapFeedbackReleased).
 // TOOL_VERSION stays '16'.
 export const GAP_FEEDBACK_SCHEMA_VERSION = 80;
-// Migration 081 (paddock_observations.trample_pct). HELD until its release PR after verified apply.
+// Migration 081 (paddock_observations.trample_pct).
+// RELEASED by this release PR, which raises the ceiling to 81 and clears the held set.
+// 081 is applied on prod at go-live under a Tim card, before this release PR merges; the apply ledger is recorded then.
 export const TRAMPLE_PCT_SCHEMA_VERSION = 81;
-export const HELD_SCHEMA_VERSIONS = [81];
+export const HELD_SCHEMA_VERSIONS = [];
 // Retain this proof manifest after promotion: restore must still prove every
 // prerequisite column. Entries <= the compiled ceiling are released, not held.
 // The legacy export name is shared by the independent column-proof API.
 export const STAGED_COLUMNS = {
-  // 081 (paddock_observations.trample_pct, held). Proof for restore. No new table.
+  // 081 (paddock_observations.trample_pct, released). Proof for restore. No new table.
   81: {
     paddock_observations: ['trample_pct'],
   },

@@ -83,8 +83,8 @@ function headersOf(root) {
 
 describe('migration 076 explicit held [76] gate', () => {
   it('is released by default and stays off for an explicit held [76]', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(80);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([81]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(81);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(isCertificationCaptureReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS)).toBe(true);
     expect(isCertificationCaptureReleased(76, [])).toBe(true);
     expect(isCertificationCaptureReleased()).toBe(false);
@@ -103,7 +103,7 @@ describe('migration 076 explicit held [76] gate', () => {
     const opShape = OperationEntity.toSupabaseShape(operation);
     expect(opShape).not.toHaveProperty('certification_standards');
     const onboard = OperationEntity.toOnboardingSupabaseShape(operation);
-    expect(onboard.schema_version).toBe(80);
+    expect(onboard.schema_version).toBe(81);
     expect(onboard).not.toHaveProperty('certification_standards');
 
     const batch = Batch.create({

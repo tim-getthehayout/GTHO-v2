@@ -722,6 +722,7 @@ export const ENTITY_FIELDS = {
     ["forageCondition","forage_condition","text",false],
     ["baleRingResidueCount","bale_ring_residue_count","integer",false],
     ["residualHeightCm","residual_height_cm","numeric",false],
+    ["tramplePct","trample_pct","numeric",false],
     ["recoveryMinDays","recovery_min_days","integer",false],
     ["recoveryMaxDays","recovery_max_days","integer",false],
     ["notes","notes","text",false],

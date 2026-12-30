@@ -70,8 +70,8 @@ afterEach(() => {
 
 describe('weight refresh runs 079 explicit held', () => {
   it('is released by default and stays off for an explicit held [79]', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(80);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([81]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(81);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(isWeightRefreshRunsReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS)).toBe(true);
     expect(isWeightRefreshRunsReleased(79, [])).toBe(true);
     expect(isWeightRefreshRunsReleased()).toBe(false);

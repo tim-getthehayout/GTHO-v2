@@ -116,6 +116,17 @@ function defaultKindsOf(rows) {
   return orderHayKinds((rows || []).flatMap(r => r.residualNpkDefaultKinds || []));
 }
 
+/** Design #5293: event-detail totals keep trample skip counts and default kinds for the hover note. */
+function trampleNoteFields(rows) {
+  const list = rows || [];
+  return {
+    trampleNpkSkippedNoPreGraze: list.reduce((s, r) => s + (r.trampleNpkSkippedNoPreGraze || 0), 0),
+    trampleNpkSkippedNoForageDensity: list.reduce((s, r) => s + (r.trampleNpkSkippedNoForageDensity || 0), 0),
+    trampleNpkSkippedNoArea: list.reduce((s, r) => s + (r.trampleNpkSkippedNoArea || 0), 0),
+    trampleNpkDefaultKinds: orderHayKinds(list.flatMap(r => r.trampleNpkDefaultKinds || [])),
+  };
+}
+
 export function sumBaleNpkRows(rows) {
   const known = rows.filter(r => !npkIsNull(r));
   if (!known.length && rows.some(r => npkIsNull(r))) {
@@ -123,6 +134,7 @@ export function sumBaleNpkRows(rows) {
       nKg: null, pKg: null, kKg: null, npkPartial: false,
       baleDays: rows.reduce((s, r) => s + (r.baleDays || 0), 0),
       residualNpkDefaultKinds: defaultKindsOf(rows),
+      ...trampleNoteFields(rows),
     };
   }
   return {
@@ -134,5 +146,6 @@ export function sumBaleNpkRows(rows) {
     residualNpkSkippedNoPct: rows.reduce((s, r) => s + (r.residualNpkSkippedNoPct || 0), 0),
     residualNpkSkippedNoWeightDm: rows.reduce((s, r) => s + (r.residualNpkSkippedNoWeightDm || 0), 0),
     residualNpkDefaultKinds: defaultKindsOf(rows),
+    ...trampleNoteFields(rows),
   };
 }

@@ -51,8 +51,8 @@ beforeAll(() => setLocale('en', en));
 describe('migration 075 explicit held [75] gate', () => {
   it('is released only when the ceiling is at least 75 and 75 is not held', () => {
     // Default compiled state: released.
-    expect(RELEASED_SCHEMA_VERSION).toBe(80);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([81]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(81);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(isBatchSupplierReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS)).toBe(true);
     expect(isBatchSupplierReleased(75, [])).toBe(true);
     // Explicit held pair: not released (the gate this file forces on the sheet, payload, and reports).

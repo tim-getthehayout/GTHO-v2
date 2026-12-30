@@ -74,18 +74,18 @@ describe('narrow-phone header', () => {
   });
 });
 
-describe('2026-12-29 release notes', () => {
+describe('2026-12-30 release notes', () => {
   it('is the newest entry, newest first, with the release-notes schema', () => {
     const first = RELEASE_NOTES[0];
-    expect(first.id).toBe('2026-12-29');
-    expect(first.date).toBe('2026-12-29');
-    expect(latestReleaseId()).toBe('2026-12-29');
+    expect(first.id).toBe('2026-12-30');
+    expect(first.date).toBe('2026-12-30');
+    expect(latestReleaseId()).toBe('2026-12-30');
     expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
-    expect(first.highlights).toHaveLength(4);
-    expect(first.title).toBe('Sync status and update notifications');
-    expect(first.highlights[0]).toContain('The sync status now updates after each refresh');
-    expect(first.highlights[0]).toContain('App updated');
-    expect(first.highlights[1]).toBe("When your assistant can't do something you asked, your full request goes to the GTHO team and also appears in Feedback, labeled \"Assistant couldn't do\".");
+    expect(first.highlights).toHaveLength(1);
+    expect(first.title).toBe('Trampled forage on grazing close-outs');
+    expect(first.highlights[0]).toContain('Trampled (%)');
+    expect(first.highlights[0]).toContain('whole number from 0 to 100');
+    expect(first.highlights[0]).toContain('Net Nutrient Flow and the Map Data report');
     const dec28 = RELEASE_NOTES.find((entry) => entry.id === '2026-12-28');
     expect(dec28.date).toBe('2026-12-28');
     expect(dec28.highlights).toHaveLength(4);

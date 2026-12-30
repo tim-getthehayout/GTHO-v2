@@ -159,8 +159,8 @@ function addBatch(data = {}) {
 
 describe('migration 077 released default gate', () => {
   it('is released by default at ceiling 79 with nothing held', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(80);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([81]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(81);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(isCertificationRecordsReleased()).toBe(true);
   });
 });

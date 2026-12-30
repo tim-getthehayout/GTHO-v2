@@ -19,8 +19,8 @@ const code = SQL.replace(/--[^\n]*/g, '');
 
 describe('071 guided-setup 60-day window released bookkeeping', () => {
   it('ceiling 79, nothing held, empty staged proof, gate on', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(80);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([81]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(81);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(GUIDED_SETUP_60_DAY_SCHEMA_VERSION).toBe(71);
     expect(STAGED_COLUMNS[71]).toEqual({});
     expect(isGuidedSetup60DayReleased()).toBe(true);

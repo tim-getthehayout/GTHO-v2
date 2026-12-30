@@ -1,6 +1,7 @@
 /**
- * Migration 081 (paddock_observations.trample_pct) — HELD proof.
- * Ceiling stays 80; HELD_SCHEMA_VERSIONS is [81]. Writes omit trample_pct until release.
+ * Migration 081 (paddock_observations.trample_pct) — release proof.
+ * PR 4 releases schema 81: ceiling 81, HELD_SCHEMA_VERSIONS []. Writes include trample_pct.
+ * Explicit held arguments still prove the gate stays closed below 81 or while 81 is held.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -37,13 +38,13 @@ function baseRecord(overrides = {}) {
   });
 }
 
-describe('migration 081 (paddock_observations.trample_pct) — held gate', () => {
-  it('keeps ceiling at 80 with 81 held and registers STAGED_COLUMNS[81]', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(80);
-    expect(CURRENT_SCHEMA_VERSION).toBe(80);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([81]);
+describe('migration 081 (paddock_observations.trample_pct) — released gate', () => {
+  it('releases ceiling 81 with nothing held and registers STAGED_COLUMNS[81]', () => {
+    expect(RELEASED_SCHEMA_VERSION).toBe(81);
+    expect(CURRENT_SCHEMA_VERSION).toBe(81);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(TRAMPLE_PCT_SCHEMA_VERSION).toBe(81);
-    expect(isTramplePctReleased()).toBe(false);
+    expect(isTramplePctReleased()).toBe(true);
     expect(isTramplePctReleased(80, [81])).toBe(false);
     expect(isTramplePctReleased(81, [81])).toBe(false);
     expect(isTramplePctReleased(80, [])).toBe(false);
@@ -65,7 +66,7 @@ describe('migration 081 (paddock_observations.trample_pct) — held gate', () =>
     expect(sql).toMatch(/UPDATE\s+public\.operations\s+SET\s+schema_version\s*=\s*81\s+WHERE\s+schema_version\s*<\s*81/i);
   });
 
-  it('maps tramplePct on the entity, validates 0..100, omits writes while held, and coerces reads', () => {
+  it('maps tramplePct on the entity, validates 0..100, writes trample_pct once released, and coerces reads', () => {
     expect(FIELDS.tramplePct).toEqual({ type: 'numeric', required: false, sbColumn: 'trample_pct' });
 
     const blank = baseRecord();
@@ -76,10 +77,10 @@ describe('migration 081 (paddock_observations.trample_pct) — held gate', () =>
       const rec = baseRecord({ tramplePct: good });
       expect(rec.tramplePct).toBe(good);
       expect(validate(rec)).toEqual({ valid: true, errors: [] });
-      // Held: never push trample_pct to Supabase until 81 is released.
-      expect(toSupabaseShape(rec)).not.toHaveProperty('trample_pct');
+      // Released: trample_pct is written, including an explicit null when blank.
+      expect(toSupabaseShape(rec).trample_pct).toBe(good);
     }
-    expect(toSupabaseShape(blank)).not.toHaveProperty('trample_pct');
+    expect(toSupabaseShape(blank)).toHaveProperty('trample_pct', null);
 
     for (const bad of [-0.1, -1, 100.1, 101, Number.NaN, Number.POSITIVE_INFINITY, '33']) {
       const res = validate(baseRecord({ tramplePct: bad }));
@@ -94,7 +95,7 @@ describe('migration 081 (paddock_observations.trample_pct) — held gate', () =>
     expect(fromSupabaseShape({ id: 'o5' }).tramplePct).toBeNull();
   });
 
-  it('refuses a backup carrying unreleased trample_pct, accepts older backups without it, and migrates 80 -> 81', () => {
+  it('accepts a backup carrying released trample_pct, accepts older backups without it, and migrates 80 -> 81', () => {
     const baseBackup = {
       format: 'gtho-v2-backup',
       schema_version: 80,
@@ -117,9 +118,7 @@ describe('migration 081 (paddock_observations.trample_pct) — held gate', () =>
         ],
       },
     };
-    const refused = validateBackup(withStaged);
-    expect(refused.valid).toBe(false);
-    expect(refused.error).toMatch(/unreleased schema 81/i);
+    expect(validateBackup(withStaged)).toEqual({ valid: true });
 
     const migInput = {
       schema_version: 80,

@@ -608,10 +608,10 @@ describe('edit dialog and schema', () => {
   });
 
   it('18. released schema stays 79 and nothing is held', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(80);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([81]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(81);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(TOOL_VERSION).toBe('16');
     const demo = fs.readFileSync('scripts/demo-clone.mjs', 'utf8');
-    expect(demo).toContain('export const TARGET_SCHEMA_VERSION = 80;');
+    expect(demo).toContain('export const TARGET_SCHEMA_VERSION = 81;');
   });
 });

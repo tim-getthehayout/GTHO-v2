@@ -17,8 +17,8 @@ const SQL = readFileSync(path.join(ROOT, 'supabase/migrations/069_user_profiles.
 
 describe('069 user_profiles released bookkeeping', () => {
   it('ceiling 79, nothing held, empty staged proof, gate on', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(80);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([81]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(81);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(USER_PROFILES_SCHEMA_VERSION).toBe(69);
     expect(STAGED_COLUMNS[69]).toEqual({});
     expect(isUserProfilesReleased()).toBe(true);

@@ -284,6 +284,19 @@ function assertOnboardingSchema(begin) {
   }
 }
 
+
+/** Design #5293: connector writes of trample_pct follow the UI rule — whole numbers 0–100, or null. Never rounds. */
+function tramplePctWriteError(table, cols) {
+  if (table !== 'paddock_observations' || !cols || !Object.hasOwn(cols, 'trample_pct')) return null;
+  const value = cols.trample_pct;
+  if (value == null) return null;
+  const n = typeof value === 'number' ? value : (typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN);
+  if (!Number.isInteger(n) || n < 0 || n > 100) {
+    return 'trample_pct must be a whole number from 0 to 100, or null.';
+  }
+  return null;
+}
+
 function catalogTypeCheck(table, stamp, column, value) {
   const col = readableColumns(table, stamp).find((c) => c.column === column);
   if (!col) return `${column} is not a column of this table.`;
@@ -472,6 +485,8 @@ async function resolveInsertRows(table, input, begin, db, { placementOnly = fals
       if (!checked.valid) {
         for (const message of checked.errors) validation.push({ column: mapErrorToColumn(table, message), message });
       }
+      const trampleMsg = tramplePctWriteError(table, raw);
+      if (trampleMsg) validation.push({ column: 'trample_pct', message: trampleMsg });
       after = stripOwnerOnly(table, mod.toSupabaseShape(withUser));
       after.id = id;
       after.operation_id = operationId;
@@ -1464,6 +1479,8 @@ export async function previewUpdate(args, { begin, db, now }) {
       if (!checked.valid) {
         for (const message of checked.errors) validation.push({ column: mapErrorToColumn(table, message), message });
       }
+      const trampleMsg = tramplePctWriteError(table, changes);
+      if (trampleMsg) validation.push({ column: 'trample_pct', message: trampleMsg });
       after = stripOwnerOnly(table, { ...before, ...mod.toSupabaseShape(record), id: raw.id, operation_id: operationId });
     } else {
       after = { ...before, ...changes, id: raw.id, operation_id: operationId };

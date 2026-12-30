@@ -4,6 +4,14 @@
 
 export const RELEASE_NOTES = [
   {
+    id: '2026-12-30',
+    date: '2026-12-30',
+    title: 'Trampled forage on grazing close-outs',
+    highlights: [
+      "When you close a grazing paddock, you can record Trampled (%) — the share of standing forage the animals trampled, as a whole number from 0 to 100. Net Nutrient Flow and the Map Data report then show the trampled-forage nutrients.",
+    ],
+  },
+  {
     id: '2026-12-29',
     date: '2026-12-29',
     title: 'Sync status and update notifications',

@@ -1,8 +1,8 @@
 import { DARK, LIGHT, RULES, contrastRatio, declared, findRule, parseHex, resolveValue } from './helpers/theme-resolve.js';
 /**
- * Migration 081 close-out UI — HELD proof (default compiled state: ceiling 80, held [81]).
- * While schema 81 is held, Trampled (%) stays hidden on post-graze cards and getValues()
- * omits tramplePct so editing residual height never wipes an existing value.
+ * Migration 081 close-out UI — compiled-state proof. PR 4 releases schema 81, so the
+ * default compiled state shows Trampled (%) on post-graze cards and getValues()
+ * returns tramplePct.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { setLocale } from '../../src/i18n/i18n.js';
@@ -12,16 +12,16 @@ import { renderPostGrazeCard } from '../../src/features/observations/post-graze-
 
 beforeAll(() => setLocale('en', en));
 
-describe('trample % close-out UI — held gate', () => {
-  it('hides Trampled (%) and omits tramplePct from getValues() while schema 81 is held', () => {
-    expect(isTramplePctReleased()).toBe(false);
+describe('trample % close-out UI — released gate', () => {
+  it('shows Trampled (%) and returns tramplePct from getValues() once schema 81 is released', () => {
+    expect(isTramplePctReleased()).toBe(true);
     const card = renderPostGrazeCard({
       initialValues: { residualHeightCm: 10, tramplePct: 33 },
     });
-    expect(card.container.querySelector('[data-testid="obs-card-trample-pct"]')).toBeNull();
-    expect(card.container.querySelector('[data-testid="obs-card-trample-slider"]')).toBeNull();
+    expect(card.container.querySelector('[data-testid="obs-card-trample-pct"]')).not.toBeNull();
+    expect(card.container.querySelector('[data-testid="obs-card-trample-slider"]')).not.toBeNull();
     const values = card.getValues();
-    expect(Object.hasOwn(values, 'tramplePct')).toBe(false);
+    expect(values.tramplePct).toBe(33);
     expect(card.validate()).toEqual({ valid: true, errors: [] });
   });
 });

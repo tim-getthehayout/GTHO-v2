@@ -20,9 +20,9 @@ import { TOOL_VERSION } from '../../src/features/connector/server/config.js';
 
 describe('connector gaps to feedback 080 released', () => {
   it('releases the ceiling at 80 with only schema 81 held', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(80);
-    expect(CURRENT_SCHEMA_VERSION).toBe(80);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([81]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(81);
+    expect(CURRENT_SCHEMA_VERSION).toBe(81);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(GAP_FEEDBACK_SCHEMA_VERSION).toBe(80);
     expect(isGapFeedbackReleased()).toBe(true);
     expect(isGapFeedbackReleased(79, [])).toBe(false);

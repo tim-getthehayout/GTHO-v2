@@ -80,8 +80,8 @@ function grazingRow() {
 
 describe('migration 077 explicit held [77] gate', () => {
   it('is released by default and stays off for an explicit held [77]', () => {
-    expect(RELEASED_SCHEMA_VERSION).toBe(80);
-    expect(HELD_SCHEMA_VERSIONS).toEqual([81]);
+    expect(RELEASED_SCHEMA_VERSION).toBe(81);
+    expect(HELD_SCHEMA_VERSIONS).toEqual([]);
     expect(isCertificationRecordsReleased(RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS)).toBe(true);
     expect(isCertificationRecordsReleased(77, [])).toBe(true);
     expect(isCertificationRecordsReleased()).toBe(false);
@@ -109,7 +109,8 @@ describe('migration 077 explicit held [77] gate', () => {
     expect(validateBackup({ ...backup, schema_version: 78 }).valid).toBe(true);
     expect(validateBackup({ ...backup, schema_version: 79 }).valid).toBe(true);
     expect(validateBackup({ ...backup, schema_version: 80 }).valid).toBe(true);
-    expect(validateBackup({ ...backup, schema_version: 81 }).valid).toBe(false);
+    expect(validateBackup({ ...backup, schema_version: 81 }).valid).toBe(true);
+    expect(validateBackup({ ...backup, schema_version: 82 }).valid).toBe(false);
 
     const row = grazingRow();
     mergeRemote('grazingSeasons', [row]);

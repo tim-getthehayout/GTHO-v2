@@ -96,7 +96,7 @@ describe('Farm Assistant guide 4.0.0 bundle', () => {
     expect(compareVersions(FARM_ASSISTANT_GUIDE_BUNDLE.min_tool_version, TOOL_VERSION)).toBeLessThanOrEqual(0);
     expect(guideText.length).toBeLessThanOrEqual(20000);
     expect(TOOL_VERSION).toBe('16');
-    expect(RELEASED_SCHEMA_VERSION).toBe(80);
+    expect(RELEASED_SCHEMA_VERSION).toBe(81);
   });
 
   it('contains the required playbook sentences', () => {

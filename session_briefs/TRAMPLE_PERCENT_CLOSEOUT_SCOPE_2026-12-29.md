@@ -117,6 +117,10 @@ nKg = trampledDm × nPct/100 ;  pKg = trampledDm × pPct/100 ;  kKg = trampledDm
 - Release checklist (trimmed `AGENTS.md:67`): after the release PR bumps `RELEASED_SCHEMA_VERSION` to 81, redeploy `gtho-mcp` (`--no-verify-jwt`), `gtho-onboarding` (verify_jwt true) and every other function that checks the ceiling, each after `node scripts/check-release-ceiling.mjs --function <name>`. Each deploy is on Tim's go-live card.
 - **Backup / export (CP-55 / CP-56): impacts the spec.** `paddock_observations` rows are exported whole, so exports gain `trample_pct` once written. Older backups lack the key and restore as NULL, so no `BACKUP_MIGRATIONS` rule is needed (same as the 025→026 note, `src/data/backup-migrations.js:71-73`). A backup carrying `trample_pct` is refused by an older app through the `STAGED_COLUMNS` check (`src/data/backup-import.js:159-165`). Round-trip test for the new numeric column (OI-0103 → OI-0106).
 
+> **Amendment (2026-12-29, trample PR 4, schema 81 release).** Two lines in §5 above are wrong and are corrected here; the original wording is left in place.
+> - Line "writes of the new column are gated until release (`releasedColumns`, ...)": writes of `trample_pct` are gated by `isTramplePctReleased()` (`src/data/schema-release.js`), not by `releasedColumns`.
+> - Line "Older backups lack the key and restore as NULL, so no `BACKUP_MIGRATIONS` rule is needed": `BACKUP_MIGRATIONS[80]` **is** needed and exists. It sets `paddock_observations.trample_pct` = NULL where the key is absent and moves the stamp to 81.
+
 ## 6. Calc and report changes
 
 - New `npk.trampleCredit` primitive and `NPK-T` calc.

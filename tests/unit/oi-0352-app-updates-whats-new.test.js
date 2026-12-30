@@ -274,6 +274,14 @@ describe('GET_STAMP', () => {
 describe('release notes', () => {
   const expected = [
     {
+      id: '2026-12-30',
+      date: '2026-12-30',
+      title: 'Trampled forage on grazing close-outs',
+      highlights: [
+        "When you close a grazing paddock, you can record Trampled (%) — the share of standing forage the animals trampled, as a whole number from 0 to 100. Net Nutrient Flow and the Map Data report then show the trampled-forage nutrients.",
+      ],
+    },
+    {
       id: '2026-12-29',
       date: '2026-12-29',
       title: 'Sync status and update notifications',
@@ -420,9 +428,9 @@ describe('release notes', () => {
     },
   ];
 
-  it('ships the eleven entries newest first, with the latest id', () => {
+  it('ships the twelve entries newest first, with the latest id', () => {
     expect(RELEASE_NOTES).toEqual(expected);
-    expect(latestReleaseId()).toBe('2026-12-29');
+    expect(latestReleaseId()).toBe('2026-12-30');
     const ids = RELEASE_NOTES.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (let i = 1; i < RELEASE_NOTES.length; i += 1) {
@@ -459,52 +467,52 @@ describe('last-seen decision', () => {
   it('brand-new with no key stores quietly', () => {
     expect(decideReleaseNotice({
       releases, lastSeen: null, brandNewDevice: true, storageError: false,
-    })).toEqual({ action: 'silent-store', storeId: '2026-12-29' });
+    })).toEqual({ action: 'silent-store', storeId: '2026-12-30' });
   });
 
   it('returning with no key shows the notice and stores', () => {
     expect(decideReleaseNotice({
       releases, lastSeen: null, brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-29' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-30' });
   });
 
   it('the same key and the same lines do nothing', () => {
     expect(decideReleaseNotice({
-      releases, lastSeen: '2026-12-29', lastSeenSig: releaseSignature(releases[0]), brandNewDevice: false, storageError: false,
+      releases, lastSeen: '2026-12-30', lastSeenSig: releaseSignature(releases[0]), brandNewDevice: false, storageError: false,
     })).toEqual({ action: 'none', storeId: null });
   });
 
   it('an older listed key shows the notice and stores', () => {
     expect(decideReleaseNotice({
       releases, lastSeen: '2026-12-14', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-29' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-30' });
   });
 
   it('an unknown stored key shows the notice and stores', () => {
     expect(decideReleaseNotice({
       releases, lastSeen: 'retired-entry', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-29' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-30' });
     expect(decideReleaseNotice({
       releases, lastSeen: '', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-29' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-30' });
   });
 
   it('a newer date-shaped key stores the current latest quietly', () => {
     expect(decideReleaseNotice({
-      releases, lastSeen: '2026-12-30', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'silent-store', storeId: '2026-12-29' });
+      releases, lastSeen: '2026-12-31', brandNewDevice: false, storageError: false,
+    })).toEqual({ action: 'silent-store', storeId: '2026-12-30' });
     expect(decideReleaseNotice({
-      releases, lastSeen: '2026-12-29b', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'silent-store', storeId: '2026-12-29' });
+      releases, lastSeen: '2026-12-30b', brandNewDevice: false, storageError: false,
+    })).toEqual({ action: 'silent-store', storeId: '2026-12-30' });
     expect(decideReleaseNotice({
       releases, lastSeen: '2026-12-28b', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-29' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-30' });
     expect(decideReleaseNotice({
       releases, lastSeen: '2026-12-27b', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-29' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-30' });
     expect(decideReleaseNotice({
       releases, lastSeen: '2026-12-19', brandNewDevice: false, storageError: false,
-    })).toEqual({ action: 'notice', storeId: '2026-12-29' });
+    })).toEqual({ action: 'notice', storeId: '2026-12-30' });
   });
 
   it('an empty list or a storage error does nothing', () => {
@@ -519,9 +527,9 @@ describe('last-seen decision', () => {
   it('runAppUpdateNotice writes on a brand-new device and does not toast', () => {
     const shown = vi.fn();
     expect(runAppUpdateNotice({ brandNewDevice: true, showNotice: shown })).toEqual({
-      action: 'silent-store', storeId: '2026-12-29',
+      action: 'silent-store', storeId: '2026-12-30',
     });
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-29');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-30');
     expect(shown).not.toHaveBeenCalled();
   });
 
@@ -529,7 +537,7 @@ describe('last-seen decision', () => {
     const shown = vi.fn();
     expect(runAppUpdateNotice({ brandNewDevice: false, showNotice: shown }).action).toBe('notice');
     expect(shown).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-29');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-30');
     shown.mockClear();
     expect(runAppUpdateNotice({ brandNewDevice: false, showNotice: shown })).toEqual({
       action: 'none', storeId: null,
@@ -652,16 +660,17 @@ describe("What's new dialog", () => {
 
     const latest = dialog.querySelector('[data-testid="whats-new-latest"]');
     expect(latest.querySelector('details')).toBeNull();
-    expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-29"]')).toBeTruthy();
-    expect(latest.textContent).toContain('December 29, 2026');
-    expect(latest.textContent).toContain('Sync status and update notifications');
-    expect(latest.querySelectorAll('li').length).toBe(4);
-    expect(latest.textContent).toContain(`The sync status now updates after each refresh, and you'll see "App updated" again when more changes are added later the same day.`);
+    expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-30"]')).toBeTruthy();
+    expect(latest.textContent).toContain('December 30, 2026');
+    expect(latest.textContent).toContain('Trampled forage on grazing close-outs');
+    expect(latest.querySelectorAll('li').length).toBe(1);
+    expect(latest.textContent).toContain("When you close a grazing paddock, you can record Trampled (%)");
 
     const earlier = dialog.querySelector('[data-testid="whats-new-earlier"]');
     expect(earlier.querySelector('h3').textContent).toBe('Earlier updates');
     const details = [...earlier.querySelectorAll('details')];
     expect(details.map((node) => node.getAttribute('data-testid'))).toEqual([
+      'whats-new-entry-2026-12-29',
       'whats-new-entry-2026-12-28',
       'whats-new-entry-2026-12-27',
       'whats-new-entry-2026-12-26',
@@ -727,7 +736,7 @@ describe("What's new dialog", () => {
     expect(dec24.textContent).toContain('Reports has a Hay harvested report: cuttings for each field in each season, with as-harvested weight beside dry matter.');
     expect(dec24.textContent).toContain('Reports is now a menu of report cards, each opening its own page. On a phone, tap More in the bottom bar to reach Reports and Settings.');
     expect(dialog.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-29');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-30');
 
     closeBtn.click();
     expect(document.getElementById('whats-new-wrap').classList.contains('open')).toBe(false);
@@ -775,9 +784,9 @@ describe("What's new dialog", () => {
     one.appendChild(renderWhatsNewBody([RELEASE_NOTES[0]]));
     expect(one.querySelector('[data-testid="whats-new-latest"]')).toBeTruthy();
     expect(one.querySelector('[data-testid="whats-new-earlier"]')).toBeNull();
-    expect(one.textContent).toContain('December 29, 2026');
-    expect(one.textContent).toContain('Sync status and update notifications');
-    expect(one.textContent).toContain(`The sync status now updates after each refresh, and you'll see "App updated" again when more changes are added later the same day.`);
+    expect(one.textContent).toContain('December 30, 2026');
+    expect(one.textContent).toContain('Trampled forage on grazing close-outs');
+    expect(one.textContent).toContain("When you close a grazing paddock, you can record Trampled (%)");
   });
 
   it('opening marks the latest id seen, so the notice does not follow', () => {
@@ -812,7 +821,7 @@ describe('App updated toast', () => {
     document.querySelector('[data-testid="whats-new-updated-toast"] button').click();
     expect(document.querySelector('[data-testid="whats-new-updated-toast"]')).toBeNull();
     expect(document.querySelector('[data-testid="whats-new-dialog"]')).toBeTruthy();
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-29');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2026-12-30');
   });
 });
 

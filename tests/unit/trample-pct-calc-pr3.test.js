@@ -1,5 +1,5 @@
 /**
- * Trample percentage PR 3 — calc, reports, and connector reads (held schema 81).
+ * Trample percentage PR 3 — calc, reports, and connector reads (schema 81 released by PR 4).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { setLocale } from '../../src/i18n/i18n.js';
@@ -251,12 +251,12 @@ describe('Locations, MAP-4, MAP-3, and Map Data Report integration', () => {
     expect(bWith.nKg - bWithout.nKg).toBeCloseTo(tr.nKg, 6);
   });
 
-  it('includes trample fields in MAP-7 rows and keeps Trampled column hidden in CSV while schema 81 is held', () => {
+  it('includes trample fields in MAP-7 rows and shows the Trampled columns in CSV once schema 81 is released', () => {
     const { location, ctx } = makeBaseCtx({ tramplePct: 33 });
     const report = computeMapDataReport({ layer: 'imported', locations: [location], ctx, windowStart: ctx.windowStart, windowEnd: ctx.windowEnd, today: ctx.today });
     expect(report.rows[0].trampleNKg).toBeGreaterThan(0);
     const csv = mapDataCsvModel(report, 'imperial');
-    expect(csv.columns.map((c) => c.header).join('|')).not.toMatch(/Trampled/i);
+    expect(csv.columns.map((c) => c.header).join('|')).toMatch(/Trampled/i);
   });
 });
 

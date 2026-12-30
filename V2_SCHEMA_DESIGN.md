@@ -3,7 +3,7 @@
 **Status:** In Progress
 **Date started:** 2026-04-11
 **Source:** GTHO_V1_FEATURE_AUDIT.md + interactive design sessions
-**Current schema (2026-12-29):** Production and the released client are at schema 80 (latest prod ledger entry `20261229142822 connector_gaps_to_feedback`). Migration 081 is held and marked as pending (§5.7 and Domain 18). Some per-table `CREATE TABLE` blocks below are earlier snapshots; the column tables are kept current, and `supabase/migrations/` contains the executable DDL. Inline comments in older migration files that say a file is held record the state when that file was written.
+**Current schema (2026-12-29):** Production and the released client are at schema 80 (latest prod ledger entry `20261229142822 connector_gaps_to_feedback`). Migration 081 (paddock_observations.trample_pct) is released in this tree (schema 81) and is still file only until the go-live apply (§5.7 and Domain 18). Some per-table `CREATE TABLE` blocks below are earlier snapshots; the column tables are kept current, and `supabase/migrations/` contains the executable DDL. Inline comments in older migration files that say a file is held record the state when that file was written.
 
 **Purpose:** Define every Supabase table for the v2 rebuild. This document is the authoritative schema spec. When complete and approved, it replaces the entity specs in GTHO-v2/ARCHITECTURE.md.
 
@@ -1297,7 +1297,7 @@ Unified ledger of paddock condition observations from all sources. Every paddock
 | forage_condition | text | NULL | `'poor'`, `'fair'`, `'good'`, `'excellent'` |
 | bale_ring_residue_count | integer | NULL | Count of bale ring residues — helps calculate cover % and track nutrient cycling since last bale graze |
 | residual_height_cm | numeric | NULL | Post-graze residual height (typically on close) |
-| trample_pct | numeric | NULL, CHECK (NULL OR 0–100) | **Pending: migration 081, held; file only, not applied.** Optional % of entry standing forage trampled at grazing close-out. NULL = not recorded. No default and no backfill; existing `paddock_observations` RLS applies. Not in released CP-55 export until 081 is released. |
+| trample_pct | numeric | NULL, CHECK (NULL OR 0–100) | **Migration 081, released in the client; file only until the go-live apply.** Optional % of entry standing forage trampled at grazing close-out. NULL = not recorded. No default and no backfill; existing `paddock_observations` RLS applies. Included in released CP-55 export once schema 81 is released. |
 | recovery_min_days | integer | NULL | Estimated minimum recovery days (typically on close) |
 | recovery_max_days | integer | NULL | Estimated maximum recovery days (typically on close) |
 | notes | text | NULL | |
@@ -4219,9 +4219,9 @@ Table constraints:
 | orch_sent_at | timestamptz | NULL | |
 | orch_error | text | NULL, `CHECK (orch_error IS NULL OR char_length(orch_error) <= 200)` | |
 
-## Domain 18: Pending migration (081 — held, not applied)
+## Domain 18: Migration 081 (released in the client; file only until the go-live apply)
 
-`supabase/migrations/081_paddock_observation_trample_pct.sql` is file only and is **HELD**: `RELEASED_SCHEMA_VERSION = 80`, `HELD_SCHEMA_VERSIONS = [81]`. Applying it and releasing schema 81 each need a Tim card, with a verified backup before apply. It adds nullable `paddock_observations.trample_pct numeric`, CHECK 0–100 (§5.7). NULL means not recorded. There is no default, no backfill and no policy, grant, index, function or trigger change. When released, `BACKUP_MIGRATIONS[80]` fills absent values with NULL and preserves existing values.
+`supabase/migrations/081_paddock_observation_trample_pct.sql` is **released** in this tree: `RELEASED_SCHEMA_VERSION = 81`, `HELD_SCHEMA_VERSIONS = []`. It is still file only until the go-live apply. The prod apply and go-live need one Tim card, with a verified backup before apply. It adds nullable `paddock_observations.trample_pct numeric`, CHECK 0–100 (§5.7). NULL means not recorded. There is no default, no backfill and no policy, grant, index, function or trigger change. When released, `BACKUP_MIGRATIONS[80]` fills absent values with NULL and preserves existing values.
 
 ---
 

@@ -2,11 +2,11 @@
 
 import { el, clear } from '../../ui/dom.js';
 import { Sheet } from '../../ui/sheet.js';
-import { getAll, getActiveFarmId } from '../../data/store.js';
-import { parseBoundaryFile, matchImportedFeatures } from '../../utils/geo-import.js';
+import { getAll } from '../../data/store.js';
+import { parseBoundaryFile, BOUNDARY_ACCEPT } from '../../utils/geo-import.js';
+import { buildImportRows, choiceOptions, setRowChoice, applyImportRows } from './boundary-import-rows.js';
 import { polygonAreaHectares } from '../../utils/geo.js';
 import { formatMeasure } from '../../utils/units.js';
-import { applyLocationGeometry, createLocationFromImport } from './apply-geometry.js';
 
 let sheet = null;
 
@@ -21,7 +21,7 @@ function ensureDom() {
 export function openBoundaryImportPicker() {
   const input = el('input', {
     type: 'file',
-    accept: '.geojson,.json,.kml,.kmz,application/geo+json,application/vnd.google-earth.kml+xml',
+    accept: BOUNDARY_ACCEPT,
     style: { display: 'none' },
   });
   input.addEventListener('change', async () => {
@@ -55,7 +55,7 @@ export function openImportReview(features, fileName) {
     `${fileName || 'File'} · ${features.length} polygon${features.length === 1 ? '' : 's'}. Match by name or field code, or create a new location.`,
   ]));
 
-  const rows = matchImportedFeatures(features, getAll('locations'));
+  const rows = buildImportRows(features, getAll('locations'));
   const list = el('div');
   panel.appendChild(list);
 
@@ -70,26 +70,10 @@ export function openImportReview(features, fileName) {
       card.appendChild(el('div', { style: { fontSize: '11px', color: 'var(--text2)', marginBottom: '6px' } }, [
         `${areaText} from file${row.matchName ? ` · matched ${row.matchName}` : ''}`,
       ]));
-      const select = el('select', { className: 'auth-select' }, [
-        el('option', { value: 'create', selected: row.action === 'create' }, ['Create new location']),
-        el('option', { value: 'skip', selected: row.action === 'skip' }, ['Skip']),
-        ...getAll('locations').filter((l) => !l.archived).map((l) =>
-          el('option', { value: `attach:${l.id}`, selected: row.matchId === l.id && row.action !== 'skip' }, [
-            `${row.matchId === l.id && l.geojson ? 'Replace ring on' : 'Attach to'} ${l.name}`,
-          ]),
-        ),
-      ]);
-      select.addEventListener('change', () => {
-        if (select.value === 'create') {
-          row.action = 'create';
-          row.matchId = null;
-        } else if (select.value === 'skip') {
-          row.action = 'skip';
-        } else {
-          row.action = 'attach';
-          row.matchId = select.value.slice('attach:'.length);
-        }
-      });
+      const select = el('select', { className: 'auth-select' }, choiceOptions(row, getAll('locations')).map((o) =>
+        el('option', { value: o.value, selected: o.selected }, [o.label]),
+      ));
+      select.addEventListener('change', () => setRowChoice(row, select.value));
       card.appendChild(select);
       list.appendChild(card);
     }
@@ -114,22 +98,7 @@ export function openImportReview(features, fileName) {
 }
 
 function applyRows(rows) {
-  const farmId = getActiveFarmId() || getAll('farms')[0]?.id;
-  const operationId = getAll('operations')[0]?.id;
-  let created = 0;
-  let attached = 0;
-  for (const row of rows) {
-    if (row.action === 'skip') continue;
-    if (row.action === 'create') {
-      createLocationFromImport({ name: row.name, geojson: row.geojson, farmId, operationId });
-      created += 1;
-      continue;
-    }
-    if (row.matchId) {
-      applyLocationGeometry(row.matchId, row.geojson, 'imported');
-      attached += 1;
-    }
-  }
+  const { created, attached } = applyImportRows(rows);
   window.alert(`Imported ${attached} onto existing locations and created ${created} new ones.`);
   window.dispatchEvent(new CustomEvent('gtho-boundaries-imported'));
 }

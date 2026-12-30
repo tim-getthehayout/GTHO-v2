@@ -2,6 +2,9 @@
 
 import { ringToGeojson } from './geo.js';
 
+/** File-picker accept list for boundary files (GeoJSON, KML, KMZ). */
+export const BOUNDARY_ACCEPT = '.geojson,.json,.kml,.kmz,application/geo+json,application/vnd.google-earth.kml+xml';
+
 function normName(s) {
   return String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }

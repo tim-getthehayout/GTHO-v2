@@ -127,6 +127,8 @@ See [`MODULE_MAP.md`](MODULE_MAP.md). In short: `src/entities/` one file per tab
 6. Every new migration file must: (a) end with `UPDATE operations SET schema_version = N;` (b) add a `BACKUP_MIGRATIONS` entry in `src/data/backup-migrations.js` — no-op is fine: `N-1: (b) => { b.schema_version = N; return b; },` (c) if the migration adds a table or FK, update V2_MIGRATION_PLAN.md §5.3 and §5.3a. (d) if the migration adds a public table, it must also create the restrictive `connector_onboarding_live` policy on it (`AS RESTRICTIVE FOR ALL TO authenticated`, the same `USING` / `WITH CHECK` as migration 065), and its harness must assert that every public base table has that policy (#437 PR D, brief §13 ruling 7). See V2_MIGRATION_PLAN.md §5.11a. "Always do it, no judgment calls."
 7. **Store call param-count check:** every `add()` has 5 params (`entityType, record, validateFn, toSupabaseFn, table`), every `update()` 6 (`entityType, id, changes, validateFn, toSupabaseFn, table`), every `remove()` 3 (`entityType, id, table`). Missing sync params save to localStorage but never sync (OI-0050).
 
+8. **Disposable SQL runners (same list as the Pages workflow):** run every `tests/sql/run-*.mjs` named in `.github/workflows/deploy.yml` under "Disposable unit RLS and integrity SQL tests", with `PGLITE_MODULE` pointing at `@electric-sql/pglite@0.5.15`. Unit tests do not run these files, so a catalog or migration mismatch can pass `npx vitest run` and still fail CI.
+
 ### E2E Testing — Verify Supabase, Not Just UI
 
 After any write in an e2e test, query Supabase directly to confirm the record exists. The app reads from localStorage first, so a broken sync path is invisible to UI-only assertions.

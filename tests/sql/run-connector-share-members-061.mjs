@@ -11,6 +11,8 @@
 // public tables, then 060), the same synthetic farms, people, bots and gate key, then 061.
 // T1 additionally applies 062 then 063 so the catalog check covers todos.assign_to_all and
 // animal_lactation_periods (catalog 63). 064 is not applied here: it adds no offered table or column.
+// T1 is stamp-aware: a committed catalog column staged by a migration above 63 (STAGED_COLUMNS)
+// may be absent from this 001-063 schema. Any other catalog difference still fails.
 // The fixture helpers below are copied from tests/sql/run-bot-connector-060.mjs, which stays the
 // 060 matrix (M1–M27, C1–C7).
 import { readFileSync, readdirSync } from 'node:fs';
@@ -404,6 +406,7 @@ for (const marker of [
 }
 
 const { isOfferedTable, ARCHIVE_COLUMNS } = await import('../../src/features/connector/table-rules.js');
+const { STAGED_COLUMNS } = await import('../../src/data/schema-release.js');
 const CATALOG_FILE = new URL('../../src/features/connector/table-catalog.js', import.meta.url);
 
 async function apply061(db) {
@@ -709,7 +712,45 @@ ${lines.join('\n')}
   }
   const { TABLE_COLUMNS, CATALOG_SCHEMA_VERSION } = await import(`${CATALOG_FILE.href}?t=${Date.now()}`);
   assert.equal(CATALOG_SCHEMA_VERSION, 63);
-  assert.deepEqual(TABLE_COLUMNS, live, 'regenerate with CONNECTOR_CATALOG_WRITE=1 after a schema change');
+  // Stamp-aware comparison. The fixture schema is 001-063, so a catalog column whose
+  // STAGED_COLUMNS version is above 63 is not in it yet and is left out of the comparison.
+  // Columns with no staged version, or staged at or below 63, are compared exactly.
+  const CATALOG_FIXTURE_SCHEMA = 63;
+  const stagedVersion = (table, column) => {
+    const versions = Object.entries(STAGED_COLUMNS)
+      .filter(([, tables]) => (tables[table] || []).includes(column))
+      .map(([version]) => Number(version));
+    return versions.length ? Math.max(...versions) : null;
+  };
+  const catalogAtFixtureSchema = (columns) => Object.fromEntries(Object.entries(columns).map(([table, cols]) => [
+    table,
+    cols.filter(([column]) => {
+      const version = stagedVersion(table, column);
+      return version === null || version <= CATALOG_FIXTURE_SCHEMA;
+    }),
+  ]));
+  const catalogMatchesFixture = (columns) => {
+    try {
+      assert.deepEqual(catalogAtFixtureSchema(columns), live);
+      return true;
+    } catch (error) {
+      if (error?.code === 'ERR_ASSERTION') return false;
+      throw error;
+    }
+  };
+  assert.ok(catalogMatchesFixture(TABLE_COLUMNS), 'regenerate with CONNECTOR_CATALOG_WRITE=1 after a schema change');
+  const withExtraColumn = (column) => ({
+    ...TABLE_COLUMNS,
+    paddock_observations: [...TABLE_COLUMNS.paddock_observations, [column, 'numeric', true, false]],
+  });
+  assert.equal(catalogMatchesFixture(withExtraColumn('unstamped_fixture_column')), false,
+    'an unstamped extra catalog column must fail the catalog check');
+  assert.ok(stagedVersion('todos', 'assign_to_all') !== null && stagedVersion('todos', 'assign_to_all') <= CATALOG_FIXTURE_SCHEMA,
+    'todos.assign_to_all is staged at or below the fixture schema');
+  assert.equal(catalogMatchesFixture({
+    ...TABLE_COLUMNS,
+    todos: [...TABLE_COLUMNS.todos, ['assign_to_all', 'boolean', true, false]],
+  }), false, 'an extra catalog column stamped at or below the fixture schema must fail the catalog check');
   assert.equal(offered.length, 62, '61 farm-data tables plus operations (read-only)');
   for (const t of ['operation_members', 'user_preferences', 'release_notes', 'app_logs', 'connector_calls', 'assistant_conversations']) {
     assert.ok(!offered.includes(t), `${t} is never offered`);

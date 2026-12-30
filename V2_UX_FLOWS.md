@@ -2629,6 +2629,14 @@ The sheet uses the same unit-aware descriptor pattern as the Farm Settings card 
 
 ---
 
+### 20.11 Guided setup — field boundary import
+
+**Where:** Guided setup chat → existing **Add file** button (`guided-upload-chip`, shown when `can_upload === true`). Accepts GeoJSON, KML and KMZ exports (such as FieldMargin) alongside CSV and Excel spreadsheets.
+
+**Device-only path:** Boundary files are parsed on the device with the shared Map parser (`src/utils/geo-import.js`). Nothing is uploaded, nothing goes to the AI service, the once-per-farm upload notice is not shown, and boundary files do not count toward the per-session upload limit. Guided-setup-only caps: 10 MB file size, 50 MB inflated KMZ `.kml` entry (enforced while inflating), and 400 fields per file. Errors appear as a plain chat note (`guided-note`, `role="status"`), never `window.alert`.
+
+**Review and save:** Before matching, the app refreshes locations from the server (showing a plain offline note if the refresh fails). An in-chat **Import field boundaries** card lists each field with its file area in the farm unit (`ac` or `ha`), worded match state (+ Attach, ↻ Replace outline, ★ New paddock, × Skip; no colour-only cues), a live worded summary line, a duplicate-target note when two or more fields target the same paddock, and the same choice `<select>` as the Map review sheet (Replace outline pre-selected when a matched paddock already has an outline, with Skip as an option). **Import selected** re-checks each target paddock (skipping any missing target with a plain message), saves through the shared Map apply loop, shows the saved counts in words, and sends the standard `after_approve` turn with label "Field boundaries". **Cancel** discards the card and saves nothing. Brief `session_briefs/ONBOARDING_BOUNDARY_IMPORT_SCOPE_2026-12-29.md`.
+
 ## 21. Feedback Screen (Desktop-Only)
 
 **Route:** `#/feedback`. Reached from a `Feedback` nav item that lives only in the desktop sidebar — between Settings and the sync strip — and never in the mobile bottom nav. The same row carries an unread badge with the count of submissions where `status === 'open' OR status === 'resolved'` (red `--red`, 9px white text, same pattern as the Todos badge in §17.2). Submission writes still come from the SP-6 header sub-row, which is available on every viewport; this screen is the management surface, not the capture surface, and management is a desktop-grade task that doesn't belong in the field.

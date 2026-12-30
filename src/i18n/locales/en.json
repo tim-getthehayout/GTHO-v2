@@ -1271,6 +1271,52 @@
         },
         "cancel": "Cancel",
         "clearYes": "Clear draft"
+      },
+      "boundary": {
+        "title": "Import field boundaries",
+        "fileFallback": "File",
+        "subtitleOne": "{file} · {count} field. Match by name or field code, or create a new location.",
+        "subtitleMany": "{file} · {count} fields. Match by name or field code, or create a new location.",
+        "detailMatched": "{area} from file · matched {match}",
+        "detailUnmatched": "{area} from file",
+        "choiceAria": "Import choice for {name}",
+        "offlineNote": "⚠ Couldn't check for paddocks saved in this setup; check the matches before importing.",
+        "duplicateTwo": "⚠ Two fields in this file go to {name}; the last one will be kept.",
+        "duplicateMany": "⚠ {count} fields in this file go to {name}; the last one will be kept.",
+        "cancel": "Cancel",
+        "importSelected": "Import selected",
+        "cancelled": "Boundary import cancelled. Nothing was saved.",
+        "result": "✓ Imported {attached} onto existing paddocks and created {created} new ones.",
+        "missingSkipped": "⚠ Skipped {count} because the paddock was no longer found ({names}).",
+        "afterApproveLabel": "Field boundaries",
+        "state": {
+          "attach": "+ Attach",
+          "replace": "↻ Replace outline",
+          "create": "★ New paddock",
+          "skip": "× Skip"
+        },
+        "summary": {
+          "headOne": "{count} field",
+          "headMany": "{count} fields",
+          "attachOne": "{count} attaches to an existing paddock",
+          "attachMany": "{count} attach to existing paddocks",
+          "replaceOne": "{count} replaces an existing outline",
+          "replaceMany": "{count} replace existing outlines",
+          "create": "{count} new",
+          "skip": "{count} skipped"
+        },
+        "error": {
+          "tooLarge": "⚠ That file is over 10 MB. Export fewer fields or split the file, then try again.",
+          "kmzTooLarge": "⚠ That KMZ is too large to read here. Try exporting fewer fields or as GeoJSON.",
+          "noPolygons": "⚠ No polygons found in that file. Export fields (not points or lines) from FieldMargin as KML or GeoJSON.",
+          "notBoundary": "⚠ File is not GeoJSON or KML. Export from FieldMargin as KML or GeoJSON.",
+          "kmlUnreadable": "⚠ This KML file could not be read.",
+          "kmzNoKml": "⚠ No KML found inside this KMZ file.",
+          "kmzUnsupported": "⚠ This KMZ uses an unsupported compression method.",
+          "unreadable": "⚠ Could not read that file.",
+          "tooManyFields": "⚠ That file has {count} fields. Guided setup can review up to {max} fields at a time. Split the export or use the Map screen.",
+          "saveFailed": "⚠ Could not save the selected boundaries."
+        }
       }
     }
   },

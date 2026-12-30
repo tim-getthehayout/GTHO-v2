@@ -14,7 +14,9 @@ import { valueText } from './preview-card.js';
 import { uploadFieldLabel } from './upload-field-labels.js';
 import { describeUploadCard, describeUploadRow } from './card-template-render.js';
 import { renderDraftCard } from './draft-ui.js';
+import { BOUNDARY_ACCEPT } from '../../../utils/geo-import.js';
 import { SPREADSHEET_ACCEPT, UploadParseError, readSpreadsheetFile, buildRowsJson } from './upload-parse.js';
+import { isBoundaryFileName, handleBoundaryFile } from './boundary-import-ui.js';
 
 export const UPLOAD_ERROR_CODES = Object.freeze([
   'upload-type', 'upload-unreadable', 'upload-encrypted', 'upload-zip64', 'upload-too-large', 'upload-too-many-rows',
@@ -282,7 +284,7 @@ export function renderRowCard(card, { operationId, api, newKey = () => globalThi
  * deps.afterCard(label, outcome): tells the assistant a card was approved or skipped.
  */
 // draftOn: the server said can_draft (068 released); the delete confirm then says draft rows leave too.
-export function createUploadFlow({ operationId, api, messages, noticeAccepted = false, afterUpload, afterCard, readFile = readSpreadsheetFile, chooseFile, draftOn = false, confirmFn = (msg) => (typeof window !== 'undefined' && window.confirm ? window.confirm(msg) : false) }) {
+export function createUploadFlow({ operationId, api, messages, noticeAccepted = false, afterUpload, afterCard, readFile = readSpreadsheetFile, chooseFile, draftOn = false, boundaryDeps = {}, confirmFn = (msg) => (typeof window !== 'undefined' && window.confirm ? window.confirm(msg) : false) }) {
   let accepted = noticeAccepted === true;
   const plans = new Map();
   const say = (key, vars) => messages.appendChild(el('div', { className: 'guided-note form-hint', 'data-testid': 'guided-note', role: 'status' }, [t(key, vars)]));
@@ -301,6 +303,9 @@ export function createUploadFlow({ operationId, api, messages, noticeAccepted = 
   }
 
   async function sendFile(file) {
+    if (isBoundaryFileName(file?.name)) {
+      return handleBoundaryFile(file, { messages, afterCard, ...boundaryDeps });
+    }
     let parsed;
     try {
       parsed = await readFile(file);
@@ -354,7 +359,7 @@ export function createUploadFlow({ operationId, api, messages, noticeAccepted = 
   }
 
   function chip() {
-    const input = el('input', { type: 'file', accept: SPREADSHEET_ACCEPT, 'data-testid': 'guided-upload-input', style: { display: 'none' } });
+    const input = el('input', { type: 'file', accept: `${SPREADSHEET_ACCEPT},${BOUNDARY_ACCEPT}`, 'data-testid': 'guided-upload-input', style: { display: 'none' } });
     const button = el('button', { type: 'button', className: 'btn btn-outline btn-sm guided-upload-chip', 'data-testid': 'guided-upload-chip' }, [t('onboarding.guided.upload.addFile')]);
     input.addEventListener('change', async () => {
       const file = input.files?.[0];

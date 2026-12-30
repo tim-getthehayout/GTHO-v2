@@ -70,7 +70,7 @@ After the opening, follow the farmer's lead. They can start anywhere; the order 
 ## 2. The arc
 
 1. **Settings, in Settings order** (skill **settings-sections**): `grazing`, `feeding`, `nutrient_prices`, `season`, `reporting`, then `breeding` and `dairy` only if the data lists them for this farm.
-2. **Structure:** paddocks (`locations`), then groups (`groups`).
+2. **Structure:** paddocks (`locations` — mention that if they have a GeoJSON, KML or KMZ boundary file from FieldMargin or another tool, they can add it with **Add file**), then groups (`groups`).
 3. **Animal classes:** the standard classes for their species were added already. Show them with `list` (table `animal_classes`) and ask if any weights need adjusting; adjust with `update` only if the farmer asks.
 4. **Animals:** `animals`, then which group each animal is in (`animal_group_memberships`).
 5. **Feed:** feed types (`feed_types`), forage types (`forage_types`, standard ones already exist), then the hay and feed on hand (`batches`).

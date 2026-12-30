@@ -5,6 +5,9 @@ import { ringToGeojson } from './geo.js';
 /** File-picker accept list for boundary files (GeoJSON, KML, KMZ). */
 export const BOUNDARY_ACCEPT = '.geojson,.json,.kml,.kmz,application/geo+json,application/vnd.google-earth.kml+xml';
 
+/** Plain message when a KMZ's unpacked KML exceeds the caller's maxInflatedBytes cap (setup only). */
+export const KMZ_TOO_LARGE_MESSAGE = 'That KMZ is too large to read here. Try exporting fewer fields or as GeoJSON.';
+
 function normName(s) {
   return String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
@@ -87,7 +90,14 @@ export function parseKmlDocument(xmlText) {
   return out;
 }
 
-async function unzipKmz(buffer) {
+function kmzTooLargeError() {
+  const err = new Error(KMZ_TOO_LARGE_MESSAGE);
+  err.code = 'kmz-too-large';
+  return err;
+}
+
+export async function unzipKmz(buffer, { maxInflatedBytes } = {}) {
+  const max = Number.isFinite(maxInflatedBytes) && maxInflatedBytes > 0 ? maxInflatedBytes : null;
   const view = new DataView(buffer);
   const files = [];
   let offset = 0;
@@ -101,26 +111,58 @@ async function unzipKmz(buffer) {
     const nameStart = offset + 30;
     const name = new TextDecoder().decode(buffer.slice(nameStart, nameStart + nameLen));
     const dataStart = nameStart + nameLen + extraLen;
+    if (dataStart + compSize > view.byteLength) {
+      throw new Error('This KML file could not be read.');
+    }
     const data = buffer.slice(dataStart, dataStart + compSize);
     files.push({ name, method, data });
     offset = dataStart + compSize;
   }
   const kmlEntry = files.find((f) => f.name.toLowerCase().endsWith('.kml')) || files[0];
   if (!kmlEntry) throw new Error('No KML found inside this KMZ file.');
-  if (kmlEntry.method === 0) return new TextDecoder().decode(kmlEntry.data);
+  if (kmlEntry.method === 0) {
+    if (max !== null && kmlEntry.data.byteLength > max) throw kmzTooLargeError();
+    return new TextDecoder().decode(kmlEntry.data);
+  }
   if (kmlEntry.method === 8) {
     const ds = new DecompressionStream('deflate-raw');
-    const stream = new Blob([kmlEntry.data]).stream().pipeThrough(ds);
-    return await new Response(stream).text();
+    const source = new globalThis.ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(kmlEntry.data));
+        controller.close();
+      },
+    });
+    const stream = source.pipeThrough(ds);
+    if (max === null) return await new Response(stream).text();
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+    let total = 0;
+    let text = '';
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > max) {
+          await reader.cancel().catch(() => {});
+          throw kmzTooLargeError();
+        }
+        text += decoder.decode(value, { stream: true });
+      }
+      text += decoder.decode();
+      return text;
+    } finally {
+      reader.releaseLock();
+    }
   }
   throw new Error('This KMZ uses an unsupported compression method.');
 }
 
-export async function parseBoundaryFile(file) {
+export async function parseBoundaryFile(file, opts = {}) {
   const name = (file.name || '').toLowerCase();
   if (name.endsWith('.kmz')) {
     const buf = await file.arrayBuffer();
-    return parseKmlDocument(await unzipKmz(buf));
+    return parseKmlDocument(await unzipKmz(buf, opts));
   }
   const text = await file.text();
   if (name.endsWith('.kml') || text.includes('<kml') || text.includes('<Placemark')) {

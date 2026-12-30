@@ -380,7 +380,7 @@ The destination feed entry's `source_event_id` points to the source event. This 
 
 ## 7. Survey Workflow
 
-Recording pasture assessments — pasture-walk ratings that drive forage cover %, recovery windows, and the rotation calendar's "ready to graze" signals. The whole experience runs through a single sheet element with three modes plus a field-mode picker; this section is the design source of truth for that sheet (the v1 HTML reference and grep-level implementation notes live in the historical spec at `github/issues/GH-12_survey-sheet-v1-parity.md`, kept as a thin pointer).
+Recording pasture assessments — pasture-walk ratings that drive forage cover %, recovery windows, and the rotation calendar's "ready to graze" signals. Saving a survey keeps an untouched forage height exactly as stored; an edited height converts from the entered unit. The whole experience runs through a single sheet element with three modes plus a field-mode picker; this section is the design source of truth for that sheet (the v1 HTML reference and grep-level implementation notes live in the historical spec at `github/issues/GH-12_survey-sheet-v1-parity.md`, kept as a thin pointer).
 
 ### 7.1 Three Modes (one sheet)
 
@@ -2006,6 +2006,8 @@ Editing `event_paddock_windows`. Much simpler than Groups because paddock window
 | `strip_group_id` | picker | Only shown when `is_strip_graze` is true. |
 
 **Save behavior.** Auto-save on blur, "Saved" pulse on success. Same pattern as §7 Groups.
+
+Saving keeps an untouched pre-graze or residual height exactly as stored. An edited height converts from the entered unit.
 
 **Range guards (reject on save, inline error):**
 

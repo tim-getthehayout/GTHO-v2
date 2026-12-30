@@ -279,6 +279,7 @@ describe('release notes', () => {
       title: 'Trampled forage on grazing close-outs',
       highlights: [
         "When you close a grazing paddock, you can record Trampled (%) — the share of standing forage the animals trampled, as a whole number from 0 to 100. Net Nutrient Flow and the Map Data report then show the trampled-forage nutrients.",
+      "Saving changes to a grazing record no longer slightly changes a height you didn't edit.",
       ],
     },
     {
@@ -663,7 +664,7 @@ describe("What's new dialog", () => {
     expect(latest.querySelector('[data-testid="whats-new-entry-2026-12-30"]')).toBeTruthy();
     expect(latest.textContent).toContain('December 30, 2026');
     expect(latest.textContent).toContain('Trampled forage on grazing close-outs');
-    expect(latest.querySelectorAll('li').length).toBe(1);
+    expect(latest.querySelectorAll('li').length).toBe(2);
     expect(latest.textContent).toContain("When you close a grazing paddock, you can record Trampled (%)");
 
     const earlier = dialog.querySelector('[data-testid="whats-new-earlier"]');

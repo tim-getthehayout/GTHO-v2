@@ -33,7 +33,7 @@ import * as ObsEntity from '../../src/entities/paddock-observation.js';
 
 const id = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const OP = id(1), FARM = id(2), LAND = id(3), LAND2 = id(4), EVT = id(5), PW = id(6), PW2 = id(7);
-const ERROR = 'Enter a percentage from 0 to 100';
+const ERROR = 'Enter a whole number from 0 to 100';
 
 beforeAll(() => setLocale('en', en));
 beforeEach(() => {

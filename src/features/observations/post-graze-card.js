@@ -16,7 +16,7 @@ import { el } from '../../ui/dom.js';
 import { isTramplePctReleased } from '../../data/schema-release.js';
 import {
   getUnitSystem, renderHeader, renderResidualHeight, renderTramplePct, renderRecoveryWindow, renderNotes,
-  heightInputToCm, parseIntOrNull,
+  readHeightCm, captureHeightBaseline, parseIntOrNull,
 } from './_shared.js';
 
 export function renderPostGrazeCard({ farmSettings = null, initialValues = {}, hideTrample = false } = {}) {
@@ -32,6 +32,7 @@ export function renderPostGrazeCard({ farmSettings = null, initialValues = {}, h
 
   const header = renderHeader('event.postGrazeObs', false);
   const residual = renderResidualHeight(initResidualCm, unitSys);
+  const residualBaseline = captureHeightBaseline(residual.input, initResidualCm);
   const trample = (!hideTrample && isTramplePctReleased())
     ? renderTramplePct(initialValues.tramplePct ?? null)
     : null;
@@ -51,7 +52,7 @@ export function renderPostGrazeCard({ farmSettings = null, initialValues = {}, h
     container,
     getValues() {
       return {
-        residualHeightCm: heightInputToCm(residual.input.value, unitSys),
+        residualHeightCm: readHeightCm(residual.input, residualBaseline, unitSys),
         ...(trample ? { tramplePct: trample.getValue() } : {}),
         recoveryMinDays: parseIntOrNull(recovery.minInput.value),
         recoveryMaxDays: parseIntOrNull(recovery.maxInput.value),

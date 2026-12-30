@@ -16,7 +16,7 @@ import { el } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import {
   getUnitSystem, renderHeader, renderForageStateRow, renderQualitySlider,
-  renderConditionChips, renderNotes, heightInputToCm, parseIntOrNull,
+  renderConditionChips, renderNotes, readHeightCm, captureHeightBaseline, parseIntOrNull,
 } from './_shared.js';
 
 export function renderPreGrazeCard({ farmSettings = null, paddockAcres = null, initialValues = {}, titleKey = 'event.preGrazeObs' } = {}) {
@@ -25,6 +25,7 @@ export function renderPreGrazeCard({ farmSettings = null, paddockAcres = null, i
 
   const header = renderHeader(titleKey, required);
   const state = renderForageStateRow({ farmSettings, paddockAcres, initialValues, unitSys });
+  const heightBaseline = captureHeightBaseline(state.heightInput, initialValues.forageHeightCm);
   const quality = renderQualitySlider(initialValues.forageQuality);
   const condition = renderConditionChips(initialValues.forageCondition);
   const notes = renderNotes(initialValues.notes);
@@ -41,7 +42,7 @@ export function renderPreGrazeCard({ farmSettings = null, paddockAcres = null, i
     getValues() {
       const coverPct = parseFloat(state.coverInput.value);
       return {
-        forageHeightCm: heightInputToCm(state.heightInput.value, unitSys),
+        forageHeightCm: readHeightCm(state.heightInput, heightBaseline, unitSys),
         forageCoverPct: !isNaN(coverPct) ? coverPct : null,
         forageQuality: parseIntOrNull(quality.input.value),
         forageCondition: condition.getValue(),

@@ -88,7 +88,7 @@ export function toSupabaseShape(record) {
     forage_condition: record.forageCondition,
     bale_ring_residue_count: record.baleRingResidueCount,
     residual_height_cm: record.residualHeightCm,
-    // 081 is held: trample_pct is only sent once schema 81 is released.
+    // 081 is released: keep the gate so trample_pct is only sent when schema 81 is released.
     ...(isTramplePctReleased() ? { trample_pct: record.tramplePct ?? null } : {}),
     recovery_min_days: record.recoveryMinDays,
     recovery_max_days: record.recoveryMaxDays,

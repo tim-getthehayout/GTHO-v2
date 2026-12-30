@@ -60,6 +60,38 @@ export function cmToDisplay(cm, unitSys) {
 }
 
 /**
+ * Remember a height input's stored cm value and the text it was shown with.
+ * Capture input.value right after the input is created.
+ */
+export function captureHeightBaseline(input, initialCm) {
+  return { initialCm, initialDisplay: input.value };
+}
+
+function sameDisplayedHeight(current, initial) {
+  if (current === initial) return true;
+  const a = parseFloat(current);
+  const b = parseFloat(initial);
+  return Number.isFinite(a) && Number.isFinite(b) && a === b;
+}
+
+/**
+ * Read a height input back to cm. When the card started with a positive stored
+ * height and the farmer has not changed the displayed value, return that exact
+ * stored cm instead of converting the rounded display back. Otherwise use
+ * heightInputToCm, so edits, clears, zero, negative and unparseable input behave
+ * as before.
+ */
+export function readHeightCm(input, baseline, unitSys) {
+  const initial = baseline?.initialCm;
+  const unchanged = typeof initial === 'number' && Number.isFinite(initial) && initial > 0
+    && !input.validity?.badInput
+    && input.value !== ''
+    && sameDisplayedHeight(input.value, baseline.initialDisplay);
+  if (unchanged) return initial;
+  return heightInputToCm(input.value, unitSys);
+}
+
+/**
  * Compact top row for pre-graze / survey:
  *   Forage Height (unit) · Forage Cover (%) · Residual Bale Rings
  *

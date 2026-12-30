@@ -580,7 +580,7 @@
     "tramplePct": "Trampled (%)",
     "tramplePctPlaceholder": "Not recorded",
     "tramplePctHint": "Rule of thumb: take a third, leave a third, trample a third (33%).",
-    "tramplePctRangeError": "Enter a percentage from 0 to 100",
+    "tramplePctRangeError": "Enter a whole number from 0 to 100",
     "tramplePctClear": "Clear",
     "recoveryMinDays": "Recovery Min Days",
     "recoveryMaxDays": "Recovery Max Days",

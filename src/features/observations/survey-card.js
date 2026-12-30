@@ -14,7 +14,7 @@ import { t } from '../../i18n/i18n.js';
 import {
   getUnitSystem, renderHeader, renderForageStateRow, renderQualitySlider,
   renderConditionChips, renderRecoveryWindow, renderNotes,
-  heightInputToCm, parseIntOrNull,
+  readHeightCm, captureHeightBaseline, parseIntOrNull,
 } from './_shared.js';
 
 export function renderSurveyCard({ farmSettings = null, paddockAcres = null, initialValues = {} } = {}) {
@@ -23,6 +23,7 @@ export function renderSurveyCard({ farmSettings = null, paddockAcres = null, ini
 
   const header = renderHeader('event.surveyObs', required);
   const state = renderForageStateRow({ farmSettings, paddockAcres, initialValues, unitSys });
+  const heightBaseline = captureHeightBaseline(state.heightInput, initialValues.forageHeightCm);
   const quality = renderQualitySlider(initialValues.forageQuality);
   const condition = renderConditionChips(initialValues.forageCondition);
   const recovery = renderRecoveryWindow(
@@ -43,7 +44,7 @@ export function renderSurveyCard({ farmSettings = null, paddockAcres = null, ini
     getValues() {
       const coverPct = parseFloat(state.coverInput.value);
       return {
-        forageHeightCm: heightInputToCm(state.heightInput.value, unitSys),
+        forageHeightCm: readHeightCm(state.heightInput, heightBaseline, unitSys),
         forageCoverPct: !isNaN(coverPct) ? coverPct : null,
         forageQuality: parseIntOrNull(quality.input.value),
         forageCondition: condition.getValue(),

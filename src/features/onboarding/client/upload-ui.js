@@ -16,7 +16,6 @@ import { describeUploadCard, describeUploadRow } from './card-template-render.js
 import { renderDraftCard } from './draft-ui.js';
 import { BOUNDARY_ACCEPT } from '../../../utils/geo-import.js';
 import { SPREADSHEET_ACCEPT, UploadParseError, readSpreadsheetFile, buildRowsJson } from './upload-parse.js';
-import { isBoundaryFileName, handleBoundaryFile } from './boundary-import-ui.js';
 
 export const UPLOAD_ERROR_CODES = Object.freeze([
   'upload-type', 'upload-unreadable', 'upload-encrypted', 'upload-zip64', 'upload-too-large', 'upload-too-many-rows',
@@ -303,7 +302,8 @@ export function createUploadFlow({ operationId, api, messages, noticeAccepted = 
   }
 
   async function sendFile(file) {
-    if (isBoundaryFileName(file?.name)) {
+    if (/\.(?:geojson|json|kml|kmz)$/i.test(String(file?.name || '').trim())) {
+      const { handleBoundaryFile } = await import('./boundary-import-ui.js');
       return handleBoundaryFile(file, { messages, afterCard, ...boundaryDeps });
     }
     let parsed;

@@ -483,6 +483,7 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
     });
     // OI-0101: first keystroke flips the mirror-stop flag.
     const linkDateIn = () => {
+      if (selfOwnedDest) return;
       state.dateIn = inputs.dateIn.value;
       state.dateOut = inputs.dateIn.value;
       inputs.dateOut.value = inputs.dateIn.value;
@@ -499,6 +500,7 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
       ...(selfOwnedDest ? { readonly: 'true' } : {}),
     });
     const linkTimeIn = () => {
+      if (selfOwnedDest) return;
       state.timeIn = inputs.timeIn.value;
       state.timeOut = inputs.timeIn.value;
       inputs.timeOut.value = inputs.timeIn.value;
@@ -971,10 +973,16 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
   if (preGraze) fields.preGraze = observationField(preGraze);
   for (const toggle of transferToggles || []) {
     const key = `feed:${toggle.key}`;
-    fields[key] = { get: () => ({ choice: toggle.choice,residual: toggle.residualInput?.value || null }),set: value => {
+    const toggleKey = toggle.key;
+    fields[key] = { get: () => {
+      const live = transferToggles.find((item) => item.key === toggleKey) || toggle;
+      return { choice: live.choice, residual: live.residualInput?.value || null };
+    }, set: value => {
       // These are normal wizard follow-up controls, not inferred feed quantities.
-      toggle.setChoice(value.choice);
-      if (toggle.residualInput) toggle.residualInput.value = value.residual ?? '';
+      // Date/time fields are applied first and rebuild the rows, so write the live toggle.
+      const live = transferToggles.find((item) => item.key === toggleKey) || toggle;
+      live.setChoice(value.choice);
+      if (live.residualInput) live.residualInput.value = value.residual ?? '';
     } };
   }
   opts.review?.bind({ ui: 'Move wizard',close: () => moveWizardSheet.close(),entityType: 'events',status: statusEl,fields: bindEntryFields(MOVE_ENTRY_FIELDS, fields),savedRecordId: () => state.destType === 'join' ? state.existingEventId : null });
@@ -1008,7 +1016,17 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
     const dateIn = inputs.dateIn.value;
     const timeIn = inputs.timeIn ? inputs.timeIn.value : '';
     const shownOut = inputs.timeOut.value || '';
-    if (dateIn !== dateOut || normalizedMoveTime(timeIn) !== normalizedMoveTime(shownOut)) {
+    // Self-owned start fields are read-only and Save ties them to the close instant (OI-0286).
+    const ownedNow = selfOwnedMoveLocationIds({
+      sourceEventId: sourceEvent.id,
+      mode: deriveMoveWizardMode(
+        state.scopedGroupWindowId,
+        getAll('eventGroupWindows').filter((w) => w.eventId === sourceEvent.id && !w.dateLeft),
+      ),
+      destFarmId: state.destFarmId,
+    });
+    const selfOwnedNow = destinationLocationIds(state).some((id) => ownedNow.has(id));
+    if (!selfOwnedNow && (dateIn !== dateOut || normalizedMoveTime(timeIn) !== normalizedMoveTime(shownOut))) {
       statusEl.appendChild(el('span', { 'data-testid': 'move-wizard-time-mismatch' }, ['⚠ ' + t('event.moveTimesMustMatch')]));
       return;
     }

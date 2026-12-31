@@ -534,6 +534,7 @@ describe('#574 OI-0286 — Move into the paddock the closing event holds', () =>
     it('test 9: Time out is required for a self-owned paddock and Save aborts with zero writes', () => {
       driveToStep3({ pick: [J33] });
       setClose(null);
+      fire(q('move-wizard-time-out'), '');
       const before = snapshot();
       save();
       expect(status()).toBe('Enter the time the cows moved');
@@ -848,6 +849,7 @@ describe('#574 OI-0286 — Move into the paddock the closing event holds', () =>
       expect(q('move-wizard-date-in').hasAttribute('readonly')).toBe(true);
       expect(q('move-wizard-time-in').hasAttribute('readonly')).toBe(true);
       setClose(null);
+      fire(q('move-wizard-time-out'), '');
       const before = snapshot();
       save();
       // Save only queued the real form path; it has not written yet.

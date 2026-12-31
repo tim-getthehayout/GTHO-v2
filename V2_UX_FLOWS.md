@@ -103,8 +103,8 @@ When shown, the card pre-fills: residual height from the location's forage type 
 **Right: New event (or join)**
 
 Always rendered when destType is `'new'`:
-- Date in (default: same as close date; one-way mirror from Date out per OI-0101 until the user touches the input)
-- Time in (optional; same one-way mirror)
+- Date in (default: same as the move date, which defaults to the moment Move opens; two-way linked with Date out, so editing either updates the other)
+- Time in (default: same as the move time, which defaults to the moment Move opens; two-way linked with Time out. Save rejects a new-location move when the end and start differ, including a time filled on only one side.)
 - Head count (auto-filled from the snapshotted group window — silent, no UI, captured automatically via `getLiveWindowHeadCount` at save time)
 - Feed transfer destination (if Move was selected on any feed line) — destination paddock receives a new `event_feed_entry` with `source_event_id` linking back
 - **Strip graze setup** (if selected in Step 2c): shows strip count and size summary

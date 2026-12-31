@@ -1,4 +1,4 @@
-/** @file Tests for the one-way dateIn/timeIn mirror in move-wizard Step 3 (OI-0101). */
+/** @file Historical pure reproduction of the old one-way OI-0101 mirror. Rendered two-way linking is covered in move-feed-transfer-settled-lines.test.js. */
 import { describe, it, expect } from 'vitest';
 
 /**

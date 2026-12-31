@@ -283,11 +283,11 @@ describe('move wizard arrival default and overlap warning', () => {
 
     dateIn.value = '2026-08-09';
     dateIn.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(warning.hidden).toBe(false);
-    expect(warning.textContent).toContain(`from ${formatShortDate('2026-08-09')} to ${formatShortDate('2026-08-10')}`);
+    expect(dateOut.value).toBe('2026-08-09');
+    expect(warning.hidden).toBe(true);
 
     document.querySelector('[data-testid="move-wizard-save"]').click();
-    expect(getById('events', EVT).dateOut).toBe('2026-08-10');
+    expect(getById('events', EVT).dateOut).toBe('2026-08-09');
     const destWindows = getAll('eventGroupWindows').filter((w) => w.eventId !== EVT);
     expect(destWindows.some((w) => w.dateJoined === '2026-08-09' && w.groupId === GROUP)).toBe(true);
   });
@@ -495,7 +495,7 @@ describe('pool-write earlier-arrival refusal', () => {
     dateOut.value = '2026-08-10';
     dateOut.dispatchEvent(new Event('input', { bubbles: true }));
     dateIn.value = '2026-08-09';
-    dateIn.dispatchEvent(new Event('input', { bubbles: true }));
+    // Inject a mismatch without the two-way link, so Save must reject it.
 
     const snapshot = JSON.stringify({
       event: getById('events', EVT),
@@ -507,7 +507,7 @@ describe('pool-write earlier-arrival refusal', () => {
     remainingInput.value = '4';
     document.querySelector('[data-testid="move-wizard-save"]').click();
     const status = document.querySelector('[data-testid="move-wizard-status"]');
-    expect(status.textContent).toBe('Feed cannot arrive before the source observation.');
+    expect(status.textContent).toContain("The end time and the new event's start time must be the same. Animals are always somewhere.");
     expect(JSON.stringify({
       event: getById('events', EVT),
       windows: getAll('eventGroupWindows'),

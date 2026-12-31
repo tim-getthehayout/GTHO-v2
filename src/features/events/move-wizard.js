@@ -1,6 +1,6 @@
-import { poolWritesEnabled, liveFeedPools, writePoolCheck, writePoolTransfer, poolExecutionKey, afterObservation, previewPoolCheck } from '../feed/pool-ledger.js';
+import { poolWritesEnabled, liveFeedPools, writePoolCheck, writePoolTransfer, poolExecutionKey, afterObservation, previewPoolCheck, poolInput } from '../feed/pool-ledger.js';
 import { renderPlausibilityWarnings, clearPlausibilityWarnings } from '../feed/plausibility-warning.js';
-import { poolConversion, poolDisplayMode } from '../../calcs/feed-pools.js';
+import { poolConversion, poolDisplayMode, poolHistory } from '../../calcs/feed-pools.js';
 import { residualAlreadyLines } from '../feed/residual-hint.js';
 import { rowInstant } from '../../utils/date-utils.js';
 import { reviewSave, inputField, stateField, observationField } from '../assistant/entry-review.js';
@@ -48,12 +48,13 @@ import {
   eventDisplayName,
   renderOverlapWarning,
 } from './window-integrity.js';
-import { getLocalTodayStr } from '../../utils/date-utils.js';
+import { getLocalTodayStr, formatDate } from '../../utils/date-utils.js';
 import { findPriorWindowsToEnd, renderPriorWindowOffers, acceptedOfferGroupIds, applyPriorWindowEnds } from './prior-window-offer.js';
 import {
   deriveMoveWizardMode, selfOwnedMoveLocationIds, moveDestinationPreflightError,
 } from './open-cohort.js';
 import { groupAmountText, unitLabelForMode, poolInputCanonicalValue } from '../feed/pool-display.js';
+import { feedUnitLabel } from '../../utils/feed-units.js';
 
 // ---------------------------------------------------------------------------
 // Move Wizard (CP-19)
@@ -103,11 +104,11 @@ export function openMoveWizard(sourceEvent, operationId, farmId, opts = {}) {
     stripSizePct: 100,
     stripCount: 1,
     // Close-out
-    dateOut: todayStr,
-    timeOut: '',
+    dateOut: farmClockNow(operationId).date,
+    timeOut: farmClockNow(operationId).time,
     // New event
-    dateIn: todayStr,
-    timeIn: '',
+    dateIn: farmClockNow(operationId).date,
+    timeIn: farmClockNow(operationId).time,
     // OI-0101: one-way mirror — dateOut/timeOut auto-populate dateIn/timeIn
     // until the farmer types into the open-side input once; after that the
     // mirror stops. Editing the open values never rewrites close values.
@@ -143,6 +144,79 @@ export function openMoveWizard(sourceEvent, operationId, farmId, opts = {}) {
 }
 
 // Step 3: Close & Move
+
+function farmClockNow(operationId) {
+  const zone = getAll('operations').find((row) => row.id === operationId)?.timezone || undefined;
+  const now = new Date();
+  const date = zone ? formatDate(now, zone) : getLocalTodayStr();
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: zone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+  let hour = parts.find((part) => part.type === 'hour')?.value || '00';
+  if (hour === '24') hour = '00';
+  const minute = parts.find((part) => part.type === 'minute')?.value || '00';
+  return { date, time: hour + ':' + minute };
+}
+
+function feedTransferTime(date, time, operationId) {
+  if (time) return time;
+  const now = farmClockNow(operationId);
+  if (date && date === now.date) return now.time;
+  return null;
+}
+
+function displayDay(date) {
+  if (!date) return '';
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(date + 'T00:00:00Z'));
+}
+
+function displayClock(time) {
+  const raw = time || '12:00';
+  const [h, m] = raw.split(':').map(Number);
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  return ((h % 12) || 12) + ':' + String(m).padStart(2, '0') + ' ' + suffix;
+}
+
+function settledLineAt(eventId, locationId, feedTypeId, date, time) {
+  const through = rowInstant(date, time);
+  const input = poolInput(eventId);
+  const history = poolHistory(input);
+  const key = eventId + '|' + locationId + '|' + feedTypeId;
+  const prior = history.records.filter((record) => record.key === key && record.stamp <= through);
+  const latest = prior[prior.length - 1];
+  if (!latest) return null;
+  let check = null;
+  let residual = null;
+  if (latest.order === 1) check = latest.check;
+  else if (latest.residual) {
+    residual = latest;
+    check = input.checks.find((row) => row.id === latest.row.transferId) || null;
+  } else return null;
+  if (!check || check.date !== date) return null;
+  if (!residual) residual = history.records.find((record) => record.key === key && record.residual && record.row && record.row.transferId === check.id && record.stamp <= through) || null;
+  return { check, residualQty: residual ? Number(residual.quantity) : null, residualUnit: residual && residual.row ? residual.row.unitSnapshot : null };
+}
+
+function laterFeedCheck(eventId, date, time) {
+  const through = rowInstant(date, time);
+  const later = getAll('eventFeedChecks')
+    .filter((check) => check.eventId === eventId && !check.isCloseReading && rowInstant(check.date, check.time) > through)
+    .sort((a, b) => rowInstant(a.date, a.time).localeCompare(rowInstant(b.date, b.time)));
+  return later[0] || null;
+}
+
+
+function normalizedMoveTime(time) {
+  if (time == null || String(time).trim() === '') return '';
+  const [hour = '', minute = '', second = '00'] = String(time).split(':');
+  const sec = second.split('.')[0] || '00';
+  if (sec === '00' || Number(sec) === 0) return hour.padStart(2, '0') + ':' + minute.padStart(2, '0');
+  return hour.padStart(2, '0') + ':' + minute.padStart(2, '0') + ':' + sec.padStart(2, '0');
+}
+
 function wizardPoolGroups(eventId,date,time){return Object.fromEntries([...liveFeedPools(eventId,date,time)].map(([,pool])=>{const mode=poolDisplayMode(pool);return [`${pool.feedTypeId}|${pool.locationId}`,{feedTypeId:pool.feedTypeId,locationId:pool.locationId,total:pool.q??NaN,unit:mode.unit,massBased:mode.massBased}];}));}
 /** OI-0259: Step 3 remaining input is the close-check qty (no live prefill). */
 function enteredRemainingQty(toggle) {
@@ -349,20 +423,24 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
   // OI-0101 one-way mirror: cascade dateOut→dateIn and timeOut→timeIn until
   // the farmer touches the dest-side input. Listeners attach to dest inputs
   // below in the `destType === 'new'` block once they exist in the DOM.
-  inputs.dateOut.addEventListener('input', () => {
+  const mirrorDateOut = () => {
     state.dateOut = inputs.dateOut.value;
-    if ((selfOwnedDest || !state.dateInTouched) && inputs.dateIn) {
+    if (inputs.dateIn) {
       inputs.dateIn.value = inputs.dateOut.value;
       state.dateIn = inputs.dateOut.value;
     }
-  });
-  inputs.timeOut.addEventListener('input', () => {
+  };
+  const mirrorTimeOut = () => {
     state.timeOut = inputs.timeOut.value;
-    if ((selfOwnedDest || !state.timeInTouched) && inputs.timeIn) {
+    if (inputs.timeIn) {
       inputs.timeIn.value = inputs.timeOut.value;
       state.timeIn = inputs.timeOut.value;
     }
-  });
+  };
+  inputs.dateOut.addEventListener('input', mirrorDateOut);
+  inputs.dateOut.addEventListener('change', mirrorDateOut);
+  inputs.timeOut.addEventListener('input', mirrorTimeOut);
+  inputs.timeOut.addEventListener('change', mirrorTimeOut);
 
   // Post-graze observation card on close-out section (OI-0112 surface #2).
   // OI-0161: gated on mode + sourceLocationType. Render only when the
@@ -376,7 +454,7 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
   // OI-0256 Sk1: skip close residual when source window is no_pasture.
   const sourceSkipsResidual = sourceLocationType !== 'land' || isNoPasturePw(sourcePW);
   if ((mode === 'full-event' || mode === 'scoped-last') && !sourceSkipsResidual) {
-    postGraze = renderPostGrazeCard({ farmSettings,initialValues: opts.initialFields?.postGraze || {} });
+    postGraze = renderPostGrazeCard({ farmSettings,initialValues: state.postGrazeDraft || opts.initialFields?.postGraze || {} });
     postGraze.container.setAttribute('data-testid', 'move-wizard-post-graze-card');
     closeSection.appendChild(postGraze.container);
   }
@@ -404,10 +482,14 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
       ...(selfOwnedDest ? { readonly: 'true' } : {}),
     });
     // OI-0101: first keystroke flips the mirror-stop flag.
-    inputs.dateIn.addEventListener('input', () => {
-      state.dateInTouched = true;
+    const linkDateIn = () => {
       state.dateIn = inputs.dateIn.value;
-    });
+      state.dateOut = inputs.dateIn.value;
+      inputs.dateOut.value = inputs.dateIn.value;
+      rebuildFeed();
+    };
+    inputs.dateIn.addEventListener('input', linkDateIn);
+    inputs.dateIn.addEventListener('change', linkDateIn);
     openSection.appendChild(inputs.dateIn);
 
     openSection.appendChild(el('label', { className: 'form-label' }, [t('event.timeIn')]));
@@ -416,10 +498,14 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
       'data-testid': 'move-wizard-time-in',
       ...(selfOwnedDest ? { readonly: 'true' } : {}),
     });
-    inputs.timeIn.addEventListener('input', () => {
-      state.timeInTouched = true;
+    const linkTimeIn = () => {
       state.timeIn = inputs.timeIn.value;
-    });
+      state.timeOut = inputs.timeIn.value;
+      inputs.timeOut.value = inputs.timeIn.value;
+      rebuildFeed();
+    };
+    inputs.timeIn.addEventListener('input', linkTimeIn);
+    inputs.timeIn.addEventListener('change', linkTimeIn);
     openSection.appendChild(inputs.timeIn);
     if (selfOwnedDest) {
       openSection.appendChild(el('div', {
@@ -477,7 +563,7 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
         preGraze = renderPreGrazeCard({
           farmSettings,
           paddockAcres: summedPaddockAcres(destIds),
-          initialValues: opts.initialFields?.preGraze || {},
+          initialValues: state.preGrazeDraft || opts.initialFields?.preGraze || {},
           titleKey: 'event.destPreGrazeTitle',
         });
         preGraze.container.setAttribute('data-testid', 'move-wizard-pre-graze-card');
@@ -528,11 +614,21 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
   // scoped-remaining: hide the transfer card entirely — feed stays with
   // groups that remain on the open source event. Do not fall through to
   // the "No feed to transfer" / all-zero hints.
-  const feedEntries = mode === 'scoped-remaining'
+  let feedEntries = mode === 'scoped-remaining'
     ? []
     : getAll('eventFeedEntries').filter(e => e.eventId === sourceEvent.id);
   const transferToggles = [];
+  let settledCount = 0;
   let feedSection = null;
+  const feedHost = el('div', { 'data-testid': 'move-wizard-feed-host' });
+  const paintFeedTransfer = () => {
+  clear(feedHost);
+  transferToggles.length = 0;
+  settledCount = 0;
+  feedSection = null;
+  feedEntries = mode === 'scoped-remaining'
+    ? []
+    : getAll('eventFeedEntries').filter(e => e.eventId === sourceEvent.id);
 
   if (feedEntries.length) {
     feedSection = el('div', { className: 'close-open-section', style: { marginTop: 'var(--space-4)' } }, [
@@ -544,7 +640,8 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
     // after delivery and silently inflated both the residual close-reading
     // stamp and the destination delivery row.
     const liveRemaining = getLiveRemainingForMove(sourceEvent.id);
-    const feedGroups = poolWritesEnabled() ? wizardPoolGroups(sourceEvent.id,state.dateOut,state.timeOut) : {};
+    const evalTime = feedTransferTime(state.dateOut, state.timeOut, operationId);
+    const feedGroups = poolWritesEnabled() ? wizardPoolGroups(sourceEvent.id,state.dateOut,evalTime) : {};
     for (const entry of poolWritesEnabled() ? [] : feedEntries) {
       const key = `${entry.batchId}|${entry.locationId}`;
       if (!feedGroups[key]) {
@@ -592,7 +689,27 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
       // independent close-reading walk in `executeMoveWizard` (Steps 1)
       // still stamps `remainingQuantity: 0` for these pairs so OI-0135
       // / OI-0139 invariants are intact.
-      if (group.total <= 0) continue;
+      if (group.total <= 0) {
+        const settled = poolWritesEnabled() ? settledLineAt(sourceEvent.id, group.locationId, group.feedTypeId, state.dateOut, evalTime) : null;
+        if (!settled) continue;
+        settledCount += 1;
+        const safeSettled = key.replace('|', '-');
+        const when = displayDay(settled.check.date) + ', ' + displayClock(settled.check.time);
+        const residualText = settled.residualQty > 0
+          ? t('event.moveFeedSettledResidual', {
+            when,
+            amount: (String(settled.residualQty) + ' ' + feedUnitLabel(settled.residualUnit || group.unit || '', settled.residualQty)).trim(),
+          })
+          : t('event.moveFeedSettledNothing', { when });
+        feedSection.appendChild(el('div', {
+          style: { padding: '8px 0', borderBottom: '1px solid var(--border)' },
+          'data-testid': 'move-wizard-transfer-settled-' + safeSettled,
+        }, [
+          el('div', { style: { fontSize: '13px', fontWeight: '600', marginBottom: '6px' } }, [(getById('feedTypes', group.feedTypeId)?.name || '?') + ' → ' + (getById('locations', group.locationId)?.name || '?')]),
+          el('div', { className: 'form-hint' }, [residualText]),
+        ]));
+        continue;
+      }
       const batch = getById('batches', group.batchId);
       const loc = getById('locations', group.locationId);
       const batchName = group.feedTypeId ? getById('feedTypes',group.feedTypeId)?.name || '?' : batch ? batch.name : '?';
@@ -637,7 +754,7 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
           className: 'form-hint',
           'data-testid': `move-wizard-remaining-hint-${safeKey}`,
         }, [
-          `${t('feed.feedCheckStarted')}: ${amountText}`,
+          `${t('event.moveFeedInPaddock')}: ${amountText}`,
         ]),
         el('label', { className: 'form-label', style: { fontSize: '12px' } }, [
           `${t('event.feedTransferResidualAmountLabel', { loc: locName })}${unitWord ? ` (${unitWord})` : ''}`,
@@ -693,26 +810,74 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
   // 0 live remaining, transferToggles ends up empty after the skip-on-zero
   // pass above. Surface an italic hint so the wizard doesn't render an
   // empty feed-transfer block.
+  if (feedSection && (transferToggles.length > 0 || settledCount > 0)) {
+    const laterTime = feedTransferTime(state.dateOut, state.timeOut, operationId);
+    const later = laterFeedCheck(sourceEvent.id, state.dateOut, laterTime);
+    if (later) {
+      const checkWhen = later.date === state.dateOut ? displayClock(later.time) : displayDay(later.date) + ', ' + displayClock(later.time);
+      feedSection.insertBefore(el('div', {
+        className: 'form-hint',
+        'data-testid': 'move-wizard-later-check-note',
+      }, ['ⓘ ' + t('event.moveFeedLaterCheck', { check: checkWhen, move: displayClock(laterTime) })]), feedSection.children[1] || null);
+    }
+    if (settledCount > 0 && transferToggles.length === 0) {
+      feedSection.appendChild(el('div', {
+        className: 'form-hint',
+        'data-testid': 'move-wizard-all-settled',
+      }, [t('event.moveFeedAllSettled')]));
+    }
+  }
   if (mode === 'scoped-remaining') {
-    closeSection.appendChild(el('div', {
+    feedHost.appendChild(el('div', {
       className: 'form-hint',
       style: { fontStyle: 'italic', marginTop: 'var(--space-4)' },
       'data-testid': 'move-wizard-feed-stays',
     }, [t('event.feedStaysWithRemainingGroups')]));
-  } else if (feedSection && transferToggles.length > 0) {
-    closeSection.appendChild(feedSection);
+  } else if (feedSection && (transferToggles.length > 0 || settledCount > 0)) {
+    feedHost.appendChild(feedSection);
   } else if (feedEntries.length === 0) {
-    closeSection.appendChild(el('div', {
+    feedHost.appendChild(el('div', {
       className: 'form-hint',
       style: { fontStyle: 'italic', marginTop: 'var(--space-4)' },
     }, [t('event.feedTransferNone')]));
   } else if (transferToggles.length === 0) {
-    closeSection.appendChild(el('div', {
+    feedHost.appendChild(el('div', {
       className: 'form-hint',
       style: { fontStyle: 'italic', marginTop: 'var(--space-4)' },
       'data-testid': 'move-wizard-feed-transfer-all-zero',
     }, [t('event.feedTransferAllZero')]));
   }
+  };
+  paintFeedTransfer();
+  if (state.feedDraft) {
+    for (const row of state.feedDraft) {
+      const toggle = transferToggles.find((item) => item.key === row.key);
+      if (!toggle) continue;
+      if (toggle.residualInput) toggle.residualInput.value = row.value;
+      if (row.choice && toggle.setChoice) toggle.setChoice(row.choice);
+    }
+  }
+  closeSection.appendChild(feedHost);
+  const rebuildFeed = () => {
+    state.dateOut = inputs.dateOut.value;
+    state.timeOut = inputs.timeOut.value;
+    const kept = transferToggles.map((toggle) => ({
+      key: toggle.key,
+      choice: toggle.choice,
+      value: toggle.residualInput ? toggle.residualInput.value : '',
+    }));
+    paintFeedTransfer();
+    for (const row of kept) {
+      const toggle = transferToggles.find((item) => item.key === row.key);
+      if (!toggle) continue;
+      if (toggle.residualInput) toggle.residualInput.value = row.value;
+      if (row.choice && toggle.setChoice) toggle.setChoice(row.choice);
+    }
+  };
+  inputs.dateOut.addEventListener('input', rebuildFeed);
+  inputs.dateOut.addEventListener('change', rebuildFeed);
+  inputs.timeOut.addEventListener('input', rebuildFeed);
+  inputs.timeOut.addEventListener('change', rebuildFeed);
 
   const statusEl = el('div', { className: 'auth-error', 'data-testid': 'move-wizard-status' });
   panel.appendChild(statusEl);
@@ -730,15 +895,16 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
   const attemptSave=(force=false)=>{
     clear(statusEl);
     const dateOut=inputs.dateOut.value,timeOut=inputs.timeOut.value||null;
+    const feedTime=feedTransferTime(dateOut,timeOut,operationId);
     const isScoped=!!state.scopedGroupWindowId;
     const feedEntries=isScoped?[]:getAll('eventFeedEntries').filter(e=>e.eventId===sourceEvent.id);
     if(poolWritesEnabled() && feedEntries.length && !force && dateOut){
       try {
-        const groups=wizardPoolGroups(sourceEvent.id,dateOut,timeOut);
+        const groups=wizardPoolGroups(sourceEvent.id,dateOut,feedTime);
         const toggles=new Map((transferToggles||[]).map(row=>[row.key,row]));
         const readings=Object.entries(groups).flatMap(([key,group])=>{const toggle=toggles.get(key);if(toggle?.choice!=='residual')return [];return [{feedTypeId:group.feedTypeId,locationId:group.locationId,unit:group.unit,remainingQuantity:enteredRemainingQty(toggle)}];});
         if(readings.length && readings.every(row=>Number.isFinite(row.remainingQuantity) && row.remainingQuantity>=0)){
-          const warnings=previewPoolCheck({operationId,eventId:sourceEvent.id,date:dateOut,time:timeOut,readings,isCloseReading:true});
+          const warnings=previewPoolCheck({operationId,eventId:sourceEvent.id,date:dateOut,time:feedTime,readings,isCloseReading:true});
           if(warnings.length){
             renderPlausibilityWarnings(warningEl,warnings,{
               onFix:()=>{
@@ -763,7 +929,38 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
   panel.appendChild(el('div', { className: 'btn-row', style: { marginTop: 'var(--space-5)' } }, [
     el('button', {
       className: 'btn btn-outline',
-      onClick: () => { state.step = 2; parentRender(); },
+      onClick: () => {
+        const syncPair = (closeValue, startValue, closeState, startState) => {
+          if (startValue == null) return closeValue;
+          if (closeValue === startValue) return closeValue;
+          if (startValue !== startState && closeValue === closeState) return startValue;
+          return closeValue;
+        };
+        const dateOut = inputs.dateOut.value;
+        const timeOut = inputs.timeOut.value;
+        const dateIn = inputs.dateIn ? inputs.dateIn.value : null;
+        const timeIn = inputs.timeIn ? inputs.timeIn.value : null;
+        const keptDate = syncPair(dateOut, dateIn, state.dateOut, state.dateIn);
+        const keptTime = syncPair(timeOut, timeIn, state.timeOut, state.timeIn);
+        state.dateOut = keptDate;
+        state.timeOut = keptTime;
+        state.dateIn = keptDate;
+        state.timeIn = keptTime;
+        state.feedDraft = transferToggles.map((toggle) => ({
+          key: toggle.key,
+          choice: toggle.choice,
+          value: toggle.residualInput ? toggle.residualInput.value : '',
+        }));
+        if (postGraze) state.postGrazeDraft = postGraze.getValues();
+        if (preGraze) state.preGrazeDraft = preGraze.getValues();
+        if (state.confinementFields) {
+          const read = state.confinementFields.read();
+          state.confinementReason = read.confinementReason;
+          state.confinementNote = read.confinementNote;
+        }
+        state.step = 2;
+        parentRender();
+      },
     }, [t('action.back')]),
     saveBtn,
   ]));
@@ -790,6 +987,7 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
 
   const dateOut = inputs.dateOut.value;
   const timeOut = inputs.timeOut.value || null;
+  const feedTime = feedTransferTime(dateOut, timeOut, operationId);
 
   // Validate observation fields (OI-0040/OI-0041)
   if (postGraze) {
@@ -804,6 +1002,16 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
   if (!dateOut) {
     statusEl.appendChild(el('span', {}, [t('validation.closeDateRequired')]));
     return;
+  }
+
+  if (state.destType === 'new' && inputs.dateIn) {
+    const dateIn = inputs.dateIn.value;
+    const timeIn = inputs.timeIn ? inputs.timeIn.value : '';
+    const shownOut = inputs.timeOut.value || '';
+    if (dateIn !== dateOut || normalizedMoveTime(timeIn) !== normalizedMoveTime(shownOut)) {
+      statusEl.appendChild(el('span', { 'data-testid': 'move-wizard-time-mismatch' }, ['⚠ ' + t('event.moveTimesMustMatch')]));
+      return;
+    }
   }
 
   // OI-0286 pre-flight, before the first write (also covers a stale picker and
@@ -862,7 +1070,7 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
     for (const toggle of transferToggles) {
       if (toggle.choice !== 'move') continue;
       if(poolWritesEnabled()){
-        const pool=liveFeedPools(sourceEvent.id,dateOut,timeOut).get(`${sourceEvent.id}|${toggle.locationId}|${toggle.feedTypeId}`);
+        const pool=liveFeedPools(sourceEvent.id,dateOut,feedTime).get(`${sourceEvent.id}|${toggle.locationId}|${toggle.feedTypeId}`);
         const qty=enteredRemainingQty(toggle);
         const preflight=poolMoveCarryPreflightMessage({conversion:poolConversion(pool),qty,availableQty:pool?.q});
         if(preflight){statusEl.textContent=preflight;return;}
@@ -974,9 +1182,9 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
     // Skipped in scoped mode — feed stays with the groups still on the source.
     const feedEntries = isScoped ? [] : getAll('eventFeedEntries').filter(e => e.eventId === sourceEvent.id);
     if(feedEntries.length && poolWritesEnabled()){
-      const groups=wizardPoolGroups(sourceEvent.id,dateOut,timeOut),toggles=new Map((transferToggles||[]).map(row=>[row.key,row]));
+      const groups=wizardPoolGroups(sourceEvent.id,dateOut,feedTime),toggles=new Map((transferToggles||[]).map(row=>[row.key,row]));
       const readings=Object.entries(groups).map(([key,group])=>{const toggle=toggles.get(key);return {feedTypeId:group.feedTypeId,locationId:group.locationId,unit:group.unit,remainingQuantity:toggle?enteredRemainingQty(toggle):group.total};});
-      writePoolCheck({operationId,eventId:sourceEvent.id,date:dateOut,time:timeOut,readings,isCloseReading:true});
+      writePoolCheck({operationId,eventId:sourceEvent.id,date:dateOut,time:feedTime,readings,isCloseReading:true});
     } else if (feedEntries.length) {
       const check = FeedCheckEntity.create({
         operationId,
@@ -1157,7 +1365,7 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
         transferToggles,
       );
       if (canTransferFeed && poolWritesEnabled()) {
-        transferWizardPools(transferToggles,sourceEvent,newEvent.id,feedDestinationId(state),operationId,dateOut,timeOut,{date:dateIn,time:timeIn});
+        transferWizardPools(transferToggles,sourceEvent,newEvent.id,feedDestinationId(state),operationId,dateOut,feedTime,{date:dateIn,time:timeIn});
       } else if (canTransferFeed) {
         for (const toggle of transferToggles) {
           if (toggle.choice !== 'move') continue;
@@ -1191,7 +1399,7 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
         transferToggles,
       );
       if (canTransferFeed && poolWritesEnabled()) {
-        transferWizardPools(transferToggles,sourceEvent,state.existingEventId,state.feedLocationId,operationId,dateOut,timeOut);
+        transferWizardPools(transferToggles,sourceEvent,state.existingEventId,state.feedLocationId,operationId,dateOut,feedTime);
       }
     }
 

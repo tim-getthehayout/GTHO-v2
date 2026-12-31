@@ -157,7 +157,7 @@ describe('OI-0259 Move Step 3 close feed check (schema 48 pools)', () => {
     expect(input).toBeTruthy();
     expect(input.value).toBe('');
     expect(hint).toBeTruthy();
-    expect(hint.textContent).toMatch(/Delivered:\s*7/);
+    expect(hint.textContent).toMatch(/In the paddock at the move time:\s*7/);
     expect(hint.parentElement.style.display).not.toBe('none');
 
     const residualRadio = document.querySelector(`[data-testid^="move-wizard-transfer-residual-"]`);

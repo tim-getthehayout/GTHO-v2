@@ -129,15 +129,15 @@ describe('move-wizard OI-0135 live-remaining wiring', () => {
     driveToStep3();
     const hint = document.querySelector(`[data-testid="move-wizard-remaining-hint-${BATCH}-${SRC_LOC}"]`);
     expect(hint).toBeTruthy();
-    expect(hint.textContent).toMatch(/Delivered:\s*4/);
-    expect(hint.textContent).not.toMatch(/Delivered:\s*10/);
+    expect(hint.textContent).toMatch(/In the paddock at the move time:\s*4/);
+    expect(hint.textContent).not.toMatch(/In the paddock at the move time:\s*10/);
   });
 
   it('no prior check → hint falls back to delivery total', () => {
     seedFeed({ delivered: 10, checkRemaining: null });
     driveToStep3();
     const hint = document.querySelector(`[data-testid="move-wizard-remaining-hint-${BATCH}-${SRC_LOC}"]`);
-    expect(hint.textContent).toMatch(/Delivered:\s*10/);
+    expect(hint.textContent).toMatch(/In the paddock at the move time:\s*10/);
   });
 
   it('Move writes entered remaining to destination, not live or delivery total', () => {

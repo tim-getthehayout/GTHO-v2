@@ -488,6 +488,12 @@
     "feedTransferNothingToCarry": "Nothing to carry — choose Leave as residual.",
     "feedTransferNone": "No feed to transfer.",
     "feedTransferAllZero": "Source has no feed remaining — nothing to move or leave behind.",
+    "moveFeedInPaddock": "In the paddock at the move time",
+    "moveFeedSettledResidual": "Settled by feed check {when} — left as residual: {amount}",
+    "moveFeedSettledNothing": "Settled by feed check {when} — nothing left",
+    "moveFeedAllSettled": "All feed settled by today's feed check — nothing to transfer.",
+    "moveTimesMustMatch": "The end time and the new event's start time must be the same. Animals are always somewhere.",
+    "moveFeedLaterCheck": "A feed check at {check} is later than this move time ({move}), so it isn't counted here. Change the move time if the animals moved after that check.",
     "feedStaysWithRemainingGroups": "Feed stays with groups remaining on this event.",
     "editMoveTime": {
       "action": "Edit move time",

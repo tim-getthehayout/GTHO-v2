@@ -135,6 +135,8 @@ describe('OI-0185 — move-wizard.js pre-flight + atomic apply (2026-06-14 regre
 
     // Force the move-out to a date BEFORE the source PW opened.
     document.querySelector('[data-testid="move-wizard-date-out"]').value = '2026-06-06';
+    const dateIn = document.querySelector('[data-testid="move-wizard-date-in"]');
+    if (dateIn) dateIn.value = '2026-06-06';
     document.querySelector('[data-testid="move-wizard-save"]').click();
 
     // OI-0186 guided dialog opens — no raw validator string anywhere.

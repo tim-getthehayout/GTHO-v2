@@ -131,7 +131,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `ANI-ADA` | animal | AU-days/ac | `group_metrics` |
 | `ANI-AU` | animal | AU | `group_metrics`, `paddock_fertility_response` |
 | `ANI-AUD` | animal | AU-days | `group_metrics`, `paddock_fertility_response` |
-| `ANI-LAC` | animal | status | `group_metrics`, `list`, `get` |
+| `ANI-LAC` | animal | status | `group_metrics` |
 | `MLK-1` | animal | kg + grazing blocks | `milk_summary` |
 | `REP-1` | animal | reproduction windows | `group_metrics` |
 | `CAP-1` | capacity | kg / fraction / hours / kg | `paddock_readiness` |

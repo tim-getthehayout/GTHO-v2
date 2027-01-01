@@ -74,18 +74,17 @@ describe('narrow-phone header', () => {
   });
 });
 
-describe('2026-12-30 release notes', () => {
+describe('2027-01-01 release notes', () => {
   it('is the newest entry, newest first, with the release-notes schema', () => {
     const first = RELEASE_NOTES[0];
-    expect(first.id).toBe('2026-12-30');
-    expect(first.date).toBe('2026-12-30');
-    expect(latestReleaseId()).toBe('2026-12-30');
+    expect(first.id).toBe('2027-01-01');
+    expect(first.date).toBe('2027-01-01');
+    expect(latestReleaseId()).toBe('2027-01-01');
     expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
-    expect(first.highlights).toHaveLength(5);
-    expect(first.title).toBe('Trampled forage on grazing close-outs');
-    expect(first.highlights[0]).toContain('Trampled (%)');
-    expect(first.highlights[0]).toContain('whole number from 0 to 100');
-    expect(first.highlights[0]).toContain('Net Nutrient Flow and the Map Data report');
+    expect(first.highlights).toHaveLength(1);
+    expect(first.title).toBe('Recent intake on the Home event card');
+    expect(first.highlights[0]).toContain('less than 12 hours');
+    expect(first.highlights[0]).toContain('event average intake');
     const dec28 = RELEASE_NOTES.find((entry) => entry.id === '2026-12-28');
     expect(dec28.date).toBe('2026-12-28');
     expect(dec28.highlights).toHaveLength(4);

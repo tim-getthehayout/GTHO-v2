@@ -516,6 +516,8 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 - Output: `{ pasture_dm_eaten_kg, pasture_dm_eaten_per_ha, pasture_auds, pasture_auds_per_ha, dm_per_aud_kg, first_visit_dm_per_ha, grazing_visits, pasture_days, rest_days_mean, stored_feed_share_pct }`.
 - **Label rule:** Always called pasture DM eaten / utilised (a proxy), never true forage harvest.
 
+**OI-0366:** fertility residual credit for a close reading excludes feed carried out right after the close. A close-reading item credits remaining minus later pool_removal rows on the same event, location and feed type that are paired with a pool_carry, not below 0. Standalone residual rows are unchanged. Read-time only.
+
 **FOR-8: Lagged NPK vs Pasture DM Eaten (fertility response)**
 - Computes: One row per eligible paddock per season pairing prior-window animal-deposited NPK (manure + leftover hay via `residualCredit`, plus bale-grazed subset `MAP-3` / `baleDays`) against season `FOR-7` pasture DM eaten per area, relative `production_index` against the median of valid paddocks (needs ≥3 valid), validity flags/status, optional pre/post `FOR-1` readings check, and `farm_summary` with within-season Pearson correlations `r` (N/ha), `r_p`, `r_k` (shown only when ≥5 valid paddocks, labelled "One season, not proof.").
 - Lag window: `[anchor − lag_months, anchor − 1 day]` (month subtraction clamped to month end); anchor defaults to `first_graze` (first counted pasture day in season) or `season_start`; `lag_months` 6–24 (default 12).

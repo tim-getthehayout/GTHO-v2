@@ -81,7 +81,7 @@ Always rendered, regardless of mode:
 - Time out (optional)
 
 Conditionally rendered — **Feed Transfer** card:
-- `full-event` and `scoped-last` (if feed entries exist on the source event) — Move / Residual radio per batch × location, with forced remaining-quantity input on Residual (per OI-0136).
+- `full-event` and `scoped-last` (if feed entries exist on the source event) — each open line shows the read-only in-paddock amount, blank inputs Left as residual and Moved to new paddock, and Eaten since last check (OI-0366). Settled lines stay read-only.
 - **`scoped-remaining` (OI-0240):** this card **must be hidden**. Do not render Move / Leave as residual radios. Replace it with stay-copy that **feed stays with the groups remaining on this event** (suggested: “Feed stays with groups remaining on this event.”). Default Move must not run `transferWizardPools` — that steals feed from remaining groups. Residual on this mode is a no-op (close-reading already skipped) but its fertility-ledger caption is misleading, so the radios must not appear. UX already said this card was skipped in `scoped-remaining` (OI-0066); `move-wizard.js` still rendered it until OI-0240.
 
 Conditionally rendered — **post-graze observation card** (Residual height, Trampled (%), Recovery min/max days, Notes):
@@ -362,9 +362,9 @@ Moving leftover feed from a closing event to the next event.
 ### 6.1 Flow (integrated into Move Wizard Step 3)
 
 - User sees remaining feed per batch per paddock (from last feed check or estimate)
-- For each batch: "Move to new event?" toggle, quantity to move
-- Remainder = recorded as feed residual (baked-in close reading)
-- **OI-0289 / #583:** if the choice is **Move to new paddock** and the entered remaining is numeric **0** with a usable pool conversion, Save shows `event.feedTransferNothingToCarry` ("Nothing to carry — choose Leave as residual.") and writes nothing. `pool.unavailable` stays only for a missing or unusable conversion, or a quantity above what's available. Blank, non-numeric, or negative remaining stay `event.feedTransferResidualAmountBlocked` (OI-0259). The remaining input has `min="0"`, but a typed negative can still reach Save; OI-0259 already blocks it. Brief: `session_briefs/MOVE_RESIDUAL_HINT_583_2026-12-04.md`.
+- Each open line has blank inputs Left as residual and Moved to new paddock, and Eaten since last check = in paddock - residual - moved (OI-0366). Both blank blocks Save. One blank counts as 0. Residual plus moved above the in-paddock amount blocks Save, shown as text with an icon.
+- The close reading stores residual + moved. Only the moved amount is transferred. Moved 0 writes no transfer.
+- **OI-0289 / #583 (superseded by OI-0366):** moved 0 is valid and writes no transfer. Previously, if the choice is **Move to new paddock** and the entered remaining is numeric **0** with a usable pool conversion, Save shows `event.feedTransferNothingToCarry` ("Nothing to carry — choose Leave as residual.") and writes nothing. `pool.unavailable` stays only for a missing or unusable conversion, or a quantity above what's available. Blank, non-numeric, or negative remaining stay `event.feedTransferResidualAmountBlocked` (OI-0259). The remaining input has `min="0"`, but a typed negative can still reach Save; OI-0259 already blocks it. Brief: `session_briefs/MOVE_RESIDUAL_HINT_583_2026-12-04.md`.
 
 ### 6.2 Data Created
 

@@ -264,8 +264,7 @@ describe('plausibility warning UI', () => {
     seedMoveDest();
     const panel = driveMoveToStep3();
     const residualKey = `${HAY}-${LOC}`;
-    panel.querySelector(`[data-testid="move-wizard-transfer-residual-${residualKey}"]`).click();
-    fill(panel, `[data-testid="move-wizard-residual-input-${residualKey}"]`, '0.66');
+    fill(panel, `[data-testid="move-wizard-left-residual-${residualKey}"]`, '0.66');
     const beforeChecks = getAll('eventFeedChecks').length;
     const beforeOut = getById('events', EVENT).dateOut;
     panel.querySelector('[data-testid="move-wizard-save"]').click();
@@ -281,22 +280,21 @@ describe('plausibility warning UI', () => {
     expect(getById('events', EVENT).dateOut).toBe('2026-11-17');
   });
 
-  it('move-wizard Move-only close shows no warning', () => {
+  it('move-wizard moved-only close previews the close reading', () => {
     seed({ mid: 0.75, include16: true, include17: false });
     seedMoveDest();
     const panel = driveMoveToStep3();
     const residualKey = `${HAY}-${LOC}`;
-    expect(panel.querySelector(`[data-testid="move-wizard-transfer-move-${residualKey}"]`).checked).toBe(true);
-    const residualInput = panel.querySelector(`[data-testid="move-wizard-residual-input-${residualKey}"]`);
+    const residualInput = panel.querySelector(`[data-testid="move-wizard-moved-${residualKey}"]`);
     expect(residualInput).toBeTruthy();
     expect(residualInput.parentElement?.style.display).not.toBe('none');
     expect(residualInput.value).toBe('');
-    fill(panel, `[data-testid="move-wizard-residual-input-${residualKey}"]`, '0.75');
+    fill(panel, `[data-testid="move-wizard-moved-${residualKey}"]`, '0.75');
     const beforeChecks = getAll('eventFeedChecks').length;
     panel.querySelector('[data-testid="move-wizard-save"]').click();
-    expect(panel.querySelector('[data-testid="pool-plausibility-warning"]')).toBeFalsy();
-    expect(getById('events', EVENT).dateOut).toBe('2026-11-17');
-    expect(getAll('eventFeedChecks').length).toBeGreaterThan(beforeChecks);
+    expect(panel.querySelector('[data-testid="pool-plausibility-warning"]')).toBeTruthy();
+    expect(getById('events', EVENT).dateOut).toBe(null);
+    expect(getAll('eventFeedChecks').length).toBe(beforeChecks);
   });
 
   it('pool-transfer Confirm current remaining warns before the confirm dialog', () => {

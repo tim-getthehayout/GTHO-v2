@@ -127,7 +127,7 @@ function setField(testId, value) {
 
 const val = (id) => document.querySelector('[data-testid="' + id + '"]')?.value;
 const settled = (loc) => document.querySelector('[data-testid="move-wizard-transfer-settled-' + HAY + '-' + loc + '"]');
-const openRadio = (loc) => document.querySelector('[data-testid="move-wizard-transfer-move-' + HAY + '-' + loc + '"]');
+const openRadio = (loc) => document.querySelector('[data-testid="move-wizard-moved-' + HAY + '-' + loc + '"]');
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -170,7 +170,7 @@ describe('Move defaults and settled feed lines', () => {
     setField('move-wizard-time-out', '12:30');
     expect(settled(F1)).toBeNull();
     expect(openRadio(F1)).toBeTruthy();
-    expect(openRadio(F1).checked).toBe(true);
+    expect(openRadio(F1)).toBeTruthy();
     const note = document.querySelector('[data-testid="move-wizard-later-check-note"]');
     expect(note.textContent).toContain('A feed check at 3:40 PM is later than this move time (12:30 PM)');
     expect(val('move-wizard-time-out')).toBe('12:30');
@@ -195,7 +195,7 @@ describe('Move defaults and settled feed lines', () => {
     driveToStep3();
     expect(settled(F1)).toBeTruthy();
     expect(openRadio(F4)).toBeTruthy();
-    expect(openRadio(F4).checked).toBe(true);
+    expect(openRadio(F4)).toBeTruthy();
     expect(document.querySelector('[data-testid="move-wizard-all-settled"]')).toBeNull();
   });
 

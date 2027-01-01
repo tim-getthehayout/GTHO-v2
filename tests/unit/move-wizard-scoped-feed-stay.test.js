@@ -133,10 +133,10 @@ function driveToStep3({ scopedGroupWindowId } = {}) {
 }
 
 function transferMoveRadios() {
-  return document.querySelectorAll('[data-testid^="move-wizard-transfer-move-"]');
+  return document.querySelectorAll('[data-testid^="move-wizard-moved-"]');
 }
 function transferResidualRadios() {
-  return document.querySelectorAll('[data-testid^="move-wizard-transfer-residual-"]');
+  return document.querySelectorAll('[data-testid^="move-wizard-left-residual-"]');
 }
 function feedStaysCopy() {
   return document.querySelector('[data-testid="move-wizard-feed-stays"]');
@@ -152,7 +152,7 @@ describe('move wizard — scoped-remaining feed stays on source', () => {
     expect(feedStaysCopy().textContent).toBe('Feed stays with groups remaining on this event.');
     expect(transferMoveRadios()).toHaveLength(0);
     expect(transferResidualRadios()).toHaveLength(0);
-    expect(document.querySelector(`[data-testid="move-wizard-residual-input-${BATCH}-${SRC_LOC}"]`)).toBeFalsy();
+    expect(document.querySelector(`[data-testid="move-wizard-moved-${BATCH}-${SRC_LOC}"]`)).toBeFalsy();
     expect(document.querySelector(`[data-testid="move-wizard-transfer-label-${BATCH}-${SRC_LOC}"]`)).toBeFalsy();
     expect(document.body.textContent).not.toMatch(/Feed Transfer/);
     expect(document.body.textContent).not.toMatch(/No feed to transfer/);
@@ -197,10 +197,10 @@ describe('move wizard — scoped-remaining feed stays on source', () => {
     expect(transferMoveRadios()).toHaveLength(1);
     expect(transferResidualRadios()).toHaveLength(1);
     expect(document.body.textContent).toMatch(/Feed Transfer/);
-    expect(document.body.textContent).toMatch(/Move to new paddock/);
-    expect(document.body.textContent).toMatch(/Leave as residual/);
+    expect(document.body.textContent).toMatch(/Moved to new paddock/);
+    expect(document.body.textContent).toMatch(/Left as residual/);
     // OI-0259: remaining is required (no live prefill). Enter the prior live remaining.
-    document.querySelector(`[data-testid="move-wizard-residual-input-${BATCH}-${SRC_LOC}"]`).value = '4';
+    document.querySelector(`[data-testid="move-wizard-moved-${BATCH}-${SRC_LOC}"]`).value = '4';
     document.querySelector('[data-testid="move-wizard-save"]').click();
     const destEntries = getAll('eventFeedEntries').filter(e => e.eventId !== EVT);
     expect(destEntries).toHaveLength(1);
@@ -216,8 +216,8 @@ describe('move wizard — scoped-remaining feed stays on source', () => {
     expect(transferMoveRadios()).toHaveLength(1);
     expect(transferResidualRadios()).toHaveLength(1);
     expect(document.body.textContent).toMatch(/Feed Transfer/);
-    expect(document.body.textContent).toMatch(/Leave as residual/);
-    document.querySelector(`[data-testid="move-wizard-residual-input-${BATCH}-${SRC_LOC}"]`).value = '4';
+    expect(document.body.textContent).toMatch(/Left as residual/);
+    document.querySelector(`[data-testid="move-wizard-moved-${BATCH}-${SRC_LOC}"]`).value = '4';
     document.querySelector('[data-testid="move-wizard-save"]').click();
     const destEntries = getAll('eventFeedEntries').filter(e => e.eventId !== EVT);
     expect(destEntries).toHaveLength(1);

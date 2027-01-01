@@ -121,8 +121,8 @@ function driveToStep3() {
 }
 
 function inputEl() {
-  return document.querySelector(`[data-testid="move-wizard-residual-input-${FEED_TYPE}-${SRC_LOC}"]`)
-    || document.querySelector(`[data-testid="move-wizard-residual-input-${BATCH}-${SRC_LOC}"]`);
+  return document.querySelector(`[data-testid="move-wizard-moved-${FEED_TYPE}-${SRC_LOC}"]`)
+    || document.querySelector(`[data-testid="move-wizard-moved-${BATCH}-${SRC_LOC}"]`);
 }
 
 function hintEl() {
@@ -160,8 +160,7 @@ describe('OI-0259 Move Step 3 close feed check (schema 48 pools)', () => {
     expect(hint.textContent).toMatch(/In the paddock at the move time:\s*7/);
     expect(hint.parentElement.style.display).not.toBe('none');
 
-    const residualRadio = document.querySelector(`[data-testid^="move-wizard-transfer-residual-"]`);
-    residualRadio.click();
+    expect(document.querySelector('[data-testid^="move-wizard-left-residual-"]')).toBeTruthy();
     expect(input.value).toBe('');
     expect(hint.parentElement.style.display).not.toBe('none');
   });
@@ -176,17 +175,17 @@ describe('OI-0259 Move Step 3 close feed check (schema 48 pools)', () => {
 
     input.value = '';
     save();
-    expect(status()).toMatch(/remaining for every leftover stored-feed/i);
+    expect(status()).toMatch(/left as residual or moved|remaining for every leftover stored-feed/i);
     expect(getAll('events')).toHaveLength(eventsBefore);
 
     input.value = 'nope';
     save();
-    expect(status()).toMatch(/remaining for every leftover stored-feed/i);
+    expect(status()).toMatch(/left as residual or moved|remaining for every leftover stored-feed/i);
     expect(getAll('events')).toHaveLength(eventsBefore);
 
     input.value = '-2';
     save();
-    expect(status()).toMatch(/remaining for every leftover stored-feed/i);
+    expect(status()).toMatch(/left as residual or moved|remaining for every leftover stored-feed/i);
     expect(getAll('events')).toHaveLength(eventsBefore);
   });
 
@@ -215,8 +214,7 @@ describe('OI-0259 Move Step 3 close feed check (schema 48 pools)', () => {
   it('Residual uses entered qty for close-reading and writes no dest carry', () => {
     seedFeed({ delivered: 10, checkRemaining: 7 });
     driveToStep3();
-    document.querySelector(`[data-testid^="move-wizard-transfer-residual-"]`).click();
-    inputEl().value = '4';
+    document.querySelector('[data-testid^="move-wizard-left-residual-"]').value = '4';
     document.querySelector('[data-testid="move-wizard-save"]').click();
 
     const { closeReading, items } = closeReadingItems();
@@ -229,7 +227,7 @@ describe('OI-0259 Move Step 3 close feed check (schema 48 pools)', () => {
   it('pasture-only events show no leftover radios and Save proceeds', () => {
     driveToStep3();
     expect(document.querySelector('[data-testid^="move-wizard-transfer-move-"]')).toBeNull();
-    expect(document.querySelector('[data-testid^="move-wizard-residual-input-"]')).toBeNull();
+    expect(document.querySelector('[data-testid^="move-wizard-moved-"]')).toBeNull();
     document.querySelector('[data-testid="move-wizard-save"]').click();
     expect(getAll('events').filter(e => e.id !== EVT)).toHaveLength(1);
   });

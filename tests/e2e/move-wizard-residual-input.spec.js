@@ -78,7 +78,7 @@ test.describe('OI-0136 — residual input captures farmer-corrected value', () =
     // is required for both choices and is not prefilled.
     const safeKey = `${candidate.entry.batch_id}-${candidate.entry.location_id}`;
     await page.click(`[data-testid="move-wizard-transfer-residual-${safeKey}"]`);
-    const input = page.locator(`[data-testid="move-wizard-residual-input-${safeKey}"]`);
+    const input = page.locator(`[data-testid="move-wizard-moved-${safeKey}"]`);
     await expect(input).toBeVisible();
     await input.fill('0.07');
     await page.click('[data-testid="move-wizard-save"]');

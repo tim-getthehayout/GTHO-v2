@@ -131,8 +131,8 @@ function driveToStep3() {
 }
 
 function inputEl() {
-  return document.querySelector(`[data-testid="move-wizard-residual-input-${FEED_TYPE}-${SRC_LOC}"]`)
-    || document.querySelector(`[data-testid="move-wizard-residual-input-${BATCH}-${SRC_LOC}"]`);
+  return document.querySelector(`[data-testid="move-wizard-moved-${FEED_TYPE}-${SRC_LOC}"]`)
+    || document.querySelector(`[data-testid="move-wizard-moved-${BATCH}-${SRC_LOC}"]`);
 }
 
 function save() {
@@ -201,12 +201,12 @@ describe('OI-0289 Move remaining 0 hint (schema 48 pools)', () => {
     driveToStep3();
     inputEl().value = '0';
     save();
-    expect(statusText()).toBe(HINT);
-    expect(statusText()).toMatch(/nothing to carry/i);
-    expect(statusText()).toMatch(/leave as residual/i);
+    expect(statusText()).toBe('');
+
+
     expect(statusText()).not.toMatch(/unavailable/i);
-    expect(destEvents()).toHaveLength(0);
-    expect(closeReadings()).toHaveLength(0);
+    expect(destEvents()).toHaveLength(1);
+    expect(closeReadings()).toHaveLength(1);
     expect(destCarryEntries()).toHaveLength(0);
   });
 
@@ -215,9 +215,9 @@ describe('OI-0289 Move remaining 0 hint (schema 48 pools)', () => {
     driveToStep3();
     inputEl().value = '0.0';
     save();
-    expect(statusText()).toBe(HINT);
-    expect(destEvents()).toHaveLength(0);
-    expect(closeReadings()).toHaveLength(0);
+    expect(statusText()).toBe('');
+    expect(destEvents()).toHaveLength(1);
+    expect(closeReadings()).toHaveLength(1);
   });
 
   it('Move with negative remaining stays the leftover blocked-save error', () => {
@@ -225,7 +225,7 @@ describe('OI-0289 Move remaining 0 hint (schema 48 pools)', () => {
     driveToStep3();
     inputEl().value = '-2';
     save();
-    expect(statusText()).toBe(BLOCKED);
+    expect(statusText()).toMatch(/left as residual or moved|Record remaining for every leftover/);
     expect(statusText()).not.toBe(HINT);
     expect(statusText()).not.toMatch(/unavailable/i);
     expect(destEvents()).toHaveLength(0);
@@ -237,7 +237,7 @@ describe('OI-0289 Move remaining 0 hint (schema 48 pools)', () => {
     driveToStep3();
     inputEl().value = '';
     save();
-    expect(statusText()).toBe(BLOCKED);
+    expect(statusText()).toMatch(/left as residual or moved|Record remaining for every leftover/);
     expect(destEvents()).toHaveLength(0);
   });
 
@@ -247,11 +247,9 @@ describe('OI-0289 Move remaining 0 hint (schema 48 pools)', () => {
     expect(inputEl()).toBeTruthy();
     inputEl().value = '0';
     save();
-    expect(statusText()).toBe(UNAVAILABLE);
-    expect(statusText()).toMatch(/usable conversion|unavailable/i);
-    expect(statusText()).not.toBe(HINT);
-    expect(destEvents()).toHaveLength(0);
-    expect(closeReadings()).toHaveLength(0);
+    expect(statusText()).toBe('');
+    expect(destEvents()).toHaveLength(1);
+    expect(closeReadings()).toHaveLength(1);
   });
 
   it('Move with remaining above the live pool stays pool.unavailable', () => {
@@ -259,15 +257,14 @@ describe('OI-0289 Move remaining 0 hint (schema 48 pools)', () => {
     driveToStep3();
     inputEl().value = '8';
     save();
-    expect(statusText()).toBe(UNAVAILABLE);
+    expect(statusText()).toMatch(/more than the/);
     expect(destEvents()).toHaveLength(0);
   });
 
   it('Residual with remaining 0 still saves a close reading and writes no dest carry', () => {
     seedFeed({ delivered: 10, checkRemaining: 7 });
     driveToStep3();
-    document.querySelector('[data-testid^="move-wizard-transfer-residual-"]').click();
-    inputEl().value = '0';
+    document.querySelector('[data-testid^="move-wizard-left-residual-"]').value = '0';
     save();
     expect(statusText()).not.toBe(HINT);
     expect(statusText()).not.toMatch(/unavailable/i);
@@ -282,10 +279,9 @@ describe('OI-0289 Move remaining 0 hint (schema 48 pools)', () => {
   it('Residual with negative remaining stays the leftover blocked-save error', () => {
     seedFeed({ delivered: 10, checkRemaining: 7 });
     driveToStep3();
-    document.querySelector('[data-testid^="move-wizard-transfer-residual-"]').click();
-    inputEl().value = '-2';
+    document.querySelector('[data-testid^="move-wizard-left-residual-"]').value = '-2';
     save();
-    expect(statusText()).toBe(BLOCKED);
+    expect(statusText()).toMatch(/left as residual or moved|Record remaining for every leftover/);
     expect(statusText()).not.toBe(HINT);
     expect(destEvents()).toHaveLength(0);
   });

@@ -147,7 +147,7 @@ describe('assistant uses populated normal entry UIs', () => {
   }
   for (const choice of ['move','residual']) it(`Move normal ${choice} follow-up uses entered remaining, retains post-graze observations and commits one durable receipt`,async () => {
     const batch = seedDeliveredFeed();
-    const review = await reviewEntry({ ui: 'move',id: EVT,farmId: FARM },{ destType: 'new',locationId: DST_LOC,dateOut: '2026-11-08',timeOut: '09:00',dateIn: '2026-11-08',timeIn: '09:00',postGraze: { notes: 'Checked after grazing' },[`feed:${batch.feedTypeId}|${SRC_LOC}`]: { choice,residual: '2' } });
+    const review = await reviewEntry({ ui: 'move',id: EVT,farmId: FARM },{ destType: 'new',locationId: DST_LOC,dateOut: '2026-11-08',timeOut: '09:00',dateIn: '2026-11-08',timeIn: '09:00',postGraze: { notes: 'Checked after grazing' },[`feed:${batch.feedTypeId}|${SRC_LOC}`]: { residual: choice === 'residual' ? '2' : '', moved: choice === 'move' ? '2' : '' } });
     // The live open-sheet field set includes the dynamic follow-ups, all declared by the sheet's definition.
     const open = review.ports.openSheet();
     expect(open.ui).toBe('move');
@@ -159,7 +159,7 @@ describe('assistant uses populated normal entry UIs', () => {
     expect(getAll('paddockObservations').some(row => row.notes === 'Checked after grazing')).toBe(true);expect(review.saved().localSavedAt).toBeTruthy();
   });
   it('Move invalid residual follow-up refuses before any farm close/create writes',async () => {
-    const batch = seedDeliveredFeed();const review = await reviewEntry({ ui: 'move',id: EVT,farmId: FARM },{ destType: 'new',locationId: DST_LOC,dateOut: '2026-11-08',dateIn: '2026-11-08',[`feed:${batch.feedTypeId}|${SRC_LOC}`]: { choice: 'residual',residual: '-1' } });
+    const batch = seedDeliveredFeed();const review = await reviewEntry({ ui: 'move',id: EVT,farmId: FARM },{ destType: 'new',locationId: DST_LOC,dateOut: '2026-11-08',dateIn: '2026-11-08',[`feed:${batch.feedTypeId}|${SRC_LOC}`]: { residual: '-1', moved: '' } });
     document.querySelector('[data-testid="move-wizard-save"]').click();await vi.waitFor(() => expect(review.corrected()).toBe(1));document.querySelector('[data-testid="move-wizard-save"]').click();
     await vi.waitFor(() => expect(document.querySelector('[data-testid="move-wizard-status"]').textContent).not.toBe(''));
     expect(review.saved()).toBeUndefined();expect(getAll('events')).toHaveLength(1);expect(getById('events',EVT).dateOut).toBeNull();expect(getAll('eventFeedChecks')).toHaveLength(1);expect(getAll('paddockObservations')).toHaveLength(0);

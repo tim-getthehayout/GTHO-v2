@@ -396,7 +396,7 @@ describe('close, sub-move, wizard, move, and prior-window pool lines', () => {
     document.querySelector('[data-testid="location-picker-item-p3"]').click();
     document.querySelector('[data-testid="move-wizard-step-2-next"]').click();
     const panel = document.querySelector('#move-wizard-sheet-panel');
-    expect(panel.querySelector(`[data-testid="move-wizard-residual-input-${HAY}-${F5}"]`)).toBeNull();
+    expect(panel.querySelector(`[data-testid="move-wizard-moved-${HAY}-${F5}"]`)).toBeNull();
     expect(panel.querySelector(`[data-testid="move-wizard-remaining-hint-${HAY}-${F1}"]`).textContent).toContain('Round bale');
     expect(panel.textContent).not.toContain('0 kg');
     document.body.replaceChildren();
@@ -601,7 +601,7 @@ describe('imperial mass-mode inputs use the farm weight unit', () => {
     document.querySelector('[data-testid="location-picker-item-p3"]').click();
     document.querySelector('[data-testid="move-wizard-step-2-next"]').click();
     const panel = document.querySelector('#move-wizard-sheet-panel');
-    const input = panel.querySelector('[data-testid="move-wizard-residual-input-' + HAY + '-' + F1 + '"]');
+    const input = panel.querySelector('[data-testid="move-wizard-moved-' + HAY + '-' + F1 + '"]');
     expect(input.value).toBe('');
     expect(panel.textContent).toContain('(lb)');
     input.value = String(lbOf(100));

@@ -53,7 +53,7 @@ import { findPriorWindowsToEnd, renderPriorWindowOffers, acceptedOfferGroupIds, 
 import {
   deriveMoveWizardMode, selfOwnedMoveLocationIds, moveDestinationPreflightError,
 } from './open-cohort.js';
-import { groupAmountText, unitLabelForMode, poolInputCanonicalValue } from '../feed/pool-display.js';
+import { groupAmountText, unitLabelForMode, poolInputCanonicalValue, poolInputDisplayValue, poolAmountText } from '../feed/pool-display.js';
 import { feedUnitLabel } from '../../utils/feed-units.js';
 
 // ---------------------------------------------------------------------------
@@ -80,7 +80,6 @@ export function openMoveWizard(sourceEvent, operationId, farmId, opts = {}) {
   clear(panel);
 
   const unitSys = getUnitSystem();
-  const todayStr = getLocalTodayStr();
 
   // OI-0066: scoped variant — the wizard moves one group off the source event
   // instead of the whole event. The source event stays open as long as any
@@ -219,10 +218,43 @@ function normalizedMoveTime(time) {
 
 function wizardPoolGroups(eventId,date,time){return Object.fromEntries([...liveFeedPools(eventId,date,time)].map(([,pool])=>{const mode=poolDisplayMode(pool);return [`${pool.feedTypeId}|${pool.locationId}`,{feedTypeId:pool.feedTypeId,locationId:pool.locationId,total:pool.q??NaN,unit:mode.unit,massBased:mode.massBased}];}));}
 /** OI-0259: Step 3 remaining input is the close-check qty (no live prefill). */
+function readSplitInput(input, massBased) {
+  const raw = input ? String(input.value).trim() : '';
+  if (raw === '') return { blank: true, value: 0, invalid: false };
+  const typed = Number(raw);
+  if (!Number.isFinite(typed) || typed < 0) return { blank: false, value: NaN, invalid: true };
+  if (!massBased) return { blank: false, value: typed, invalid: false };
+  const canonical = poolInputCanonicalValue(input, true);
+  if (!Number.isFinite(canonical) || canonical < 0) return { blank: false, value: NaN, invalid: true };
+  return { blank: false, value: canonical, invalid: false };
+}
+
+function splitAmounts(toggle) {
+  const residual = readSplitInput(toggle?.residualInput, !!toggle?.massBased);
+  const moved = readSplitInput(toggle?.movedInput, !!toggle?.massBased);
+  return {
+    residual,
+    moved,
+    bothBlank: residual.blank && moved.blank,
+    invalid: residual.invalid || moved.invalid,
+    close: residual.value + moved.value,
+    movedQty: moved.value,
+  };
+}
+
 function enteredRemainingQty(toggle) {
-  const v = toggle?.residualInput ? String(toggle.residualInput.value).trim() : '';
-  if (!toggle?.residualInput || v === '' || !toggle.massBased) return Number(v);
-  return poolInputCanonicalValue(toggle.residualInput, true);
+  return splitAmounts(toggle).close;
+}
+
+function enteredMovedQty(toggle) {
+  return splitAmounts(toggle).movedQty;
+}
+
+function displaySplitNumber(canonical, toggle) {
+  const shown = poolInputDisplayValue(canonical, !!toggle?.massBased);
+  const n = Number(shown);
+  if (!Number.isFinite(n)) return String(shown);
+  return String(Math.round(n * 1e8) / 1e8);
 }
 
 // OI-0289 / #583: locked key and copy in en.json (`event.feedTransferNothingToCarry`).
@@ -245,9 +277,11 @@ export function poolMoveCarryPreflightMessage({ conversion, qty, availableQty })
 }
 
 function transferWizardPools(toggles,sourceEvent,destinationEventId,destinationLocationId,operationId,date,time,arrival){
-  for(const toggle of toggles||[]){if(toggle.choice!=='move')continue;
+  for(const toggle of toggles||[]){
+    const movedQty = enteredMovedQty(toggle);
+    if(!(movedQty > 0)) continue;
     const arrived=arrival && rowInstant(arrival.date,arrival.time)!==rowInstant(date,time)?arrival:afterObservation(date,time);
-    writePoolTransfer({operationId,eventId:sourceEvent.id,feedTypeId:toggle.feedTypeId,locationId:toggle.locationId,date,time,quantity:enteredRemainingQty(toggle),unit:toggle.unit,destinationEventId,destinationLocationId,arrival:arrived,allowClosed:true});
+    writePoolTransfer({operationId,eventId:sourceEvent.id,feedTypeId:toggle.feedTypeId,locationId:toggle.locationId,date,time,quantity:movedQty,unit:toggle.unit,destinationEventId,destinationLocationId,arrival:arrived,allowClosed:true});
   }
 }
 
@@ -726,7 +760,16 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
       const residualInput = el('input', {
         type: 'number', className: 'auth-input settings-input',
         value: '', min: '0', step: 'any',
-        'data-testid': `move-wizard-residual-input-${safeKey}`,
+        'data-testid': 'move-wizard-left-residual-' + safeKey,
+      });
+      const movedInput = el('input', {
+        type: 'number', className: 'auth-input settings-input',
+        value: '', min: '0', step: 'any',
+        'data-testid': 'move-wizard-moved-' + safeKey,
+      });
+      const eatenLine = el('div', {
+        className: 'form-hint',
+        'data-testid': 'move-wizard-eaten-' + safeKey,
       });
       const toggle = {
         key,
@@ -735,45 +778,55 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
         unit,
         massBased: !!group.massBased,
         locationId: group.locationId,
+        locationName: locName,
         total: group.total,
-        choice: 'move',  // default
         residualInput,
+        movedInput,
+        eatenLine,
       };
-      const radioName = `move-wizard-transfer-${safeKey}`;
-      const moveRadio = el('input', {
-        type: 'radio', name: radioName, value: 'move',
-        checked: 'true',
-        'data-testid': `move-wizard-transfer-move-${safeKey}`,
-      });
-      const residualRadio = el('input', {
-        type: 'radio', name: radioName, value: 'residual',
-        'data-testid': `move-wizard-transfer-residual-${safeKey}`,
-      });
+      const refreshEaten = () => {
+        const split = splitAmounts(toggle);
+        if (split.invalid) {
+          eatenLine.textContent = '⚠ ' + t('event.feedTransferResidualAmountBlocked');
+          return;
+        }
+        if (!split.bothBlank && split.close > Number(group.total) + 1e-8) {
+          eatenLine.textContent = '⚠ ' + t('event.moveFeedSplitOver', {
+            sum: displaySplitNumber(split.close, toggle),
+            amount: displaySplitNumber(group.total, toggle),
+            loc: locName,
+          });
+          return;
+        }
+        const eaten = Number(group.total) - (split.bothBlank ? 0 : split.close);
+        eatenLine.textContent = t('event.moveFeedEaten', {
+          amount: poolAmountText(eaten, { massBased: !!group.massBased, unit: unit || null }),
+        });
+      };
+      toggle.refreshEaten = refreshEaten;
+      residualInput.addEventListener('input', refreshEaten);
+      movedInput.addEventListener('input', refreshEaten);
+      refreshEaten();
       const residualInputWrap = el('div', {
-        style: { paddingLeft: '24px', marginTop: 'var(--space-2)' },
+        style: { marginTop: 'var(--space-2)' },
       }, [
         el('div', {
           className: 'form-hint',
-          'data-testid': `move-wizard-remaining-hint-${safeKey}`,
+          'data-testid': 'move-wizard-remaining-hint-' + safeKey,
         }, [
-          `${t('event.moveFeedInPaddock')}: ${amountText}`,
+          t('event.moveFeedInPaddock') + ': ' + amountText,
         ]),
         el('label', { className: 'form-label', style: { fontSize: '12px' } }, [
-          `${t('event.feedTransferResidualAmountLabel', { loc: locName })}${unitWord ? ` (${unitWord})` : ''}`,
+          t('event.moveFeedLeftAsResidual') + (unitWord ? ' (' + unitWord + ')' : ''),
         ]),
         residualInput,
+        el('label', { className: 'form-label', style: { fontSize: '12px' } }, [
+          t('event.moveFeedMovedToNew') + (unitWord ? ' (' + unitWord + ')' : ''),
+        ]),
+        movedInput,
+        eatenLine,
         ...residualAlreadyLines(sourceEvent.id, group.locationId, group.feedTypeId),
       ]);
-      moveRadio.addEventListener('change', () => {
-        if (moveRadio.checked) toggle.choice = 'move';
-      });
-      residualRadio.addEventListener('change', () => {
-        if (residualRadio.checked) toggle.choice = 'residual';
-      });
-      toggle.setChoice = choice => {
-        if (!['move','residual'].includes(choice)) throw new Error('invalid-feed-transfer-choice');
-        const radio = choice === 'move' ? moveRadio : residualRadio; radio.checked = true; radio.dispatchEvent(new Event('change'));
-      };
       transferToggles.push(toggle);
 
       feedSection.appendChild(el('div', {
@@ -784,21 +837,6 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
           'data-testid': `move-wizard-transfer-label-${safeKey}`,
         }, [
           `${batchName} → ${locName}`,
-        ]),
-        el('label', {
-          style: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)', padding: '4px 0', cursor: 'pointer' },
-        }, [
-          moveRadio,
-          el('span', { style: { fontSize: '13px' } }, [t('event.feedTransferMoveLabel')]),
-        ]),
-        el('label', {
-          style: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)', padding: '4px 0', cursor: 'pointer' },
-        }, [
-          residualRadio,
-          el('div', {}, [
-            el('div', { style: { fontSize: '13px' } }, [t('event.feedTransferResidualLabel')]),
-            el('div', { style: { fontSize: '11px', color: 'var(--text2)' } }, [t('event.feedTransferResidualCaption')]),
-          ]),
         ]),
         residualInputWrap,
       ]));
@@ -855,8 +893,9 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
     for (const row of state.feedDraft) {
       const toggle = transferToggles.find((item) => item.key === row.key);
       if (!toggle) continue;
-      if (toggle.residualInput) toggle.residualInput.value = row.value;
-      if (row.choice && toggle.setChoice) toggle.setChoice(row.choice);
+      if (toggle.residualInput) toggle.residualInput.value = row.residual ?? row.value ?? '';
+      if (toggle.movedInput) toggle.movedInput.value = row.moved ?? '';
+      toggle.refreshEaten?.();
     }
   }
   closeSection.appendChild(feedHost);
@@ -865,15 +904,16 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
     state.timeOut = inputs.timeOut.value;
     const kept = transferToggles.map((toggle) => ({
       key: toggle.key,
-      choice: toggle.choice,
-      value: toggle.residualInput ? toggle.residualInput.value : '',
+      residual: toggle.residualInput ? toggle.residualInput.value : '',
+      moved: toggle.movedInput ? toggle.movedInput.value : '',
     }));
     paintFeedTransfer();
     for (const row of kept) {
       const toggle = transferToggles.find((item) => item.key === row.key);
       if (!toggle) continue;
-      if (toggle.residualInput) toggle.residualInput.value = row.value;
-      if (row.choice && toggle.setChoice) toggle.setChoice(row.choice);
+      if (toggle.residualInput) toggle.residualInput.value = row.residual ?? row.value ?? '';
+      if (toggle.movedInput) toggle.movedInput.value = row.moved ?? '';
+      toggle.refreshEaten?.();
     }
   };
   inputs.dateOut.addEventListener('input', rebuildFeed);
@@ -898,20 +938,40 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
     clear(statusEl);
     const dateOut=inputs.dateOut.value,timeOut=inputs.timeOut.value||null;
     const feedTime=feedTransferTime(dateOut,timeOut,operationId);
+    // Assistant review confirms first; executeMoveWizard applies the same split gates.
+    if (!opts.review) for (const toggle of transferToggles || []) {
+      const split = splitAmounts(toggle);
+      if (split.bothBlank) {
+        statusEl.appendChild(el('span', { 'data-testid': 'move-wizard-split-error' }, ['⚠ ' + t('event.moveFeedSplitRequired', { loc: toggle.locationName || '' })]));
+        return;
+      }
+      if (split.invalid) {
+        statusEl.appendChild(el('span', { 'data-testid': 'move-wizard-split-error' }, ['⚠ ' + t('event.feedTransferResidualAmountBlocked')]));
+        return;
+      }
+      if (split.close > Number(toggle.total) + 1e-8) {
+        statusEl.appendChild(el('span', { 'data-testid': 'move-wizard-split-error' }, ['⚠ ' + t('event.moveFeedSplitOver', {
+          sum: displaySplitNumber(split.close, toggle),
+          amount: displaySplitNumber(toggle.total, toggle),
+          loc: toggle.locationName || '',
+        })]));
+        return;
+      }
+    }
     const isScoped=!!state.scopedGroupWindowId;
     const feedEntries=isScoped?[]:getAll('eventFeedEntries').filter(e=>e.eventId===sourceEvent.id);
     if(poolWritesEnabled() && feedEntries.length && !force && dateOut){
       try {
         const groups=wizardPoolGroups(sourceEvent.id,dateOut,feedTime);
         const toggles=new Map((transferToggles||[]).map(row=>[row.key,row]));
-        const readings=Object.entries(groups).flatMap(([key,group])=>{const toggle=toggles.get(key);if(toggle?.choice!=='residual')return [];return [{feedTypeId:group.feedTypeId,locationId:group.locationId,unit:group.unit,remainingQuantity:enteredRemainingQty(toggle)}];});
+        const readings=Object.entries(groups).flatMap(([key,group])=>{const toggle=toggles.get(key);if(!toggle)return [];const split=splitAmounts(toggle);if(split.bothBlank||split.invalid)return [];return [{feedTypeId:group.feedTypeId,locationId:group.locationId,unit:group.unit,remainingQuantity:split.close}];});
         if(readings.length && readings.every(row=>Number.isFinite(row.remainingQuantity) && row.remainingQuantity>=0)){
           const warnings=previewPoolCheck({operationId,eventId:sourceEvent.id,date:dateOut,time:feedTime,readings,isCloseReading:true});
           if(warnings.length){
             renderPlausibilityWarnings(warningEl,warnings,{
               onFix:()=>{
                 const first=warnings[0];
-                const toggle=(transferToggles||[]).find(row=>row.choice==='residual' && `${sourceEvent.id}|${row.locationId}|${row.feedTypeId}`===first.poolKey);
+                const toggle=(transferToggles||[]).find(row=> `${sourceEvent.id}|${row.locationId}|${row.feedTypeId}`===first.poolKey);
                 toggle?.residualInput?.focus();
               },
               onSaveAnyway:()=>attemptSave(true),
@@ -950,8 +1010,8 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
         state.timeIn = keptTime;
         state.feedDraft = transferToggles.map((toggle) => ({
           key: toggle.key,
-          choice: toggle.choice,
-          value: toggle.residualInput ? toggle.residualInput.value : '',
+          residual: toggle.residualInput ? toggle.residualInput.value : '',
+          moved: toggle.movedInput ? toggle.movedInput.value : '',
         }));
         if (postGraze) state.postGrazeDraft = postGraze.getValues();
         if (preGraze) state.preGrazeDraft = preGraze.getValues();
@@ -976,13 +1036,14 @@ function renderStep3(panel, state, sourceEvent, operationId, farmId, unitSys, op
     const toggleKey = toggle.key;
     fields[key] = { get: () => {
       const live = transferToggles.find((item) => item.key === toggleKey) || toggle;
-      return { choice: live.choice, residual: live.residualInput?.value || null };
+      return { residual: live.residualInput?.value || null, moved: live.movedInput?.value || null };
     }, set: value => {
       // These are normal wizard follow-up controls, not inferred feed quantities.
       // Date/time fields are applied first and rebuild the rows, so write the live toggle.
       const live = transferToggles.find((item) => item.key === toggleKey) || toggle;
-      live.setChoice(value.choice);
-      if (live.residualInput) live.residualInput.value = value.residual ?? '';
+      if (live.residualInput) live.residualInput.value = value?.residual ?? '';
+      if (live.movedInput) live.movedInput.value = value?.moved ?? '';
+      live.refreshEaten?.();
     } };
   }
   opts.review?.bind({ ui: 'Move wizard',close: () => moveWizardSheet.close(),entityType: 'events',status: statusEl,fields: bindEntryFields(MOVE_ENTRY_FIELDS, fields),savedRecordId: () => state.destType === 'join' ? state.existingEventId : null });
@@ -1066,9 +1127,21 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
   // gate to both Move and Residual (parity with OI-0119 sub-move close).
   if (transferToggles && transferToggles.length) {
     for (const toggle of transferToggles) {
-      const v = toggle.residualInput ? toggle.residualInput.value.trim() : '';
-      if (v === '' || Number.isNaN(Number(v)) || Number(v) < 0) {
-        statusEl.appendChild(el('span', {}, [t('event.feedTransferResidualAmountBlocked')]));
+      const split = splitAmounts(toggle);
+      if (split.bothBlank) {
+        statusEl.appendChild(el('span', { 'data-testid': 'move-wizard-split-error' }, ['⚠ ' + t('event.moveFeedSplitRequired', { loc: toggle.locationName || '' })]));
+        return;
+      }
+      if (split.invalid) {
+        statusEl.appendChild(el('span', { 'data-testid': 'move-wizard-split-error' }, ['⚠ ' + t('event.feedTransferResidualAmountBlocked')]));
+        return;
+      }
+      if (split.close > Number(toggle.total) + 1e-8) {
+        statusEl.appendChild(el('span', { 'data-testid': 'move-wizard-split-error' }, ['⚠ ' + t('event.moveFeedSplitOver', {
+          sum: displaySplitNumber(split.close, toggle),
+          amount: displaySplitNumber(toggle.total, toggle),
+          loc: toggle.locationName || '',
+        })]));
         return;
       }
     }
@@ -1086,10 +1159,10 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
     const dateInPreview = selfOwnedDest ? dateOut : (inputs.dateIn?.value || dateOut);
     const timeInPreview = selfOwnedDest ? timeOut : (inputs.timeIn?.value || null);
     for (const toggle of transferToggles) {
-      if (toggle.choice !== 'move') continue;
+      if (!(enteredMovedQty(toggle) > 0)) continue;
       if(poolWritesEnabled()){
         const pool=liveFeedPools(sourceEvent.id,dateOut,feedTime).get(`${sourceEvent.id}|${toggle.locationId}|${toggle.feedTypeId}`);
-        const qty=enteredRemainingQty(toggle);
+        const qty=enteredMovedQty(toggle);
         const preflight=poolMoveCarryPreflightMessage({conversion:poolConversion(pool),qty,availableQty:pool?.q});
         if(preflight){statusEl.textContent=preflight;return;}
         if(state.destType==='new' && rowInstant(dateInPreview,timeInPreview)<rowInstant(dateOut,timeOut)){statusEl.textContent=t('pool.arrival');return;}
@@ -1240,16 +1313,10 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
       }
       for (const [groupKey, group] of Object.entries(feedGroups)) {
         const toggle = toggleByKey.get(groupKey);
-        const choice = toggle?.choice || 'move';
         let remaining = 0;
-        if (choice === 'residual') {
-          // OI-0136: farmer-entered value from the forced input wins; the
-          // live-remaining default is only a seed. Validation on Save already
-          // rejected blank/negative/non-numeric, so a numeric coercion here
-          // is safe.
-          remaining = toggle?.residualInput
-            ? Number(toggle.residualInput.value)
-            : group.total;
+        if (toggle) {
+          const split = splitAmounts(toggle);
+          remaining = split.close;
         }
         const checkItem = FeedCheckItemEntity.create({
           operationId,
@@ -1265,7 +1332,7 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
         // remaining feed as residual, log a capture signal so the future residual-
         // deposit → fertility-ledger path (OI-0092) can consume it. Real ledger
         // write (table/column TBD per OI-0092) lands in a follow-up PR.
-        if (choice === 'residual' && remaining > 0) {
+        if (toggle && splitAmounts(toggle).residual.value > 0) {
           logger.info('residual-capture', 'feed left as residual on close', {
             eventId: sourceEvent.id,
             batchId: group.batchId,
@@ -1386,7 +1453,7 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
         transferWizardPools(transferToggles,sourceEvent,newEvent.id,feedDestinationId(state),operationId,dateOut,feedTime,{date:dateIn,time:timeIn});
       } else if (canTransferFeed) {
         for (const toggle of transferToggles) {
-          if (toggle.choice !== 'move') continue;
+          if (!(enteredMovedQty(toggle) > 0)) continue;
           const transferEntry = FeedEntryEntity.create({
             operationId,
             eventId: newEvent.id,
@@ -1394,7 +1461,7 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
             locationId: feedDestinationId(state),
             date: dateIn,
             time: timeIn,
-            quantity: enteredRemainingQty(toggle),
+            quantity: enteredMovedQty(toggle),
             sourceEventId: sourceEvent.id,
           });
           add('eventFeedEntries', transferEntry, FeedEntryEntity.validate,

@@ -178,7 +178,8 @@ function setClose(time = TIME_OUT, date = DATE_OUT) {
 }
 
 const save = () => q('move-wizard-save').click();
-const residualInput = (loc) => q(`move-wizard-residual-input-${FEED_TYPE}-${loc}`);
+const residualInput = (loc) => q(`move-wizard-moved-${FEED_TYPE}-${loc}`);
+const leftResidualInput = (loc) => q(`move-wizard-left-residual-${FEED_TYPE}-${loc}`);
 
 function seedDemand() {
   add('animalClasses', AnimalClassEntity.create({
@@ -687,8 +688,7 @@ describe('#574 OI-0286 — Move into the paddock the closing event holds', () =>
       seedHay({ j33: 10 });
       driveToStep3({ pick: [J33] });
       setClose();
-      q(`move-wizard-transfer-residual-${FEED_TYPE}-${J33}`).click();
-      residualInput(J33).value = '4';
+      leftResidualInput(J33).value = '4';
       save();
       expect(entriesOf('pool_carry')).toHaveLength(0);
       expect(entriesOf('pool_removal')).toHaveLength(0);
@@ -751,8 +751,7 @@ describe('#574 OI-0286 — Move into the paddock the closing event holds', () =>
       // (the wizard's own Move does this in Save; here Residual leaves the pool for a direct call)
       driveToStep3({ pick: [J33] });
       setClose();
-      q(`move-wizard-transfer-residual-${FEED_TYPE}-${J33}`).click();
-      residualInput(J33).value = '4';
+      leftResidualInput(J33).value = '4';
       save();
       const dest = newEvents()[0];
       expect(() => writePoolTransfer({

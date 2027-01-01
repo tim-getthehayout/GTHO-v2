@@ -503,7 +503,7 @@ describe('pool-write earlier-arrival refusal', () => {
       paddocks: getAll('eventPaddockWindows'),
       entries: getAll('eventFeedEntries'),
     });
-    const remainingInput = document.querySelector('[data-testid^="move-wizard-residual-input-"]');
+    const remainingInput = document.querySelector('[data-testid^="move-wizard-moved-"]');
     remainingInput.value = '4';
     document.querySelector('[data-testid="move-wizard-save"]').click();
     const status = document.querySelector('[data-testid="move-wizard-status"]');

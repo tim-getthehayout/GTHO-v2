@@ -143,7 +143,7 @@ describe('move-wizard OI-0135 live-remaining wiring', () => {
   it('Move writes entered remaining to destination, not live or delivery total', () => {
     seedFeed({ delivered: 10, checkRemaining: 4 });
     driveToStep3();
-    const input = document.querySelector(`[data-testid="move-wizard-residual-input-${BATCH}-${SRC_LOC}"]`);
+    const input = document.querySelector(`[data-testid="move-wizard-moved-${BATCH}-${SRC_LOC}"]`);
     input.value = '3';
     document.querySelector('[data-testid="move-wizard-save"]').click();
     const newEntries = getAll('eventFeedEntries').filter(e => e.eventId !== EVT);
@@ -159,18 +159,16 @@ describe('move-wizard OI-0136 forced residual input', () => {
   it('Remaining input is visible for Move and Residual and starts blank (no live prefill)', () => {
     seedFeed({ delivered: 10, checkRemaining: 4 });
     driveToStep3();
-    const testId = `move-wizard-residual-input-${BATCH}-${SRC_LOC}`;
+    const testId = `move-wizard-moved-${BATCH}-${SRC_LOC}`;
     const input = document.querySelector(`[data-testid="${testId}"]`);
     expect(input).toBeTruthy();
     expect(input.value).toBe('');
     const wrap = document.querySelector(`[data-testid="move-wizard-remaining-hint-${BATCH}-${SRC_LOC}"]`).parentElement;
     expect(wrap.style.display).not.toBe('none');
 
-    document.querySelector(`[data-testid="move-wizard-transfer-residual-${BATCH}-${SRC_LOC}"]`).click();
     expect(input.value).toBe('');
     expect(wrap.style.display).not.toBe('none');
 
-    document.querySelector(`[data-testid="move-wizard-transfer-move-${BATCH}-${SRC_LOC}"]`).click();
     expect(wrap.style.display).not.toBe('none');
   });
 
@@ -179,12 +177,11 @@ describe('move-wizard OI-0136 forced residual input', () => {
     const itemsBefore = getAll('eventFeedCheckItems').length;
     const checksBefore = getAll('eventFeedChecks').length;
     driveToStep3();
-    document.querySelector(`[data-testid="move-wizard-transfer-residual-${BATCH}-${SRC_LOC}"]`).click();
-    const input = document.querySelector(`[data-testid="move-wizard-residual-input-${BATCH}-${SRC_LOC}"]`);
+    const input = document.querySelector(`[data-testid="move-wizard-left-residual-${BATCH}-${SRC_LOC}"]`);
     input.value = '';
     document.querySelector('[data-testid="move-wizard-save"]').click();
     const status = document.querySelector('[data-testid="move-wizard-status"]');
-    expect(status.textContent).toMatch(/remaining for every leftover stored-feed/i);
+    expect(status.textContent).toMatch(/left as residual or moved|remaining for every leftover stored-feed/i);
     // No new close-reading check + items written, no destination event.
     expect(getAll('eventFeedCheckItems').length).toBe(itemsBefore);
     expect(getAll('eventFeedChecks').length).toBe(checksBefore);
@@ -195,20 +192,18 @@ describe('move-wizard OI-0136 forced residual input', () => {
     seedFeed({ delivered: 10, checkRemaining: 4 });
     const itemsBefore = getAll('eventFeedCheckItems').length;
     driveToStep3();
-    document.querySelector(`[data-testid="move-wizard-transfer-residual-${BATCH}-${SRC_LOC}"]`).click();
-    const input = document.querySelector(`[data-testid="move-wizard-residual-input-${BATCH}-${SRC_LOC}"]`);
+    const input = document.querySelector(`[data-testid="move-wizard-left-residual-${BATCH}-${SRC_LOC}"]`);
     input.value = '-1';
     document.querySelector('[data-testid="move-wizard-save"]').click();
     const status = document.querySelector('[data-testid="move-wizard-status"]');
-    expect(status.textContent).toMatch(/remaining for every leftover stored-feed/i);
+    expect(status.textContent).toMatch(/left as residual or moved|remaining for every leftover stored-feed/i);
     expect(getAll('eventFeedCheckItems').length).toBe(itemsBefore);
   });
 
   it('Residual with farmer-entered remaining writes the entered value', () => {
     seedFeed({ delivered: 10, checkRemaining: 4 });
     driveToStep3();
-    document.querySelector(`[data-testid="move-wizard-transfer-residual-${BATCH}-${SRC_LOC}"]`).click();
-    const input = document.querySelector(`[data-testid="move-wizard-residual-input-${BATCH}-${SRC_LOC}"]`);
+    const input = document.querySelector(`[data-testid="move-wizard-left-residual-${BATCH}-${SRC_LOC}"]`);
     input.value = '2.5';  // farmer walked paddock, corrected from 4 to 2.5
     document.querySelector('[data-testid="move-wizard-save"]').click();
     // The close-reading check created by Save is the only isCloseReading=true row.
@@ -226,12 +221,11 @@ describe('move-wizard OI-0136 forced residual input', () => {
     seedFeed({ delivered: 10, checkRemaining: 4 });
     const eventsBefore = getAll('events').length;
     driveToStep3();
-    document.querySelector(`[data-testid="move-wizard-transfer-move-${BATCH}-${SRC_LOC}"]`).click();
-    const input = document.querySelector(`[data-testid="move-wizard-residual-input-${BATCH}-${SRC_LOC}"]`);
+    const input = document.querySelector(`[data-testid="move-wizard-moved-${BATCH}-${SRC_LOC}"]`);
     input.value = '';
     document.querySelector('[data-testid="move-wizard-save"]').click();
     const status = document.querySelector('[data-testid="move-wizard-status"]');
-    expect(status.textContent).toMatch(/remaining for every leftover stored-feed/i);
+    expect(status.textContent).toMatch(/left as residual or moved|remaining for every leftover stored-feed/i);
     expect(getAll('events')).toHaveLength(eventsBefore);
   });
 
@@ -239,17 +233,17 @@ describe('move-wizard OI-0136 forced residual input', () => {
     seedFeed({ delivered: 10, checkRemaining: 4 });
     const eventsBefore = getAll('events').length;
     driveToStep3();
-    const input = document.querySelector(`[data-testid="move-wizard-residual-input-${BATCH}-${SRC_LOC}"]`);
+    const input = document.querySelector(`[data-testid="move-wizard-moved-${BATCH}-${SRC_LOC}"]`);
     input.value = 'abc';
     document.querySelector('[data-testid="move-wizard-save"]').click();
     expect(document.querySelector('[data-testid="move-wizard-status"]').textContent)
-      .toMatch(/remaining for every leftover stored-feed/i);
+      .toMatch(/left as residual or moved|remaining for every leftover stored-feed/i);
     expect(getAll('events')).toHaveLength(eventsBefore);
 
     input.value = '-1';
     document.querySelector('[data-testid="move-wizard-save"]').click();
     expect(document.querySelector('[data-testid="move-wizard-status"]').textContent)
-      .toMatch(/remaining for every leftover stored-feed/i);
+      .toMatch(/left as residual or moved|remaining for every leftover stored-feed/i);
     expect(getAll('events')).toHaveLength(eventsBefore);
   });
 });

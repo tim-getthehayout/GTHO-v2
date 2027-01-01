@@ -27,6 +27,31 @@ function readingSource(sources) {
  * or 'none' when nothing was counted. defaultKinds lists kinds that supplied
  * at least one default nutrient, in the section 5.4 table order.
  */
+
+function instantOf(date, time) {
+  const clock = time && String(time).length >= 5 ? String(time).slice(0, 5) : '12:00';
+  return String(date || '') + 'T' + clock;
+}
+
+/** Move transfers written just after this close: source removals paired with a pool_carry. */
+function carriedOutAfterClose(check, item, feedTypeId, feedEntries) {
+  const closeAt = instantOf(check.date, check.time);
+  let sum = 0;
+  for (const entry of feedEntries || []) {
+    if (!entry || entry.kind !== 'pool_removal') continue;
+    if (entry.eventId !== check.eventId) continue;
+    if (entry.locationId !== item.locationId) continue;
+    if (feedTypeId && entry.feedTypeId && entry.feedTypeId !== feedTypeId) continue;
+    if (!entry.transferId) continue;
+    const paired = (feedEntries || []).some(row => row && row.kind === 'pool_carry' && row.transferId === entry.transferId);
+    if (!paired) continue;
+    if (instantOf(entry.date, entry.time) <= closeAt) continue;
+    const qty = Number(entry.quantity);
+    if (Number.isFinite(qty) && qty > 0) sum += qty;
+  }
+  return sum;
+}
+
 export function residualCredit(locationId, {
   windowStart,
   windowEnd,
@@ -59,8 +84,12 @@ export function residualCredit(locationId, {
     // Residual only counts when the close reading is in-window for a closed event.
     const items = (feedCheckItems || []).filter(i => i.feedCheckId === check.id && i.locationId === locationId);
     for (const item of items) {
-      const qty = Number(item.remainingQuantity);
-      if (!(Number.isFinite(qty)) || qty <= 0) continue;
+      const recorded = Number(item.remainingQuantity);
+      if (!(Number.isFinite(recorded)) || recorded <= 0) continue;
+      const feedTypeForCarry = item.feedTypeId || feedSnapshot(item, batchMap).feedTypeId || (item.batchId ? batchMap[item.batchId]?.feedTypeId : null) || null;
+      const carried = carriedOutAfterClose(check, item, feedTypeForCarry, feedEntries);
+      const qty = Math.max(0, recorded - carried);
+      if (!(qty > 0)) continue;
       const batch = item.batchId ? batchMap[item.batchId] : null;
       const snap = feedSnapshot(item, batchMap);
       // A DM % of 0 credits nothing and is reported as missing (OI-0276), as before.

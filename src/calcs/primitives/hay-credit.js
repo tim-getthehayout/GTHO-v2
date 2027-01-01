@@ -28,14 +28,33 @@ function readingSource(sources) {
  * at least one default nutrient, in the section 5.4 table order.
  */
 
+function blankTime(time) {
+  return time == null || String(time).trim() === '';
+}
+
+/** Full local timestamp, seconds and milliseconds included. A blank time is noon. */
 function instantOf(date, time) {
-  const clock = time && String(time).length >= 5 ? String(time).slice(0, 5) : '12:00';
-  return String(date || '') + 'T' + clock;
+  const raw = blankTime(time) ? '12:00:00.000' : String(time).trim();
+  const [hms, frac = ''] = raw.split('.');
+  const parts = hms.split(':');
+  const hh = String(parts[0] || '00').padStart(2, '0');
+  const mm = String(parts[1] || '00').padStart(2, '0');
+  const ss = String(parts[2] || '00').padStart(2, '0');
+  const ms = (frac + '000').slice(0, 3);
+  return String(date || '') + 'T' + hh + ':' + mm + ':' + ss + '.' + ms;
+}
+
+/** A paired removal belongs after the close when it is later, or when both times are blank on the close date. */
+function removalFollowsClose(check, entry) {
+  if (String(entry.date || '') !== String(check.date || '')) {
+    return String(entry.date || '') > String(check.date || '');
+  }
+  if (blankTime(check.time) && blankTime(entry.time)) return true;
+  return instantOf(entry.date, entry.time) > instantOf(check.date, check.time);
 }
 
 /** Move transfers written just after this close: source removals paired with a pool_carry. */
 function carriedOutAfterClose(check, item, feedTypeId, feedEntries) {
-  const closeAt = instantOf(check.date, check.time);
   let sum = 0;
   for (const entry of feedEntries || []) {
     if (!entry || entry.kind !== 'pool_removal') continue;
@@ -45,7 +64,7 @@ function carriedOutAfterClose(check, item, feedTypeId, feedEntries) {
     if (!entry.transferId) continue;
     const paired = (feedEntries || []).some(row => row && row.kind === 'pool_carry' && row.transferId === entry.transferId);
     if (!paired) continue;
-    if (instantOf(entry.date, entry.time) <= closeAt) continue;
+    if (!removalFollowsClose(check, entry)) continue;
     const qty = Number(entry.quantity);
     if (Number.isFinite(qty) && qty > 0) sum += qty;
   }

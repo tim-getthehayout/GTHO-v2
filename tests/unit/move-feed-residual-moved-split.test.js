@@ -309,6 +309,34 @@ describe('fertility residual credit excludes carried-out feed', () => {
     const full = credit([]);
     expect(full.nKg).toBeGreaterThan(0);
   });
+
+  it('subtracts a removal stamped one millisecond after the close', () => {
+    const full = credit([]);
+    const split = credit([removal(0.5, '12:02:00.001'), { ...carry, time: '12:02:00.001' }]);
+    expect(split.nKg / full.nKg).toBeCloseTo(1.5 / 2, 6);
+  });
+
+  it('counts a blank-time removal on the same date as a blank-time close', () => {
+    const blankClose = { ...closeCheck, time: null };
+    const full = residualCredit('E-3', {
+      windowStart: '2026-11-01', windowEnd: '2026-11-30',
+      events: [event],
+      feedChecks: [blankClose],
+      feedCheckItems: [item],
+      feedEntries: [],
+      feedTypes: types,
+    });
+    const split = residualCredit('E-3', {
+      windowStart: '2026-11-01', windowEnd: '2026-11-30',
+      events: [event],
+      feedChecks: [blankClose],
+      feedCheckItems: [item],
+      feedEntries: [removal(0.5, null), { ...carry, time: null }],
+      feedTypes: types,
+    });
+    expect(full.nKg).toBeGreaterThan(0);
+    expect(split.nKg / full.nKg).toBeCloseTo(1.5 / 2, 6);
+  });
 });
 
 describe('split coverage for join, cross-farm, mass, scoped, assistant, FED-6', () => {
@@ -494,5 +522,34 @@ describe('scoped split, assistant binding, FED-6 residual, standalone residual',
     });
     expect(withStandalone.nKg).toBeGreaterThan(0);
     expect(laterCarry.nKg).toBeCloseTo(withStandalone.nKg, 8);
+  });
+});
+
+describe('split save credits only the residual left', () => {
+  it('credits 0.85 after a split save of residual 0.85 and moved 2', () => {
+    seedBase();
+    delivery('00000000-0000-0000-0000-000000006201', F1, '2026-12-23', '14:18', 7.6);
+    driveToStep3();
+    fill(left(F1), '0.85');
+    fill(moved(F1), '2');
+    save();
+    expect(status()).toBe('');
+    const close = getAll('eventFeedChecks').find((c) => c.eventId === EVT && c.isCloseReading);
+    const items = getAll('eventFeedCheckItems').filter((i) => i.feedCheckId === close.id);
+    expect(items[0].remainingQuantity).toBeCloseTo(2.85, 8);
+    const args = {
+      windowStart: '2026-12-01',
+      windowEnd: '2026-12-31',
+      events: getAll('events'),
+      feedChecks: getAll('eventFeedChecks'),
+      feedCheckItems: getAll('eventFeedCheckItems'),
+      feedEntries: getAll('eventFeedEntries'),
+      batches: getAll('batches'),
+      feedTypes: getAll('feedTypes').map((t) => ({ ...t, nPct: t.nPct ?? 2, pPct: t.pPct ?? 1, kPct: t.kPct ?? 3 })),
+    };
+    const credited = residualCredit(F1, args);
+    const withoutCarry = residualCredit(F1, { ...args, feedEntries: args.feedEntries.filter((e) => e.kind !== 'pool_carry' && !(e.kind === 'pool_removal' && e.transferId && args.feedEntries.some((c) => c.kind === 'pool_carry' && c.transferId === e.transferId))) });
+    expect(withoutCarry.nKg).toBeGreaterThan(0);
+    expect(credited.nKg / withoutCarry.nKg).toBeCloseTo(0.85 / 2.85, 5);
   });
 });

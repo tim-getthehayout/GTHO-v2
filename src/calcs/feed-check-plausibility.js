@@ -11,7 +11,7 @@ import { feedSnapshot } from './primitives/feed-dm.js';
 const holdsFeed = pool => !!pool && (pool.m == null || pool.m !== 0 || (pool.q != null && pool.q !== 0));
 const LOW_PCT = 50;
 const HIGH_PCT = 400;
-const MIN_HOURS = 12;
+export const MIN_HOURS = 12;
 
 function locFrom(locations, locationId) {
   if (!locations) return null;

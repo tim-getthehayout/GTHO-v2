@@ -400,6 +400,7 @@ export async function handleHerdIntake(args, ctx, helpers) {
         actual_vs_target: {
           measured_days: actual?.show ? actual.days : 0,
           actual_dm_kg_per_day: actualPerDay,
+          basis: actual?.show ? (actual.basis ?? 'latest_interval') : null,
           target_dm_kg_per_day: targetPerDay,
           variance,
           measured_runout_days: !runout?.show

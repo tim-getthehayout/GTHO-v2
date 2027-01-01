@@ -4,6 +4,14 @@
 
 export const RELEASE_NOTES = [
   {
+    id: '2027-01-01',
+    date: '2027-01-01',
+    title: 'Recent intake on the Home event card',
+    highlights: [
+      'When the last feed check is less than 12 hours before the next reading or the close, the Home event card uses the event average intake instead of a rate from those few minutes.',
+    ],
+  },
+  {
     id: '2026-12-30',
     date: '2026-12-30',
     title: 'Trampled forage on grazing close-outs',

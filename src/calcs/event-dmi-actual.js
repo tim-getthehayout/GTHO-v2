@@ -17,7 +17,8 @@
  * event, or no measured day in the window (e.g. a check missing its unit).
  */
 import { registerCalc } from '../utils/calc-registry.js';
-import { addPresenceDays, presenceDaysBetween } from './primitives/time.js';
+import { addPresenceDays, presenceDaysBetween, elapsedHours } from './primitives/time.js';
+import { MIN_HOURS } from './feed-check-plausibility.js';
 import {
   f1HaySpans, eventDmiAllocation, eventAllocationSlice, NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
 } from './f1-close-allocation.js';
@@ -101,7 +102,7 @@ export function computeEventDmiActual(ctx, { today } = {}) {
   const windowSpans = (spans.eventSpans || []).filter(span => span.startStamp >= fromStamp
     && span.endStamp <= toStamp && span.endStamp > span.startStamp);
   const known = windowSpans.filter(span => !span.unknown && span.dm != null);
-  if (!known.length) return { show: false, reason: 'no_measured_days' };
+  if (!known.length && elapsedHours(prev ? localInstantMs(prev.date, prev.time) : localInstantMs(openDate, hayArgs.openTime), localInstantMs(last.date, last.time)) >= MIN_HOURS) return { show: false, reason: 'no_measured_days' };
 
   // Same daily need DMI-8 / Al1 use (OI-0279 per-class; last-day windows kept).
   const demandOpts = {
@@ -139,8 +140,26 @@ export function computeEventDmiActual(ctx, { today } = {}) {
     locationsById,
     noPastureOnlyDayHay: NO_PASTURE_ONLY_DAY_HAY_SPAN_FALLBACK,
   });
-  const fromMs = prev ? localInstantMs(prev.date, prev.time) : localInstantMs(openDate, hayArgs.openTime);
-  const toMs = localInstantMs(last.date, last.time);
+  const latestFromMs = prev ? localInstantMs(prev.date, prev.time) : localInstantMs(openDate, hayArgs.openTime);
+  const latestToMs = localInstantMs(last.date, last.time);
+  let fromMs = latestFromMs;
+  let toMs = latestToMs;
+  let basis = 'latest_interval';
+  let windowStart = prev ? prev.date : openDate;
+  if (!(elapsedHours(latestFromMs, latestToMs) >= MIN_HOURS)) {
+    const closeMs = event.dateOut ? localInstantMs(event.dateOut, eadCloseTime) : Infinity;
+    fromMs = alloc.openMs;
+    toMs = Math.min(latestToMs, closeMs);
+    basis = 'event_average';
+    windowStart = openDate;
+    if (!(elapsedHours(fromMs, toMs) >= MIN_HOURS)) return { show: false, reason: 'interval_too_short', basis: null };
+    const eventFrom = rowInstant(openDate, hayArgs.openTime);
+    const eventTo = rowInstant(last.date, last.time);
+    const eventSpans = (spans.eventSpans || []).filter(span => span.startStamp >= eventFrom
+      && span.endStamp <= eventTo && span.endStamp > span.startStamp);
+    const eventKnown = eventSpans.filter(span => !span.unknown && span.dm != null);
+    if (!eventKnown.length) return { show: false, reason: 'no_measured_days', basis: null };
+  }
   const slice = eventAllocationSlice(alloc, fromMs, toMs);
 
   let need = 0;
@@ -190,8 +209,9 @@ export function computeEventDmiActual(ctx, { today } = {}) {
     grazingDays,
     // Dp3: only all-stored-only windows go amber; exactly 10 % is not amber.
     amber: kind === 'stored' && ratio - DMI_ACTUAL_AMBER_RATIO > 1e-9,
-    windowStart: prev ? prev.date : openDate,
+    windowStart,
     windowEnd: last.date,
+    basis,
     checks: checks.length,
   };
 }

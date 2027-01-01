@@ -12,6 +12,7 @@ import { LIMITS, CONNECTOR_VERSION, TOOL_VERSION } from './config.js';
 import { FARM_ASSISTANT_GUIDE, FARM_ASSISTANT_GUIDE_VERSION } from './assistant-guide.js';
 import { redactIntent } from './redact.js';
 import { offeredTables, isOffered, readableColumns, tableInfo, describeTable } from './catalog.js';
+import { attachAnimalLactation, ANIMAL_DERIVED_FIELDS } from './animal-lactating.js';
 import { RestError } from './rest.js';
 import { RELEASED_SCHEMA_VERSION, isGapFeedbackReleased } from '../../../data/schema-release.js';
 import { ToolError, UnknownToolError } from './tools-errors.js';
@@ -470,9 +471,11 @@ const TOOLS = {
   },
   async describe(args, { begin }) {
     const table = requireTable(args.table, begin.schema_version);
-    return { result: describeTable(table, begin.schema_version), rows: 0, table };
+    const result = describeTable(table, begin.schema_version);
+    if (table === 'animals') result.derived_fields = ANIMAL_DERIVED_FIELDS;
+    return { result, rows: 0, table };
   },
-  async list(args, { begin, db }) {
+  async list(args, { begin, db, now }) {
     const table = requireTable(args.table, begin.schema_version);
     const cols = readableColumns(table, begin.schema_version);
     const columns = new Map(cols.map((c) => [c.column, c]));
@@ -492,9 +495,12 @@ const TOOLS = {
     const rows = await db.select(table, params);
     const more = rows.length > pageSize;
     const page = rows.slice(0, pageSize);
-    return { result: { rows: page, next_cursor: more ? encodeCursor(offset + pageSize, key) : null }, rows: page.length, table, more };
+    const derived = await attachAnimalLactation(table, page, { begin, db, now });
+    const result = { rows: derived.rows, next_cursor: more ? encodeCursor(offset + pageSize, key) : null };
+    if (derived.unknown) result.unknown = derived.unknown;
+    return { result, rows: derived.rows.length, table, more };
   },
-  async get(args, { begin, db }) {
+  async get(args, { begin, db, now }) {
     const table = requireTable(args.table, begin.schema_version);
     if (typeof args.id !== 'string' || !UUID.test(args.id)) throw new ToolError('validation', 'id must be a UUID.');
     const cols = readableColumns(table, begin.schema_version);
@@ -506,7 +512,10 @@ const TOOLS = {
     params.set('limit', '1');
     const rows = await db.select(table, params);
     if (!rows.length) throw new ToolError('not_found', 'No such row on this farm.');
-    return { result: { row: rows[0] }, rows: 1, table };
+    const derived = await attachAnimalLactation(table, [rows[0]], { begin, db, now });
+    const result = { row: derived.rows[0] };
+    if (derived.unknown) result.unknown = derived.unknown;
+    return { result, rows: 1, table };
   },
   insert: (args, ctx) => previewInsert(args, ctx),
   bulk_insert: (args, ctx) => previewBulkInsert(args, ctx),

@@ -131,7 +131,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `ANI-ADA` | animal | AU-days/ac | `group_metrics` |
 | `ANI-AU` | animal | AU | `group_metrics`, `paddock_fertility_response` |
 | `ANI-AUD` | animal | AU-days | `group_metrics`, `paddock_fertility_response` |
-| `ANI-LAC` | animal | status | `group_metrics` |
+| `ANI-LAC` | animal | status | `group_metrics`, `list`, `get` |
 | `MLK-1` | animal | kg + grazing blocks | `milk_summary` |
 | `REP-1` | animal | reproduction windows | `group_metrics` |
 | `CAP-1` | capacity | kg / fraction / hours / kg | `paddock_readiness` |
@@ -457,6 +457,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 
 **DMI-10: Event DMI Actual and Measured Run-out**
 - Computes: Measured consumption on stored-only event days and the measured-rate run-out line (OI-0280, #655 Part 2).
+- **Short interval (OI-0368):** the latest interval is measured in real elapsed time. When it is shorter than the FED-7 minimum of 12 hours, DMI-10 uses the event-level average from the event opening through the latest reading, capped at the close when the event is closed. If that event window is also shorter than 12 hours, there is no estimate (`interval_too_short`). Event-scope `herd_intake` reports `actual_vs_target.basis` as `latest_interval`, `event_average`, or null when there is no estimate.
 
 **REP-2: DMI by Group**
 - Computes: pasture DM eaten and stored DM fed per group over a date range, the same allocation herd intake uses for a group. Head is the live head count on the last counted day. Historical winter rows are not included.
@@ -577,6 +578,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 - Formula: `lactating from latest calved_at ≤ day until dried_off_date, or (non-dairy) until all same-day offspring are weaned; stillbirth starts dairy only; a departed calf does not end it (Q-A1 A)`
 - **Calving day (OI-0360):** a `calvedAt` stored at exactly noon UTC is a date-only value and reads as its UTC calendar date in every zone, including UTC+14. Any other `calvedAt` instant keeps the farm-local calendar day.
 - Source: V2_CALCULATION_SPEC.md §4.2 DMI-2; session_briefs/DRY_LACTATING_STATUS_612_2026-12-04.md
+- **MCP animal reads (OI-0367):** `list` and `get` on `animals` return derived `lactating` and `lactating_heads` for today in the farm's time zone, through `lactationStatusOn` and `lactatingHeadsOnLot`. `describe` lists both in `derived_fields`. Nothing is stored.
 
 **MLK-1: Milk Totals**
 - Computes: Per-pickup totals, daily spread and milking-group grazing blocks (#449).

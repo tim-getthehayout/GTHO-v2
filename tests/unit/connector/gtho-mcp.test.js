@@ -375,7 +375,7 @@ describe('list and get', () => {
     const fake = createFakeSupabase({ tables: { animals, operations: [{ id: OP_A, name: 'Test Farm A' }] } });
     const { body } = await run(fake, call('get', { intent: 'cow T3', table: 'animals', id: animals[3].id }));
     expect(envelopeOf(body).result.row.tag_num).toBe('T3');
-    expect(rest(fake)[2].body).toMatchObject({ p_status: 'ok', p_row_count: 1, p_result_summary: { tool: 'get', table: 'animals', rows: 1 } });
+    expect(fake.requests.find((r) => String(r.path).includes('connector_finish_call'))?.body).toMatchObject({ p_status: 'ok', p_row_count: 1, p_result_summary: { tool: 'get', table: 'animals', rows: 1 } });
     const op = await run(fake, call('get', { intent: 'farm', table: 'operations', id: OP_A }));
     const read = fake.requests.filter((r) => r.path === '/rest/v1/operations').at(-1);
     expect(read.url.searchParams.getAll('id')).toEqual([`eq.${OP_A}`, `eq.${OP_A}`]);

@@ -25,7 +25,7 @@ Get The Hay Out v2 is the pasture and grazing PWA. Vanilla JS, Vite, Supabase, G
 - Domain specs: `V2_SCHEMA_DESIGN.md`, `V2_UX_FLOWS.md`, `V2_APP_ARCHITECTURE.md`, `V2_CALCULATION_SPEC.md`, `V2_INFRASTRUCTURE.md`, `V2_DESIGN_SYSTEM.md`, `V2_MIGRATION_PLAN.md`, `V2_BUILD_INDEX.md`.
 - Backlog stays in `OPEN_ITEMS.md`. Do not copy it into `PROJECT_STATUS.md`.
 - Current session briefs live in `session_briefs/`; completed ones move to `archive/session_briefs/`. New briefs use `profiles/software-project/templates/session-brief.template.md` from the shared rules. Older issue specs are in `archive/github/issues/`; `github/issues/` holds only what is still open there.
-- Schema: the released ceiling is `RELEASED_SCHEMA_VERSION` in `src/data/schema-release.js` (80 on `main` `d019fdc1`; `HELD_SCHEMA_VERSIONS` lists held versions). Prod schema state is recorded in `PROJECT_STATUS.md`. Do not rely on a stamp written in a doc.
+- Schema: the released ceiling is `RELEASED_SCHEMA_VERSION` in `src/data/schema-release.js` (`HELD_SCHEMA_VERSIONS` lists held versions). Prod schema state is recorded in `PROJECT_STATUS.md`. Do not rely on a stamp written in a doc.
 
 ---
 

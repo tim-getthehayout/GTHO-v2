@@ -206,7 +206,7 @@ Box full suite UTC and America/New_York via `/workspace/gtho-test/run-pr.sh`. No
 - **PR #780 OI-0360** (3 `Pacific/Kiritimati` UTC+14 noon-Z failures): `OPEN_ITEMS.md:267` says "needs a Design decision"; it is app date behavior in lactation/calving (`calving-sync.js`), not a clean client polish fix. Excluded.
 - **`valueBatchQuantity`** (`src/calcs/farm-nutrient-balance.js:49-57`) latent null DM %: `farm-nutrient-balance.js` is reachable from `gtho-mcp` (and `gtho-onboarding`), and a fix changes nutrient numbers. Excluded from this client-only batch.
 - **PR #784 landscape legend sideways swipe:** accepted trade-off of Amendment 2 Option A (§14.1); changing it would trade legend width against the NNF strip height. Not clean; leave.
-- **Optional Move Step 3 same-day arrival < departure warning prominence:** "prominence" is a design choice; optional. Leave.
+- **Optional Move Step 3 same-day arrival < departure warning prominence:** **CLOSED 2027-01-01:** superseded by #863 (OI-0365), which links the close and new-start times and makes Save reject a mismatch.
 - **Item #5b (OI-0326 B + OI-0223):** already shipped (`e8d51eea`, Dec 23, 2026, "Add farm time zone picker and plural feed-unit labels"; `src/features/settings/farm-timezone.js`). The derived `lactating` OI tracking note is a docs item, not client polish.
 - Parked/gated, untouched: `OI-0221` / `stored-feed-budget.js`, `OI-0316`, `OI-0234`, `#453`, 8 older `unit_snapshot = null` zero rows backfill, branded `mcp.getthehayout.com`, `OI-0359`.
 

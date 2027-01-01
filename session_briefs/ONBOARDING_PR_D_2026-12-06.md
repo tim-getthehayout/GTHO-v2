@@ -484,8 +484,8 @@ These are small, reversible and consistent with earlier locks. Tim accepted them
 ## 11. References
 
 - `PROJECT_STATUS.md` §3; `OPEN_ITEMS.md` OI-0282.
-- `session_briefs/FARM_CONNECTOR_2026-11-23.md` §1 (item 4 client-neutral), §2 (L1 to L4), §5.2 to §5.4, §8 (Dl = A, Sg = A′).
-- `session_briefs/BOT_CONNECTOR_060_2026-12-03.md` §6.10, §7, §8.2, §10, §14 (Q-T4); `BOT_CONNECTOR_PR_B_2026-12-04.md`; `BOT_CONNECTOR_PR_C_2026-12-04.md` §4, §4.8, §7; `CONNECTOR_USER_APPROVE_ONLY_2026-12-06.md`.
+- `archive/session_briefs/FARM_CONNECTOR_2026-11-23.md` §1 (item 4 client-neutral), §2 (L1 to L4), §5.2 to §5.4, §8 (Dl = A, Sg = A′).
+- `archive/session_briefs/BOT_CONNECTOR_060_2026-12-03.md` §6.10, §7, §8.2, §10, §14 (Q-T4); `BOT_CONNECTOR_PR_B_2026-12-04.md`; `BOT_CONNECTOR_PR_C_2026-12-04.md` §4, §4.8, §7; `CONNECTOR_USER_APPROVE_ONLY_2026-12-06.md`.
 - `V2_INFRASTRUCTURE.md` §5.1a (onboarding seeds), §8.3 and §8.3b (in-app assistant, P1 to P12, billing caps), §8.5 (connector).
 - `src/features/onboarding/` (wizard, `executeOnboarding`, `held-sync.js`, `seed-data.js`); `src/features/assistant/server/` (`identity.js`, `farm-data.js`, `persist-transcript-turns.js`); `src/features/settings/`; `src/entities/farm-setting.js`.
 - Unlanded: `docs/assistant-action-layer` (OI-0215 proposal, `ASSISTANT_ACTION_LAYER_PROPOSAL_2026-11-10.md`).

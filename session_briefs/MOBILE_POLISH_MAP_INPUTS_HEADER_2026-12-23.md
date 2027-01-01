@@ -179,7 +179,7 @@ Keep the native picker working (tap still opens the iOS picker) and keep the val
 ## 8. Out of scope (keep the PR tight)
 
 - No change to `gtho_v2_map_range` (`src/features/map/heat-state.js:12`) or the saved custom map range. The `t2625u` `Dec 11, 2026` End date was a range saved on the device.
-- No Move Step 3 overlap warning, no `"Delivered: N bale"` label change, no `Start Time < Departure Time` warning. Log these as a separate UX follow-up.
+- No Move Step 3 overlap warning, no `"Delivered: N bale"` label change, no `Start Time < Departure Time` warning. Log these as a separate UX follow-up. Start Time warning: **CLOSED 2027-01-01:** superseded by #863 (OI-0365), which links the close and new-start times and makes Save reject a mismatch.
 - No change to `supabase/`, migrations, `RELEASED_SCHEMA_VERSION`, edge functions, `split-heads.js`, `cull-sheet.js`, or `.events-sheets` mount semantics. `.events-sheets` duplicate IDs are a separate follow-up.
 - No phone-landscape Map layout change, no desktop layout change.
 - No WebKit stuck-viewport workaround (§3).

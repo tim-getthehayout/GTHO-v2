@@ -1055,8 +1055,8 @@ Each row represents a paddock's participation in an event. Opening a window = an
 - **no_pasture override** — normally inherited from location type, but can be set per-window for mixed-use locations where you want to track as stored-feed-only for a particular visit.
 - **Closing a window triggers a paddock observation** (recorded in paddock_observations with source='event').
 - **Opening a window also triggers a paddock observation** (pre-graze reading).
-- **Open cohort (OI-0102, specified 2026-10-04, migration 035 applied):** windows opened in one Save share `open_cohort_id`. Null means opened alone. The cohort is a label, not a lock: any member can close early. It is not an anchor. Strip graze still uses `strip_group_id`. See `github/issues/OI-0102_multi-paddock-open.md`.
-- **Strip grazing** — when `is_strip_graze = true`, the window represents a portion of a paddock (sized by `area_pct`). All strips in the same sequence share a `strip_group_id`. UI shows strip-specific controls (advance strip, progress indicator). Calculation layer uses `area_pct` for effective area in stocking density and NPK. Each strip gets its own pre/post-graze observations via the standard window open/close mechanism. See spec: `github/issues/strip-grazing-paddock-windows.md`.
+- **Open cohort (OI-0102, specified 2026-10-04, migration 035 applied):** windows opened in one Save share `open_cohort_id`. Null means opened alone. The cohort is a label, not a lock: any member can close early. It is not an anchor. Strip graze still uses `strip_group_id`. See `archive/github/issues/OI-0102_multi-paddock-open.md`.
+- **Strip grazing** — when `is_strip_graze = true`, the window represents a portion of a paddock (sized by `area_pct`). All strips in the same sequence share a `strip_group_id`. UI shows strip-specific controls (advance strip, progress indicator). Calculation layer uses `area_pct` for effective area in stocking density and NPK. Each strip gets its own pre/post-graze observations via the standard window open/close mechanism. See spec: `archive/github/issues/GH-4_strip-grazing-paddock-windows.md`.
 
 ```sql
 CREATE TABLE event_paddock_windows (
@@ -2388,7 +2388,7 @@ CREATE TABLE animal_notes (
 
 ### 9.12 animal_lactation_periods
 
-**Live in v2** — migration `063_animal_lactation_periods.sql` (#612 / OI-0293 Part 2) was applied to prod on 2026-12-05 (6:46:11 AM ET) and released with schema 64 (#646). Held-state wording from before the apply is retired. The connector catalog offers this table from `CATALOG_SCHEMA_VERSION = 63` (session_briefs/CATALOG_63_LACTATION_PERIODS_2026-12-05.md). When 063 ran before 064, 064's loop added the `connector_look_only_*` policy trio on this table.
+**Live in v2** — migration `063_animal_lactation_periods.sql` (#612 / OI-0293 Part 2) was applied to prod on 2026-12-05 (6:46:11 AM ET) and released with schema 64 (#646). Held-state wording from before the apply is retired. The connector catalog offers this table from `CATALOG_SCHEMA_VERSION = 63` (archive/session_briefs/CATALOG_63_LACTATION_PERIODS_2026-12-05.md). When 063 ran before 064, 064's loop added the `connector_look_only_*` policy trio on this table.
 
 One cohort of a female bulk lot that is lactating over a date range (`start_date` inclusive, `end_date` exclusive / null = ongoing). `calved_on` is kept when a partial wean writes a remainder row. `head_count > 0`. `end_date` is null or after `start_date`. `calved_on` is on or before `start_date`. Client writes refuse until the ceiling is 63 (`toSupabaseShape`). DMI-2 splits the lot on each day from these rows; total lot head stays at today's `bulk_head_count` (dated head-count history is OI-0294).
 
@@ -3391,7 +3391,7 @@ CREATE TABLE release_notes (
 
 ## Domain 12: Dairy milk (#449, migration 051 — applied, schema 51 released)
 
-Brief: `session_briefs/DAIRY_MILK_2026-11-24.md` (LOCKED Tim t1519s5955 + t1645s6488). Migration `051_dairy_milk.sql` was applied on prod 2026-11-25 (11:56:53 ET, ledger `20261125165653` dairy_milk; Tim card t1652s6519). The client ceiling moved to 51 in the follow-up release (`03e0aa1`). Metric storage; hard delete (no soft delete). Both tables are farm-scoped. RLS is the 045 four-policy block (select/insert/update/delete `TO authenticated`, `operation_id IN` accepted `operation_members`). `farm_settings` / `groups` RLS is unchanged. No effect on DMI, feed, NPK or reports. 051 also stamps `operations.schema_version = 51` where it was lower.
+Brief: `archive/session_briefs/DAIRY_MILK_2026-11-24.md` (LOCKED Tim t1519s5955 + t1645s6488). Migration `051_dairy_milk.sql` was applied on prod 2026-11-25 (11:56:53 ET, ledger `20261125165653` dairy_milk; Tim card t1652s6519). The client ceiling moved to 51 in the follow-up release (`03e0aa1`). Metric storage; hard delete (no soft delete). Both tables are farm-scoped. RLS is the 045 four-policy block (select/insert/update/delete `TO authenticated`, `operation_id IN` accepted `operation_members`). `farm_settings` / `groups` RLS is unchanged. No effect on DMI, feed, NPK or reports. 051 also stamps `operations.schema_version = 51` where it was lower.
 
 ### 12.1 milk_pickups
 
@@ -3518,7 +3518,7 @@ CP-55/CP-56: both tables exported (paginate true) and restored after `farms` / `
 | 2026-12-21 | GTHO Build — release schema 71 | Domain 14: migration 071 applied on v2 prod (2026-12-21 7:07:29 AM ET, ledger `20261221120729`, all 3 operations at stamp 71; Tim card t2561s10085) and released. Compiled ceiling is 71; held set is empty. The CHECK is 60 days; no session rows were written. Not a backup-table change. gtho-onboarding uses 60 days after its redeploy. |
 | 2026-12-20 | GTHO Build — guided-setup 60-day window | Domain 14: `onboarding_sessions.expires_at` CHECK widened to 60 days from `started_at` (migration 071, file only, held). No session rows are written. Not a backup-table change. Compiled ceiling stays 70. |
 | 2026-12-04 | #612 / OI-0293 Part 2 as built | New §9.12 `animal_lactation_periods` (held migration 063, file only; SHA-256 df7543a3…a18a45f7). RELEASED stays 62; HELD gains 63. 060 bot guard; connector look-only trio only when `connector_can_save()` exists. Owner: GTHO Build. |
-| 2026-12-03 | GTHO Design — #437 PR A docs tip | New Domain 14 pointer for migration 060 (bot role, connector gate, 11 connector/onboarding tables; designed, not written). Full reference: `session_briefs/BOT_CONNECTOR_060_2026-12-03.md`. |
+| 2026-12-03 | GTHO Design — #437 PR A docs tip | New Domain 14 pointer for migration 060 (bot role, connector gate, 11 connector/onboarding tables; designed, not written). Full reference: `archive/session_briefs/BOT_CONNECTOR_060_2026-12-03.md`. |
 | 2026-12-01 | GTHO Design — monthly docs drift pass (milk / auth / CI) | Domain 12 flipped from "written, held" to applied / schema 51 released (2026-11-25). Added CREATE TABLE, indexes and the 045-pattern RLS policies from `051_dairy_milk.sql`. Dairy columns added to the §1.3 and §3.3 column tables (`is_milking` also in the groups CREATE TABLE snapshot). |
 | 2026-12-01 | GTHO Design — OI-0231 follow-up (052 release status) | Domain 13 flipped from "written, held" to applied / released. Migration 052 was applied on prod 2026-11-28 7:13 AM ET (ledger `20261128121341`, Tim t1746s6875) and released in PR #498 (`89e4d0e`). Compiled ceiling is now 55 (`RELEASED_SCHEMA_VERSION = 55`, `HELD_SCHEMA_VERSIONS = []`). |
 | 2026-11-25 | GTHO Build — #449 dairy milk | New Domain 12: `milk_pickups`, `calf_milk_feedings`, farm_settings dairy columns and `groups.is_milking` (migration 051, written and held at the time; released 2026-11-25, documented 2026-12-01). |
@@ -3596,7 +3596,7 @@ XOR CHECK on the two planned columns. Line overlap is rejected in the client (`v
 
 ## Domain 14: Bot connector (#437 / OI-0282, migration 060 — applied, released)
 
-Locked design: `session_briefs/BOT_CONNECTOR_060_2026-12-03.md` (P1a #551). Migration `060_bot_connector.sql` was applied on prod Dec 3, 2026, 8:37:34 AM ET (ledger `20261203133734 bot_connector`) and released. The column reference for these tables, with later changes, is at the end of this domain.
+Locked design: `archive/session_briefs/BOT_CONNECTOR_060_2026-12-03.md` (P1a #551). Migration `060_bot_connector.sql` was applied on prod Dec 3, 2026, 8:37:34 AM ET (ledger `20261203133734 bot_connector`) and released. The column reference for these tables, with later changes, is at the end of this domain.
 
 - `operation_members.role` gains `'bot'` (shape CHECK: user set, accepted, no invite token, not dev; one bot row per user; one-farm pin trigger).
 - New tables (11, all RLS on, none in CP-55 backups): `connector_connections`, `connector_audit_events`, `connector_confirm_tokens`, `connector_calls`, `connector_writes`, `connector_gaps`, `connector_weekly_summaries`, `connector_capture_optins`, `connector_capture_optin_log`, `connector_reviewers`, `onboarding_sessions`. Private schema `connector_private.gate_keys`.

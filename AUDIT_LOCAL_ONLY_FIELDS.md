@@ -4,7 +4,7 @@
 
 **Scope.** v2 (GTHO-v2 repo) — 53 tables, 53 entity files, 23 executed migrations, `schema_version = 23`.
 
-**Ground truth.** `SCHEMA_DUMP_2026-04-17.md` — full `information_schema` dump including all tables, columns, FKs, RLS policies, and `operations.schema_version`. Produced by Claude Code via Supabase MCP (see `session_briefs/SESSION_BRIEF_2026-04-17_live-schema-dump.md`).
+**Ground truth.** `SCHEMA_DUMP_2026-04-17.md` — full `information_schema` dump including all tables, columns, FKs, RLS policies, and `operations.schema_version`. Produced by Claude Code via Supabase MCP (see `archive/session_briefs/SESSION_BRIEF_2026-04-17_live-schema-dump.md`).
 
 ## Methodology — 5 sources × 6 checks
 

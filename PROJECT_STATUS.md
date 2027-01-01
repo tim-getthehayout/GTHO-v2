@@ -37,11 +37,11 @@
 | `main` | `d242dff5` (youngstock OI-0356–OI-0358, PR #777) — live stamp `b2026-12-23.1541-d242dff` (PR #777) |
 | Connector | OI-0355 Step 4 (place-to-place moves) is live on prod (`sxkmultsfsmfcijvsauf`). PR #774 (F1–F3) is on `main` at `72701560`. Code `TOOL_VERSION` stays `'12'` and the Farm Assistant template stays `0.1.3`. Live `gtho-mcp` is v29 (`TOOL_VERSION` `'12'`, guide v2) and `gtho-onboarding` is v24 after the schema-73 dual redeploy (Tim card t2599s10239). Both are redeployed together again after this schema-74 release is live (Tim card t2601s10255) |
 | OI-0359 | Live on `gtho-mcp` v29 (`TOOL_VERSION` `'12'`, guide v2). Guided setup wording is unchanged. `gtho-onboarding` is v24. The rest of #441 stays paused |
-| Schema | **prod stamp 80** (migration `080` applied 9:28:22 AM ET Dec 29, 2026, ledger #70 `20261229142822 connector_gaps_to_feedback`). This tree `RELEASED_SCHEMA_VERSION = 81`, `HELD_SCHEMA_VERSIONS = []`. Migration `081` (`paddock_observations.trample_pct`) is **released** in this tree and still file only, **not applied** on prod; the 081 apply and go-live need one Tim card through Orchestrator. |
+| Schema | **prod stamp 81** (migration `081` applied 8:42:31 AM ET Dec 30, 2026, ledger #71 `20261230134231 paddock_observation_trample_pct`). This tree `RELEASED_SCHEMA_VERSION = 81`, `HELD_SCHEMA_VERSIONS = []`. Migration `081` (`paddock_observations.trample_pct`) is **released** in this tree and **applied** on prod. |
 | Guided setup | `gtho-onboarding` v24 live on prod. A new setup lasts 60 days |
 | Open PRs | PR #776 (schema 73 release) merged as `a1188eb2`; PR #777 (OI-0356–OI-0358) merged on `main` as `d242dff5`. This change is the schema 74 release, on `d242dff5` |
 
-**Schema (2026-12-29):** The Schema row above is current. Migrations 075–080 are applied on prod and released; the other rows of the Live table above remain the Dec 23 picture and should not be read as current.
+**Schema (2027-01-01):** The Schema row above is current. Migrations 075–081 are applied on prod and released; the other rows of the Live table above remain the Dec 23 picture and should not be read as current.
 
 | Migration | Applied (ET) | Prod ledger |
 |-----------|--------------|-------------|
@@ -51,6 +51,7 @@
 | 078 | Dec 27, 2026, 2:10:41 AM ET | #68 `20261227071041 farm_settings_unweaned_adg` |
 | 079 | Dec 27, 2026, 1:27:26 PM ET | #69 `20261227182726 weight_refresh_runs` |
 | 080 | Dec 29, 2026, 9:28:22 AM ET | #70 `20261229142822 connector_gaps_to_feedback` |
+| 081 | Dec 30, 2026, 8:42:31 AM ET | #71 `20261230134231 paddock_observation_trample_pct` |
 
 **Shipped and live, Dec 18–20 bundles**
 

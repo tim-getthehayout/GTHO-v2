@@ -51,11 +51,13 @@ function seedBase({ dairyMode = 'auto', totals = 'per_pickup', offset = 1, dairy
 
 beforeEach(() => {
   localStorage.clear(); _reset(); _resetMilkPage();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-15T12:00:00'));
   document.body.innerHTML = '';
   db.rows = {}; db.calls = []; db.proofs = []; db.missingTables = [];
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
 });
-afterEach(() => { setSyncAdapter(null); vi.restoreAllMocks(); });
+afterEach(() => { vi.useRealTimers(); setSyncAdapter(null); vi.restoreAllMocks(); });
 
 it('runs at the real released ceiling 66 with an empty held set', () => {
   expect(RELEASED_SCHEMA_VERSION).toBe(81);

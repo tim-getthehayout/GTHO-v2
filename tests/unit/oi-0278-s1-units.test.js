@@ -192,8 +192,13 @@ describe('rows 1–6 — Calendar + List render in both unit systems', () => {
     put('eventGroupWindows', { id: 'gw1', operationId: 'op', eventId: 'ev1', groupId: 'g1', dateJoined: iso(-12), dateLeft: iso(-2), headCount: 10, avgWeightKg: 453.6 });
   }
 
-  beforeEach(() => { vi.stubGlobal('requestAnimationFrame', () => 0); window.innerWidth = 1280; });
-  afterEach(() => { window.innerWidth = origWidth; _reset(); });
+  beforeEach(() => {
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    window.innerWidth = 1280;
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-15T12:00:00'));
+  });
+  afterEach(() => { vi.useRealTimers(); window.innerWidth = origWidth; _reset(); });
 
   const mount = () => {
     const c = document.createElement('div');

@@ -176,6 +176,8 @@ describe('OI-0274/0275 grid: DMI/ac metric, sort button, phone, collapsed note, 
     _reset();
     localStorage.clear();
     resetCalendarState();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-15T12:00:00'));
     window.history.replaceState(null, '', '#/events');
     document.body.innerHTML = '';
     vi.stubGlobal('requestAnimationFrame', () => 0);
@@ -199,7 +201,7 @@ describe('OI-0274/0275 grid: DMI/ac metric, sort button, phone, collapsed note, 
     put('eventPaddockWindows', { id: 'pw1', operationId: 'op', eventId: 'ev1', locationId: 'L-graze', dateOpened: iso(-12), dateClosed: iso(-2), areaPct: 100 });
     put('eventGroupWindows', { id: 'gw1', operationId: 'op', eventId: 'ev1', groupId: 'g1', animalClassId: 'ac1', dateJoined: iso(-12), dateLeft: iso(-2), headCount: 10, avgWeightKg: 453.6 });
   });
-  afterEach(() => { window.innerWidth = origWidth; });
+  afterEach(() => { vi.useRealTimers(); window.innerWidth = origWidth; });
 
   const mount = () => {
     const c = document.createElement('div');

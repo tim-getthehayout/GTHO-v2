@@ -8,7 +8,7 @@
  * since, hay eaten = 0 and pasture = full need — KNOWN days flagged
  * dmiFeedCheckNeeded (~ + "Feed check needed"); a check or close replaces it.
  */
-import { describe, it, expect, beforeAll, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import '../../src/calcs/core.js';
 import '../../src/calcs/advanced.js';
 import '../../src/calcs/feed-pools.js';
@@ -445,7 +445,12 @@ describe('OI-0285 — 6b. OI-0283 sheet shows the partial cue + hay note', () =>
 // 'exclude'); the days before the delivery still count, so every surface shows the known sum as partial.
 describe('OI-0343 — forage AUDs partial on the calendar, past block and sheet', () => {
   beforeAll(() => setLocale('en', enLocale));
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-15T12:00:00'));
+  });
   afterEach(() => {
+    vi.useRealTimers();
     resetPastEventDetailSheet();
     resetSheetScrollLock();
     document.body.innerHTML = '';

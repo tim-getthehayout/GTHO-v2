@@ -1,6 +1,6 @@
 /** @file OI-0276 (amends OI-0246 R1) — leftover hay with no NPK % / weight / DM
  * adds 0 and never blanks manure (excretion) NPK; subtle hover note, no "partial". */
-import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import '../../src/calcs/core.js';
 import '../../src/calcs/advanced.js';
 import '../../src/calcs/feed-pools.js';
@@ -198,6 +198,8 @@ describe('OI-0276 grid: hover note on N/P/K and Total N/P/K, no partial marker',
     _reset();
     localStorage.clear();
     resetCalendarState();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-15T12:00:00'));
     window.history.replaceState(null, '', '#/events');
     document.body.innerHTML = '';
     vi.stubGlobal('requestAnimationFrame', () => 0);
@@ -219,6 +221,7 @@ describe('OI-0276 grid: hover note on N/P/K and Total N/P/K, no partial marker',
     put('eventFeedChecks', { id: 'fcClose', operationId: 'op', eventId: 'ev1', date: iso(-2), time: '12:00', isCloseReading: true });
     put('eventFeedCheckItems', { id: 'fci1', operationId: 'op', feedCheckId: 'fcClose', locationId: 'E-3', feedTypeId: 'ftGrass', batchId: null, remainingQuantity: 2, unitSnapshot: 'bale', weightPerUnitKgSnapshot: 500, dmPctSnapshot: 80 });
   });
+  afterEach(() => { vi.useRealTimers(); });
 
   it('N/P/K cells show a number with the hover note and no partial marker', () => {
     const c = document.createElement('div');

@@ -3,7 +3,7 @@
 **Status:** In Progress
 **Date started:** 2026-04-11
 **Source:** GTHO_V1_FEATURE_AUDIT.md + interactive design sessions
-**Current schema (2026-12-29):** Production and the released client are at schema 80 (latest prod ledger entry `20261229142822 connector_gaps_to_feedback`). Migration 081 (paddock_observations.trample_pct) is released in this tree (schema 81) and is still file only until the go-live apply (§5.7 and Domain 18). Some per-table `CREATE TABLE` blocks below are earlier snapshots; the column tables are kept current, and `supabase/migrations/` contains the executable DDL. Inline comments in older migration files that say a file is held record the state when that file was written.
+**Current schema (2026-12-29):** Production is at stamp 80 (latest prod ledger entry `20261229142822 connector_gaps_to_feedback`). The released client ceiling is 81. Migration 081 (paddock_observations.trample_pct) is released in this tree (schema 81) and is still file only until the go-live apply (§5.7 and Domain 18). Some per-table `CREATE TABLE` blocks below are earlier snapshots; the column tables are kept current, and `supabase/migrations/` contains the executable DDL. Inline comments in older migration files that say a file is held record the state when that file was written.
 
 **Purpose:** Define every Supabase table for the v2 rebuild. This document is the authoritative schema spec. When complete and approved, it replaces the entity specs in GTHO-v2/ARCHITECTURE.md.
 

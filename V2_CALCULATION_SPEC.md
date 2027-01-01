@@ -217,7 +217,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 | `UNT-2` | unit | display unit | folded |
 <!-- calc-index:end -->
 
-66 registered. Not in this index: §4.P (planned, not built) and §4.U (shown in the app, not yet registered).
+77 registered (the generated §4.0 index, excluding folded rows). Not in this index: §4.P (planned, not built) and §4.U (shown in the app, not yet registered).
 
 ### 4.1 NPK Domain (4 formulas)
 

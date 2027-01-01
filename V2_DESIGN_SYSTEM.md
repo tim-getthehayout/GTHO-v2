@@ -399,8 +399,8 @@ Complex card with expandable body:
 
 ### 3.14 Sync Indicator
 
-Dot-based (`.sync-dot`): 8×8px circle.
-States: `.sync-ok` (green), `.sync-pending` (amber), `.sync-off` (text3), `.sync-err` (red).
+State icon (`.sync-dot`): 14×14px inline SVG, one silhouette per state, not a filled circle. The historical `sync-dot` class remains.
+States: `.sync-ok` (green check), `.sync-pending` (amber sync arrows), `.sync-stale` (amber clock), `.sync-off` (grey slash), `.sync-err` (red triangle), `.sync-failed` (red octagon). State is not shown by color alone. Tapping the header indicator or the desktop sync strip opens the Sync status sheet (`openSyncStatusSheet`); it does not navigate to Settings and does not pull by itself. The sheet shows the state, last refresh, queued changes and failed writes, with **Retry / Refresh now** (or **Retry failed writes** plus **Export failed writes** when dead letters exist) and **Close**.
 
 **OI-0230 PR 1 (as-built, PR #82, `d22e004`):** a **signed-out** state: when there is no session (or the JWT expired) and writes are waiting, the dot uses the grey `.sync-off` dot and the label reads **"Signed out · {count} changes waiting"** (`sync.signedOut`; the Settings sync status reads "Signed out", `settings.syncSignedOut`). One session check per flush pass; writes stay queued, are never dead-lettered for an auth reason, and resume on `SIGNED_IN` / `TOKEN_REFRESHED`. **Red still wins:** with any dead letter the dot is red `sync-failed`, signed out or not. Full state table: V2_INFRASTRUCTURE.md §9.
 
@@ -509,7 +509,7 @@ Tab strip: Locations | Surveys. Filter pills: All, Pasture, Mixed-Use, Crop, Con
 
 ### 4.6 Reports Screen
 
-Report tab strip, in this order: **Feed & DMI Trends** (default), NPK Fertility, Animal Performance, Season Summary, Pasture Surveys, Weaning. The Calc Reference console renders alongside these (as the final tab in Reports in v2.0) so the 35+ registered formulas remain browsable; its planned destination is Settings → Developer, tracked in OPEN_ITEMS.md as OI-0020 for a future CP.
+`#/reports` is the Reports hub (Phase 0). The landing groups report cards in four categories: **Feed & intake** (Feed & DMI, DMI by group, DMI by animal, Forecast DMI by group), **Stored feed & harvest** (Stored feed, Hay harvested, Stored feed inventory, Stored feed trace), **Land & nutrients** (NPK Fertility, Farm nutrient balance, Response, Map data, Location report), and **Animals** (Animal Performance, Season Summary, Certifier audit packet, Pasture Surveys, Weaning). A card opens `#/reports/<key>`; old `?tab=` links still land on their report. The calculation reference is not a Reports tab: it is **Settings → Tools → Calculations** (`#/settings/calculations`, OI-0297). On phones, Reports and Settings are reached from the bottom-nav **More** sheet.
 
 The rotation calendar does **not** appear in Reports — it lives on the Events screen (§4.3) and covers both action-first and read-first use cases via its own zoom/jump controls. Keeping a single copy avoids divergent "Reports-only" behavior and eliminates duplicate render/calc code.
 

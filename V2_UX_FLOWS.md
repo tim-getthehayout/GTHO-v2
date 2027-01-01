@@ -1375,7 +1375,7 @@ The header bar is sticky top on both mobile and desktop. Two clusters: identity 
 
 | Element | Source | Notes |
 |---------|--------|-------|
-| Sync indicator | §3.14 sync dot | 8×8px circle. States: `.sync-ok` (green, online), `.sync-pending` (amber, queued writes), `.sync-off` (`--text3`, offline), `.sync-err` (red, error). Tap navigates to `#/settings` sync panel. **OI-0230 PR 1 (as-built, PR #82, `d22e004`):** a **signed-out** state: when there is no session (or the JWT expired) and writes are waiting, the dot is the grey `.sync-off` dot and the label reads **"Signed out · {count} changes waiting"** (`sync.signedOut`; the Settings sync status reads "Signed out", `settings.syncSignedOut`). One session check per flush pass; no session / expired JWT keeps writes queued, never dead-lettered for auth, and resumes on `SIGNED_IN` / `TOKEN_REFRESHED`. No singular header string exists: it is always "changes". **Red still wins:** with any dead letter the dot is red `sync-failed`, signed out or not. |
+| Sync indicator | §3.14 sync icon | 14×14px inline SVG with a distinct silhouette per state. States: `.sync-ok` (green), `.sync-pending` (amber, queued writes), `.sync-stale` (amber, last pull older than 15 min), `.sync-off` (`--text3`, offline), `.sync-err` (red, error), `.sync-failed` (red, dead letters). Tap opens the Sync status sheet (INFRA §9), not Settings. **OI-0230 PR 1 (as-built, PR #82, `d22e004`):** a **signed-out** state: when there is no session (or the JWT expired) and writes are waiting, the dot is the grey `.sync-off` dot and the label reads **"Signed out · {count} changes waiting"** (`sync.signedOut`; the Settings sync status reads "Signed out", `settings.syncSignedOut`). One session check per flush pass; no session / expired JWT keeps writes queued, never dead-lettered for auth, and resumes on `SIGNED_IN` / `TOKEN_REFRESHED`. No singular header string exists: it is always "changes". **Red still wins:** with any dead letter the dot is red `sync-failed`, signed out or not. |
 | Build stamp | `<meta name="app-version">` | 11px, `--text2`. Format: `bYYYYMMDD.HHMM`. Hidden below 360px viewport width. Diagnostic value only — always visible during testing. |
 | Field mode toggle | — | `btn btn-green btn-xs`. Navigates to `#/field`. Hidden while already in Field Mode. |
 | User menu | `auth.user.email` initials | 28×28 circle button, `--bg2` bg, 1px `--border`, initials in 11px/600 `--text2`. Tap opens user menu popover (§3.6 user menu popover pattern) with user email (read-only) and Log Out action. |
@@ -1398,7 +1398,7 @@ Unread badge counts on these header buttons are out of scope; the badge surface 
 
 **Todos badge:** The Todos nav item shows a red badge with the count of non-closed todos (same pattern as v1's `updateTodoBadge()`). Badge uses §3.6 badge pattern: absolute positioned, `--red` bg, 9px white text.
 
-**Mobile bottom nav:** Follows §3.6 bottom nav pattern. Fixed bottom, full width (max 480px), `z-index: 100`, flex row. Each item: column layout, 22×22 icon, 10px label. Active: `--green` color. Items: Home, Animals, Todos, Events, Locations, Feed, Settings.
+**Mobile bottom nav:** Follows §3.6 bottom nav pattern. Fixed bottom, full width (max 480px), `z-index: 100`, flex row. Each item: column layout, 22×22 icon, 10px label. Active: `--green` color. Items: Home, Animals, Todos, Events, Feed, **More**. More opens a sheet with **Reports** and **Settings** (Reports hub Phase 0, Nav B). Locations is not a bottom-nav item.
 
 **What's new and the "App updated" toast:** On a signed-in load, the "App updated" toast shows when the latest release entry's id differs from the one this device last saw, or when the id is the same but that entry's lines changed. The device stores the id and a signature of its lines when the toast shows and when What's new opens. A device that stored only the id sees the toast once after upgrading. A brand-new device stores both quietly, without a toast. The toast keeps its text and What's new action, lasts 10 seconds, and shows at most once per signed-in load.
 
@@ -2550,9 +2550,13 @@ Desktop: all sections rendered as a single scrollable column with section header
 
 ### 20.6 Out of Scope for This Screen
 
-- Calc reference console: lives in Reports (see §4.6 of V2_DESIGN_SYSTEM.md; OI-0020 deferred a move to Settings).
+- Calc reference console: **Settings → Tools → Calculations** (`#/settings/calculations`, OI-0297). It is no longer a Reports tab (see §4.6 of V2_DESIGN_SYSTEM.md).
 - Feedback & support: the feedback button sits in the header (§17.2), not here.
 - Billing / subscription: deferred until commercialization.
+
+### 20.6a About you (signup profile, OI-0342)
+
+The profile questions live in `src/features/profile/`. They do not block the farm app: records, calendar, reports and settings stay usable. A one-time sheet asks an invited new member or a grandfathered existing member who has not answered or been prompted. **Later** stamps `prompt_seen_at` so that prompt does not return. Save writes the person's own `user_profiles` row and sets `profile_completed_at`. A new owner answers in the signup wizard and does not see the one-time prompt. Guided setup Start and Add file show a gate card instead when the email is unconfirmed ("Confirm your email to use guided setup.") or the profile is incomplete ("Tell us a bit about you and your farm first."). Schema: V2_SCHEMA_DESIGN.md Domain 17 §17.9.
 
 ### 20.7 Member Management & Invite
 

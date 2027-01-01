@@ -683,7 +683,7 @@ The `counts` block is metadata for the import preview sheet (V2_UX_FLOWS.md §20
 
 ### 5.3 Tables Included
 
-Every released table in V2_SCHEMA_DESIGN.md is included **except** the exclusions in §5.4. The authoritative list as of **`schema_version` 80 (2026-12-29) contains 76 tables**, including `operations`, matching `BACKUP_TABLES` in `src/data/backup-export.js` and `BROWSER_FK_ORDER` in `src/data/backup-import.js`. Migration 081 is held (§5.11) and adds no table.
+Every released table in V2_SCHEMA_DESIGN.md is included **except** the exclusions in §5.4. The authoritative list as of **`schema_version` 80 (2026-12-29) contains 76 tables**, including `operations`, matching `BACKUP_TABLES` in `src/data/backup-export.js` and `BROWSER_FK_ORDER` in `src/data/backup-import.js`. Migration 081 is released in the client (§5.11) and adds no table.
 
 **D1 — Operation & Farm Setup**
 operations, farms, farm_settings, user_preferences
@@ -1025,7 +1025,7 @@ These steps are released at compiled ceiling 44 (PR #56). The importer still rej
 
 The live server stamp lives in `operations.schema_version` (column `INTEGER NOT NULL DEFAULT 1`) and advances when a migration actually runs. CP-55 reads that operation stamp into the backup envelope. CP-56 uses the envelope and operation stamps to select the migration chain.
 
-**File presence is not application, and it is not a restore or write ceiling.** As of 2026-12-29, production is at stamp 80: the newest production ledger entry is #70, `20261229142822 connector_gaps_to_feedback` (applied 9:28:22 AM ET). The compiled `RELEASED_SCHEMA_VERSION` on main is 80 (`CURRENT_SCHEMA_VERSION` in the importer). Migration 081 (`081_paddock_observation_trample_pct.sql`, adding `paddock_observations.trample_pct`) is **released in this tree** (`RELEASED_SCHEMA_VERSION = 81`, `HELD_SCHEMA_VERSIONS = []`) and still not applied on prod until the go-live card. File presence alone still proves neither server compatibility nor released client support for any later migration.
+**File presence is not application, and it is not a restore or write ceiling.** As of 2026-12-29, production is at stamp 80: the newest production ledger entry is #70, `20261229142822 connector_gaps_to_feedback` (applied 9:28:22 AM ET). The compiled `RELEASED_SCHEMA_VERSION` on main is 81 (`CURRENT_SCHEMA_VERSION` in the importer). Migration 081 (`081_paddock_observation_trample_pct.sql`, adding `paddock_observations.trample_pct`) is **released in this tree** (`RELEASED_SCHEMA_VERSION = 81`, `HELD_SCHEMA_VERSIONS = []`) and still not applied on prod until the go-live card. File presence alone still proves neither server compatibility nor released client support for any later migration.
 
 **Writer rule (Design, 2026-11-11; implemented in [PR #56](https://git.sarnford.com/Homelab/GTHO-v2/pulls/56)):** For existing operations, only migration SQL and CP-56 restore write `operations.schema_version`. Ordinary operation updates, cached writes, queue replay and Push All omit it, so a stale cached stamp cannot lower the server stamp. New-operation creation is the initialization exception: stamp at the compiled ceiling, not the old default 14. CP-55 refuses export if the operation stamp is missing; do not substitute a guessed stamp. This client writer rule is not a DB-level monotonicity guarantee: OI-0218 tracks a later never-decrease guard, unscheduled, with no SQL now.
 

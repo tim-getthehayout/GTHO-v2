@@ -2,7 +2,7 @@
  * Forecast DMI by group. Covers the locked brief's calculation, as-of,
  * attachment, birth-age, screen, and CSV rules.
  */
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { setLocale } from '../../src/i18n/i18n.js';
 import en from '../../src/i18n/locales/en.json';
 import { _reset, add } from '../../src/data/store.js';
@@ -418,7 +418,8 @@ describe('historical as-of', () => {
       animalWeightRecords: [wt('moved', 400, '2026-01-01'), wt('culled', 400, '2026-01-01'), wt('joined', 400, '2026-01-01')],
     });
     expect(sectionRows(model, 'a').map((row) => row.animalId).sort()).toEqual(['culled', 'moved']);
-    expect(sectionRows(model, 'b')).toEqual([]);
+    expect(sectionRows(model, 'b').map((row) => row.animalId)).toEqual(['joined']);
+    expect(sectionRows(model, 'b')[0].carriedBack).toBe(true);
   });
 
   it('reads lactation and lot periods as of the day', () => {
@@ -858,5 +859,124 @@ describe('screen as-of controls', () => {
     expect(window.location.hash).not.toContain('asOf');
     expect(past.dataset.asOf).toBe(past.dataset.today);
     expect(past.querySelector('[data-testid="reports-dmi-forecast-history-note"]')).toBeNull();
+  });
+});
+
+describe('forecast snapshot presence and first group', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-01-02T15:00:00.000Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('does not list a later arrival with no birth date before its first evidence', () => {
+    const model = forecast({
+      asOf: '2026-03-31',
+      today: '2027-01-02',
+      events: [],
+      groupWindows: [],
+      groups: [group('g', 'Herd')],
+      animals: [
+        animal('here', { createdAt: '2026-03-01T12:00:00Z' }),
+        animal('later', { createdAt: '2026-05-05T12:00:00Z' }),
+      ],
+      memberships: [mem('here', 'g', '2026-03-01'), mem('later', 'g', '2026-05-05')],
+      animalWeightRecords: [wt('here', 400, '2026-03-01'), wt('later', 300, '2026-05-05')],
+    });
+    expect(sectionRows(model, 'g').map((row) => row.animalId)).toEqual(['here']);
+    expect(model.ungrouped).toBeNull();
+  });
+
+  it('uses acquired_date as the arrival date when it is set', () => {
+    const model = forecast({
+      asOf: '2026-03-31',
+      today: '2027-01-02',
+      groups: [group('g', 'Herd')],
+      animals: [animal('bought', { acquiredDate: '2026-05-01', birthDate: null })],
+      memberships: [],
+      animalWeightRecords: [wt('bought', 300, '2026-03-01')],
+    });
+    expect(model.ungrouped).toBeNull();
+    expect(model.groups.find((row) => row.id === 'g').rows).toEqual([]);
+  });
+
+  it('carries an animal back to its first valid group before that membership starts', () => {
+    const model = forecast({
+      asOf: '2026-03-20',
+      today: '2027-01-02',
+      groups: [group('calves', 'Mixed Calves')],
+      animals: [animal('penny', { birthDate: '2025-06-15' })],
+      memberships: [mem('penny', 'calves', '2026-03-26', '2026-04-30')],
+      animalWeightRecords: [wt('penny', 200, '2026-03-15')],
+    });
+    const rows = sectionRows(model, 'calves');
+    expect(rows.map((row) => row.animalId)).toEqual(['penny']);
+    expect(rows[0].carriedBack).toBe(true);
+    expect(rows[0].notes).toContain('Group from first recorded membership');
+    expect(model.ungrouped).toBeNull();
+  });
+
+  it('does not choose a reversed or same-day membership as the first group', () => {
+    const model = forecast({
+      asOf: '2026-03-20',
+      today: '2027-01-02',
+      groups: [group('cows', 'Shenk Cows'), group('culls', 'Shenk Culls')],
+      animals: [animal('sh14')],
+      memberships: [
+        mem('sh14', 'culls', '2026-03-30', '2026-03-26'),
+        mem('sh14', 'cows', '2026-03-26', '2026-03-26'),
+        mem('sh14', 'culls', '2026-03-26', '2026-04-17'),
+      ],
+      animalWeightRecords: [wt('sh14', 250, '2026-03-15')],
+    });
+    expect(sectionRows(model, 'culls').map((row) => row.animalId)).toEqual(['sh14']);
+    expect(model.groups.find((row) => row.id === 'cows').rows).toEqual([]);
+  });
+
+  it('does not carry a group across a recorded move', () => {
+    const model = forecast({
+      asOf: '2026-07-15',
+      today: '2027-01-02',
+      groups: [group('a', 'A'), group('b', 'B')],
+      animals: [animal('moved')],
+      memberships: [
+        mem('moved', 'a', '2026-01-01', '2026-07-01'),
+        mem('moved', 'b', '2026-08-01', null),
+      ],
+      animalWeightRecords: [wt('moved', 400, '2026-01-01')],
+    });
+    expect(model.groups.find((row) => row.id === 'a').rows).toEqual([]);
+    expect(model.groups.find((row) => row.id === 'b').rows).toEqual([]);
+    expect(model.ungrouped.rows.map((row) => row.animalId)).toEqual(['moved']);
+  });
+
+  it('does not list an animal culled on or before the date, or born after it when ungrouped', () => {
+    const model = forecast({
+      asOf: '2026-03-31',
+      today: '2027-01-02',
+      groups: [group('g', 'Herd')],
+      animals: [
+        animal('culled', { cullDate: '2026-03-31', active: false }),
+        animal('unborn', { birthDate: '2026-04-02' }),
+      ],
+      memberships: [],
+      animalWeightRecords: [wt('culled', 400, '2026-01-01')],
+    });
+    expect(model.ungrouped).toBeNull();
+  });
+
+  it('labels the All groups total weight in lb and kg', () => {
+    const base = {
+      groups: [group('g', 'Herd')],
+      animals: [animal('a')],
+      memberships: [mem('a', 'g')],
+      animalWeightRecords: [wt('a', 400, '2026-01-01')],
+    };
+    const imperial = renderDmiForecastView(forecast({ ...base, unitSystem: 'imperial' }));
+    const metric = renderDmiForecastView(forecast({ ...base, unitSystem: 'metric' }));
+    expect(imperial.querySelector('[data-testid="reports-dmi-forecast-grand"]').textContent).toContain('lb total weight');
+    expect(metric.querySelector('[data-testid="reports-dmi-forecast-grand"]').textContent).toContain('kg total weight');
   });
 });

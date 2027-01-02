@@ -143,6 +143,12 @@ Every date-dependent read uses `asOf` in place of today. What the schema can and
 - `confirmed_bred = false`, otherwise: **Not confirmed bred (current record)**. This is the current flag; an earlier confirmation that was unticked by hand cannot be recovered.
 - For `asOf = today`, keep the labels in 4.4.
 
+**Presence and first group on a past as-of date (2027-01-02).** A past date lists only animals that were on the farm that day. If acquired_date is set, it is the arrival date, and the animal is not listed before it. Otherwise, an animal with no birth date is on the farm when there is evidence on or before the as-of date: a weight record, a membership start, a calving record for that animal, or an event group window covering that date for the group of its earliest valid membership. If none of that evidence is on or before the date, the animal counts as on the farm from its earliest weight or membership start, or from its created day when it has neither. Birth and departure rules for **Not in a group** stay as above. A recorded membership that is live on the date is still shown even if the birth date is later.
+
+Before an animal's earliest valid membership starts, if it was on the farm, the snapshot places it in that first group and notes **Group from first recorded membership**. A membership that never counted (date left on or before date joined, including reversed rows) is not the first record. Carrying back applies only before the earliest valid membership, never across a recorded move or weaning, and never before the birth date.
+
+The **All groups** line includes the weight unit and the words "total weight", for example "All groups: 161 head · 55,012 lb total weight · forecast 1,557 lb DM/day", or kg on a metric farm. The CSV weight column header already names the unit, so the CSV "All groups" row is unchanged.
+
 Add one note under the method note whenever `asOf < today`: **Historical snapshot. Weights, group membership and lactation are read as of this date. Class, DMI % settings and lot head counts are the current values. Pregnancy shows the current record, or Unknown when a later birth cleared it.**
 
 

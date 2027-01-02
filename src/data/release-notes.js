@@ -10,6 +10,7 @@ export const RELEASE_NOTES = [
     highlights: [
       'When the last feed check is less than 12 hours before the next reading or the close, the Home event card uses the event average intake instead of a rate from those few minutes.',
       "Paddock readings added when you move, open or close a stay are now dated to that stay's start or end time, not when you tapped Save.",
+      "Forecast DMI by group: past dates now show the animals that were on the farm on the selected date, in the group first recorded for them, and no longer count animals that arrived later. The All groups total weight shows its unit.",
     ],
   },
   {

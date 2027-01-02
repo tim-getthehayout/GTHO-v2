@@ -281,6 +281,7 @@ describe('release notes', () => {
       highlights: [
         'When the last feed check is less than 12 hours before the next reading or the close, the Home event card uses the event average intake instead of a rate from those few minutes.',
         "Paddock readings added when you move, open or close a stay are now dated to that stay's start or end time, not when you tapped Save.",
+        "Forecast DMI by group: past dates now show the animals that were on the farm on the selected date, in the group first recorded for them, and no longer count animals that arrived later. The All groups total weight shows its unit.",
       ],
     },    {
       id: '2026-12-30',
@@ -676,7 +677,8 @@ describe("What's new dialog", () => {
     expect(latest.querySelector('[data-testid="whats-new-entry-2027-01-01"]')).toBeTruthy();
     expect(latest.textContent).toContain('January 1, 2027');
     expect(latest.textContent).toContain('Recent intake on the Home event card');
-    expect(latest.querySelectorAll('li').length).toBe(2);
+    expect(latest.querySelectorAll('li').length).toBe(3);
+    expect(latest.textContent).toContain("Forecast DMI by group: past dates now show the animals that were on the farm on the selected date, in the group first recorded for them, and no longer count animals that arrived later. The All groups total weight shows its unit.");
     expect(latest.textContent).toContain("Paddock readings added when you move, open or close a stay are now dated to that stay's start or end time, not when you tapped Save.");
     expect(latest.textContent).toContain('event average intake');
 

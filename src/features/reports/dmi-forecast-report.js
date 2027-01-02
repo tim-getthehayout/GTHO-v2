@@ -504,6 +504,7 @@ function applyNotes(rows, onOpenEvent) {
     if (!onOpenEvent) notes.push('not on an open event on this date');
     if (row.weight.kind === 'none') notes.push('no weight');
     if (row.damNote) notes.push(row.damNote);
+    if (row.carriedBack) notes.push(t('reports.dmiForecastCarriedBack'));
     row.notes = notes.join('; ');
   }
 }
@@ -562,8 +563,94 @@ function ungroupedLotMembers(animal, asOf, ctx) {
   return groupDayMembers(gw, asOf, { ...local, calvingRecords: local.calvingRecords });
 }
 
-function presentUngrouped(animal, asOf, liveIds) {
+
+function isReversedMembership(m) {
+  return !!(m?.dateLeft && m?.dateJoined && m.dateLeft <= m.dateJoined);
+}
+
+function validMembershipsFor(animalId, memberships) {
+  return (memberships || [])
+    .filter((m) => m && m.animalId === animalId && m.groupId && m.dateJoined && !isReversedMembership(m))
+    .slice()
+    .sort((a, b) => cmpLabel(a.dateJoined, b.dateJoined) || cmpLabel(a.id, b.id));
+}
+
+function weightDayOf(record) {
+  const stamp = record?.recordedAt || record?.date || '';
+  const day = String(stamp).slice(0, 10);
+  return ISO_DAY.test(day) ? day : dayOf(stamp);
+}
+
+function groupStayCovers(groupId, asOf, windows) {
+  for (const w of windows || []) {
+    if (!w || w.groupId !== groupId || !w.dateJoined) continue;
+    if (w.dateJoined > asOf) continue;
+    if (w.dateLeft && w.dateLeft <= asOf) continue;
+    return true;
+  }
+  return false;
+}
+
+/** On the farm on asOf. Birth and departure rules stay as they were. */
+function presentOnFarm(animal, asOf, ctx) {
+  if (!animal?.id) return false;
+  const acquired = dayOf(animal.acquiredDate);
+  if (acquired) return acquired <= asOf;
+  if (animal.birthDate && ISO_DAY.test(animal.birthDate)) return true;
+
+  const evidence = [];
+  for (const w of ctx.animalWeightRecords || []) {
+    if (w.animalId !== animal.id) continue;
+    const day = weightDayOf(w);
+    if (day) evidence.push(day);
+  }
+  for (const m of ctx.memberships || []) {
+    if (m.animalId !== animal.id) continue;
+    const day = dayOf(m.dateJoined);
+    if (day) evidence.push(day);
+  }
+  for (const c of ctx.calvingRecords || []) {
+    if (c.calfId !== animal.id) continue;
+    const day = calvingDayOf(c.calvedAt);
+    if (day) evidence.push(day);
+  }
+  const earliest = validMembershipsFor(animal.id, ctx.memberships)[0];
+  if (earliest && groupStayCovers(earliest.groupId, asOf, ctx.groupWindows)) return true;
+  if (evidence.some((day) => day <= asOf)) return true;
+  if (evidence.length) return false;
+  const created = dayOf(animal.createdAt);
+  if (!created) return true;
+  return created <= asOf;
+}
+
+function carriedMemberships(animals, memberships, asOf, present) {
+  const extra = [];
+  const carried = new Set();
+  for (const animal of animals || []) {
+    if (!present.has(animal.id)) continue;
+    if (animal.birthDate && ISO_DAY.test(animal.birthDate) && animal.birthDate > asOf) continue;
+    const mine = validMembershipsFor(animal.id, memberships);
+    if (!mine.length) continue;
+    const first = mine[0];
+    if (!(asOf < first.dateJoined)) continue;
+    const live = (memberships || []).some((m) => m.animalId === animal.id && isMembershipLive(m, m.groupId, asOf));
+    if (live) continue;
+    extra.push({
+      id: 'carried-' + animal.id,
+      animalId: animal.id,
+      groupId: first.groupId,
+      dateJoined: animal.birthDate && ISO_DAY.test(animal.birthDate) ? animal.birthDate : '0001-01-01',
+      dateLeft: first.dateJoined,
+      carriedBack: true,
+    });
+    carried.add(animal.id);
+  }
+  return { extra, carried };
+}
+
+function presentUngrouped(animal, asOf, liveIds, present) {
   if (!animal?.id || liveIds.has(animal.id)) return false;
+  if (present && !present.has(animal.id)) return false;
   if (animal.birthDate && ISO_DAY.test(animal.birthDate) && animal.birthDate > asOf) return false;
   const cull = dayOf(animal.cullDate);
   if (cull) return cull > asOf;
@@ -634,8 +721,18 @@ function computeForecast(input) {
   };
   const byCalf = indexByCalf(ctx.calvingRecords);
   const openIds = openGroupIds(asOf, input);
+  const presenceCtx = { ...ctx, groupWindows: input.groupWindows || [] };
+  const present = new Set();
+  for (const animal of animals) {
+    if (presentOnFarm(animal, asOf, presenceCtx)) present.add(animal.id);
+  }
+  const carriedInfo = carriedMemberships(animals, memberships, asOf, present);
+  const reportMemberships = memberships
+    .filter((m) => m?.animalId && present.has(m.animalId))
+    .concat(carriedInfo.extra);
+  ctx.memberships = reportMemberships;
   const liveIds = new Set();
-  for (const membership of memberships) {
+  for (const membership of reportMemberships) {
     if (!membership?.animalId || !membership.groupId) continue;
     if (isMembershipLive(membership, membership.groupId, asOf)) liveIds.add(membership.animalId);
   }
@@ -643,7 +740,7 @@ function computeForecast(input) {
   const sections = [];
   const sorted = groups.slice().sort((a, b) => cmpLabel(a.name, b.name) || cmpLabel(a.id, b.id));
   for (const group of sorted) {
-    const live = memberships.some((membership) => isMembershipLive(membership, group.id, asOf));
+    const live = reportMemberships.some((membership) => isMembershipLive(membership, group.id, asOf));
     if (group.archivedAt && !live) continue;
     const gw = { id: `group:${group.id}`, groupId: group.id, dateLeft: null };
     const members = groupDayMembers(gw, asOf, { ...ctx, calvingRecords: ctx.calvingRecords });
@@ -653,6 +750,7 @@ function computeForecast(input) {
     }
     const demand = groupDayDmi(gw, asOf, { ...ctx, calvingRecords: ctx.calvingRecords });
     const rows = rowsForMembers(members, asOf, today, ctx, animalsById, classById, byCalf);
+    for (const row of rows) row.carriedBack = carriedInfo.carried.has(row.animalId);
     applyNotes(rows, openIds.has(group.id));
     const counts = countsOf(rows);
     sections.push({
@@ -677,7 +775,7 @@ function computeForecast(input) {
 
   const looseMembers = [];
   for (const animal of animals) {
-    if (!presentUngrouped(animal, asOf, liveIds)) continue;
+    if (!presentUngrouped(animal, asOf, liveIds, present)) continue;
     if (animal.isBulk === true && animal.sex === 'female') looseMembers.push(...ungroupedLotMembers(animal, asOf, ctx));
     else looseMembers.push(...singleMember(animal, asOf, ctx));
   }
@@ -917,6 +1015,11 @@ function animalBits(row) {
   if (row.damNote) {
     bits.push(el('div', { className: 'reports-forecast-subtle', 'data-testid': 'reports-dmi-forecast-dam-note' }, [row.damNote]));
   }
+  if (row.carriedBack) {
+    bits.push(el('div', { className: 'reports-forecast-subtle', 'data-testid': 'reports-dmi-forecast-carried' }, [
+      flag(ICONS.hist, t('reports.dmiForecastCarriedBack'), 'carried'),
+    ]));
+  }
   return bits;
 }
 
@@ -1070,6 +1173,11 @@ function mobileCards(section, unitSystem) {
     if (row.damNote) {
       card.appendChild(el('p', { className: 'reports-forecast-subtle reports-forecast-line', 'data-testid': 'reports-dmi-forecast-dam-note' }, [row.damNote]));
     }
+    if (row.carriedBack) {
+      card.appendChild(el('p', { className: 'reports-forecast-subtle reports-forecast-line', 'data-testid': 'reports-dmi-forecast-carried' }, [
+        flag(ICONS.hist, t('reports.dmiForecastCarriedBack'), 'carried'),
+      ]));
+    }
     cards.push(card);
   }
   return cards;
@@ -1159,6 +1267,7 @@ function fillForecast(root, model, { farmName = '', onAsOfChange, onToday } = {}
     t('reports.dmiForecastGrand', {
       head: model.grand.head,
       weight: metricText(model.grand.totalWeightKg, unitSystem),
+      massUnit: massUnit(unitSystem),
       amount: metricText(model.grand.forecastKg, unitSystem),
       unit: model.unit,
     }),

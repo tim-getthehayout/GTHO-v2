@@ -110,6 +110,7 @@
 | OI-0366 | Move Feed Transfer forces leftover feed to be all moved or all residual; record residual and moved separately | **CLOSED — fixed in this PR, awaiting merge** 2026-12-31. Each open Feed Transfer line shows the read-only in-paddock amount and two blank inputs, Left as residual and Moved to new paddock, plus Eaten since last check. Both blank blocks Save; one blank counts as 0. Residual plus moved above the in-paddock amount blocks Save. The close reading stores residual plus moved, and only the moved amount is transferred. Fertility residual credit subtracts feed carried out right after the close. #863 settled lines, linked times, and Back/Next stay. No migration. A later redeploy of `gtho-mcp` and `gtho-onboarding` is a Tim card, because both bundle `hay-credit.js`, and does not block merge. |
 | OI-0367 | Derived lactating field on MCP animal reads (Catalog 63 follow-up) | **CLOSED — fixed in this PR, awaiting merge** 2027-01-01. See [OI-0367](#oi-0367--derived-lactating-field-on-mcp-animal-reads-catalog-63-follow-up). |
 | OI-0368 | Farm Assistant recent-intake rate is inflated by a very short interval between feed readings | **CLOSED — fixed in this PR, awaiting merge** 2027-01-01. See [OI-0368](#oi-0368--farm-assistant-recent-intake-rate-is-inflated-by-a-very-short-interval-between-feed-readings). |
+| OI-0369 | Event observations are stamped with save time instead of paddock window time | **CLOSED for forward fix — fixed in this PR, awaiting merge** 2027-01-01; retroactive correction separate. See [OI-0369](#oi-0369--event-observations-are-stamped-with-save-time-instead-of-paddock-window-time). |
 | OI-0294 | Dated bulk-lot head-count history so past DMI uses that day's lot size (follow-up from #612) | **QUEUED, after #612 Part 2** 2026-12-04 8:24 PM ET. Tim **t2008s8015**: "Q1 A: yes, dated lactation entries; head-count history later." Today `animalHeadCount` uses the current `bulk_head_count` for every past day. Part 2 (OI-0293) only logs lactating cohorts and still caps at today's lot size. This follow-up adds dated total-head (and likely weight) history for a bulk lot so past DMI-8 demand uses the lot size from that day, including when heads are sold or added and when the lot is dry. Male and female stay separate lots; group memberships already have dates. Not in the Part 2 PR. Forgejo issue to be opened by Git Bridge. Refs #612. |
 | OI-0272 | Timeline horizontal slider (top + bottom) | **DEFERRED — not built** 2026-11-23 7:25 AM ET (Tim, via Orchestrator, card **t1349s5273**: tried #158 live, “Much better!”; slider dropped for now). From **t1328u** (7:05 AM ET, on `d07bb1f` before #158). The OI-0266 single scroller (#158, `dbce180`) resolved the jumpiness. Proposal + options (Sp/St/Sx/Sd; rec Sp1+St1+Sx0+Sd1) kept for reference. Not in the build order. [brief](session_briefs/LOCATIONS_FOLLOWUP_PASS_2026-11-23.md) |
 
@@ -379,6 +380,22 @@ Seven earlier prod moves with a gap or overlap are a separate review. This PR do
 8. Removing the two added fields from each returned row leaves exactly the previous response rows. Empty pages and non-animal reads make no additional reads. The calc registry, spec index and connector metadata stay in sync.
 
 **Data and delivery:** compute on read. No SQL, migration, RLS change or prod data write. No impact on CP-55/CP-56: export and backup payloads do not gain a field. No What's new line (connector-only). Needs a code PR with the docs above, then a redeploy of `gtho-mcp` (`--no-verify-jwt`) and, for the shared handlers, `gtho-onboarding` (verify_jwt true), each under the usual Tim deploy card.
+
+---
+
+### OI-0369 — Event observations are stamped with save time instead of paddock window time
+
+**Added:** 2027-01-01 | **Area:** Events / paddock observations / Farm Assistant | **Priority:** approved forward fix
+
+**Status:** **CLOSED for the forward fix — fixed in this PR, awaiting merge.** Retroactive correction remains open as a separate item for Tim after go-live.
+
+**Origin:** Tim, Jan 1, 2027, 7:33 PM ET: "Ok that definitely needs to be fixed so that events and their observations are in sync. That needs to be fixed going forward for sure. Can they be fixed in an orderly fashion retroactively?"
+
+**Problem:** Move, Place, create-event, close, sub-move, strip and Edit Paddock Window saved new event observations with `observed_at` equal to save time. On Jan 1, 2027, 206 observations across 55 events on Tim's farm were outside their event or paddock window. This changes Farm Assistant forage forecasts, historical latest-observation reads and period pasture scores.
+
+**Fix:** New opening observations use the linked paddock window's opening date and time; new closing observations use its closing date and time, in the farm time zone, with blank times treated as 12:00 noon. `created_at` remains the save time. Editing a window moves linked observations that matched its old boundary and leaves nonmatching ones unchanged. Connector writes follow the same rule. Trample breaks equal `observed_at` ties by latest `created_at`, as readiness does. Surveys and backup restore are unchanged.
+
+**Follow-up:** Do not backfill old data in this PR. After the client and connector fixes are live and devices have reloaded, re-scan and present Tim a separate card.
 
 ---
 

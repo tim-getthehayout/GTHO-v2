@@ -119,7 +119,7 @@ registerCalc({
   specRef: 'V2_CALCULATION_SPEC.md §4.8',
   screens: ['calendar'],
   connector: { tools: ['paddock_readiness'] },
-  notes: 'Strip grazing: each strip has its own close observation. Whole-paddock readiness = all strips past their minimum recovery window.',
+  notes: 'Anchor is the latest closed paddock window date_closed (recovery min/max from its close observation or farm defaults); a survey dated strictly after that close uses the survey date and its recovery days (falling back to close values). Strip grazing: whole paddock waits until every strip is past its minimum.',
   inputs: [
     { name: 'observedAt', type: 'date', unit: 'ISO date' },
     { name: 'recoveryMinDays', type: 'integer', unit: 'days' },

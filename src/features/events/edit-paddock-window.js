@@ -3,7 +3,9 @@
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { Sheet, ensureSheetDOM } from '../../ui/sheet.js';
-import { getAll, getById, add, update, remove, splitPaddockWindow, getSyncAdapter } from '../../data/store.js';
+import { getAll, getById, add, update, remove, splitPaddockWindow, getSyncAdapter, beginBatch, endBatch } from '../../data/store.js';
+import { windowBoundaryIso } from '../../calcs/primitives/observation-timestamp.js';
+import { syncWindowObservations } from './observation-sync.js';
 import { convert } from '../../utils/units.js';
 import * as PaddockWindowEntity from '../../entities/event-paddock-window.js';
 import * as PaddockObsEntity from '../../entities/paddock-observation.js';
@@ -56,20 +58,23 @@ function persistObservationCard({ card, existingObs, operationId, locationId, pw
     const validation = card.validate();
     if (!validation.valid) throw new Error(validation.errors.join(', '));
   }
-  const values = card.getValues();
+  const values = { ...(card.getValues() || {}) };
+  delete values.observedAt;
   let saved;
   if (existingObs) {
     saved = update('paddockObservations', existingObs.id, values,
       PaddockObsEntity.validate, PaddockObsEntity.toSupabaseShape, 'paddock_observations');
   } else {
+    const currentPw = getById('eventPaddockWindows', pwId);
+    const derivedObservedAt = windowBoundaryIso(currentPw, type) || new Date().toISOString();
     const newObs = PaddockObsEntity.create({
+      ...values,
       operationId,
       locationId,
-      observedAt: new Date().toISOString(),
+      observedAt: derivedObservedAt,
       type,
       source: 'event',
       sourceId: pwId,
-      ...values,
     });
     saved = add('paddockObservations', newObs,
       PaddockObsEntity.validate, PaddockObsEntity.toSupabaseShape, 'paddock_observations');
@@ -396,7 +401,14 @@ export function openEditPaddockWindowDialog(pw, event, operationId) {
           timeOpened: timeOpenedInput.value || null,
         };
         if (metaChanges.dateOpened !== pw.dateOpened || metaChanges.timeOpened !== pw.timeOpened) {
-          update('eventPaddockWindows', pw.id, metaChanges, PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
+          const oldPw = getById('eventPaddockWindows', pw.id) || pw;
+          beginBatch();
+          try {
+            update('eventPaddockWindows', pw.id, metaChanges, PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
+            syncWindowObservations(oldPw, { ...oldPw, ...metaChanges });
+          } finally {
+            endBatch();
+          }
         }
         if (confinementFields) {
           const read = confinementFields.read();
@@ -417,7 +429,14 @@ export function openEditPaddockWindowDialog(pw, event, operationId) {
           timeClosed: timeClosedInput?.value || null,
         };
         if (confinementFields) Object.assign(changes, confinementFields.read());
-        update('eventPaddockWindows', pw.id, changes, PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
+        const oldPw = getById('eventPaddockWindows', pw.id) || pw;
+        beginBatch();
+        try {
+          update('eventPaddockWindows', pw.id, changes, PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
+          syncWindowObservations(oldPw, { ...oldPw, ...changes });
+        } finally {
+          endBatch();
+        }
       }
 
       // Main Save must also persist forage — previously only windows were written,

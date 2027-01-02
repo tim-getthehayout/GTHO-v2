@@ -505,7 +505,7 @@ Generated from the calc registry by `scripts/gen-calc-index.mjs` (OI-0297 Phase 
 
 **FOR-6: Forecast Standing DM at Date**
 - Computes: Projected standing dry matter for a paddock at a future date, used by the rotation calendar's future forecast blocks
-- Inputs: most_recent_close_observation (observed_at, residual height, forecast growth model from forage_types), recovery_min_days, recovery_max_days (REC-1 inputs), target_date, area_hectares, forage_cover_pct
+- Inputs: most_recent_close_observation (`observed_at` — dated at the linked paddock window close in the farm time zone, blank = 12:00 noon — residual height, forecast growth model from forage_types), recovery_min_days, recovery_max_days (REC-1 inputs), target_date, area_hectares, forage_cover_pct
 - Output: `{ forecast_dm_kg, confidence: 'min' | 'mid' | 'max' | 'past_max' }` — `confidence = 'min'` when `target_date ≤ earliest_return`, `'mid'` when between min and max recovery, `'max'` when at window_closes, `'past_max'` when beyond
 - **Rule:** `target_date < observed_at` is invalid — this formula is forecast-only. For present DM use FOR-1.
 - **Strip grazing:** Same rule as FOR-1 — each strip has its own close observation and its own forecast curve. The whole-paddock forecast = sum of strip forecasts at `target_date`.
@@ -934,10 +934,10 @@ A later close or move-out does not credit that hay again. The close and move-out
 
 **REC-1: Recovery Window**
 - Computes: When location is safe to re-graze
-- Inputs: Most recent paddock_observations row where type='close' (observed_at), recovery_min_days, recovery_max_days (from same observation row)
-- Output: { earliest_return, window_closes }
-- **v2 enhancement:** Incorporate survey-observed regrowth to refine window dynamically.
-- **Strip grazing:** Each strip has its own close observation with its own recovery estimates. The rotation calendar must show per-strip recovery states when a paddock has been strip-grazed (e.g., Strip 1 ready to re-graze while Strip 3 is still recovering). Whole-paddock readiness = all strips past their minimum recovery window. Query: all `paddock_observations` where `source_id` matches windows in the `strip_group_id`.
+- Inputs: Latest closed `event_paddock_windows` row's `date_closed` (anchor date), `recovery_min_days` and `recovery_max_days` from that window's close observation (falling back to farm defaults), plus any pasture survey observation dated strictly after `date_closed`
+- Output: `{ earliest_return, window_closes }`
+- **Anchor rule:** The anchor is the latest closed paddock window's `date_closed`, with recovery min/max taken from that window's close observation or farm defaults. If a pasture survey is dated strictly after that close, recovery anchors on the survey date using the survey's recovery days (falling back to the close values).
+- **Strip grazing:** Each strip has its own closed paddock window and close observation with its own recovery estimates; the rotation calendar shows per-strip recovery states, and the whole paddock waits until every strip is past its minimum recovery window.
 
 ### 4.9 Survey/Forage Quality Domain (2 formulas)
 

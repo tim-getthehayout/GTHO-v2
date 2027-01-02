@@ -19,6 +19,8 @@
 import { getAll, getById, update, remove, beginBatch, endBatch, runDurableWrite } from '../../data/store.js';
 import * as EventEntity from '../../entities/event.js';
 import * as PaddockWindowEntity from '../../entities/event-paddock-window.js';
+import * as PaddockObsEntity from '../../entities/paddock-observation.js';
+import { planWindowObservationMoves } from './observation-sync.js';
 import * as GroupWindowEntity from '../../entities/event-group-window.js';
 import * as FeedCheckEntity from '../../entities/event-feed-check.js';
 import * as FeedEntryEntity from '../../entities/event-feed-entry.js';
@@ -495,19 +497,35 @@ export function planEditMoveTime({ sourceEventId, destEventId, newDate, newTime 
   const eventChanges = closesSource ? { dateOut: T.date, timeOut: T.time } : null;
   if (eventChanges && !EventEntity.validate({ ...source, ...eventChanges }).valid) return blk('invalid', { name: source.id });
 
+  // --- Linked paddock observations (OI-0369) ----------------------------------
+  const obsChanges = new Map();
+  for (const [pwId, changes] of pwChanges) {
+    const oldPw = getById('eventPaddockWindows', pwId);
+    if (!oldPw) continue;
+    for (const { obs, observedAt } of planWindowObservationMoves(oldPw, { ...oldPw, ...changes })) {
+      obsChanges.set(obs.id, { observedAt });
+    }
+  }
+  for (const [id, changes] of obsChanges) {
+    if (!PaddockObsEntity.validate({ ...getById('paddockObservations', id), ...changes }).valid) return blk('invalid', { name: id });
+  }
+
   // --- Stale-write pins -------------------------------------------------------
   const pins = {};
   const pin = (type, row) => { pins[`${type}:${row.id}`] = row.updatedAt || ''; };
   pin('events', source); pin('events', dest);
   for (const id of pwChanges.keys()) pin('eventPaddockWindows', getById('eventPaddockWindows', id));
+  for (const id of obsChanges.keys()) pin('paddockObservations', getById('paddockObservations', id));
   for (const id of gwChanges.keys()) pin('eventGroupWindows', getById('eventGroupWindows', id));
   for (const w of deletedGW.values()) pin('eventGroupWindows', w);
   for (const id of checkChanges.keys()) pin('eventFeedChecks', getById('eventFeedChecks', id));
   for (const id of entryChanges.keys()) pin('eventFeedEntries', getById('eventFeedEntries', id));
   for (const ch of choices) pin(ch.kind === 'check' ? 'eventFeedChecks' : 'eventFeedEntries', ch.row);
   // A row that appeared on either event since the pre-flight is also stale.
+  const affectedPwIds = new Set([...sPW, ...dPW].map((w) => w.id));
   pins.sig = JSON.stringify({
     pw: [...sPW, ...dPW].map((w) => w.id).sort(),
+    po: getAll('paddockObservations').filter((o) => o && o.source === 'event' && affectedPwIds.has(o.sourceId)).map((o) => o.id).sort(),
     gw: [...sGW, ...dGW].map((w) => w.id).sort(),
     fc: allChecks.filter((c) => c.eventId === source.id || c.eventId === dest.id).map((c) => c.id).sort(),
     fe: allEntries.filter((e) => e.eventId === source.id || e.eventId === dest.id).map((e) => e.id).sort(),
@@ -552,7 +570,7 @@ export function planEditMoveTime({ sourceEventId, destEventId, newDate, newTime 
       next: T,
       selfOwned,
       eventChanges,
-      pwChanges, gwChanges, deletedGW,
+      pwChanges, obsChanges, gwChanges, deletedGW,
       checkChanges, entryChanges,
       choices, pending,
       pins,
@@ -573,6 +591,9 @@ function applyPlan(plan) {
     }
     for (const [id, changes] of plan.pwChanges) {
       update('eventPaddockWindows', id, changes, PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
+    }
+    for (const [id, changes] of plan.obsChanges || []) {
+      update('paddockObservations', id, changes, PaddockObsEntity.validate, PaddockObsEntity.toSupabaseShape, 'paddock_observations');
     }
     for (const [id, changes] of plan.gwChanges) {
       update('eventGroupWindows', id, changes, GroupWindowEntity.validate, GroupWindowEntity.toSupabaseShape, 'event_group_windows');

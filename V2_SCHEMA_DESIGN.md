@@ -1287,7 +1287,7 @@ Unified ledger of paddock condition observations from all sources. Every paddock
 | id | uuid | PK | |
 | operation_id | uuid | NOT NULL, FK → operations | RLS scope |
 | location_id | uuid | NOT NULL, FK → locations | Which paddock |
-| observed_at | timestamptz | NOT NULL | When the observation was taken |
+| observed_at | timestamptz | NOT NULL | When the observation was taken. For `source='event'` linked to `event_paddock_windows`, matches the window's `date_opened`/`time_opened` (`type='open'`) or `date_closed`/`time_closed` (`type='close'`) in `operations.timezone` (blank time = 12:00 noon). For `source='survey'`, uses the survey date. |
 | type | text | NOT NULL | `'open'` or `'close'` |
 | source | text | NOT NULL | `'event'` or `'survey'` |
 | source_id | uuid | NULL | FK to the source record (event_paddock_window id or survey id) |
@@ -1306,7 +1306,8 @@ Unified ledger of paddock condition observations from all sources. Every paddock
 
 **Design decisions:**
 - **type = 'open' or 'close'.** Open observations capture pre-graze state (height, cover, quality, condition, bale ring count). Close observations capture post-graze state (residual height, recovery days). Both can have notes.
-- **source = 'event' or 'survey'.** Events create observations automatically when paddock windows open/close. Surveys create observations from manual walk-throughs. source_id links back to the originating record.
+- **source = 'event' or 'survey'.** Events create observations automatically when paddock windows open/close. Surveys create observations from manual walk-throughs. `source_id` links back to the originating record.
+- **`observed_at` vs `created_at` (OI-0369).** `observed_at` is when the observation was taken; `created_at` is when the row was saved. For event opening/closing observations linked to `event_paddock_windows`, `observed_at` is derived from the window's `date_opened`/`time_opened` or `date_closed`/`time_closed` in the farm time zone (`operations.timezone`), with blank times treated as 12:00 noon. When a window's opening or closing boundary is edited, any strictly linked observation (`source='event'`, same operation, same location, `source_id = window.id`, matching `type`) whose `observed_at` equalled the old boundary instant moves to the new boundary; non-matching observations and values-only edits stay put. Reopening (clearing close) does not delete or move observations. Surveys, backup restore, and sync pulls are unchanged.
 - **forage_quality** uses a numeric 1-100 scale (relative forage quality). This is distinct from forage_condition which is a simple categorical assessment. Different practitioners use different scales — the 1-100 range accommodates both the fine-grained relative scale and the simpler 1-5 scale (just multiply by 20).
 - **bale_ring_residue_count** is new in v2. Bale rings left from previous bale grazing sessions affect forage cover calculations and track nutrient cycling over time. The user can count residue rings during observation and the calculation layer uses it to adjust cover estimates.
 - **Last observation wins.** For most purposes, the most recent observation for a location is the relevant one. Queries sort by observed_at DESC and take the first row.

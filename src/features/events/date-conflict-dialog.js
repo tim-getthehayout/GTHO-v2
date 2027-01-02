@@ -22,7 +22,8 @@
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { Sheet, ensureSheetDOM } from '../../ui/sheet.js';
-import { getById, update } from '../../data/store.js';
+import { getById, update, beginBatch, endBatch } from '../../data/store.js';
+import { syncWindowObservations } from './observation-sync.js';
 import * as PaddockWindowEntity from '../../entities/event-paddock-window.js';
 import * as GroupWindowEntity from '../../entities/event-group-window.js';
 import { openEditPaddockWindowDialog } from './edit-paddock-window.js';
@@ -45,11 +46,18 @@ const SHEET_SHELL = {
  */
 function applyOneTapFix(conflict) {
   if (conflict.kind === 'paddock') {
-    update(
-      'eventPaddockWindows', conflict.windowId,
-      { dateOpened: conflict.outDate, timeOpened: null },
-      PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows',
-    );
+    const oldPw = getById('eventPaddockWindows', conflict.windowId);
+    beginBatch();
+    try {
+      update(
+        'eventPaddockWindows', conflict.windowId,
+        { dateOpened: conflict.outDate, timeOpened: null },
+        PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows',
+      );
+      syncWindowObservations(oldPw, { ...oldPw, dateOpened: conflict.outDate, timeOpened: null });
+    } finally {
+      endBatch();
+    }
   } else {
     update(
       'eventGroupWindows', conflict.windowId,

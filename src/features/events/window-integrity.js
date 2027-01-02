@@ -5,6 +5,7 @@ import { getAll, getById, update, closeGroupWindow, beginBatch, endBatch } from 
 import { eventDisplayNameFrom } from './event-display-name.js';
 import * as GroupWindowEntity from '../../entities/event-group-window.js';
 import * as PaddockWindowEntity from '../../entities/event-paddock-window.js';
+import { syncWindowObservations } from './observation-sync.js';
 import { compareWindowInstants } from '../../utils/date-utils.js';
 import { formatShortDate } from '../../utils/date-format.js';
 import { t } from '../../i18n/i18n.js';
@@ -150,11 +151,13 @@ export function applyGroupWindowClosePlan(plan, closeDate, closeTime = null, { a
       }
     }
     for (const pw of paddockClamps || []) {
+      const oldPw = getById('eventPaddockWindows', pw.id) || pw;
       update(
         'eventPaddockWindows', pw.id,
         { dateClosed: closeDate, timeClosed: closeTime },
         PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows',
       );
+      syncWindowObservations(oldPw, { ...oldPw, dateClosed: closeDate, timeClosed: closeTime });
       written.push(pw.id);
     }
   } finally {

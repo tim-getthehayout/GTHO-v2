@@ -8,6 +8,7 @@ import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { Sheet, ensureSheetDOM } from '../../ui/sheet.js';
 import { getAll, getById, add, update, closePaddockWindow, runDurableWrite, beginBatch, endBatch } from '../../data/store.js';
+import { windowBoundaryIso } from '../../calcs/primitives/observation-timestamp.js';
 import * as EventEntity from '../../entities/event.js';
 import * as FeedCheckEntity from '../../entities/event-feed-check.js';
 import * as FeedCheckItemEntity from '../../entities/event-feed-check-item.js';
@@ -314,7 +315,7 @@ function executeClose(evt, operationId, inputs, feedCheckInputs, confinementPWs,
     for (const pw of paddockPlan.toClose) {
       closePaddockWindow(pw.locationId, evt.id, dateOut, timeOut);
       if (isConfinementLocation(getById('locations', pw.locationId)) || isNoPasturePw(pw)) continue;
-      createObservation(pw.operationId, pw.locationId, 'close', pw.id, new Date().toISOString(),
+      createObservation(pw.operationId, pw.locationId, 'close', pw.id, windowBoundaryIso({ dateClosed: dateOut, timeClosed: timeOut }, 'close'),
         postGraze ? postGraze.getValues() : {});
     }
 

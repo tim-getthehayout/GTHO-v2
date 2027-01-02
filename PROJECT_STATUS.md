@@ -6,6 +6,8 @@
 
 ---
 
+**2027-01-01 (OI-0369 forward fix):** Event paddock observations now derive `observed_at` from their linked paddock window's opening or closing boundary in the farm time zone (blank = 12:00 noon), keeping `created_at` as save time, moving aligned observations on window edits, and enforcing the same rule on `gtho-mcp` / `gtho-onboarding` writes. Brief: [session_briefs/OBSERVATION_TIMESTAMP_FROM_WINDOW_2027-01-01.md](session_briefs/OBSERVATION_TIMESTAMP_FROM_WINDOW_2027-01-01.md). No migration and no backfill (retroactive correction is a separate Tim card after go-live; `gtho-mcp` and `gtho-onboarding` redeploy card follows merge).
+
 ## 1. Project Goals
 
 - Pasture and grazing PWA for the farm: locations, animals, moves, harvest, amendments, todos.

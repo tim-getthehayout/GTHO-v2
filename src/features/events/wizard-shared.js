@@ -25,6 +25,7 @@
 import { el } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
 import { getAll, getById, add } from '../../data/store.js';
+import { windowBoundaryIso } from '../../calcs/primitives/observation-timestamp.js';
 import { logger } from '../../utils/logger.js';
 import { getUnitSystem } from '../../utils/preferences.js';
 import { convert, unitLabel } from '../../utils/units.js';
@@ -404,10 +405,9 @@ export function createDestinationEvent({
   // existing "always write observation" behavior is preserved verbatim.
   // OI-0256 Sk1: skip open residual for no_pasture windows.
   if (preGrazeValues !== null) {
-    const observedAt = new Date().toISOString();
     for (const pw of windows) {
       if (pw.noPasture) continue;
-      createObservation(operationId, pw.locationId, 'open', pw.id, observedAt, preGrazeValues);
+      createObservation(operationId, pw.locationId, 'open', pw.id, windowBoundaryIso(pw, 'open'), preGrazeValues);
     }
   }
 

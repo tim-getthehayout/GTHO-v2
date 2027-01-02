@@ -79,14 +79,14 @@ First, read what is open:
 3. Work out the mode: whole move or close (every group on the event is leaving, or the farmer is closing the event), or one group leaves and others stay (only that group's window closes; the event stays open).
 Whole move (all groups leave to a new paddock), in this order:
 1. Closing feed check on the source event, if it has feed: one event_feed_checks row with is_close_reading true and its items (section 8). For feed that moves with the animals, the item's remaining is what's left after the move (0 if all of it moves); for feed left behind, the farmer's leftover amount.
-2. Close every open paddock window on the source event at the move date and time. If the farmer gave post-graze readings (residual height, recovery), add a paddock_observations row with type close for that paddock.
+2. Close open paddock windows at the move time. For post-graze readings, add paddock_observations (type close, source_id = window) after closing; omit observed_at (server fills date_closed/time_closed, blank = noon, rejects mismatches).
 3. Close every open group window at the same date and time, with the current head_count and avg_weight_kg on the closing window.
 4. Close the source event: set date_out and time_out.
 5. Open the destination: a new event with its first paddock window and one group window per group (date_joined, head_count, avg_weight_kg), or, if the farmer is joining an event that is already open, only the new group windows on that event.
-6. Pre-graze reading for a new pasture destination, if the farmer gave one: paddock_observations with type open. Not for a corral or dry lot.
+6. Pre-graze reading (pasture only): paddock_observations (type open, source_id = window); omit observed_at (server fills date_opened/time_opened, blank = noon).
 7. Feed that moves with the animals: a feed entry on the destination event that points back with source_event_id (section 7, moved feed).
 8. Strip grazing, if chosen: set is_strip_graze on the destination's first paddock window.
-Times default to the same moment for every close and open in one move unless the farmer says otherwise. The destination's date in defaults to the source's date out.
+Times default to the same moment across a move; destination date in defaults to source date out. Editing an event_paddock_windows boundary lists matching observations and required observed_at — submit those paddock_observations updates next via normal approval; values/notes-only edits keep observed_at.
 One group leaves, others stay: only step 3 for that group's window, then step 5 (and 6) for the destination. Do not do the closing feed check, do not close the paddock windows, do not set date_out, and do not move feed: the feed stays with the groups that remain. If this was the last group on the event, it is a whole move; do all the steps.
 Close an event without moving (animals go off the farm, sold, or housed elsewhere not tracked): steps 1–4 only.
 Before you preview: one move = one preview with every row above, so the farmer sees the whole job at once. Check that every window you open has a date on or after the one you close, that nothing is left open on the source event in a whole move, and that the head count matches the group. When you report it, name the farm, the group, from and to, and the date and time.

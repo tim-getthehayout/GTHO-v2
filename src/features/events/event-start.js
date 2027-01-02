@@ -22,7 +22,8 @@
  *     `opts.confirm(names)` returning boolean; cancel → no-op.
  */
 
-import { getAll, getById, update } from '../../data/store.js';
+import { getAll, getById, update, beginBatch, endBatch } from '../../data/store.js';
+import { syncWindowObservations } from './observation-sync.js';
 import { t } from '../../i18n/i18n.js';
 import * as PaddockWindowEntity from '../../entities/event-paddock-window.js';
 import * as GroupWindowEntity from '../../entities/event-group-window.js';
@@ -244,17 +245,24 @@ export async function setEventStart(eventId, newDate, newTime, opts = {}) {
 
   // Apply updates to every window in the earliest set.
   let updated = 0;
-  for (const op of earliestSet) {
-    if (op.type === 'paddock') {
-      update('eventPaddockWindows', op.id,
-        { dateOpened: newDate, timeOpened: normalizedTime },
-        PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
-    } else {
-      update('eventGroupWindows', op.id,
-        { dateJoined: newDate, timeJoined: normalizedTime },
-        GroupWindowEntity.validate, GroupWindowEntity.toSupabaseShape, 'event_group_windows');
+  beginBatch();
+  try {
+    for (const op of earliestSet) {
+      if (op.type === 'paddock') {
+        const oldPw = getById('eventPaddockWindows', op.id);
+        update('eventPaddockWindows', op.id,
+          { dateOpened: newDate, timeOpened: normalizedTime },
+          PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
+        syncWindowObservations(oldPw, { ...oldPw, dateOpened: newDate, timeOpened: normalizedTime });
+      } else {
+        update('eventGroupWindows', op.id,
+          { dateJoined: newDate, timeJoined: normalizedTime },
+          GroupWindowEntity.validate, GroupWindowEntity.toSupabaseShape, 'event_group_windows');
+      }
+      updated += 1;
     }
-    updated += 1;
+  } finally {
+    endBatch();
   }
   return { updated };
 }

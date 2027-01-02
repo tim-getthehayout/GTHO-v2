@@ -3,6 +3,7 @@ import { renderPlausibilityWarnings, clearPlausibilityWarnings } from '../feed/p
 import { poolConversion, poolDisplayMode, poolHistory } from '../../calcs/feed-pools.js';
 import { residualAlreadyLines } from '../feed/residual-hint.js';
 import { rowInstant } from '../../utils/date-utils.js';
+import { windowBoundaryIso } from '../../calcs/primitives/observation-timestamp.js';
 import { reviewSave, inputField, stateField, observationField } from '../assistant/entry-review.js';
 import { bindEntryFields } from '../assistant/entry-fields.js';
 import { MOVE_ENTRY_FIELDS } from './move-wizard-entry-fields.js';
@@ -1394,7 +1395,7 @@ function executeMoveWizard(state, inputs, sourceEvent, operationId, farmId, _uni
         const rawValues = postGraze ? postGraze.getValues() : {};
         const values = isInactiveForage ? (({ tramplePct: _drop, ...rest }) => rest)(rawValues) : rawValues;
         if (isInactiveForage && observationPayloadEmpty(values)) continue;
-        createObservation(operationId, pw.locationId, 'close', pw.id, new Date().toISOString(), values);
+        createObservation(operationId, pw.locationId, 'close', pw.id, windowBoundaryIso({ dateClosed: dateOut, timeClosed: timeOut }, 'close'), values);
       }
 
       // Step 4: Set source event date_out.

@@ -5,7 +5,9 @@
 
 import { el, clear } from '../../ui/dom.js';
 import { t } from '../../i18n/i18n.js';
-import { getAll, getById, add, update, closeGroupWindow, closePaddockWindow } from '../../data/store.js';
+import { getAll, getById, add, update, closeGroupWindow, closePaddockWindow, beginBatch, endBatch } from '../../data/store.js';
+import { windowBoundaryIso } from '../../calcs/primitives/observation-timestamp.js';
+import { syncWindowObservations } from './observation-sync.js';
 import * as GroupWindowEntity from '../../entities/event-group-window.js';
 import * as PaddockWindowEntity from '../../entities/event-paddock-window.js';
 import * as EventEntity from '../../entities/event.js';
@@ -173,17 +175,25 @@ export function applyPriorWindowEnds(priors, date, time, { operationId } = {}) {
     const opId = operationId || event.operationId;
     moveOrWriteCloseReading(eventId, opId, date, time);
     const plan = classifyPaddockWindowsForClose(getAll('eventPaddockWindows').filter(w => w.eventId === eventId), date, time);
-    for (const pw of plan.toClose) {
-      closePaddockWindow(pw.locationId, eventId, date, time);
-      if (!(isConfinementLocation(getById('locations', pw.locationId)) || isNoPasturePw(pw))) {
-        createObservation(opId, pw.locationId, 'close', pw.id, new Date().toISOString(), {});
+    beginBatch();
+    try {
+      const closedAt = windowBoundaryIso({ dateClosed: date, timeClosed: time }, 'close');
+      for (const pw of plan.toClose) {
+        closePaddockWindow(pw.locationId, eventId, date, time);
+        if (!(isConfinementLocation(getById('locations', pw.locationId)) || isNoPasturePw(pw))) {
+          createObservation(opId, pw.locationId, 'close', pw.id, closedAt, {});
+        }
       }
+      for (const pw of plan.toClamp) {
+        const oldPw = getById('eventPaddockWindows', pw.id) || pw;
+        update('eventPaddockWindows', pw.id, { dateClosed: date, timeClosed: time },
+          PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
+        syncWindowObservations(oldPw, { ...oldPw, dateClosed: date, timeClosed: time });
+      }
+      update('events', eventId, { dateOut: date, timeOut: time }, EventEntity.validate, EventEntity.toSupabaseShape, 'events');
+    } finally {
+      endBatch();
     }
-    for (const pw of plan.toClamp) {
-      update('eventPaddockWindows', pw.id, { dateClosed: date, timeClosed: time },
-        PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
-    }
-    update('events', eventId, { dateOut: date, timeOut: time }, EventEntity.validate, EventEntity.toSupabaseShape, 'events');
   }
   return written;
 }

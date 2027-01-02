@@ -14,13 +14,30 @@ function ymd(value) {
   return typeof value === 'string' && value.length >= 10 ? value.slice(0, 10) : null;
 }
 
-function obsTimestamp(obs) {
-  return String(obs?.observedAt || obs?.updatedAt || obs?.createdAt || obs?.id || '');
+function instantMs(value) {
+  if (!value) return Number.NEGATIVE_INFINITY;
+  const t = new Date(String(value)).getTime();
+  return Number.isNaN(t) ? Number.NEGATIVE_INFINITY : t;
+}
+
+function compareInstants(a, b) {
+  const ma = instantMs(a);
+  const mb = instantMs(b);
+  if (ma === mb) return 0;
+  return ma > mb ? 1 : -1;
 }
 
 function latestObs(list) {
   if (!list.length) return null;
-  return list.reduce((best, cur) => (obsTimestamp(cur) >= obsTimestamp(best) ? cur : best));
+  return list.reduce((best, cur) => {
+    const byObs = compareInstants(cur?.observedAt, best?.observedAt);
+    if (byObs !== 0) return byObs > 0 ? cur : best;
+    const byCreated = compareInstants(cur?.createdAt, best?.createdAt);
+    if (byCreated !== 0) return byCreated > 0 ? cur : best;
+    const byUpdated = compareInstants(cur?.updatedAt, best?.updatedAt);
+    if (byUpdated !== 0) return byUpdated > 0 ? cur : best;
+    return String(cur?.id || '') >= String(best?.id || '') ? cur : best;
+  });
 }
 
 function isConfinement(location) {

@@ -17,6 +17,7 @@ import {
   isOffered, isWritableTable, tableInfo, describeTable, readableColumns,
 } from './catalog.js';
 import { RestError } from './rest.js';
+import { windowBoundaryIso, instantsEqual } from '../../../calcs/primitives/observation-timestamp.js';
 import {
   RELEASED_SCHEMA_VERSION, HELD_SCHEMA_VERSIONS, CONNECTOR_WRITES_SCHEMA_VERSION, ONBOARDING_PR_D_SCHEMA_VERSION,
   isConnectorBatchTransferReleased, isConnectorBatchAtomicsReleased, isGapFeedbackReleased,
@@ -359,7 +360,7 @@ export const PREVIEW_ID = /^gtp_[A-Za-z0-9_-]{8,128}$/;
 
 export const PREVIEW_NEXT_STEP = 'STOP HERE. Nothing is saved yet. Do NOT call commit in this turn. Show this preview to the farmer in plain farm words, ask for a clear yes, and end your turn. Call commit with this token only in a later turn, after the farmer\'s next message explicitly confirms this preview. Earlier messages, such as the original request, "go ahead" or "let\'s try again", are not confirmation.';
 
-function finishPreview(begin, { tool, table, rows, issued }) {
+function finishPreview(begin, { tool, table, rows, issued, followUpObservations }) {
   return {
     result: {
       label: previewLabel(tool, table, rows.length),
@@ -367,12 +368,93 @@ function finishPreview(begin, { tool, table, rows, issued }) {
       tool,
       row_count: rows.length,
       rows,
+      ...(followUpObservations?.length ? { follow_up_observations: followUpObservations } : {}),
       ...previewRef(issued),
       ...(isOnboardingConnection(begin) ? {} : { next_step: PREVIEW_NEXT_STEP }),
     },
     rows: rows.length,
     table,
   };
+}
+
+async function loadFarmTimezone(db, begin) {
+  const params = new URLSearchParams();
+  params.set('select', 'timezone');
+  params.append('id', `eq.${begin.farm.operation_id}`);
+  params.set('limit', '1');
+  try {
+    const rows = await db.select('operations', params);
+    return rows?.[0]?.timezone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+async function loadScopedPaddockWindow(db, begin, id) {
+  if (typeof id !== 'string' || !UUID.test(id)) return null;
+  const rows = await selectScoped(db, begin, 'event_paddock_windows', { id });
+  return rows[0] ?? null;
+}
+
+function isWindowLinkedObservation(row) {
+  return row
+    && row.source === 'event'
+    && (row.type === 'open' || row.type === 'close')
+    && typeof row.source_id === 'string'
+    && UUID.test(row.source_id);
+}
+
+async function findFollowUpObservationsForWindowUpdates(db, begin, previews) {
+  const tz = await loadFarmTimezone(db, begin);
+  const followUps = [];
+  for (const preview of previews) {
+    const { id, before, after } = preview;
+    if (!before || !after) continue;
+    const sides = [];
+    for (const type of ['open', 'close']) {
+      const oldIso = windowBoundaryIso(before, type, { tz });
+      const newIso = windowBoundaryIso(after, type, { tz });
+      if (oldIso && newIso && !instantsEqual(oldIso, newIso)) {
+        sides.push({ type, oldIso, newIso });
+      }
+    }
+    if (!sides.length) continue;
+    const obsRows = await selectScoped(db, begin, 'paddock_observations', {
+      source: 'event',
+      source_id: id,
+      location_id: before.location_id,
+    });
+    for (const { type, oldIso, newIso } of sides) {
+      for (const obs of obsRows) {
+        if (obs.type === type && instantsEqual(obs.observed_at, oldIso)) {
+          followUps.push({
+            id: obs.id,
+            location_id: obs.location_id,
+            source_id: id,
+            type,
+            current_observed_at: obs.observed_at,
+            required_observed_at: newIso,
+          });
+        }
+      }
+    }
+  }
+  return followUps;
+}
+
+async function recheckWindowBoundaryChecks(db, begin, checks) {
+  if (!Array.isArray(checks) || !checks.length) return { ok: true };
+  const tz = await loadFarmTimezone(db, begin);
+  for (const check of checks) {
+    const pw = await loadScopedPaddockWindow(db, begin, check.window_id);
+    if (!pw) return { ok: false };
+    if (check.type === 'close' && !pw.date_closed) return { ok: false };
+    const currentExpected = windowBoundaryIso(pw, check.type, { tz });
+    if (!currentExpected || !instantsEqual(currentExpected, check.expected_observed_at)) {
+      return { ok: false };
+    }
+  }
+  return { ok: true };
 }
 
 function blockingValidation(previewRows) {
@@ -417,6 +499,7 @@ export async function previewInsert(args, { begin, db }) {
     throw new ToolError('validation', 'The preview has validation problems. Nothing was saved.', { rows: publicValidation(previews) });
   }
   const publicRows = publicValidation(previews);
+  const windowBoundaryChecks = previews.map((p) => p.window_boundary_check).filter(Boolean);
   const payload = {
     operation_id: begin.farm.operation_id,
     actor_user_id: db.actorUserId,
@@ -424,6 +507,7 @@ export async function previewInsert(args, { begin, db }) {
     table,
     rows: publicRows.map((r) => storedWriteRow(r)),
     read_versions: {},
+    ...(windowBoundaryChecks.length ? { window_boundary_checks: windowBoundaryChecks } : {}),
   };
   assertPayloadSize(payload);
   const label = previewLabel('insert', table, publicRows.length);
@@ -439,6 +523,11 @@ async function resolveInsertRows(table, input, begin, db, { placementOnly = fals
   const operationId = begin.farm.operation_id;
   const mod = ENTITY_MODULES[table];
   const previews = [];
+  let cachedTz = null;
+  const getTz = async () => {
+    if (cachedTz == null) cachedTz = await loadFarmTimezone(db, begin);
+    return cachedTz;
+  };
 
   for (const raw of input) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -459,7 +548,37 @@ async function resolveInsertRows(table, input, begin, db, { placementOnly = fals
     const defaulted = [];
     const validation = [];
     let after;
+    let windowBoundaryCheck = null;
     const id = crypto.randomUUID();
+
+    // OI-0369: paddock-window-linked event observations derive observed_at from the window.
+    if (table === 'paddock_observations' && isWindowLinkedObservation(userCols)) {
+      const pw = await loadScopedPaddockWindow(db, begin, userCols.source_id);
+      if (pw) {
+        if (userCols.type === 'close' && !pw.date_closed) {
+          validation.push({
+            column: 'observed_at',
+            message: 'This paddock window is still open. Close or save the window first before adding a closing observation.',
+          });
+        } else {
+          const expectedIso = windowBoundaryIso(pw, userCols.type, { tz: await getTz() });
+          if (expectedIso) {
+            if (userCols.observed_at == null || userCols.observed_at === '') {
+              userCols.observed_at = expectedIso;
+              defaulted.push({ column: 'observed_at', value: expectedIso, source: 'paddock_window' });
+            } else if (instantsEqual(userCols.observed_at, expectedIso)) {
+              userCols.observed_at = expectedIso;
+            } else {
+              validation.push({
+                column: 'observed_at',
+                message: `observed_at must match the paddock window's ${userCols.type === 'open' ? 'opening' : 'closing'} time (${expectedIso}).`,
+              });
+            }
+            windowBoundaryCheck = { window_id: pw.id, type: userCols.type, expected_observed_at: expectedIso };
+          }
+        }
+      }
+    }
 
     if (mod?.create && mod?.validate && mod?.toSupabaseShape) {
       const blank = mod.create({ operationId });
@@ -507,7 +626,7 @@ async function resolveInsertRows(table, input, begin, db, { placementOnly = fals
       .map((c) => c.column);
 
     const changed = Object.keys(raw).filter((c) => !ALWAYS_SERVER_SET.includes(c) && c !== 'farm_id');
-    previews.push({ id, before: null, after, changed, left_blank: leftBlank, defaulted, validation });
+    previews.push({ id, before: null, after, changed, left_blank: leftBlank, defaulted, validation, ...(windowBoundaryCheck ? { window_boundary_check: windowBoundaryCheck } : {}) });
   }
 
   const batchAfters = previews.map((p) => p.after);
@@ -1151,6 +1270,7 @@ export async function previewBulkInsert(args, { begin, db, now = Date.now }) {
     });
   }
   const publicRows = publicValidation(previews);
+  const windowBoundaryChecks = previews.map((p) => p.window_boundary_check).filter(Boolean);
   const payload = {
     operation_id: begin.farm.operation_id,
     actor_user_id: db.actorUserId,
@@ -1159,6 +1279,7 @@ export async function previewBulkInsert(args, { begin, db, now = Date.now }) {
     source_document: sourceDocument,
     rows: publicRows.map((r) => ({ id: r.id, before: null, after: r.after })),
     read_versions: {},
+    ...(windowBoundaryChecks.length ? { window_boundary_checks: windowBoundaryChecks } : {}),
   };
   assertPayloadSize(payload, 'bulk_insert');
   const label = previewLabel('bulk_insert', table, publicRows.length);
@@ -1453,6 +1574,11 @@ export async function previewUpdate(args, { begin, db, now }) {
   const mod = ENTITY_MODULES[table];
   const previews = [];
   const readVersions = {};
+  let cachedTz = null;
+  const getTz = async () => {
+    if (cachedTz == null) cachedTz = await loadFarmTimezone(db, begin);
+    return cachedTz;
+  };
 
   for (const raw of input) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw) || typeof raw.id !== 'string') {
@@ -1489,10 +1615,48 @@ export async function previewUpdate(args, { begin, db, now }) {
         if (msg) validation.push({ column: col, message: msg });
       }
     }
+    const defaulted = [];
+    let windowBoundaryCheck = null;
+    if (table === 'paddock_observations' && isWindowLinkedObservation(after)) {
+      const touchesTimingOrLink = Object.hasOwn(changes, 'observed_at')
+        || Object.hasOwn(changes, 'source_id')
+        || Object.hasOwn(changes, 'source')
+        || Object.hasOwn(changes, 'type');
+      if (touchesTimingOrLink) {
+        const pw = await loadScopedPaddockWindow(db, begin, after.source_id);
+        if (pw) {
+          if (after.type === 'close' && !pw.date_closed) {
+            validation.push({
+              column: 'observed_at',
+              message: 'This paddock window is still open. Close or save the window first before linking a closing observation.',
+            });
+          } else {
+            const expectedIso = windowBoundaryIso(pw, after.type, { tz: await getTz() });
+            if (expectedIso) {
+              if (Object.hasOwn(changes, 'observed_at') && changes.observed_at != null && changes.observed_at !== '') {
+                if (instantsEqual(changes.observed_at, expectedIso)) {
+                  after.observed_at = expectedIso;
+                } else {
+                  validation.push({
+                    column: 'observed_at',
+                    message: `observed_at must match the paddock window's ${after.type === 'open' ? 'opening' : 'closing'} time (${expectedIso}).`,
+                  });
+                }
+              } else {
+                after.observed_at = expectedIso;
+                defaulted.push({ column: 'observed_at', value: expectedIso, source: 'paddock_window' });
+              }
+              windowBoundaryCheck = { window_id: pw.id, type: after.type, expected_observed_at: expectedIso };
+            }
+          }
+        }
+      }
+    }
     stampUpdatedAt(table, begin.schema_version, after, nowIsoFrom(now));
     const changed = diffChanged(before, after);
     previews.push({
-      id: raw.id, before, after, changed, left_blank: [], defaulted: [], validation,
+      id: raw.id, before, after, changed, left_blank: [], defaulted, validation,
+      ...(windowBoundaryCheck ? { window_boundary_check: windowBoundaryCheck } : {}),
     });
   }
 
@@ -1526,6 +1690,10 @@ export async function previewUpdate(args, { begin, db, now }) {
     throw new ToolError('validation', 'The preview has validation problems. Nothing was saved.', { rows: publicValidation(previews) });
   }
   const publicRows = publicValidation(previews);
+  const windowBoundaryChecks = previews.map((p) => p.window_boundary_check).filter(Boolean);
+  const followUpObservations = table === 'event_paddock_windows'
+    ? await findFollowUpObservationsForWindowUpdates(db, begin, previews)
+    : [];
   const payload = {
     operation_id: operationId,
     actor_user_id: db.actorUserId,
@@ -1533,6 +1701,8 @@ export async function previewUpdate(args, { begin, db, now }) {
     table,
     rows: publicRows.map((r) => storedWriteRow(r)),
     read_versions: readVersions,
+    ...(windowBoundaryChecks.length ? { window_boundary_checks: windowBoundaryChecks } : {}),
+    ...(followUpObservations.length ? { follow_up_observations: followUpObservations } : {}),
   };
   assertPayloadSize(payload);
   const label = previewLabel('update', table, publicRows.length);
@@ -1540,6 +1710,7 @@ export async function previewUpdate(args, { begin, db, now }) {
   return finishPreview(begin, {
     tool: 'update', table, rows: publicRows.map(shownWriteRow),
     issued,
+    followUpObservations,
   });
 }
 
@@ -1702,6 +1873,7 @@ export async function commitPreview(args, { begin, db, farmerApproved = false })
         tool: stored.tool ?? consumed.tool,
         row_count: stored.row_count ?? 0,
         rows: stored.ids ? stored.ids.map((id) => ({ id })) : (stored.rows ?? []),
+        ...(stored.follow_up_observations?.length ? { follow_up_observations: stored.follow_up_observations } : {}),
         label: stored.label ?? 'Saved',
         replayed: true,
       },
@@ -1741,6 +1913,7 @@ export async function commitPreview(args, { begin, db, farmerApproved = false })
       tool: result.tool,
       row_count: result.row_count,
       rows: (result.ids || []).map((id) => ({ id })),
+      ...(result.follow_up_observations?.length ? { follow_up_observations: result.follow_up_observations } : {}),
       label: result.label,
     },
     rows: result.row_count,
@@ -1772,6 +1945,13 @@ export async function commitPreview(args, { begin, db, farmerApproved = false })
       throw err;
     }
     if (fenced === true) await fail('restore_in_progress', 'A restore is in progress on this farm. Try again when it finishes.');
+
+    if (Array.isArray(payload?.window_boundary_checks) && payload.window_boundary_checks.length) {
+      const check = await recheckWindowBoundaryChecks(db, begin, payload.window_boundary_checks);
+      if (!check.ok) {
+        await fail('conflict', 'The linked paddock window changed after preview. Preview the observation save again.');
+      }
+    }
 
     let applied;
     // Item 6 (Tim t2198u): a settings card with no diffs is approved without writing farm_settings.
@@ -1863,6 +2043,7 @@ export async function commitPreview(args, { begin, db, farmerApproved = false })
       tool: consumed.tool,
       row_count: applied?.row_count ?? appliedIds.length,
       ids: appliedIds,
+      ...(payload?.follow_up_observations?.length ? { follow_up_observations: payload.follow_up_observations } : {}),
       label: 'Saved',
     };
     afterApplyRowsForTest?.(applied);

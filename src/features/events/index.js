@@ -17,6 +17,7 @@ import { openGroupAddSheet, openGroupRemoveSheet } from './group-windows.js';
 import { openCloseEventSheet } from './close.js';
 import { openLocationMapPicker } from '../map/picker.js';
 import { openPaddockWindows, openLocationNames } from './open-cohort.js';
+import { windowBoundaryIso } from '../../calcs/primitives/observation-timestamp.js';
 import {
   isNoPasturePw, renderStoredFeedOnlyCheckbox, renderConfinementReasonFields,
   shouldOfferConfinementCapture, confinementCaptureVisible,
@@ -64,14 +65,16 @@ export function unmountEventsCalendar() {
  * @param {number} [fields.recoveryMaxDays]
  */
 export function createObservation(operationId, locationId, type, sourceId, observedAt, fields = {}) {
+  const safeFields = { ...(fields || {}) };
+  delete safeFields.observedAt;
   const obs = ObservationEntity.create({
+    ...safeFields,
     operationId,
     locationId,
     type,
     source: 'event',
     sourceId,
     observedAt,
-    ...fields,
   });
   add('paddockObservations', obs, ObservationEntity.validate,
     ObservationEntity.toSupabaseShape, 'paddock_observations');
@@ -1095,10 +1098,9 @@ function saveEvent(selection, inputs, operationId, farmId, unitSys, statusEl) {
       confinementReason: confinement.confinementReason,
       confinementNote: confinement.confinementNote,
     });
-    const observedAt = new Date().toISOString();
     for (const paddockWindow of windows) {
       if (isNoPasturePw(paddockWindow)) continue; // OI-0256 Sk1
-      createObservation(operationId, paddockWindow.locationId, 'open', paddockWindow.id, observedAt);
+      createObservation(operationId, paddockWindow.locationId, 'open', paddockWindow.id, windowBoundaryIso(paddockWindow, 'open'));
     }
 
     // 3. Create group window

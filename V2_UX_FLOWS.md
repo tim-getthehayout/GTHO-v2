@@ -124,12 +124,12 @@ Conditionally rendered — **pre-graze observation card** (Pre-graze height, For
 The save sequence is mode-aware. Steps marked **[full-event / scoped-last only]** are skipped in `scoped-remaining` mode because the source event stays open and the paddock continues to be grazed.
 
 1. **[full-event / scoped-last only]** Create feed check with `is_close_reading: true` (if feed exists). Per-line `remainingQuantity` comes from the farmer's Move/Residual choice: Move → 0; Residual → farmer-confirmed value from the forced input (OI-0135 / OI-0136).
-2. **[full-event / scoped-last only]** Close all open paddock windows on source event (`date_closed = date_out`); also creates `paddock_observation` (type='close') with residual / recovery values when the post-graze card was rendered.
+2. **[full-event / scoped-last only]** Close all open paddock windows on source event (`date_closed = date_out`); also creates `paddock_observation` (type='close') with residual / recovery values when the post-graze card was rendered. Its `observed_at` is derived from the window's `date_closed` + `time_closed` in the farm time zone (blank = 12:00 noon); `created_at` stays save time (OI-0369).
 3. Close the affected group window(s) on source event (`date_left = date_out`). Scoped modes close only the tapped group's window; full-event closes all open group windows. Live head count and avg weight are snapshotted onto the closing window before the close write (OI-0091).
 4. **[full-event / scoped-last only]** Set source event `date_out`.
 5. (Subsumed into step 2 — paddock observation is created in the same loop as the paddock-window close.)
 6. Create new event at destination (or add group window to existing event).
-7. **[destination is `'land'` only]** Create `paddock_observation` (type='open') with pre-graze readings from the pre-graze card. When destination is confinement, the obs row is not created (no standing forage to measure).
+7. **[destination is `'land'` only]** Create `paddock_observation` (type='open') with pre-graze readings from the pre-graze card, with `observed_at` derived from the destination window's `date_opened` + `time_opened` in the farm time zone (blank = 12:00 noon; `created_at` stays save time). When destination is confinement, the obs row is not created (no standing forage to measure).
 8. **[full-event / scoped-last only]** Create feed transfer entries on the destination for any Move-selected lines (new `event_feed_entry` with `source_event_id` linking back to the closing source event). **Skipped in `scoped-remaining` (OI-0240):** feed stays on the open source event for remaining groups; do not call `transferWizardPools` or the non-pool Move write.
 9. If strip graze: set `is_strip_graze = true`, `strip_group_id`, and `area_pct` on the first paddock window of the destination event.
 
@@ -177,7 +177,7 @@ Always rendered when destType is `'new'`:
 4. (Skipped — no source `events.date_out`.)
 5. (Skipped — no source paddock observation.)
 6. **Create new event at destination (or add group window to existing).** New event's `source_event_id` is `null`. New paddock window opens at the chosen location. New `event_group_window` opens for the placed group.
-7. **[destination is `'land'` only]** Create `paddock_observation` (type='open') with pre-graze readings.
+7. **[destination is `'land'` only]** Create `paddock_observation` (type='open') with pre-graze readings, with `observed_at` derived from each new window's `date_opened` + `time_opened` in the farm time zone (blank = 12:00 noon).
 8. (Skipped — no feed transfer.)
 9. If strip graze: set `is_strip_graze = true`, `strip_group_id`, and `area_pct` on the first paddock window of the destination event.
 
@@ -228,7 +228,7 @@ Adding or removing a paddock (location) from an active event. Triggered from the
 
 V1's sub-move was a nested entity on the event with its own data structure and duration tracking. V2 replaces the separate entity with paddock windows. All windows are equal. A "sub-move" is another paddock window on the same event. Time fields (`time_opened`, `time_closed`) enable sub-day NPK apportionment, which is critical for dairy operations where animals visit a milking parlor multiple times daily. OI-0102: windows opened in one Save share `open_cohort_id` so the set can be closed together later. That id is not an anchor.
 
-Strip grazing (§2.4) reuses the same paddock window model — each strip is a separate window on the same `location_id`, linked by `strip_group_id`. This means existing observation, feed, and NPK logic works per-strip without any special cases.
+Strip grazing (§2.4) reuses the same paddock window model — each strip is a separate window on the same `location_id`, linked by `strip_group_id`. Each sub-move and strip observation takes its `observed_at` from its own window's opening or closing boundary in the farm time zone (blank = 12:00 noon). Editing a paddock window's dates/times (Edit Paddock Window, Edit Move Time, Edit Event Start, clamping, or date-conflict fix) moves strictly linked observations whose `observed_at` matched the old boundary to the new boundary and leaves non-matching observations and values-only edits unchanged.
 
 ---
 
@@ -1100,7 +1100,7 @@ There is no separate `×` delete affordance on the active groups grid — Edit i
 
 **Edit mode additions:**
 
-- **Observation history** — Recent paddock observations (from surveys, event opens/closes). Read-only summary.
+- **Observation history** — Recent paddock observations (from surveys, event opens/closes). Event observations are ordered and displayed by their window-derived `observed_at` (farm time zone, blank = 12:00 noon); surveys keep the chosen survey date. Read-only summary.
 - **Event history** — Past events at this location. Each row: date range, group(s), days occupied.
 - **Recovery status** — Current recovery state: days since last grazed, recovery window, ready date.
 
@@ -1797,7 +1797,7 @@ Full-screen view for a single active or closed event. Opens when the user taps *
 **Location section:**
 - Location name (16px, 700 weight) + land use type + "anchor"/"secondary" label
 - Acreage from `locations.areaHa` (converted to display units via `units.js`)
-- Most recent observation: forage height and cover % (from `paddock_observations` where `source = 'event'`, `source_id` matches one of this event's paddock windows, most recent by `observed_at`)
+- Most recent observation: forage height and cover % (from `paddock_observations` where `source = 'event'`, `source_id` matches one of this event's paddock windows, most recent by `observed_at`, which equals the window's open/close boundary in the farm time zone)
 - "Close paddock" button → calls `openCloseEventSheet(event, operationId)` (only shown for active events)
 
 **Event summary section:**

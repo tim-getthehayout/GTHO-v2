@@ -59,6 +59,9 @@ const COLUMN_MEANINGS = {
     calved_on: 'Original lambing, kidding or calving date of this cohort. Kept when part of the cohort is weaned. Must be on or before start_date.',
     notes: 'Free text.',
   },
+  paddock_observations: {
+    observed_at: "When the observation was taken. For event opening/closing observations linked to an event_paddock_windows row, this matches the window's date_opened/time_opened or date_closed/time_closed in the farm time zone (blank time = 12:00 noon); omit on insert to let the server fill it. Survey observations use the survey date.",
+  },
 };
 
 const versionsAbove = (stamp, map) => Object.keys(map).map(Number).filter((v) => v > stamp);

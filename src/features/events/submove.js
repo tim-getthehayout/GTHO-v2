@@ -11,6 +11,7 @@ import * as PaddockWindowEntity from '../../entities/event-paddock-window.js';
 import * as FeedCheckEntity from '../../entities/event-feed-check.js';
 import * as FeedCheckItemEntity from '../../entities/event-feed-check-item.js';
 import { createObservation, renderLocationPicker } from './index.js';
+import { windowBoundaryIso } from '../../calcs/primitives/observation-timestamp.js';
 import { openPaddockWindows, summedPaddockAcres } from './open-cohort.js';
 import { renderPreGrazeCard } from '../observations/pre-graze-card.js';
 import { renderPostGrazeCard } from '../observations/post-graze-card.js';
@@ -165,12 +166,11 @@ export function openSubmoveOpenSheet(evt, operationId) {
             confinementReason: confinement.confinementReason,
             confinementNote: confinement.confinementNote,
           });
-          const observedAt = new Date().toISOString();
           const values = landIds().length ? preGraze.getValues() : null;
           for (const pw of windows) {
             if (isConfinementLocation(getById('locations', pw.locationId))) continue;
             if (isNoPasturePw(pw)) continue; // OI-0256 Sk1
-            createObservation(operationId, pw.locationId, 'open', pw.id, observedAt, values);
+            createObservation(operationId, pw.locationId, 'open', pw.id, windowBoundaryIso(pw, 'open'), values);
           }
           submoveOpenSheet.close();
         } catch (err) {
@@ -382,9 +382,9 @@ export function openSubmoveCloseSheet(paddockWindow, _operationId) {
           const write=()=>{
           // One residual, copied onto every window this Save closes.
           // The feed check is the event's reading, written once.
-          const observedAt = new Date().toISOString();
           const dateClosed = inputs.dateClosed.value;
           const timeClosed = inputs.timeClosed.value || null;
+          const observedAt = windowBoundaryIso({ dateClosed, timeClosed }, 'close');
           const values = landWindows.length ? postGraze.getValues() : null;
           for (const pw of windows) {
             closePaddockWindow(pw.locationId, pw.eventId, dateClosed, timeClosed);
@@ -548,7 +548,8 @@ export function openAdvanceStripSheet(evt, operationId) {
             inputs.timeClosed.value || null,
           );
           if (closedId && !(isConfinementLocation(getById('locations', openStrip.locationId)) || isNoPasturePw(openStrip))) {
-            createObservation(operationId, openStrip.locationId, 'close', closedId, new Date().toISOString());
+            createObservation(operationId, openStrip.locationId, 'close', closedId,
+              windowBoundaryIso({ dateClosed: inputs.dateClosed.value, timeClosed: inputs.timeClosed.value || null }, 'close'));
           }
 
           // Open next strip window
@@ -568,7 +569,7 @@ export function openAdvanceStripSheet(evt, operationId) {
             confinementNote: advanceApplies ? advanceConfinement.confinementNote : null,
           });
           add('eventPaddockWindows', nextPW, PaddockWindowEntity.validate, PaddockWindowEntity.toSupabaseShape, 'event_paddock_windows');
-          createObservation(operationId, openStrip.locationId, 'open', nextPW.id, new Date().toISOString());
+          createObservation(operationId, openStrip.locationId, 'open', nextPW.id, windowBoundaryIso(nextPW, 'open'));
 
           advanceStripSheet.close();
         } catch (err) {
@@ -590,7 +591,8 @@ export function openAdvanceStripSheet(evt, operationId) {
             inputs.timeClosed.value || null,
           );
           if (!(isConfinementLocation(getById('locations', openStrip.locationId)) || isNoPasturePw(openStrip))) {
-            createObservation(operationId, openStrip.locationId, 'close', openStrip.id, new Date().toISOString());
+            createObservation(operationId, openStrip.locationId, 'close', openStrip.id,
+              windowBoundaryIso({ dateClosed: inputs.dateClosed.value, timeClosed: inputs.timeClosed.value || null }, 'close'));
           }
           advanceStripSheet.close();
         } catch (err) {

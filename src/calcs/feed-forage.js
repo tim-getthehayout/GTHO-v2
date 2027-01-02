@@ -628,7 +628,7 @@ registerCalc({
   connector: { tools: ['paddock_readiness'] },
   notes: 'Forecast-only: target_date < observed_at is invalid. Strip grazing: each strip has its own close observation and forecast curve; whole-paddock forecast = sum of strip forecasts.',
   inputs: [
-    { name: 'observedAt', type: 'date', unit: 'ISO date', notes: 'Close observation date' },
+    { name: 'observedAt', type: 'date', unit: 'ISO date', notes: 'Close observation date (dated at paddock window close in farm zone, blank = noon)' },
     { name: 'residualHeightCm', type: 'number', unit: 'cm' },
     { name: 'targetDate', type: 'date', unit: 'ISO date' },
     { name: 'areaHectares', type: 'number', unit: 'ha' },

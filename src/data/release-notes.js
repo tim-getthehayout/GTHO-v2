@@ -9,6 +9,7 @@ export const RELEASE_NOTES = [
     title: 'Recent intake on the Home event card',
     highlights: [
       'When the last feed check is less than 12 hours before the next reading or the close, the Home event card uses the event average intake instead of a rate from those few minutes.',
+      "Paddock readings added when you move, open or close a stay are now dated to that stay's start or end time, not when you tapped Save.",
     ],
   },
   {

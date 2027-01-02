@@ -280,6 +280,7 @@ describe('release notes', () => {
       title: 'Recent intake on the Home event card',
       highlights: [
         'When the last feed check is less than 12 hours before the next reading or the close, the Home event card uses the event average intake instead of a rate from those few minutes.',
+        "Paddock readings added when you move, open or close a stay are now dated to that stay's start or end time, not when you tapped Save.",
       ],
     },    {
       id: '2026-12-30',
@@ -675,7 +676,8 @@ describe("What's new dialog", () => {
     expect(latest.querySelector('[data-testid="whats-new-entry-2027-01-01"]')).toBeTruthy();
     expect(latest.textContent).toContain('January 1, 2027');
     expect(latest.textContent).toContain('Recent intake on the Home event card');
-    expect(latest.querySelectorAll('li').length).toBe(1);
+    expect(latest.querySelectorAll('li').length).toBe(2);
+    expect(latest.textContent).toContain("Paddock readings added when you move, open or close a stay are now dated to that stay's start or end time, not when you tapped Save.");
     expect(latest.textContent).toContain('event average intake');
 
     const earlier = dialog.querySelector('[data-testid="whats-new-earlier"]');

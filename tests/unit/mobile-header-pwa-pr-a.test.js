@@ -81,7 +81,8 @@ describe('2027-01-01 release notes', () => {
     expect(first.date).toBe('2027-01-01');
     expect(latestReleaseId()).toBe('2027-01-01');
     expect(Object.keys(first).sort()).toEqual(['date', 'highlights', 'id', 'title']);
-    expect(first.highlights).toHaveLength(1);
+    expect(first.highlights).toHaveLength(2);
+    expect(first.highlights[1]).toBe("Paddock readings added when you move, open or close a stay are now dated to that stay's start or end time, not when you tapped Save.");
     expect(first.title).toBe('Recent intake on the Home event card');
     expect(first.highlights[0]).toContain('less than 12 hours');
     expect(first.highlights[0]).toContain('event average intake');

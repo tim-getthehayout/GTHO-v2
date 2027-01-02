@@ -212,6 +212,15 @@ When a session brief has `## OPEN_ITEMS changes`, apply them to `OPEN_ITEMS.md` 
 - A new top-level code area or `src/features/` folder gets a `DOCS_MAP.md` row in the same pull request.
 - Monthly docs drift check: GTHO Design, on the 1st of each month (about 9 AM ET), compares the docs against code changed on `main` that month using `DOCS_MAP.md`, prepares a docs-only fix branch when anything drifted, and sends it to Orchestrator for Tim's land yes.
 
+### Docs rotation and read rule
+
+- **Monthly rotation (owner: GTHO Design).** On the first docs commit of a new month, GTHO Design rotates older material out of the live files. Moved text is copied verbatim, never edited.
+  - `PROJECT_CHANGELOG.md` keeps only rows dated in the current month. Rows from earlier months move to `archive/PROJECT_CHANGELOG_ARCHIVE_YYYY-MM-DD.md`, named for the rotation date (as in `archive/PROJECT_CHANGELOG_ARCHIVE_2026-12-21.md`).
+  - `OPEN_ITEMS.md` keeps open, queued, in-progress, parked and deferred items, plus items closed in the current month. Items closed, shipped, resolved or superseded before the current month, with their summary-table rows, move to `archive/OPEN_ITEMS_ARCHIVE_YYYY-MM-DD.md`.
+  - Each rotation adds a pointer line at the top of the live file linking the new archive, and keeps the earlier pointer lines.
+- **Reading large docs.** Do not read `PROJECT_CHANGELOG.md`, `OPEN_ITEMS.md` or the `V2_*.md` specs end to end. Search them with `rg` (or the grep tool), then read only the matching section by heading or line range (`sed -n`, or Read with offset and limit). Look for older changelog rows and closed items in `archive/`.
+- An item's text may still say "awaiting merge" after it merged. Judge closure from `main` history and `PROJECT_STATUS.md`, not from that wording alone.
+
 ## Scoped Changes Only
 
 Only modify the files needed for the requested change. Do not refactor, rename or reformat surrounding code unless explicitly asked.
